@@ -2,6 +2,7 @@ package agents
 
 import (
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +201,56 @@ func TestMistralVibeStoreUnavailable_DotEnvStillWorksWhenKeyringDown(t *testing.
 	login := f.resolver().Resolve()
 	if login.State != MistralVibeLoginReady || login.Kind != MistralVibeLoginDotEnv {
 		t.Fatalf("login = %+v, want dotenv fallback when keyring is down", login)
+	}
+}
+
+// --- RED: secret-tool failure classification -------------------------------------
+
+func TestClassifySecretToolError_SilentExitIsNotFound(t *testing.T) {
+	err := classifySecretToolError(&exec.ExitError{})
+	if !errors.Is(err, errMistralVibeKeyringNotFound) {
+		t.Fatalf("err = %v, want keyring not found", err)
+	}
+}
+
+func TestClassifySecretToolError_StderrMessageIsUnconsultable(t *testing.T) {
+	err := classifySecretToolError(&exec.ExitError{Stderr: []byte("Cannot autolaunch D-Bus without X11 $DISPLAY")})
+	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
+		t.Fatalf("err = %v, want keyring unconsultable", err)
+	}
+}
+
+func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
+	err := classifySecretToolError(&exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
+	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
+		t.Fatalf("err = %v, want keyring unsupported", err)
+	}
+}
+
+func TestMistralVibeStoreUnavailable_UnconsultableKeyring(t *testing.T) {
+	f := &fakeVibeLoginSources{
+		keyringErr: errMistralVibeKeyringUnconsultable,
+		home:       "/home/u",
+		now:        vibeLoginTestNow,
+	}
+	login := f.resolver().Resolve()
+	if login.State != MistralVibeLoginUnavailable {
+		t.Fatalf("state = %q, want unavailable", login.State)
+	}
+}
+
+// --- RED: unparseable OIDC expiry --------------------------------------------------
+
+func TestMistralVibeReadOnly_UnparseableOIDCExpiryRequiresReauth(t *testing.T) {
+	f := &fakeVibeLoginSources{
+		keyring: map[string]string{
+			vibeKeyringKey("ai.mistral.vibe.oidc", "cli-oidc:v1:tokens"): `{"access_token":"oidc-token","expires_at":"not-a-date"}`,
+		},
+		home: "/home/u",
+		now:  vibeLoginTestNow,
+	}
+	login := f.resolver().Resolve()
+	if login.State != MistralVibeLoginReauth {
+		t.Fatalf("state = %q, want reauth_required", login.State)
 	}
 }

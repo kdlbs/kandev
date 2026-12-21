@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -13,9 +14,10 @@ import (
 // own credential precedence: process environment, then the keyring (current
 // service then legacy), then $VIBE_HOME/.env, then unexpired OIDC tokens.
 // Nothing is written, rotated, or refreshed, and the credential value is
-// never logged or persisted: collectors receive only the source kind and
-// usability state via Projection. The token exists transiently so the launch
-// path can inject it into the agent environment.
+// never logged or persisted. The resolved value is returned only to
+// authorized in-process callers (the launch guard reads the state alone);
+// collectors and UI states receive only the source kind and usability state
+// via Projection.
 
 const (
 	mistralVibeKeyringService       = "ai.mistral.vibe"
@@ -48,12 +50,13 @@ const (
 )
 
 var (
-	errMistralVibeKeyringNotFound    = errors.New("mistral vibe: keyring entry not found")
-	errMistralVibeKeyringUnsupported = errors.New("mistral vibe: keyring unsupported on this platform")
+	errMistralVibeKeyringNotFound      = errors.New("mistral vibe: keyring entry not found")
+	errMistralVibeKeyringUnconsultable = errors.New("mistral vibe: keyring store unconsultable")
+	errMistralVibeKeyringUnsupported   = errors.New("mistral vibe: keyring unsupported on this platform")
 )
 
 // MistralVibeLogin is a resolved Vibe login. Token and Headers are transient:
-// they exist only to authorize launches and collector calls and must never be
+// they exist only to authorize authenticated collector calls and must never be
 // logged, persisted, or included in error strings.
 type MistralVibeLogin struct {
 	Kind    MistralVibeLoginKind
@@ -147,7 +150,8 @@ func (r *MistralVibeLoginResolver) resolveDotEnv() (MistralVibeLogin, bool) {
 
 // mistralVibeOIDCEntry is the cli-oidc:v1:tokens keyring payload. The exact
 // shape is owned by the Vibe login contract; the resolver reads it
-// defensively and treats anything unparseable as absent.
+// defensively: unparseable JSON or a missing token means no entry, while an
+// unparseable expiry means the login must be re-established.
 type mistralVibeOIDCEntry struct {
 	AccessToken string            `json:"access_token"`
 	ExpiresAt   string            `json:"expires_at"`
@@ -167,7 +171,9 @@ func (r *MistralVibeLoginResolver) resolveOIDC() (MistralVibeLogin, MistralVibeL
 	}
 	expires, err := time.Parse(time.RFC3339, entry.ExpiresAt)
 	if err != nil {
-		return MistralVibeLogin{}, MistralVibeLoginSetup
+		// The entry exists with a token but its validity cannot be proven:
+		// the login needs to be re-established, not set up from scratch.
+		return MistralVibeLogin{Kind: MistralVibeLoginOIDC, State: MistralVibeLoginReauth}, MistralVibeLoginReauth
 	}
 	if !expires.After(r.Now()) {
 		return MistralVibeLogin{Kind: MistralVibeLoginOIDC, State: MistralVibeLoginReauth}, MistralVibeLoginReauth
@@ -194,20 +200,32 @@ func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 }
 
 // mistralVibeSecretToolLookup reads one SecretService entry via secret-tool.
-// A missing binary maps to errMistralVibeKeyringUnsupported; an empty result
-// or a nonzero exit maps to errMistralVibeKeyringNotFound.
+// A missing binary maps to errMistralVibeKeyringUnsupported; the exit status
+// is classified by classifySecretToolError.
 func mistralVibeSecretToolLookup(service, account string) (string, error) {
 	out, err := exec.Command("secret-tool", "lookup", "service", service, "account", account).Output()
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return "", errMistralVibeKeyringNotFound
-		}
-		return "", errMistralVibeKeyringUnsupported
+		return "", classifySecretToolError(err)
 	}
 	v := strings.TrimSpace(string(out))
 	if v == "" {
 		return "", errMistralVibeKeyringNotFound
 	}
 	return v, nil
+}
+
+// classifySecretToolError maps a secret-tool failure to a keyring error. A
+// nonzero exit with no stderr message means the entry does not exist; a
+// nonzero exit that reports on stderr (locked collection, unreachable
+// SecretService) means the store itself could not be consulted; any other
+// failure (missing binary) means the platform has no SecretService support.
+func classifySecretToolError(err error) error {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if len(bytes.TrimSpace(exitErr.Stderr)) == 0 {
+			return errMistralVibeKeyringNotFound
+		}
+		return errMistralVibeKeyringUnconsultable
+	}
+	return errMistralVibeKeyringUnsupported
 }
