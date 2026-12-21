@@ -35,6 +35,11 @@ class EfficiencyTests(unittest.TestCase):
         self.assertIsNone(result["execution_critical_path_seconds"])
         self.assertIsNone(result["jobs"][0]["dependency_ready_delay_seconds"])
 
+    def test_cache_transfer_costs_are_separate(self):
+        self.jobs[0]['steps'] = [dict(self.jobs[0],name="Restore Node compile cache")]
+        self.assertEqual(self.report()["cache_restore_seconds"],120)
+        self.assertIsNone(self.report()["cache_save_seconds"])
+
     def test_attempt_and_source_cannot_mix(self):
         for field, value in [("run_attempt", 1), ("run_id", 99), ("head_sha", "other")]:
             with self.subTest(field=field):

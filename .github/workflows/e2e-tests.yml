@@ -55,6 +55,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
+      impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.test-only.outputs.run || steps.detect.outputs.run }}
       reason: ${{ steps.test-only.outputs.reason }}
 
@@ -65,6 +66,12 @@ jobs:
           # The base commit has to be present locally for the diff below.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Classify cumulative PR impact
+        id: impact
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-impact.py
 
       - name: Plan runner allocation
         id: plan
@@ -110,6 +117,7 @@ jobs:
             .github/scripts/go-cache-identity.*
             .github/actions/download-artifact-retry/**
             .github/scripts/ci-test-only-changes.py
+            .github/scripts/ci-*
             .github/scripts/changed-paths.py
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
@@ -204,6 +212,10 @@ jobs:
           vars.KANDEV_CI_RUNNER_STANDARD || 'ubuntu-latest' }}
     timeout-minutes: 35 # Allow a cold Go build to finish alongside the web bundle.
     outputs:
+      allocation: ${{ steps.schedule.outputs.allocation }}
+      selection: ${{ steps.schedule.outputs.selection }}
+      count: ${{ steps.e2e_catalog.outputs.count }}
+      containers: ${{ steps.e2e_catalog.outputs.containers }}
       catalog_attempt: ${{ steps.e2e_catalog.outputs.attempt }}
     env:
       COREPACK_HOME: /tmp/kandev-corepack
@@ -216,6 +228,7 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
@@ -256,6 +269,14 @@ jobs:
       - name: Install dependencies
         working-directory: apps
         run: pnpm install --frozen-lockfile
+
+      - name: Resolve storage consumers
+        id: consumers
+        env:
+          CANDIDATE: ${{ needs.changes.outputs.impact }}
+        run: |
+          python3 .github/scripts/ci-shadow.py resolve
+          python3 .github/scripts/ci-reuse.py
 
       # `build-web-e2e`, not `build-web`: the production web build no longer
       # bundles the pseudo QA catalog, and tests/i18n/pseudo-coverage.spec.ts
@@ -444,6 +465,8 @@ jobs:
 
       - name: Generate duration-aware E2E shard manifests
         id: e2e_catalog
+        env:
+          KANDEV_CI_IMPACT: ${{ steps.consumers.outputs.impact }}
         working-directory: apps/web
         run: |
           set -euo pipefail
@@ -461,6 +484,17 @@ jobs:
               --output-dir "$GITHUB_WORKSPACE/e2e-manifests"
           fi
           printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Allocate final matrices
+        id: schedule
+        env:
+          NORMAL_COUNT: ${{ steps.e2e_catalog.outputs.count }}
+          DOCKER_COUNT: ${{ steps.e2e_catalog.outputs.containers }}
+          DECISION: ${{ steps.consumers.outputs.impact }}
+          BURST: ${{ vars.KANDEV_CI_EXTERNAL_ENABLED }}
+          PERCENT: ${{ vars.KANDEV_CI_EXTERNAL_PERCENT }}
+          STANDARD: ${{ vars.KANDEV_CI_RUNNER_STANDARD }}
+        run: python3 .github/scripts/ci-shadow.py schedule
 
       - name: Upload E2E shard manifests
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -498,7 +532,7 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: E2E Shard ${{ matrix.shard }}/28
+    name: E2E Shard ${{ matrix.shard }}/${{ needs.build.outputs.count }}
     needs: [changes, build]
     if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.runner }}
@@ -530,9 +564,11 @@ jobs:
     env:
       NODE_OPTIONS: --dns-result-order=ipv4first
       KANDEV_E2E_CATALOG_PRODUCER_ATTEMPT: ${{ needs.build.outputs.catalog_attempt }}
+      KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
+      KANDEV_E2E_COUNT: ${{ needs.build.outputs.count }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.plan).e2e_matrix }}
+      matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}
 
     steps:
       - name: Checkout code
@@ -616,7 +652,7 @@ jobs:
 
       # Cross-job archive extraction does not preserve useful mtimes. Validate
       # the source revision and every required artifact checksum instead.
-      - name: Run planned E2E tests (shard ${{ matrix.shard }}/28)
+      - name: Run planned E2E tests (shard ${{ matrix.shard }}/${{ needs.build.outputs.count }})
         working-directory: apps/web
         env:
           E2E_SHARD: ${{ matrix.shard }}
@@ -707,7 +743,7 @@ jobs:
   # real sshd target; Kubernetes uses a pinned, disposable Kind cluster.
   # Sharded 6 ways — each shard is its own runner. See apps/web/e2e/README.md.
   e2e-containers:
-    name: E2E Containers Shard ${{ matrix.shard }}/6
+    name: E2E Containers Shard ${{ matrix.shard }}/${{ needs.build.outputs.containers }}
     needs: [changes, build, playwright_image]
     if: needs.changes.outputs.run == 'true'
     # This job intentionally runs on the host ubuntu runner (NOT the kandev-ci
@@ -721,10 +757,13 @@ jobs:
     timeout-minutes: 50
     env:
       KANDEV_E2E_CATALOG_PRODUCER_ATTEMPT: ${{ needs.build.outputs.catalog_attempt }}
+      KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
+      KANDEV_E2E_COUNT: ${{ needs.build.outputs.containers }}
+      CONTAINER_SHARD: ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(needs.build.outputs.allocation).docker }}
 
     steps:
       - name: Checkout code
@@ -1041,18 +1080,18 @@ jobs:
           echo "Kind node image: $KIND_NODE_IMAGE"
           echo "KANDEV_E2E_KIND_BIN=$tool_dir/kind" >> "$GITHUB_ENV"
           echo "KANDEV_E2E_KUBECTL_BIN=$tool_dir/kubectl" >> "$GITHUB_ENV"
-          echo "KANDEV_E2E_KIND_CLUSTER_NAME=kandev-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.shard }}" >> "$GITHUB_ENV"
-          echo "KANDEV_E2E_KIND_OWNERSHIP_MARKER=$RUNNER_TEMP/kandev-kind-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ matrix.shard }}.owned" >> "$GITHUB_ENV"
+          echo "KANDEV_E2E_KIND_CLUSTER_NAME=kandev-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${CONTAINER_SHARD}" >> "$GITHUB_ENV"
+          echo "KANDEV_E2E_KIND_OWNERSHIP_MARKER=$RUNNER_TEMP/kandev-kind-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${CONTAINER_SHARD}.owned" >> "$GITHUB_ENV"
 
       # Validate the same immutable build identity as the regular shards.
-      - name: Run planned container-backed E2E tests shard ${{ matrix.shard }}/6 (Docker + SSH + Kubernetes)
+      - name: Run planned container-backed E2E tests shard ${{ matrix.shard }}/${{ needs.build.outputs.containers }} (Docker + SSH + Kubernetes)
         working-directory: apps/web
         env:
           KANDEV_E2E_CONTAINERS: "1"
           E2E_SHARD: ${{ matrix.shard }}
           KANDEV_E2E_BUILD_IDENTITY: ${{ github.workspace }}/apps/backend/bin/e2e-build-identity.json
           KANDEV_E2E_EXPECTED_SOURCE_REVISION: ${{ github.sha }}
-        run: bash e2e/scripts/run-planned-shard.sh "$GITHUB_WORKSPACE/e2e-manifests/containers/${{ matrix.shard }}.json"
+        run: bash e2e/scripts/run-planned-shard.sh "$GITHUB_WORKSPACE/e2e-manifests/containers/${E2E_SHARD}.json"
 
       - name: Delete exact Kind cluster
         if: always() && steps.kubernetes.outputs.has_kubernetes == 'true'
@@ -1111,7 +1150,7 @@ jobs:
   e2e-kubernetes-compatibility:
     name: Kubernetes Compatibility (${{ matrix.kubernetes_version }})
     needs: [changes, build]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.build.outputs.selection == ''
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -1364,6 +1403,7 @@ jobs:
     env:
       COREPACK_HOME: /tmp/kandev-corepack
       KANDEV_E2E_CATALOG_PRODUCER_ATTEMPT: ${{ needs.build.outputs.catalog_attempt }}
+      KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
     defaults:
       run:
         shell: bash
@@ -1469,6 +1509,12 @@ jobs:
             --attachment-output e2e/retry-artifacts \
             --artifact-name e2e-timing-diagnostics \
             --artifact-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts"
+
+      - name: Compare proposed selection with full results
+        if: always() && needs.changes.outputs.run == 'true'
+        env:
+          ALL_SUCCESS: ${{ job.status == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: python3 .github/scripts/ci-shadow.py report
 
       - name: Write E2E timing summary
         if: always() && needs.changes.outputs.run == 'true'
@@ -1577,6 +1623,7 @@ jobs:
           path: |
             apps/web/e2e/timing-profile.json
             apps/web/e2e/retry-summary.json
+            apps/web/e2e/impact-report.json
             apps/web/e2e/retry-artifacts/
             apps/web/e2e/blob-reports/*metadata.json
           if-no-files-found: ignore
@@ -1752,6 +1799,9 @@ jobs:
             name="${entry%%:*}"
             result="${entry#*:}"
             required="${expected}"
+            if [[ "$name" == "e2e-kubernetes-compatibility" && -n "${KANDEV_E2E_SELECTION:-}" ]]; then
+              required=skipped
+            fi
             if [[ "${result}" != "${required}" ]]; then
               echo "${name}: expected ${required}, got ${result}" >&2
               exit 1

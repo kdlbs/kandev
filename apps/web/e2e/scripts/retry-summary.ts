@@ -13,6 +13,7 @@ import {
   type TimingStatus,
 } from "./e2e-timings";
 
+import { executionCatalog } from "./plan-shards";
 import { assertCatalogCoverage, readCatalogSnapshot } from "./native-catalog";
 
 export type RetryAttachment = TimingAttachment & {
@@ -401,7 +402,7 @@ function runCli(): void {
   }
   if (args.catalog) {
     assertCatalogCoverage(
-      readCatalogSnapshot(path.resolve(args.catalog), process.cwd()),
+      executionCatalog(readCatalogSnapshot(path.resolve(args.catalog), process.cwd())),
       observations,
     );
   }
