@@ -78,6 +78,8 @@ type Adapter struct {
 	mu                       sync.RWMutex
 	client                   *protocol.Client
 	info                     *AgentInfo
+	providerVersion          string
+	providerTurnStart        time.Time
 	threadID                 string
 	turnID                   string
 	promptPending            bool
@@ -181,6 +183,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	}
 	a.mu.Lock()
 	a.info = &AgentInfo{Name: name, Version: serverVersion}
+	a.providerVersion = response.UserAgent
 	a.models = models
 	a.mu.Unlock()
 	return nil
@@ -339,6 +342,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 	a.activeGeneration = generation
 	a.promptPending = true
+	a.providerTurnStart = time.Now()
 	a.mu.Unlock()
 	input := []protocol.UserInput{{Type: "text", Text: message}}
 	params := protocol.TurnStartParams{ThreadID: threadID, Input: input}
@@ -511,12 +515,6 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 	}
 	isRootThread := threadID == activeThreadID
 	rootThreadID, parentToolCallID, _ := a.eventScope(threadID)
-	if turnID != "" && isRootThread {
-		a.mu.Lock()
-		a.turnID = turnID
-		a.promptPending = false
-		a.mu.Unlock()
-	}
 	switch method {
 	case "turn/started":
 		a.handleTurnStarted(threadID, rootThreadID, turnID, isRootThread)
@@ -549,9 +547,13 @@ func (a *Adapter) handleTurnStarted(threadID, rootThreadID, turnID string, isRoo
 		a.emitChildStatus(threadID, childStatusRunning)
 		return
 	}
-	a.mu.RLock()
+	a.mu.Lock()
 	generation := a.activeGeneration
-	a.mu.RUnlock()
+	if a.promptPending && turnID != "" {
+		a.turnID = turnID
+		a.promptPending = false
+	}
+	a.mu.Unlock()
 	a.emit(streams.AgentEvent{Type: streams.EventTypeTurnStarted, SessionID: rootThreadID, OperationID: turnID, PromptGeneration: generation})
 }
 

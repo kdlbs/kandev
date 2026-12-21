@@ -176,6 +176,65 @@ func TestSessionNoticeVisibilityRollbackKeepsPendingWithheld(t *testing.T) {
 	require.False(t, projection.Changed)
 }
 
+func TestChildSessionNoticeSurvivesParentStartupSettlementAndReplay(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedNoticeVisibilitySession(t, repo)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	const title = "Recorded with another model"
+
+	root := noticeVisibilityEvent(t, 1, at, title)
+	_, err := repo.ReceiveAgentDeliveryEvent(ctx, root, root.Sequence)
+	require.NoError(t, err)
+	rootProjection, err := repo.ProjectSessionNoticeEventWithVisibility(ctx, root,
+		noticeVisibilityDeliveryEffect(root), models.SessionNoticeVisibilityDecision{
+			Pending: true, AttemptKey: "root-attempt", RecordedModel: "gpt-6.3-astra",
+		})
+	require.NoError(t, err)
+	require.True(t, rootProjection.Withheld)
+
+	child := noticeVisibilityEvent(t, 2, at.Add(time.Second), title)
+	var childEvent streams.AgentEvent
+	require.NoError(t, json.Unmarshal(child.Payload, &childEvent))
+	childEvent.ParentToolCallID = `"native-session":child-launch`
+	childEvent.SessionNotice.StartupModel = &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.3-astra", StartingModel: "gpt-6.1-sol",
+	}
+	child.Payload, err = json.Marshal(childEvent)
+	require.NoError(t, err)
+	_, err = repo.ReceiveAgentDeliveryEvent(ctx, child, child.Sequence)
+	require.NoError(t, err)
+	childProjection, err := repo.ProjectSessionNoticeEvent(ctx, child, noticeVisibilityDeliveryEffect(child))
+	require.NoError(t, err)
+	require.True(t, childProjection.Changed)
+	require.False(t, childProjection.Withheld)
+	require.True(t, deliveryNoticeKeyStored(t, repo, child.StreamID, child.Sequence))
+	assertVisibleNoticeTitles(t, repo, []string{title})
+
+	var persistedPayload []byte
+	require.NoError(t, repo.db.GetContext(ctx, &persistedPayload, repo.db.Rebind(`
+		SELECT payload FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?`),
+		child.StreamID, child.Sequence))
+	var persistedChild streams.AgentEvent
+	require.NoError(t, json.Unmarshal(persistedPayload, &persistedChild))
+	require.Equal(t, childEvent.ParentToolCallID, persistedChild.ParentToolCallID)
+	require.Empty(t, persistedChild.OperationID)
+	require.Equal(t, childEvent.SessionNotice.StartupModel, persistedChild.SessionNotice.StartupModel)
+
+	exposed, err := repo.ResolveSessionNoticeAttempt(ctx, noticeVisibilitySessionID,
+		"root-attempt", "gpt-6.3-astra", "gpt-6.3-astra")
+	require.NoError(t, err)
+	require.Empty(t, exposed, "the confirmed root warning stays hidden")
+	assertVisibleNoticeTitles(t, repo, []string{title})
+
+	_, err = repo.ReceiveAgentDeliveryEvent(ctx, child, child.Sequence)
+	require.NoError(t, err)
+	replayed, err := repo.ProjectSessionNoticeEvent(ctx, child, noticeVisibilityDeliveryEffect(child))
+	require.NoError(t, err)
+	require.False(t, replayed.Changed, "replaying the child receipt must not add another row")
+	assertVisibleNoticeTitles(t, repo, []string{title})
+}
+
 func seedNoticeVisibilitySession(t *testing.T, repo *Repository) {
 	t.Helper()
 	ctx := context.Background()

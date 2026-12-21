@@ -751,6 +751,10 @@ func (c *Client) promptOnce(
 		if kind, _ := errPayload.Details["kind"].(string); kind == "scheduled_turn_active" {
 			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrScheduledTurnActive)
 		}
+		if kind, _ := errPayload.Details["kind"].(string); kind == streams.PromptRefusalAdmissionDeferred {
+			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message,
+				&RequestNotSentError{Err: streams.ErrPromptAdmissionDeferred})
+		}
 		return fmt.Errorf("prompt failed: %s", errPayload.Message)
 	}
 
