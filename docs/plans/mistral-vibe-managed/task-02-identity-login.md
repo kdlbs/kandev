@@ -199,3 +199,33 @@ python3 scripts/lint-spec-files.py --all
   "next": "Ask the user to run one built-in Vibe session in the kandev-dev UI (repo registration required), record both identifiers, then implement the ACP adapter identity mapping test-first"
 }
 ```
+
+## Identity checkpoint result (2026-12-21)
+
+One real built-in Vibe session ran on the bespoke kandev-dev stack as a
+repo-less quick-chat task (user-approved API credit spend).
+
+- kandev task_id: `9895639b-d335-4d7e-91d2-b98b8da2d397`
+- kandev session_id: `5b92d01b-aad1-43cf-8f38-bf567f566d35`
+- kandev agent_execution_id: `c114fc68-5d77-4cd8-8f7c-79d59f01feb8`
+- ACP session ID, as recorded by kandev in session metadata
+  `metadata.acp.session_id`: `b6700971-f1f5-9467-0874-c4e231ccc993`
+- Vibe unified-store UUID (`$VIBE_HOME/logs/session/unified/<uuid>/`,
+  directory name and `meta.json` `session_id`): `b6700971-f1f5-9467-0874-c4e231ccc993`
+
+**The ACP session ID is identical to the Vibe unified-session UUID.** The
+mapping is a direct 1:1 identity, not a derivation: vibe-acp names its
+unified-store session with the same UUID it reports in the ACP
+`session/new` response, and kandev already records that value in session
+metadata. Secondary corroboration: the store's `meta.json`
+`environment.working_directory` is `/data/quick-chat/<kandev-session-id>`,
+the workspace kandev created for the session.
+
+The agent replied `CHECKPOINT OK` (recorded in the store journal); turn
+usage: 16164 input + 33 output tokens, model `mistral-5-0-flash`, mode
+`accept-edits`; session state `WAITING_FOR_INPUT` after the turn.
+
+Implementation consequence for the ACP adapter mapping: resolve the
+unified-store UUID from the recorded ACP session ID directly, and verify
+the store directory exists; if it does not, attribution is unavailable
+rather than guessed (per AC-AGENTS-MISTRAL-VIBE-002.4).
