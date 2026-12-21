@@ -291,10 +291,12 @@ function ExecutePayload({
   comment,
   status,
   shellExec,
+  visibleFailureExitCode,
 }: {
   comment: Message;
   status: string | undefined;
   shellExec: NonNullable<ToolCallMetadata["normalized"]>["shell_exec"] | undefined;
+  visibleFailureExitCode?: number;
 }) {
   if (payloadRetentionMarker(comment.metadata)) {
     return <ToolPayloadRemovedNotice metadata={comment.metadata} />;
@@ -306,6 +308,7 @@ function ExecutePayload({
       messageId={comment.id}
       messageStatus={status}
       summary={shellExec?.output}
+      visibleFailureExitCode={visibleFailureExitCode}
     />
   );
 }
@@ -339,7 +342,12 @@ export const ToolExecuteMessage = memo(function ToolExecuteMessage({
         </div>
         <ExitCodeLabel failed={failed} exitCode={exitCode} />
         <WorkDirectory workDir={workDir} worktreePath={worktreePath} />
-        <ExecutePayload comment={comment} status={messageStatus} shellExec={shellExec} />
+        <ExecutePayload
+          comment={comment}
+          status={messageStatus}
+          shellExec={shellExec}
+          visibleFailureExitCode={failed ? exitCode : undefined}
+        />
         {pairedExecutionMessage && (
           <PairedExecutionDetails
             execution={pairedExecutionMessage}

@@ -271,6 +271,7 @@ describe("ToolExecuteMessage output states", () => {
     expect(screen.getByText("standard error")).toBeTruthy();
     expect(screen.getByText("Output truncated")).toBeTruthy();
     expect(screen.getByTestId("tool-execute-exit-code").className).toContain("text-red");
+    expect(screen.getAllByText("Exit code 7")).toHaveLength(1);
   });
 
   it("renders unknown terminal exit neutrally and never reads a transcript body from summary metadata", () => {
@@ -340,6 +341,29 @@ describe("ToolExecuteMessage output states", () => {
     expect(screen.getByText("Command output unavailable.")).toBeTruthy();
     expect(screen.queryByText("No command output yet.")).toBeNull();
   });
+});
+
+it("keeps a different terminal exit visible beside the command summary", () => {
+  useShellOutputMock.mockReturnValue(
+    hookResult({
+      snapshot: {
+        message_id: "message-complete",
+        status: "failed",
+        updated_at: outputUpdatedAt,
+        output: { exit_code: 8 },
+      },
+    }),
+  );
+  render(
+    <ToolExecuteMessage
+      comment={executeMessage("complete", retainedOutputSummary({ exit_code: 7 }))}
+    />,
+  );
+
+  openOutput();
+
+  expect(screen.getByText("Exit code 7")).toBeTruthy();
+  expect(screen.getByText("Exit code 8")).toBeTruthy();
 });
 
 describe("ToolExecuteMessage cancelled result", () => {

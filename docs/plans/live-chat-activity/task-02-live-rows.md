@@ -311,458 +311,6 @@ sequential
   {
     "id": "live-replay",
     "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
-    "digest": "0f59c0213efb9fad6be348181de926a900f70e6bc1b37543dbc940b41def06ce",
-    "observed": "Desktop Chromium and mobile-chrome each passed all six integrated E2E tests. Task Chat kept 7 calls through ten Thinking updates, advanced to 8 at Edit, retained the earlier exit-7 failure, and showed Working with elapsed time through reconnect. Interruption and idle-session switch cleared the spinner and status.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/final/desktop/final-assets/compact-activity-helpers--desktop-editing.png"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
-    "digest": "0f59c0213efb9fad6be348181de926a900f70e6bc1b37543dbc940b41def06ce",
-    "observed": "Desktop Chromium and mobile-chrome each passed. Quick Chat opened six operations with two failed doctor commands and both exit codes on first expansion; the successful edit kept its completion marker. The paired mkdir appeared once, and terminal output was fetched only after its explicit control. Pseudo-locale and reduced-motion checks passed.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/final/desktop/final-assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
-    "digest": "0f59c0213efb9fad6be348181de926a900f70e6bc1b37543dbc940b41def06ce",
-    "observed": "Desktop and phone browser runs passed. Task Chat and Quick Chat revealed the final entry above their composers without document scrolling; Task Chat desktop/phone measured 212/340 CSS px and Quick Chat desktop/phone 731/451 CSS px, matching clipped-height expectations within one pixel. Nested inspection stayed anchored at 0 px; the short phone Quick Chat viewport was 568 by 320 CSS px.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/final/desktop/final-assets/compact-activity-helpers--desktop-activity.png"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
-    "digest": "0f59c0213efb9fad6be348181de926a900f70e6bc1b37543dbc940b41def06ce",
-    "observed": "Desktop Chromium and mobile-chrome both measured a 0 CSS px difference between the status label and grid centers in normal and reduced motion. Active and settled captures retain the metadata and outcome icon.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/final/desktop/final-assets/context-compaction--desktop-compaction-active.png"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 2,
-    "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7 + working tree",
-    "digest": "c3d9efc41f30d413c29cb546c61596a3817917afa00b2a4886b3e6ecc87e39d1",
-    "observed": "Desktop Chromium and mobile-chrome each passed all six integrated E2E tests. Task Chat kept 7 calls through ten Thinking updates, advanced to 8 at Edit, retained the earlier exit-7 failure, and showed Working with elapsed time through reconnect. Interruption and idle-session switch cleared the spinner and status.",
-    "verdict": "pass",
-    "resolution": "Rebased onto current main and repeated the scripted Task Chat sequence, reconnect, interruption and idle-session switch on desktop Chromium and mobile Chrome.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/desktop/e2e.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 2,
-    "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7 + working tree",
-    "digest": "c3d9efc41f30d413c29cb546c61596a3817917afa00b2a4886b3e6ecc87e39d1",
-    "observed": "Desktop and mobile E2E runs passed. Quick Chat opened six operations with two failed doctor commands and both exit codes on first expansion; the successful edit kept its completion marker. The paired mkdir appeared once, terminal output loaded only after its explicit control, and pseudo-locale and reduced-motion checks passed.",
-    "verdict": "pass",
-    "resolution": "Repeated the six-call Quick Chat failure sequence on desktop Chromium and mobile Chrome against the rebased implementation.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/desktop/e2e.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 2,
-    "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7 + working tree",
-    "digest": "c3d9efc41f30d413c29cb546c61596a3817917afa00b2a4886b3e6ecc87e39d1",
-    "observed": "The six-call group opened with its last operation above the composer on desktop and phone, including the 568 by 320 phone viewport; groups that already fit required no extra reveal, nested inspection moved 0 px, and older history preserved later content and follow state. Measured reveal deltas were 731 px desktop Quick Chat and 451 px phone Quick Chat.",
-    "verdict": "pass",
-    "resolution": "Repeated overflow, older-group, already-visible and nested inspection checks on desktop and phone after the rebase.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/desktop/e2e.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 2,
-    "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7 + working tree",
-    "digest": "c3d9efc41f30d413c29cb546c61596a3817917afa00b2a4886b3e6ecc87e39d1",
-    "observed": "Desktop Chromium and mobile-chrome each measured a 0 CSS px difference between the status label and grid centers in normal and reduced motion. Active and settled captures retain the metadata and outcome icon.",
-    "verdict": "pass",
-    "resolution": "Repeated active, reduced-motion and settled compaction checks on desktop and phone after the rebase.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/desktop/e2e.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "observed": "The seven-call Task Chat replay stayed at seven through ten Thinking summaries, advanced on the edit, retained an earlier exit-7 failure, and showed Working with elapsed time across reconnect. Quick Chat paired the mkdir tool and terminal records once. Desktop Chromium and mobile-chrome each passed all six integrated tests.",
-    "verdict": "pass",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "observed": "The six-call Quick Chat group showed the two failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone.",
-    "verdict": "pass",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched the calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer.",
-    "verdict": "pass",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "observed": "Desktop and phone center differences were 0 CSS px in normal and reduced motion. The settled output retained its outcome icon, token counts, compaction mode and duration.",
-    "verdict": "pass",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 4,
-    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
-    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
-    "observed": "The seven-call Task Chat replay stayed at seven through ten Thinking summaries, advanced on the edit, retained an earlier exit-7 failure, and showed Working with elapsed time across reconnect. Quick Chat paired the mkdir tool and terminal records once. Desktop Chromium and mobile-chrome each passed all six integrated tests.",
-    "verdict": "pass",
-    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 4,
-    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
-    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
-    "observed": "The six-call Quick Chat group showed both failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone.",
-    "verdict": "pass",
-    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 4,
-    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
-    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
-    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer.",
-    "verdict": "pass",
-    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 4,
-    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
-    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
-    "observed": "Desktop and phone center differences were 0 CSS px in normal and reduced motion. The settled output retained its outcome icon, token counts, compaction mode and duration.",
-    "verdict": "pass",
-    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 5,
-    "revision": "feature commit 11022ee995126ff67c14a864adfbbc096c407a22 on base 443305d47a3163850688179355581d279712b78d; release metadata 3d84f36343238db38b320c673aa638e53991f1fa",
-    "digest": "7bf23dacb13fed4612e79ea372e2780b4f5f97083783eca4467b1c9cbbb5e4f6",
-    "observed": "The seven-call Task Chat replay stayed at seven through ten Thinking summaries, advanced on the edit, retained an earlier exit-7 failure, and showed Working with elapsed time across reconnect. Quick Chat paired the mkdir tool and terminal records once. Desktop Chromium and mobile-chrome each passed all six integrated tests. The PR release entry validated against the current main base.",
-    "verdict": "pass",
-    "resolution": "Declared the PR release highlight as part of the work order, validated it against PR 6053 and the current base, and retained the refreshed source/test evidence.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 5,
-    "revision": "feature commit 11022ee995126ff67c14a864adfbbc096c407a22 on base 443305d47a3163850688179355581d279712b78d; release metadata 3d84f36343238db38b320c673aa638e53991f1fa",
-    "digest": "7bf23dacb13fed4612e79ea372e2780b4f5f97083783eca4467b1c9cbbb5e4f6",
-    "observed": "The six-call Quick Chat group showed both failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone. The PR release entry validated against the current main base.",
-    "verdict": "pass",
-    "resolution": "Declared the PR release highlight as part of the work order, validated it against PR 6053 and the current base, and retained the refreshed source/test evidence.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 5,
-    "revision": "feature commit 11022ee995126ff67c14a864adfbbc096c407a22 on base 443305d47a3163850688179355581d279712b78d; release metadata 3d84f36343238db38b320c673aa638e53991f1fa",
-    "digest": "7bf23dacb13fed4612e79ea372e2780b4f5f97083783eca4467b1c9cbbb5e4f6",
-    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer. The PR release entry validated against the current main base.",
-    "verdict": "pass",
-    "resolution": "Declared the PR release highlight as part of the work order, validated it against PR 6053 and the current base, and retained the refreshed source/test evidence.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 5,
-    "revision": "feature commit 11022ee995126ff67c14a864adfbbc096c407a22 on base 443305d47a3163850688179355581d279712b78d; release metadata 3d84f36343238db38b320c673aa638e53991f1fa",
-    "digest": "7bf23dacb13fed4612e79ea372e2780b4f5f97083783eca4467b1c9cbbb5e4f6",
-    "observed": "Desktop and phone center differences were 0 CSS px in normal and reduced motion. The settled output retained its outcome icon, token counts, compaction mode and duration. The PR release entry validated against the current main base.",
-    "verdict": "pass",
-    "resolution": "Declared the PR release highlight as part of the work order, validated it against PR 6053 and the current base, and retained the refreshed source/test evidence.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 6,
-    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
-    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
-    "observed": "All six desktop Chromium and six mobile-chrome E2E tests passed. The seven-call Thinking sequence keeps the count and newest summary, the next Edit advances to eight, reconnect retains the quiet status, and a later prose item no longer leaves the old Thinking preview live. The focused 117-test suite, typecheck and changed-file lint passed.",
-    "verdict": "pass",
-    "resolution": "Fixed Thinking tail selection so later transcript items settle the preview, then replayed the integrated desktop and phone scenarios on the candidate.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 6,
-    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
-    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
-    "observed": "Desktop Chromium and mobile-chrome each passed all six integrated E2E tests. The six-call Quick Chat group exposes both failed commands and exit codes on first expansion. A paired execution error remains red even when its terminal record reports exit 0; technical details preserve the execution result and fetch by the execution ID, while primary output continues to fetch by the terminal ID.",
-    "verdict": "pass",
-    "resolution": "Combined the paired execution and terminal outcomes in the visible action while preserving each record ID for lazy output inspection; replayed the failure inspection on desktop and phone.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 6,
-    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
-    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
-    "observed": "All desktop and phone E2E tests passed. Reveal deltas matched clipped height within 1 CSS px: 212 and 367 px on desktop, 340 and 451 px on phone; nested inspection displacement was 0 px. The last entry remained above each composer and document scroll stayed at 0.",
-    "verdict": "pass",
-    "resolution": "Corrected anchor compensation to follow the measured header displacement and rechecked six-entry reveal, older history, already-visible groups and nested inspection on desktop and phone.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 6,
-    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
-    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
-    "observed": "Desktop Chromium and mobile-chrome both passed the active and settled compaction scenarios. The grid and status label centers differ by 0 CSS px in normal and reduced-motion probes; settled captures retain the result icon and metadata.",
-    "verdict": "pass",
-    "resolution": "Repeated active and settled context compaction checks, including reduced motion, on the desktop and phone after the paired-outcome correction.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 7,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + working tree diff SHA-256 318e05185092cf2638dea9bcb10b84e0e2b9a4338e7e7f7a99a1a54317eb7cef",
-    "digest": "c7774e1c5504c63696d41f4f16309af12916e3a55fd12dbd3aad2d0a261c4c7f",
-    "observed": "On the current paired-output inputs, the seven-call Thinking and edit progression, quiet-gap/reconnect behavior and paired Quick Chat row still pass the desktop and phone integrated journeys (6/6 each). The package-focused Vitest set passed 127 tests across 7 files; the same-summary A/B output regression stays lazy by source ID.",
-    "verdict": "pass",
-    "resolution": "Refreshed the paired-execution retained-output path after preserving a distinct lazy disclosure for each execution ID. Replayed the integrated desktop and phone scenarios on current frontend inputs.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log"
-    ]
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 7,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + working tree diff SHA-256 318e05185092cf2638dea9bcb10b84e0e2b9a4338e7e7f7a99a1a54317eb7cef",
-    "digest": "c7774e1c5504c63696d41f4f16309af12916e3a55fd12dbd3aad2d0a261c4c7f",
-    "observed": "Both failed commands and exit codes remain visible on first expansion, and opening retained output fetches only the requested source ID. The current component and adjacent suites passed 127/127; desktop and phone integrated journeys each passed 6/6. Existing reduced-motion, translation and touch checks passed.",
-    "verdict": "pass",
-    "resolution": "Kept each retained source independently inspectable when summary metadata matches, and verified output requests remain demand-driven. Replayed the integrated desktop and phone inspection journeys.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log"
-    ]
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 7,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + working tree diff SHA-256 318e05185092cf2638dea9bcb10b84e0e2b9a4338e7e7f7a99a1a54317eb7cef",
-    "digest": "c7774e1c5504c63696d41f4f16309af12916e3a55fd12dbd3aad2d0a261c4c7f",
-    "observed": "Current desktop and phone integrated journeys each passed 6/6, including the six-entry reveal, older history and nested inspection stability assertions. The paired-output change is inside the nested detail content; current layout journeys remained green and the existing per-surface geometry evidence remains valid for their fixtures.",
-    "verdict": "pass",
-    "resolution": "Replayed the current desktop and phone group-reveal journeys after the paired-output correction; the nested inspection and reveal geometry assertions passed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log"
-    ]
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 7,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + working tree diff SHA-256 318e05185092cf2638dea9bcb10b84e0e2b9a4338e7e7f7a99a1a54317eb7cef",
-    "digest": "c7774e1c5504c63696d41f4f16309af12916e3a55fd12dbd3aad2d0a261c4c7f",
-    "observed": "Current desktop Chromium and mobile-chrome integrated journeys each passed 6/6, including active and settled compaction. The paired-output selector does not alter the compaction row; existing normal/reduced-motion geometry probes retain their measured 0 CSS px center delta.",
-    "verdict": "pass",
-    "resolution": "Replayed the current desktop and phone compaction journeys after the paired-output correction; active, reduced-motion and settled alignment checks passed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log"
-    ]
-  },
-  {
-    "id": "live-replay",
-    "attempt": 8,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 b5caedfaf87c7c5b0ea8288d45f979903a435c95e2cdf5624a439cd6d40ded35",
-    "digest": "9d00c932da3cf9f5a95008b6483e862cff142dac9b35f125a0ade60074206ea5",
-    "resolution": "Full attempt 8 review records and proof hashes are archived at /root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json (SHA-256 645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1); superseded by attempt 9.",
-    "observed": "Attempt 8 passed; full surfaces and evidence remain in its private archive.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json": "645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1"
-    }
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 8,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 b5caedfaf87c7c5b0ea8288d45f979903a435c95e2cdf5624a439cd6d40ded35",
-    "digest": "9d00c932da3cf9f5a95008b6483e862cff142dac9b35f125a0ade60074206ea5",
-    "resolution": "Full attempt 8 review records and proof hashes are archived at /root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json (SHA-256 645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1); superseded by attempt 9.",
-    "observed": "Attempt 8 passed; full surfaces and evidence remain in its private archive.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json": "645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1"
-    }
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 8,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 b5caedfaf87c7c5b0ea8288d45f979903a435c95e2cdf5624a439cd6d40ded35",
-    "digest": "9d00c932da3cf9f5a95008b6483e862cff142dac9b35f125a0ade60074206ea5",
-    "resolution": "Full attempt 8 review records and proof hashes are archived at /root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json (SHA-256 645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1); superseded by attempt 9.",
-    "observed": "Attempt 8 passed; full surfaces and evidence remain in its private archive.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json": "645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1"
-    }
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 8,
-    "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 b5caedfaf87c7c5b0ea8288d45f979903a435c95e2cdf5624a439cd6d40ded35",
-    "digest": "9d00c932da3cf9f5a95008b6483e862cff142dac9b35f125a0ade60074206ea5",
-    "resolution": "Full attempt 8 review records and proof hashes are archived at /root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json (SHA-256 645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1); superseded by attempt 9.",
-    "observed": "Attempt 8 passed; full surfaces and evidence remain in its private archive.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt9-ead03a2e/proofs/attempt8-results.json": "645bfb07c2f903489b1dc7f011a2802120771fa5eaf39e23a44e0a62e1e215b1"
-    }
-  },
-  {
-    "id": "live-replay",
-    "attempt": 9,
-    "revision": "See the exact archived attempt-9 record.",
-    "digest": "87f7480d471305a9908a35d73dd62ba97f0fdac69e97e82ad81b403539433d91",
-    "resolution": "Full attempt-9 result and evidence map preserved in /root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json (SHA-256 bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778).",
-    "observed": "See the hash-checked private archive for the complete prior result.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json": "bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778"
-    }
-  },
-  {
-    "id": "failure-inspection",
-    "attempt": 9,
-    "revision": "See the exact archived attempt-9 record.",
-    "digest": "87f7480d471305a9908a35d73dd62ba97f0fdac69e97e82ad81b403539433d91",
-    "resolution": "Full attempt-9 result and evidence map preserved in /root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json (SHA-256 bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778).",
-    "observed": "See the hash-checked private archive for the complete prior result.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json": "bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778"
-    }
-  },
-  {
-    "id": "reveal-group-end",
-    "attempt": 9,
-    "revision": "See the exact archived attempt-9 record.",
-    "digest": "87f7480d471305a9908a35d73dd62ba97f0fdac69e97e82ad81b403539433d91",
-    "resolution": "Full attempt-9 result and evidence map preserved in /root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json (SHA-256 bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778).",
-    "observed": "See the hash-checked private archive for the complete prior result.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json": "bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778"
-    }
-  },
-  {
-    "id": "compaction-alignment",
-    "attempt": 9,
-    "revision": "See the exact archived attempt-9 record.",
-    "digest": "87f7480d471305a9908a35d73dd62ba97f0fdac69e97e82ad81b403539433d91",
-    "resolution": "Full attempt-9 result and evidence map preserved in /root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json (SHA-256 bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778).",
-    "observed": "See the hash-checked private archive for the complete prior result.",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json": "bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778"
-    }
-  },
-  {
-    "id": "live-replay",
-    "attempt": 10,
     "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 7a18ec5044864c87229fbf588c6ffebc3bb184fe6ea4b7610e5af12afcdff3e6 (temporary GIT_INDEX_FILE from HEAD includes only the untracked live activity test)",
     "digest": "5ef22b8002531540b37919627334da9a7bd689f1fe1676852dcc23aa0e21e31c",
     "resolution": "Extracted viewport activation and message-ID checks into small helpers after the normal lint hook rejected the prior candidate; reran focused checks and integrated desktop and phone E2E.",
@@ -856,8 +404,89 @@ sequential
     }
   },
   {
+    "id": "live-replay",
+    "attempt": 2,
+    "revision": "bdb6aaf24b50813cc99c82ec9b47806f31312cf0 + working tree patch SHA-256 22f1c61a580ec2d18db3c3ed13995a5ac0ed3d9a8677c114da7155af25e88d17",
+    "digest": "31575067e134e2e9b2e6ac93d101a16e85418c9b27325a3509d2e4d96455d1ee",
+    "resolution": "Refreshed the scenario fingerprint after the matching failure exit-code correction. Reran the current-source desktop and phone activity/output suites and both context compaction suites. Kept the prior reviewed surface captures because the correction affects only an explicitly opened output detail, outside those captures.",
+    "observed": "Current-source desktop compact-activity E2E passed 4/4 activity cases and phone E2E passed 4/4, including the seven-call Thinking replay, reconnect, interruption and Quick Chat history. Desktop and phone output E2E passed 4/4 and 2/2.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt"
+    ],
+    "review": {
+      "desktop/thinking": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-thinking-collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The latest distinct summary starts the collapsed row.",
+        "visual_verdict": "pass",
+        "visual": "The grid remains ahead of the variable summary."
+      },
+      "desktop/editing": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-editing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The row follows the current edit.",
+        "visual_verdict": "pass",
+        "visual": "The current action stays easy to scan."
+      },
+      "desktop/gap": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-gap.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The working status describes the quiet interval.",
+        "visual_verdict": "pass",
+        "visual": "Elapsed time remains beside the status."
+      },
+      "desktop/reconnected": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-reconnected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reconnect keeps the current gap status.",
+        "visual_verdict": "pass",
+        "visual": "The compact row remains readable."
+      },
+      "phone/thinking": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-thinking-collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The latest distinct summary starts the collapsed row.",
+        "visual_verdict": "pass",
+        "visual": "The fixed grid precedes the clipped summary."
+      },
+      "phone/editing": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-editing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The row follows the current edit.",
+        "visual_verdict": "pass",
+        "visual": "The action remains legible at phone width."
+      },
+      "phone/gap": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-gap.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The working status describes the quiet interval.",
+        "visual_verdict": "pass",
+        "visual": "Elapsed time remains beside the status."
+      },
+      "phone/reconnected": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-reconnected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reconnect keeps the current gap status.",
+        "visual_verdict": "pass",
+        "visual": "The row remains readable on phone."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt": "0820d4fffd635e67d19de9dad1fa5f95039255989b243be7f095084f1fdf1fa0",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-thinking-collapsed.png": "2a71b01ab70e1ae71af433c4765b22883fabbf07af558e8a1c94e8f9eb0b8f11",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-editing.png": "761d9c95fcb5c6c5959e00867f6c266c2390e467154f27eba5e9fae741e0c32f",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-gap.png": "212cb54cb87a617733763a38838b160e3609b09ade4fb97db8bf6d8a34f72954",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-reconnected.png": "273d426b3aaeeb8e256cf9be04c1fa6d039976ef23da60cfd2445797ccf18545",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-thinking-collapsed.png": "1466938b1da301621dec58196d8f0abe4dd3b6da84702379f891cf7436b6085c",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-editing.png": "ac001be2bd190333acd5b27c211944635423f1b3873dfc5dc48a935fbc7550ad",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-gap.png": "ca426ad91fe0d0aa7978783b9210f2eb21e768ac525d913c1c14145d87222341",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-reconnected.png": "0714bc03633102e5ea40e7036b972ce6125e7c07cc589eda9be04fc5134eb543"
+    }
+  },
+  {
     "id": "failure-inspection",
-    "attempt": 10,
+    "attempt": 1,
     "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 7a18ec5044864c87229fbf588c6ffebc3bb184fe6ea4b7610e5af12afcdff3e6 (temporary GIT_INDEX_FILE from HEAD includes only the untracked live activity test)",
     "digest": "5ef22b8002531540b37919627334da9a7bd689f1fe1676852dcc23aa0e21e31c",
     "resolution": "Reran paired-failure, exit-code ownership, same-size lazy-output and deduplication regressions with current desktop and phone activity inspection captures.",
@@ -947,8 +576,89 @@ sequential
     }
   },
   {
+    "id": "failure-inspection",
+    "attempt": 2,
+    "revision": "bdb6aaf24b50813cc99c82ec9b47806f31312cf0 + working tree patch SHA-256 22f1c61a580ec2d18db3c3ed13995a5ac0ed3d9a8677c114da7155af25e88d17",
+    "digest": "31575067e134e2e9b2e6ac93d101a16e85418c9b27325a3509d2e4d96455d1ee",
+    "resolution": "Refreshed the scenario fingerprint after the matching failure exit-code correction. Reran the current-source desktop and phone activity/output suites and both context compaction suites. Kept the prior reviewed surface captures because the correction affects only an explicitly opened output detail, outside those captures.",
+    "observed": "Desktop and phone first-expansion failure inspection passed. Matching fetched and summary failure exit codes render once; distinct codes remain visible. Paired output remains lazy and is requested only after the explicit control.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt"
+    ],
+    "review": {
+      "desktop/collapsed": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The six-call count and failure count remain visible.",
+        "visual_verdict": "pass",
+        "visual": "The collapsed summary fits the row."
+      },
+      "desktop/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-failure-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each failed command shows its exit code.",
+        "visual_verdict": "pass",
+        "visual": "Failure details sit with their command."
+      },
+      "desktop/settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful entries keep their completion mark.",
+        "visual_verdict": "pass",
+        "visual": "The full group remains readable above the composer."
+      },
+      "desktop/reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure details remain available with reduced motion.",
+        "visual_verdict": "pass",
+        "visual": "The settled layout remains readable."
+      },
+      "phone/collapsed": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The six-call count and failure count remain visible.",
+        "visual_verdict": "pass",
+        "visual": "The collapsed summary fits the phone row."
+      },
+      "phone/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-failure-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each failed command shows its exit code.",
+        "visual_verdict": "pass",
+        "visual": "Failure details remain readable on phone."
+      },
+      "phone/settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful entries keep their completion mark.",
+        "visual_verdict": "pass",
+        "visual": "The group bottom stays above the composer."
+      },
+      "phone/reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure details remain available with reduced motion.",
+        "visual_verdict": "pass",
+        "visual": "The settled layout remains readable."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt": "0820d4fffd635e67d19de9dad1fa5f95039255989b243be7f095084f1fdf1fa0",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png": "4158314e090fb3ca50ccca85772847d374374f4883f5fc21ca7c3cfaf7bed9fc",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-failure-details.png": "7847d2130425c10ab4352a83fa7b335fb15ea9965cda8a5931a2f0d41dea861a",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png": "7847d2130425c10ab4352a83fa7b335fb15ea9965cda8a5931a2f0d41dea861a",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-reduced-motion.png": "7847d2130425c10ab4352a83fa7b335fb15ea9965cda8a5931a2f0d41dea861a",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png": "bfb4258a208d21a2d9d962e78b214a806bada5f5e23abbc4b7d8d75c27fd85ef",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-failure-details.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-reduced-motion.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137"
+    }
+  },
+  {
     "id": "reveal-group-end",
-    "attempt": 10,
+    "attempt": 1,
     "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 7a18ec5044864c87229fbf588c6ffebc3bb184fe6ea4b7610e5af12afcdff3e6 (temporary GIT_INDEX_FILE from HEAD includes only the untracked live activity test)",
     "digest": "5ef22b8002531540b37919627334da9a7bd689f1fe1676852dcc23aa0e21e31c",
     "resolution": "Refreshed desktop and phone geometry and captures after the helper-only E2E refactor; checked fitting, overflow, history and nested inspection states.",
@@ -1043,8 +753,86 @@ sequential
     }
   },
   {
+    "id": "reveal-group-end",
+    "attempt": 2,
+    "revision": "bdb6aaf24b50813cc99c82ec9b47806f31312cf0 + working tree patch SHA-256 22f1c61a580ec2d18db3c3ed13995a5ac0ed3d9a8677c114da7155af25e88d17",
+    "digest": "31575067e134e2e9b2e6ac93d101a16e85418c9b27325a3509d2e4d96455d1ee",
+    "resolution": "Refreshed the scenario fingerprint after the matching failure exit-code correction. Reran the current-source desktop and phone activity/output suites and both context compaction suites. Kept the prior reviewed surface captures because the correction affects only an explicitly opened output detail, outside those captures.",
+    "observed": "Desktop and phone compact activity E2E passed, including Quick Chat six-call first expansion, reveal geometry and composer containment. The phone reveal case passed on its first local attempt.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt"
+    ],
+    "review": {
+      "desktop/six-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "All six entries are visible after opening.",
+        "visual_verdict": "pass",
+        "visual": "The group bottom stays above the composer."
+      },
+      "desktop/overflow": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The opened historical group stays anchored.",
+        "visual_verdict": "pass",
+        "visual": "The final entry remains above the composer."
+      },
+      "desktop/older-group": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Older history opens at its bottom.",
+        "visual_verdict": "pass",
+        "visual": "Newer replies keep their position."
+      },
+      "desktop/already-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Visible entries remain anchored.",
+        "visual_verdict": "pass",
+        "visual": "Nested inspection does not move the header."
+      },
+      "phone/six-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-fitting-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "All six entries fit in the tall phone viewport.",
+        "visual_verdict": "pass",
+        "visual": "The last entry ends above the composer."
+      },
+      "phone/overflow": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The last entry remains reachable in the short viewport.",
+        "visual_verdict": "pass",
+        "visual": "The composer stays below the group bottom."
+      },
+      "phone/older-group": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Older history opens at its bottom.",
+        "visual_verdict": "pass",
+        "visual": "Newer replies keep their position."
+      },
+      "phone/already-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Visible entries remain anchored.",
+        "visual_verdict": "pass",
+        "visual": "Nested inspection does not displace the header."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt": "0820d4fffd635e67d19de9dad1fa5f95039255989b243be7f095084f1fdf1fa0",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png": "7847d2130425c10ab4352a83fa7b335fb15ea9965cda8a5931a2f0d41dea861a",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/compact-activity-helpers--desktop-history.png": "94c5c6bdac2854ec250094a870c66ccade3ab62a7dc41125956142906eff500d",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-fitting-expanded.png": "c440788e89e5f7cf285961289c62db9f7703e7c4c21a5dce20ff0a8bc9f03cb8",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/compact-activity-helpers--phone-history.png": "6ddae99abac54ef301905c8d2bddaeda81b85c251f719a7ad346d3c0b0344aea"
+    }
+  },
+  {
     "id": "compaction-alignment",
-    "attempt": 10,
+    "attempt": 1,
     "revision": "b70091578e75b71fd1a7e837c619f732717219c6 + apps/web worktree diff SHA-256 7a18ec5044864c87229fbf588c6ffebc3bb184fe6ea4b7610e5af12afcdff3e6 (temporary GIT_INDEX_FILE from HEAD includes only the untracked live activity test)",
     "digest": "5ef22b8002531540b37919627334da9a7bd689f1fe1676852dcc23aa0e21e31c",
     "resolution": "Repeated the active, reduced-motion and settled checks on desktop Chromium and mobile Chrome after refreshing the integrated run.",
@@ -1107,6 +895,75 @@ sequential
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/runner.log": "23d681b2354cffb5da3cb3c99bf99a896fd14249e4a38203342356d8625f53f5",
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/test-results/chat-context-compaction-AC-8b595-uced-motion-before-settling-chromium/compaction-alignment.json": "245324f3a5465bf810a0ffce09909dd310fc1f16b0459ed6add3f0872624b12c",
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/test-results/chat-mobile-context-compac-30cde-uced-motion-before-settling-mobile-chrome/compaction-alignment.json": "5f72871cd34b4c908716c0d4f7cbeef9c2f2c801e41ef954f7c8cc71e03cdb7b",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-active.png": "95dbdd137fd03054a3337149e138777be87f7b74ea748395b35e985d6289c38b",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-reduced-motion.png": "435acaeda2ccf5447186ee78a8ab6b2a616fdadc90895c35de5da50c237e2a06",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-settled.png": "6b4afe0ebe1534faf2fc71980a72c07a4c6fdca37f74258d98057b7a75e17966",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-active.png": "6970870d2f7e06cc7f8fa572199152b212c83d21d81fb2844c86a4be7faa26ad",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-reduced-motion.png": "8203585462da6f22cce5aa9dd0a57f5a57a859847aa1a6231d669ea938db9605",
+      "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-settled.png": "c7f899d95f886ecc4651defcf1d10351564211d13eec62a47be052b36e6899a0"
+    }
+  },
+  {
+    "id": "compaction-alignment",
+    "attempt": 2,
+    "revision": "bdb6aaf24b50813cc99c82ec9b47806f31312cf0 + working tree patch SHA-256 22f1c61a580ec2d18db3c3ed13995a5ac0ed3d9a8677c114da7155af25e88d17",
+    "digest": "31575067e134e2e9b2e6ac93d101a16e85418c9b27325a3509d2e4d96455d1ee",
+    "resolution": "Refreshed the scenario fingerprint after the matching failure exit-code correction. Reran the current-source desktop and phone activity/output suites and both context compaction suites. Kept the prior reviewed surface captures because the correction affects only an explicitly opened output detail, outside those captures.",
+    "observed": "Desktop and phone context compaction E2E passed 2/2 on each surface, including normal motion, reduced motion and settled metadata.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt",
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/desktop-compaction.log",
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/phone-compaction.log"
+    ],
+    "review": {
+      "desktop/compacting": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One label describes active compaction.",
+        "visual_verdict": "pass",
+        "visual": "The grid and label share a center."
+      },
+      "desktop/compacting-reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reduced motion stays static.",
+        "visual_verdict": "pass",
+        "visual": "The indicator remains aligned."
+      },
+      "desktop/compaction-settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Settled metadata remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The completed row stays readable."
+      },
+      "phone/compacting": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One label describes active compaction.",
+        "visual_verdict": "pass",
+        "visual": "The grid and label share a center."
+      },
+      "phone/compacting-reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reduced motion stays static.",
+        "visual_verdict": "pass",
+        "visual": "The indicator remains aligned."
+      },
+      "phone/compaction-settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca-attempt10-20261221/mobile/assets/mobile-context-compaction--phone-compaction-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Settled metadata remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The completed row stays readable."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/verification-summary.txt": "0820d4fffd635e67d19de9dad1fa5f95039255989b243be7f095084f1fdf1fa0",
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/desktop-compaction.log": "21c298d5829a4d6082bda88c4e3805777676190351f3e92ece14035d91877def",
+      "/root/.cache/kdev-control/runs/lca-delivery-bdb6-recheck-20261221/phone-compaction.log": "717c5d698e47a18fd2ed2f67fa3bf7f92b1a3482a26fdddcf7434f9fb477c575",
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-active.png": "95dbdd137fd03054a3337149e138777be87f7b74ea748395b35e985d6289c38b",
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-reduced-motion.png": "435acaeda2ccf5447186ee78a8ab6b2a616fdadc90895c35de5da50c237e2a06",
       "/root/.cache/kdev-control/runs/lca-attempt10-20261221/desktop/repeat/assets/context-compaction--desktop-compaction-settled.png": "6b4afe0ebe1534faf2fc71980a72c07a4c6fdca37f74258d98057b7a75e17966",

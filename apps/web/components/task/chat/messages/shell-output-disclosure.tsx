@@ -18,6 +18,7 @@ type ShellOutputDisclosureProps = {
   messageId: string;
   messageStatus?: string;
   summary?: ShellExecOutputSummary;
+  visibleFailureExitCode?: number;
 };
 
 function formatOutputSize(summary: ShellExecOutputSummary | undefined) {
@@ -45,13 +46,32 @@ function OutputTranscript({ output }: { output: ShellCommandOutput }) {
   );
 }
 
-function ResultDetails({ snapshot }: { snapshot: ShellCommandOutputSnapshot }) {
+function isVisibleFailureExitCode(
+  failed: boolean,
+  exitCode: number | undefined,
+  visibleFailureExitCode: number | undefined,
+) {
+  return failed && typeof exitCode === "number" && exitCode === visibleFailureExitCode;
+}
+
+function ResultDetails({
+  snapshot,
+  visibleFailureExitCode,
+}: {
+  snapshot: ShellCommandOutputSnapshot;
+  visibleFailureExitCode?: number;
+}) {
   const { t } = useTranslation();
   const { output, status } = snapshot;
   const normalizedStatus = normalizeToolCallStatus(status);
   if (!isTerminalToolCallStatus(status) && !output.truncated) return null;
   const knownExit = typeof output.exit_code === "number";
   const failed = normalizedStatus === "error" || (knownExit && output.exit_code !== 0);
+  const exitCodeAlreadyVisible = isVisibleFailureExitCode(
+    failed,
+    output.exit_code,
+    visibleFailureExitCode,
+  );
   const succeeded = normalizedStatus === "complete" && knownExit && output.exit_code === 0;
   let exitClass = "text-muted-foreground";
   if (knownExit && failed) exitClass = "text-red-600 dark:text-red-400";
@@ -60,7 +80,7 @@ function ResultDetails({ snapshot }: { snapshot: ShellCommandOutputSnapshot }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/40 pt-2 text-xs text-muted-foreground">
       {output.truncated && <span>{t("task:outputTruncated")}</span>}
-      {isTerminalToolCallStatus(status) && (
+      {isTerminalToolCallStatus(status) && !exitCodeAlreadyVisible && (
         <span className={cn("font-mono", exitClass)}>
           {knownExit
             ? t("task:exitCodeShell", { exitCode: output.exit_code })
@@ -84,12 +104,14 @@ function DisclosureContent({
   error,
   retry,
   messageStatus,
+  visibleFailureExitCode,
 }: {
   snapshot: ShellCommandOutputSnapshot | null;
   isLoading: boolean;
   error: Error | null;
   retry: () => void;
   messageStatus?: string;
+  visibleFailureExitCode?: number;
 }) {
   const { t } = useTranslation();
   if (isToolPayloadRemovedError(error)) {
@@ -115,7 +137,9 @@ function DisclosureContent({
         <p className="text-xs text-muted-foreground">{emptyLabel}</p>
       )}
       {snapshot && <OutputTranscript output={snapshot.output} />}
-      {snapshot && <ResultDetails snapshot={snapshot} />}
+      {snapshot && (
+        <ResultDetails snapshot={snapshot} visibleFailureExitCode={visibleFailureExitCode} />
+      )}
     </div>
   );
 }
@@ -125,6 +149,7 @@ export function ShellOutputDisclosure({
   messageId,
   messageStatus,
   summary,
+  visibleFailureExitCode,
 }: ShellOutputDisclosureProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useActivityDisclosure("output", messageId);
@@ -153,7 +178,13 @@ export function ShellOutputDisclosure({
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        {isOpen && <DisclosureContent {...output} messageStatus={messageStatus} />}
+        {isOpen && (
+          <DisclosureContent
+            {...output}
+            messageStatus={messageStatus}
+            visibleFailureExitCode={visibleFailureExitCode}
+          />
+        )}
       </CollapsibleContent>
     </Collapsible>
   );
