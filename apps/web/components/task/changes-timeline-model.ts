@@ -45,7 +45,7 @@ export type ChangesTimelineRow =
       count: number;
       repositoryName: string;
       collapsed: boolean;
-      sticky: true;
+      paddingBlockEndPx?: number;
     }
   | {
       kind: "directory";
@@ -167,7 +167,6 @@ export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRo
     if (showHeaders || links.length) {
       rows.push({
         kind: "repository",
-        sticky: true,
         key,
         repositoryName: name,
         collapsed,
@@ -182,7 +181,16 @@ export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRo
     for (const section of sections) appendWorkingTreeSectionRows(rows, section, args, name);
     for (const row of history.get(name) ?? []) rows.push(row);
   }
-  return rows;
+  return addAdjacentRepositorySpacing(rows);
+}
+
+const REPOSITORY_HEADING_GAP_PX = 4;
+
+function addAdjacentRepositorySpacing(rows: ChangesTimelineRow[]): ChangesTimelineRow[] {
+  return rows.map((row, index) => {
+    if (row.kind !== "repository" || rows[index + 1]?.kind !== "repository") return row;
+    return { ...row, paddingBlockEndPx: REPOSITORY_HEADING_GAP_PX };
+  });
 }
 
 function appendWorkingTreeSectionRows(
