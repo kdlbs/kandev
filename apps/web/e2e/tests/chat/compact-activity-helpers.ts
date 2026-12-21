@@ -3,7 +3,7 @@ import path from "node:path";
 import { writeFile } from "node:fs/promises";
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
-import { watchWs } from "../../helpers/causal-waits";
+import { watchWs, type WsFrame } from "../../helpers/causal-waits";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 import { quickChatFailureInspection } from "./quick-chat-compact-activity-helpers";
@@ -24,6 +24,25 @@ async function runningElapsedSeconds(status: Locator) {
     seconds += Number(value) * (multipliers[unit] ?? 1);
   }
   return seconds;
+}
+
+async function requireMessageId(
+  eventPromise: Promise<WsFrame>,
+  missingEvent: string,
+  missingMessageId: string,
+) {
+  const event = await eventPromise.catch((cause: unknown) => {
+    throw new Error(missingEvent, { cause });
+  });
+  const messageId = event.payload.message_id;
+  if (typeof messageId !== "string") throw new Error(missingMessageId);
+  return { event, messageId };
+}
+
+async function activateAtViewport(locator: Locator, phone: boolean, desktopKey?: string) {
+  if (phone) await locator.tap();
+  else if (desktopKey) await locator.press(desktopKey);
+  else await locator.click();
 }
 
 export function activityCases(phone: boolean) {
@@ -287,10 +306,12 @@ function liveActivity(phone: boolean) {
     prCapture,
   }) => {
     test.setTimeout(90000);
+    if (!phone) await page.setViewportSize({ width: 1280, height: 1000 });
     const ws = watchWs(page);
     const start = path.join(backend.tmpDir, randomUUID());
     const baseCalls = path.join(backend.tmpDir, randomUUID());
     const thoughts = path.join(backend.tmpDir, randomUUID());
+    const streamedThought = path.join(backend.tmpDir, randomUUID());
     const next = path.join(backend.tmpDir, randomUUID());
     const olderResult = path.join(backend.tmpDir, randomUUID());
     const editFinish = path.join(backend.tmpDir, randomUUID());
@@ -308,11 +329,9 @@ function liveActivity(phone: boolean) {
       'e2e:shell_result("pnpm lint","passed")',
       'e2e:shell_result("pnpm test","passed")',
       `e2e:await_file(${JSON.stringify(thoughts)})`,
-      ...Array.from(
-        { length: 10 },
-        (_, index) =>
-          `e2e:thinking(${JSON.stringify(`Thought ${index + 1}: checking the toolbar rules`)})`,
-      ),
+      'e2e:thinking("Streaming reasoning starts.\\n")',
+      `e2e:await_file(${JSON.stringify(streamedThought)})`,
+      'e2e:thinking("Continuation from the same streamed summary.")',
       `e2e:await_file(${JSON.stringify(next)})`,
       'e2e:tool_use("Edit", {"file_path":"README.md"})',
       `e2e:await_file(${JSON.stringify(olderResult)})`,
@@ -344,30 +363,94 @@ function liveActivity(phone: boolean) {
           payload.session_id === task.session_id && payload.type === "tool_execute",
       });
       await writeFile(start, "start first call");
-      const firstCallEvent = await firstCall.catch((cause: unknown) => {
-        throw new Error("Missing the first live shell call event", { cause });
-      });
+      const { event: firstCallEvent, messageId: firstMessageId } = await requireMessageId(
+        firstCall,
+        "Missing the first live shell call event",
+        "First shell call has no message ID",
+      );
       expect(firstCallEvent.payload.content).toBe("ls docs");
-      const firstMessageId = firstCallEvent.payload.message_id;
-      if (typeof firstMessageId !== "string") throw new Error("First shell call has no message ID");
       const group = chat.getByTestId("activity-toggle");
       await expect(group).toHaveAttribute("aria-expanded", "false");
       const initial = await group.elementHandle();
-      await (phone ? group.tap() : group.click());
+      await activateAtViewport(group, phone);
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
       await writeFile(baseCalls, "start remaining calls");
       await expect(chat.getByTestId("activity-command")).toHaveCount(7);
       await expect(group).toContainText("7 tool calls");
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
+      await activateAtViewport(group, phone);
+      await expect(group).toHaveAttribute("aria-expanded", "false");
       const thoughtSequence = ws.waitForEvent("session.message.added", {
         where: (payload) => payload.session_id === task.session_id && payload.type === "thinking",
       });
       await writeFile(thoughts, "start thoughts");
-      await thoughtSequence.catch((cause: unknown) => {
-        throw new Error("Missing live Thinking activity", { cause });
-      });
-      await expect(group).toContainText("Thought 10: checking the toolbar rules");
+      const { messageId: streamedThoughtId } = await requireMessageId(
+        thoughtSequence,
+        "Missing live Thinking activity",
+        "The streamed Thinking summary has no message ID",
+      );
+      await writeFile(streamedThought, "continue the same stream");
+      await expect
+        .poll(async () => {
+          const listed = await api.listSessionMessages(task.session_id!);
+          return listed.messages
+            .filter((item) => item.type === "thinking")
+            .filter((item) => {
+              const content = String(item.metadata?.thinking ?? item.content ?? "");
+              return (
+                content.includes("Streaming reasoning starts.") &&
+                content.includes("Continuation from the same streamed summary.")
+              );
+            })
+            .map((item) => item.id);
+        })
+        .toEqual([streamedThoughtId]);
+      await expect(group.getByTestId("activity-description")).toHaveText(
+        "Streaming reasoning starts.",
+      );
+      const summaries = Array.from({ length: 10 }, (_, index) =>
+        index === 9
+          ? "Summary 10: current reasoning remains available while retained terminal records finish."
+          : `Summary ${index + 1}: current reasoning`,
+      );
+      const summaryIds = new Set<string>();
+      for (const summary of summaries) {
+        const added = ws.waitForEvent("session.message.added", {
+          where: (payload) =>
+            payload.session_id === task.session_id &&
+            payload.type === "thinking" &&
+            payload.content === summary,
+        });
+        await api.seedSessionMessage(task.session_id, { type: "thinking", content: summary });
+        const { messageId } = await requireMessageId(
+          added,
+          `Missing distinct Thinking summary: ${summary}`,
+          `Thinking summary has no message ID: ${summary}`,
+        );
+        summaryIds.add(messageId);
+      }
+      expect(summaryIds.size).toBe(summaries.length);
+      const latestSummary =
+        "Summary 10: current reasoning remains available while retained terminal records finish.";
+      const currentSummary = group.getByTestId("activity-description");
+      await expect(currentSummary).toHaveText(latestSummary);
+      await expect(currentSummary).toHaveAttribute("title", latestSummary);
+      const collapsedTextMetrics = await currentSummary.evaluate((element) => ({
+        text: element.textContent,
+        textOverflow: getComputedStyle(element).textOverflow,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      }));
+      expect(collapsedTextMetrics.text).toBe(latestSummary);
+      expect(collapsedTextMetrics.textOverflow).toBe("ellipsis");
+      if (phone)
+        expect(collapsedTextMetrics.scrollWidth).toBeGreaterThan(collapsedTextMetrics.clientWidth);
+      await expect(group).toHaveAttribute("aria-expanded", "false");
       await expect(group.getByTestId("activity-operation-count")).toHaveText("7");
+      const surface = phone ? "phone" : "desktop";
+      await prCapture.screenshot(`${surface}-thinking-collapsed`, {
+        caption: "The collapsed activity header starts with the latest distinct Thinking summary",
+      });
       const spinner = group.locator(".spinner-grid");
       await expect(spinner).toBeVisible();
       await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -394,10 +477,53 @@ function liveActivity(phone: boolean) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitForTwoFrames(page);
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
-      const surface = phone ? "phone" : "desktop";
-      await prCapture.screenshot(`${surface}-thinking`, {
-        caption: "The live activity row keeps the newest Thinking summary",
+      await activateAtViewport(group, phone);
+      await expect(group).toHaveAttribute("aria-expanded", "true");
+      await expect(currentSummary).toHaveText(latestSummary);
+      const originalViewport = page.viewportSize();
+      if (!originalViewport) throw new Error("Thinking summary viewport is unavailable");
+      if (phone) {
+        await page.setViewportSize({ ...originalViewport, height: 1200 });
+        await waitForTwoFrames(page);
+      }
+      await expect(currentSummary).toBeInViewport();
+      const expandedHeaderGeometry = await currentSummary.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          text: element.textContent,
+          textOverflow: getComputedStyle(element).textOverflow,
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        };
       });
+      expect(expandedHeaderGeometry.text).toBe(latestSummary);
+      expect(expandedHeaderGeometry.textOverflow).toBe("ellipsis");
+      expect(expandedHeaderGeometry.y).toBeGreaterThanOrEqual(0);
+      expect(expandedHeaderGeometry.y + expandedHeaderGeometry.height).toBeLessThanOrEqual(
+        expandedHeaderGeometry.viewportHeight,
+      );
+      if (phone) {
+        expect(expandedHeaderGeometry.scrollWidth).toBeGreaterThan(
+          expandedHeaderGeometry.clientWidth,
+        );
+      }
+      await writeFile(
+        test.info().outputPath("thinking-header-geometry.json"),
+        JSON.stringify(expandedHeaderGeometry),
+      );
+      await prCapture.screenshot(`${surface}-thinking-expanded`, {
+        caption: "The expanded activity header keeps the latest distinct Thinking summary",
+      });
+      if (phone) {
+        await page.setViewportSize(originalViewport);
+        await waitForTwoFrames(page);
+      }
       const editStarted = ws.waitForEvent("session.message.added", {
         where: (payload) => payload.session_id === task.session_id && payload.type === "tool_call",
       });
@@ -470,9 +596,9 @@ function liveActivity(phone: boolean) {
       await prCapture.screenshot(`${surface}-reconnected`, {
         caption: "Reconnect retains the gap status and elapsed time",
       });
-      await (phone ? reconnectedGroup.tap() : reconnectedGroup.click());
+      await activateAtViewport(reconnectedGroup, phone);
       await expect(reconnectedChat.getByTestId("activity-command")).toHaveCount(7);
-      await (phone ? reconnectedGroup.tap() : reconnectedGroup.press("Enter"));
+      await activateAtViewport(reconnectedGroup, phone, "Enter");
       const completed = ws.waitForEvent("session.turn.completed", {
         where: (payload) => payload.session_id === task.session_id,
       });
@@ -498,7 +624,7 @@ function liveActivity(phone: boolean) {
         : reconnectedSession.sessionTabBySessionId(idleSession.session_id);
       if (phone) await page.getByTestId("mobile-sessions-pill").tap();
       await expect(idleTab).toBeVisible({ timeout: 15_000 });
-      await (phone ? idleTab.tap() : idleTab.click());
+      await activateAtViewport(idleTab, phone);
       await waitForStableActiveSession(page, idleSession.session_id);
       const idleChat = page.locator(
         `[data-testid="session-chat"][data-session-id="${idleSession.session_id}"]:visible`,

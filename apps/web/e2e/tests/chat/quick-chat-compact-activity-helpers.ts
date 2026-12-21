@@ -1,5 +1,7 @@
+import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { writeFile } from "node:fs/promises";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { waitForAgentSessionInput } from "./agent-message-comments-helpers";
 import {
   startRowFrameProbe,
@@ -9,6 +11,99 @@ import {
   waitForTranscriptOverflow,
   waitForTwoFrames,
 } from "./reading-stability-helpers";
+
+async function verifyPhoneFitViewport(
+  page: Page,
+  dialog: Locator,
+  list: Locator,
+  group: Locator,
+  prCapture: PrAssetCapture,
+) {
+  const shortViewport = page.viewportSize();
+  if (!shortViewport) throw new Error("Quick Chat phone viewport is unavailable");
+  await page.setViewportSize({ width: 393, height: 900 });
+  await waitForTwoFrames(page);
+  await waitForTranscriptOverflow(list);
+  await waitForTranscriptEnd(list);
+  const row = await group.evaluate((element) => element.closest('[id^="msg-"]')!.id);
+  const before = await list.evaluate((element, rowId) => {
+    const target = element.querySelector<HTMLElement>(`[id="${CSS.escape(rowId)}"]`);
+    if (!target) throw new Error(`Missing fitting Quick Chat activity row ${rowId}`);
+    return {
+      scrollTop: element.scrollTop,
+      documentScrollY: window.scrollY,
+      rootTop: element.getBoundingClientRect().top,
+      rootBottom: element.getBoundingClientRect().bottom,
+      rowTop: target.getBoundingClientRect().top,
+    };
+  }, row);
+
+  await group.tap();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  const after = await list.evaluate((element, rowId) => {
+    const target = element.querySelector<HTMLElement>(`[id="${CSS.escape(rowId)}"]`);
+    if (!target) throw new Error(`Missing expanded Quick Chat activity row ${rowId}`);
+    const entries = Array.from(target.querySelectorAll<HTMLElement>("[data-activity-entry]"));
+    const root = element.getBoundingClientRect();
+    return {
+      scrollTop: element.scrollTop,
+      maxScrollTop: element.scrollHeight - element.clientHeight,
+      documentScrollY: window.scrollY,
+      rowHeight: target.getBoundingClientRect().height,
+      rootTop: root.top,
+      rootBottom: root.bottom,
+      entries: entries.map((entry) => {
+        const bounds = entry.getBoundingClientRect();
+        return { top: bounds.top, bottom: bounds.bottom };
+      }),
+    };
+  }, row);
+  const composer = dialog.locator(".tiptap.ProseMirror");
+  const composerBox = await composer.boundingBox();
+  if (!composerBox) throw new Error("Quick Chat phone composer geometry is unavailable");
+  const fitsAvailableViewport = after.rowHeight <= after.rootBottom - after.rootTop;
+  const revealOverflow = Math.max(0, after.rowHeight - (after.rootBottom - before.rowTop));
+  const availableReveal = Math.max(0, after.maxScrollTop - before.scrollTop);
+  const expectedReveal = Math.min(availableReveal, revealOverflow);
+  const actualReveal = after.scrollTop - before.scrollTop;
+  expect(fitsAvailableViewport).toBe(true);
+  expect(after.entries).toHaveLength(6);
+  expect(after.entries.every((entry) => entry.top >= after.rootTop - 1)).toBe(true);
+  expect(after.entries.every((entry) => entry.bottom <= after.rootBottom + 1)).toBe(true);
+  expect(
+    Math.abs(actualReveal - expectedReveal),
+    `Fitting viewport reveal geometry: ${JSON.stringify({
+      before,
+      after,
+      revealOverflow,
+      availableReveal,
+      expectedReveal,
+      actualReveal,
+    })}`,
+  ).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.documentScrollY - before.documentScrollY)).toBeLessThanOrEqual(1);
+  expect(after.rootBottom).toBeLessThanOrEqual(composerBox.y + 1);
+  await writeFile(
+    test.info().outputPath("reveal-group-fit.json"),
+    JSON.stringify({
+      before,
+      after,
+      fitsAvailableViewport,
+      revealOverflow,
+      availableReveal,
+      expectedReveal,
+      actualReveal,
+      composerTop: composerBox.y,
+    }),
+  );
+  await prCapture.screenshot("phone-quick-activity-fitting-expanded", {
+    caption: "All six Quick Chat entries fit above the composer on a tall phone viewport",
+  });
+  await group.tap();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize(shortViewport);
+  await waitForTwoFrames(page);
+}
 
 // @covers AC-UI-COMPACT-ACTIVITY-003.1 AC-UI-COMPACT-ACTIVITY-003.4 AC-UI-COMPACT-ACTIVITY-003.5 AC-UI-COMPACT-ACTIVITY-002.2
 export function quickChatFailureInspection(phone: boolean) {
@@ -161,6 +256,7 @@ export function quickChatFailureInspection(phone: boolean) {
       await prCapture.screenshot(phone ? "phone-quick-activity" : "desktop-quick-activity", {
         caption: "Quick Chat compact activity before inspection",
       });
+      if (phone) await verifyPhoneFitViewport(page, dialog, list, group, prCapture);
 
       const row = await group.evaluate((element) => element.closest('[id^="msg-"]')!.id);
       if (!phone) {
@@ -221,10 +317,12 @@ export function quickChatFailureInspection(phone: boolean) {
       const availableReveal = Math.max(0, after.maxScrollTop - before.scrollTop);
       const expectedReveal = Math.min(availableReveal, revealOverflow);
       const actualReveal = after.scrollTop - before.scrollTop;
+      const fitsAvailableViewport = after.rowHeight <= after.rootBottom - after.rootTop;
       expect(Math.abs(actualReveal - expectedReveal)).toBeLessThanOrEqual(1);
       expect(after.lastEntryBottom).toBeLessThanOrEqual(after.rootBottom + 1);
       expect(Math.abs(after.documentScrollY - before.documentScrollY)).toBeLessThanOrEqual(1);
-      if (after.rowHeight <= after.rootBottom - after.rootTop) {
+      expect(fitsAvailableViewport).toBe(!phone);
+      if (fitsAvailableViewport) {
         expect(after.firstEntryTop).toBeGreaterThanOrEqual(after.rootTop - 1);
       }
       const frames = await stopRowFrameProbe(page);
@@ -241,6 +339,7 @@ export function quickChatFailureInspection(phone: boolean) {
           availableReveal,
           expectedReveal,
           actualReveal,
+          fitsAvailableViewport,
           composerTop: composerBox.y,
           frameProbe: frames,
         }),

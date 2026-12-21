@@ -72,7 +72,7 @@ function TurnGroupHeader({
       aria-expanded={isExpanded}
       onClick={onToggle}
       className={cn(
-        "flex items-center gap-2 w-full min-w-0 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left px-2 py-1.5 -mx-2 rounded",
+        "grid w-full min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left px-2 py-1.5 -mx-2 rounded",
         "hover:bg-muted/30 transition-colors cursor-pointer",
       )}
     >
@@ -91,25 +91,32 @@ function TurnGroupHeader({
           {count}
         </span>
       )}
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        {showIndicator && <GridSpinner className="text-muted-foreground" />}
+      </span>
       <span
+        data-testid="activity-description"
         className="min-w-0 truncate font-mono text-xs text-muted-foreground"
         title={description}
       >
         {description}
       </span>
-      {showIndicator && <GridSpinner className="text-muted-foreground shrink-0" />}
-      {outcome && (
-        <span
-          className="shrink-0 text-xs text-destructive"
-          aria-label={outcome}
-          data-testid="activity-failure-count"
-        >
-          {outcome}
-        </span>
-      )}
-      {cancelled && (
-        <span className="shrink-0 text-xs text-muted-foreground">{t("task:statusCancelled")}</span>
-      )}
+      <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+        {outcome && (
+          <span
+            className="shrink-0 text-xs text-destructive"
+            aria-label={outcome}
+            data-testid="activity-failure-count"
+          >
+            {outcome}
+          </span>
+        )}
+        {cancelled && (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {t("task:statusCancelled")}
+          </span>
+        )}
+      </span>
     </button>
   );
 }

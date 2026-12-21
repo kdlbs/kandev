@@ -8,7 +8,7 @@ import { GridSpinner } from "@/components/grid-spinner";
 import { transformPathsInText } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
 import { ShellOutputDisclosure } from "./shell-output-disclosure";
-import { normalizeToolCallStatus } from "./tool-status";
+import { normalizeToolCallStatus, type NormalizedToolCallStatus } from "./tool-status";
 import {
   hasProjectedShellOutput,
   type ShellExecOutputSummary,
@@ -142,6 +142,8 @@ function pairedExecutionResult(
 }
 
 function pairedExecutionOutputDetails(
+  execution: Message,
+  outputOwner: Message,
   executionOutput: ShellExecOutputSummary | undefined,
   output: ShellExecOutputSummary | undefined,
 ) {
@@ -152,11 +154,10 @@ function pairedExecutionOutputDetails(
       executionOutput.truncated),
   );
   const differs = hasDetails && shellOutputDetailsDiffer(executionOutput, output);
-  const hasDisplayableOutput = Boolean(
-    differs &&
-    executionOutput &&
-    (hasProjectedShellOutput(executionOutput) || executionOutput.truncated),
+  const hasRetainedOutput = Boolean(
+    executionOutput && (hasProjectedShellOutput(executionOutput) || executionOutput.truncated),
   );
+  const hasDisplayableOutput = execution.id !== outputOwner.id && hasRetainedOutput;
   return {
     differs,
     output: hasDisplayableOutput ? executionOutput : undefined,
@@ -166,10 +167,15 @@ function pairedExecutionOutputDetails(
 function pairedExecutionExitCode(
   executionOutput: ShellExecOutputSummary | undefined,
   output: ShellExecOutputSummary | undefined,
+  outputStatus: NormalizedToolCallStatus | undefined,
 ) {
-  return typeof executionOutput?.exit_code === "number" &&
-    executionOutput.exit_code !== output?.exit_code
-    ? executionOutput.exit_code
+  const executionExitCode = executionOutput?.exit_code;
+  const outputExitCode = output?.exit_code;
+  const outputShowsExitCode =
+    typeof outputExitCode === "number" && isFailedExecute(outputStatus, outputExitCode);
+  return typeof executionExitCode === "number" &&
+    !(outputShowsExitCode && executionExitCode === outputExitCode)
+    ? executionExitCode
     : undefined;
 }
 
@@ -185,16 +191,30 @@ function pairedExecutionDetailState(
   const output = outputMetadata?.normalized?.shell_exec?.output;
   const statusKey = pairedExecutionStatusDetail(executionStatus, outputStatus);
   const result = pairedExecutionResult(executionMetadata, outputMetadata);
-  const outputDetails = pairedExecutionOutputDetails(executionOutput, output);
-  const exitCode = pairedExecutionExitCode(executionOutput, output);
+  const failed = isFailedExecute(executionStatus, executionOutput?.exit_code);
+  const outputDetails = pairedExecutionOutputDetails(
+    execution,
+    outputOwner,
+    executionOutput,
+    output,
+  );
+  const exitCode = pairedExecutionExitCode(executionOutput, output, outputStatus);
 
-  if (!statusKey && !result && exitCode === undefined && !outputDetails.differs) return null;
+  if (
+    !statusKey &&
+    !result &&
+    exitCode === undefined &&
+    !outputDetails.differs &&
+    !outputDetails.output
+  ) {
+    return null;
+  }
 
   return {
     statusKey,
     result,
     exitCode,
-    failed: isFailedExecute(executionStatus, executionOutput?.exit_code),
+    failed,
     output: outputDetails.output,
     status: executionStatus,
   };
@@ -212,33 +232,38 @@ function PairedExecutionDetails({
   const { t } = useTranslation();
   const details = pairedExecutionDetailState(execution, outputOwner);
   if (!details) return null;
+  const hasTechnicalDetails = Boolean(details.statusKey || details.result || details.output);
 
   return (
-    <details
-      className="min-w-0 text-xs text-muted-foreground"
-      data-testid="tool-execute-paired-details"
-    >
-      <summary className="cursor-pointer rounded text-xs">{t("task:technicalDetails")}</summary>
-      <div className="mt-1 space-y-1.5 border-l-2 border-border/30 pl-3">
-        {details.statusKey && <p>{t(details.statusKey)}</p>}
-        {details.result && (
-          <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-            {transformPathsInText(details.result, worktreePath)}
-          </pre>
-        )}
-        {typeof details.exitCode === "number" && (
-          <ExitCodeLabel failed={details.failed} exitCode={details.exitCode} />
-        )}
-        {details.output && (
-          <ShellOutputDisclosure
-            sessionId={execution.session_id}
-            messageId={execution.id}
-            messageStatus={details.status}
-            summary={details.output}
-          />
-        )}
-      </div>
-    </details>
+    <>
+      {details.failed && typeof details.exitCode === "number" && (
+        <ExitCodeLabel failed exitCode={details.exitCode} />
+      )}
+      {hasTechnicalDetails && (
+        <details
+          className="min-w-0 text-xs text-muted-foreground"
+          data-testid="tool-execute-paired-details"
+        >
+          <summary className="cursor-pointer rounded text-xs">{t("task:technicalDetails")}</summary>
+          <div className="mt-1 space-y-1.5 border-l-2 border-border/30 pl-3">
+            {details.statusKey && <p>{t(details.statusKey)}</p>}
+            {details.result && (
+              <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {transformPathsInText(details.result, worktreePath)}
+              </pre>
+            )}
+            {details.output && (
+              <ShellOutputDisclosure
+                sessionId={execution.session_id}
+                messageId={execution.id}
+                messageStatus={details.status}
+                summary={details.output}
+              />
+            )}
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -297,7 +322,7 @@ export const ToolExecuteMessage = memo(function ToolExecuteMessage({
   const displayCommand = transformPathsInText(command, worktreePath);
   const workDir = shellExec?.work_dir;
   const exitCode = shellExec?.output?.exit_code;
-  const failed = isFailedExecute(status, exitCode);
+  const failed = isFailedExecute(messageStatus, exitCode);
 
   return (
     <div className="flex w-full min-w-0 items-start gap-3 px-2 py-1 -mx-2">

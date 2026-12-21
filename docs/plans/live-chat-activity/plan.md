@@ -118,14 +118,21 @@ Extend activityCases in compact-activity-helpers.ts via compact-activity.spec.ts
 
 ## Verification results
 
-- Refreshed on `443305d47a3163850688179355581d279712b78d`; Task 02 corrections are in `1233f088a8bc5c495149dfb1dc6f87cf440e385a`. Implementation handoff passed with identity `aaca5e3fcb81e219099d1f86aee57cb55a150b4c1285411ffcdf8ae801ca13cd`.
-- The Task 01 paired-execution replay and Task 02 live rows, paired outcomes, disclosure persistence, reveal positioning and compaction alignment have current pass results in their work orders.
-- Focused Vitest: 117 tests passed across 5 files. Frontend typecheck, changed-file web lint and Prettier passed.
-- Desktop Chromium and mobile-chrome E2E: 6 tests passed in each project. Reveal geometry matched expected deltas within 1 CSS px; nested inspection displacement was 0 px and compaction label/grid centers differed by 0 px in normal and reduced motion.
-- ACP v2 paired-execution and mock compaction tests passed on the current base; the E2E runner built the backend and web app.
-- Plan validation, full specification validation, docs validation, Prettier, changed-file lint and `git diff --check` passed.
-- Current test logs, screenshots and geometry probes are retained under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/`; earlier integrated implementation evidence remains under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/`.
-- Hosted CI is pending the Draft PR phase.
+- The refreshed candidate is based on `443305d47a3163850688179355581d279712b78d` at local head `b70091578e75b71fd1a7e837c619f732717219c6`. Its current `apps/web` diff SHA-256 is `7a18ec5044864c87229fbf588c6ffebc3bb184fe6ea4b7610e5af12afcdff3e6`. Task 02 attempt 10 uses digest `5ef22b8002531540b37919627334da9a7bd689f1fe1676852dcc23aa0e21e31c`. `python3 scripts/plan.py handoff docs/plans/live-chat-activity --phase implement --base 443305d47a3163850688179355581d279712b78d --check-format --summary` returned `action=complete` with identity `54edc3697b5f3d7f2fe3cdc932aa52a52d214e6dc354e999bac7792cdc19d9ee`.
+- The first normal commit attempt was stopped by the web-lint hook because the E2E helper complexity was 22 (limit 15); no commit was created and no hooks were bypassed. Viewport activation and message-ID checks were extracted into small helpers. Eight focused Vitest files passed 132 tests. Typecheck, changed-file Oxlint and formatting passed.
+- Desktop compact activity and compaction E2E passed 6/6 twice; mobile passed 6/6. Fresh evidence in `/root/.cache/kdev-control/runs/lca-attempt10-20261221/` includes ten-summary collapsed and expanded screenshots, fitting and short-phone six-entry captures, reveal probes, compaction geometry and the hook failure log. Reveal deltas stayed within 0.5 CSS px; compaction centers differed by 0 px in normal and reduced motion on desktop and phone.
+- The previous scoped review passed the paired-output fix on attempt-9 inputs. The lint-driven helper refactor changes the review input, so renewed review is required before committing or pushing. Hosted CI still reflects the last pushed head `b70091578e75b71fd1a7e837c619f732717219c6`.
+- Reproduce the app diff hash from the repository root with a temporary index based on HEAD. This includes the untracked live activity test; the Quick Chat E2E helper is tracked:
+
+  ```sh
+  INDEX_PATH=$(mktemp)
+  GIT_INDEX_FILE="$INDEX_PATH" git read-tree HEAD
+  GIT_INDEX_FILE="$INDEX_PATH" git add -N -- apps/web/components/task/chat/messages/turn-group-live-activity.test.tsx
+  GIT_INDEX_FILE="$INDEX_PATH" git diff --binary -- apps/web | sha256sum
+  rm "$INDEX_PATH"
+  ```
+
+- The full attempt-9 result records are preserved in `/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json` with SHA-256 `bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778`. The current attempt-10 evidence and test artifacts are in `/root/.cache/kdev-control/runs/lca-attempt10-20261221/`.
 
 ## Risks
 
