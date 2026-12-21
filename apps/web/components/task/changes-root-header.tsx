@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -150,6 +150,7 @@ function fittingCount(strip: HTMLElement) {
   const parts = Array.from(strip.children);
   const gap = parseFloat(getComputedStyle(strip).columnGap);
   let used = 0;
+  // Fit counts links that leave enough room for the overflow trigger.
   let fit = 0;
   for (const [index, part] of parts.entries()) {
     const [link, more] = part.children;
@@ -169,13 +170,25 @@ function RootLinks({
   toggle: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useTranslation();
+  const linksContainer = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const setTriggerRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      const previous = trigger.current;
+      if (!element && previous?.matches(":focus, [data-state=open]")) toggle.current?.focus();
+      trigger.current = element;
+    },
+    [toggle],
+  );
   const [visible, setVisible] = useState(links.length);
   useLayoutEffect(() => {
     const strip = measure.current!;
     function update() {
       const count = fittingCount(strip);
+      const focusedLink = linksContainer.current?.querySelector<HTMLAnchorElement>("a:focus");
+      const focusedIndex = links.findIndex((pr) => pr.pr_url === focusedLink?.getAttribute("href"));
+      if (focusedLink && (focusedIndex < 0 || focusedIndex >= count)) toggle.current?.focus();
       if (count === links.length && trigger.current?.matches(":focus, [data-state=open]"))
         toggle.current?.focus();
       setVisible(count);
@@ -188,8 +201,11 @@ function RootLinks({
   }, [links, toggle]);
   const hidden = links.slice(visible);
   return (
-    <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs">
-      {/* Reserve 6rem for the toggle plus the gap. Each number includes the icon and its gap. */}
+    <div
+      ref={linksContainer}
+      className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs"
+    >
+      {/* Reserve 6.5rem for the toggle plus the gap. Each number includes the icon and its gap. */}
       <div
         aria-hidden="true"
         ref={measure}
@@ -208,7 +224,7 @@ function RootLinks({
       {hidden.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            ref={trigger}
+            ref={setTriggerRef}
             aria-label={`${t("task:pullRequests")} +${hidden.length}`}
             className={`${countStyle} min-h-6 cursor-pointer rounded-md bg-muted text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11`}
           >

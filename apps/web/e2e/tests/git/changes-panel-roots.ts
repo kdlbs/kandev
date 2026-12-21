@@ -418,8 +418,11 @@ async function checkOverflow(
   await expect(more).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-expanded", expanded!);
   if (!mobile) {
+    await testPage.keyboard.press("Shift+Tab");
+    await expect(links.last()).toBeFocused();
     await resizeChangesDockToWidth(testPage, panel, 194);
     await expect.poll(() => links.count()).toBeLessThan(count);
+    await expect(toggle).toBeFocused();
     await resizeChangesDockToWidth(testPage, panel, 450);
     await expect.poll(() => links.count()).toBeGreaterThan(count);
   }
@@ -434,6 +437,26 @@ async function checkOverflow(
   else await more.press("Enter");
   await openPRLink(testPage, menu.locator("a").first(), mobile);
   await expect(toggle).toHaveAttribute("aria-expanded", expanded!);
+
+  const inlineCount = await links.count();
+  const inlineURLs = new Set(
+    await links.evaluateAll((items) => items.map((a) => a.getAttribute("href"))),
+  );
+  const hiddenPRs = (await apiClient.listTaskPRs(roots.task.id)).filter(
+    (pr) => pr.repo === plugin && !inlineURLs.has(pr.pr_url),
+  );
+  expect(hiddenPRs.length).toBeGreaterThan(0);
+  await expect(more).toBeFocused();
+  for (const pr of hiddenPRs) {
+    const response = await apiClient.rawRequest(
+      "DELETE",
+      `/api/v1/github/task-prs/${encodeURIComponent(pr.id)}?workspace_id=${encodeURIComponent(seedData.workspaceId)}`,
+    );
+    expect(response.ok).toBe(true);
+  }
+  await expect.poll(() => links.count(), { timeout: 15_000 }).toBe(inlineCount);
+  await expect(more).toHaveCount(0);
+  await expect(toggle).toBeFocused();
 }
 
 async function checkAlignment(primary: Locator) {
