@@ -354,6 +354,55 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn(".github/actions/cache-go/**", detect)
         self.assertIn(".github/scripts/go-cache-identity.*", detect)
 
+    def test_windows_vet_checks_all_packages_in_bounded_batches(self) -> None:
+        step = step_block(self.workflow, "Vet")
+        self.assertIn("if: matrix.suite == 'compile'", step)
+        self.assertIn("shell: bash", step)
+        self.assertIn("GOTMPDIR: ${{ runner.temp }}", step)
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        packages = [f"example.org/pkg{i:02}" for i in range(53)]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake_go = root / "go"
+            fake_go.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "args = sys.argv[1:]\n"
+                "if args == ['list', './...']:\n"
+                "    if os.environ['VET_MODE'] == 'list-error':\n"
+                "        sys.exit(7)\n"
+                "    sys.stdout.write(os.environ['VET_PACKAGES'])\n"
+                "else:\n"
+                "    print(json.dumps(args))\n"
+                "    if os.environ['VET_MODE'] == 'vet-error':\n"
+                "        sys.exit(9)\n"
+            )
+            fake_go.chmod(0o755)
+            for mode, expected in (("normal", 0), ("empty", 1), ("list-error", 7), ("vet-error", 9)):
+                with self.subTest(mode=mode):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        env={
+                            **os.environ,
+                            "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "VET_MODE": mode,
+                            "VET_PACKAGES": "" if mode == "empty" else "\r\n".join(packages) + "\r\n",
+                        },
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(expected, result.returncode, result.stderr)
+                    output = result.stdout.splitlines()
+                    if mode == "empty":
+                        self.assertIn("No Go packages found", result.stdout)
+                        continue
+                    batches = [json.loads(line) for line in output]
+                    expected_batches = [packages[i:i+24] for i in range(0, len(packages), 24)]
+                    if mode == "list-error":
+                        expected_batches = []
+                    if mode == "vet-error":
+                        expected_batches = expected_batches[:1]
+                    self.assertEqual([["vet", "-p=2", *batch] for batch in expected_batches], batches)
+
     def test_windows_build_cache_refreshes_by_suite_without_cohort_duplication(self) -> None:
         discover = step_block(self.workflow, "Resolve Windows Go build cache")
         self.assertIn("go env GOCACHE", discover)

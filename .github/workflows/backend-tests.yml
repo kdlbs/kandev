@@ -1520,7 +1520,22 @@ jobs:
 
       - name: Vet
         if: matrix.suite == 'compile'
-        run: go vet ./...
+        shell: bash
+        env:
+          GOTMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          package_list="$(go list ./...)"
+          if [[ -z "$package_list" ]]; then
+            echo "::error::No Go packages found for Windows vet"
+            exit 1
+          fi
+          mapfile -t packages <<< "${package_list//$'\r'/}"
+          # Each invocation releases its temporary build files before the next batch.
+          batch_size=24
+          for ((start=0; start<${#packages[@]}; start+=batch_size)); do
+            go vet -p=2 "${packages[@]:start:batch_size}"
+          done
 
       - name: Test Windows process cohort runner
         if: matrix.suite == 'process'
