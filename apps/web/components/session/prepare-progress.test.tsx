@@ -12,6 +12,7 @@ let mockExecutorName: string | undefined;
 let mockExecutorProfileName: string | undefined;
 let mockHasPrepareState = true;
 let mockSessionError: string | undefined;
+let mockSessionMetadata: Record<string, unknown> | undefined;
 const CREATE_WORKTREE = "Create worktree";
 const MCP_VERIFICATION_KIND = "agent_mcp_verification";
 const SHOW_PREPARATION_DETAILS = "Show preparation details";
@@ -40,6 +41,7 @@ vi.mock("@/components/state-provider", () => ({
             executor_name: mockExecutorName,
             executor_profile_name: mockExecutorProfileName,
             error_message: mockSessionError,
+            metadata: mockSessionMetadata,
           },
         },
       },
@@ -80,6 +82,7 @@ function resetPrepareProgressMocks() {
   mockExecutorName = undefined;
   mockExecutorProfileName = undefined;
   mockSessionError = undefined;
+  mockSessionMetadata = undefined;
   mockHasPrepareState = true;
 }
 
@@ -229,6 +232,30 @@ describe("PrepareProgress failed preparation reload", () => {
     fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
 
     expect(screen.getByText(/fixture denied/)).toBeTruthy();
+  });
+
+  it("hides a generic completion row for a fresh Sprite controller failure without prepare_result", () => {
+    mockHasPrepareState = false;
+    mockSessionState = "FAILED";
+    mockSessionMetadata = {
+      agent_start_attempt_id: "start-attempt-1",
+      last_agent_error: {
+        scope: "session",
+        message: "The agent could not start.",
+        phase: "bootstrap",
+        causes: [
+          {
+            operation: "start",
+            code: "unknown",
+            reason: "sprite_controller_digest_mismatch",
+          },
+        ],
+      },
+    };
+
+    render(<PrepareProgress sessionId="session-1" />);
+
+    expect(screen.queryByTestId("prepare-progress-panel")).toBeNull();
   });
 });
 

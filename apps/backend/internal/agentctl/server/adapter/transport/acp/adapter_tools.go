@@ -163,6 +163,11 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	tc *acp.SessionUpdateToolCall,
 	promptGeneration uint64,
 ) *AgentEvent {
+	if a.agentID == openCodeAgentID && !a.opencodeChildConversion.Load() {
+		if event, handled := a.handleOpenCodeSubagentCallFrame(sessionID, tc, promptGeneration); handled {
+			return event
+		}
+	}
 	args := map[string]any{}
 
 	if tc.Kind != "" {
@@ -803,6 +808,11 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	tcu *acp.SessionToolCallUpdate,
 	promptGeneration uint64,
 ) *AgentEvent {
+	if a.agentID == openCodeAgentID && !a.opencodeChildConversion.Load() {
+		if event, handled := a.handleOpenCodeSubagentResultFrame(sessionID, tcu, promptGeneration); handled {
+			return event
+		}
+	}
 	toolCallID := string(tcu.ToolCallId)
 	convertedContents := a.convertToolCallContents(tcu.Content)
 	status := ""
@@ -1124,7 +1134,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	// above-input todo indicator updates without a separate UI path. Emitted
 	// after the adapter lock is released because sendUpdate takes a read lock
 	// and sync.RWMutex is not reentrant.
-	if tcu.RawOutput != nil {
+	if tcu.RawOutput != nil && !a.opencodeChildConversion.Load() {
 		if entries, ok := planEntriesFromTodosResult(tcu.RawOutput); ok {
 			a.sendUpdate(AgentEvent{
 				Type:        streams.EventTypePlan,
@@ -1136,7 +1146,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 
 	// When a switch_mode tool carries a plan (e.g. ExitPlanMode), emit it
 	// as an agent_plan event so the orchestrator creates a visible plan message.
-	if tcu.RawInput != nil {
+	if tcu.RawInput != nil && !a.opencodeChildConversion.Load() {
 		if inputMap, ok := tcu.RawInput.(map[string]any); ok {
 			if planContent, ok := inputMap["plan"].(string); ok && planContent != "" {
 				a.sendUpdate(AgentEvent{

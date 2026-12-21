@@ -470,6 +470,79 @@ describe("session turn WebSocket handlers", () => {
     );
   });
 
+  it("keeps active detached background-work cards open when their origin turn completes", () => {
+    const store = makeStore();
+    const addCard = (id: string, callId: string, backgroundWork: Record<string, unknown>) =>
+      store.getState().addMessage({
+        id,
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        type: "tool_call",
+        metadata: {
+          status: "running",
+          tool_call_id: callId,
+          normalized: { kind: "subagent_task", background_work: backgroundWork },
+        },
+      } as never);
+    addCard("child-running", "tc-child", { kind: "subagent", detached: true });
+    addCard("child-ended", "tc-ended", {
+      kind: "subagent",
+      detached: true,
+      ended: true,
+    });
+    store.getState().addMessage({
+      id: "foreground-running",
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      type: "tool_call",
+      metadata: { status: "running", tool_call_id: "tc-foreground" },
+    } as never);
+    const addChildTool = (id: string, callId: string, parentCallId: string) =>
+      store.getState().addMessage({
+        id,
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        type: "tool_call",
+        metadata: {
+          status: "running",
+          tool_call_id: callId,
+          parent_tool_call_id: parentCallId,
+        },
+      } as never);
+    addChildTool("child-running-tool", "tc-child-tool", "tc-child");
+    addChildTool("child-ended-tool", "tc-ended-tool", "tc-ended");
+    addChildTool("child-foreground-tool", "tc-foreground-tool", "tc-foreground");
+    store.getState().addMessage({
+      id: "retired-child",
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      type: "tool_call",
+      metadata: {
+        status: "unknown",
+        tool_call_id: "tc-retired",
+        normalized: { background_work: { detached: true, ended: false } },
+      },
+    } as never);
+    addChildTool("retired-child-tool", "tc-retired-tool", "tc-retired");
+
+    send(store, TURN_COMPLETED, turn("turn-1", TURN_STARTED_AT, TURN_COMPLETED_AT));
+
+    const messages = store.getState().messages.bySession[SESSION_ID];
+    const statusById = Object.fromEntries(
+      messages.map((message) => [message.id, message.metadata?.status]),
+    );
+    expect(statusById).toEqual({
+      "child-running": "running",
+      "child-running-tool": "running",
+      "child-ended": "complete",
+      "child-ended-tool": "complete",
+      "foreground-running": "complete",
+      "child-foreground-tool": "complete",
+      "retired-child": "unknown",
+      "retired-child-tool": "complete",
+    });
+  });
+
   it("flushes batched message updates before completing a turn", () => {
     const store = makeStore();
     const flush = vi.fn();

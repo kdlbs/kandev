@@ -155,6 +155,8 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.2:** A failed implementation gate shall never permit signaling step completion. Any correction requested during Review shall return exclusively to the assigned reviewer, who retains sole authority to approve Review.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3:** Compact context shall expose eligible orders and evidence gaps without replaying logs or granting approval. High-risk checkpoints shall gate dependent work early. A shared journey shall run once per unchanged input set after its contributors pass, with independent package QA and renewed evidence for affected inputs.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.4:** For authorized GitHub delivery, agents shall verify the requested publication state and current revision, allow newly triggered checks to register after promotion and address actionable feedback before signaling completion.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.5:** An explicit coding checkpoint shall prioritize independent coding over unattempted non-early verification without satisfying dependencies or changing phase gates. Host contention hints shall be advisory.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.6:** Authorized ready publication shall require proof of the affected build or equivalent outcome. Independent QA and external feedback may overlap. Implementers shall repair blockers immediately and group other corrections while preserving final approval, fork permissions and explicit draft constraints.
 
 ### REQ-PLATFORM-VERIFICATION-WORKFLOWS-016: Discover capabilities safely, recover from transient contention and label proof provenance
 

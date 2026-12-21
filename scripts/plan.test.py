@@ -32,6 +32,32 @@ class HandoffTest(HandoffFixture):
         self.assertEqual(self.git("ls-files", "-s"), index)
         self.assertEqual(path.read_text(), "working")
 
+    def test_batch_defers_only_unattempted_checks_without_unlocking_dependents(self):
+        first = dict(id="first", status="in_progress", resume=True, checkpoint=dict(code_complete=True))
+        orders = [first, dict(id="second"), dict(id="dependent", depends_on=["first"])]
+        self.write_multi_order_package(orders)
+        for command in ("next", "context"):
+            state = self.cli("plan.py", command, self.folder)
+            self.assertEqual(state["next"], "second")
+            self.assertEqual(state["verification_pending"], ["first"])
+            self.assertNotIn("dependent", state["eligible"])
+        self.handoff(ok=False)
+        orders.pop(1)
+        self.write_multi_order_package(orders)
+        self.assertEqual(self.cli("plan.py", "next", self.folder)["next"], "first")
+        orders.insert(1, dict(id="second"))
+        first["scenarios"] = [dict(id="first", cadence="early", risk="high")]
+        self.write_multi_order_package(orders)
+        self.assertEqual(self.cli("plan.py", "next", self.folder)["next"], "first")
+        first.pop("scenarios")
+        for verdict in ("fail", "pass"):
+            with self.subTest(verdict=verdict):
+                first["results"] = [dict(self.local_attempt("first", "a" * 64, "prior.txt"), verdict=verdict)]
+                self.write_multi_order_package(orders)
+                state = self.cli("plan.py", "next", self.folder)
+                self.assertEqual(state["verification_pending"], [])
+                self.assertEqual(state["next"], "first")
+
     def test_scoped_local_evidence_keeps_shared_dependencies(self):
         for name in ("left.py", "right.py"):
             (self.root / name).write_text(name)
@@ -295,7 +321,7 @@ exit 1
                     "## Verification\n```bash\npython3 source.py\n```\n")
             if order.get("resume"):
                 body += ("## Resume\n```json\n" + json.dumps(dict(
-                    progress="local checks recorded", files=", ".join(inputs),
+                    **order.get("checkpoint", {}), progress="local checks recorded", files=", ".join(inputs),
                     evidence="synthetic output", remaining="delivery check", next="resume after hosted proof"))
                     + "\n```\n")
             body += "## Results\n"

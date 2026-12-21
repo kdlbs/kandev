@@ -557,12 +557,12 @@ func TestComputeOverallReviewState(t *testing.T) {
 			"approved",
 		},
 		{
-			"pending when not all approved",
+			"comments alone are not a pending request",
 			[]PRReview{
 				{Author: "alice", State: "APPROVED", CreatedAt: t1},
 				{Author: "bob", State: "COMMENTED", CreatedAt: t1},
 			},
-			"pending",
+			"approved",
 		},
 		{
 			"changes requested takes priority over pending",
@@ -584,57 +584,6 @@ func TestComputeOverallReviewState(t *testing.T) {
 	}
 }
 
-func TestCountPendingReviews(t *testing.T) {
-	t1 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	t2 := time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name    string
-		reviews []PRReview
-		want    int
-	}{
-		{"empty", nil, 0},
-		{
-			"no pending",
-			[]PRReview{
-				{Author: "alice", State: "APPROVED", CreatedAt: t1},
-			},
-			0,
-		},
-		{
-			"one pending",
-			[]PRReview{
-				{Author: "alice", State: "PENDING", CreatedAt: t1},
-			},
-			1,
-		},
-		{
-			"commented counts as pending",
-			[]PRReview{
-				{Author: "alice", State: "COMMENTED", CreatedAt: t1},
-			},
-			1,
-		},
-		{
-			"latest per author wins",
-			[]PRReview{
-				{Author: "alice", State: "COMMENTED", CreatedAt: t1},
-				{Author: "alice", State: "APPROVED", CreatedAt: t2},
-			},
-			0,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := countPendingReviews(tt.reviews)
-			if got != tt.want {
-				t.Errorf("countPendingReviews() = %d, want %d", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCountPendingRequestedReviewers(t *testing.T) {
 	tests := []struct {
 		name string
@@ -646,6 +595,7 @@ func TestCountPendingRequestedReviewers(t *testing.T) {
 		{
 			"with requested reviewers",
 			&PR{
+				RequestedReviewCount: intPtr(2),
 				RequestedReviewers: []RequestedReviewer{
 					{Login: "alice", Type: reviewerTypeUser},
 					{Login: "core-team", Type: reviewerTypeTeam},
@@ -675,22 +625,22 @@ func TestDeriveReviewSyncState(t *testing.T) {
 		wantCount int
 	}{
 		{
-			name:      "uses requested reviewers before review-derived pending",
-			pr:        &PR{RequestedReviewers: []RequestedReviewer{{Login: "alice", Type: reviewerTypeUser}}},
+			name:      "uses observed requested reviewers",
+			pr:        &PR{RequestedReviewCount: intPtr(1)},
 			reviews:   []PRReview{{Author: "alice", State: reviewStateCommented, CreatedAt: t1}},
 			wantState: computedReviewStatePending,
 			wantCount: 1,
 		},
 		{
-			name:      "fallback to review-derived pending when no requests",
+			name:      "comments do not imply a request",
 			pr:        &PR{},
 			reviews:   []PRReview{{Author: "alice", State: reviewStateCommented, CreatedAt: t1}},
-			wantState: computedReviewStatePending,
-			wantCount: 1,
+			wantState: "",
+			wantCount: 0,
 		},
 		{
 			name:      "no submitted reviews but pending requests yields pending state",
-			pr:        &PR{RequestedReviewers: []RequestedReviewer{{Login: "core", Type: reviewerTypeTeam}}},
+			pr:        &PR{RequestedReviewCount: intPtr(1)},
 			reviews:   nil,
 			wantState: computedReviewStatePending,
 			wantCount: 1,
@@ -1009,16 +959,35 @@ func TestSyncTaskPR_GraphQLCoveragePublishesOnceAfterRESTSnapshot(t *testing.T) 
 	raw.Author.Login = pr.AuthorLogin
 	raw.Mergeable = "MERGEABLE"
 	raw.MergeStatus = "CLEAN"
-	raw.Reviews.Nodes = []reviewNode{{State: "APPROVED"}}
-	raw.Reviews.Nodes[0].Author.Login = "alice"
-	raw.Reviews.Nodes[0].SubmittedAt = updatedAt
+	review := reviewNode{State: "APPROVED", SubmittedAt: updatedAt}
+	review.Author.Login = "alice"
+	raw.Reviews = reviewHistoryConnection{
+		TotalCount: intPtr(1),
+		Nodes:      []reviewNode{review},
+		PageInfo:   reviewHistoryPageInfo{HasPreviousPage: boolPtr(false)},
+	}
+	raw.ReviewThreads = reviewThreadConnection{
+		Nodes:    []reviewThreadNode{},
+		PageInfo: graphQLPageInfo{HasNextPage: false},
+	}
 	raw.Commits.Nodes = []batchedPRCommitNode{{
 		Commit: batchedPRCommit{
 			OID:               pr.HeadSHA,
 			StatusCheckRollup: &batchedStatusCheckRollup{State: "SUCCESS"},
 		},
 	}}
-	graphqlStatus := convertBatchedPRResult(raw, "owner", "repo", 1)
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatalf("encode complete GraphQL PR: %v", err)
+	}
+	var decoded batchedPRResult
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("decode complete GraphQL PR: %v", err)
+	}
+	if !decoded.reviewHistoryPopulated || !decoded.reviewThreadsPopulated {
+		t.Fatal("complete GraphQL fixture did not populate review history and threads")
+	}
+	graphqlStatus := convertBatchedPRResult(&decoded, "owner", "repo", 1)
 	if graphqlStatus.ChecksState != restStatus.ChecksState {
 		t.Fatalf("GraphQL checks state = %q, REST = %q", graphqlStatus.ChecksState, restStatus.ChecksState)
 	}
@@ -1393,7 +1362,7 @@ func TestSyncTaskPR_ReviewCounts_AcceptsRealZero(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	status := &PRStatus{
-		PR:                    &PR{Number: 1, State: "open", RepoOwner: "o", RepoName: "r"},
+		PR:                    &PR{Number: 1, State: "open", RepoOwner: "o", RepoName: "r", RequestedReviewCount: intPtr(0)},
 		ReviewCount:           0,
 		PendingReviewCount:    0,
 		ReviewCountsPopulated: true,

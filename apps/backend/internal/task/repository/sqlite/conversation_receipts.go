@@ -44,11 +44,15 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		SET metadata = %s, updated_at = ?
 		WHERE turn_id = ?
 		  AND type != 'permission_request'
-		  AND %s NOT IN ('complete', 'error')
+		  AND %s NOT IN ('complete', 'error', 'unknown')
 		  AND %s
+		  AND NOT %s
+		  AND NOT %s
 	`, dialect.JSONSet(drv, "metadata", "status", "complete"),
 		dialect.JSONExtract(drv, "metadata", "status"),
-		dialect.JSONExtractIsNotNull(drv, "metadata", "tool_call_id"))
+		dialect.JSONExtractIsNotNull(drv, "metadata", "tool_call_id"),
+		activeDetachedBackgroundWorkPredicate(drv),
+		activeDetachedChildParentPredicate(drv))
 	result, err := tx.ExecContext(ctx, tx.Rebind(query), time.Now().UTC(), turnID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to complete pending tool calls for turn %s: %w", turnID, err)
@@ -58,6 +62,43 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		return 0, err
 	}
 	return rows, nil
+}
+
+// activeDetachedBackgroundWorkPredicate keeps a running background-work card
+// open across its origin turn completion. Its provider reports the terminal
+// card outcome later, so the turn-end safety net must not mark it complete.
+func activeDetachedBackgroundWorkPredicate(driver string) string {
+	return activeDetachedBackgroundWorkPredicateFor(driver, "metadata")
+}
+
+func activeDetachedBackgroundWorkPredicateFor(driver, column string) string {
+	detached := dialect.JSONExtractPath(driver, column, "normalized", "background_work", "detached")
+	ended := dialect.JSONExtractPath(driver, column, "normalized", "background_work", "ended")
+	status := dialect.JSONExtract(driver, column, "status")
+	if dialect.IsPostgres(driver) {
+		return fmt.Sprintf(
+			"(COALESCE(%s, '') IN ('true', '1') AND COALESCE(%s, '') NOT IN ('true', '1') AND COALESCE(%s, '') <> 'unknown')",
+			detached, ended, status)
+	}
+	return fmt.Sprintf(
+		"(COALESCE(%s, 0) = 1 AND COALESCE(%s, 0) != 1 AND COALESCE(%s, '') <> 'unknown')",
+		detached, ended, status)
+}
+
+// activeDetachedChildParentPredicate keeps child-owned tool calls open while
+// their immediate parent card is a live detached background workload. Those
+// tools carry parent_tool_call_id but no background_work of their own.
+func activeDetachedChildParentPredicate(driver string) string {
+	parentToolCallID := dialect.JSONExtract(driver, "parent.metadata", "tool_call_id")
+	childParentToolCallID := dialect.JSONExtract(
+		driver, "task_session_messages.metadata", "parent_tool_call_id")
+	return fmt.Sprintf(`(EXISTS (
+		SELECT 1 FROM task_session_messages AS parent
+		WHERE parent.task_session_id = task_session_messages.task_session_id
+		  AND %s = %s
+		  AND %s
+	))`, parentToolCallID, childParentToolCallID,
+		activeDetachedBackgroundWorkPredicateFor(driver, "parent.metadata"))
 }
 
 func (r *Repository) ensureConversationRevisionTx(ctx context.Context, tx *sqlx.Tx, sessionID string) (int64, error) {

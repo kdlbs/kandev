@@ -3,7 +3,13 @@
 import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
 import { useActivityLabel } from "./activity-label";
 import { memo } from "react";
-import { IconCheck, IconChevronDown, IconChevronRight, IconX } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconQuestionMark,
+  IconX,
+} from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
@@ -16,6 +22,7 @@ import { useTranslation } from "react-i18next";
 type ToolSubagentMessageProps = {
   comment: Message;
   childMessages: Message[];
+  childrenByParentToolCallId?: Map<string, Message[]>;
   isContainingTurnActive?: boolean;
   worktreePath?: string;
   onOpenFile?: (path: string) => void;
@@ -30,6 +37,7 @@ function arePropsEqual(
   return (
     prevProps.comment === nextProps.comment &&
     prevProps.childMessages === nextProps.childMessages &&
+    prevProps.childrenByParentToolCallId === nextProps.childrenByParentToolCallId &&
     prevProps.isContainingTurnActive === nextProps.isContainingTurnActive &&
     prevProps.worktreePath === nextProps.worktreePath &&
     prevProps.onOpenFile === nextProps.onOpenFile
@@ -97,9 +105,11 @@ export function isSubagentEffectivelyActive(
   isContainingTurnActive: boolean,
 ): boolean {
   const payloadStatus = metadata?.normalized?.subagent_task?.status;
+  if (payloadStatus === "unknown") return false;
   if (payloadStatus && isSubagentPayloadTerminal(payloadStatus)) return false;
 
   const status = metadata?.status;
+  if (status === "unknown") return false;
   if (status === "running") return true;
 
   const normalized = normalizeToolCallStatus(status);
@@ -191,7 +201,7 @@ type SubagentHeaderProps = {
   payloadStatus?: string;
   childCount: number;
   hasExpandableContent: boolean;
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 function SubagentStatusIcon({
@@ -210,6 +220,14 @@ function SubagentStatusIcon({
       <span className="inline-flex items-center gap-1.5 shrink-0" title={workingLabel}>
         <span className="text-xs text-muted-foreground italic">{t("task:working")}</span>
         <GridSpinner className="text-muted-foreground shrink-0" />
+      </span>
+    );
+  }
+  if (status === "unknown" || payloadStatus === "unknown") {
+    const unknownLabel = t("common:unknown");
+    return (
+      <span className="shrink-0" title={unknownLabel} aria-label={unknownLabel}>
+        <IconQuestionMark aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
       </span>
     );
   }
@@ -278,7 +296,7 @@ function SubagentHeader({
         <span
           data-testid="subagent-description"
           title={description}
-          className="font-mono text-xs truncate text-muted-foreground min-w-0"
+          className="font-mono text-xs whitespace-normal break-words text-left text-muted-foreground min-w-0"
         >
           {shownDescription}
         </span>
@@ -298,7 +316,7 @@ function SubagentHeader({
     return (
       <div
         data-testid="subagent-header"
-        className="flex items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded"
+        className="flex flex-wrap items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded"
       >
         {content}
       </div>
@@ -310,7 +328,7 @@ function SubagentHeader({
       aria-expanded={isExpanded}
       onClick={onToggle}
       className={cn(
-        "flex min-h-11 items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded md:min-h-7 [@media(pointer:coarse)]:min-h-11",
+        "flex min-h-11 flex-wrap items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded md:min-h-7 [@media(pointer:coarse)]:min-h-11",
         "hover:bg-muted/30 transition-colors cursor-pointer",
       )}
     >

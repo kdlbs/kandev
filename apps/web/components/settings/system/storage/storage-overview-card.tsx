@@ -18,6 +18,7 @@ import type {
   StorageSummaryPartial,
 } from "@/lib/types/system";
 import { StorageGoCacheResult } from "./storage-go-cache-result";
+import { storageRunSummary } from "./storage-run-summary";
 import { StorageActionButton } from "./storage-action-button";
 import { StorageSettingHelp } from "./storage-setting-help";
 import {
@@ -128,6 +129,7 @@ function GoCacheResourceActions({
   onRun: () => void;
 }) {
   const { t } = useTranslation();
+  const latestSummary = latestRun ? storageRunSummary(latestRun) : null;
   return (
     <>
       {latestRun && (
@@ -138,6 +140,7 @@ function GoCacheResourceActions({
             busyPolicyEnabled={
               latestRun.settings_snapshot.go_cache?.allow_cleanup_while_busy === true
             }
+            zeroComparison={latestSummary?.goCacheZeroComparison}
             testId="storage-go-cache-inline-result"
           />
         </div>

@@ -61,6 +61,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
+      impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
 
@@ -72,6 +73,12 @@ jobs:
           # other job in this workflow already pays for a full clone.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Classify cumulative PR impact
+        id: impact
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-impact.py
 
       - name: Plan runner allocation
         id: plan
@@ -128,6 +135,7 @@ jobs:
             .github/actions/cache-go/**
             .github/scripts/go-cache-identity.*
             .github/scripts/repository-test-shard.py
+            .github/scripts/ci-*
             .github/scripts/changed-paths.py
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
@@ -849,6 +857,14 @@ jobs:
           PY_RETENTION
           fi
 
+      - name: Observe Go reverse dependencies
+        if: always() && !cancelled() && matrix.shard == 1 && fromJSON(needs.changes.outputs.impact).reason == 'go-shadow'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          IMPACT: ${{ needs.changes.outputs.impact }}
+        run: python3 ../../.github/scripts/ci-dependencies.py
+
       # Run the pinned reporter as a child process so its summary target can be
       # redirected. A `uses:` step cannot override GITHUB_STEP_SUMMARY because
       # the runner reapplies its own file-command environment to JS actions.
@@ -897,6 +913,7 @@ jobs:
           path: |
             apps/backend/coverage-${{ matrix.shard }}.out
             apps/backend/test-results-${{ matrix.shard }}.json
+            apps/backend/go-impact.json
             apps/backend/test-stderr-${{ matrix.shard }}.log
           retention-days: 30
 
@@ -1503,7 +1520,22 @@ jobs:
 
       - name: Vet
         if: matrix.suite == 'compile'
-        run: go vet ./...
+        shell: bash
+        env:
+          GOTMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          package_list="$(go list ./...)"
+          if [[ -z "$package_list" ]]; then
+            echo "::error::No Go packages found for Windows vet"
+            exit 1
+          fi
+          mapfile -t packages <<< "${package_list//$'\r'/}"
+          # Each invocation releases its temporary build files before the next batch.
+          batch_size=24
+          for ((start=0; start<${#packages[@]}; start+=batch_size)); do
+            go vet -p=2 "${packages[@]:start:batch_size}"
+          done
 
       - name: Test Windows process cohort runner
         if: matrix.suite == 'process'

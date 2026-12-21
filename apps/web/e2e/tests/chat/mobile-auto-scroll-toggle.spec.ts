@@ -778,7 +778,7 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     await expect(
       agentMessages.getByText("MOBILE-LIVE-FOLLOW-START", { exact: false }),
     ).toBeVisible();
-    const runningStatus = list.getByRole("status", { name: "Agent is running" });
+    const runningStatus = list.getByRole("status", { name: /Working|Agent is running/ });
     await expect(runningStatus).toBeVisible({ timeout: 10_000 });
     await expect
       .poll(async () =>

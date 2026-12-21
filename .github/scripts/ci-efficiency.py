@@ -105,7 +105,16 @@ def summarize(run, evidence, graph=None):
     ends = [end for end in ends if end is not None]
     elapsed = (max(ends) - start).total_seconds() if start and ends and max(ends) >= start else None
     known = sum(row["execution_seconds"] or 0 for row in rows) / 60
-    return {"schema_version": 1, "workflow": {k: run.get(k) for k in
+    cache_steps = [step for job in rows for step in job["steps"]
+                   if "cache" in step.get("name", "").lower() and step.get("conclusion") != "skipped"]
+    def cache_time(prefix):
+        values = [s["execution_seconds"] for s in cache_steps if s["name"].lower().startswith(prefix)]
+        return sum(values) if values and None not in values else None
+
+    return {"cache_step_seconds": cache_time(""),
+            "cache_restore_seconds": cache_time("restore"),
+            "cache_save_seconds": cache_time("save"),
+            "cache_bytes": None, "schema_version": 1, "workflow": {k: run.get(k) for k in
             ("id", "run_attempt", "workflow_id", "path", "head_sha", "event", "html_url", "status", "conclusion", "run_started_at")},
             "complete": not reasons, "incomplete_reasons": reasons,
             "known_runner_minutes": known, "runner_minutes": known if not reasons else None,

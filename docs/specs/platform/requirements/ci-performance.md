@@ -165,6 +165,18 @@ The existing external-runner contract retains ownership of fleet selection and t
 - **AC-PLATFORM-CI-PERFORMANCE-012.6:** Runtime packaging shall honor configured local Go concurrency and compiler admission controls alongside existing build flags. An explicit caller override shall remain effective.
 - **AC-PLATFORM-CI-PERFORMANCE-012.7:** Maintainers shall distinguish eliminated work from measured time savings. Comparisons shall preserve the existing worker budgets and separate setup changes from scheduling effects. Incomplete evidence shall leave the corresponding speedup unclaimed.
 
+### REQ-PLATFORM-CI-PERFORMANCE-013: Change-aware PR verification
+
+**Intent:** Contributors get evidence for the entire candidate on every draft and ready PR update within the shared 60-job capacity. Platform owns selection and resource use.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-CI-PERFORMANCE-013.1:** Each update shall retain required gates and explain the cumulative impact, affected dependents, mandatory smoke coverage and exclusions. Uncertain, shared or high-risk changes shall retain full applicable verification. Maintainers can force full coverage.
+- **AC-PLATFORM-CI-PERFORMANCE-013.2:** Before narrowing coverage, maintainers shall see the proposed selection against full results, missed failures, incomplete evidence, runner use and cache costs. A miss or incomplete comparison shall block promotion.
+- **AC-PLATFORM-CI-PERFORMANCE-013.3:** A verified narrow selection shall use fewer partitions when work fits, retain each selected case once per intended project and preserve platform, device, isolation and manual burst policies. Estimates shall never decide relevance.
+- **AC-PLATFORM-CI-PERFORMANCE-013.4:** Reuse shall apply only to compatible successful work with verified origin and unchanged inputs. A base change, missing proof or incompatible environment shall invalidate affected reuse. Contributors shall distinguish fresh results from reuse.
+- **AC-PLATFORM-CI-PERFORMANCE-013.5:** Every required gate shall reject missing, duplicate, stale, failed or cancelled mandatory evidence. Only reviewed independent exclusions may reduce PR coverage beyond the existing test-only rule. Full rollback shall preserve gate names and integration coverage.
+
 ## Out of scope
 
 - Automatic approval, automatic reruns, or changes to contributor trust policy.
@@ -183,3 +195,4 @@ The existing external-runner contract retains ownership of fleet selection and t
 - [First-commit Unstage delivery dependency](../../../plans/unstage-all-before-first-commit/plan.md)
 - [Native web verification](../../../plans/native-web-verification/plan.md) owns requirements 009–011 and their paired [design](../system-design/web-native-verification.md).
 - [Verification efficiency](../../../plans/verification-efficiency/plan.md) covers requirement 012 and its [design](../system-design/verification-efficiency.md).
+- [Change-aware CI](../../../plans/change-aware-ci/plan.md) covers requirement 013 and its [design](../system-design/change-aware-ci.md).

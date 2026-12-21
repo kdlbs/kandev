@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import {
   storageGoCacheResultSummary,
+  type StorageGoCacheZeroComparison,
   type StorageHistoryIssueCategory,
 } from "./storage-run-summary";
 import { formatGigabytes } from "./storage-units";
@@ -22,11 +23,13 @@ export function StorageGoCacheResult({
   result,
   message,
   busyPolicyEnabled,
+  zeroComparison,
   testId = "storage-go-cache-result",
 }: {
   result: Record<string, unknown>;
   message?: string;
   busyPolicyEnabled: boolean;
+  zeroComparison?: StorageGoCacheZeroComparison | null;
   testId?: string;
 }) {
   const { t } = useTranslation();
@@ -50,6 +53,14 @@ export function StorageGoCacheResult({
                   size: formatGigabytes(cleanup.bytesAfter),
                 })}
           </div>
+        </div>
+      )}
+      {zeroComparison && (
+        <div className="text-muted-foreground" data-testid="storage-go-cache-measured-trigger">
+          {t("system:storageGoCacheMeasuredTrigger", {
+            size: formatGigabytes(zeroComparison.bytesBefore),
+            trigger: formatGigabytes(zeroComparison.triggerBytes),
+          })}
         </div>
       )}
       {busyPolicyEnabled && <div>{t("system:storageGoCacheBusyPolicySnapshot")}</div>}

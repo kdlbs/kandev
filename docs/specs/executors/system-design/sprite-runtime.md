@@ -37,6 +37,16 @@ Use existing executor profile environment values for the Kandev Go profile. Star
 
 ## Failure and recovery
 
+For AC-EXECUTORS-SPRITE-RUNTIME-001.4, preserve already classified command errors through cleanup. Normalize SDK errors once into safe HTTP, exit, cancellation, timeout, network or unknown outcomes. Classify typed transient transport failures before discarding raw errors. Tie known script codes to their issuing operation (36 size, 37 digest, 38 mode, 39 owner). Distinguish filesystem write, streaming, promotion, executable check and cleanup when evidence allows. Never infer a script phase from an unrelated exit. Log generation, attempt and safe category only alongside existing safe telemetry. Stop on failed cleanup and preserve the original category for diagnosis. Reuse the bounded retry loop with a fresh temporary path and input per attempt.
+
+For Sprite 1, WriteFileContext uses the SDK HTTP client for the whole PUT. Give file transfer its own context-bound client policy so the 30-second API timeout cannot truncate an otherwise healthy upload. Retain the shorter caps on unrelated calls. For Sprite 2 verify RunStreaming dial, write and completion deadlines separately. The earliest parent launch or upload deadline wins across retries. A per-request network timeout while budget remains is distinct from parent expiry. Unwrap typed network failures inside filesystem and URL errors without serializing them.
+
+Map exits 30 through 35 only within the transfer script, 80 and 81 to the input gate, and a failed executable probe to verification. Failed cleanup is terminal even when the original error is retryable. Keep both safe categories in diagnostics. Sanitize before completeStepError, preparation events and error wrapping. Use the same safe category for the step and the launch failure.
+
+Follow CreateInstance through the manager, handleLaunchFailure, buildLastAgentError and handleLaunchFailed. Preserve bounded causes through normalization and reload independently of asynchronous process bootstrap. A current failed installation remains visible with or without a saved preparation result or start ID. Settle only its owning failed turn as error terminated with durable reply outcome none. Preserve successful empty replies and superseding turns.
+
+Carry allowlisted installation stage and reason through bootstrap failure projection and persisted setup details. Render localized failure and appropriate existing actions on desktop and phone, including after reload. Unknown details fall back to helper installation failure. Gate empty-turn and recovery notices on actual launch and history evidence, preserving real interruptions. No raw command, stderr, path, token or payload belongs in user messages.
+
 Distinguish unavailable transport, insufficient token scope, file integrity failure and missing resource. Preserve retained disks on failure. Never retry by silently using another credential or starting fresh. A platform change during an open task does not migrate that task.
 
 ## Persistence

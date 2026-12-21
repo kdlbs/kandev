@@ -115,18 +115,15 @@ Read the nearest types, tests, and startup registration before adding an abstrac
 
 ## Test while developing
 
-Run the narrowest relevant package or workspace test during iteration. Before review, format first, then run:
+Run quick checks during iteration and group expensive tests for related
+changes. Format affected files and verify the integrated build or runnable
+path before opening a PR. Add or update Playwright coverage when UI behavior
+changes and run the affected journeys. See [Testing](testing.md) for commands.
 
-```bash
-make fmt
-make typecheck
-make test
-make lint
-```
-
-`make test` covers Go, web, CLI, and repository-script tests. Browser Playwright, PostgreSQL, real-agent, container, and desktop-launch suites have separate prerequisites and commands; see [Testing](testing.md).
-
-Repository policy requires every change under `apps/web/` to add or update a Playwright scenario in `apps/web/e2e/` and run `make test-e2e`.
+For a complete contribution, open a ready PR so CI and external reviews can
+run together. Use a draft for work in progress. Collect related findings and
+push corrections together. If a fork run needs approval, share its link with
+a maintainer. Confirm required jobs on the latest revision.
 
 ## Keep public behavior current
 

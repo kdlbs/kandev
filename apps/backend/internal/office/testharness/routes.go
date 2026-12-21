@@ -23,6 +23,7 @@ import (
 	"go.uber.org/zap"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/events"
@@ -106,7 +107,7 @@ func RegisterRoutes(
 	g.POST("/messages", seedMessageHandler(repo, taskSvc, eventBus, log))
 	g.PATCH("/messages/:id", updateMessageHandler(repo, eventBus, log))
 	g.DELETE("/messages/:id", deleteMessageHandler(repo, eventBus, log))
-	g.POST("/turns/:id/complete", completeTurnHandler(repo, eventBus, log))
+	g.POST("/turns/:id/complete", completeTurnHandler(repo, taskSvc, eventBus, log))
 	g.POST("/workflows", seedWorkflowHandler(repo, log))
 	g.PUT("/repositories/:id/git-remote", configureGitRemoteHandler(repo, log))
 	g.DELETE("/repositories/:id/git-remote", configureGitRemoteHandler(repo, log))
@@ -1020,11 +1021,27 @@ func messageEventData(message *models.Message) map[string]interface{} {
 
 func completeTurnHandler(
 	repo *sqliterepo.Repository,
+	taskSvc *taskservice.Service,
 	eventBus bus.EventBus,
 	log *logger.Logger,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		turnID := c.Param("id")
+		if taskSvc != nil {
+			if err := taskSvc.CompleteTurnWithOutcome(
+				c.Request.Context(), turnID, nil, streams.ReplyDispositionCompleted,
+			); err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "turn not found"})
+				return
+			}
+			turn, err := repo.GetTurn(c.Request.Context(), turnID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{testTurnIDKey: turn.ID, testCompletedAtKey: turn.CompletedAt})
+			return
+		}
 		receipt, err := repo.CompleteTurnWithConversationReceipt(c.Request.Context(), turnID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "turn not found"})

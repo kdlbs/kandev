@@ -26,10 +26,10 @@ Create a visible checklist:
 
 1. Gather PR state and handle CI authorization
 2. Resolve an authorized PR merge conflict
-3. Fix failing CI checks
+3. Diagnose CI failures during the [initial review window](references/waiting.md#initial-review-window)
 4. Read new and edited PR conversation comments, reviews, and every open thread
-5. Apply valid fixes and record every disposition
-6. Commit, rerun affected checks, and push
+5. Batch accepted QA, CI and review fixes and record each disposition
+6. Run affected checks, commit and push once per batch
 7. Re-check the new head
 8. Report
 

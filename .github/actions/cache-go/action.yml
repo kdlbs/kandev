@@ -23,6 +23,7 @@ runs:
     # The combined cache action saves in its post step only when the job
     # succeeds and the primary key was not restored.
     - name: Cache Go module downloads
+      id: lookup0
       if: steps.identity.outputs.enabled == 'true' && steps.identity.outputs.moduleSave == 'true'
       continue-on-error: true
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -31,6 +32,7 @@ runs:
         key: ${{ steps.identity.outputs.moduleKey }}
 
     - name: Restore Go module downloads
+      id: lookup1
       if: steps.identity.outputs.enabled == 'true' && steps.identity.outputs.moduleSave != 'true'
       continue-on-error: true
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -39,6 +41,7 @@ runs:
         key: ${{ steps.identity.outputs.moduleKey }}
 
     - name: Cache Go build generation
+      id: lookup2
       if: steps.identity.outputs.enabled == 'true' && steps.identity.outputs.buildSave == 'true'
       continue-on-error: true
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -48,6 +51,7 @@ runs:
         restore-keys: ${{ steps.identity.outputs.buildPrefix }}
 
     - name: Restore Go build generation
+      id: lookup3
       if: steps.identity.outputs.enabled == 'true' && steps.identity.outputs.buildSave != 'true'
       continue-on-error: true
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -73,3 +77,13 @@ runs:
         path: ${{ steps.identity.outputs.lintPath }}
         key: ${{ steps.identity.outputs.lintKey }}
         restore-keys: ${{ steps.identity.outputs.lintPrefix }}
+
+    - name: Report native cache inputs
+      if: always()
+      shell: bash
+      env:
+        MODULE_HIT: ${{ steps.lookup0.outputs.cache-hit || steps.lookup1.outputs.cache-hit }}
+        BUILD_HIT: ${{ steps.lookup2.outputs.cache-hit || steps.lookup3.outputs.cache-hit }}
+      run: |
+        printf 'Go cache exact hits: modules=%s, compilation=%s. Required commands run on this checkout.\n' \
+          "${MODULE_HIT:-unknown}" "${BUILD_HIT:-unknown}" >> "$GITHUB_STEP_SUMMARY"

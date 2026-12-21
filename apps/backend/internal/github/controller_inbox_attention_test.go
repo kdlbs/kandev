@@ -52,7 +52,7 @@ func seedInboxTestPR(t *testing.T, s *Service, tasks inboxTestTasks, task string
 	pr.PRURL = fmt.Sprintf("https://github.com/acme/app/pull/%d", number)
 	fp, err := s.WorkspaceConnectionFingerprint(context.Background(), "workspace")
 	require.NoError(t, err)
-	for _, g := range []*InboxEvidenceGroup{pr.InboxEvidence.Reviews, pr.InboxEvidence.ReviewPolicy, pr.InboxEvidence.Checks, pr.InboxEvidence.Threads, pr.InboxEvidence.Mergeability, pr.InboxEvidence.Queue, pr.InboxEvidence.AutoMerge, pr.InboxEvidence.Workflow} {
+	for _, g := range []*InboxEvidenceGroup{pr.InboxEvidence.Reviews, pr.InboxEvidence.ReviewHistory, pr.InboxEvidence.ReviewPolicy, pr.InboxEvidence.Checks, pr.InboxEvidence.Threads, pr.InboxEvidence.Mergeability, pr.InboxEvidence.Queue, pr.InboxEvidence.AutoMerge, pr.InboxEvidence.Workflow} {
 		g.ConnectionFingerprint = fp
 	}
 	_, err = s.store.db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES (?, 'workspace') ON CONFLICT(id) DO NOTHING`, task)

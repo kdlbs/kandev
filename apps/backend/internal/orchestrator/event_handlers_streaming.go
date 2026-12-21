@@ -784,7 +784,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	// message creation above may have legitimately started one already.
 	s.recordSubagentContextFromFrame(ctx, payload,
 		s.toolCallContextTurnID(ctx, payload.SessionID, ownership, originTurnID, originResolved))
-	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 
 	s.recordToolOwnership(
 		payload.SessionID,
@@ -802,7 +802,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		return
 	}
 	switch ownership {
-	case toolOwnershipBackground:
+	case toolOwnershipBackground, toolOwnershipChild:
 		// Register with the launching execution/work IDs up front: relying on the
 		// later tool_update path to backfill them never happens, because
 		// hasBackgroundTask short-circuits registration once the tool_call_id is
@@ -811,10 +811,13 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		// execution teardown, orphaning it if the execution dies before a
 		// terminal tool frame arrives. An explicitly unverified launch keeps
 		// its transcript but adds no background hold.
-		if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+		if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
 			return
 		}
 		kind := backgroundWorkKind(payload.Data.Normalized)
+		if kind == "" {
+			return
+		}
 		if s.registerBackgroundWorkKind(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1234,7 +1237,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		s.handleHistoricalToolUpdate(ctx, payload)
 	} else {
 		ownership = s.resolveToolUpdateOwnership(ctx, payload)
-		if isTerminalToolStatus(payload.Data.ToolStatus) {
+		if isTerminalToolStatus(payload.Data.ToolStatus) || payload.Data.ToolStatus == toolUpdateStatusUnknown {
 			defer s.clearToolOwnership(
 				payload.SessionID,
 				payload.Data.ToolCallID,
@@ -1253,10 +1256,15 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 			s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
 			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 		}
+
 		// Background-work bookkeeping runs regardless of message persistence so
 		// accounting remains available even when no messageCreator is wired.
 		s.trackBackgroundToolUpdate(ctx, payload, ownership)
-		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+		originTurnID, originResolved := "", false
+		if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
+			originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
+		}
+		s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 	}
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
@@ -1369,13 +1377,14 @@ const (
 	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
 	toolUpdateStatusPending    = "pending"
 	toolUpdateStatusInProgress = "in_progress"
+	toolUpdateStatusUnknown    = "unknown"
 )
 
 func validToolUpdateStatus(status string) bool {
 	switch status {
 	case toolUpdateStatusRunning, agentEventComplete, agentEventCompleted, toolUpdateStatusSuccess,
 		agentEventError, agentEventFailed, stopReasonCancelled, toolUpdateStatusPending,
-		toolUpdateStatusInProgress:
+		toolUpdateStatusInProgress, toolUpdateStatusUnknown:
 		return true
 	default:
 		return false
@@ -1663,7 +1672,18 @@ func (s *Service) trackBackgroundToolUpdate(
 	payload *lifecycle.AgentStreamEventPayload,
 	ownership toolOwnership,
 ) {
-	if ownership == toolOwnershipChild || ownership == toolOwnershipUnknown {
+	if ownership == toolOwnershipUnknown {
+		return
+	}
+	if ownership == toolOwnershipChild && !childBackgroundWorkUpdate(payload) {
+		return
+	}
+	if payload.Data.ToolStatus == toolUpdateStatusUnknown {
+		if s.completeBackgroundTaskForExecution(
+			payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+		) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
 		return
 	}
 	if isTerminalToolStatus(payload.Data.ToolStatus) {
@@ -1745,10 +1765,13 @@ func (s *Service) trackBackgroundToolUpdate(
 	// re-registering on later updates would re-set `yielded` and clobber a
 	// foreground stream that meanwhile marked the turn generating again. An
 	// explicitly unverified launch never registers a background hold.
-	if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+	if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
 		return
 	}
 	kind := backgroundWorkKind(payload.Data.Normalized)
+	if kind == "" {
+		return
+	}
 	if s.registerBackgroundWorkKind(
 		payload.SessionID,
 		payload.Data.ToolCallID,
@@ -1758,6 +1781,16 @@ func (s *Service) trackBackgroundToolUpdate(
 	) && kind == streams.BackgroundWorkKindSubagent {
 		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 	}
+}
+
+func childBackgroundWorkUpdate(payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload == nil || payload.Data == nil {
+		return false
+	}
+	if payload.Data.BackgroundWork != nil {
+		return true
+	}
+	return payload.Data.Normalized != nil && payload.Data.Normalized.BackgroundWork() != nil
 }
 
 // resolveToolUpdateOwnership preserves the ownership established by the
@@ -2568,6 +2601,16 @@ func (s *Service) transitionBootstrapFailure(
 			return changed, finalState, err
 		}
 	}
+	if errorValue.TurnID == "" {
+		errorValue.TurnID = bootstrapFailureTurnIDFromContext(ctx)
+		if errorValue.TurnID == "" {
+			turnID, err := s.peekActiveTurnID(ctx, sessionID)
+			if err != nil {
+				return false, expectedState, fmt.Errorf("look up failed bootstrap turn: %w", err)
+			}
+			errorValue.TurnID = turnID
+		}
+	}
 
 	var changed bool
 	var updatedAt time.Time
@@ -2632,9 +2675,30 @@ func (s *Service) persistBootstrapFailureMessage(
 	if s.messageCreator == nil {
 		return fmt.Errorf("bootstrap failure message creator is unavailable")
 	}
-	// Bootstrap failures occur before any turn started, so there is no failed
-	// turn to attach to — resolve the turn lazily via the empty turn ID.
-	return s.createRecoveryStatusMessage(ctx, watcher.AgentEventData{
+	messageID := recoveryStatusMessageID(sessionID, errorValue.Stamp())
+	reader, canReadMessage := s.messageCreator.(bootstrapFailureMessageReader)
+	if canReadMessage {
+		message, err := reader.GetSessionMessage(ctx, messageID)
+		if err != nil {
+			return fmt.Errorf("look up persisted bootstrap failure message: %w", err)
+		}
+		if message != nil {
+			if err := validateBootstrapFailureMessage(message, messageID, taskID, sessionID, errorValue.Stamp()); err != nil {
+				return err
+			}
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, message.TurnID)
+			return nil
+		}
+	}
+	turnID, err := s.bootstrapFailureTurnID(ctx, sessionID, errorValue)
+	if err != nil {
+		return err
+	}
+	errorValue.TurnID = turnID
+	if err := s.recordBootstrapFailureTurnID(ctx, sessionID, errorValue); err != nil {
+		return err
+	}
+	data := watcher.AgentEventData{
 		TaskID:                 taskID,
 		SessionID:              sessionID,
 		AgentExecutionID:       agentExecutionID,
@@ -2648,7 +2712,153 @@ func (s *Service) persistBootstrapFailureMessage(
 		AttemptID:              errorValue.AttemptID,
 		ErrorStamp:             errorValue.Stamp(),
 		Causes:                 errorValue.Causes,
-	}, "")
+	}
+	if err := s.createRecoveryStatusMessage(ctx, data, turnID); err != nil {
+		return err
+	}
+	if canReadMessage {
+		message, err := reader.GetSessionMessage(ctx, messageID)
+		if err != nil {
+			return fmt.Errorf("verify persisted bootstrap failure message: %w", err)
+		}
+		if message == nil {
+			return fmt.Errorf("bootstrap failure message %q was not persisted", messageID)
+		}
+		if err := validateBootstrapFailureMessage(message, messageID, taskID, sessionID, errorValue.Stamp()); err != nil {
+			return err
+		}
+		turnID = message.TurnID
+	}
+	if turnID != "" {
+		s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, turnID)
+	}
+	return nil
+}
+
+type bootstrapFailureMessageReader interface {
+	GetSessionMessage(context.Context, string) (*models.Message, error)
+}
+
+type bootstrapFailureTurnRecorder interface {
+	UpdateTaskSessionIfCurrentSnapshot(
+		context.Context, *models.TaskSession, models.TaskSessionState, time.Time, map[string]interface{},
+	) (bool, error)
+}
+
+func validateBootstrapFailureMessage(message *models.Message, messageID, taskID, sessionID, stamp string) error {
+	if message == nil || message.ID != messageID || message.TaskID != taskID ||
+		message.TaskSessionID != sessionID || message.AuthorType != models.MessageAuthorAgent ||
+		message.Type != models.MessageTypeStatus || message.Metadata["error_stamp"] != stamp {
+		return fmt.Errorf("bootstrap failure message %q does not match its failure stamp", messageID)
+	}
+	return nil
+}
+
+func (s *Service) bootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID string,
+	errorValue models.LastAgentError,
+) (string, error) {
+	if errorValue.TurnID != "" {
+		return errorValue.TurnID, nil
+	}
+	storedTurnID, stored, err := s.storedBootstrapFailureTurnID(ctx, sessionID, errorValue.Stamp())
+	if err != nil {
+		return "", err
+	}
+	if stored {
+		return storedTurnID, nil
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("look up active turn for bootstrap failure: %w", err)
+	}
+	if turnID != "" || s.turnService == nil {
+		return turnID, nil
+	}
+	turnID, err = s.getActiveTurnIDForOrigin(ctx, sessionID, "", 0)
+	if err != nil {
+		return "", fmt.Errorf("start turn for bootstrap failure: %w", err)
+	}
+	return turnID, nil
+}
+
+func (s *Service) storedBootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID, stamp string,
+) (string, bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return "", false, fmt.Errorf("load failed bootstrap turn owner: %w", err)
+	}
+	if session == nil {
+		return "", false, nil
+	}
+	stored, ok := models.LoadLastAgentError(session.Metadata)
+	if !ok {
+		return "", false, nil
+	}
+	if stored.Stamp() != stamp {
+		return "", false, fmt.Errorf("bootstrap failure %q was superseded before history repair", stamp)
+	}
+	if stored.TurnID != "" {
+		return stored.TurnID, true, nil
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return "", false, fmt.Errorf("look up active turn for unowned bootstrap failure: %w", err)
+	}
+	if turnID != "" {
+		return "", false, fmt.Errorf("bootstrap failure %q has no turn owner while turn %q is active", stamp, turnID)
+	}
+	return "", false, nil
+}
+
+func (s *Service) recordBootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID string,
+	errorValue models.LastAgentError,
+) error {
+	if errorValue.TurnID == "" {
+		return nil
+	}
+	updater, ok := s.repo.(bootstrapFailureTurnRecorder)
+	if !ok {
+		return nil
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		session, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return fmt.Errorf("load failed bootstrap turn owner: %w", err)
+		}
+		if session == nil {
+			return fmt.Errorf("load failed bootstrap turn owner: session %q is nil", sessionID)
+		}
+		current, found := models.LoadLastAgentError(session.Metadata)
+		if !found || current.Stamp() != errorValue.Stamp() {
+			return fmt.Errorf("bootstrap failure changed before its turn owner was recorded")
+		}
+		if current.TurnID != "" {
+			if current.TurnID == errorValue.TurnID {
+				return nil
+			}
+			return fmt.Errorf("bootstrap failure already belongs to turn %q", current.TurnID)
+		}
+		current.TurnID = errorValue.TurnID
+		updated := *session
+		updated.Metadata = cloneSessionMetadata(session.Metadata)
+		updated.Metadata[models.SessionMetaKeyLastAgentError] = current
+		changed, err := updater.UpdateTaskSessionIfCurrentSnapshot(
+			ctx, &updated, session.State, session.UpdatedAt, updated.Metadata,
+		)
+		if err != nil {
+			return fmt.Errorf("record failed bootstrap turn owner: %w", err)
+		}
+		if changed {
+			return nil
+		}
+	}
+	return fmt.Errorf("bootstrap failure changed while recording its turn owner")
 }
 
 func (s *Service) publishAcceptedTaskSessionState(

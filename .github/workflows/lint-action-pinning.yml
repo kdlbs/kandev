@@ -90,6 +90,11 @@ jobs:
       - name: Test CI efficiency and required gates
         run: |
           python3 .github/scripts/ci-efficiency_test.py
+          python3 .github/scripts/ci-impact_test.py
+          python3 .github/scripts/ci-dependencies_test.py
+          node --test .github/scripts/ci-web-dependencies.test.mjs
+          python3 .github/scripts/ci-reuse_test.py
+          python3 .github/scripts/ci-shadow_test.py
           python3 .github/scripts/ci-gates_test.py
           python3 .github/scripts/ci-test-only-changes_test.py
           python3 docs/plans/ci-performance/experiments/measurement-scripts_test.py

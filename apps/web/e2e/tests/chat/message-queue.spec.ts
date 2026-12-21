@@ -99,9 +99,7 @@ test.describe("Quick chat queue", () => {
       await editor.fill(turn.prompt);
       await expect(editor).toContainText("Queue blocking turn started");
       await editor.press(`${modifier}+Enter`);
-      await expect(
-        testPage.getByRole("status", { name: /Agent is (starting|running)/ }),
-      ).toBeVisible({
+      await expect(new SessionPage(testPage).agentStatus(dialog)).toBeVisible({
         timeout: 15_000,
       });
       await waitForComposerQueueMode(dialog);

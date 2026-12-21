@@ -275,13 +275,16 @@ func TestPATClient_GetPR_NullMergedByAndAutoMergeDecodeToZeroValues(t *testing.T
 	}
 }
 
-func TestPATClient_GetPR_PartialReviewerFieldsLeaveCountUnknown(t *testing.T) {
+func TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		body string
+		name      string
+		body      string
+		wantCount *int
 	}{
-		{"reviewers only", `{"number":42,"requested_reviewers":[{"login":"alice"}]}`},
-		{"teams only", `{"number":42,"requested_teams":[{"slug":"platform"}]}`},
+		{"reviewers only", `{"number":42,"requested_reviewers":[{"login":"alice"}]}`, intPtr(1)},
+		{"teams only", `{"number":42,"requested_teams":[{"slug":"platform"}]}`, intPtr(1)},
+		{"empty reviewers only", `{"number":42,"requested_reviewers":[]}`, nil},
+		{"null reviewers", `{"number":42,"requested_reviewers":null}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := newRecordingPATServer(t, map[string]string{"/repos/acme/widget/pulls/42": tc.body})
@@ -289,8 +292,11 @@ func TestPATClient_GetPR_PartialReviewerFieldsLeaveCountUnknown(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if pr.RequestedReviewCount != nil {
-				t.Fatalf("partial reviewer fields produced a known count: %d", *pr.RequestedReviewCount)
+			if (pr.RequestedReviewCount == nil) != (tc.wantCount == nil) {
+				t.Fatalf("requested-review presence = %v, want %v", pr.RequestedReviewCount != nil, tc.wantCount != nil)
+			}
+			if tc.wantCount != nil && *pr.RequestedReviewCount != *tc.wantCount {
+				t.Fatalf("requested-review lower bound = %d, want %d", *pr.RequestedReviewCount, *tc.wantCount)
 			}
 		})
 	}

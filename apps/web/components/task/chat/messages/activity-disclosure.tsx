@@ -10,10 +10,58 @@ import {
 import { TranscriptInspectionContext } from "../chat-motion";
 import type { Message } from "@/lib/types/http";
 
-const OpenActivity = createContext<Set<string> | null>(null);
+type ActivityDisclosureState = {
+  open: Set<string>;
+  closed: Set<string>;
+};
+
+const OpenActivity = createContext<ActivityDisclosureState | null>(null);
 export const ActivityGroup = createContext<readonly Message[]>([]);
 export const CompactHistory = createContext(false);
 export const ActivityEntryId = createContext<string | null>(null);
+
+function expandedFromState(
+  state: ActivityDisclosureState | null,
+  keys: string[],
+  initiallyOpen: boolean,
+  local: boolean,
+) {
+  if (!state) return local;
+  if (keys.some((key) => state.open.has(key))) return true;
+  return initiallyOpen && !keys.some((key) => state.closed.has(key));
+}
+
+function moveOpenGroupToSelectedMember(
+  state: ActivityDisclosureState,
+  group: readonly Message[],
+  id: string,
+) {
+  if (!group.some((message) => message.id === id)) return;
+  for (const message of group) {
+    state.open.delete("group:" + message.id);
+    state.closed.delete("group:" + message.id);
+  }
+  state.open.add("group:" + id);
+}
+
+function storeDisclosureState(
+  state: ActivityDisclosureState | null,
+  keys: string[],
+  expanded: boolean,
+) {
+  if (!state) return;
+  if (!expanded) {
+    for (const key of keys) {
+      state.open.delete(key);
+      state.closed.add(key);
+    }
+    return;
+  }
+  const firstKey = keys[0];
+  if (!firstKey) return;
+  state.closed.delete(firstKey);
+  state.open.add(firstKey);
+}
 
 export function ActivityDisclosures({
   sessionId,
@@ -26,12 +74,17 @@ export function ActivityDisclosures({
   nested?: Map<string, Message[]>;
   children: ReactNode;
 }) {
-  const open = useMemo(() => new Set<string>(), [sessionId]);
+  const open = useMemo<ActivityDisclosureState>(
+    () => ({ open: new Set(), closed: new Set() }),
+    [sessionId],
+  );
   useLayoutEffect(() => {
-    if (!open.size) return;
+    if (!open.open.size && !open.closed.size) return;
     const live = new Set(messages.map((m) => m.id));
     nested?.forEach((entries) => entries.forEach((entry) => live.add(entry.id)));
-    for (const key of open) if (!live.has(key.slice(key.indexOf(":") + 1))) open.delete(key);
+    for (const values of [open.open, open.closed]) {
+      for (const key of values) if (!live.has(key.slice(key.indexOf(":") + 1))) values.delete(key);
+    }
   }, [messages, nested, open]);
   return <OpenActivity.Provider value={open}>{children}</OpenActivity.Provider>;
 }
@@ -50,21 +103,33 @@ export function useActivityDisclosure(
     () => members?.map((m) => kind + ":" + m.id) ?? [kind + ":" + id],
     [kind, id, members],
   );
-  const [local, toggleLocal] = useReducer((v: boolean) => !v, initiallyOpen);
+  const [local, toggleLocal] = useReducer(
+    (v: boolean, next?: boolean) => next ?? !v,
+    initiallyOpen,
+  );
   useLayoutEffect(() => {
-    if (initiallyOpen) for (const key of keys) open?.add(key);
-  }, [open, keys, initiallyOpen]);
-  const expanded = open ? keys.some((k) => open.has(k)) : local;
-  const toggle = useCallback(() => {
-    inspect?.();
-    // Only the last inspected member carries the open group across a split.
-    if (open && group.some((message) => message.id === id)) {
-      for (const message of group) open.delete("group:" + message.id);
-      open.add("group:" + id);
+    if (initiallyOpen && open) {
+      for (const key of keys) {
+        if (!open.open.has(key) && !open.closed.has(key)) open.open.add(key);
+      }
     }
-    if (expanded) for (const key of keys) open?.delete(key);
-    else if (keys.length) open?.add(keys[0]);
-    toggleLocal();
-  }, [inspect, open, keys, expanded, group, id]);
+  }, [open, keys, initiallyOpen]);
+  const expanded = expandedFromState(open, keys, initiallyOpen, local);
+  const toggle = useCallback(
+    (event?: React.MouseEvent<HTMLElement> | boolean) => {
+      const nextExpanded = typeof event === "boolean" ? event : !expanded;
+      if (event && typeof event !== "boolean") {
+        inspect?.({
+          anchor: event.currentTarget,
+          revealGroup: kind === "group" && nextExpanded,
+        });
+      }
+      // Only the last inspected member carries the open group across a split.
+      if (nextExpanded && open) moveOpenGroupToSelectedMember(open, group, id);
+      storeDisclosureState(open, keys, nextExpanded);
+      toggleLocal(nextExpanded);
+    },
+    [inspect, kind, open, keys, expanded, group, id],
+  );
   return [expanded, toggle] as const;
 }
