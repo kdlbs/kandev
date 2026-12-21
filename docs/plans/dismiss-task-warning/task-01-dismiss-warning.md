@@ -8,13 +8,13 @@ depends_on: []
 finishes_after: []
 plan: plan.md
 requirements:
-- REQ-TASKS-INTERRUPTED-TASK-INDICATOR-001
+  - REQ-TASKS-INTERRUPTED-TASK-INDICATOR-001
 system_design:
-- ../../specs/tasks/system-design/interrupted-task-indicator.md
+  - ../../specs/tasks/system-design/interrupted-task-indicator.md
 acceptance_criteria:
-- AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.11
-- AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.12
-- AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.13
+  - AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.11
+  - AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.12
+  - AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.13
 ---
 
 
