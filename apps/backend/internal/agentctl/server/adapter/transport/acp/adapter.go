@@ -324,6 +324,10 @@ type Adapter struct {
 	// correlations for the current native session binding.
 	openCodeChildren        *openCodeChildTracker
 	opencodeChildConversion atomic.Bool
+	// openCodeChildDispatchMu serializes notification-worker child dispatch
+	// with native-generation transitions so an accepted terminal child outcome
+	// cannot be dropped by the post-update binding check.
+	openCodeChildDispatchMu sync.Mutex
 	// Dispatch bindings last one prompt. Retired child IDs suppress replay until
 	// the native session changes or the adapter closes.
 	retiredCursorChildren map[string]struct{}

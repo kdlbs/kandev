@@ -69,7 +69,12 @@ function settleMessageForCompletedTurn(
   if (!turn?.completed_at) return message;
 
   const metadata = message.metadata as Record<string, unknown> | undefined;
-  if (!metadata?.tool_call_id || isTerminalToolStatus(metadata.status)) return message;
+  if (
+    !metadata?.tool_call_id ||
+    metadata.status === "unknown" ||
+    isTerminalToolStatus(metadata.status)
+  )
+    return message;
 
   return {
     ...message,

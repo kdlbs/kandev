@@ -367,19 +367,30 @@ func TestOpenCodeChildIsolation(t *testing.T) {
 		peer.sendChild(openCodeChildStatus("root", "child-parent", "child-after", 2, "After", "running"))
 		events = peer.barrier(t)
 		require.Len(t, openCodeCardEvents(events), 1)
+		var retired []AgentEvent
 		a.mu.Lock()
-		retired := a.advanceNativeGenerationLocked("new-root")
+		retired = a.advanceNativeGenerationLocked("new-root")
 		a.sessionID = "new-root"
 		a.mu.Unlock()
-		require.Len(t, retired, 3)
+		retiredByID := make(map[string]AgentEvent, len(retired))
 		for _, event := range retired {
-			require.Equal(t, streams.EventTypeBackgroundWorkUpdated, event.Type)
+			require.Equal(t, streams.EventTypeToolUpdate, event.Type)
 			require.Equal(t, "new-root", event.SessionID)
+			require.Equal(t, openCodeChildStatusUnknown, event.ToolStatus)
+			require.NotNil(t, event.NormalizedPayload)
+			require.Equal(t, openCodeChildStatusUnknown,
+				event.NormalizedPayload.SubagentTask().Status)
 			require.NotNil(t, event.BackgroundWork)
+			require.Equal(t, event.ToolCallID, event.BackgroundWork.SourceCallID)
 			require.Equal(t, streams.RunStateUnknown, event.BackgroundWork.State)
+			require.Equal(t, "new-root", event.BackgroundWork.SessionID)
 			require.NotEmpty(t, event.BackgroundWork.WorkID)
-			require.NotEmpty(t, event.BackgroundWork.SourceCallID)
+			require.False(t, event.NormalizedPayload.BackgroundWork().Ended)
+			retiredByID[event.ToolCallID] = event
 		}
+		require.Len(t, retiredByID, 3)
+		require.Equal(t, "child-parent", retiredByID["child-grand"].ParentToolCallID)
+		require.Equal(t, "child-parent", retiredByID["child-after"].ParentToolCallID)
 		a.handleExtensionNotification(openCodeChildUpdateMethod,
 			[]byte(openCodeChildStatus("root", "child-parent", "child-stale", 2, "Stale", "completed")))
 		require.True(t, a.syncNotifQueue())

@@ -3,7 +3,13 @@
 import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
 import { useActivityLabel } from "./activity-label";
 import { memo } from "react";
-import { IconCheck, IconChevronDown, IconChevronRight, IconX } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconQuestionMark,
+  IconX,
+} from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
@@ -99,9 +105,11 @@ export function isSubagentEffectivelyActive(
   isContainingTurnActive: boolean,
 ): boolean {
   const payloadStatus = metadata?.normalized?.subagent_task?.status;
+  if (payloadStatus === "unknown") return false;
   if (payloadStatus && isSubagentPayloadTerminal(payloadStatus)) return false;
 
   const status = metadata?.status;
+  if (status === "unknown") return false;
   if (status === "running") return true;
 
   const normalized = normalizeToolCallStatus(status);
@@ -212,6 +220,14 @@ function SubagentStatusIcon({
       <span className="inline-flex items-center gap-1.5 shrink-0" title={workingLabel}>
         <span className="text-xs text-muted-foreground italic">{t("task:working")}</span>
         <GridSpinner className="text-muted-foreground shrink-0" />
+      </span>
+    );
+  }
+  if (status === "unknown" || payloadStatus === "unknown") {
+    const unknownLabel = t("common:unknown");
+    return (
+      <span className="shrink-0" title={unknownLabel} aria-label={unknownLabel}>
+        <IconQuestionMark aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
       </span>
     );
   }

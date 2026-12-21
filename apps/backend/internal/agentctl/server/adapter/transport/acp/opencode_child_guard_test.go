@@ -3,6 +3,7 @@ package acp
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
@@ -85,20 +86,183 @@ func TestOpenCodeChildRejectsUnrelatedResultFrames(t *testing.T) {
 		})
 	}
 
-	t.Run("tracked launch requires valid child evidence", func(t *testing.T) {
+	t.Run("tracked launch completed without evidence stays inspectable without a job", func(t *testing.T) {
 		a := newOpenCodeChildTestAdapter(t, true)
 		peer := openCodeChildWire(t, a)
 		peer.sendUpdate("root", openCodeLaunchCall("call-evidence", "explore", "Inspect", "Check"))
-		peer.sendUpdate("root", `{"sessionUpdate":"tool_call_update","toolCallId":"call-evidence","status":"completed","rawOutput":{"metadata":{"sessionID":"ses_no_status"}}}`)
+		peer.sendUpdate("root", `{"sessionUpdate":"tool_call_update","toolCallId":"call-evidence","status":"completed","rawOutput":{"output":"done","metadata":{"sessionID":"ses_no_status"}}}`)
 		events := peer.barrier(t)
-		require.Empty(t, openCodeCardEvents(events))
 		require.Empty(t, openCodeJobObservations(events))
+		tools := openCodeToolEvents(events)
+		require.Len(t, tools, 1)
+		require.Equal(t, "call-evidence", tools[0].ToolCallID)
+		require.Equal(t, toolStatusComplete, tools[0].ToolStatus)
+		require.Nil(t, tools[0].BackgroundWork)
+		require.NotNil(t, tools[0].NormalizedPayload)
+		require.Equal(t, "done", tools[0].NormalizedPayload.SubagentTask().ResultText)
 		a.mu.RLock()
 		launch := a.openCodeChildren.launches[openCodeLaunchKey{toolCallID: "call-evidence"}]
 		a.mu.RUnlock()
 		require.NotNil(t, launch)
-		require.False(t, launch.resolved)
+		require.True(t, launch.resolved)
 	})
+}
+
+func TestOpenCodePendingChildDrainsWhenParentLaunchEstablishes(t *testing.T) {
+	a := newOpenCodeChildTestAdapter(t, true)
+	peer := openCodeChildWire(t, a)
+	peer.sendChild(openCodeChildStatus("root", "child-parent", "child-grand", 2, "Grand", "running"))
+	meta := openCodeChildMetaJSON("child-grand", "child-parent", 2, "Grand")
+	grandCall := fmt.Sprintf(
+		`{"sessionUpdate":"tool_call","toolCallId":"child-grand:read","title":"Grand: Read","kind":"read","status":"pending","rawInput":{},"_meta":%s}`,
+		meta,
+	)
+	peer.sendChild(openCodeChildUpdate("root", "child-parent", "child-grand", 2, "Grand", grandCall))
+	events := peer.barrier(t)
+	require.Empty(t, openCodeToolEvents(events), "frames stay pending until parent launch resolves")
+
+	peer.sendUpdate("root", openCodeLaunchCall("launch-parent", "explore", "Parent", "Run"))
+	peer.sendUpdate("root", openCodeLaunchResult("launch-parent", "child-parent", "running"))
+	events = peer.barrier(t)
+	cards := openCodeCardEvents(events)
+	require.Len(t, cards, 2)
+	require.Equal(t, "launch-parent", cards[0].ToolCallID)
+	require.Equal(t, "child-grand", cards[1].ToolCallID)
+	require.Equal(t, "launch-parent", cards[1].ParentToolCallID)
+	var readCall *AgentEvent
+	for i := range events {
+		if events[i].ToolCallID == "child-grand:read" {
+			readCall = &events[i]
+		}
+	}
+	require.NotNil(t, readCall)
+	require.Equal(t, "child-grand", readCall.ParentToolCallID)
+	require.Equal(t, openCodeChildToolStatusPending, readCall.ToolStatus)
+	require.Len(t, openCodeJobObservations(events), 2)
+}
+
+func TestOpenCodeChildToolSurvivesPromptEndSweep(t *testing.T) {
+	a := newOpenCodeChildTestAdapter(t, true)
+	peer := openCodeChildWire(t, a)
+	peer.sendChild(openCodeChildStatus("root", "root", "child-parent", 1, "Parent", "running"))
+	_ = peer.barrier(t)
+
+	meta := openCodeChildMetaJSON("child-parent", "root", 1, "Parent")
+	childTool := fmt.Sprintf(
+		`{"sessionUpdate":"tool_call","toolCallId":"child-parent:sleep","title":"Parent: sleep","kind":"execute","status":"pending","rawInput":{"command":"sleep 30"},"_meta":%s}`,
+		meta,
+	)
+	peer.sendChild(openCodeChildUpdate("root", "root", "child-parent", 1, "Parent", childTool))
+	peer.sendUpdate("root", `{"sessionUpdate":"tool_call","toolCallId":"ordinary-foreground","title":"inspect","kind":"other","status":"pending","rawInput":{}}`)
+	_ = peer.barrier(t)
+
+	a.cancelPromptEndToolCalls("root")
+	events := peer.barrier(t)
+	cancelled := make(map[string]string)
+	for _, event := range events {
+		if event.ToolStatus == toolStatusCancelled {
+			cancelled[event.ToolCallID] = event.ParentToolCallID
+		}
+	}
+	require.NotContains(t, cancelled, "child-parent:sleep")
+	require.Contains(t, cancelled, "ordinary-foreground")
+	a.mu.RLock()
+	_, childTracked := a.activeToolCalls["child-parent:sleep"]
+	parent := a.toolCallParents["child-parent:sleep"]
+	a.mu.RUnlock()
+	require.True(t, childTracked)
+	require.Equal(t, "child-parent", parent)
+}
+
+func TestOpenCodeAppendBoundedTextUTF8(t *testing.T) {
+	require.Equal(t, "é", appendBoundedText("", "éx", 2))
+	require.Equal(t, "a", appendBoundedText("", "aé", 2))
+	require.Equal(t, "é", appendBoundedText("", "é", 2))
+	require.Equal(t, "", appendBoundedText("", "é", 1))
+	require.Equal(t, "ok", appendBoundedText("ok", "extra", 2))
+}
+
+func TestOpenCodeNativeGenerationTransitionSerializesWithNotificationWorker(t *testing.T) {
+	a := newOpenCodeChildTestAdapter(t, true)
+
+	a.openCodeChildDispatchMu.Lock()
+	transitioned := make(chan []AgentEvent, 1)
+	go func() {
+		transitioned <- a.withNativeGenerationTransition("new-root", nil)
+	}()
+	select {
+	case <-transitioned:
+		t.Fatal("generation advanced while notification dispatch was in flight")
+	case <-time.After(20 * time.Millisecond):
+	}
+	a.openCodeChildDispatchMu.Unlock()
+	select {
+	case <-transitioned:
+	case <-time.After(time.Second):
+		t.Fatal("generation transition did not proceed after dispatch released")
+	}
+
+	a.openCodeChildDispatchMu.Lock()
+	barrier := make(chan struct{})
+	workerDone := make(chan struct{})
+	go func() {
+		a.processNotifWork(notifWork{sync: barrier})
+		close(workerDone)
+	}()
+	select {
+	case <-barrier:
+		t.Fatal("notification worker passed the barrier while generation transition held the lock")
+	case <-time.After(20 * time.Millisecond):
+	}
+	a.openCodeChildDispatchMu.Unlock()
+	select {
+	case <-barrier:
+	case <-time.After(time.Second):
+		t.Fatal("notification worker did not resume after generation transition released the lock")
+	}
+	select {
+	case <-workerDone:
+	case <-time.After(time.Second):
+		t.Fatal("notification worker did not exit processNotifWork")
+	}
+}
+
+func TestOpenCodeExplicitNameBeatsSubagentTitle(t *testing.T) {
+	a := newOpenCodeChildTestAdapter(t, true)
+	peer := openCodeChildWire(t, a)
+	peer.sendUpdate("root", `{"sessionUpdate":"tool_call","toolCallId":"ordinary-title","name":"inspect","title":"subagent","kind":"other","status":"pending","rawInput":{"agent":"explore","description":"Example","prompt":"Analyze"}}`)
+	peer.sendUpdate("root", `{"sessionUpdate":"tool_call_update","toolCallId":"ordinary-title","status":"completed","rawOutput":{"output":"done"}}`)
+	events := peer.barrier(t)
+	tools := openCodeToolEvents(events)
+	require.Len(t, tools, 2)
+	require.Equal(t, "ordinary-title", tools[0].ToolCallID)
+	require.Equal(t, toolStatusComplete, tools[1].ToolStatus)
+	require.Empty(t, openCodeCardEvents(events))
+	require.Empty(t, openCodeJobObservations(events))
+}
+
+func TestOpenCodeLaunchPruningKeepsRecordsBounded(t *testing.T) {
+	a := newOpenCodeChildTestAdapter(t, true)
+	a.mu.Lock()
+	tracker := a.ensureOpenCodeTrackerLocked("root", 1)
+	for i := 0; i < maxOpenCodeLaunchRecords; i++ {
+		key := openCodeLaunchKey{toolCallID: fmt.Sprintf("seed-%d", i)}
+		tracker.launches[key] = &openCodeLaunch{key: key, resolved: i == 0}
+		tracker.launchOrder = append(tracker.launchOrder, key)
+	}
+	parent := openCodeLaunchParent{rootSessionID: "root", nativeGeneration: 1, parentSessionID: "root"}
+	for i := 0; i < 8; i++ {
+		key := openCodeLaunchKey{toolCallID: fmt.Sprintf("new-%d", i)}
+		a.ensureOpenCodeLaunchLocked(parent, key, 0, tracker)
+	}
+	require.Len(t, tracker.launches, maxOpenCodeLaunchRecords)
+	require.Len(t, tracker.launchOrder, maxOpenCodeLaunchRecords)
+	_, oldestResolved := tracker.launches[openCodeLaunchKey{toolCallID: "seed-0"}]
+	require.False(t, oldestResolved)
+	for _, key := range tracker.launchOrder {
+		require.Contains(t, tracker.launches, key)
+	}
+	a.mu.Unlock()
 }
 
 // @covers AC-AGENTS-SUBAGENT-LIFECYCLE-006.4

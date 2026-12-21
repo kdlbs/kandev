@@ -15,6 +15,7 @@ const WORKING = "Working...";
 const COMPLETED = "Completed";
 const FAILED = "Failed";
 const CANCELLED = "Cancelled";
+const UNKNOWN = "Unknown";
 const SUBAGENT_DESCRIPTION = "subagent-description";
 const SUBAGENT_RESULT_TEXT = "subagent-result-text";
 const CHILD_TOOL_LABEL = "Read SyncRunner.ts";
@@ -248,6 +249,13 @@ const EFFECTIVELY_ACTIVE_CASES: Array<{
     name: "notFound nested payload settles even while the turn is active",
     metadataStatus: "complete",
     payloadStatus: "notFound",
+    isContainingTurnActive: true,
+    expected: false,
+  },
+  {
+    name: "unknown ownership state settles even while the turn is active",
+    metadataStatus: "unknown",
+    payloadStatus: "unknown",
     isContainingTurnActive: true,
     expected: false,
   },
@@ -519,6 +527,20 @@ describe("subagent header status", () => {
     expect(screen.getByLabelText("Cancelled")).toBeTruthy();
     expect(screen.queryByRole("status", LOADING)).toBeNull();
     expect(screen.queryByText(WORKING)).toBeNull();
+  });
+
+  it("shows unknown ownership without claiming work or completion", () => {
+    renderSubagent(
+      subagentMessage({
+        metadataStatus: "unknown",
+        payloadStatus: "unknown",
+        description: "inspect",
+      }),
+    );
+
+    expect(screen.queryByText(WORKING)).toBeNull();
+    expect(screen.queryByLabelText(COMPLETED)).toBeNull();
+    expect(screen.getByLabelText(UNKNOWN)).toBeTruthy();
   });
 });
 

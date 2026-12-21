@@ -53,12 +53,15 @@ OpenCode's exact child title prefix and child-prefixed call ID. Keep emitted
 IDs stable. Correlate by native child ID from structured launch metadata when
 available or the exact provider launch receipt in that tool's text content.
 Never match by timing, free-form assistant text or agent name. Join either
-arrival order. An unlinked child with valid ancestry can own a card keyed by
+arrival order; when a launch correlation establishes a parent, drain buffered
+descendants in arrival order and emit their events. An unlinked child with
+valid ancestry can own a card keyed by
 its session ID. Enrich that same card on a later match, suppressing duplicate
 launch presentation. Optional input `sessionID` targets an existing child.
 A follow-up alone cannot attest a new live run. A failed launch remains an
-inspectable failed tool result without creating a job; unrelated failed results
-stay on the ordinary tool-result path.
+inspectable failed tool result without creating a job; a completed launch
+without child evidence also remains inspectable without a job; unrelated
+results stay on the ordinary tool-result path.
 
 Retain the originating turn, immediate parent's emitted card ID and one stable
 work ID per confirmed child run across prompt completion. A created record
@@ -69,13 +72,19 @@ Terminal evidence wins over stale updates within a run. Reuse a known card for
 a confirmed new round after an explicit follow-up, with a distinct job identity.
 A resolved follow-up call ID cannot arm another round; a later round uses a new
 call ID. Discard stale bindings on session replacement or teardown and use existing
-unknown-state recovery for lost work. Never synthesize success from silence.
+unknown-state recovery for lost work: active cards and their jobs retire as
+Unknown without synthesizing a terminal outcome. Serialize binding replacement
+with notification dispatch so an accepted terminal outcome is not dropped
+across a generation change. Never synthesize success from silence.
 
 Emit existing `SubagentTaskPayload` updates with child identity and explicit
 running tool status while active. Turn completion leaves a card open while its
 normalized background-work evidence is detached and not ended; only the
 child's terminal report settles that card. Route child tool calls and results through
-normalization with `ParentToolCallID` set to the immediate card. Accumulate
+normalization with `ParentToolCallID` set to the immediate card. Keep child-owned
+tool calls and tools whose immediate parent card is a live detached child out of
+foreground prompt-end cancellation and turn-completion sweeps, while ordinary
+foreground tools still clean up. Accumulate
 bounded assistant output on the child's result only. Keep child control,
 usage and completion frames out of the parent prompt path. Use the existing
 subagent context writer and typed `WorkloadRunObservation` for each job,

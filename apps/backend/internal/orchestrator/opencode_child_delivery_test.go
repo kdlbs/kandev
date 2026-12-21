@@ -356,3 +356,33 @@ func TestOpenCodeChildAmbiguousOriginStaysUnset(t *testing.T) {
 	require.NotNil(t, newWork.FinishedAt)
 	require.Empty(t, newWork.OriginTurnID, "conflicting durable parent must not attach to successor")
 }
+
+func TestOpenCodeRetiredChildCardAndJobBecomeUnknown(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task1", "session1", "step1")
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-a", TaskSessionID: "session1", TaskID: "task1",
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}))
+	svc, _ := newOpenCodeChildDeliveryService(t, repo)
+
+	feedOpenCodeChildEvent(svc, "tool_call", "child-a", "", "running", "Explore",
+		openCodeTestCardPayload("Explore", "Inspect", "explore", "child-a", "work-a", "running"),
+		openCodeTestObservation("Explore", "child-a", "work-a", streams.RunStateRunning))
+	feedOpenCodeChildEvent(svc, "tool_update", "child-a", "", "unknown", "Explore",
+		openCodeTestCardPayload("Explore", "Inspect", "explore", "child-a", "work-a", "unknown"),
+		openCodeTestObservation("Explore", "child-a", "work-a", streams.RunStateUnknown))
+
+	card := findMessageByToolCall(t, repo, "child-a")
+	require.NotNil(t, card)
+	require.Equal(t, "unknown", card.Metadata["status"])
+	require.False(t, svc.hasBackgroundTask("session1", "child-a"),
+		"retiring a card into Unknown must clear its background hold")
+	work, err := repo.GetBackgroundWorkload(ctx, "session1", "work-a")
+	require.NoError(t, err)
+	require.Equal(t, string(streams.RunStateUnknown), work.State)
+	require.Equal(t, "turn-a", work.OriginTurnID)
+	require.Nil(t, work.FinishedAt)
+}

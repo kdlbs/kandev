@@ -17,6 +17,36 @@ const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 const UNSENT_DRAFT = "keep this draft while I inspect the jobs";
 
+async function expectPersistedNestedOutcomes(
+  apiClient: ApiClient,
+  sessionId: string,
+): Promise<void> {
+  const reloadedMessages = (await apiClient.listSessionMessages(sessionId)).messages;
+  const persistedTask = (description: string) =>
+    reloadedMessages.find((message) => {
+      const normalized = message.metadata?.normalized as
+        | { subagent_task?: { description?: string; status?: string } }
+        | undefined;
+      return normalized?.subagent_task?.description === description;
+    });
+  const persistedExplore = persistedTask("Explore");
+  const persistedCheck = persistedTask("Check");
+  expect(persistedExplore).toBeDefined();
+  expect(persistedCheck).toBeDefined();
+  expect(persistedExplore?.metadata?.status).toBe("complete");
+  expect(persistedCheck?.metadata?.status).toBe("cancelled");
+  expect(persistedCheck?.metadata?.parent_tool_call_id).toBe(
+    persistedExplore?.metadata?.tool_call_id,
+  );
+  const persistedLateTool = reloadedMessages.find(
+    (message) => message.metadata?.tool_call_id === "ses_e2e_child_check:late-tool",
+  );
+  expect(persistedLateTool).toBeDefined();
+  expect(persistedLateTool?.metadata?.parent_tool_call_id).toBe(
+    persistedCheck?.metadata?.tool_call_id,
+  );
+}
+
 async function createOpenCodeProfile(
   apiClient: ApiClient,
   envVars?: Array<{ key: string; value: string }>,
@@ -272,7 +302,8 @@ test.describe("OpenCode background inspection on a phone", () => {
 
       const cards = session.chat.locator('[data-testid="subagent-card"]');
       await expect(cards).toHaveCount(1, { timeout: 30_000 });
-      const outerCard = cards.first();
+      const outerCard = cards.filter({ hasText: "Explore" });
+      await expect(outerCard).toHaveCount(1, { timeout: 30_000 });
       await outerCard.getByRole("button").first().click();
       const innerCard = outerCard.getByTestId("subagent-card");
       await expect(innerCard).toHaveCount(1);
@@ -319,9 +350,11 @@ test.describe("OpenCode background inspection on a phone", () => {
       await session.waitForLoad();
       await session.waitForChatIdle({ timeout: 30_000 });
       await session.waitForDirectInput(30_000);
+      await expectPersistedNestedOutcomes(apiClient, sessionId);
       const reloadedCards = session.chat.locator('[data-testid="subagent-card"]');
       await expect(reloadedCards).toHaveCount(1, { timeout: 30_000 });
-      const reloadedOuter = reloadedCards.first();
+      const reloadedOuter = reloadedCards.filter({ hasText: "Explore" });
+      await expect(reloadedOuter).toHaveCount(1, { timeout: 30_000 });
       await reloadedOuter.getByRole("button").first().click();
       const reloadedInner = reloadedOuter.getByTestId("subagent-card");
       await expect(reloadedInner).toHaveCount(1);

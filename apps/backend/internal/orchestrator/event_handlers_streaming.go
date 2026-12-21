@@ -1228,7 +1228,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		return
 	}
 	ownership := s.resolveToolUpdateOwnership(ctx, payload)
-	if isTerminalToolStatus(payload.Data.ToolStatus) {
+	if isTerminalToolStatus(payload.Data.ToolStatus) || payload.Data.ToolStatus == toolUpdateStatusUnknown {
 		defer s.clearToolOwnership(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1330,13 +1330,14 @@ const (
 	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
 	toolUpdateStatusPending    = "pending"
 	toolUpdateStatusInProgress = "in_progress"
+	toolUpdateStatusUnknown    = "unknown"
 )
 
 func validToolUpdateStatus(status string) bool {
 	switch status {
 	case toolUpdateStatusRunning, agentEventComplete, agentEventCompleted, toolUpdateStatusSuccess,
 		agentEventError, agentEventFailed, stopReasonCancelled, toolUpdateStatusPending,
-		toolUpdateStatusInProgress:
+		toolUpdateStatusInProgress, toolUpdateStatusUnknown:
 		return true
 	default:
 		return false
@@ -1428,6 +1429,14 @@ func (s *Service) trackBackgroundToolUpdate(
 		return
 	}
 	if ownership == toolOwnershipChild && !childBackgroundWorkUpdate(payload) {
+		return
+	}
+	if payload.Data.ToolStatus == toolUpdateStatusUnknown {
+		if s.completeBackgroundTaskForExecution(
+			payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+		) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
 		return
 	}
 	if isTerminalToolStatus(payload.Data.ToolStatus) {

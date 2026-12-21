@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ const (
 const (
 	openCodeChildStatusCreated     = "created"
 	openCodeChildStatusRunning     = "running"
+	openCodeChildStatusUnknown     = "unknown"
 	openCodeChildToolStatusRunning = "running"
 	openCodeChildToolStatusPending = "pending"
 	openCodeChildStatusCompleted   = "completed"
@@ -130,6 +132,8 @@ func (a *Adapter) clearOpenCodeChildrenLocked() {
 
 // retireOpenCodeChildrenLocked reports active children as unknown on native
 // session replacement: their prior root can no longer deliver terminal frames.
+// Each retired card and its job withdraw the running claim without fabricating
+// a terminal outcome.
 func (a *Adapter) retireOpenCodeChildrenLocked(replacementSessionID string) []AgentEvent {
 	if a.openCodeChildren == nil {
 		return nil
@@ -139,27 +143,12 @@ func (a *Adapter) retireOpenCodeChildrenLocked(replacementSessionID string) []Ag
 		if !child.active || child.terminal || child.workID == "" {
 			continue
 		}
-		title := strings.TrimSpace(child.description)
-		if title == "" {
-			title = strings.TrimSpace(child.title)
+		event := a.openCodeChildCardEventLocked(child, openCodeChildStatusUnknown)
+		event.SessionID = replacementSessionID
+		if event.BackgroundWork != nil {
+			event.BackgroundWork.SessionID = replacementSessionID
 		}
-		if title == "" {
-			title = child.agent
-		}
-		retired = append(retired, AgentEvent{
-			Type:      streams.EventTypeBackgroundWorkUpdated,
-			SessionID: replacementSessionID,
-			BackgroundWork: &streams.WorkloadRunObservation{
-				SessionID:    replacementSessionID,
-				WorkID:       child.workID,
-				RunID:        child.workID,
-				Kind:         streams.WorkloadKindSubagent,
-				Title:        title,
-				State:        streams.RunStateUnknown,
-				SourceCallID: child.cardID,
-				Capabilities: streams.InspectionOnlyWorkloadCapabilities(),
-			},
-		})
+		retired = append(retired, event)
 	}
 	return retired
 }
@@ -237,16 +226,8 @@ func (a *Adapter) dispatchOpenCodeChildResult(
 		if !a.openCodeBindingCurrent(rootSessionID, generation) {
 			return
 		}
-		var event *AgentEvent
-		a.opencodeChildConversion.Store(true)
-		if prepared.update.ToolCall != nil {
-			event = a.convertToolCallUpdateForGeneration(rootSessionID, prepared.update.ToolCall, 0)
-		} else if prepared.update.ToolCallUpdate != nil {
-			event = a.convertToolCallResultUpdateForGeneration(rootSessionID, prepared.update.ToolCallUpdate, 0)
-		}
-		a.opencodeChildConversion.Store(false)
-		if event != nil && a.openCodeBindingCurrent(rootSessionID, generation) {
-			event.ParentToolCallID = prepared.parentCardID
+		if event := a.convertOpenCodeChildPreparedUpdate(rootSessionID, prepared); event != nil &&
+			a.openCodeBindingCurrent(rootSessionID, generation) {
 			a.sendUpdate(*event)
 		}
 	}
@@ -583,6 +564,8 @@ func openCodeChildToolStatus(status string) string {
 	switch status {
 	case openCodeChildStatusRunning:
 		return openCodeChildToolStatusRunning
+	case openCodeChildStatusUnknown:
+		return openCodeChildStatusUnknown
 	case openCodeChildStatusCompleted:
 		return toolStatusComplete
 	case openCodeChildStatusFailed:
@@ -767,11 +750,13 @@ func appendBoundedText(dst, add string, limit int) string {
 	remaining := limit - len(dst)
 	if len(add) > remaining {
 		add = add[:remaining]
-		for len(add) > 0 && !utf8RuneStart(add[len(add)-1]) {
-			add = add[:len(add)-1]
+		for len(add) > 0 && !utf8.ValidString(add) {
+			_, size := utf8.DecodeLastRuneInString(add)
+			if size <= 0 {
+				return dst
+			}
+			add = add[:len(add)-size]
 		}
 	}
 	return dst + add
 }
-
-func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }

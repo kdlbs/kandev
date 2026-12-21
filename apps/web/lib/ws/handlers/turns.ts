@@ -25,6 +25,7 @@ function markQuickChatTurnUnseen(
 }
 
 function hasActiveDetachedBackgroundWork(metadata: Record<string, unknown> | undefined): boolean {
+  if (metadata?.status === "unknown") return false;
   const normalized = metadata?.normalized;
   if (!normalized || typeof normalized !== "object") return false;
   const backgroundWork = (normalized as { background_work?: unknown }).background_work;
@@ -33,15 +34,33 @@ function hasActiveDetachedBackgroundWork(metadata: Record<string, unknown> | und
   return work.detached === true && work.ended !== true;
 }
 
+function activeDetachedBackgroundCardIds(
+  messages: AppState["messages"]["bySession"][string],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    const metadata = message.metadata as Record<string, unknown> | undefined;
+    if (!hasActiveDetachedBackgroundWork(metadata)) continue;
+    const toolCallId = metadata?.tool_call_id;
+    if (typeof toolCallId === "string" && toolCallId) ids.add(toolCallId);
+  }
+  return ids;
+}
+
 /** Marks in-flight foreground tool-call messages complete when a turn completes. */
 function completePendingToolCalls(store: StoreApi<AppState>, sessionId: string): void {
   const messages = store.getState().messages.bySession[sessionId];
   if (!messages) return;
+  const activeDetachedCardIds = activeDetachedBackgroundCardIds(messages);
 
   for (const message of messages) {
     if (message.type === "permission_request") continue;
     const metadata = message.metadata as Record<string, unknown> | undefined;
+    if (metadata?.status === "unknown") continue;
     if (hasActiveDetachedBackgroundWork(metadata)) continue;
+    const parentToolCallId = metadata?.parent_tool_call_id;
+    if (typeof parentToolCallId === "string" && activeDetachedCardIds.has(parentToolCallId))
+      continue;
     if (metadata?.tool_call_id && !isTerminalToolCallStatus(String(metadata.status ?? ""))) {
       store.getState().updateMessage({
         ...message,

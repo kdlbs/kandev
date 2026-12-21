@@ -853,11 +853,13 @@ identity and history across the new turn.
 
 Subagent launches also stay visible as cards in chat. Copilot cards show the
 reported type, name, and description, with the prompt, result, and child tool
-calls in the expanded card. OpenCode background children keep expandable cards
-across nested levels, including calls that arrive after the parent turn
-returns, and remain active in chat and Background Work until OpenCode reports
-an outcome. Other providers keep their existing result and child-call
-presentation. When Claude sends another message to a child, the card
+calls in the expanded card. On runtimes that report child-session updates,
+OpenCode background children keep expandable cards across nested levels,
+including calls that arrive after the parent turn returns, and stay active in
+chat and Background Work until OpenCode reports an outcome. A native session
+replacement can retire active child cards and jobs as Unknown without a child outcome.
+Other providers keep their existing result and child-call presentation. When
+Claude sends another message to a child, the card
 shows how many times it has resumed. A final report appears when the runtime
 permits Kandev to read the child's matching output file.
 

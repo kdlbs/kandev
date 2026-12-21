@@ -909,6 +909,8 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			preserved[tcID] = payload
 		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
+		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
+			preserved[tcID] = payload
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
@@ -984,6 +986,31 @@ func (a *Adapter) trackToolCallLineage(toolCallID, parentToolCallID string) {
 	if _, protected := a.handoffProtectedToolCalls[parentToolCallID]; protected {
 		a.handoffProtectedToolCalls[toolCallID] = struct{}{}
 	}
+}
+
+func (a *Adapter) toolCallHasActiveOpenCodeChildLocked(toolCallID string) bool {
+	if a.openCodeChildren == nil {
+		return false
+	}
+	seen := make(map[string]struct{}, 4)
+	current := toolCallID
+	for current != "" {
+		if _, cycle := seen[current]; cycle {
+			return false
+		}
+		seen[current] = struct{}{}
+		parent := a.toolCallParents[current]
+		if parent == "" {
+			return false
+		}
+		for _, child := range a.openCodeChildren.children {
+			if child.cardID == parent && child.active && !child.terminal {
+				return true
+			}
+		}
+		current = parent
+	}
+	return false
 }
 
 func (a *Adapter) isPromptHandoffToolProtectedLocked(toolCallID string) bool {

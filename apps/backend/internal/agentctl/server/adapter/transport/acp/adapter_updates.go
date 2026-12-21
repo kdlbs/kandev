@@ -289,6 +289,8 @@ func (a *Adapter) runUpdateWorker() {
 // Weighted items must release on every path, including early returns inside
 // handleACPUpdate.
 func (a *Adapter) processNotifWork(item notifWork) {
+	a.openCodeChildDispatchMu.Lock()
+	defer a.openCodeChildDispatchMu.Unlock()
 	defer a.releaseNotificationBytes(item.weight)
 	if item.sync != nil {
 		a.flushShellSnapshot()
@@ -579,6 +581,9 @@ func (a *Adapter) handleACPUpdateWithNoticeBinding(
 			a.sendUpdateWithQuotaNotice(*event, a.quotaNoticePrompt(*event, liveSessionOwned))
 		}
 		a.maybeScheduleAsyncTurnComplete(*event)
+		for i := range event.TrailingEvents {
+			a.sendUpdate(event.TrailingEvents[i])
+		}
 	} else if !handled {
 		if updateJSON, err := json.Marshal(n.Update); err == nil {
 			a.logger.Warn("unhandled ACP session notification",

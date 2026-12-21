@@ -396,6 +396,10 @@ type AgentEvent struct {
 	// RecoveredActivityAt is replay context, excluded from durable payload identity.
 	RecoveredActivityAt *time.Time `json:"-"`
 
+	// TrailingEvents carries adapter-internal follow-up events emitted by one
+	// provider frame. It is never serialized or persisted directly.
+	TrailingEvents []AgentEvent `json:"-"`
+
 	// CanonicalMessageBaseID is the stable identity before segment-boundary
 	// resolution. Retries always derive from this value, never a resolved ID.
 	CanonicalMessageBaseID string `json:"canonical_message_base_id,omitempty"`
