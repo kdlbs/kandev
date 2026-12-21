@@ -117,6 +117,10 @@ viewport with retries disabled. The folder and repository pickers stay open
 while Go or Refresh is loading. Five desktop cases also passed against the
 combined change and current main.
 
+The CI follow-up passed all nine Kubernetes pin tests on both the PR branch
+and the merged tree. The test verifies both the direct and wrapped forms of
+the same SemVer-tagged E2E build command.
+
 ## Risks
 
 - Cancel, dialog close, and successful submit share reset paths. The implementation must preserve the canceled draft without allowing it to leak across workspaces or survive a successful submission.

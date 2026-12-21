@@ -106,6 +106,7 @@ spacing are illustrative. The phone uses the existing single repository sheet.
     "apps/web/components/task-create-dialog-workspace-defaults-effect.ts",
     "apps/web/components/task-create-dialog-workspace-repo-chips.test.tsx",
     "apps/web/e2e/helpers/pr-asset-capture.ts",
+    "apps/web/e2e/scripts/kubernetes-pins.test.ts",
     "apps/web/e2e/tests/task/create-task-mixed-repositories.spec.ts",
     "apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts",
     "apps/web/e2e/tests/task/mobile-create-task-mixed-repositories.spec.ts",
@@ -222,6 +223,15 @@ usable while history loads.
 ```
 
 ## Results
+
+### CI follow-up: E2E build command assertion
+
+Frontend CI on the PR merge tree failed `kubernetes-pins.test.ts` after an
+upstream change wrapped the E2E backend build in `build_stage backend`. The
+workflow still passes the same SemVer to the same build target. Accept the
+direct and wrapped forms while requiring the version and `build-kandev`
+target on the same command line. Run the existing nine tests against both
+the PR branch and the current merge tree. All nine passed in both checkouts.
 
 ```json
 [
@@ -387,6 +397,80 @@ usable while history loads.
       "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log": "4d9056a8b63ba7b37982717e1d60b0210962f9200d59fb0b90003c38908259e2",
       "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.75vUGjOY.log": "572659fd780854f5ab3ff72c62151de459586095ae5fa75f5eb37a3845e2f016"
     }
+  },
+  {
+    "id": "cancel-reopen",
+    "attempt": 5,
+    "revision": "138822da3f25c1c609cc4782b9e5ca82afd886d3-dirty",
+    "digest": "9b85ebde88dfd4776d0df6d606259f3b2d7473527f9613f7e23b024f35c58cae",
+    "observed": "All 75 focused tests passed across six files. Chromium and Pixel 5 verified restored local and GitHub chips after dismissal. The E2E web build and typecheck passed.",
+    "verdict": "pass",
+    "resolution": "Retained the previous browser and unit proof because the application code is identical. The test-only follow-up accepts both build invocation forms. All nine Kubernetes pin tests passed on both the PR branch and the merged tree.",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.VOTU44Fq.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-build.YCiosfPG.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-typecheck.BA7WIaXB.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--github-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--github-chip-restored-phone.png"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.VOTU44Fq.log": "27bf9b219199260368aa4e69c05ac0ba2c21eb3aa739d05140b5490a092c65da",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-build.YCiosfPG.log": "90bc1eeee22b17b0293d1a1c920c2bdaaf111c1727d4828879d39e19ad884366",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-typecheck.BA7WIaXB.log": "ca7f56d7418c87f38732f8adb827c9ff6fbab799f942f1d42e2998677aff84ba",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log": "5cf66019ff2ba99a5ba3feaf758683a6bf6b2e31efe93a0c12002508e722a667",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log": "4d9056a8b63ba7b37982717e1d60b0210962f9200d59fb0b90003c38908259e2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png": "afbdf2f30100cab4c4c54c30ecddea31517c89cfb7adb64c179006dd88ccdbe2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png": "5bd49c20ecaa5dde27fdb5b24240839af79a4d180e5a5bb439cc38f7e498d995",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--github-chip-restored-desktop.png": "d99bc5f6ee2fae01a70a5868552b66e429c0d905e084745666b7a81339929867",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--github-chip-restored-phone.png": "17c2341a70a58a9035bcc237981a4f16612f3a592b7b2370c711f742a537a35c"
+    },
+    "review": {
+      "desktop/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Desktop restores both selections without reopening a picker to choose them again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both Desktop chip captures. The local name and monitor icon and the GitHub owner/repository name and icon are fully visible."
+      },
+      "phone/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone restores both selections without reopening a picker to choose them again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both Phone chip captures. The local name and monitor icon and the GitHub owner/repository name and icon are fully visible."
+      }
+    }
+  },
+  {
+    "id": "picker-loading-focus",
+    "attempt": 2,
+    "revision": "138822da3f25c1c609cc4782b9e5ca82afd886d3-dirty",
+    "digest": "9b85ebde88dfd4776d0df6d606259f3b2d7473527f9613f7e23b024f35c58cae",
+    "observed": "Chromium and Pixel 5 each passed three focused cases with retries disabled. Folder navigation kept the picker open through confirmation. Refresh retained the search and results. The combined changes also passed five focused Chromium cases against a merge with main.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.5XzHP0Mi.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.ZXXDxMlZ.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.75vUGjOY.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.3sUvL5nD.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.swP6xUzt.log"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.5XzHP0Mi.log": "d1729bc082de9f8d0c0941966822c1d0fc871c1f1c14cae68853bf7074c3e4c9",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.ZXXDxMlZ.log": "90e84a2cffbb3843216966317ea0cb15c3a0a0d33c853687e6fcb960f4472b12",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log": "5cf66019ff2ba99a5ba3feaf758683a6bf6b2e31efe93a0c12002508e722a667",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log": "4d9056a8b63ba7b37982717e1d60b0210962f9200d59fb0b90003c38908259e2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.75vUGjOY.log": "572659fd780854f5ab3ff72c62151de459586095ae5fa75f5eb37a3845e2f016",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.3sUvL5nD.log": "995d2199c2d764b2854f47c742e26e26f3362e9f139ad2580e3c1de9f2317e2b",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.swP6xUzt.log": "5735e1a186376bedd92e4e1944c8ffbaa84b33ab7f3ff111aa4ee4ac3373f25a"
+    },
+    "resolution": "Retained the previous browser and unit proof because the application code is identical. The test-only follow-up accepts both build invocation forms. All nine Kubernetes pin tests passed on both the PR branch and the merged tree."
   }
 ]
 ```
