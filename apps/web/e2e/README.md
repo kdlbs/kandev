@@ -4,7 +4,9 @@ Playwright-based end-to-end tests. Each Playwright worker spawns its own real Go
 
 Managed capture runs start with a fresh `.pr-assets` directory and move the
 prior set to `.pr-assets-history/run.*/assets` under `apps/web`. Verify inputs
-before reuse. After preserving required proof, `pnpm e2e:clean` removes both.
+before reuse. Concurrent managed captures or explicit cleanup in the same
+checkout fail fast while a writer holds the lock. Wait for the active run
+before retrying. After preserving required proof, `pnpm e2e:clean` removes both.
 
 ## Project layout
 

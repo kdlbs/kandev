@@ -1,5 +1,6 @@
 """Suggest focused checks and wait on one long-running local command."""
 import argparse
+import shlex
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,12 @@ def select(base):
     paths += git("ls-files", "--others", "--exclude-standard", "-z")
     local, ci, qa, unmapped = set(), set(), set(), []
     for path in sorted(set(os.fsdecode(paths).split("\0")) - {""}):
-        if path.startswith(("apps/backend/", "pluginsdk/")) and path.endswith(".go"):
+        if path.startswith(("apps/backend/", "pluginsdk/")) and (
+                Path(path).name in ("go.mod", "go.sum") or path.endswith((".sql", ".proto"))):
+            local.add("check affected module, persistence or protocol contracts for " + path)
+            ci.add("backend-tests.yml")
+            qa.add("check migration and compatibility risks before dependent work")
+        elif path.startswith(("apps/backend/", "pluginsdk/")) and path.endswith(".go"):
             local.add("Go -run matching regression in " + str(Path(path).parent))
             ci.add("backend-tests.yml")
             qa.add("check affected integration boundaries")
@@ -65,19 +71,47 @@ def worker(folder, command):
     temp.replace(folder / "exit")
 
 
+def running(folder):
+    # A shared probe cannot interfere with other observers. The exclusive lock
+    # follows the supervisor descriptor across exec and closes on process loss.
+    import fcntl
+    lease = folder / "worker"
+    if not lease.is_file() or lease.is_symlink():
+        return False
+    with lease.open("rb") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
 def wait(folder, timeout):
-    if (folder.parent != Path(tempfile.gettempdir()) or not folder.name.startswith("kdev-verify-")
-            or folder.is_symlink() or not folder.is_dir() or folder.stat().st_mode & 0o077
+    if (not folder.is_absolute() or not folder.name.startswith("kdev-verify-")
+            or folder.resolve() != folder or not folder.is_dir() or folder.stat().st_mode & 0o077
             or (hasattr(os, "getuid") and folder.stat().st_uid != os.getuid())):
         raise ValueError("invalid verification handle")
     deadline = time.monotonic() + timeout
     status = folder / "exit"
-    while not status.exists() and time.monotonic() < deadline:
-        time.sleep(min(1, max(0, deadline - time.monotonic())))
-    code = int(status.read_text()) if status.exists() else None
-    print(json.dumps(dict(handle=str(folder), log=str(folder / "log"), exit_code=code,
-                          state="finished" if code is not None else "pending")))
-    return 124 if code is None else code
+    while True:
+        alive = running(folder)
+        # Read after probing the lease so completion racing with exit wins.
+        if status.is_symlink():
+            raise ValueError("invalid verification status")
+        if status.is_file():
+            code = int(status.read_text())
+            state, result = "finished", code
+            break
+        if not alive:
+            state, result, code = "lost", 125, None
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            state, result, code = "pending", 124, None
+            break
+        time.sleep(min(1, remaining))
+    print(json.dumps(dict(handle=str(folder), log=str(folder / "log"), exit_code=code, state=state)))
+    return result
 
 
 def main():
@@ -103,12 +137,14 @@ def main():
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         parser.error("provide a command after --")
-    folder = Path(tempfile.mkdtemp(prefix="kdev-verify-"))
-    with (folder / "log").open("xb") as log:
+    import fcntl
+    folder = Path(tempfile.mkdtemp(prefix="kdev-verify-")).resolve()
+    with (folder / "log").open("xb") as log, (folder / "worker").open("xb") as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX)
         proc = subprocess.Popen([sys.executable, __file__, "_worker", str(folder), *command],
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-    print(f"Waiting on {proc.pid}. Resume with python3 scripts/verify.py wait {folder}", file=sys.stderr, flush=True)
+                                start_new_session=True, pass_fds=(lease.fileno(),))
+    print(f"Waiting on {proc.pid}. Resume with python3 scripts/verify.py wait {shlex.quote(str(folder))}", file=sys.stderr, flush=True)
     return wait(folder, args.timeout)
 
 

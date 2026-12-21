@@ -250,6 +250,18 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+# Keep the checkout lock through rollover, shard completion and ownership
+# restoration. A second capture or explicit clean must leave live writers alone.
+if [[ "$SUBCMD" == clean || -n "${CAPTURE_PR_ASSETS:-}" ]]; then
+  exec 9<"$WEB_DIR" || die "cannot open capture workspace"
+  python3 -c 'import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("another managed capture or cleanup is active in this checkout")' ||
+    die "cannot acquire PR capture lock"
+fi
+
 if [[ "$SUBCMD" == clean ]]; then
   clean_artifacts
   rm -rf "$WEB_DIR/.pr-assets" "$WEB_DIR/.pr-assets-history" 2>/dev/null || {

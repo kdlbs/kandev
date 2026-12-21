@@ -203,15 +203,19 @@ supply an approval. Keep retries bounded and preserve the original failure.
 workflow settings. `scripts/verify.py select` reads the merge-base diff and
 untracked paths. Suggestions have no authority over phase gates. A local
 run starts one isolated supervisor and sends output to a private temporary
-directory. Wait reads the atomic exit record. A missing record stays pending
-even after interruption. Collect the original job before retrying.
+directory. Wait accepts the private absolute handle across temporary directory
+changes. An inherited lock identifies a live supervisor. The atomic exit
+record takes precedence. Without either, report lost and verify the original
+command stopped before retrying.
 
 [Focused receipts](../../guide/plans-and-work-orders.md#focused-receipts)
 bind scenario identity and declarations while excluding only other explicit
 owners' private inputs. Full fingerprints, proof hashes and phase approval
 still guard the candidate. A managed capture rotates the previous directory
 into a private history entry before writing a fresh manifest. Routine Docker
-cleanup leaves captures alone. Explicit cleanup removes both sets.
+cleanup leaves captures alone. Explicit cleanup removes both sets. Managed
+capture and explicit cleanup share a nonblocking checkout lock through the
+last writer so a competing rollover cannot separate images and manifest.
 
 ## Observability and recovery
 

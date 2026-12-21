@@ -9,8 +9,10 @@ The times below are scheduling targets. They never turn missing proof into a pas
 From the repository root, `python3 scripts/verify.py select --json` suggests
 local checks, integrated QA and potential CI workflows from tracked and untracked
 changes. Use `--base upstream/main` when that is the PR base. Inspect unmapped
-paths and shared dependencies yourself. The selector neither runs tests nor
-confirms CI coverage.
+paths and shared dependencies yourself. Check the owning module, assess risk
+and choose a focused regression. Broaden coverage if the boundary is unclear.
+An unmapped file alone does not require the full suite. The selector neither
+runs tests nor confirms CI coverage.
 
 1. **During development** aim for 2–5 minutes per change. Reproduce the issue
    with the smallest meaningful failing regression, make it pass and check
@@ -44,7 +46,8 @@ Use the [shared host queue policy](.agents/skills/feature-workflow/references/ci
 Switch to independent work after two minutes of lock contention. At five
 minutes reconsider CI coverage and record any mandatory blocker.
 
-For a long noninteractive check, use one handle on the same host and account.
+For a long noninteractive check, use one handle on the same POSIX host and
+account. The absolute handle works even when `TMPDIR` changes.
 
 ```sh
 python3 scripts/verify.py run --timeout 120 -- python3 scripts/plan.test.py
@@ -53,7 +56,8 @@ python3 scripts/verify.py wait /path/from/handle --timeout 300
 
 A pending observation exits 124 and leaves the process running. Wait again
 on the same handle. A finished observation returns the command's exit code.
-Inspect the private log on failure. If the host or worker disappeared, missing
-status is unknown. Confirm the original command stopped before retrying.
+Inspect the private log on failure. A lost worker without an exit record
+reports `lost` and exits 125. Read the JSON state because a command can also
+return 124 or 125. Confirm the original command stopped before retrying.
 Keep the revision and inputs with evidence, copy needed proof before removing
 the temporary directory, and never publish raw logs with sensitive content.

@@ -1,5 +1,7 @@
 """Offline regression tests for managed host builds and workflow preflight."""
+import json
 import os
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -90,29 +92,65 @@ esac""")
         self.invoke("--no-build", CAPTURE_PR_ASSETS="1", fail=True)
         self.assertEqual(proof.read_text(), "input")
 
-    def test_select_and_resume_one_command(self):
-        import json
-        import sys
-        def verify(*args, expected=0):
-            p = subprocess.run([sys.executable, ROOT / "scripts/verify.py", *args],
-                               cwd=self.root, env=git_fixture_env(), text=True, capture_output=True)
-            self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
-            return json.loads(p.stdout)
+    def test_overlapping_capture_cannot_rotate_active_writer(self):
+        self.tool("pnpm", """if [ -n "${FIRST:-}" ]; then
+  printf desktop > .pr-assets/test.png
+  if FIRST="" bash e2e/scripts/run-e2e.sh --host --no-build; then exit 2; fi
+  if bash e2e/scripts/run-e2e.sh clean; then exit 3; fi
+  printf test.png > .pr-assets/manifest
+else
+  printf phone > .pr-assets/test.png
+fi""")
+        self.invoke("--no-build", CAPTURE_PR_ASSETS="1", FIRST="yes")
+        assets = self.root / "apps/web/.pr-assets"
+        self.assertEqual((assets / (assets / "manifest").read_text()).read_text(), "desktop")
+        self.assertFalse((assets.parent / ".pr-assets-history").exists())
 
-        self.write("apps/backend/foo.go")
-        self.write("unmapped")
-        self.write("apps/web/e2e/README.md")
-        selection = verify("select", "--base", "HEAD", "--json")
+    def verify(self, *args, expected=0, **env):
+        p = subprocess.run([sys.executable, ROOT / "scripts/verify.py", *args],
+                           cwd=self.root, env={**git_fixture_env(), **env}, text=True,
+                           timeout=15, capture_output=True)
+        self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
+        return json.loads(p.stdout)
+
+    def test_select_known_and_unmapped_inputs(self):
+        for path in ("apps/backend/foo.go", "apps/backend/go.mod", "pluginsdk/go.sum",
+                     "apps/backend/query.sql", "pluginsdk/sdk.proto", "apps/web/e2e/README.md", "unmapped"):
+            self.write(path)
+        selection = self.verify("select", "--base", "HEAD", "--json")
         self.assertTrue(selection["advisory"])
         self.assertIn("backend-tests.yml", selection["ci_candidates"])
         self.assertIn("unmapped", selection["unmapped"])
+        self.assertFalse(any(path.startswith(("apps/backend/", "pluginsdk/"))
+                             for path in selection["unmapped"]))
         self.assertNotIn("e2e-tests.yml", selection["ci_candidates"])
-        job = verify("run", "--timeout", "0", "--", sys.executable, "-c",
-                     "import time; time.sleep(.2); open('counter','a').write('x'); exit(3)", expected=124)
+
+    def test_resume_one_command_across_temp_directories(self):
+        command = """import time
+from pathlib import Path
+deadline = time.monotonic() + 10
+while not Path('release').exists():
+    if time.monotonic() > deadline:
+        raise TimeoutError()
+    time.sleep(.02)
+with open('counter', 'a') as counter:
+    counter.write('x')
+raise SystemExit(3)
+"""
+        job = self.verify("run", "--timeout", "0", "--", sys.executable, "-c", command,
+                          expected=124, TMPDIR=str(self.root))
         self.assertEqual(job["state"], "pending")
+        self.write("release")
         for _ in range(2):
-            self.assertEqual(verify("wait", job["handle"], expected=3)["exit_code"], 3)
+            self.assertEqual(self.verify("wait", job["handle"], expected=3)["exit_code"], 3)
         self.assertEqual((self.root / "counter").read_text(), "x")
+
+    def test_missing_exit_after_worker_loss(self):
+        job = self.verify("run", "--", sys.executable, "-c", "pass", TMPDIR=str(self.root))
+        (Path(job["handle"]) / "exit").unlink()
+        lost = self.verify("wait", job["handle"], "--timeout", "0", expected=125, TMPDIR=str(self.root))
+        self.assertEqual(lost["state"], "lost")
+        self.assertIsNone(lost["exit_code"])
 
     def test_selective_reuse(self):
         args = ("--reuse-build", "tests/a", "tests/b")
