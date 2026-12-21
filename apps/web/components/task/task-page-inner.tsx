@@ -32,6 +32,7 @@ import {
   useTaskActionsMenuBoardRow,
   selectWorkspaceRepositories,
   shouldReservePageLevelMobileFeedbackOffset,
+  shouldShowTaskPageBootstrapRecoveryCard,
 } from "@/components/task/task-page-content-helpers";
 import {
   buildTaskLayoutProps,
@@ -266,14 +267,18 @@ function useTaskPageRecoveryFeedback(
     effectiveSessionId,
     activeSessionMetadata,
   );
+  const hasBootstrapRecoveryCard = shouldShowTaskPageBootstrapRecoveryCard(
+    bootstrapRecoveryError,
+    effectiveSessionId,
+    sessionPanel.isSessionPassthrough,
+  );
   const hasPageLevelMobileFeedback = shouldReservePageLevelMobileFeedbackOffset({
     isMobile,
     hasTaskMoveError: taskMoveError !== null,
     hasEnsureSessionError: ensureSession.status === "error",
     hasBootstrapRecoveryError: bootstrapRecoveryError !== null,
+    hasBootstrapRecoveryCard,
     hasTaskReadRecovery: Boolean(taskReadRecovery?.exhausted),
-    effectiveSessionId,
-    isSessionPassthrough: sessionPanel.isSessionPassthrough,
     hasComposerRecoveryOwner: automaticRecoveryOwnedByChat,
     hasResumptionError: Boolean(resumption.error),
     hasResumptionNotice: Boolean(resumption.notice),

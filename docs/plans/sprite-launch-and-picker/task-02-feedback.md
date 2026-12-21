@@ -148,6 +148,8 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/web/components/task/chat/last-agent-error-notice.tsx",
     "apps/web/components/task/task-page-inner.tsx",
     "apps/web/components/task/task-page-feedback.tsx",
+    "apps/web/components/task/task-page-content-helpers.ts",
+    "apps/web/components/task/task-page-mobile-feedback.test.ts",
     "apps/web/components/task/task-page-recovery-feedback.test.tsx",
     "apps/web/lib/active-session-recovery.ts",
     "apps/web/lib/active-session-recovery.test.ts",
@@ -181,8 +183,8 @@ The example reason is illustrative and requires a verified size mismatch. No emp
       "owner": "02-feedback",
       "setup": "A real CreateInstance controller-upload failure and a fresh CREATED remote session with a digest failure, with and without prepare_result",
       "action": "Classify the upload boundary, publish and persist the failed preparation, then reload both fixture variants",
-      "expected": "The size and digest causes stay distinct and actionable. The fresh failed session has no messages or turns, setup recovery remains visible, and no remote-disconnect warning or duplicate Resume appears",
-      "check": "TestSpritesCreateInstanceClassifiesControllerUploadFailure verifies safe causes, failed step, event and prepare_result; TestSpriteSetupFailure verifies durable cause projection; desktop and phone Playwright check both persisted result variants",
+      "expected": "The size and digest causes stay distinct and actionable. The fresh failed session has no messages or turns, setup recovery remains visible below the phone header, and no remote-disconnect warning or duplicate Resume appears",
+      "check": "TestSpritesCreateInstanceClassifiesControllerUploadFailure verifies safe causes, failed step, event and prepare_result; TestSpriteSetupFailure verifies durable cause projection; desktop and phone Playwright check both persisted result variants, and phone bounding boxes verify the recovery card clears the sticky header",
       "surfaces": [
         "desktop/details",
         "phone/details"
@@ -224,6 +226,7 @@ The example reason is illustrative and requires a verified size mismatch. No emp
 - AC-PLATFORM-REMOTE-CONTINUITY-005.7 Use the isolated Playwright backend and existing remote-continuity.ts database fixture pattern to seed a Sprite profile, session-owned active preparation marker and held upload step with no running row. Keep the fixture in CREATED until the test releases it by advancing the persisted state. Exercise tagged and untagged variants. Read the actual server summary through the task API before and after reload. Never inject the expected summary. This tests projection, not provider I/O. Verify parked, stale marker and unknown lookup cases through the Go test. Observe the active chat from first render through tab switch and reload, recording any transient warning before success or failure. Capture the summary and desktop and phone screenshots. Include a saved-stream interruption and a failed lookup as negative controls. Run the new case outside the optional local overlay skip. A skipped case or missing summary fails verification.
 
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Persisted first launch with a helper size failure and no agent output. Open details and reload the task. The same safe installation reason survives reload without empty reply or unchecked history advice. Managed Playwright checks visible text and no raw provider payload.
+- AC-EXECUTORS-SPRITE-RUNTIME-001.4 On phone, the page-level setup recovery card clears the sticky task header for both failed `prepare_result` variants. Assert the card and header bounding boxes in the managed Playwright scenario.
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Previously attached session with uncertain history. Reload after an interruption. Existing recovery warning and safe actions remain available. Managed Playwright checks recovery controls.
 
 Capture the pre-fix failure and passing output with attempt counts or screenshots for every listed surface. The first scenario is highest risk. Verify it through the actual boundary to catch a false success.
@@ -866,6 +869,161 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     },
     "verdict": "pass",
     "resolution": "The preparation projection still requires current preparation evidence and reliable lookup results, so stale, parked and unknown states do not imply attachment."
+  },
+  {
+    "id": "initial-upload",
+    "attempt": 4,
+    "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
+    "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
+    "observed": "Desktop and phone specs each passed 7 with 2 provider-gated skips. Tagged and untagged CREATED preparations stayed active through reload. No live provider proof is available.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png": "554a21df3c3fafa513b3b6ca36e0698ee0679e8e41d283c4525a95ed370baacb",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png": "806bceb727d80a4ffca8348a15d7c4cd3b1e17de9e50bb40fef9ebecfa36bbb0",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png": "2b192b62c52880d6ba233858c28d159bfd11e3df1c157a94a01cdf302467f32a",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png": "5323d0656154e0a37ee1dbf0a27c416a1963b0bd53940562f82e395a2fb6d34c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log": "7f177d9d6989aaa57b8bbecfd3441efe362c19fce58730e49bbc9a6f19efa545",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log": "0b05defb624997567c9bf50919d234e26fd63cbe5d4a07133a4e6388d9c41943"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed both responsive specs after the recovery-card visibility input changed.",
+    "review": {
+      "desktop/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only progress is shown.",
+        "visual_verdict": "pass",
+        "visual": "Progress stays readable."
+      },
+      "desktop/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload preserves progress.",
+        "visual_verdict": "pass",
+        "visual": "The upload step stays clear."
+      },
+      "phone/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only progress is shown.",
+        "visual_verdict": "pass",
+        "visual": "Progress clears the top bar."
+      },
+      "phone/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload preserves progress.",
+        "visual_verdict": "pass",
+        "visual": "The upload step stays clear."
+      }
+    }
+  },
+  {
+    "id": "failed",
+    "attempt": 4,
+    "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
+    "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
+    "observed": "CreateInstance classification, durable projection, and remote-continuity projection passed. Both responsive specs passed both persisted-result variants. Phone geometry confirmed the setup card clears the sticky header for both; no messages, turns, disconnect warning, or duplicate Resume appeared.",
+    "commands": [
+      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1",
+      "pnpm --dir apps/web exec vitest run components/task/task-page-mobile-feedback.test.ts components/task/task-page-recovery-feedback.test.tsx",
+      "Desktop and phone full specs from initial-upload."
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.web-test.j18R2apf.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/failed-with-result-phone.png": "a88884153e602445cd552f0e72681bca0d40d9b9204c614798f909bdd34a664d",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log": "02e66ee9ce876c869bee72636d51426af9abd36e9d7c3bd1de125a4c09337c27",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log": "7f177d9d6989aaa57b8bbecfd3441efe362c19fce58730e49bbc9a6f19efa545",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log": "0b05defb624997567c9bf50919d234e26fd63cbe5d4a07133a4e6388d9c41943",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.web-test.j18R2apf.log": "d6be9de37b10049c54bd472a204c2f6bd99be44bc1d959cd19d959b9f7ab9d4f",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/remote-initial-upload-failed-with-result.png": "fc39abc1d9f484c66ffabae51ae8d7502938be1cd5404f39071a2da50fd7681c"
+    },
+    "verdict": "pass",
+    "resolution": "The card and phone offset share one visibility predicate. Provider upload tests skip because KANDEV_E2E_SPRITES_UPLOAD_GATE_DIR is unavailable.",
+    "review": {
+      "desktop/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/remote-initial-upload-failed-with-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One setup card owns the failure.",
+        "visual_verdict": "pass",
+        "visual": "The typed detail stays readable."
+      },
+      "phone/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/failed-with-result-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One setup card owns the failure.",
+        "visual_verdict": "pass",
+        "visual": "The card clears the sticky header."
+      }
+    }
+  },
+  {
+    "id": "interrupted",
+    "attempt": 4,
+    "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
+    "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
+    "observed": "Both full specs passed genuine transport-loss recovery; warnings and safe actions remained after reload.",
+    "commands": [
+      "Desktop and phone full specs from initial-upload."
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png": "053741029a9cafb888db8bb548d2ecb590ee1dd278944dc68e145604b9e5111b",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png": "ffefbec8ddbc0cfe4788898385e0927a8e6bc3469e9d6ba8e16c1bc46b27192c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log": "7f177d9d6989aaa57b8bbecfd3441efe362c19fce58730e49bbc9a6f19efa545",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log": "0b05defb624997567c9bf50919d234e26fd63cbe5d4a07133a4e6388d9c41943"
+    },
+    "verdict": "pass",
+    "resolution": "Refresh confirms the shared predicate preserves actual interruption recovery.",
+    "review": {
+      "desktop/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Recovery actions remain focused.",
+        "visual_verdict": "pass",
+        "visual": "The warning remains visible."
+      },
+      "phone/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Recovery actions remain reachable.",
+        "visual_verdict": "pass",
+        "visual": "The warning stays readable."
+      }
+    }
+  },
+  {
+    "id": "parked",
+    "attempt": 4,
+    "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
+    "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
+    "observed": "Projection passed for active preparation and parked, stale-marker, failed-lookup, and unstarted-session cases.",
+    "commands": [
+      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log": "02e66ee9ce876c869bee72636d51426af9abd36e9d7c3bd1de125a4c09337c27"
+    },
+    "verdict": "pass",
+    "resolution": "Backend projection guards remain intact."
   }
 ]
 ```

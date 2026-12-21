@@ -339,6 +339,16 @@ async function assertFailedFreshSpritePreparation(options: {
   await expect(setupRecovery).toContainText("checksum mismatch");
   await expect(setupRecovery).toContainText(/retry/i);
   await expect(page.getByTestId("recovery-resume-button")).toHaveCount(1);
+  if (testInfo.project.name === "mobile-chrome") {
+    const mobileHeader = page.getByTestId("mobile-task-identity").locator("xpath=ancestor::header");
+    const [headerBounds, setupRecoveryBounds] = await Promise.all([
+      mobileHeader.boundingBox(),
+      setupRecovery.boundingBox(),
+    ]);
+    expect(headerBounds, "mobile task header should be measurable").not.toBeNull();
+    expect(setupRecoveryBounds, "setup recovery card should be measurable").not.toBeNull();
+    expect(setupRecoveryBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height);
+  }
   await prCapture.screenshot(
     `remote-initial-upload-failed-${includePrepareResult ? "with" : "without"}-result-${testInfo.project.name}`,
     {
