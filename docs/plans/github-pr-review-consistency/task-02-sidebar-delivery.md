@@ -91,7 +91,8 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/web/e2e/helpers/api-client.ts",
     "apps/web/e2e/tests/pr/pr-sidebar-background-refresh-fixtures.ts",
     "apps/web/e2e/tests/pr/pr-sidebar-background-refresh.spec.ts",
-    "apps/web/e2e/tests/pr/mobile-pr-sidebar-background-refresh.spec.ts"
+    "apps/web/e2e/tests/pr/mobile-pr-sidebar-background-refresh.spec.ts",
+    ".changelog/pr-6054.json"
   ],
   "scenarios": [
     {
@@ -176,7 +177,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     "id": "review-resume",
     "attempt": 1,
     "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7+working-tree",
-    "digest": "d5ed18f5e99a92609cb8711d368be2ab277ed17a63fbf47c07e9084d382eb76d",
+    "digest": "d61a2d31c5da79cf85e004e4f5afcfc6f79211e9e63791ba7cb8405845e815a6",
     "observed": "The reader-order, missing-versus-zero, deferred continuation and review-only inactive-task cases passed. Review requests stayed independent from comments and required approvals, and the automation safeguard still rejected unresolved threads.",
     "evidence": [
       "/root/.cache/kdev-control/runs/github-pr-review-consistency/backend-focused-implementation-final.log",
@@ -198,7 +199,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     "id": "inactive-review",
     "attempt": 1,
     "revision": "e5aa93436967b893ee22ffe796e07b68a0f115b7+working-tree",
-    "digest": "d5ed18f5e99a92609cb8711d368be2ab277ed17a63fbf47c07e9084d382eb76d",
+    "digest": "d61a2d31c5da79cf85e004e4f5afcfc6f79211e9e63791ba7cb8405845e815a6",
     "observed": "Desktop and phone tests passed. Each inactive row was blue before entry and after reload; the held entry sync carried the target task ID; the detail surfaces showed two requests and an unresolved comment; explicit zero turned the rows gray while the comment and branch-protection state remained visible. The compact summary no longer promoted unresolved comments to failure.",
     "evidence": [
       "/root/.cache/kdev-control/runs/github-pr-review-consistency/desktop-e2e-final.log",
