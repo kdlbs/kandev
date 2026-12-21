@@ -780,7 +780,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	// message creation above may have legitimately started one already.
 	s.recordSubagentContextFromFrame(ctx, payload,
 		s.toolCallContextTurnID(ctx, payload.SessionID, ownership, originTurnID, originResolved))
-	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 
 	s.recordToolOwnership(
 		payload.SessionID,
@@ -798,7 +798,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		return
 	}
 	switch ownership {
-	case toolOwnershipBackground:
+	case toolOwnershipBackground, toolOwnershipChild:
 		// Register with the launching execution/work IDs up front: relying on the
 		// later tool_update path to backfill them never happens, because
 		// hasBackgroundTask short-circuits registration once the tool_call_id is
@@ -807,10 +807,13 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		// execution teardown, orphaning it if the execution dies before a
 		// terminal tool frame arrives. An explicitly unverified launch keeps
 		// its transcript but adds no background hold.
-		if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+		if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
 			return
 		}
 		kind := backgroundWorkKind(payload.Data.Normalized)
+		if kind == "" {
+			return
+		}
 		if s.registerBackgroundWorkKind(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1225,7 +1228,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		return
 	}
 	ownership := s.resolveToolUpdateOwnership(ctx, payload)
-	if isTerminalToolStatus(payload.Data.ToolStatus) {
+	if isTerminalToolStatus(payload.Data.ToolStatus) || payload.Data.ToolStatus == toolUpdateStatusUnknown {
 		defer s.clearToolOwnership(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1248,7 +1251,11 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 	// Background-work bookkeeping runs regardless of message persistence so
 	// accounting remains available even when no messageCreator is wired.
 	s.trackBackgroundToolUpdate(ctx, payload, ownership)
-	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+	originTurnID, originResolved := "", false
+	if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
+		originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
+	}
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
 }
@@ -1323,13 +1330,14 @@ const (
 	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
 	toolUpdateStatusPending    = "pending"
 	toolUpdateStatusInProgress = "in_progress"
+	toolUpdateStatusUnknown    = "unknown"
 )
 
 func validToolUpdateStatus(status string) bool {
 	switch status {
 	case toolUpdateStatusRunning, agentEventComplete, agentEventCompleted, toolUpdateStatusSuccess,
 		agentEventError, agentEventFailed, stopReasonCancelled, toolUpdateStatusPending,
-		toolUpdateStatusInProgress:
+		toolUpdateStatusInProgress, toolUpdateStatusUnknown:
 		return true
 	default:
 		return false
@@ -1417,7 +1425,18 @@ func (s *Service) trackBackgroundToolUpdate(
 	payload *lifecycle.AgentStreamEventPayload,
 	ownership toolOwnership,
 ) {
-	if ownership == toolOwnershipChild || ownership == toolOwnershipUnknown {
+	if ownership == toolOwnershipUnknown {
+		return
+	}
+	if ownership == toolOwnershipChild && !childBackgroundWorkUpdate(payload) {
+		return
+	}
+	if payload.Data.ToolStatus == toolUpdateStatusUnknown {
+		if s.completeBackgroundTaskForExecution(
+			payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+		) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
 		return
 	}
 	if isTerminalToolStatus(payload.Data.ToolStatus) {
@@ -1499,10 +1518,13 @@ func (s *Service) trackBackgroundToolUpdate(
 	// re-registering on later updates would re-set `yielded` and clobber a
 	// foreground stream that meanwhile marked the turn generating again. An
 	// explicitly unverified launch never registers a background hold.
-	if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+	if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
 		return
 	}
 	kind := backgroundWorkKind(payload.Data.Normalized)
+	if kind == "" {
+		return
+	}
 	if s.registerBackgroundWorkKind(
 		payload.SessionID,
 		payload.Data.ToolCallID,
@@ -1512,6 +1534,16 @@ func (s *Service) trackBackgroundToolUpdate(
 	) && kind == streams.BackgroundWorkKindSubagent {
 		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 	}
+}
+
+func childBackgroundWorkUpdate(payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload == nil || payload.Data == nil {
+		return false
+	}
+	if payload.Data.BackgroundWork != nil {
+		return true
+	}
+	return payload.Data.Normalized != nil && payload.Data.Normalized.BackgroundWork() != nil
 }
 
 // resolveToolUpdateOwnership preserves the ownership established by the

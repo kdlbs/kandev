@@ -209,7 +209,8 @@ export type ToolCallMetadata = {
     | "success"
     | "error"
     | "failed"
-    | "cancelled";
+    | "cancelled"
+    | "unknown";
   args?: Record<string, unknown>;
   result?: string;
   normalized?: NormalizedPayload;

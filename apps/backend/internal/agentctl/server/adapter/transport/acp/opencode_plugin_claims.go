@@ -421,6 +421,26 @@ func (a *Adapter) RetireOpenCodePluginClaim(admission opencodeplugin.Admission) 
 	delete(a.openCodePluginClaims, admission.ClaimKey)
 }
 
+// withNativeGenerationTransition serializes a native-session generation
+// replacement with the notification worker. The mutate callback runs while
+// both locks are held; it must not call back into notification draining.
+func (a *Adapter) withNativeGenerationTransition(
+	replacementSessionID string, mutate func(),
+) []AgentEvent {
+	a.openCodeChildDispatchMu.Lock()
+	defer a.openCodeChildDispatchMu.Unlock()
+	var retired []AgentEvent
+	func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		retired = a.advanceNativeGenerationLocked(replacementSessionID)
+		if mutate != nil {
+			mutate()
+		}
+	}()
+	return retired
+}
+
 // advanceNativeGenerationLocked starts a new native conversation identity and
 // removes every claim from the superseded one. Running Cursor watches become
 // unknown because their native session can no longer report a terminal state.
@@ -449,6 +469,8 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.retiredCursorChildren)
 	clear(a.cursorChildLaunches)
 	clear(a.cursorChildren)
+	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
+	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
