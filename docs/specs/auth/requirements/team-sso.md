@@ -25,7 +25,7 @@ An operator connects a shared deployment to a trusted identity provider. A manag
 ### REQ-AUTH-SSO-003: Independent unit access
 
 - **AC-AUTH-SSO-003.1:** A mapped maintainer can author team workflows in current and future descendant workspaces. Moving a workspace out removes that inherited path. Neither administrative status alone nor the mapping confers ownership, protected configuration control or new access to personal, unrelated or foreign workspaces.
-- **AC-AUTH-SSO-003.2:** The strongest valid direct, manual or inherited grant wins. Removing or lowering one source preserves every other source and exposes the remaining maximum. Existing manual memberships survive upgrade unchanged.
+- **AC-AUTH-SSO-003.2:** The strongest valid direct, manual or inherited grant wins. Removing or lowering one source preserves every other source and exposes the remaining maximum. Existing manual memberships survive upgrade unchanged. An expired, revoked or out-of-scope managed grant contributes no authority. The resulting access agrees across workspace lists, direct access, unit membership, assignment eligibility and workspace event audiences. A managed reference blocks deletion of the unit and its tenant before any workspace, membership, account or secret is removed. The refusal explains how an authorized local operator can clear the selected reference and retry. Clearing it preserves unrelated sources and manual grants.
 
 ### REQ-AUTH-SSO-004: Refresh and offboarding
 

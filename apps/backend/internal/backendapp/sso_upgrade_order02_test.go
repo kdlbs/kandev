@@ -196,9 +196,19 @@ func (target *ssoUpgradeTarget) assertSSOExpansion(
 ) {
 	t.Helper()
 	current := target.snapshot(t)
+	_, hasOrder03Schema := current.Tables["sso_unit_grant_schema_version"]
+	if hasOrder03Schema {
+		addedTables = ssoOrder03AddedTablesWithBase(addedTables)
+	}
 	require.NoError(t, compareSSOUpgradeSnapshots(expected, current, expectedRevision, target.schemaVersion(t),
 		addedTables, ssoCandidateAddedColumns, allowedExtraFiles))
 	assertSSOTablesComplete(t, target)
+	if hasOrder03Schema {
+		for name := range ssoOrder03AddedTables {
+			require.NoError(t, validateSSOOrder03AddedTable(name, current.Tables[name], current.Engine))
+		}
+		assertSSOOrder03TablesComplete(t, target)
+	}
 	assertSSOSessionsPreserved(t, target, expected)
 }
 
@@ -304,9 +314,7 @@ func installSSOVersionFailure(t *testing.T, target *ssoUpgradeTarget) {
 func assertSSOExpansionRolledBack(t *testing.T, target *ssoUpgradeTarget, baseline *ssoSnapshot) {
 	t.Helper()
 	current := target.snapshot(t)
-	for name, original := range baseline.Tables {
-		require.Equal(t, original, current.Tables[name], "pre-commit rollback changed %s", name)
-	}
+	assertSSOOrder03TablesEquivalent(t, baseline, current, "pre-commit rollback")
 	var version, rows int
 	require.NoError(t, target.rawDB(t).Get(&rows, `SELECT COUNT(*) FROM auth_sso_schema_version`))
 	require.Equal(t, 1, rows)
