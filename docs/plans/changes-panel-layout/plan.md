@@ -87,7 +87,7 @@ and task/mobile-changes-panel.spec.ts in mobile-chrome for AC-UI-CHANGES-ROOTS-0
 
 ## Verification results
 
-The current-base desktop Chromium run passed five focused navigation, fork-target, and PR-only provider cases; the mobile Chrome fork-target run passed both cases after integrating main at `d4b5cbd0dc40d7a0743fee77a269d69a62885b32`. The last hosted snapshot at `50d046b3f7ec7415410404ab5985cea15c65d38f` had two failed Frontend Tests checks, no pending checks, and no unresolved review threads. Fresh hosted checks are needed for the corrected head; local evidence is in the work-order Results and Resume sections.
+The current-base desktop Chromium run passed five focused navigation, fork-target, and PR-only provider cases; the mobile Chrome fork-target run passed both cases after integrating main at `d4b5cbd0dc40d7a0743fee77a269d69a62885b32`. Delivery CI also exposed a stale bubblewrap denial-message assertion in an unchanged container E2E test. The test-only wording correction passed the managed container spec locally with retries disabled. It does not change product behavior or the Changes panel contract; current-head hosted checks and review are evaluated from the live PR state.
 
 ## Risks
 
