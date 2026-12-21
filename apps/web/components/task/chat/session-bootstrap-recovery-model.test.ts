@@ -264,6 +264,41 @@ it("shows a persisted unknown bootstrap class in active technical details", () =
   expect(details).not.toContain("cause=remote_initial_prompt_uncertain");
 });
 
+it("localizes actionable Sprite controller failure guidance after reload", () => {
+  const stored = readLastAgentError({
+    last_agent_error: {
+      message: "The agent could not start.",
+      phase: "bootstrap",
+      causes: [
+        {
+          operation: "start",
+          code: "unknown",
+          reason: "sprite_controller_digest_mismatch",
+          detail: "The agent controller checksum did not match after upload.",
+        },
+      ],
+    },
+  });
+  const model = buildRecoveryCardModel({
+    error: error(stored?.causes ?? []),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionSpriteControllerDigestMismatch");
+  expect(model.detailFields.map((field) => field.value)).toContain(
+    "task:sessionSpriteControllerDigestMismatch",
+  );
+  expect(model.detailFields.map((field) => field.value)).not.toContain(
+    "sprite_controller_digest_mismatch",
+  );
+  expect(model.detailFields.map((field) => field.value)).not.toContain(
+    "The agent controller checksum did not match after upload.",
+  );
+});
+
 it("lets a successful manual restore supersede an earlier automatic failure", () => {
   const model = buildRecoveryCardModel({
     error: error([

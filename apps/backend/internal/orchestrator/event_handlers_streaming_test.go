@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -338,6 +339,14 @@ func (m *serviceBackedMessageCreator) CreateSessionMessageIdempotent(
 		RequestsInput: requestsInput,
 	})
 	return err
+}
+
+func (m *serviceBackedMessageCreator) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := m.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 func (m *serviceBackedMessageCreator) CreateSessionLifecycleMessageIdempotent(

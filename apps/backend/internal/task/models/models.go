@@ -1328,6 +1328,7 @@ type LastAgentError struct {
 	Scope                string            `json:"scope,omitempty"`
 	AgentExecutionID     string            `json:"agent_execution_id,omitempty"`
 	ExecutionID          string            `json:"execution_id,omitempty"`
+	TurnID               string            `json:"turn_id,omitempty"`
 	Phase                string            `json:"phase,omitempty"`
 	AttemptID            string            `json:"attempt_id,omitempty"`
 	Causes               []AgentErrorCause `json:"causes,omitempty"`
@@ -1373,7 +1374,7 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 	// malformed optional field must not hide a valid legacy session error.
 	optional := map[string]json.RawMessage{}
 	for _, key := range []string{
-		"execution_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
+		"execution_id", "turn_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
 	} {
 		if value, ok := fields[key]; ok {
 			optional[key] = value
@@ -1391,6 +1392,12 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 		var executionID string
 		if json.Unmarshal(value, &executionID) == nil {
 			out.ExecutionID = executionID
+		}
+	}
+	if value, ok := optional["turn_id"]; ok {
+		var turnID string
+		if json.Unmarshal(value, &turnID) == nil {
+			out.TurnID = turnID
 		}
 	}
 	if value, ok := optional["phase"]; ok {

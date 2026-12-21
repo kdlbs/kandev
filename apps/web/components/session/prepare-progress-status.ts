@@ -1,5 +1,15 @@
 import type { SessionPrepareState } from "@/lib/state/slices/session-runtime/types";
 import type { TaskSession } from "@/lib/types/http";
+import { isFreshSpriteControllerStartupFailure } from "@/lib/sprite-controller-recovery";
+import { readLastAgentError } from "@/lib/session-last-agent-error";
+
+export function isSpriteSetupFailure(session: TaskSession | null | undefined) {
+  if (!session) return false;
+  return isFreshSpriteControllerStartupFailure(
+    session,
+    readLastAgentError(session.metadata)?.causes,
+  );
+}
 
 export function failedPreparationWithoutAttempt(
   sessionId: string,

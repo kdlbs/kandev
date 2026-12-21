@@ -19,9 +19,100 @@ const (
 	preparationAttemptID  = "attempt-preparation"
 )
 
-// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.4
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.4, AC-PLATFORM-REMOTE-CONTINUITY-005.7
 func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 	ctx := context.Background()
+	t.Run("created remote upload prepares with or without a start attempt id", func(t *testing.T) {
+		for _, tagged := range []bool{false, true} {
+			name := "untagged"
+			if tagged {
+				name = "tagged"
+			}
+			t.Run(name, func(t *testing.T) {
+				fixture := newRecoveryProjectionFixture(t, "created-prepare-"+name)
+				seedCreatedRemotePreparation(t, fixture, tagged, nil)
+
+				service := &Service{repo: fixture.repo, logger: testLogger()}
+				summary := service.RecoverySummary(ctx, fixture.sessionID)
+				require.NotNil(t, summary)
+				require.Equal(t, dto.RecoveryConnectionPreparing, summary.Connection)
+			})
+		}
+	})
+
+	t.Run("created remote upload excludes parked and completed markers", func(t *testing.T) {
+		t.Run("parked without active preparation", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-parked")
+			seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_attempt", nil))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("matching completion", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-complete")
+			marker := seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_result", marker))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("obsolete attempt marker", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-stale")
+			completedAt := time.Date(2026, 12, 20, 17, 0, 1, 0, time.UTC).Format(time.RFC3339Nano)
+			staleMarker := preparationAttemptMarker{
+				PreparationID:        "obsolete-preparation",
+				PreparationStartedAt: time.Date(2026, 12, 20, 17, 0, 0, 0, time.UTC).Format(time.RFC3339Nano),
+			}
+			seedCreatedRemotePreparation(t, fixture, false, &staleMarker)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_result", preparationAttemptMarker{
+				PreparationID:        "completed-preparation",
+				PreparationStartedAt: completedAt,
+			}))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("missing remote workspace", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-workspace-missing")
+			seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID,
+				models.SessionMetaKeyRemoteResourceAbsent, map[string]interface{}{
+					"execution_id": fixture.execution,
+					"runtime":      string(runtimekind.RuntimeSprites),
+				}))
+			session, err := fixture.repo.GetTaskSession(ctx, fixture.sessionID)
+			require.NoError(t, err)
+			// The absence marker is execution-specific. A CREATED session has no
+			// running row to project that identity, so exercise the guard with the
+			// matching current identity directly.
+			session.AgentExecutionID = fixture.execution
+
+			require.False(t, isFreshRemotePreparation(
+				session, nil, models.AgentDeliveryRecovery{}, nil, false, false,
+			))
+		})
+	})
+
+	t.Run("created remote upload fails closed on unknown running lookup", func(t *testing.T) {
+		fixture := newRecoveryProjectionFixture(t, "created-prepare-lookup-failure")
+		seedCreatedRemotePreparation(t, fixture, true, nil)
+		service := &Service{
+			repo:   recoveryRunningLookupFailure{Repository: fixture.repo},
+			logger: testLogger(),
+		}
+
+		summary := service.RecoverySummary(ctx, fixture.sessionID)
+		require.NotNil(t, summary)
+		require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+	})
+
 	t.Run("fresh start without a running row prepares", func(t *testing.T) {
 		fixture := newRecoveryProjectionFixture(t, "preparing-no-row")
 		prepareProjectionStart(t, fixture, true)
@@ -111,6 +202,40 @@ func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 		require.Nil(t, service.RecoverySummary(ctx, fixture.sessionID),
 			"remote profile selection must not override the observed local runtime")
 	})
+}
+
+func seedCreatedRemotePreparation(
+	t *testing.T,
+	fixture *recoveryProjectionFixture,
+	tagged bool,
+	markerOverride *preparationAttemptMarker,
+) preparationAttemptMarker {
+	t.Helper()
+	ctx := context.Background()
+	seedExecutorRow(t, fixture.repo, preparationExecutorID, models.ExecutorTypeSprites)
+	session, err := fixture.repo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	session.ExecutorID = preparationExecutorID
+	session.AgentExecutionID = fixture.execution
+	session.State = models.TaskSessionStateCreated
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	if tagged {
+		session.Metadata[models.SessionMetaKeyAgentStartAttemptID] = preparationAttemptID
+	}
+	require.NoError(t, fixture.repo.UpdateTaskSession(ctx, session))
+	require.NoError(t, fixture.repo.DeleteExecutorRunningBySessionID(ctx, fixture.sessionID))
+
+	marker := preparationAttemptMarker{
+		PreparationID:        "active-preparation-" + fixture.sessionID,
+		PreparationStartedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if markerOverride != nil {
+		marker = *markerOverride
+	}
+	require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_attempt", marker))
+	return marker
 }
 
 func prepareProjectionStart(t *testing.T, fixture *recoveryProjectionFixture, removeRunning bool) {

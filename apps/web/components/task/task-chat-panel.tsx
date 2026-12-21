@@ -1883,6 +1883,7 @@ function SessionChatPanel({
       messagesLoading={messagesLoading}
       onDeliveryReconciled={retryHistory}
       session={session}
+      sessionId={resolvedSessionId}
       messages={[...allMessages, ...footerActionMessages]}
       taskId={taskId}
       enabled={!isArchived && !launchErrorOwned}

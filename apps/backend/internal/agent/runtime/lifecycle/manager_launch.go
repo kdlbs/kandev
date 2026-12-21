@@ -2098,8 +2098,31 @@ func buildEnvPrepareRequest(req *LaunchRequest, workspacePath string, execName e
 	return prepReq
 }
 
-// launchApplyPrepareResult applies workspace metadata from the preparer result.
-// Returns an error if the preparer failed.
+func safeSpritePreparationSteps(steps []PrepareStep, detail string) []PrepareStep {
+	safeSteps := append([]PrepareStep(nil), steps...)
+	for index := range safeSteps {
+		safeSteps[index].Command = ""
+		safeSteps[index].Output = ""
+		safeSteps[index].Warning = ""
+		safeSteps[index].WarningDetail = ""
+		safeSteps[index].Diagnostic = nil
+		if safeSteps[index].Status == PrepareStepFailed {
+			safeSteps[index].Error = detail
+		} else {
+			safeSteps[index].Error = ""
+		}
+	}
+	return safeSteps
+}
+
+func spriteControllerBootstrapFailureFrom(err error) *BootstrapFailure {
+	var failure *BootstrapFailure
+	if errors.As(err, &failure) && strings.HasPrefix(failure.SafeClass(), "sprite_controller_") {
+		return failure
+	}
+	return nil
+}
+
 func (m *Manager) launchApplyPrepareResult(
 	req *LaunchRequest,
 	result *EnvPrepareResult,
@@ -2107,11 +2130,13 @@ func (m *Manager) launchApplyPrepareResult(
 ) error {
 	if !result.Success {
 		m.eventPublisher.PublishPrepareCompleted(req.SessionID, &PrepareCompletedEventPayload{
-			TaskID:       req.TaskID,
-			SessionID:    req.SessionID,
-			Success:      false,
-			ErrorMessage: result.ErrorMessage,
-			Steps:        result.Steps,
+			TaskID:               req.TaskID,
+			SessionID:            req.SessionID,
+			PreparationID:        result.PreparationID,
+			PreparationStartedAt: preparationStartedAtString(result.PreparationStartedAt),
+			Success:              false,
+			ErrorMessage:         result.ErrorMessage,
+			Steps:                result.Steps,
 		})
 		// Prefer the typed chain on result.Error so errors.Is/errors.As reach
 		// the underlying sentinel (worktree.ErrBranchCheckedOut, etc.). Fall
@@ -2177,10 +2202,16 @@ func (m *Manager) publishLaunchPrepareCompleted(req *LaunchRequest, result *EnvP
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		if result != nil {
 			result.Success = false
-			result.ErrorMessage = err.Error()
+			result.ErrorMessage = payload.ErrorMessage
+			result.Steps = payload.Steps
 		}
 	}
 	m.eventPublisher.PublishPrepareCompleted(req.SessionID, payload)
@@ -2205,9 +2236,15 @@ func (m *Manager) publishExecutionPrepareCompleted(execution *AgentExecution, re
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		result.Success = false
-		result.ErrorMessage = err.Error()
+		result.ErrorMessage = payload.ErrorMessage
+		result.Steps = payload.Steps
 		execution.PrepareResult = result
 	}
 	m.eventPublisher.PublishPrepareCompleted(execution.SessionID, payload)

@@ -22,7 +22,7 @@ import type {
   PrepareStepInfo,
   SessionPrepareState,
 } from "@/lib/state/slices/session-runtime/types";
-import { failedPreparationWithoutAttempt } from "./prepare-progress-status";
+import { failedPreparationWithoutAttempt, isSpriteSetupFailure } from "./prepare-progress-status";
 
 const debug = createDebugLogger("chat:prepare-progress");
 
@@ -281,6 +281,7 @@ function usePrepareStatus(sessionId: string) {
   );
 
   if (!prepareState) {
+    if (isSpriteSetupFailure(session)) return { status: "failed" as const, prepareState: null };
     const failedPreparation = failedPreparationWithoutAttempt(sessionId, session);
     if (failedPreparation) return failedPreparation;
 

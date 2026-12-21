@@ -13,11 +13,8 @@ import { isDebugUI } from "@/lib/config";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
 import type { UseEnsureTaskSessionResult } from "@/hooks/domains/session/use-ensure-task-session";
-import {
-  getSessionRecoveryRetry,
-  SessionRecoveryFeedback,
-} from "@/components/task/ensure-session-error";
 import type { Layout } from "react-resizable-panels";
+import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import { TaskArchivedProvider } from "./task-archived-context";
 import { TaskCommands } from "@/components/task-commands";
 import { SessionCommands } from "@/components/session-commands";
@@ -26,7 +23,7 @@ import { useEmbeddedVscodeSupport } from "@/components/task/task-page-editor-cap
 import { VcsDialogsProvider } from "@/components/vcs/vcs-dialogs";
 import { PortForwardingVisibilityProvider } from "@/components/task/port-forwarding-visibility-provider";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
-import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
+import { TaskPageRecoveryFeedback } from "@/components/task/task-page-feedback";
 import { TaskSharedError } from "@/components/task/task-shared-error";
 import {
   buildArchivedValue,
@@ -35,6 +32,7 @@ import {
   useTaskActionsMenuBoardRow,
   selectWorkspaceRepositories,
   shouldReservePageLevelMobileFeedbackOffset,
+  shouldShowTaskPageBootstrapRecoveryCard,
 } from "@/components/task/task-page-content-helpers";
 import {
   buildTaskLayoutProps,
@@ -43,7 +41,6 @@ import {
   resolveRemoteExecutor,
   type RemoteExecutorStatus,
 } from "./task-page-inner-helpers";
-import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { useSessionAgentctl } from "@/hooks/domains/session/use-session-agentctl";
 import type {
   useWorkflowStepsMapped,
@@ -104,52 +101,6 @@ function TaskDebugOverlay({ entries }: { entries: ReturnType<typeof maybeBuildDe
   const { t } = useTranslation();
   if (!entries) return null;
   return <DebugOverlay title={t("task:taskDebug")} entries={entries} />;
-}
-
-function TaskPageRecoveryFeedback({
-  ownedByChat,
-  taskId,
-  sessionId,
-  resumption,
-  bootstrapRecoveryError,
-  workspaceId,
-  isPassthrough,
-}: {
-  taskId: string;
-  sessionId: string | null;
-  resumption: TaskPageInnerProps["resumption"];
-  ownedByChat: boolean;
-  bootstrapRecoveryError: ReturnType<typeof resolveTaskPageBootstrapRecoveryError>;
-  workspaceId: string | null;
-  isPassthrough: boolean;
-}) {
-  if (bootstrapRecoveryError && sessionId && isPassthrough) {
-    return (
-      <SessionBootstrapRecoveryCard
-        taskId={taskId}
-        sessionId={sessionId}
-        workspaceId={workspaceId}
-        error={bootstrapRecoveryError}
-        automaticRecovery={resumption}
-      />
-    );
-  }
-  if (bootstrapRecoveryError) {
-    return null;
-  }
-  return (
-    <SessionRecoveryFeedback
-      ownedByChat={ownedByChat}
-      error={resumption.error}
-      notice={resumption.notice}
-      recoveryFailure={resumption.recoveryFailure}
-      onRetry={getSessionRecoveryRetry(resumption)}
-      retryDisabled={
-        resumption.resumptionState === "checking" || resumption.resumptionState === "resuming"
-      }
-      workspaceId={workspaceId}
-    />
-  );
 }
 
 function useWaitingChatLayout(
@@ -316,14 +267,18 @@ function useTaskPageRecoveryFeedback(
     effectiveSessionId,
     activeSessionMetadata,
   );
+  const hasBootstrapRecoveryCard = shouldShowTaskPageBootstrapRecoveryCard(
+    bootstrapRecoveryError,
+    effectiveSessionId,
+    sessionPanel.isSessionPassthrough,
+  );
   const hasPageLevelMobileFeedback = shouldReservePageLevelMobileFeedbackOffset({
     isMobile,
     hasTaskMoveError: taskMoveError !== null,
     hasEnsureSessionError: ensureSession.status === "error",
     hasBootstrapRecoveryError: bootstrapRecoveryError !== null,
+    hasBootstrapRecoveryCard,
     hasTaskReadRecovery: Boolean(taskReadRecovery?.exhausted),
-    effectiveSessionId,
-    isSessionPassthrough: sessionPanel.isSessionPassthrough,
     hasComposerRecoveryOwner: automaticRecoveryOwnedByChat,
     hasResumptionError: Boolean(resumption.error),
     hasResumptionNotice: Boolean(resumption.notice),

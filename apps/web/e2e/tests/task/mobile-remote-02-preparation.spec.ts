@@ -1,6 +1,7 @@
 import { test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { remoteContinuityStartupScenario } from "../../helpers/remote-continuity";
+import { remoteContinuityInitialPreparationScenario } from "./remote-02-preparation-active-scenario";
 import {
   firstStartContinuityScenario,
   workflowAgentStartContinuityScenario,
@@ -8,6 +9,24 @@ import {
 import { remoteContinuityInterruptionScenario } from "../../helpers/remote-continuity-interruption";
 
 useRegularMode();
+
+test("an initial remote upload stays in preparation across a reload on a phone", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await remoteContinuityInitialPreparationScenario({
+    page: testPage,
+    apiClient,
+    backend,
+    seedData,
+    testInfo,
+    prCapture,
+  });
+});
 
 test("a new remote agent launch ignores stale recovery until attachment", async ({
   testPage,
@@ -145,7 +164,7 @@ test("manual workflow promotion shows the real agent startup failure", async ({
   });
 });
 
-test("real transport loss stays visible through delayed native resume and reload", async ({
+test("real transport loss stays visible after reload with safe recovery", async ({
   testPage,
   apiClient,
   backend,

@@ -4489,6 +4489,13 @@ func (s *Service) handleLaunchFailed(
 		return
 	}
 	if !launchFailureIsTaskOwned(lastError, launchErr) {
+		if lastError.TurnID == "" {
+			lastError.TurnID = bootstrapFailureTurnIDFromContext(ctx)
+			if err := s.recordBootstrapFailureTurnID(ctx, sessionID, lastError); err != nil {
+				s.logger.Warn("failed to record failed bootstrap turn", zap.String("session_id", sessionID), zap.Error(err))
+				return
+			}
+		}
 		if err := s.persistBootstrapFailureMessage(ctx, taskID, sessionID, session.AgentExecutionID, lastError); err != nil {
 			s.logger.Warn("failed to persist session-owned launch failure history",
 				zap.String("task_id", taskID),

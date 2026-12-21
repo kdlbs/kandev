@@ -11,10 +11,12 @@ import (
 	"io"
 	"io/fs"
 	"math/rand"
+	"net"
 	"os"
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	sprites "github.com/superfly/sprites-go"
@@ -31,12 +33,29 @@ type spriteCommandExitError struct {
 	status int
 }
 
+type spriteTransferCleanupError struct {
+	transfer error
+	cleanup  error
+}
+
+type spriteCommandTransportError struct {
+	reason string
+}
+
+func (e *spriteTransferCleanupError) Error() string {
+	return fmt.Sprintf("sprite transfer failed (%v); temporary data cleanup failed (%v)", e.transfer, e.cleanup)
+}
+
 type spriteCommandHTTPStatusError struct {
 	statusCode int
 }
 
 func (e *spriteCommandHTTPStatusError) Error() string {
 	return fmt.Sprintf("sprite command transport failed with HTTP %d", e.statusCode)
+}
+
+func (e *spriteCommandTransportError) Error() string {
+	return e.reason
 }
 
 func (e *spriteCommandExitError) Error() string {
@@ -161,6 +180,27 @@ func safeSpriteCommandError(err error) error {
 	if errors.As(err, &statusErr) && statusErr != nil && statusErr.statusCode > 0 {
 		return statusErr
 	}
+	var cleanupErr *spriteTransferCleanupError
+	if errors.As(err, &cleanupErr) && cleanupErr != nil {
+		return cleanupErr
+	}
+	var transportErr *spriteCommandTransportError
+	if errors.As(err, &transportErr) && transportErr != nil {
+		return transportErr
+	}
+	var networkErr net.Error
+	if errors.As(err, &networkErr) && networkErr.Timeout() {
+		return &spriteCommandTransportError{reason: "Sprite transfer timed out"}
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNREFUSED) {
+		return &spriteCommandTransportError{reason: "Sprite connection was interrupted"}
+	}
+	var commandExitErr *spriteCommandExitError
+	if errors.As(err, &commandExitErr) && commandExitErr != nil {
+		return commandExitErr
+	}
 	var apiErr *sprites.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode > 0 {
 		return &spriteCommandHTTPStatusError{statusCode: apiErr.StatusCode}
@@ -271,7 +311,9 @@ func (r *SpritesExecutor) writeFileWithRetry(
 	}
 	backoff := 700 * time.Millisecond
 	for attempt := 1; attempt <= spriteUploadMaxRetries+1; attempt++ {
-		err := r.writeSpriteFileOnce(ctx, token, sprite, backend, allowedRoot, destination, data, mode)
+		attemptCtx, cancel := context.WithTimeout(ctx, spriteUploadAttemptTimeout)
+		err := r.writeSpriteFileOnce(attemptCtx, token, sprite, backend, allowedRoot, destination, data, mode)
+		cancel()
 		if err == nil {
 			return nil
 		}
@@ -328,7 +370,8 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 	}
 	var transferErr error
 	if backend == spriteBackendV1 {
-		transferErr = sprite.Filesystem().WriteFileContext(ctx, tempPath, data, 0o600)
+		uploadSprite := r.newSpritesUploadClient(token).Sprite(sprite.Name())
+		transferErr = uploadSprite.Filesystem().WriteFileContext(ctx, tempPath, data, 0o600)
 		if transferErr == nil {
 			_, transferErr = r.runSpriteCommand(ctx, token, sprite, backend, spritePromoteScript(), args, nil)
 		}
@@ -341,7 +384,10 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 	cleanupCtx, cancel := context.WithTimeout(context.Background(), spriteTransferCleanup)
 	defer cancel()
 	if _, cleanupErr := r.runSpriteCommand(cleanupCtx, token, sprite, backend, spriteCleanupScript(), []string{allowedRoot, tempPath}, nil); cleanupErr != nil {
-		return fmt.Errorf("sprite transfer failed and temporary data cleanup could not be verified")
+		return &spriteTransferCleanupError{
+			transfer: safeSpriteCommandError(transferErr),
+			cleanup:  safeSpriteCommandError(cleanupErr),
+		}
 	}
 	return safeSpriteCommandError(transferErr)
 }
