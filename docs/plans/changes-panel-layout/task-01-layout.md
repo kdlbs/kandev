@@ -242,8 +242,8 @@ Reuse existing history spacing and focus handling.
   "progress": "Fixed both review blockers: provider commits reserve metadata height at every desktop dock width, and action wrappers no longer match commit-row selectors. Focused geometry, desktop/mobile fork journeys, 31 unit tests, Oxlint and typecheck pass.",
   "files": "apps/web/components/task/commit-row.tsx; apps/web/e2e/tests/git/changes-panel-narrow-dock.ts; apps/web/e2e/tests/git/changes-panel-roots.ts; apps/web/e2e/tests/git/git-changes-panel.spec.ts; docs/plans/changes-panel-layout/task-01-layout.md",
   "evidence": "Correction proof, baseline failures, passing desktop/phone logs and fresh provider/phone captures are under ~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/fix-f1a3-2/.",
-  "remaining": "PR #6049 stays draft. Hosted CI and the exact pushed head need refreshed review; no merge or promotion is authorized.",
-  "next": "Push the verified branch and send its exact head plus fresh evidence to the existing reviewer session; leave the PR draft."
+  "remaining": "Hosted CI is pending on ready PR #6049 at 34d9604830989ece50d309e64fef37365d053011, with no failed checks or approval holds. Three automated review threads remain open for reviewer recheck; no merge or deployment has occurred.",
+  "next": "Send the exact pushed head and refreshed evidence to the existing reviewer session; preserve the current ready state and leave merge/deployment decisions to Delivery."
 }
 ```
 

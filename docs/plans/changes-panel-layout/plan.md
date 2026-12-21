@@ -87,7 +87,7 @@ and task/mobile-changes-panel.spec.ts in mobile-chrome for AC-UI-CHANGES-ROOTS-0
 
 ## Verification results
 
-Focused web tests, changed-file Oxlint, formatting, and `git diff --check` pass. Desktop Chromium covers the 194px dock in idle, keyboard focus, hover, and pointer leave states; mobile Chrome preserves its stacked commit identity and stats. Both public desktop and phone Changes journeys pass. Hosted CI remains pending on the updated draft PR head.
+Focused web tests, changed-file Oxlint, formatting, and `git diff --check` pass. Desktop Chromium covers the 194px dock in idle, keyboard focus, hover, and pointer leave states; mobile Chrome preserves its stacked commit identity and stats. Both public desktop and phone Changes journeys pass. Hosted CI remains pending on ready PR #6049 at `34d9604830989ece50d309e64fef37365d053011`; its current snapshot has no failed checks or approval holds.
 
 ## Risks
 
