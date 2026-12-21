@@ -1,6 +1,8 @@
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { expectTouchControl } from "../../helpers/control-sizing";
 import { replacePromptEditor } from "../../helpers/settings-prompt-editor";
+import { interceptPromptSyncGit } from "../../helpers/git-sync-intercept";
 import {
   CONFIG_PATH,
   blockNextPromptSyncWithQuota,
@@ -13,6 +15,8 @@ import {
   seedPromptFiles,
   SYNC_PATH,
 } from "../../helpers/prompt-sync";
+
+const GIT_REPO_URL = "https://git.example.com/team/prompts.git";
 
 test.describe("Prompt Sync on a phone", () => {
   test.afterEach(async ({ apiClient }) => {
@@ -55,6 +59,45 @@ test.describe("Prompt Sync on a phone", () => {
     await expect(row.getByTestId("prompt-content-input")).toBeVisible();
     await saveVersions(testPage, { tap: true });
     await expect(row.getByTestId("prompt-override-badge")).toBeVisible();
+  });
+
+  test("configures a git source on a phone", async ({ testPage }) => {
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    const sync = interceptPromptSyncGit(testPage);
+    await testPage.goto("/settings/prompts");
+    await testPage.getByTestId("prompt-sync-open").tap();
+    const dialog = testPage.getByTestId("prompt-sync-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("tab", { name: "Git", exact: true }).tap();
+
+    // The journey's inputs are touch-sized.
+    const urlInput = dialog.getByTestId("prompt-sync-url-input");
+    await expect(urlInput).toBeVisible();
+    await expectTouchControl(urlInput, "clone URL input");
+    const tokenInput = dialog.getByTestId("prompt-sync-git-token-input");
+    await expect(tokenInput).toBeVisible();
+    await expectTouchControl(tokenInput, "git token input");
+
+    await urlInput.fill(GIT_REPO_URL);
+    await dialog.getByTestId("prompt-sync-git-username-input").fill("sync-bot");
+    await tokenInput.fill("glpat-example-token");
+    const saved = waitForHttp(testPage, "POST", CONFIG_PATH);
+    await dialog.getByTestId("prompt-sync-save").tap();
+    expect((await saved).ok()).toBe(true);
+    await expect(dialog).toHaveCount(0);
+    expect(sync.savePayloads).toHaveLength(1);
+    expect(sync.savePayloads[0].repo_url).toBe(GIT_REPO_URL);
+    expect(sync.savePayloads[0].git_token).toBe("glpat-example-token");
+
+    // Saving ran the first sync; the section reports it as its own source.
+    const status = testPage.getByTestId("prompt-sync-status");
+    await expect(status).toHaveAttribute("data-state", "ok");
+    await expect(status).toContainText(GIT_REPO_URL);
+
+    // The page has no horizontal overflow with the git fields on screen.
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
   });
 
   test("reports a GitHub quota block and retries on Sync now", async ({

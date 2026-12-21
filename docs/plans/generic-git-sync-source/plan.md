@@ -207,11 +207,25 @@ Maps to AC-INTEGRATIONS-GIT-SYNC-SOURCE-001.5, -002.3, -003.1.
 - [x] [Task 02: Workflow Sync git source](task-02-workflow-sync-git.md)
 - [x] [Task 03: Prompt Sync git source](task-03-prompt-sync-git.md)
 - [x] [Task 04: settings UI for the git source](task-04-settings-ui-git-source.md)
-- [ ] [Task 05: E2E git sync journeys](task-05-e2e-git-sync.md)
+- [x] [Task 05: E2E git sync journeys](task-05-e2e-git-sync.md)
 
 ## Verification results
 
-Pending.
+All five work orders done; each task file records its own results.
+Package-level verification:
+
+- Backend (tasks 01-03): `internal/reposync`, `internal/gitsync`,
+  `internal/workflowsync`, and `internal/promptsync` suites green, including
+  the credential-lifecycle and SSH-normalization cases; see each work order.
+- Web (task 04): targeted vitest suites for the changed components
+  (475 files / 3590 tests), oxlint `--deny-warnings`, typecheck,
+  and the i18n guards clean; 9 new keys across 8 locales plus pseudo.
+- E2E (task 05): desktop git journeys 3/3 (chromium), mobile journeys 6/6
+  (mobile-chrome, Pixel-class), regression `workflow-sync-gitlab.spec.ts` +
+  `prompt-sync.spec.ts` 11/11, `lint:e2e-sleeps` clean. Full vitest
+  suite: 35931 passed, 4 skipped, 1 failed; the failure is pre-existing
+  (git 2.53.0 wording change in `seed-repository-origin.test.ts`, fails
+  identically without this diff).
 
 ## Risks
 

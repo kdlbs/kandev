@@ -2,7 +2,7 @@
 id: "05-e2e-git-sync"
 specification_version: 1
 title: "E2E git sync journeys"
-status: pending
+status: done
 wave: 4
 depends_on: ["02-workflow-sync-git", "03-prompt-sync-git", "04-settings-ui-git-source"]
 finishes_after: []
@@ -128,4 +128,39 @@ sequential (final order; runs after 02-04 land)
 
 ## Results
 
-Pending.
+Done. Four journeys shipped as browser-level API interception fixtures
+(`e2e/helpers/git-sync-intercept.ts`): the real backend is untouched, so the
+journeys prove the browser contract (save payloads, write-only credential
+redaction, sync statuses, cross-service isolation) deterministically while
+the backend mechanics stay owned by tasks 02/03.
+
+- `tests/workflow/workflow-sync-git.spec.ts` (2 tests): Git tab journey
+  (plain `http://` blocked inline, HTTPS + `ssh://` saves with
+  `provider=git` + `repo_url`, credential fields sent only when typed,
+  readback shows `git_credential_configured` without a token, provider
+  switch warning) and the cross-service isolation scenario (Workflow Sync
+  and Prompt Sync on different git sources, independent statuses,
+  independent sync counts, no cross-contamination of warnings or URLs).
+- `tests/settings/prompt-sync-git.spec.ts` (1 test): Git tab journey with
+  check-before-save, incomplete-credential gating, save ran one sync plus
+  Sync now adds another, credential-free edit sends no credential fields,
+  stored credential survives.
+- `tests/workflow/mobile-workflow-sync-git.spec.ts` (1 test) and the
+  extension of `tests/settings/mobile-prompt-sync.spec.ts` (1 test):
+  phone journeys with taps, touch-sized inputs (44px), provider tabs on one
+  row inside the viewport, no horizontal overflow.
+- TDD: red run failed on the missing `${idPrefix}-url-invalid` testid
+  (log preserved at `/tmp/opencode/task05/red-workflow-git.log`); the
+  testid was added to `RepoUrlField` as stable scaffold, then green.
+- Verification: desktop check command 3/3, mobile check
+  command 6/6 (incl. 4 pre-existing mobile prompt-sync tests), regression
+  `workflow-sync-gitlab.spec.ts` + `prompt-sync.spec.ts` 11/11,
+  `lint:e2e-sleeps` and oxlint clean, web lint + typecheck clean. Full
+  vitest suite: 35931 passed, 4 skipped, 1 failed of 35936. The single
+  failure is `e2e/helpers/seed-repository-origin.test.ts`: it expects
+  git's "cannot lock ref" wording while host git 2.53.0 reports
+  "reference already exists". Pre-existing and unrelated: it fails
+  identically on the unmodified tree (verified by stashing this task's
+  changes), and no file in this diff is imported by it.
+- Deviation: the interception helper is a new shared helper (the work
+  order anticipated helpers under `e2e/helpers/`); no new global fixtures.

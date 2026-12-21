@@ -53,9 +53,10 @@ type RepoUrlFieldProps = {
 // instance) is accepted, but nothing here needs a host at all, since syncing
 // always uses this workspace's own connected GitLab host regardless of what's
 // typed in this field. Showing a "gitlab.com" example would wrongly suggest a
-// self-managed host has to match it. The git placeholder is a neutral host-free
-// template: the git source reads from whatever clone URL is typed, so no
-// example host is implied.
+// self-managed host has to match it. The git placeholder shows an Azure
+// DevOps clone URL as a private-repository example; the git source reads
+// from whatever clone URL is typed and accepts any credential-free HTTPS
+// or SSH URL, so the example host is not required.
 type RepoUrlFieldCopy = {
   label: string;
   hint: string;
@@ -128,7 +129,9 @@ export function RepoUrlField({
         aria-invalid={invalid}
       />
       {invalid ? (
-        <p className="text-xs text-destructive">{copy.invalid}</p>
+        <p className="text-xs text-destructive" data-testid={`${idPrefix}-url-invalid`}>
+          {copy.invalid}
+        </p>
       ) : (
         <p className="text-xs text-muted-foreground" data-testid={`${idPrefix}-resolved`}>
           {resolved || copy.hint}
