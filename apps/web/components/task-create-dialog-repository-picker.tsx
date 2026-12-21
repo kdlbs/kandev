@@ -385,10 +385,13 @@ function RepositoryPickerSearch({
           type="button"
           variant="ghost"
           size="icon"
-          onClick={onRefresh}
-          disabled={isRefreshing}
+          onClick={() => {
+            if (!isRefreshing) onRefresh();
+          }}
+          aria-disabled={isRefreshing || undefined}
           aria-label={t("task:refreshRepositories")}
           data-testid="task-repository-picker-refresh"
+          className="aria-disabled:opacity-50"
         >
           <IconRefresh className={cn("size-3.5", isRefreshing && "animate-spin")} />
         </Button>

@@ -60,7 +60,7 @@ function FolderPickerInline({
         value={pathInput}
         onChange={onPathInputChange}
         onNavigate={() => void load(pathInput.trim())}
-        disabled={loading}
+        loading={loading}
       />
       <div
         className={fillHeight ? "mobile-folder-contents flex min-h-0 flex-1 flex-col" : "contents"}
@@ -127,7 +127,7 @@ function FolderPickerPopover({
           value={pathInput}
           onChange={onPathInputChange}
           onNavigate={() => void load(pathInput.trim())}
-          disabled={loading}
+          loading={loading}
         />
         <DirectoryBrowserBody
           listing={listing}
@@ -157,14 +157,17 @@ export function FolderPathInput({
   value,
   onChange,
   onNavigate,
-  disabled,
+  loading,
 }: {
   value: string;
   onChange: (value: string) => void;
   onNavigate: () => void;
-  disabled: boolean;
+  loading: boolean;
 }) {
   const { t } = useTranslation();
+  function navigate() {
+    if (!loading) onNavigate();
+  }
   return (
     <div className="flex items-center gap-2 border-b border-border px-2 py-2">
       <Input
@@ -173,7 +176,7 @@ export function FolderPathInput({
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            onNavigate();
+            navigate();
           }
         }}
         placeholder={t("task:folderPathPlaceholder")}
@@ -184,10 +187,12 @@ export function FolderPathInput({
       <Button
         type="button"
         variant="outline"
-        onClick={onNavigate}
-        disabled={disabled || !value.trim()}
+        onClick={navigate}
+        disabled={!value.trim()}
+        // A disabled, focused button loses focus and can dismiss its parent popover.
+        aria-disabled={loading || undefined}
         data-testid="folder-picker-path-go"
-        className="max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-w-[44px]"
+        className="aria-disabled:opacity-50 max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-w-[44px]"
       >
         {t("common:go")}
       </Button>
