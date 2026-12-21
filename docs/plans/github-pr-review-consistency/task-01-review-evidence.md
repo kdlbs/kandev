@@ -571,7 +571,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "missing-requests",
     "attempt": 11,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
     "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
     "observed": "The reviewer reproduction and new permanent cases reproduced both findings before the fix. On a new head, complete positive, complete zero, and partial positive requests were dropped while missing requests correctly cleared. Replaying a stale partial row restored PendingReviewCount=2 beside newer complete-zero evidence. The newer-partial control remained accepted.",
     "evidence": [
@@ -588,7 +588,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "reader-parity",
     "attempt": 11,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
     "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
     "observed": "The internal/github package completed successfully on the combined work-order command. The run was interrupted while compiling internal/orchestrator after the shared Go compile queue exceeded its budget, so this is not a full scenario result.",
     "evidence": [
@@ -603,7 +603,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "missing-requests",
     "attempt": 12,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
     "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
     "observed": "The new-head and stale-write regressions pass in isolation, and the internal/github package completed green in the combined command. The work-order command did not complete because internal/orchestrator compilation remained queued behind other workspaces.",
     "evidence": [
@@ -622,7 +622,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "reader-parity",
     "attempt": 12,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
     "digest": "f19527ed48958f9b9cad37091e9368f6e0bd185fc7198e3ef34b53123c8be884",
     "observed": "The unchanged focused GitHub reader/watch selection completed green in internal/github. After extracting the request merge helpers, the new head-transition and stale-write regressions passed. The internal/orchestrator automation consumer and full backend/race coverage are assigned to exact-head Backend Tests PR CI.",
     "evidence": [
@@ -641,7 +641,7 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "missing-requests",
     "attempt": 13,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
     "digest": "f19527ed48958f9b9cad37091e9368f6e0bd185fc7198e3ef34b53123c8be884",
     "observed": "Permanent regressions passed after helper extraction for fresh complete positive, complete zero, partial positive, and missing counts on a new head; a stale partial row cannot restore complete zero evidence, while newer partial evidence raises the lower bound. Stored scalar and evidence group assertions agree.",
     "evidence": [

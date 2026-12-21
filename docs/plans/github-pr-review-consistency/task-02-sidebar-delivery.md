@@ -151,6 +151,12 @@ See the [full preview](plan.md#ascii-ui-preview).
 
 ## Verification
 
+Run the current focused regression after request-merge changes:
+
+```sh
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'TestTaskPRReviewRequestsAreAcceptedOnHeadTransition|TestTaskPRLockedMergeFollowsWinningReviewRequestEvidence' -count=1 -timeout=5m)
+```
+
 The focused GitHub package and the existing compact projector, desktop, phone,
 and user-namespace checks are local evidence. Reuse those prior results because
 this revision changes only backend request freshness and locked-row merging;
@@ -352,8 +358,8 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "review-resume",
     "attempt": 3,
-    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
-    "digest": "9ea3ccfedb41f115ac61cd59030b7c280977c1c3b2d0dcd8406bd6ce7091014e",
+    "revision": "b8325ffeffcdc996cc4c02afad618705603cfaf5",
+    "digest": "e5f8354a5942992db9800e3be275f457b903fbfd90e5e74e848a6826691a8c51",
     "observed": "The focused GitHub watch and inactive-row delivery tests completed green in internal/github before the helper split; the two new request-count regressions passed after extraction. Existing compact status-summary projector regressions passed on the unchanged projector inputs. Full backend/race and exact-head browser/container checks remain in PR CI.",
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log",
@@ -373,8 +379,8 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
   {
     "id": "inactive-review",
     "attempt": 3,
-    "revision": "4d3ba907b123ba345383b99e788fddc713424102 (reused UI evidence); a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree (backend fixes)",
-    "digest": "9ea3ccfedb41f115ac61cd59030b7c280977c1c3b2d0dcd8406bd6ce7091014e",
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102 (reused UI evidence); b8325ffeffcdc996cc4c02afad618705603cfaf5 (backend fixes)",
+    "digest": "e5f8354a5942992db9800e3be275f457b903fbfd90e5e74e848a6826691a8c51",
     "observed": "On the prior backend candidate, desktop Chromium passed 3 tests, phone Chromium passed 2, and the user-namespace container test passed 1; compact status-summary regressions also passed. This correction changes only backend request freshness and locked-row merging, leaving the projector, frontend, and E2E fixtures unchanged. Current source regressions passed after helper extraction. Exact-head Backend Tests, Frontend Tests, and E2E Tests are pending in PR CI.",
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
