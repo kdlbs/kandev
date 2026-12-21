@@ -1267,6 +1267,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 			)
 			s.completeSettledBackgroundToolUpdate(ctx, payload)
 		}
+		s.recordSubagentContextFromFrame(ctx, payload, payload.Data.TurnID)
 		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
 	}
 
@@ -1379,12 +1380,36 @@ func (s *Service) settledToolUpdate(ctx context.Context, payload *lifecycle.Agen
 		return false
 	}
 	if payload.Data.ToolOriginResolved {
+		if payload.Data.SettledToolUpdate {
+			s.populateSettledToolUpdateTurn(ctx, payload)
+		}
 		return payload.Data.SettledToolUpdate
 	}
 	settled := s.resolveSettledToolUpdate(ctx, payload)
 	payload.Data.ToolOriginResolved = true
 	payload.Data.SettledToolUpdate = settled
+	if settled {
+		s.populateSettledToolUpdateTurn(ctx, payload)
+	}
 	return settled
+}
+
+func (s *Service) populateSettledToolUpdateTurn(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || payload.Data.TurnID != "" || s.repo == nil {
+		return
+	}
+	reader, ok := s.repo.(toolOriginMessageReader)
+	if !ok {
+		return
+	}
+	message, ok := lookupToolOriginMessage(ctx, reader, payload)
+	if !ok {
+		return
+	}
+	payload.Data.TurnID = message.TurnID
 }
 
 func (s *Service) resolveSettledToolUpdate(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) bool {
