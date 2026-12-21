@@ -68,16 +68,16 @@ Phone after, keyboard open or closed
 Idle
 +----------------------------------------+
 | Write a message...                     |
-| [+] [* 6.3 Astra / High v] [o] [...] [^] |
+| [clip] [* 6.3 Astra / High v] [o] [...] [^] |
 +----------------------------------------+
 Running, empty
 | Queue instructions...                  |
-| [+] [* 6.3 Astra / High v] [o] [...] [#] |
+| [clip] [* 6.3 Astra / High v] [o] [...] [#] |
 Running, draft at 320px
 | Check the tests                        |
-| [+] [* Astra v] [(...)] [#] [^]        |
+| [clip] [* Astra v] [(...)] [#] [^]        |
 Cancelling
-| [+] [* Astra v] [o] [...] [busy]       |
+| [clip] [* Astra v] [o] [...] [busy]       |
 More actions                   [Close]
 | Plan mode                              |
 | [Voice] [Plugin actions]               |
@@ -166,6 +166,13 @@ for wider controls. The work orders list exact paths, commands and evidence.
 Order 02 follows 01. Its keyboard test relies on the new row and the
 relocated Usage entry in the same conversation.
 
+## Decisions
+
+On 2026-12-21 the user requested the original paperclip for Attach after
+trying the phone layout. This replaces the plus in AC-UI-PHONE-COMPOSER-001.11.
+Keep the same picker and touch target. Recheck the row, motion, plugin,
+turn and keyboard scenarios with the paperclip.
+
 ## Verification results
 
 The phone toolbar shrank from 91 to 46 CSS pixels in the 393px fixture
@@ -186,7 +193,13 @@ captures. At 393px wide a three-line reply now fits at 350px high.
 The test requires full visibility there and checks scrolling at 340px.
 See [toolbar evidence](task-01-toolbar.md#results) and
 [header and keyboard evidence](task-02-header.md#results) for the initial
-failures, fixes, screenshots and input hashes. Publication remains deferred.
+failures, fixes, screenshots and input hashes.
+
+After the icon change, the attachment test found the paperclip in the
+same control. At 346px wide, opening and closing More with a draft
+preserved the text and restored focus to More. The mobile browser runner
+stopped twice. The second attempt in Results combines the completed cases
+from those runs with a separate run of the remaining cases.
 
 ## Risks
 

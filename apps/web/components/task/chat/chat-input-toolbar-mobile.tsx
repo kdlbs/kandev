@@ -317,7 +317,7 @@ function PhoneToolbar(props: MobileToolbarProps) {
         className="flex min-w-0 flex-wrap items-center"
       >
         {props.onAttachFiles && (
-          <AttachFilesButton standardPhone onClick={props.onAttachFiles} presentation="mobile" />
+          <AttachFilesButton onClick={props.onAttachFiles} presentation="mobile" />
         )}
         <div ref={modelSpace} className="flex min-w-0 flex-[1_1_6rem] items-center">
           <div data-testid="toolbar-item-model" className="min-w-0 flex-1 empty:hidden">

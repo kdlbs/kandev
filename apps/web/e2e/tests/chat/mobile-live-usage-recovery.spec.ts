@@ -15,7 +15,8 @@ test("captures simulated loading, partial pricing and refreshed phone usage visu
     seedData,
     "Live usage recovery phone",
   );
-  const trigger = testPage.getByTestId("chat-status-bar").getByTestId("conversation-usage-trigger");
+  await testPage.getByTestId("app-nav-trigger").tap();
+  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   const box = await trigger.boundingBox();
   expect(box).not.toBeNull();
@@ -42,11 +43,9 @@ test("captures simulated loading, partial pricing and refreshed phone usage visu
 
   controller.setStage("refreshed");
   await testPage.reload();
-  const reloadedTrigger = testPage
-    .getByTestId("chat-status-bar")
-    .getByTestId("conversation-usage-trigger");
-  await expect(reloadedTrigger).toBeVisible({ timeout: 15_000 });
-  await reloadedTrigger.tap();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await expect(trigger).toBeVisible({ timeout: 15_000 });
+  await trigger.tap();
   const refreshed = testPage.getByTestId("conversation-usage-drawer");
   await expect(refreshed).toContainText("Estimated cost");
   await expect(refreshed).toContainText("$1.23");

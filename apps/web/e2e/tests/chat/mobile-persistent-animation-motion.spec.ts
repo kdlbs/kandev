@@ -51,7 +51,7 @@ test("shows phone activity and stop without a composer glow", async ({
   await expect(shell.getByTestId("cancel-agent-button")).toBeEnabled();
   await expect(shell.getByTestId("mobile-chat-toolbar-secondary-row")).toHaveCount(0);
   await expect(
-    shell.getByTestId("chat-attachments-button").locator(".tabler-icon-plus"),
+    shell.getByTestId("chat-attachments-button").locator(".tabler-icon-paperclip"),
   ).toBeVisible();
   await expect(
     shell.getByTestId("cancel-agent-button").locator(".tabler-icon-player-stop-filled"),

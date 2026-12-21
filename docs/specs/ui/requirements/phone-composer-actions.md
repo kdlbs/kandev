@@ -83,7 +83,7 @@ action before entering a message.
 - **AC-UI-PHONE-COMPOSER-001.11:** The phone editor and action row shall
   share a rounded surface without a divider or a pulsing glow. Show focus
   clearly and keep running, disabled and cancelling states distinct.
-  Use a plus for Attach and a square for Stop. Keep accessible names and
+  Use a paperclip for Attach and a square for Stop. Keep accessible names and
   preserve visible warnings, upload errors and recovery actions.
 - **AC-UI-PHONE-COMPOSER-001.12:** In active phone task chat, users shall
   find eligible Share and [Usage](../../costs/requirements/conversation-usage.md)

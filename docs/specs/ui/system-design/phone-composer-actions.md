@@ -40,7 +40,7 @@ useSessionContextWindow. Expose pending and measured values to assistive
 technology in either placement. Reflow enlarged
 text without shrinking touch targets.
 
-For .9 and .11, scope the plus and stop glyphs to this toolbar. Retain
+For .9 and .11, keep the shared paperclip and use a square for Stop. Retain
 the existing attachment picker, SubmitButton gates, pending spinner and
 submit decoration. A draft can add Queue while Stop stays present. Use
 the existing cancel handler only for Stop. Keep Send at the trailing edge.

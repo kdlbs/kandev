@@ -5,7 +5,6 @@ import {
   IconArrowUp,
   IconFileTextSpark,
   IconPaperclip,
-  IconPlus,
   IconPlayerStopFilled,
   IconPlayerPauseFilled,
 } from "@tabler/icons-react";
@@ -282,12 +281,10 @@ export function PlanToggleButton({
 }
 
 export function AttachFilesButton({
-  standardPhone,
   onClick,
   presentation = "desktop",
 }: {
   onClick: () => void;
-  standardPhone?: boolean;
   presentation?: "desktop" | "mobile";
 }) {
   const { t } = useTranslation();
@@ -299,7 +296,7 @@ export function AttachFilesButton({
           surface="composer"
           presentation={presentation}
           label={label}
-          icon={standardPhone ? <IconPlus /> : <IconPaperclip />}
+          icon={<IconPaperclip />}
           onClick={onClick}
           data-testid="chat-attachments-button"
         />
