@@ -410,6 +410,89 @@ and [diagnosis](plan.md#overview).
       "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
       "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "wire",
+    "attempt": 5,
+    "verdict": "pass",
+    "revision": "7f9c25439def17ea60999e20e7a1483425a7f243 with uncommitted renewal origin correction",
+    "digest": "d17135ca0acdc3fe874554c4b2b2d7601d6898d2981b2d1c1b6ff05ff199e56c",
+    "observed": "Focused ACP tests and both prior independent review probes remain green; the corrected orchestrator origin path passes focused child-delivery, ambiguous-origin and Claude controls. Changed-Go lint reported 0 issues.",
+    "resolution": "Corrected the renewal finding so child observations with unresolved or conflicting durable origin record and settle with an unset origin instead of borrowing the active turn.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log": "8f393810eee0b6dcf2d2542923fd997bb275c82c92dc735af4374f7598d78ad5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log": "0fdd2feb4a5bb683347ff56541676d2f649c54a309b9dd9535c03dd7eac93661",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log": "d20eed61841f8d9693839dac5983485dcdef7986293eaf9c1dae6a5f6cc01da8",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log": "42673684a05f1d474e7b35b7693cbd69c432ce5b0a2eefe5b7c73bbc0bf52137",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log": "7a7a9ecebef31af8c4dab15270c4d7f18211887e492f0fd33ecedcf11ce00a93"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 5,
+    "verdict": "pass",
+    "revision": "7f9c25439def17ea60999e20e7a1483425a7f243 with uncommitted renewal origin correction",
+    "digest": "d17135ca0acdc3fe874554c4b2b2d7601d6898d2981b2d1c1b6ff05ff199e56c",
+    "observed": "Both reviewer renewal probes pass: missing-parent first observation and conflicting durable-parent call record their states with empty OriginTurnID while an existing row retains turn-a; missing-parent update also stays unset. Validated durable origins, normal foreground behavior and Claude background controls remain green.",
+    "resolution": "Added TestOpenCodeChildAmbiguousOriginStaysUnset for call and update paths, updated the durable design for ambiguous child origin, and suppressed active-turn fallback only for toolOwnershipChild.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log": "8f393810eee0b6dcf2d2542923fd997bb275c82c92dc735af4374f7598d78ad5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log": "0fdd2feb4a5bb683347ff56541676d2f649c54a309b9dd9535c03dd7eac93661",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log": "d20eed61841f8d9693839dac5983485dcdef7986293eaf9c1dae6a5f6cc01da8",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log": "42673684a05f1d474e7b35b7693cbd69c432ce5b0a2eefe5b7c73bbc0bf52137",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log": "7a7a9ecebef31af8c4dab15270c4d7f18211887e492f0fd33ecedcf11ce00a93"
+    }
+  },
+  {
+    "id": "delivery",
+    "attempt": 5,
+    "verdict": "pass",
+    "revision": "7f9c25439def17ea60999e20e7a1483425a7f243 with uncommitted renewal origin correction",
+    "digest": "d17135ca0acdc3fe874554c4b2b2d7601d6898d2981b2d1c1b6ff05ff199e56c",
+    "observed": "TestOpenCodeChildAmbiguousOriginStaysUnset, TestOpenCodeChildDelivery, TestLateSubagentDelivery and the three previously failing Claude background accounting tests pass; missing-parent and conflicting-origin reviewer probes pass; changed-Go lint passed.",
+    "resolution": "Restored observation/settlement recording while leaving ambiguous child origins unset and preserving validated durable, existing-row and foreground origins.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-orchestrator-tests.log": "d20eed61841f8d9693839dac5983485dcdef7986293eaf9c1dae6a5f6cc01da8",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-go-lint-orchestrator.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-missing-probe.log": "42673684a05f1d474e7b35b7693cbd69c432ce5b0a2eefe5b7c73bbc0bf52137",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/renew-fix-probe.log": "7a7a9ecebef31af8c4dab15270c4d7f18211887e492f0fd33ecedcf11ce00a93",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
 ```

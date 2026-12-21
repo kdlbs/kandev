@@ -266,3 +266,93 @@ func TestOpenCodeChildDelivery(t *testing.T) {
 	require.Equal(t, "turn-a", *failedContext.TurnID)
 	require.Equal(t, "child-a", *failedContext.ParentToolCallID)
 }
+
+func feedOpenCodeChildEventWithTurn(
+	svc *Service, eventType, toolCallID, parentToolCallID, toolStatus, title, turnID string,
+	payload *streams.NormalizedPayload, obs *streams.WorkloadRunObservation,
+) {
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID: "task1", SessionID: "session1", ExecutionID: "exec-a",
+		Data: &lifecycle.AgentStreamEventData{
+			Type: eventType, ToolCallID: toolCallID, ParentToolCallID: parentToolCallID,
+			ToolStatus: toolStatus, ToolTitle: title, TurnID: turnID,
+			Normalized: payload, BackgroundWork: obs,
+		},
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-002.4
+func TestOpenCodeChildAmbiguousOriginStaysUnset(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task1", "session1", "step1")
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-a", TaskSessionID: "session1", TaskID: "task1",
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}))
+	svc, taskSvc := newOpenCodeChildDeliveryService(t, repo)
+
+	feedOpenCodeChildEvent(svc, "tool_call", "child-a", "", "running", "Explore",
+		openCodeTestCardPayload("Explore", "Inspect", "explore", "child-a", "work-a", "running"),
+		openCodeTestObservation("Explore", "child-a", "work-a", streams.RunStateRunning))
+	require.NoError(t, taskSvc.CompleteTurn(ctx, "turn-a"))
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-b", TaskSessionID: "session1", TaskID: "task1",
+		StartedAt: now.Add(time.Minute), CreatedAt: now.Add(time.Minute), UpdatedAt: now.Add(time.Minute),
+	}))
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "successor-message", TaskSessionID: "session1", TaskID: "task1",
+		TurnID: "turn-b", AuthorType: models.MessageAuthorAgent,
+		Type: models.MessageTypeMessage, Content: "successor turn",
+	}))
+	svc.activeTurns.Store("session1", "turn-b")
+	session, err := repo.GetTaskSession(ctx, "session1")
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateWaitingForInput
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+	// An ambiguous call with a missing parent records work without borrowing
+	// the active successor turn.
+	feedOpenCodeChildEventWithTurn(svc, "tool_call", "child-late", "missing-parent", "running", "Late", "",
+		openCodeTestCardPayload("Late", "Review", "explore", "child-late", "work-late", "running"),
+		openCodeTestObservation("Late", "child-late", "work-late", streams.RunStateRunning))
+	lateWork, err := repo.GetBackgroundWorkload(ctx, "session1", "work-late")
+	require.NoError(t, err)
+	require.Equal(t, string(streams.RunStateRunning), lateWork.State)
+	require.Empty(t, lateWork.OriginTurnID, "missing parent must not attach to successor")
+
+	// An ambiguous first-seen update also stays unset while remaining inspectable.
+	feedOpenCodeChildEventWithTurn(svc, "tool_update", "child-late-update", "missing-parent", "cancelled", "Late update", "",
+		openCodeTestCardPayload("Late update", "Review", "explore", "child-late-update", "work-late-update", "interrupted"),
+		openCodeTestObservation("Late update", "child-late-update", "work-late-update", streams.RunStateInterrupted))
+	lateUpdate, err := repo.GetBackgroundWorkload(ctx, "session1", "work-late-update")
+	require.NoError(t, err)
+	require.Equal(t, string(streams.RunStateInterrupted), lateUpdate.State)
+	require.NotNil(t, lateUpdate.FinishedAt)
+	require.Empty(t, lateUpdate.OriginTurnID, "missing parent update must not attach to successor")
+
+	// A child with a durable parent keeps turn A even when a conflicting frame
+	// names successor turn B; its existing row retains its original origin.
+	feedOpenCodeChildEvent(svc, "tool_call", "child-b", "child-a", "running", "Check",
+		openCodeTestCardPayload("Check", "Verify", "check", "child-b", "work-b", "running"),
+		openCodeTestObservation("Check", "child-b", "work-b", streams.RunStateRunning))
+	feedOpenCodeChildEventWithTurn(svc, "tool_update", "child-b", "child-a", "cancelled", "Check", "turn-b",
+		openCodeTestCardPayload("Check", "Verify", "check", "child-b", "work-b", "interrupted"),
+		openCodeTestObservation("Check", "child-b", "work-b", streams.RunStateInterrupted))
+	existingWork, err := repo.GetBackgroundWorkload(ctx, "session1", "work-b")
+	require.NoError(t, err)
+	require.Equal(t, string(streams.RunStateInterrupted), existingWork.State)
+	require.Equal(t, "turn-a", existingWork.OriginTurnID)
+
+	// A first-seen resolved call whose frame conflicts with its durable parent
+	// still records the terminal outcome without borrowing turn B.
+	feedOpenCodeChildEventWithTurn(svc, "tool_call", "child-new", "child-a", "cancelled", "Check new", "turn-b",
+		openCodeTestCardPayload("Check new", "Verify", "check", "child-new", "work-new", "interrupted"),
+		openCodeTestObservation("Check new", "child-new", "work-new", streams.RunStateInterrupted))
+	newWork, err := repo.GetBackgroundWorkload(ctx, "session1", "work-new")
+	require.NoError(t, err)
+	require.Equal(t, string(streams.RunStateInterrupted), newWork.State)
+	require.NotNil(t, newWork.FinishedAt)
+	require.Empty(t, newWork.OriginTurnID, "conflicting durable parent must not attach to successor")
+}

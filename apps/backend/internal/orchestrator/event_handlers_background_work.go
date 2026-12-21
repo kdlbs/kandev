@@ -268,7 +268,7 @@ func monitorObservationOutputTitle(payload *streams.NormalizedPayload) string {
 }
 
 func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
-	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, "", false)
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, "", false, toolOwnershipForeground)
 }
 
 func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
@@ -276,11 +276,12 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
 	payload *runtime.AgentStreamEventPayload,
 	originTurnID string,
 	originResolved bool,
+	ownership toolOwnership,
 ) {
 	if payload == nil || payload.Data == nil || payload.SessionID == "" {
 		return
 	}
-	origin := s.backgroundObservationOriginTurnID(ctx, payload.SessionID, originTurnID, originResolved)
+	origin := s.backgroundObservationOriginTurnID(ctx, payload.SessionID, originTurnID, originResolved, ownership)
 	var obs streams.WorkloadRunObservation
 	switch {
 	case payload.Data.BackgroundWork != nil:
@@ -316,10 +317,13 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
 }
 
 func (s *Service) backgroundObservationOriginTurnID(
-	ctx context.Context, sessionID, originTurnID string, originResolved bool,
+	ctx context.Context, sessionID, originTurnID string, originResolved bool, ownership toolOwnership,
 ) string {
 	if originResolved && originTurnID != "" {
 		return originTurnID
+	}
+	if ownership == toolOwnershipChild {
+		return ""
 	}
 	return s.nonCreatingActiveTurnID(ctx, sessionID)
 }

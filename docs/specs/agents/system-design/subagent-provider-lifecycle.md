@@ -79,9 +79,12 @@ normalization with `ParentToolCallID` set to the immediate card. Accumulate
 bounded assistant output on the child's result only. Keep child control,
 usage and completion frames out of the parent prompt path. Use the existing
 subagent context writer and typed `WorkloadRunObservation` for each job,
-including nested jobs whose tool ownership is child. Preserve execution
-and origin when a successor prompt starts. Keep ordinary late tools on the
-non-creating origin path. Do not broaden the Claude/mock stamping rule.
+including nested jobs whose tool ownership is child. Preserve durable origin
+when a successor prompt starts. When a child's durable parent origin is missing
+or conflicts, still record its observation and settlement but leave the workload
+origin unset rather than borrowing the active turn; retain any existing row
+origin. Keep ordinary late tools on the non-creating origin path. Do not
+broaden the Claude/mock stamping rule.
 
 The existing desktop and phone cards expand through the message parent index.
 Keep nested cards expandable at every reported level and refresh ancestors

@@ -780,7 +780,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	// message creation above may have legitimately started one already.
 	s.recordSubagentContextFromFrame(ctx, payload,
 		s.toolCallContextTurnID(ctx, payload.SessionID, ownership, originTurnID, originResolved))
-	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved)
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 
 	s.recordToolOwnership(
 		payload.SessionID,
@@ -1255,7 +1255,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 	if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
 		originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
 	}
-	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved)
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
 }
