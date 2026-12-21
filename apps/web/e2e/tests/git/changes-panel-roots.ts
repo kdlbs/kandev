@@ -36,6 +36,25 @@ async function settleFrame(page: Page) {
   );
 }
 
+async function expectFullWidthHeader(toggle: Locator, scrollOwner: Locator) {
+  const panel = await scrollOwner.locator("..").boundingBox();
+  const band = toggle.locator("..");
+  const box = await band.boundingBox();
+  if (!box || !panel) throw new Error("Missing repository heading or Changes panel");
+  expect(box.x).toBeCloseTo(panel.x, 0);
+  expect(box.width).toBeCloseTo(panel.width, 0);
+  expect(box.y).toBeCloseTo(panel.y, 0);
+  const centers = await band
+    .locator("button svg, button span, a, a svg, a span")
+    .evaluateAll((parts) =>
+      parts.map((part) => {
+        const rect = part.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      }),
+    );
+  for (const center of centers) expect(center).toBeCloseTo(box.y + box.height / 2, 0);
+}
+
 async function expectRepositoryGap(first: Locator, second: Locator) {
   const [firstBox, secondBox] = await Promise.all([
     first.locator("xpath=..").boundingBox(),
@@ -178,6 +197,7 @@ async function checkTimelineLayout(
     element.scrollTop = 0;
   });
   await settleFrame(testPage);
+  await expectFullWidthHeader(primaryHeader, scrollOwner);
   const initialHeader = await primaryHeader.boundingBox();
   expect(initialHeader).not.toBeNull();
   await scrollOwner.evaluate((element) => {

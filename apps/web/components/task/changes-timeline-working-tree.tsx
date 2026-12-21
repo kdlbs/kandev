@@ -99,7 +99,11 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
     if (!focusRequest) return;
     revealRepository(changesRepositoryExpansionKey(targetRoot ?? ""));
   }, [focusRequest, revealRepository, targetRoot]);
-  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props, !!unassigned?.length);
+  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(
+    props,
+    !!unassigned?.length,
+    groupByRoot,
+  );
   const clearSelectionOnEscape = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== "Escape") return;
@@ -114,7 +118,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   );
 
   return (
-    <div className="min-w-0" onKeyDown={clearSelectionOnEscape}>
+    <div className={cn("min-w-0", !groupByRoot && "md:pt-2.5")} onKeyDown={clearSelectionOnEscape}>
       {unassigned?.length ? <UnassignedPullRequests links={unassigned} /> : null}
       <div ref={anchorRef} />
       <ChangesTimelineViewport
@@ -287,7 +291,11 @@ function useWorkingTreeRows(
   );
 }
 
-function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigned: boolean) {
+function useWorkingTreeScrollMargin(
+  props: ChangesWorkingTreeProps,
+  hasUnassigned: boolean,
+  groupByRoot: boolean,
+) {
   const [scrollMargin, setScrollMargin] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -316,13 +324,13 @@ function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigne
       observer.disconnect();
       window.removeEventListener("resize", updateScrollMargin);
     };
-  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned]);
+  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned, groupByRoot]);
   return { anchorRef, scrollMargin };
 }
 
 const DESKTOP_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
   section: 28,
-  repository: 28,
+  repository: 32,
   directory: 24,
   file: 28,
   selection: 32,

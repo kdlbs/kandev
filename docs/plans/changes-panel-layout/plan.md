@@ -19,8 +19,20 @@ scroll back to the heading to identify a long group.
 
 ## Scope
 
-Cover commit hover, heading movement and adjacent heading spacing.
+Cover commit hover, full-width heading alignment, movement and adjacent heading spacing.
 Leave Git operations, selection, expansion defaults and toolbar layout intact.
+
+## Decisions
+
+On 2026-12-21 the user selected option A for AC-UI-CHANGES-ROOTS-001.5.
+Replace inset rounded headings with full-width bands directly below the toolbar.
+Vertically center labels, chevrons, PR numbers and icons. Preserve the file
+tree width. Recheck the scroll and gap scenarios on desktop and phone, then
+repeat the hover, narrow-dock, provider-commit and row-identity checks.
+
+The superseded capture reviews and hashes remain in revision 62839e96
+and in `/root/.cache/kdev-control/runs/changes-panel-layout/header-a/final/prior.md`
+(SHA-256 `8ca1f916a8b57d50e5c4e6bbd33a5e7ad6d2f0cfc5297d9435a01b18dbbc324a`).
 
 ## Technical approach
 
@@ -86,6 +98,8 @@ and task/mobile-changes-panel.spec.ts in mobile-chrome for AC-UI-CHANGES-ROOTS-0
 - [x] [Task 01 – Stabilize timeline layout](task-01-layout.md)
 
 ## Verification results
+
+Option A passed eight desktop Chromium checks and four emulated mobile Chrome checks with simulated PR data. The original 10px desktop inset failed the new check. The final header meets the panel edges and the measured controls share a centerline. All 45 focused unit tests passed.
 
 The current-base desktop Chromium run passed five focused navigation, fork-target, and PR-only provider cases; the mobile Chrome fork-target run passed both cases after integrating main at `d4b5cbd0dc40d7a0743fee77a269d69a62885b32`. Delivery CI also exposed a stale bubblewrap denial-message assertion in an unchanged container E2E test. The test-only wording correction passed the managed container spec locally with retries disabled. It does not change product behavior or the Changes panel contract; current-head hosted checks and review are evaluated from the live PR state.
 

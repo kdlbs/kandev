@@ -63,6 +63,11 @@ give the preceding repository row 4px of bottom padding when the next
 emitted row is another heading. Include that padding in the row estimate
 and measurement. Keep history gaps and trailing edges unchanged.
 
+The scroll owner spans the panel and supplies the existing content gutter.
+ChangesRootHeader extends its background through that gutter on both sides.
+Center the toggle and PR links in each flex line, with centered text and icons
+inside each control. Let links wrap on narrow docks. Keep the 44px touch targets.
+
 In CommitRow reserve the desktop action height (18px at default scale)
 on the inner flex line before hover. Keep the time and action controls
 on one line, allowing the subject to truncate. Preserve natural growth
