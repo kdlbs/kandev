@@ -45,6 +45,7 @@ function mermaidConfig(darkMode: boolean): import("mermaid").MermaidConfig {
       edgeLabelBackground: darkMode ? "#1c1c1e" : "#ffffff",
       secondaryColor: darkMode ? "#273646" : "#eaf1fa",
       tertiaryColor: darkMode ? "#222830" : "#f5f8fc",
+      doneTaskBkgColor: darkMode ? "#273646" : "#eaf1fa",
     },
     themeCSS: ".node rect.basic { rx: 8px; ry: 8px; }",
   };

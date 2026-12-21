@@ -78,6 +78,7 @@ async function flushRender(): Promise<void> {
 }
 
 describe("chat Markdown Mermaid boundary recovery", () => {
+  // @covers AC-UI-MERMAID-RENDERING-005.1
   it("keeps a completed diagram mounted while trailing prose animates and settles", async () => {
     const content = [MERMAID_FENCE, FLOWCHART_LR, "  A --> B", "```", "", "Here"].join("\n");
     const view = render(<MemoizedMarkdown content={content} animateText />);
