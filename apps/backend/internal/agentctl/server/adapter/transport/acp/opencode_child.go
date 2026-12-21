@@ -346,7 +346,8 @@ func validOpenCodeChildUpdatePayload(update acp.SessionUpdate, env openCodeChild
 		return validOpenCodeChildToolPayload(
 			update.ToolCallUpdate.Meta, env, string(update.ToolCallUpdate.ToolCallId))
 	case update.AgentMessageChunk != nil:
-		return true
+		return isOpenCodeChildMetaValid(
+			update.AgentMessageChunk.Meta, env.ChildSessionID, env.ParentSessionID, env.Depth)
 	default:
 		return false
 	}

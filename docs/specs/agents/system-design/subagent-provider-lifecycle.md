@@ -40,14 +40,15 @@ Keep legacy `task`, shell launches and plugin claims on their current paths.
 OpenCode 2.6.6 envelopes carry `rootSessionId`, `parentSessionId`, `childSessionId`,
 `depth`, optional `title` and either `type: status` with `status` or `type: update`
 with `update`. Check the bound root and connection generation. Reject blank IDs,
-cycles, conflicting parents and inconsistent depth. Validate inner child metadata
-and child-prefixed call IDs before activating a child or resolving a pending
-launch. Resolve late parents by ID
+cycles, conflicting parents and inconsistent depth. Validate inner child metadata on tool updates and message chunks
+and validate child-prefixed call IDs before activating a child, accumulating
+child output, or resolving a pending launch. Resolve late parents by ID
 within a bounded pending set scoped to the binding. Drop unresolved data on
 eviction or replacement without exposing child content at root.
 
 Recognize `subagent` with structured `agent`, `description` and `prompt` on
-the call or incremental input. Within a validated child envelope account for
+the call or incremental input. An explicit non-subagent name or title keeps
+the call on the ordinary path. Within a validated child envelope account for
 OpenCode's exact child title prefix and child-prefixed call ID. Keep emitted
 IDs stable. Correlate by native child ID from structured launch metadata when
 available or the exact provider launch receipt in that tool's text content.
@@ -66,7 +67,8 @@ do not settle it. Map completed, failed and interrupted to completed, failed
 and cancelled workload outcomes respectively. Keep the reported card outcome.
 Terminal evidence wins over stale updates within a run. Reuse a known card for
 a confirmed new round after an explicit follow-up, with a distinct job identity.
-Discard stale bindings on session replacement or teardown and use existing
+A resolved follow-up call ID cannot arm another round; a later round uses a new
+call ID. Discard stale bindings on session replacement or teardown and use existing
 unknown-state recovery for lost work. Never synthesize success from silence.
 
 Emit existing `SubagentTaskPayload` updates with child identity and explicit

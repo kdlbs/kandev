@@ -110,6 +110,9 @@ func isOpenCodeSubagentToolCall(name *string, title string, rawInput any) bool {
 	if isOpenCodeSubagentCall(name, title) {
 		return true
 	}
+	if (name != nil && strings.TrimSpace(*name) != "") || strings.TrimSpace(title) != "" {
+		return false
+	}
 	_, complete := parseOpenCodeSubagentInput(openCodeSubagentRawInput(rawInput))
 	return complete
 }
@@ -128,6 +131,9 @@ func (a *Adapter) handleOpenCodeSubagentCallLocked(
 	}
 	key := openCodeLaunchKey{parentChildID: parent.parentChildID, toolCallID: toolCallID}
 	launch := tracker.launches[key]
+	if launch != nil && launch.resolved {
+		return
+	}
 	if launch == nil {
 		launch = &openCodeLaunch{
 			key: key, parentSessionID: parent.parentSessionID,

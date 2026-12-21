@@ -268,6 +268,71 @@ and [diagnosis](plan.md#overview).
       "/root/.cache/kdev-control/runs/opencode-background-subagents/review-mock-agent-tests.log": "183c38a2f186a92ed4e76559b3397c8b730fdb01584cb8da09ee29a3aeaeb4cb",
       "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "wire",
+    "attempt": 3,
+    "verdict": "pass",
+    "revision": "af7dbad9eecd875bf246baadb3b80584dd176f4a with uncommitted review corrections",
+    "digest": "8ea1a3b08cbedfc1fdd5dba02ad0cc366048e92fb6d82b1b62e426ad449d18fd",
+    "observed": "Focused OpenCode ACP tests pass with new regressions for foreign chunk rejection (first and active child), matching chunk accumulation, duplicate resolved failed/success follow-up replay failure, and ordinary structured-input tools on root and nested paths. Both reviewer probes pass on this candidate.",
+    "resolution": "Corrected the second review batch: validate child message chunk metadata before activation or accumulation, reject duplicate resolved launch IDs before target mutation, and require no explicit non-subagent tool identity before structured-input fallback recognition.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log": "8f393810eee0b6dcf2d2542923fd997bb275c82c92dc735af4374f7598d78ad5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log": "0fdd2feb4a5bb683347ff56541676d2f649c54a309b9dd9535c03dd7eac93661"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 3,
+    "verdict": "pass",
+    "revision": "af7dbad9eecd875bf246baadb3b80584dd176f4a with uncommitted review corrections",
+    "digest": "8ea1a3b08cbedfc1fdd5dba02ad0cc366048e92fb6d82b1b62e426ad449d18fd",
+    "observed": "Duplicate resolved follow-up calls cannot rearm the target or create a new job; foreign child chunks are rejected before registration or text accumulation while matching chunks pass; explicit inspect identity with subagent-shaped rawInput stays ordinary on root and nested calls including metadata completions; prior unrelated-result, invalid-update, failed-follow-up and failed-launch guards remain green. Changed-Go lint reported 0 issues.",
+    "resolution": "Addressed all three adjacent AC 006.4 findings with new focused regressions in opencode_child_guard_test.go and updated the durable system design.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log": "8f393810eee0b6dcf2d2542923fd997bb275c82c92dc735af4374f7598d78ad5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log": "0fdd2feb4a5bb683347ff56541676d2f649c54a309b9dd9535c03dd7eac93661"
+    }
+  },
+  {
+    "id": "delivery",
+    "attempt": 3,
+    "verdict": "pass",
+    "revision": "af7dbad9eecd875bf246baadb3b80584dd176f4a with uncommitted review corrections",
+    "digest": "8ea1a3b08cbedfc1fdd5dba02ad0cc366048e92fb6d82b1b62e426ad449d18fd",
+    "observed": "Focused orchestrator TestOpenCodeChildDelivery and TestLateSubagentDelivery, SQLite turn-completion predicate and mock-agent nested fixture tests passed on the corrected inputs; changed-Go lint passed. PostgreSQL predicate arm remains skipped without KANDEV_TEST_POSTGRES_DSN.",
+    "resolution": "Re-ran delivery, repository and fixture coverage after the second review corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-sqlite-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mock-agent-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-orchestrator-tests.log": "448f4ee15166573e9911956827f181807a6d2f3b8dd43017b984643e2e9cccd4",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-sqlite-tests.log": "fb0f1cea85e28af2e8309f490d0d30f1e0a3216d45de6909c57c80ad7e4bd1ba",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mock-agent-tests.log": "183c38a2f186a92ed4e76559b3397c8b730fdb01584cb8da09ee29a3aeaeb4cb",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
 ```

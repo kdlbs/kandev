@@ -414,6 +414,120 @@ and [diagnosis](plan.md#overview).
         "simulated_provider": "opencode-acp mock fixture with local signal file"
       }
     }
+  },
+  {
+    "id": "nesting",
+    "attempt": 3,
+    "verdict": "pass",
+    "revision": "af7dbad9eecd875bf246baadb3b80584dd176f4a with uncommitted review corrections",
+    "digest": "56a7210cc17a1143519df573a2804c926a538726fedc9c7e47362bbced518798",
+    "observed": "83 Vitest tests passed across nested subagent cards, subagent card behavior and turn handling; changed-file oxlint, Prettier and typecheck passed on the unchanged web code.",
+    "resolution": "Re-ran web checks after the second backend-only review correction.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-vitest.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-lint.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-format.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-typecheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-vitest.log": "1b99db4d75962b0c081d2c2030cb0c8a2a4a1d8e881012b539eea3b40098aca5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-lint.log": "1a4e58f9c50566ce2d5c2bb3ac5fe02ab5870e89d67a619c7387067fa17c3dc6",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-format.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-typecheck.log": "46dea4ed4d1b60eaf08554dacf11699a01e054b03df0a706b54e188fa4085ea2"
+    }
+  },
+  {
+    "id": "journey",
+    "attempt": 4,
+    "verdict": "pass",
+    "revision": "af7dbad9eecd875bf246baadb3b80584dd176f4a with uncommitted review corrections",
+    "digest": "56a7210cc17a1143519df573a2804c926a538726fedc9c7e47362bbced518798",
+    "observed": "Fresh host build and managed Playwright passed 3/3 on desktop chromium and 2/2 on mobile-chrome for the nested OpenCode journey. Both review probes, focused ACP/orchestrator/SQLite/mock-agent tests, web checks, docs catalog and specification lint passed; four approved captures remain representative because visible UI is unchanged.",
+    "resolution": "Corrected the second adjacent AC 006.4 review batch, added focused regressions and reran affected Go, web, docs/spec and desktop/mobile journey evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-vitest.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-lint.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-format.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-typecheck.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-sqlite-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mock-agent-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-docs-validate.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-spec-lint.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-desktop-e2e-summary.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-desktop/kandev-run.e2e.Uw9PjNZJ.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mobile-e2e-summary.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mobile/kandev-run.e2e.GHtvXwXX.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-vitest.log": "1b99db4d75962b0c081d2c2030cb0c8a2a4a1d8e881012b539eea3b40098aca5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-lint.log": "1a4e58f9c50566ce2d5c2bb3ac5fe02ab5870e89d67a619c7387067fa17c3dc6",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-format.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-web-typecheck.log": "46dea4ed4d1b60eaf08554dacf11699a01e054b03df0a706b54e188fa4085ea2",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-acp-tests.log": "4c452b993a42edcf93e0c1e9644cb9b5e6993b13bcdb5a90fd3569c08d82aeb3",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-adjacent-probe.log": "8f393810eee0b6dcf2d2542923fd997bb275c82c92dc735af4374f7598d78ad5",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-probe-confirm.log": "0fdd2feb4a5bb683347ff56541676d2f649c54a309b9dd9535c03dd7eac93661",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-orchestrator-tests.log": "448f4ee15166573e9911956827f181807a6d2f3b8dd43017b984643e2e9cccd4",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-sqlite-tests.log": "fb0f1cea85e28af2e8309f490d0d30f1e0a3216d45de6909c57c80ad7e4bd1ba",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mock-agent-tests.log": "183c38a2f186a92ed4e76559b3397c8b730fdb01584cb8da09ee29a3aeaeb4cb",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-docs-validate.log": "9e35b062a9443864b7c0c0f33feeae756831c972607f15f021fa8a3fde43ab2e",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-desktop-e2e-summary.log": "2abc91e3f47f7b77b5aac2983a4cbb58268ab1d630c5c2f3c6e596389965b4ff",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-desktop/kandev-run.e2e.Uw9PjNZJ.log": "7fa62e09a1d851c9f66094c0912c66d672888789d83f575db0a3287cb4443604",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mobile-e2e-summary.log": "d5fd155b1f99dfc21a54b3b641c6a5ba2983a8c07ef984be49f646d96741b492",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review2-mobile/kandev-run.e2e.GHtvXwXX.log": "5d003a917307118c7e68d7cc1e053eccefddf95bee6c398a8d5af51f1f05a40d",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png": "cab10614ae7de1d245dba2790ea3e50c3081336d2f2e17602785487eae155621",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png": "2aff4b418c8bbe64db2c37c78b4ae6ec27e05f83d7da9c91966f206f37cd6f3f",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png": "7cdb7ccc64bfe51e75e7ca91830e830d44c5c555cca6b5c1cfba043c7bc384d0",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png": "5e94cfb11bc96c737f6cfd9e32960a02afa29aa752e608ec259835cd8d777d63"
+    },
+    "review": {
+      "desktop/running": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png",
+        "simplicity": "One hierarchical card exposes both expand controls, the active nested status, the late tool, and the single Background Job chip beside the ready composer without extra navigation.",
+        "visual": "The desktop view reads top-down from completed Explore to active Check and its late tool; the wrapped nested header, spinner, tool count, and chip stay aligned and unclipped.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, 1280x720 viewport",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png",
+        "simplicity": "Reload returns to the same expanded hierarchy with no new actions; the composer remains ready and the active job chip is absent after settlement.",
+        "visual": "Outer completed check and inner red cancelled mark preserve clear hierarchy, with the nested late tool and 17 B output retained and no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, 1280x720 viewport",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "phone/running": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png",
+        "simplicity": "The scrolling phone chat keeps expand controls, the nested running child, the late tool, the Background Job chip, and the composer reachable in one flow.",
+        "visual": "The narrow nested header wraps its action/status line and tool count without horizontal clipping; hierarchy indentation and touch controls remain legible above the composer.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, mobile-chrome phone viewport (393x851)",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png",
+        "simplicity": "After reload the same two-level expansion reveals both outcomes and the late tool without changing the History/Composer navigation.",
+        "visual": "Completed and cancelled indicators, wrapped header, late tool command, and Output 17 B remain readable with no horizontal overflow or clipped expand controls.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, mobile-chrome phone viewport (393x851)",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      }
+    }
   }
 ]
 ```

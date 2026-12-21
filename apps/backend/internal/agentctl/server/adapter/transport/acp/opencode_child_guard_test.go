@@ -379,3 +379,233 @@ func TestOpenCodeFailedLaunchOutcome(t *testing.T) {
 		require.Empty(t, openCodeJobObservations(events))
 	})
 }
+
+func openCodeChildChunkUpdate(root, parent, child string, depth int, title, metaID, text string) string {
+	chunk := fmt.Sprintf(
+		`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":%q},"_meta":{"opencode/child-session":{"id":%q,"parentID":%q,"depth":%d}}}`,
+		text, metaID, parent, depth,
+	)
+	return openCodeChildUpdate(root, parent, child, depth, title, chunk)
+}
+
+// @covers AC-AGENTS-SUBAGENT-LIFECYCLE-006.4
+func TestOpenCodeChildChunkMetadataValidation(t *testing.T) {
+	t.Run("rejects foreign first chunk before activation", func(t *testing.T) {
+		a := newOpenCodeChildTestAdapter(t, true)
+		peer := openCodeChildWire(t, a)
+		peer.sendChild(openCodeChildChunkUpdate("root", "root", "ses_review", 1, "Inspect", "other", "foreign"))
+		events := peer.barrier(t)
+		require.Empty(t, openCodeToolEvents(events))
+		require.Empty(t, openCodeCardEvents(events))
+		require.Empty(t, openCodeJobObservations(events))
+		a.mu.RLock()
+		tracker := a.openCodeChildren
+		a.mu.RUnlock()
+		if tracker != nil {
+			require.Empty(t, tracker.children)
+		}
+	})
+
+	t.Run("matching chunk activates and accumulates", func(t *testing.T) {
+		a := newOpenCodeChildTestAdapter(t, true)
+		peer := openCodeChildWire(t, a)
+		peer.sendChild(openCodeChildChunkUpdate("root", "root", "ses_review", 1, "Inspect", "ses_review", "legit"))
+		events := peer.barrier(t)
+		require.Len(t, openCodeCardEvents(events), 1)
+		require.Len(t, openCodeJobObservations(events), 1)
+		a.mu.RLock()
+		child := a.openCodeChildren.children["ses_review"]
+		a.mu.RUnlock()
+		require.NotNil(t, child)
+		require.Equal(t, "legit", child.resultText)
+	})
+
+	t.Run("rejects foreign chunk on active child", func(t *testing.T) {
+		a := newOpenCodeChildTestAdapter(t, true)
+		peer := openCodeChildWire(t, a)
+		peer.sendChild(openCodeChildStatus("root", "root", "ses_review", 1, "Inspect", "running"))
+		events := peer.barrier(t)
+		require.Len(t, openCodeCardEvents(events), 1)
+
+		peer.sendChild(openCodeChildChunkUpdate("root", "root", "ses_review", 1, "Inspect", "other", "foreign"))
+		events = peer.barrier(t)
+		require.Empty(t, openCodeToolEvents(events))
+		require.Empty(t, openCodeCardEvents(events))
+		require.Empty(t, openCodeJobObservations(events))
+		a.mu.RLock()
+		child := a.openCodeChildren.children["ses_review"]
+		resultText := ""
+		if child != nil {
+			resultText = child.resultText
+		}
+		a.mu.RUnlock()
+		require.Empty(t, resultText)
+
+		peer.sendChild(openCodeChildChunkUpdate("root", "root", "ses_review", 1, "Inspect", "ses_review", "legit"))
+		events = peer.barrier(t)
+		require.Empty(t, openCodeToolEvents(events))
+		a.mu.RLock()
+		child = a.openCodeChildren.children["ses_review"]
+		resultText = ""
+		if child != nil {
+			resultText = child.resultText
+		}
+		a.mu.RUnlock()
+		require.Equal(t, "legit", resultText)
+	})
+}
+
+// @covers AC-AGENTS-SUBAGENT-LIFECYCLE-006.4
+func TestOpenCodeDuplicateFollowUpReplay(t *testing.T) {
+	for _, mode := range []string{"failed", "success"} {
+		t.Run("duplicate "+mode+" follow-up cannot rearm", func(t *testing.T) {
+			a := newOpenCodeChildTestAdapter(t, true)
+			peer := openCodeChildWire(t, a)
+			peer.sendUpdate("root", openCodeLaunchCall("call-explore", "explore", "Explore", "First"))
+			peer.sendUpdate("root", openCodeLaunchResult("call-explore", "child-a", "running"))
+			peer.sendChild(openCodeChildStatus("root", "root", "child-a", 1, "Explore", "running"))
+			peer.sendChild(openCodeChildStatus("root", "root", "child-a", 1, "Explore", "completed"))
+			events := peer.barrier(t)
+			firstJobs := openCodeJobObservations(events)
+			require.NotEmpty(t, firstJobs)
+			workID := firstJobs[0].WorkID
+
+			sendFollow := func() {
+				peer.sendUpdate("root", `{"sessionUpdate":"tool_call","toolCallId":"follow","name":"subagent","kind":"think","title":"subagent","status":"pending","rawInput":{"agent":"explore","description":"Continue","prompt":"Second","sessionID":"child-a"}}`)
+				if mode == "failed" {
+					peer.sendUpdate("root", `{"sessionUpdate":"tool_call_update","toolCallId":"follow","status":"failed","rawOutput":{"error":"denied"}}`)
+					return
+				}
+				peer.sendUpdate("root", openCodeLaunchResult("follow", "child-a", "running"))
+			}
+
+			sendFollow()
+			if mode == "success" {
+				peer.sendChild(openCodeChildStatus("root", "root", "child-a", 1, "Explore", "running"))
+				peer.sendChild(openCodeChildStatus("root", "root", "child-a", 1, "Explore", "completed"))
+			}
+			events = peer.barrier(t)
+			if mode == "success" {
+				secondJobs := openCodeJobObservations(events)
+				require.Len(t, secondJobs, 2)
+				workID = secondJobs[0].WorkID
+				require.NotEqual(t, firstJobs[0].WorkID, workID)
+			} else {
+				require.Empty(t, openCodeJobObservations(events))
+			}
+			a.mu.RLock()
+			child := a.openCodeChildren.children["child-a"]
+			launch := a.openCodeChildren.launches[openCodeLaunchKey{toolCallID: "follow"}]
+			a.mu.RUnlock()
+			require.NotNil(t, launch)
+			require.True(t, launch.resolved)
+			require.NotNil(t, child)
+			require.True(t, child.terminal)
+			require.Equal(t, workID, child.workID)
+
+			sendFollow()
+			peer.sendChild(openCodeChildStatus("root", "root", "child-a", 1, "Explore", "running"))
+			events = peer.barrier(t)
+			require.Empty(t, openCodeToolEvents(events))
+			require.Empty(t, openCodeCardEvents(events))
+			require.Empty(t, openCodeJobObservations(events))
+			a.mu.RLock()
+			child = a.openCodeChildren.children["child-a"]
+			launch = a.openCodeChildren.launches[openCodeLaunchKey{toolCallID: "follow"}]
+			a.mu.RUnlock()
+			require.NotNil(t, child)
+			require.True(t, child.terminal)
+			require.Equal(t, openCodeChildStatusCompleted, child.status)
+			require.Equal(t, workID, child.workID)
+			require.False(t, child.followUpPending)
+			require.Nil(t, child.followUpLaunch)
+			require.Empty(t, child.nextDescription)
+			require.Empty(t, child.nextPrompt)
+			require.Empty(t, child.nextAgent)
+			require.NotNil(t, launch)
+			require.True(t, launch.resolved)
+		})
+	}
+}
+
+func openCodeOrdinaryInputCallJSON(callID, title string, meta string) string {
+	if meta != "" {
+		meta = `,"_meta":` + meta
+	}
+	return fmt.Sprintf(
+		`{"sessionUpdate":"tool_call","toolCallId":%q,"name":"inspect","title":%q,"kind":"other","status":"pending","rawInput":{"agent":"explore","description":"Example","prompt":"Analyze"}%s}`,
+		callID, title, meta,
+	)
+}
+
+func openCodeOrdinaryInputResultJSON(callID, rawOutput, meta string) string {
+	if meta != "" {
+		meta = `,"_meta":` + meta
+	}
+	return fmt.Sprintf(
+		`{"sessionUpdate":"tool_call_update","toolCallId":%q,"status":"completed","rawOutput":%s%s}`,
+		callID, rawOutput, meta,
+	)
+}
+
+// @covers AC-AGENTS-SUBAGENT-LIFECYCLE-006.4
+func TestOpenCodeOrdinaryToolWithSubagentInputShape(t *testing.T) {
+	cases := []struct {
+		name      string
+		rawOutput string
+	}{
+		{name: "success", rawOutput: `{"output":"done"}`},
+		{name: "metadata", rawOutput: `{"metadata":{"sessionID":"ses_review","status":"running"}}`},
+	}
+	for _, tc := range cases {
+		t.Run("root "+tc.name, func(t *testing.T) {
+			a := newOpenCodeChildTestAdapter(t, true)
+			peer := openCodeChildWire(t, a)
+			peer.sendUpdate("root", openCodeOrdinaryInputCallJSON("ordinary", "inspect", ""))
+			peer.sendUpdate("root", openCodeOrdinaryInputResultJSON("ordinary", tc.rawOutput, ""))
+			events := peer.barrier(t)
+			tools := openCodeToolEvents(events)
+			require.Len(t, tools, 2)
+			require.Equal(t, streams.EventTypeToolCall, tools[0].Type)
+			require.Equal(t, "ordinary", tools[0].ToolCallID)
+			require.Equal(t, openCodeChildToolStatusPending, tools[0].ToolStatus)
+			require.Equal(t, streams.EventTypeToolUpdate, tools[1].Type)
+			require.Equal(t, "ordinary", tools[1].ToolCallID)
+			require.Equal(t, toolStatusComplete, tools[1].ToolStatus)
+			require.Empty(t, openCodeCardEvents(events))
+			require.Empty(t, openCodeJobObservations(events))
+		})
+
+		t.Run("nested "+tc.name, func(t *testing.T) {
+			a := newOpenCodeChildTestAdapter(t, true)
+			peer := openCodeChildWire(t, a)
+			peer.sendChild(openCodeChildStatus("root", "root", "child-parent", 1, "Parent", "running"))
+			events := peer.barrier(t)
+			require.Len(t, openCodeCardEvents(events), 1)
+
+			meta := openCodeChildMetaJSON("child-parent", "root", 1, "Parent")
+			call := openCodeOrdinaryInputCallJSON("child-parent:ordinary", "Parent: inspect", meta)
+			peer.sendChild(openCodeChildUpdate("root", "root", "child-parent", 1, "Parent", call))
+			result := openCodeOrdinaryInputResultJSON("child-parent:ordinary", tc.rawOutput, meta)
+			peer.sendChild(openCodeChildUpdate("root", "root", "child-parent", 1, "Parent", result))
+			events = peer.barrier(t)
+			tools := openCodeToolEvents(events)
+			require.Len(t, tools, 2)
+			require.Equal(t, streams.EventTypeToolCall, tools[0].Type)
+			require.Equal(t, "child-parent:ordinary", tools[0].ToolCallID)
+			require.Equal(t, "child-parent", tools[0].ParentToolCallID)
+			require.Equal(t, openCodeChildToolStatusPending, tools[0].ToolStatus)
+			require.Equal(t, streams.EventTypeToolUpdate, tools[1].Type)
+			require.Equal(t, "child-parent:ordinary", tools[1].ToolCallID)
+			require.Equal(t, "child-parent", tools[1].ParentToolCallID)
+			require.Equal(t, toolStatusComplete, tools[1].ToolStatus)
+			require.Empty(t, openCodeCardEvents(events))
+			require.Empty(t, openCodeJobObservations(events))
+			a.mu.RLock()
+			children := a.openCodeChildren.children
+			a.mu.RUnlock()
+			require.Len(t, children, 1)
+			require.Contains(t, children, "child-parent")
+		})
+	}
+}
