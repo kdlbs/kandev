@@ -118,6 +118,76 @@ The native Codex app-server protocol has its own factory branch.
   scoped to the process generation and session. Advertise a capability only
   if Kandev can satisfy its callbacks.
 
+### Requests during a live notification
+
+For `REQ-AGENTS-ACP-V2-002`, preserve foreground root and known child routing.
+When there is no adapter `promptTurn`, a fresh live root `running` or
+`requires_action` state opens an interaction scope for the attached ACP
+connection, root session and notification cycle. Use the same freshness
+rule for settlement, including after `replay_complete`. Transitions between
+these states keep the same scope. A request may precede its tool row.
+Replay snapshots, background lists, terminal output, child events and
+requests alone cannot establish ownership.
+
+Opening the scope does not create a prompt or imply activity. A validated
+permission or supported form dispatched to its configured handler **does**
+count as unsolicited foreground activity. Record it under the adapter lock
+before releasing the lock for the handler. This matters because the
+orchestrator can lazily start a Kandev turn while persisting the request.
+Persist the committed delivery stream and sequence that preceded the request
+on a request-created turn. If a newly created request turn cannot persist its
+origin, close that turn and reject the request instead of accepting a turn
+whose idle cannot settle it. Settlement requires the same stream and a terminal
+sequence strictly after that origin; missing, foreign, equal or older origins
+fail closed, and delayed duplicates cannot settle a successor. An
+agent-started form whose committed origin cannot be resolved is not published
+and creates no turn: the handler cancels the provider form. Its idle boundary
+may settle readiness and drain a queued successor without inventing a turn or
+advancing workflow. A matching request-created turn settles through the normal
+terminal path when its idle boundary arrives even if the session was already
+waiting for input; the no-turn recovery path applies only when no active turn
+exists. Even if the user declines and no text or tool update follows, a
+qualifying idle boundary must settle that turn exactly once through
+`settleUnsolicitedNotification`. Fence admission honors the request deadline
+and adapter close; a fence abandoned by its caller ignores a late consumer
+callback. The manager snapshots the committed journal origin off the sole
+update-forwarding consumer while the fence holds later emissions, bounded by
+the same deadline. If the forwarding consumer cannot certify all preceding
+updates after a failed write or during failure drain, it rejects the fence so
+the bridge request fails closed instead of reusing an older committed sequence.
+Preserve the existing stop reason rules and error handling. Consume activity
+and freshness once, guard against duplicate idle, and prevent a late
+completion from settling a successor. A state change without any qualifying
+activity produces no completion.
+
+Keep ordinary follow-ups queued while the interaction is pending and until
+the cycle settles. Validate and reserve prompt admission before agentctl
+acknowledges a prompt request. A scope-blocked admission returns a distinct
+deferred refusal that leaves the provider prompt unsent and keeps the
+orchestrator queue entry pending; it is not reported as a prompt failure or an
+uncertain durable submission. Recheck admission before `beginPrompt` installs a
+prompt so a racing send cannot displace the request. Queue dispatch still
+respects the user's auto-run setting. Only an explicit interrupt that stops the
+old cycle can supersede a pending interaction. A steer or queued message alone
+cannot. Handle `Cancel` for the live root even without a prompt, forward
+the interrupt to the owning session and block new requests from that cycle
+until terminal state. Retire the scope on idle, successful session replacement
+through `ResetSession` or attachment change, ACP connection loss or `Close`.
+Under `REQ-AGENTS-ACP-V2-003`, reconnecting the backend to the same surviving
+agentctl process and ACP session preserves pending requests, identities
+and original deadlines, including when preview is switched off. Reconcile
+existing pending actions without dispatching them again.
+
+Wait outside the lock and recheck scope identity before returning a result.
+Use existing policy, offered options and form validation. Request withdrawal
+affects only its own wait. Permissions use `GetPermissionTimeout`. On expiry
+return ACP `cancelled` and expire only the matching pending chat action by
+request and pending IDs. No user rejection is recorded. Forms have no
+permission timer and wait for an answer, withdrawal or scope cancellation.
+A timeout alone cannot settle the turn. Ignore stale answers even when IDs
+are reused. Log bounded local cancellation reasons without arguments, answers
+or prompt text. Desktop and phone retain their existing controls.
+
 ## Background work projection
 
 When `AgentBackgroundWorkEnabled` is on, read the attached root session's live
@@ -184,8 +254,11 @@ alone cannot establish that the provider did not insert a prompt.
 ## Diagnostics and verification
 
 Log the agent ID, agent version, requested and selected protocol version, and
-the fallback reason with the existing initialize trace. Keep raw capture on the
-explicit `acpdbg` path. The debugger defaults to v1 and can request v2 directly
+the fallback reason with the existing initialize trace. For decoded session
+notifications and normalized events, follow the [platform debug logging
+contract](../../platform/system-design/acp-debug-log-retention.md#acp-v2-diagnostics).
+Keep full wire capture on the explicit `acpdbg` path.
+The debugger defaults to v1 and can request v2 directly
 with `--protocol-version 2`. For v2 it waits for foreground completion and can
 replay from the start with `session/resume`.
 

@@ -12,6 +12,10 @@ EMBEDDED_WEB_DIR := $(BACKEND_DIR)/internal/webapp/embedded/generated
 # Tools
 PNPM := pnpm
 GOFLAGS ?= -v
+# Only caller-provided GOFLAGS is forwarded to the recursive backend build.
+# The Makefile default stays a local verbosity choice, so Go keeps reading the
+# configured GOENV GOFLAGS (compile limit and admission wrapper) by default.
+RUNTIME_BUNDLE_GOFLAGS = $(if $(filter file,$(origin GOFLAGS)),,GOFLAGS="$(GOFLAGS)")
 MAKE := make
 
 # Cross-platform commands
@@ -358,7 +362,7 @@ runtime-bundle:
 	@test "$(RUNTIME_BUNDLE_DIR)" != "/" || { echo "RUNTIME_BUNDLE_DIR must not be /; aborting."; exit 1; }
 	@$(MAKE) -s build-web
 	@$(MAKE) -s sync-embedded-web
-	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" GOFLAGS="$(GOFLAGS)"
+	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" $(RUNTIME_BUNDLE_GOFLAGS)
 	@set -eu; \
 		requested_bundle_dir="$(RUNTIME_BUNDLE_DIR)"; \
 		mkdir -p "$$requested_bundle_dir"; \

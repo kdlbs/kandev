@@ -43,11 +43,14 @@ export async function seedFullQueueTask(
   return { taskId: task.id, sessionId, session };
 }
 
-export async function expectFullQueueScrolls(session: SessionPage): Promise<void> {
+export async function expectFullQueueScrolls(
+  session: SessionPage,
+  interaction: "click" | "tap" = "click",
+): Promise<void> {
   const chat = session.activeChat();
   const chip = chat.getByTestId("queue-chip");
   await expect(chip).toBeVisible({ timeout: 10_000 });
-  await chip.click();
+  await (interaction === "tap" ? chip.tap() : chip.click());
 
   const panel = chat.getByTestId("queued-ghost-list");
   const entries = panel.getByTestId("queue-entry-text");

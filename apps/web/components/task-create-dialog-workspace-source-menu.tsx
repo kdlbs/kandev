@@ -1,14 +1,17 @@
 "use client";
 
+import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { IconCode, IconFolder, IconPlus, IconStack2 } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTranslation } from "react-i18next";
 
 import { FolderPicker } from "@/components/folder-picker";
 import { cn } from "@/lib/utils";
+import { usePopoverFocusReturn } from "@/lib/popover-focus-return";
 import {
   RepositoryPicker,
   type LocalRepositoryChoice,
@@ -48,36 +51,68 @@ export type WorkspaceSourceMenuProps = {
   repositoryCreationOpen?: boolean;
 };
 
-export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
+export function DesktopWorkspaceSourceMenu(
+  props: WorkspaceSourceMenuProps & { iconOnly?: boolean },
+) {
   const { t } = useTranslation();
   const portalContainer = useTaskCreateDialogPopoverContainer();
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusReturn = usePopoverFocusReturn(triggerRef);
+  const label = sourceMenuLabel(t, props.selectionsCount ?? 0);
   const changeOpen = (next: boolean) => {
     if (next) {
+      focusReturn.reset();
       props.onOpenRepositoryPicker?.();
       props.onRefreshRepositories?.();
     }
     setOpen(next);
   };
+  const trigger = props.iconOnly ? (
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-haspopup="dialog"
+      aria-label={label}
+      data-testid="add-repository"
+      className="phone-action shrink-0 text-muted-foreground hover:text-foreground"
+    >
+      <IconPlus className="size-4" aria-hidden="true" />
+    </Button>
+  ) : (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={label}
+      data-testid="add-repository"
+      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-7 sm:text-[11px]"
+    >
+      <IconPlus className="size-3.5" aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+  const popoverTrigger = <PopoverTrigger asChild>{trigger}</PopoverTrigger>;
+  const triggerContent = props.iconOnly ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{popoverTrigger}</TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  ) : (
+    popoverTrigger
+  );
   return (
     <Popover open={open} onOpenChange={changeOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-label={sourceMenuLabel(t, props.selectionsCount ?? 0)}
-          data-testid="add-repository"
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-7 sm:text-[11px]"
-        >
-          <IconPlus className="size-3.5" aria-hidden="true" />
-          <span>{sourceMenuLabel(t, props.selectionsCount ?? 0)}</span>
-        </button>
-      </PopoverTrigger>
+      {triggerContent}
       <PopoverContent
         align="start"
         className="w-[506px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto max-w-[calc(100vw-2rem)] p-0"
         data-testid="workspace-source-menu"
         portalContainer={portalContainer}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+        onInteractOutside={focusReturn.onInteractOutside}
         onEscapeKeyDown={(event) => {
           if (props.repositoryCreationOpen) event.preventDefault();
         }}

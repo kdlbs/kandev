@@ -9,12 +9,18 @@ import {
 import { vi } from "vitest";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
 import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
+import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 import { QuickChatSetup } from "./quick-chat-setup";
 
 export const WORKSPACE_ID = "workspace-1";
 export const LOCAL_EXECUTOR_ID = "exec-local";
 export const LOCAL_PROFILE_ID = "profile-local";
+export const WORKTREE_EXECUTOR_ID = "exec-worktree";
+export const WORKTREE_PROFILE_ID = "profile-worktree";
+export const LOCAL_DOCKER_EXECUTOR_ID = "exec-local-docker";
+export const SSH_EXECUTOR_ID = "exec-ssh";
+export const SSH_PROFILE_ID = "profile-ssh";
 export const LOCAL_EXECUTOR_TYPE = "local";
 export const AGENT_A_ID = "agent-a";
 export const AGENT_B_ID = "agent-b";
@@ -24,11 +30,76 @@ export const DESCRIPTION_TEST_ID = "task-description-input";
 export const PROMPT_MESSAGE = "Review this code";
 // i18n-exempt: Test-only label for the Quick Chat configuration-mode harness.
 const CONFIGURATION_CHAT_LABEL = "Configuration chat";
+
+type MockExecutorProfile = {
+  id: string;
+  name: string;
+  executor_id: string;
+  executor_type: string;
+  executor_name: string;
+};
+
+type MockExecutor = {
+  id: string;
+  type: string;
+  name: string;
+  status: string;
+  profiles: MockExecutorProfile[];
+};
+
+function createDefaultExecutors(): MockExecutor[] {
+  return [
+    {
+      id: LOCAL_EXECUTOR_ID,
+      type: LOCAL_EXECUTOR_TYPE,
+      name: "Local",
+      status: "active",
+      profiles: [
+        {
+          id: LOCAL_PROFILE_ID,
+          name: "Local",
+          executor_id: LOCAL_EXECUTOR_ID,
+          executor_type: LOCAL_EXECUTOR_TYPE,
+          executor_name: "Local",
+        },
+      ],
+    },
+    {
+      id: WORKTREE_EXECUTOR_ID,
+      type: "worktree",
+      name: "Worktree",
+      status: "active",
+      profiles: [
+        {
+          id: WORKTREE_PROFILE_ID,
+          name: "Worktree",
+          executor_id: WORKTREE_EXECUTOR_ID,
+          executor_type: "worktree",
+          executor_name: "Worktree",
+        },
+      ],
+    },
+    {
+      id: LOCAL_DOCKER_EXECUTOR_ID,
+      type: "local_docker",
+      name: "Local Docker",
+      status: "active",
+      profiles: [],
+    },
+  ];
+}
+
 export const quickChatSetupMockState = {
   defaultAgentId: AGENT_A_ID,
   defaultConfigAgentId: AGENT_B_ID,
   chatSubmitKey: "enter" as "enter" | "cmd_enter",
   touchDrawer: false,
+  executorsLoaded: true,
+  executors: createDefaultExecutors() as MockExecutor[],
+  workspaceDefaultExecutorId: null as string | null,
+  disabledProfileIds: [] as string[],
+  sourceSelections: [] as TaskWorkspaceSelection[],
+  sourceRepositories: [] as Array<{ id: string; local_path?: string; default_branch?: string }>,
   agentProfiles: [{ id: AGENT_A_ID }, { id: AGENT_B_ID }] as Array<{
     id: string;
     enabled?: boolean;
@@ -41,40 +112,9 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       executors: {
-        items: [
-          {
-            id: LOCAL_EXECUTOR_ID,
-            type: LOCAL_EXECUTOR_TYPE,
-            name: "Local",
-            status: "active",
-            profiles: [
-              {
-                id: LOCAL_PROFILE_ID,
-                name: "Local",
-                executor_id: LOCAL_EXECUTOR_ID,
-                executor_type: LOCAL_EXECUTOR_TYPE,
-                executor_name: "Local",
-              },
-            ],
-          },
-          {
-            id: "exec-worktree",
-            type: "worktree",
-            name: "Worktree",
-            status: "active",
-            profiles: [
-              {
-                id: "profile-worktree",
-                name: "Worktree",
-                executor_id: "exec-worktree",
-                executor_type: "worktree",
-                executor_name: "Worktree",
-              },
-            ],
-          },
-        ],
+        items: quickChatSetupMockState.executors,
       },
-      settingsData: { executorsLoaded: true },
+      settingsData: { executorsLoaded: quickChatSetupMockState.executorsLoaded },
       features: { dynamicAgentRouting: true },
       userSettings: {
         chatSubmitKey: quickChatSetupMockState.chatSubmitKey,
@@ -87,6 +127,7 @@ vi.mock("@/components/state-provider", () => ({
             id: WORKSPACE_ID,
             default_agent_profile_id: quickChatSetupMockState.defaultAgentId,
             default_config_agent_profile_id: quickChatSetupMockState.defaultConfigAgentId,
+            default_executor_id: quickChatSetupMockState.workspaceDefaultExecutorId,
           },
         ],
       },
@@ -105,15 +146,19 @@ vi.mock("@/components/task-create-dialog-options", () => ({
       renderLabel: () => profile.id,
     })),
   useExecutorProfileOptions: (
-    profiles: Array<{ id: string; name?: string; executor_type?: string }>,
+    profiles: Array<{ id: string; name?: string; executor_type?: string; executor_name?: string }>,
   ) =>
-    profiles.map((profile) => ({
-      value: profile.id,
-      label: profile.name ?? profile.id,
-      executorType: profile.executor_type,
-      disabled: false,
-      renderLabel: () => profile.name ?? profile.id,
-    })),
+    profiles.map((profile) => {
+      const disabled = quickChatSetupMockState.disabledProfileIds.includes(profile.id);
+      return {
+        value: profile.id,
+        label: profile.name ?? profile.id,
+        executorType: profile.executor_type,
+        disabled,
+        ...(disabled ? { disabledReason: "This profile is unavailable." } : {}),
+        renderLabel: () => profile.name ?? profile.id,
+      };
+    }),
   useExecutorHint: () => null,
 }));
 
@@ -199,29 +244,42 @@ vi.mock("@/components/task-create-dialog-mixed-repository-chips", () => ({
   MixedRepositoryChips: () => null,
 }));
 
-vi.mock("./use-quick-chat-sources", () => ({
-  useQuickChatSources: ({ workspaceId }: { workspaceId: string }) => ({
-    selections: [],
+function buildMockQuickChatSources(args: { workspaceId: string; draft: QuickChatSetupDraft }) {
+  const selections = args.draft.repositoriesExplicit
+    ? args.draft.workspaceSources
+    : quickChatSetupMockState.sourceSelections;
+  const repositories = quickChatSetupMockState.sourceRepositories;
+  const repositoryCount = selections.filter((selection) => selection.kind !== "folder").length;
+  const folderCount = selections.filter((selection) => selection.kind === "folder").length;
+  const firstRepo = selections.find((selection) => selection.kind === "local");
+  return {
+    selections,
     rows: [],
     remoteRows: [],
-    repositories: [],
+    repositories,
     discoveredRepositories: [],
     repositorySets: { sets: [], onApply: () => undefined, rows: [], repositories: [] },
     remoteOriginFormState: {
-      repositorySelections: [],
+      repositorySelections: selections,
       repositories: [],
       remoteRepos: [],
       remoteProviderReadiness: {},
       useRemote: false,
       updateRepository: () => undefined,
     },
-    repositoryCount: 0,
-    folderCount: 0,
-    sourceCount: 0,
+    repositoryCount,
+    folderCount,
+    sourceCount: selections.length,
     sourcePickerProps: {
-      fs: {},
-      repositories: [],
-      workspaceId,
+      fs: {
+        noRepository: selections.length === 0,
+        repositorySelections: selections,
+        repositories: firstRepo ? [firstRepo] : [],
+        currentLocalBranch: "",
+        currentLocalBranchLoading: false,
+      },
+      repositories,
+      workspaceId: args.workspaceId,
       isLocalExecutor: false,
       onRowRepositoryChange: () => undefined,
       onRowBranchChange: () => undefined,
@@ -231,7 +289,42 @@ vi.mock("./use-quick-chat-sources", () => ({
     validationMessage: undefined,
     setCurrentLocalBranch: () => undefined,
     setCurrentLocalBranchLoading: () => undefined,
-  }),
+  };
+}
+
+function buildMockSourceData(args: { workspaceId: string; draft: QuickChatSetupDraft }) {
+  const sources = buildMockQuickChatSources(args);
+  return {
+    selection: {
+      selections: sources.selections,
+      rows: sources.rows,
+      remoteRows: sources.remoteRows,
+      setCurrentLocalBranch: sources.setCurrentLocalBranch,
+      setCurrentLocalBranchLoading: sources.setCurrentLocalBranchLoading,
+    },
+    rememberedFolderValidation: { checking: false, invalidFolderKeys: [] },
+    queries: {
+      repositories: sources.repositories,
+      discovery: { repositories: [], hasSnapshot: false, isRefreshing: false },
+    },
+    repositoriesLoading: false,
+    picker: {
+      sourcePickerProps: sources.sourcePickerProps,
+      repositorySets: sources.repositorySets,
+      remoteOriginFormState: sources.remoteOriginFormState,
+    },
+  };
+}
+
+vi.mock("./use-quick-chat-sources", () => ({
+  useQuickChatSources: (args: { workspaceId: string; draft: QuickChatSetupDraft }) =>
+    buildMockQuickChatSources(args),
+  useQuickChatSourcesData: (args: { workspaceId: string; draft: QuickChatSetupDraft }) =>
+    buildMockSourceData(args),
+  finalizeQuickChatSources: (
+    _data: unknown,
+    args: { workspaceId: string; draft: QuickChatSetupDraft },
+  ) => buildMockQuickChatSources(args),
 }));
 
 vi.mock("@/hooks/domains/workspace/use-repositories", () => ({
@@ -326,6 +419,12 @@ export function resetQuickChatSetupState() {
   quickChatSetupMockState.defaultConfigAgentId = AGENT_B_ID;
   quickChatSetupMockState.chatSubmitKey = "enter";
   quickChatSetupMockState.touchDrawer = false;
+  quickChatSetupMockState.executorsLoaded = true;
+  quickChatSetupMockState.executors = createDefaultExecutors();
+  quickChatSetupMockState.workspaceDefaultExecutorId = null;
+  quickChatSetupMockState.disabledProfileIds = [];
+  quickChatSetupMockState.sourceSelections = [];
+  quickChatSetupMockState.sourceRepositories = [];
   quickChatSetupMockState.agentProfiles = [{ id: AGENT_A_ID }, { id: AGENT_B_ID }];
   quickChatSetupMockState.quickChatLastUsedByWorkspace = {};
 }

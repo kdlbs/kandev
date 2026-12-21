@@ -396,6 +396,10 @@ type Config struct {
 	// AutoApprove automatically approves permission requests
 	AutoApprove bool
 
+	// PermissionTimeout bounds provider permission callbacks. Zero uses the
+	// transport default.
+	PermissionTimeout time.Duration
+
 	// McpServers is a list of MCP servers to configure for the agent
 	McpServers []McpServerConfig
 
@@ -489,6 +493,7 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		WorkDir:                    c.WorkDir,
 		ClaudeConfigDir:            c.ClaudeConfigDir,
 		AutoApprove:                c.AutoApprove,
+		PermissionTimeout:          c.PermissionTimeout,
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         c.ProjectMCPDelivery.Clone(),
 		AgentID:                    c.AgentID,
@@ -532,4 +537,18 @@ type SteerablePrompter interface {
 		attachments []v1.MessageAttachment,
 		promptGeneration uint64,
 	) error
+}
+
+// PromptAdmitter lets an adapter complete prompt admission before agentctl
+// acknowledges the prompt request, so an admission deferral can be returned as
+// a distinct refusal instead of an asynchronous prompt failure. On success the
+// caller must either run the returned callback or call abort; run owns the
+// admitted turn's cleanup.
+type PromptAdmitter interface {
+	AdmitPrompt(
+		ctx context.Context,
+		message string,
+		attachments []v1.MessageAttachment,
+		promptGeneration uint64,
+	) (run func(context.Context) error, abort func(), err error)
 }
