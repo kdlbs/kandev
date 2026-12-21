@@ -10064,7 +10064,8 @@ func (s *Service) handlePromptDispatchFailure(
 	references []v1.EntityReference,
 	lifecycleLockHeld bool,
 ) (*PromptResult, error) {
-	if errors.Is(promptErr, errPromptAdmissionRejected) {
+	if errors.Is(promptErr, errPromptAdmissionRejected) ||
+		(!dispatchAccepted && errors.Is(promptErr, agentruntime.ErrProviderMCPApplicationPending) && !isSessionRecoveryRequiredError(promptErr)) {
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
 		return nil, promptErr
 	}
@@ -11328,6 +11329,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 }
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
+	if s.builtinApplicationBlocksQueue(ctx, identity.SessionID) {
+		return false, nil
+	}
 	if s.isCancelInFlight(identity.SessionID) || s.isQueuedDispatchInFlight(identity.SessionID) || s.isSteerInFlight(identity.SessionID) {
 		return false, nil
 	}

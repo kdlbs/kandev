@@ -145,6 +145,9 @@ func (a *Adapter) commitAttachment(
 		a.retireInteractionScopeLocked("session_replaced")
 		previous = a.session
 		a.session = session
+		if previous != session {
+			a.sessionStarted = time.Now()
+		}
 		if resume && previous == session {
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)
 		}
