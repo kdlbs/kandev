@@ -115,6 +115,10 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/web/e2e/tests/docker/userns-sandbox.spec.ts",
     ".github/scripts/backend-tests-workflow-contract_test.py",
     ".github/workflows/backend-tests.yml",
+    "apps/backend/internal/plugins/agent_tools_workspace_test.go",
+    "apps/backend/internal/plugins/goleak_test.go",
+    "apps/backend/internal/plugins/host_data_wire_test.go",
+    "apps/backend/internal/task/service/service_runner_switch_test.go",
     ".changelog/pr-6054.json"
   ],
   "scenarios": [
@@ -196,11 +200,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Hosted frontend and browser checks passed on fc69dcd129. Windows vet exhausted the runner disk after a successful build. Vet now checks every package in bounded batches.",
-  "files": "Windows Go vet step and backend workflow contract test.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log",
-  "remaining": "GitHub Actions will verify disk usage and the full Windows vet result after the push.",
-  "next": "Check the Windows compile job on the current PR head."
+  "progress": "Corrected the runner-switch fixture and plugin broker teardown failures from the Linux backend shard. The focused runner, wire and agent tool cases passed.",
+  "files": "Runner-switch workflow fixture and in-process plugin broker tests.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log",
+  "remaining": "GitHub Actions will rerun the backend and browser suites against the corrected PR revision.",
+  "next": "Check the Linux backend shard and required CI results on the current PR head."
 }
 ```
 
@@ -585,6 +589,98 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Reuse earlier product and browser evidence on unchanged inputs. A native Windows run is still needed to verify disk usage.",
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state without new controls.",
+        "visual_verdict": "pass",
+        "visual": "Blue before entry and after reload; gray after removal; no clipping."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover separates checks, reviews, comments, and branch policy.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state in the phone picker.",
+        "visual_verdict": "pass",
+        "visual": "Blue through entry and reload, gray after removal, no overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows review requests and comment state.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      }
+    }
+  },
+  {
+    "id": "review-resume",
+    "attempt": 6,
+    "revision": "tested source tree 045783c7f5e63326f1ba34bb62a817409f3b2e2f",
+    "digest": "a8de9aba0b0ce8021b42e73f7e0e1fbb083ad55c06a762569aef4f23c7db98a8",
+    "observed": "Focused tests passed with a persisted workflow step and explicit gRPC broker cleanup. The sidebar, projector and automation fixtures are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log": "d8396c996f4f65bf89cfca933e9aa23bbe6ed7e4349579e202de000e8803c6bf",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log": "25c6bdee98e684d5ad04e038f1490a497d01e01c93f7c85bd75ae728d510578a",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log": "c8b5329798708fe82e9b35c1bd7136b41dce714ce152ecea8096c3758d609585"
+    },
+    "verdict": "pass",
+    "resolution": "Reuse earlier product and browser evidence on unchanged inputs. Hosted backend verification remains pending."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 6,
+    "revision": "tested source tree 045783c7f5e63326f1ba34bb62a817409f3b2e2f",
+    "digest": "a8de9aba0b0ce8021b42e73f7e0e1fbb083ad55c06a762569aef4f23c7db98a8",
+    "observed": "Focused tests passed with a persisted workflow step and explicit gRPC broker cleanup. The sidebar, projector and automation fixtures are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log": "5bf7c9d3626ff38cb2a317416352e53ad22404afb05b1fb39fdd7a70f768923f",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log": "28b098e12e825bfd0dbc7077394eee6764afb6d22020c5fd77be988ab360c861",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log": "04d1ae772fbeadf0ccedf7cb43e36a72c5abe2e17b29e02b1c0bbbf35965d3df",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log": "477f224e8e7e9e59dc5f0320a856df48538d138b2ec01cedb0ff6eaad8b15518",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log": "25c6bdee98e684d5ad04e038f1490a497d01e01c93f7c85bd75ae728d510578a",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log": "c8b5329798708fe82e9b35c1bd7136b41dce714ce152ecea8096c3758d609585"
+    },
+    "verdict": "pass",
+    "resolution": "Reuse earlier product and browser evidence on unchanged inputs. Hosted backend verification remains pending.",
     "review": {
       "desktop-sidebar": {
         "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
