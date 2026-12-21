@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { resizeColumnViaSplitview } from "../../helpers/dockview-resize";
 import { checkDownload, checkGeometry, EXPECTED, openDownloadPlan } from "./plan-download-helpers";
@@ -52,6 +53,7 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
   const download = panel.getByRole("button", { name: "Download", exact: true });
   const history = panel.getByTestId("plan-rewind-button");
   const actions = download.locator("xpath=..");
+  await expect(actions).toBeInViewport({ ratio: 1 });
   expect(await actions.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   await actions.hover();
   await testPage.mouse.wheel(200, 0);
@@ -63,24 +65,7 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
   await expect(history).toBeEnabled();
   await implement.focus();
   for (const control of [implement, menu, download, history]) {
-    await expect(control).toBeFocused();
-    await expect(control).toBeInViewport({ ratio: 1 });
-    const isReachable = await control.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const header = element.closest(".border-b")!.getBoundingClientRect();
-      const center = document.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      return (
-        rect.left >= header.left &&
-        rect.right <= header.right &&
-        rect.top >= header.top &&
-        rect.bottom <= header.bottom &&
-        (center === element || element.contains(center))
-      );
-    });
-    expect(isReachable).toBe(true);
+    await expectFocusedAction(control, actions);
     if (control === menu) {
       await testPage.keyboard.press("Enter");
       const freshMenuItem = testPage.getByTestId("plan-toolbar-implement-fresh-menu-item");
@@ -100,8 +85,7 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
   await expect(history).toBeFocused();
   for (const control of [download, menu, implement]) {
     await testPage.keyboard.press("Shift+Tab");
-    await expect(control).toBeFocused();
-    await expect(control).toBeInViewport({ ratio: 1 });
+    await expectFocusedAction(control, actions);
   }
   await checkDownload(testPage, false);
   expect(
@@ -110,3 +94,29 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
     ),
   ).toBe(true);
 });
+
+async function expectFocusedAction(control: Locator, actions: Locator) {
+  await expect(control).toBeFocused();
+  await expect(control).toBeInViewport();
+  const { clipped, hit } = await actions.evaluate((row) => {
+    const button = row.querySelector(":focus")!;
+    const rect = button.getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    const center = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+    return {
+      clipped: Math.max(
+        bounds.left - rect.left,
+        rect.right - bounds.right,
+        bounds.top - rect.top,
+        rect.bottom - bounds.bottom,
+      ),
+      hit: button.contains(center),
+    };
+  });
+  // Scroll offsets round to whole pixels even when button widths are fractional.
+  expect(clipped).toBeLessThanOrEqual(0.5);
+  expect(hit).toBe(true);
+}

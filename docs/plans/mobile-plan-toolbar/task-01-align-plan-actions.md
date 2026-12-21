@@ -528,6 +528,87 @@ in the existing desktop and coarse-pointer tests.
         "visual": "At 390px the disabled frame keeps the same left inset as the enabled frame. The right icons remain distinct."
       }
     }
+  },
+  {
+    "id": "plan-action-alignment",
+    "attempt": 8,
+    "revision": "001c19094483ba6d825861bf6609b3c903ba1850 with the focused action geometry test",
+    "digest": "d26f2387804b97bb1d93388e729e8dcb0ad06bf72c75ef8e3a43883169ed9982",
+    "observed": "At a split button width of 122.359375px, Chromium reproduced the CI visibility ratio of 0.987165. The row check passed with 0.359375px rounding and failed with 1.359375px clipping. All 14 browser tests, 11 header tests, 8 pin tests and 28 workflow tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/local.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.L8pmwllB.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.JuSlQcnP.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.hlmff8Yo.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.9D5qGhkL.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.XUlRNvrT.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/local.log": "b20e999ffacfdd7f798b82436c6bff5005ae87dc09629b438065a2ebc947ba73",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.L8pmwllB.log": "7afecae095391dce0d3aeeb2625735270feafa726cb459dbb1920c42728fc7f5",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.JuSlQcnP.log": "d06608d3c20c107fd2b6d25ec354b0e7ff2c48305154c4ca53f6c167eecff686",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.hlmff8Yo.log": "b82787f482f157a50e7f485e6d55bfe625b1b2e107ab5d8b74e8ce4fdb0884d1",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome.log": "a0dca0e52e95b21afe0a0f51c1474a19b3b16f4c472a23d14e56057778dd7b9a",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.9D5qGhkL.log": "4f5d5399dfb1b5bfd6495bfc0b86afeabfb3abf90cc498525f0fa468ce473ba9",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium.log": "6c1a258f55f21292ec707d2af9996274e4a27776ed3682bba66353cfcbdd5103",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.XUlRNvrT.log": "85e97826d6b6c111171f695ef80e4f163f07ea63bef51ac87282deb87f43d74f",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-download-desktop.png": "4015616ae672436ead73686166e46580729dc999102d28a6a372a4133aba4065",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-download-narrow.png": "7d1888160496b86c84b186fd4f93837614e4a1089580c23394f16b7434ac4c7b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-fine-pointer-phone.png": "0d295ef3afab5a2ce0715b1059542a3372d4286a4bdd8962ae4f18e6f71a413b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png": "be86eca613eb818a5008780444dbc28c2d68f9a4d9f3dbf8db8770305ce4c00c",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png": "e84cbb8cc22a15aa1e4fd2cd0cdef79a1fd9a4ed222ba22227e0cd34c8a50961",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/disabled.png": "a00cc6934d541ac825ccde642f91ed6b3e4184ae2e72c9d8452a59fdb1df683d"
+    },
+    "verdict": "pass",
+    "resolution": "Check each focused action against the scrollable row in both directions. Allow half a CSS pixel for scroll rounding. Check that the full row is in view and each button receives hits at its center.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-download-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280px, the three existing actions stay together and Download works directly.",
+        "visual_verdict": "pass",
+        "visual": "The split frame stays beside the utility icons at the right edge of the fixed header."
+      },
+      "desktop/narrow": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-download-narrow.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tab and Shift+Tab bring the full target into view. Enter opens History and Escape restores focus.",
+        "visual_verdict": "pass",
+        "visual": "The row scrolls inside the panel. History has a visible focus outline at the end, with part of Implement scrolled out of view."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/chromium/plan-download--plan-fine-pointer-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 375px, the same controls remain visible without opening another menu.",
+        "visual_verdict": "pass",
+        "visual": "The split frame aligns with the leading inset while the utility pair sits at the opposite edge."
+      },
+      "phone/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 390px, the primary action and menu are directly accessible. Escape returns focus to the trigger.",
+        "visual_verdict": "pass",
+        "visual": "The split frame starts at the left inset. The gap separates it from Download and History without wrapping."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clearing the draft hides Implement. Undo restores it in the same row.",
+        "visual_verdict": "pass",
+        "visual": "At 390px, disabled Download and active History keep their positions. The editor stays below the fixed toolbar."
+      },
+      "phone/disabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/shard9/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Implementation starts once. The action stays disabled on reload.",
+        "visual_verdict": "pass",
+        "visual": "At 390px the disabled frame keeps the same left inset as the enabled frame. The right icons remain distinct."
+      }
+    }
   }
 ]
 ```
