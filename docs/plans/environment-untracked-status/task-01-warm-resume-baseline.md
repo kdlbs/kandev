@@ -44,6 +44,9 @@ and claiming a reset clears the old records.
   prepared-session launch; that launch captures a new baseline.
 - `ClaimTaskEnvironmentReset` deletes the launch records of every session bound
   to the environment in the claim transaction.
+- `task.environment.pending` adds `untracked=true` when the session has no usable
+  baseline for its current execution, so the client can tell it from a
+  comparison that may change on retry, such as an unbound workspace slot.
 
 ## Out of scope
 
@@ -71,7 +74,7 @@ and claiming a reset clears the old records.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/launch_environment_record.go","apps/backend/internal/agent/runtime/lifecycle/launch_environment_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/launch_environment_replacement_test.go","apps/backend/internal/agent/runtime/lifecycle/workspace_slot_freshness_regressions_test.go","apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/environment/fingerprint.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/orchestrator/executor/executor_execute.go","apps/backend/internal/orchestrator/executor/executor_resume_materialization_reuse_test.go","apps/backend/internal/task/repository/sqlite/task_environment.go","apps/backend/internal/task/repository/sqlite/session_launch_environment_test.go"],"scenarios":[{"id":"resume-baseline","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1"],"owner":"01-warm-resume-baseline","setup":"record a launch for execution-1, change a binding, then warm-resume as execution-2 with a reattached or a replacement process","action":"call TaskEnvironmentPending","expected":"recorded=true and the changed key is reported; the stored record differs only in execution_id, plus differences_only for a replacement","check":"go test TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline, TestTaskEnvironmentPendingRetainedProcessResumeKeepsOldBaseline, TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying","surfaces":[]},{"id":"resume-mismatch","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"stored record for another predecessor execution or environment, a replacement resume whose difference was reverted, or a resume into a kept environment with no carry","action":"call TaskEnvironmentPending","expected":"no record is carried or a differences-only record has no differences; recorded=false, never current","check":"go test TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline, TestTaskEnvironmentPendingReplacementResumeDoesNotCertifyOldBaseline, TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying, TestResumeIntoKeptEnvironmentRecordsNoBaseline","surfaces":[]},{"id":"resume-provisioned","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1"],"owner":"01-warm-resume-baseline","setup":"record a launch, add a binding, then resume with PreviousExecutionID=execution-1 into an environment the launch provisions; prepareResumeRepositorySettings marks a missing environment row as provisioned and an attached row as not","action":"call TaskEnvironmentPending, then revert the binding and call it again","expected":"current right after the resume; the reverted key is reported against the new baseline","check":"go test TestResumeIntoProvisionedEnvironmentCapturesCurrentBaseline, TestPrepareResumeRepositorySettings_ReusesFreshMaterializationIdentity","surfaces":[]},{"id":"reset-fence","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"sessions with launch records bound to environment-reset and to another environment","action":"ClaimTaskEnvironmentReset for environment-reset","expected":"the reset environment's session has no record; the other session keeps its record","check":"go test TestClaimTaskEnvironmentResetClearsItsLaunchRecords","surfaces":[]},{"id":"workspace-carry","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1","AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"record a launch, change a binding, then start a workspace-only execution for the stopped session; repeat with a record from another predecessor and from another environment","action":"call TaskEnvironmentPending for the session","expected":"the matching record is carried differences-only: the change is reported, and reverting it returns recorded=false; records from another predecessor or environment are not carried","check":"go test TestWorkspaceExecutionKeepsVerifiedDifferenceWithoutCertifying","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/launch_environment_record.go","apps/backend/internal/agent/runtime/lifecycle/launch_environment_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/launch_environment_replacement_test.go","apps/backend/internal/agent/runtime/lifecycle/workspace_slot_freshness_regressions_test.go","apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/environment/fingerprint.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/orchestrator/executor/executor_execute.go","apps/backend/internal/orchestrator/executor/executor_resume_materialization_reuse_test.go","apps/backend/internal/task/repository/sqlite/task_environment.go","apps/backend/internal/task/repository/sqlite/session_launch_environment_test.go","apps/backend/internal/agent/handlers/task_environment_handlers.go","apps/backend/internal/agent/handlers/task_environment_handlers_test.go","apps/backend/internal/agent/runtime/environment_conflicts.go","apps/backend/internal/agent/runtime/lifecycle/slot_freshness_test_helpers_test.go"],"scenarios":[{"id":"resume-baseline","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1"],"owner":"01-warm-resume-baseline","setup":"record a launch for execution-1, change a binding, then warm-resume as execution-2 with a reattached or a replacement process","action":"call TaskEnvironmentPending","expected":"recorded=true and the changed key is reported; the stored record differs only in execution_id, plus differences_only for a replacement","check":"go test TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline, TestTaskEnvironmentPendingRetainedProcessResumeKeepsOldBaseline, TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying","surfaces":[]},{"id":"resume-mismatch","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"stored record for another predecessor execution or environment, a replacement resume whose difference was reverted, or a resume into a kept environment with no carry","action":"call TaskEnvironmentPending","expected":"no record is carried or a differences-only record has no differences; recorded=false, never current","check":"go test TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline, TestTaskEnvironmentPendingReplacementResumeDoesNotCertifyOldBaseline, TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying, TestResumeIntoKeptEnvironmentRecordsNoBaseline","surfaces":[]},{"id":"resume-provisioned","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1"],"owner":"01-warm-resume-baseline","setup":"record a launch, add a binding, then resume with PreviousExecutionID=execution-1 into an environment the launch provisions; prepareResumeRepositorySettings marks a missing environment row as provisioned and an attached row as not","action":"call TaskEnvironmentPending, then revert the binding and call it again","expected":"current right after the resume; the reverted key is reported against the new baseline","check":"go test TestResumeIntoProvisionedEnvironmentCapturesCurrentBaseline, TestPrepareResumeRepositorySettings_ReusesFreshMaterializationIdentity","surfaces":[]},{"id":"reset-fence","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"sessions with launch records bound to environment-reset and to another environment","action":"ClaimTaskEnvironmentReset for environment-reset","expected":"the reset environment's session has no record; the other session keeps its record","check":"go test TestClaimTaskEnvironmentResetClearsItsLaunchRecords","surfaces":[]},{"id":"workspace-carry","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.1","AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"record a launch, change a binding, then start a workspace-only execution for the stopped session; repeat with a record from another predecessor and from another environment","action":"call TaskEnvironmentPending for the session","expected":"the matching record is carried differences-only: the change is reported, and reverting it returns recorded=false; records from another predecessor or environment are not carried","check":"go test TestWorkspaceExecutionKeepsVerifiedDifferenceWithoutCertifying","surfaces":[]},{"id":"untracked-signal","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3"],"owner":"01-warm-resume-baseline","setup":"a session with no launch record, a session whose bound workspace slot was unbound after launch, and a differences-only record without differences","action":"call task.environment.pending","expected":"untracked=true without a record and for the differences-only record; the unbound slot returns recorded=false with untracked unset","check":"go test TestPendingStatusSeparatesUntrackedFromUncomparable, TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying, TestTaskEnvironmentPendingReportsUntrackedSession","surfaces":[]}]}
 ```
 
 ## Verification
@@ -87,10 +90,11 @@ and `TestWarmResumeDoesNotCaptureNewLaunchBaseline` green.
 - resume-provisioned (AC-010.1): see the scenario. The checks are the named Go tests.
 - reset-fence (AC-010.3): see the scenario. The check is the named Go test.
 - workspace-carry (AC-010.1, AC-010.3): see the scenario. The check is the named Go test.
+- untracked-signal (AC-010.3): see the scenario. The checks are the named Go tests.
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'LaunchEnvironment|TaskEnvironmentPending|WarmResume|ResumeInto|ReplacementResume|WorkspaceExecution' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle/ -run 'LaunchEnvironment|TaskEnvironmentPending|WarmResume|ResumeInto|ReplacementResume|WorkspaceExecution|PendingStatus' -count=1)
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/environment/ -count=1)
 (cd apps/backend && go test -trimpath ./internal/orchestrator/executor/ -run 'TestPrepareResumeRepositorySettings_ReusesFreshMaterializationIdentity' -count=1)
 (cd apps/backend && go test -trimpath ./internal/task/repository/sqlite/ -run 'TestClaimTaskEnvironmentReset|TestSessionLaunchEnvironment' -count=1)
@@ -317,6 +321,111 @@ QA remediation: `startWorkspaceExecution` now carries the predecessor's record t
       "~/.cache/kdev-control/runs/fix-unknown-env/qa/backend/lifecycle.log": "3487038ee4700a4d2cf4c90101016f8fc9281d41b13c676c2321900adfd37922",
       "~/.cache/kdev-control/runs/fix-unknown-env/qa/backend/handlers.log": "89991228dd1c34350df16bca6c059ee1bfa95b45c708d962670e458ea5f77eed",
       "~/.cache/kdev-control/runs/fix-unknown-env/qa/instance.log": "ea9b41ab3f900296b89af298564be060f59c578cf2a8aa362f25781659f1b4bd"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "resume-baseline",
+    "attempt": 4,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "A reattached resume carries the record unchanged except execution_id; a replacement resume carries it with differences_only and still reports the changed slot key.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log": "1c5288de91a7d86eb3525831a695f94abaf28e5c0dcc9541c1b6758515232f39",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "resume-mismatch",
+    "attempt": 4,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "Records from another predecessor or environment are not carried; after a replacement resume, reverting the change returns recorded=false; a resume into a kept environment records no new baseline.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log": "1c5288de91a7d86eb3525831a695f94abaf28e5c0dcc9541c1b6758515232f39",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "resume-provisioned",
+    "attempt": 3,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "A resume into a provisioned environment captures the current baseline and reports a later revert; prepareResumeRepositorySettings marks a fresh materialization as provisioning and an attached environment as not.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log": "1c5288de91a7d86eb3525831a695f94abaf28e5c0dcc9541c1b6758515232f39",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/handlers-executor.log": "81f4fbb076c67fc5a4f36374bdb9028d94b6bf09c4c977a1a4fc77ba6ba0b5c5"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 3,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "Claiming a reset deletes the reset environment's launch records and keeps the other environment's.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/sqlite.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/sqlite.log": "78ed7749316f8d45ef7a1d0e01aed63d16ae18c2dce6fcf19b3b18b4c2ca4f69",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "workspace-carry",
+    "attempt": 2,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "The workspace-only execution carries the matching record differences-only: the change is reported, reverting it returns recorded=false, and records from another predecessor or environment are not carried.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log": "1c5288de91a7d86eb3525831a695f94abaf28e5c0dcc9541c1b6758515232f39",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "untracked-signal",
+    "attempt": 1,
+    "revision": "4429fea030+dirty",
+    "digest": "c08fa1123d1365f78359a4e73ba5aa293b033bcfb71394c41080eeaa5c1e803f",
+    "observed": "The new tests failed to build before the change. A session with no record and a differences-only record without differences return untracked=true; an unbound slot returns recorded=false without untracked; the WebSocket response carries untracked.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lifecycle.log": "1c5288de91a7d86eb3525831a695f94abaf28e5c0dcc9541c1b6758515232f39",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/handlers-executor.log": "81f4fbb076c67fc5a4f36374bdb9028d94b6bf09c4c977a1a4fc77ba6ba0b5c5"
     },
     "verdict": "pass"
   }

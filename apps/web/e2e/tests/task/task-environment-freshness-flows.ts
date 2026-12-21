@@ -406,7 +406,7 @@ export async function runFreshnessIdentityJourney(
       mobile ? "Phone freshness identity" : "Desktop freshness identity",
     );
     const initial: PendingEnvironmentResponse = mobile
-      ? { environment: true, recorded: false, keys: [] }
+      ? { environment: true, recorded: false, untracked: true, keys: [] }
       : { environment: true, recorded: false, keys: [], error: true };
     const pending = await routePendingEnvironmentResponses(page, initial);
     await openTaskSession(page, fixture.taskId);
@@ -457,6 +457,7 @@ export async function runFreshnessIdentityJourney(
     await retryPendingCheck(panel, pending, {
       environment: true,
       recorded: false,
+      untracked: true,
       keys: [],
     });
     await expectUntracked(panel, status);

@@ -42,6 +42,26 @@ func TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying(t *testing.T)
 	require.NoError(t, err)
 	require.False(t, recorded, "a carried baseline never verifies a match")
 	require.Empty(t, changes)
+	status, err := f.manager.TaskEnvironmentPendingStatus(f.contextFor("viewer"), "session-1", f.pendingRequest())
+	require.NoError(t, err)
+	require.True(t, status.Untracked, "only a new launch can verify a match again")
+}
+
+func TestPendingStatusSeparatesUntrackedFromUncomparable(t *testing.T) {
+	f := newSlotTestFixture(t)
+	target := f.createShared("target", "synthetic-one")
+	f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", target)
+	viewer := f.contextFor("viewer")
+
+	status, err := f.manager.TaskEnvironmentPendingStatus(viewer, "session-1", f.pendingRequest())
+	require.NoError(t, err)
+	require.Equal(t, TaskEnvironmentPendingResult{Untracked: true}, status, "no launch record")
+
+	f.launch("execution-1")
+	f.setBinding("ws-1", "review", "")
+	status, err = f.manager.TaskEnvironmentPendingStatus(viewer, "session-1", f.pendingRequest())
+	require.NoError(t, err)
+	require.Equal(t, TaskEnvironmentPendingResult{}, status, "an unbound slot can change on retry")
 }
 
 func TestWorkspaceExecutionKeepsVerifiedDifferenceWithoutCertifying(t *testing.T) {

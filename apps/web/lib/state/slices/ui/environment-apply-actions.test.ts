@@ -50,6 +50,7 @@ describe("environment freshness state", () => {
       status: "ready" as const,
       environment: true,
       recorded: true,
+      untracked: false,
       keys: [{ key: "API_URL", change: "changed" as const }],
       identity: "env-1:execution-1",
       lastKnownPending: true,

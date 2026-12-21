@@ -87,7 +87,7 @@ touch targets on phone widths and coarse pointers.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/environment/environment-pending.ts","apps/web/components/task/environment/environment-pending.test.ts","apps/web/components/task/environment/environment-panel.tsx","apps/web/components/task/environment/environment-panel.test.tsx","apps/web/components/task/environment/environment-toolbar.tsx","apps/web/components/task/environment/environment-group.tsx","apps/web/components/task/chat/composer-status-notices.tsx","apps/web/components/task/chat/composer-status-notices.test.tsx","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/src/locales/pseudo/task.json","apps/web/e2e/tests/task/task-environment-freshness-flows.ts","apps/web/e2e/tests/task/task-environment-saved-notice-flows.ts","apps/web/e2e/tests/task/task-environment-panel-helpers.ts","docs/public/executors.md","apps/web/e2e/tests/task/task-environment-panel.spec.ts","apps/web/e2e/tests/task/mobile-task-environment-panel.spec.ts","apps/web/lib/state/slices/ui/environment-apply-actions.ts","apps/web/lib/state/slices/ui/environment-apply-actions.test.ts","apps/web/lib/state/app-state-types.ts","apps/web/hooks/domains/session/use-task-environment.ts","apps/web/e2e/tests/task/task-environment-freshness-journeys.ts","apps/web/lib/state/task-environment-freshness.ts","apps/web/components/task/environment/task-environment-freshness.test.ts","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/e2e/pages/session-page.ts"],"scenarios":[{"id":"untracked-panel","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3","AC-WORKSPACES-TASK-ENV-MANAGER-010.5","AC-WORKSPACES-TASK-ENV-MANAGER-008.5"],"owner":"02-untracked-status-ui","setup":"routed pending response environment=true recorded=false","action":"open Environment; then switch to a failed check, Retry, then a verified matching record","expected":"data-status=untracked with new-session guidance, Reset environment qualified by Executor settings availability, and no Retry; failed check shows unknown with Retry; verified record shows current; toolbar shows Workspace secrets and Global secrets text with 44px phone targets","check":"managed Playwright runFreshnessIdentityJourney","surfaces":["desktop/untracked","phone/untracked","desktop/unknown"]},{"id":"saved-notice","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.6"],"owner":"02-untracked-status-ui","setup":"routed pending response recorded=false; save a repository binding from the panel","action":"read chat notice, click Dismiss, then trigger a visibility refresh without reloading","expected":"saved copy with View environment and Dismiss at 44px phone targets; after Dismiss no env-chat-warning; the refreshed verified pending response shows the pending warning without Dismiss","check":"managed Playwright runFreshnessSavedNoticeJourney","surfaces":["desktop/saved-notice","phone/saved-notice"]},{"id":"reset-clears-save-signal","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.6"],"owner":"02-untracked-status-ui","setup":"save signals for two sessions in env-1 and one in env-2; a save with no environment","action":"clearTaskEnvironmentApplyPending(env-1), as a successful reset does; mark a save with a null environment","expected":"only the env-2 signal remains; the null-environment save sets no signal","check":"vitest environment-apply-actions.test.ts","surfaces":[]},{"id":"phone-launch-target","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.5"],"owner":"02-untracked-status-ui","setup":"phone viewport on a task page","action":"open the sessions sheet from the sessions pill","expected":"the New session button the untracked copy points to is at least 44px tall and opens the New agent dialog","check":"pnpm e2e:run --project mobile-chrome tests/session/mobile-new-session-dialog.spec.ts tests/session/mobile-new-session-advanced-settings.spec.ts","surfaces":[]}]}
+{"version":1,"inputs":["apps/web/components/task/environment/environment-pending.ts","apps/web/components/task/environment/environment-pending.test.ts","apps/web/components/task/environment/environment-panel.tsx","apps/web/components/task/environment/environment-panel.test.tsx","apps/web/components/task/environment/environment-toolbar.tsx","apps/web/components/task/environment/environment-group.tsx","apps/web/components/task/chat/composer-status-notices.tsx","apps/web/components/task/chat/composer-status-notices.test.tsx","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/src/locales/pseudo/task.json","apps/web/e2e/tests/task/task-environment-freshness-flows.ts","apps/web/e2e/tests/task/task-environment-saved-notice-flows.ts","apps/web/e2e/tests/task/task-environment-panel-helpers.ts","docs/public/executors.md","apps/web/e2e/tests/task/task-environment-panel.spec.ts","apps/web/e2e/tests/task/mobile-task-environment-panel.spec.ts","apps/web/lib/state/slices/ui/environment-apply-actions.ts","apps/web/lib/state/slices/ui/environment-apply-actions.test.ts","apps/web/lib/state/app-state-types.ts","apps/web/hooks/domains/session/use-task-environment.ts","apps/web/e2e/tests/task/task-environment-freshness-journeys.ts","apps/web/lib/state/task-environment-freshness.ts","apps/web/components/task/environment/task-environment-freshness.test.ts","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/e2e/pages/session-page.ts","apps/web/lib/ws/task-environment.ts","apps/web/lib/ws/task-environment.test.ts","apps/web/lib/types/task-environment.ts","apps/web/components/task/environment/environment-remote.test.ts","apps/web/components/task/environment/environment-apply-notice.test.tsx","apps/web/e2e/tests/task/task-environment-slot-freshness.ts"],"scenarios":[{"id":"untracked-panel","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.3","AC-WORKSPACES-TASK-ENV-MANAGER-010.5","AC-WORKSPACES-TASK-ENV-MANAGER-008.5"],"owner":"02-untracked-status-ui","setup":"routed pending response environment=true recorded=false","action":"open Environment; then switch to a failed check, Retry, then a verified matching record","expected":"data-status=untracked only when the response sets untracked with new-session guidance, Reset environment qualified by Executor settings availability, and no Retry; failed check shows unknown with Retry; verified record shows current; toolbar shows Workspace secrets and Global secrets text with 44px phone targets; an unrecorded answer without untracked, such as an unbound workspace slot, stays unknown with Retry","check":"managed Playwright runFreshnessIdentityJourney, runFreshnessSlotJourney","surfaces":["desktop/untracked","phone/untracked","desktop/unknown"]},{"id":"saved-notice","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.6"],"owner":"02-untracked-status-ui","setup":"routed pending response recorded=false; save a repository binding from the panel","action":"read chat notice, click Dismiss, then trigger a visibility refresh without reloading","expected":"saved copy with View environment and Dismiss at 44px phone targets; after Dismiss no env-chat-warning; the refreshed verified pending response shows the pending warning without Dismiss","check":"managed Playwright runFreshnessSavedNoticeJourney","surfaces":["desktop/saved-notice","phone/saved-notice"]},{"id":"reset-clears-save-signal","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.6"],"owner":"02-untracked-status-ui","setup":"save signals for two sessions in env-1 and one in env-2; a save with no environment","action":"clearTaskEnvironmentApplyPending(env-1), as a successful reset does; mark a save with a null environment","expected":"only the env-2 signal remains; the null-environment save sets no signal","check":"vitest environment-apply-actions.test.ts","surfaces":[]},{"id":"phone-launch-target","ac":["AC-WORKSPACES-TASK-ENV-MANAGER-010.5"],"owner":"02-untracked-status-ui","setup":"phone viewport on a task page","action":"open the sessions sheet from the sessions pill","expected":"the New session button the untracked copy points to is at least 44px tall and opens the New agent dialog","check":"pnpm e2e:run --project mobile-chrome tests/session/mobile-new-session-dialog.spec.ts tests/session/mobile-new-session-advanced-settings.spec.ts","surfaces":[]}]}
 ```
 
 ## Verification
@@ -556,6 +556,130 @@ Six new unit cases failed first for the expected reasons, then passed. Web check
       "~/.cache/kdev-control/runs/fix-unknown-env/qa/web/launch-target-green.log": "695935c8efe55cef62c1e85c9e1b15e0485989481132e184383baa3b5811aa08"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "untracked-panel",
+    "attempt": 5,
+    "revision": "4429fea030+dirty",
+    "digest": "fd891a57c8ef4050daa3f8f973d178c02dd75c3780549c4f0b70ba44648693ea",
+    "observed": "Untracked appears only when the response sets untracked; an unbound workspace slot in upstream's slot journey and a failed check show unknown with Retry. The first E2E attempt failed because the route mock dropped the untracked field; after forwarding it, desktop 14/14 and phone 20/20 pass.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/static.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop-attempt1-mock-dropped-untracked.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone-attempt1-mock-dropped-untracked.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log": "8cdfa3dab7169b152636c4e9a0c336403081e6ccd9de91dac526a098fe85224c",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/static.log": "f39fb766c41d609d34109037ecabb59a9af2b4d7fb01dc85275d0901a9388684",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop.log": "a9f66f772ae5c58f5d6270b69d76481e24a074b380264d9bf40a2b437f43a458",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log": "77e7121fc96312c5a12f75278238006d28fe2dae326538a2d1c366cdbfcc0c25",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop-attempt1-mock-dropped-untracked.log": "799a70118c82f240be4c698fbc21c2554cbcb6e991932df1ab49d38dbff8a203",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone-attempt1-mock-dropped-untracked.log": "03ca3863712ed8a7ac396f99d29f0a0dcd22b756547b1854416a62a3178ddbc5",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-untracked.png": "53703ab04cd389b6c33fbd9c59638ad2ac6d06cc6c26535b1b5f08a0a9ce2102",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone/phone-untracked.png": "0a10655363594c8cf46797bb4a119321e5f31c50815233451b5c49721a7e3ad9",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-unknown.png": "3667311d15a24a1b3253e18c09e07e88b5905f4d53c68e5ca7b7f3d9f56efac3"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun.",
+    "review": {
+      "desktop/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One status line states the fact, the consequence and the fix; no dead-end Retry",
+        "visual_verdict": "pass",
+        "visual": "Three-line copy wraps under the labeled links without clipping"
+      },
+      "phone/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone/phone-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same explanation as desktop with no extra controls",
+        "visual_verdict": "pass",
+        "visual": "Links are touch-sized on one row; copy wraps over five readable lines"
+      },
+      "desktop/unknown": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failed check keeps its single Retry action",
+        "visual_verdict": "pass",
+        "visual": "Unchanged failed-check layout with labeled toolbar links"
+      }
+    }
+  },
+  {
+    "id": "saved-notice",
+    "attempt": 5,
+    "revision": "4429fea030+dirty",
+    "digest": "fd891a57c8ef4050daa3f8f973d178c02dd75c3780549c4f0b70ba44648693ea",
+    "observed": "The saved notice appears after a binding save, Dismiss removes it without a reload, and a verified pending answer shows the pending warning on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/static.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop-attempt1-mock-dropped-untracked.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone-attempt1-mock-dropped-untracked.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log": "8cdfa3dab7169b152636c4e9a0c336403081e6ccd9de91dac526a098fe85224c",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/static.log": "f39fb766c41d609d34109037ecabb59a9af2b4d7fb01dc85275d0901a9388684",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop.log": "a9f66f772ae5c58f5d6270b69d76481e24a074b380264d9bf40a2b437f43a458",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log": "77e7121fc96312c5a12f75278238006d28fe2dae326538a2d1c366cdbfcc0c25",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop-attempt1-mock-dropped-untracked.log": "799a70118c82f240be4c698fbc21c2554cbcb6e991932df1ab49d38dbff8a203",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone-attempt1-mock-dropped-untracked.log": "03ca3863712ed8a7ac396f99d29f0a0dcd22b756547b1854416a62a3178ddbc5",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-saved-notice.png": "efccd25a2cf9a207e9d49e975d0ecfbf69a4b9fe5fde5489a608aa68c70d034b",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone/phone-saved-notice.png": "f5830cde3c90f8f5185acd0c8d3668052c58b5290e4ee35a0249ff829bae1261"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun.",
+    "review": {
+      "desktop/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/desktop/desktop-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two actions beside one sentence group; nothing else added",
+        "visual_verdict": "pass",
+        "visual": "Text and actions share one row without crowding"
+      },
+      "phone/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone/phone-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Actions sit under the text instead of squeezing it",
+        "visual_verdict": "pass",
+        "visual": "Text spans the notice; View environment and Dismiss are touch-sized and right-aligned"
+      }
+    }
+  },
+  {
+    "id": "reset-clears-save-signal",
+    "attempt": 3,
+    "revision": "4429fea030+dirty",
+    "digest": "fd891a57c8ef4050daa3f8f973d178c02dd75c3780549c4f0b70ba44648693ea",
+    "observed": "Vitest: clearing an environment keeps other environments' save signals and a null-environment save sets none; 1137 tests pass.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/vitest.log": "8cdfa3dab7169b152636c4e9a0c336403081e6ccd9de91dac526a098fe85224c"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "phone-launch-target",
+    "attempt": 2,
+    "revision": "4429fea030+dirty",
+    "digest": "fd891a57c8ef4050daa3f8f973d178c02dd75c3780549c4f0b70ba44648693ea",
+    "observed": "The phone new-session journeys pass with the 44px assertion in the shared helper.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase/web/phone.log": "77e7121fc96312c5a12f75278238006d28fe2dae326538a2d1c366cdbfcc0c25"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
   }
 ]
 ```

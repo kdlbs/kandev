@@ -6,6 +6,7 @@ export const LOADING_PENDING: PendingState = {
   status: "loading",
   environment: true,
   recorded: false,
+  untracked: false,
   keys: [],
   identity: "",
   lastKnownPending: false,
@@ -36,7 +37,7 @@ export function pendingPanelStatus(state: PendingState): PendingPanelStatus {
   if (state.status === "loading") return "checking";
   if (state.status === "unavailable") return "unknown";
   if (!state.environment) return "no_environment";
-  if (!state.recorded) return "untracked";
+  if (!state.recorded) return state.untracked ? "untracked" : "unknown";
   return state.keys.length > 0 ? "pending" : "current";
 }
 

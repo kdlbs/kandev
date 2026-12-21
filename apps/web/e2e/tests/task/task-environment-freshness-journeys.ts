@@ -41,6 +41,7 @@ export type FreshnessFixture = {
 export type PendingEnvironmentResponse = {
   environment: boolean;
   recorded: boolean;
+  untracked?: boolean;
   keys: { key: string; change: "added" | "removed" | "changed"; cause?: string }[];
   error?: boolean;
 };
@@ -364,6 +365,7 @@ export async function routePendingEnvironmentResponses(
               : {
                   environment: response.environment,
                   recorded: response.recorded,
+                  untracked: response.untracked,
                   keys: response.keys,
                 },
             timestamp: new Date().toISOString(),

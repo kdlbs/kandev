@@ -133,6 +133,9 @@ that worktree and standalone executors do not offer.
   keys can remain. A replacement, and a workspace-only execution, now carry the
   record as differences-only: a verified difference survives, but a match is
   never reported as current.
+- Task 01/02 (rebase): upstream reports a still-declared unbound workspace slot
+  as unknown with Retry. The pending response now marks untracked sessions
+  explicitly, and the client shows untracked only for that flag.
 - Adjacent fix: the phone sessions sheet's New session button, which the
   untracked copy points to, is now a 44px touch target.
 - Task 02: the untracked copy says the session can't be compared, recommends a

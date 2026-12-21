@@ -18,6 +18,7 @@ const ready = (overrides: Partial<PendingState> = {}): PendingState => ({
   status: "ready",
   environment: true,
   recorded: true,
+  untracked: false,
   keys,
   identity: "environment-1:execution-1",
   lastKnownPending: false,
@@ -51,9 +52,16 @@ describe("pending panel status", () => {
   });
 
   // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
-  it("reports a successful check without a launch record as untracked, not unknown", () => {
-    expect(pendingPanelStatus(ready({ recorded: false, keys: [] }))).toBe("untracked");
+  it("reports a session without a usable baseline as untracked, not unknown", () => {
+    expect(pendingPanelStatus(ready({ recorded: false, untracked: true, keys: [] }))).toBe(
+      "untracked",
+    );
     expect(pendingPanelStatus(ready({ status: "unavailable", recorded: false }))).toBe("unknown");
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
+  it("keeps a comparison that can change on retry unknown", () => {
+    expect(pendingPanelStatus(ready({ recorded: false, keys: [] }))).toBe("unknown");
   });
 });
 

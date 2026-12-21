@@ -25,13 +25,13 @@ type fakeConflictChecker struct {
 	pendingSessionID                          string
 	pendingEnvironmentID, pendingExecutorType string
 	pending                                   []runtimeenv.KeyChange
-	recorded                                  bool
+	recorded, untracked                       bool
 }
 
-func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+func (f *fakeConflictChecker) TaskEnvironmentPendingStatus(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) (agentruntime.TaskEnvironmentPendingResult, error) {
 	f.pendingSessionID, f.taskID, f.executorProfileID, f.agentProfileID = sessionID, req.TaskID, req.ExecutorProfileID, req.AgentProfileID
 	f.pendingEnvironmentID, f.pendingExecutorType = req.TaskEnvironmentID, req.ExecutorType
-	return f.pending, f.recorded, f.err
+	return agentruntime.TaskEnvironmentPendingResult{Changes: f.pending, Recorded: f.recorded, Untracked: f.untracked}, f.err
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error) {
@@ -254,5 +254,17 @@ func TestTaskEnvironmentPendingChecksAnInheritedEnvironment(t *testing.T) {
 	}
 	if checker.pendingEnvironmentID != "env-parent" || checker.pendingExecutorType != string(models.ExecutorTypeLocal) {
 		t.Fatalf("pending comparison identity = environment %q, executor %q", checker.pendingEnvironmentID, checker.pendingExecutorType)
+	}
+}
+
+func TestTaskEnvironmentPendingReportsUntrackedSession(t *testing.T) {
+	h := NewTaskEnvironmentHandlers(nil, &fakeConflictChecker{untracked: true}, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":true,"recorded":false,"untracked":true,"keys":[]}` {
+		t.Fatalf("payload = %s", response.Payload)
 	}
 }

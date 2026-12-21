@@ -82,6 +82,7 @@ const freshness = {
   status: "ready" as const,
   environment: true,
   recorded: true,
+  untracked: false,
   keys: [],
   identity: "environment:execution",
   lastKnownPending: false,
@@ -149,7 +150,7 @@ describe("EnvironmentPanel freshness status", () => {
 
   // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
   it("explains an untracked environment without offering a retry that cannot help", async () => {
-    renderPanelWithPending({ ...freshness, recorded: false });
+    renderPanelWithPending({ ...freshness, recorded: false, untracked: true });
 
     expect((await screen.findByTestId(STATUS_TEST_ID)).getAttribute(STATUS_ATTRIBUTE)).toBe(
       "untracked",
