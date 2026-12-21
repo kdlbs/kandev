@@ -201,7 +201,7 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 		svc := f.service
 		const id = "live-monitor"
 		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
-		svc.registerBackgroundWorkKind("session1", id, "exec-1", "work-"+id, streams.BackgroundWorkKindMonitor)
+		svc.registerBackgroundWorkKind("session1", id, "exec-1", "task-1", streams.BackgroundWorkKindMonitor)
 		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
 
 		payload := &lifecycle.AgentStreamEventPayload{
@@ -221,7 +221,7 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 		svc := f.service
 		const id = "old-monitor"
 		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
-		svc.registerBackgroundWorkKind("session1", id, "exec-1", "work-"+id, streams.BackgroundWorkKindMonitor)
+		svc.registerBackgroundWorkKind("session1", id, "exec-1", "task-1", streams.BackgroundWorkKindMonitor)
 		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
 		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
 			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
@@ -257,7 +257,7 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 		const id = "reused-monitor"
 		svc.recordToolOwnership("session1", id, "exec-successor", toolOwnershipBackground)
 		svc.registerBackgroundWorkKind(
-			"session1", id, "exec-successor", "work-successor", streams.BackgroundWorkKindMonitor,
+			"session1", id, "exec-successor", "task-1", streams.BackgroundWorkKindMonitor,
 		)
 		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
 			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
@@ -426,6 +426,57 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 			}
 			require.Zero(t, f.taskRepo.stateWrites["task1"])
 			require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
+		}
+	})
+
+	t.Run("replayed historical monitor identity preserves reused call registration", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		const id = "monitor-call"
+		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
+			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
+			AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+			Metadata: map[string]any{
+				"tool_call_id": id,
+				"normalized":   monitorGenericPayload(false),
+				"status":       "in_progress",
+			},
+		}))
+		register := func(workID string) {
+			svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
+			svc.registerBackgroundWorkKind(
+				"session1", id, "exec-1", workID, streams.BackgroundWorkKindMonitor,
+			)
+		}
+		oldEnd := func() *lifecycle.AgentStreamEventPayload {
+			payload := &lifecycle.AgentStreamEventPayload{
+				TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+				Data: &lifecycle.AgentStreamEventData{
+					Type: "tool_update", ToolCallID: id, TurnID: "cancelled-turn",
+					ToolStatus: "complete", Normalized: monitorGenericPayload(true),
+				},
+			}
+			svc.handleToolUpdateEvent(f.ctx, payload)
+			require.True(t, payload.Data.SettledToolUpdate)
+			return payload
+		}
+
+		register("task-1")
+		oldEnd()
+		require.False(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+		require.Equal(t, toolOwnershipUnknown, svc.toolOwnership("session1", id, "exec-1"))
+
+		require.NoError(t, f.repo.CreateTurn(f.ctx, &models.Turn{
+			ID: "fresh-turn", TaskID: "task1", TaskSessionID: "session1",
+		}))
+		register("task-2")
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+		for attempt := range 2 {
+			oldEnd()
+			require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"),
+				"replayed task-1 end removed task-2 (attempt %d)", attempt)
+			require.Equal(t, toolOwnershipBackground, svc.toolOwnership("session1", id, "exec-1"),
+				"replayed task-1 end cleared task-2 ownership (attempt %d)", attempt)
 		}
 	})
 }

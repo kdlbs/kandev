@@ -86,9 +86,9 @@ No layout, controls or browser-specific logic change.
   workload and recorded origin evidence without foreground wake or successor
   reuse damage, requiring positive workload matching and preserving successor
   registrations, background holds, and foreground/background ownership under
-  same-execution workload-identity mismatches, ambiguous plain shell output,
-  and replay while late subagent context observations remained recorded against
-  the original turn.
+  same-execution workload-identity mismatches, contradictory monitor task IDs,
+  ambiguous plain shell output, and replay while late subagent context
+  observations remained recorded against the original turn.
   Intentionally interrupted uncertain recovery preserved
   the prior unresolved submission with zero duplicate dispatch or replacement
   before a bounded second recovery dispatched once. Detailed scenario

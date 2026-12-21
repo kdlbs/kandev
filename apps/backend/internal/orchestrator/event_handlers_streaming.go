@@ -1601,9 +1601,9 @@ func suppressSettledToolWorkloadCleanup(payload *lifecycle.AgentStreamEventPaylo
 }
 
 // settledToolWorkloadIdentity extracts the workload identity a historical
-// terminal update positively describes. Monitor presentation-only frames carry
-// a view identity rather than authoritative workload identity, so they retain
-// kind/execution matching to preserve existing terminal cleanup.
+// terminal update positively describes. Monitor presentation-only frames still
+// carry the normalized task identity used by SetMonitorIdentity and
+// backgroundWorkID, so they must not be treated as kind-only matches.
 func settledToolWorkloadIdentity(
 	payload *lifecycle.AgentStreamEventPayload,
 ) (string, streams.BackgroundWorkKind) {
@@ -1616,9 +1616,6 @@ func settledToolWorkloadIdentity(
 	normalized := payload.Data.Normalized
 	if normalized == nil {
 		return "", ""
-	}
-	if isMonitorPresentationOnlyToolUpdate(payload) {
-		return "", streams.BackgroundWorkKindMonitor
 	}
 	work := normalized.BackgroundWork()
 	if work == nil {

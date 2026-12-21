@@ -344,9 +344,7 @@ func settledToolWorkloadMatches(
 		return false
 	}
 	if workID == "" {
-		// Only the monitor terminal presentation carries positive kind evidence
-		// without an authoritative workload identity.
-		return kind == streams.BackgroundWorkKindMonitor && work.kind == streams.BackgroundWorkKindMonitor
+		return false
 	}
 	if kind != "" && work.kind != "" && work.kind != kind {
 		return false
