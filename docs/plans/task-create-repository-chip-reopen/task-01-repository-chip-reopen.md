@@ -9,12 +9,17 @@ finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-001
+  - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
+  - REQ-TASKS-REPO-ORDER-002
 acceptance_criteria:
   - AC-TASKS-MIXED-REPOSITORIES-001.3
+  - AC-TASKS-MIXED-REPOSITORIES-004.3
   - AC-TASKS-MIXED-REPOSITORIES-005.3
+  - AC-TASKS-REPO-ORDER-002.5
 system_design:
   - ../../specs/tasks/system-design/mixed-repository-selection.md
+  - ../../specs/tasks/system-design/repository-picker-order.md
 ---
 
 # Task 01: Preserve repository chip identity after reopening
@@ -83,10 +88,13 @@ spacing are illustrative. The phone uses the existing single repository sheet.
   "version": 1,
   "inputs": [
     ".changelog/pr-6047.json",
+    "apps/web/components/folder-picker-browser.tsx",
+    "apps/web/components/folder-picker.test.tsx",
     "apps/web/components/task-create-dialog-remote-repo-chip.mobile.test.tsx",
     "apps/web/components/task-create-dialog-remote-repo-picker.tsx",
     "apps/web/components/task-create-dialog-repo-chip-parts.tsx",
     "apps/web/components/task-create-dialog-repo-chip-utils.tsx",
+    "apps/web/components/task-create-dialog-repository-picker.tsx",
     "apps/web/components/task-create-dialog-reset-effects.test.ts",
     "apps/web/components/task-create-dialog-setup.ts",
     "apps/web/components/task-create-dialog-state.test.ts",
@@ -98,7 +106,9 @@ spacing are illustrative. The phone uses the existing single repository sheet.
     "apps/web/components/task-create-dialog-workspace-defaults-effect.ts",
     "apps/web/components/task-create-dialog-workspace-repo-chips.test.tsx",
     "apps/web/e2e/helpers/pr-asset-capture.ts",
+    "apps/web/e2e/tests/task/create-task-mixed-repositories.spec.ts",
     "apps/web/e2e/tests/task/create-task-workspace-contents.spec.ts",
+    "apps/web/e2e/tests/task/mobile-create-task-mixed-repositories.spec.ts",
     "apps/web/e2e/tests/task/mobile-create-task-workspace-contents.spec.ts"
   ],
   "scenarios": [
@@ -117,6 +127,19 @@ spacing are illustrative. The phone uses the existing single repository sheet.
         "desktop/reopened",
         "phone/reopened"
       ]
+    },
+    {
+      "id": "picker-loading-focus",
+      "ac": [
+        "AC-TASKS-MIXED-REPOSITORIES-004.3",
+        "AC-TASKS-REPO-ORDER-002.5"
+      ],
+      "owner": "01-repository-chip-reopen",
+      "setup": "Open New Task with local folders and both local and provider repositories available.",
+      "action": "Navigate to a typed folder path and confirm it. Search repositories in a usage order and refresh the results.",
+      "expected": "The folder picker stays open until the user confirms the folder. Refresh keeps the repository picker open with its search and matching rows.",
+      "check": "Run the existing workspace contents and mixed repository selection Playwright specs in Chromium and Pixel 5 with retries disabled.",
+      "surfaces": []
     }
   ]
 }
@@ -172,6 +195,31 @@ successful submission.
 - [Mixed repository system design](../../specs/tasks/system-design/mixed-repository-selection.md), Ordered draft and Last-used state.
 - [Workspace contents work order](../workspace-contents-creation/task-03-restore-workspace-defaults.md), last-used defaults and cancellation behavior.
 - Existing repository selection and chip tests.
+
+## QA follow-up: picker focus during loading
+
+`AC-TASKS-MIXED-REPOSITORIES-004.3` requires the Folders tab to allow users to
+enter a host path and add that folder in place. The existing Chromium workspace
+contents tests reproduced the popover dismissal on both the PR and its pre-fix
+base. Disabling the focused Go button moved focus to the parent dialog.
+The desktop search and refresh test also reproduced a dismissal after activating
+Refresh. `AC-TASKS-REPO-ORDER-002.5` requires usage-ordered results to remain
+usable while history loads.
+
+- Keep Go focusable in `folder-picker-browser.tsx` while the listing loads.
+  Guard repeat navigation and preserve the existing empty input behavior.
+- Keep Refresh focusable in `task-create-dialog-repository-picker.tsx` while
+  refreshing. Guard repeat refreshes and keep the query and source filter intact.
+- Rebuild the E2E web bundle and run the existing desktop and mobile workspace
+  contents and mixed repository specs with one worker and retries disabled.
+  Keep the existing folder, scratch-state, refresh, and repository-chip assertions.
+
+```bash
+(cd apps/web && pnpm run build:e2e)
+(cd apps/web && pnpm exec vitest run components/folder-picker.test.tsx components/task-create-dialog-remote-repo-chip.mobile.test.tsx components/task-create-dialog-reset-effects.test.ts components/task-create-dialog-state.test.ts components/task-create-dialog-workspace-defaults.test.tsx components/task-create-dialog-workspace-repo-chips.test.tsx)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --project chromium tests/task/create-task-workspace-contents.spec.ts tests/task/create-task-mixed-repositories.spec.ts -- --workers=1 --retries=0 --grep 'orders local and remote task repositories across search, filters and refresh|keeps local and remote repository chips|adds a folder and repository')
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --no-build --project mobile-chrome tests/task/mobile-create-task-workspace-contents.spec.ts tests/task/mobile-create-task-mixed-repositories.spec.ts -- --workers=1 --retries=0 --grep 'orders local and remote task repositories across search, filters and refresh|mobile task creation adds a folder|mobile task creation restores local and remote chips')
+```
 
 ## Results
 
@@ -269,6 +317,75 @@ successful submission.
         "visual_verdict": "pass",
         "visual": "Reviewed both fresh phone captures: E2E Repo has the monitor icon, and acme/remote-repo has the GitHub icon; both fit the viewport."
       }
+    }
+  },
+  {
+    "id": "cancel-reopen",
+    "attempt": 4,
+    "revision": "90278e821e613375dad3b71fd9037a6b3d9deb35-dirty",
+    "digest": "d1f2619a64943532f59e69e1171cbc5af5bc19c8f0c4eb808f2cdaaf943efbbe",
+    "observed": "All 75 focused tests passed across six files. Chromium and Pixel 5 verified restored local and GitHub chips after dismissal. The E2E web build and typecheck passed.",
+    "verdict": "pass",
+    "resolution": "Refreshed the repository-chip proof after the loading focus fixes.",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.VOTU44Fq.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-build.YCiosfPG.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-typecheck.BA7WIaXB.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--github-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--github-chip-restored-phone.png"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.VOTU44Fq.log": "27bf9b219199260368aa4e69c05ac0ba2c21eb3aa739d05140b5490a092c65da",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-build.YCiosfPG.log": "90bc1eeee22b17b0293d1a1c920c2bdaaf111c1727d4828879d39e19ad884366",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-typecheck.BA7WIaXB.log": "ca7f56d7418c87f38732f8adb827c9ff6fbab799f942f1d42e2998677aff84ba",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log": "5cf66019ff2ba99a5ba3feaf758683a6bf6b2e31efe93a0c12002508e722a667",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log": "4d9056a8b63ba7b37982717e1d60b0210962f9200d59fb0b90003c38908259e2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png": "afbdf2f30100cab4c4c54c30ecddea31517c89cfb7adb64c179006dd88ccdbe2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png": "5bd49c20ecaa5dde27fdb5b24240839af79a4d180e5a5bb439cc38f7e498d995",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--github-chip-restored-desktop.png": "d99bc5f6ee2fae01a70a5868552b66e429c0d905e084745666b7a81339929867",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--github-chip-restored-phone.png": "17c2341a70a58a9035bcc237981a4f16612f3a592b7b2370c711f742a537a35c"
+    },
+    "review": {
+      "desktop/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/create-task-workspace-contents--local-chip-restored-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Desktop restores both selections without reopening a picker to choose them again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both Desktop chip captures. The local name and monitor icon and the GitHub owner/repository name and icon are fully visible."
+      },
+      "phone/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone restores both selections without reopening a picker to choose them again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both Phone chip captures. The local name and monitor icon and the GitHub owner/repository name and icon are fully visible."
+      }
+    }
+  },
+  {
+    "id": "picker-loading-focus",
+    "attempt": 1,
+    "revision": "90278e821e613375dad3b71fd9037a6b3d9deb35-dirty",
+    "digest": "d1f2619a64943532f59e69e1171cbc5af5bc19c8f0c4eb808f2cdaaf943efbbe",
+    "observed": "Chromium and Pixel 5 each passed three focused cases with retries disabled. Folder navigation kept the picker open through confirmation. Refresh retained the search and results. The combined changes also passed five focused Chromium cases against a merge with main.",
+    "verdict": "pass",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.5XzHP0Mi.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.ZXXDxMlZ.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.75vUGjOY.log"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.5XzHP0Mi.log": "d1729bc082de9f8d0c0941966822c1d0fc871c1f1c14cae68853bf7074c3e4c9",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.ZXXDxMlZ.log": "90e84a2cffbb3843216966317ea0cb15c3a0a0d33c853687e6fcb960f4472b12",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.JJEiN20M.log": "5cf66019ff2ba99a5ba3feaf758683a6bf6b2e31efe93a0c12002508e722a667",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.SOAWXnrY.log": "4d9056a8b63ba7b37982717e1d60b0210962f9200d59fb0b90003c38908259e2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.e2e.75vUGjOY.log": "572659fd780854f5ab3ff72c62151de459586095ae5fa75f5eb37a3845e2f016"
     }
   }
 ]

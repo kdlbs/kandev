@@ -3,9 +3,12 @@ created: 2026-12-20
 status: done
 requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-001
+  - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
+  - REQ-TASKS-REPO-ORDER-002
 system_design:
   - ../../specs/tasks/system-design/mixed-repository-selection.md
+  - ../../specs/tasks/system-design/repository-picker-order.md
 legacy_specs: []
 ---
 
@@ -30,6 +33,8 @@ identity, regression tests, and desktop/phone Playwright coverage.
 - Clear the transient draft on successful submission and omit remote branch caches.
 - Keep local and remote chip labels and icons tied to their source.
 - Verify cancellation, reopening, workspace isolation, and saved GitHub URL recovery.
+- Keep the Folders tab open while navigating to a typed path, as required by `AC-TASKS-MIXED-REPOSITORIES-004.3`.
+- Keep usage-ordered repository search usable during refresh, as required by `AC-TASKS-REPO-ORDER-002.5`.
 
 ### Out of scope
 
@@ -93,6 +98,7 @@ creation remains the only path that updates backend last-used contents.
 ## E2E tests
 
 - `AC-TASKS-MIXED-REPOSITORIES-001.3`, `AC-TASKS-MIXED-REPOSITORIES-005.3`: select a local repository alongside a remote row, cancel without submitting, and reopen the same workspace. Assert the local row remains local with the monitor icon and the remote row retains its GitHub identity. Run the desktop Chromium and phone Pixel 5 projects.
+- `AC-TASKS-MIXED-REPOSITORIES-004.3`: run the existing workspace contents specs and verify users can navigate to and confirm a folder without the picker closing during the lookup.
 
 ## Work orders
 
@@ -105,6 +111,11 @@ empty-snapshot cancel/reopen regression. Typecheck, oxlint, Prettier, and
 `git diff --check` passed. The E2E web build passed, and desktop Chromium and
 phone Pixel 5 each passed one cancel/reopen test. Fresh reviewed captures show
 the local monitor icon and GitHub owner/repository label on both viewports.
+
+The QA follow-up passed 75 focused tests and three browser scenarios on each
+viewport with retries disabled. The folder and repository pickers stay open
+while Go or Refresh is loading. Five desktop cases also passed against the
+combined change and current main.
 
 ## Risks
 

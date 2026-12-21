@@ -174,6 +174,7 @@ test.describe("Task creation workspace contents", () => {
     }
   });
 
+  // @covers AC-TASKS-MIXED-REPOSITORIES-004.3
   test("adds a folder and repository, then returns to scratch when both are removed", async ({
     testPage,
     apiClient,
