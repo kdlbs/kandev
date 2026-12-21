@@ -61,6 +61,70 @@ func TestTaskPRReviewRequestsZeroRejectsLatePending(t *testing.T) {
 	}
 }
 
+func TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently(t *testing.T) {
+	for _, decision := range []string{
+		computedReviewStateApproved,
+		computedReviewStateChangesRequested,
+		"",
+	} {
+		t.Run("prior_"+decision, func(t *testing.T) {
+			service, store, _ := setupSyncTest(t)
+			ctx := context.Background()
+			at := time.Date(2026, time.December, 21, 12, 0, 0, 0, time.UTC)
+			row := reviewEvidenceTaskPR("review-evidence-order")
+			row.RequiredReviews = intPtr(0)
+			if err := store.CreateTaskPR(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+			put := func(minute, requests, reviewCount int, history bool, state string) *TaskPR {
+				t.Helper()
+				status := reviewEvidenceStatus(
+					at.Add(time.Duration(minute)*time.Minute), intPtr(requests), history, state, reviewCount, 0, true,
+				)
+				if err := service.SyncTaskPR(ctx, row.TaskID, status); err != nil {
+					t.Fatal(err)
+				}
+				stored, err := store.GetTaskPR(ctx, row.TaskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return stored
+			}
+
+			approvedCount := 0
+			if decision == computedReviewStateApproved {
+				approvedCount = 1
+			}
+			initial := put(0, 0, approvedCount, true, decision)
+			if initial.ReviewState != decision {
+				t.Fatalf("initial submitted decision = %q, want %q", initial.ReviewState, decision)
+			}
+
+			countOnly := put(2, 0, 0, false, "")
+			if countOnly.ReviewState != decision || countOnly.PendingReviewCount != 0 {
+				t.Fatalf("request-only zero changed submitted decision: review=%q requests=%d",
+					countOnly.ReviewState, countOnly.PendingReviewCount)
+			}
+
+			lateHistory := put(1, 2, 0, true, computedReviewStatePending)
+			if lateHistory.ReviewState != "" || lateHistory.PendingReviewCount != 0 || lateHistory.ReviewCount != 0 {
+				t.Fatalf("accepted history and newer request count were not combined: review=%q requests=%d approvals=%d",
+					lateHistory.ReviewState, lateHistory.PendingReviewCount, lateHistory.ReviewCount)
+			}
+			if lateHistory.InboxEvidence == nil || lateHistory.InboxEvidence.ReviewHistory == nil ||
+				lateHistory.InboxEvidence.ReviewHistory.ObservedAt != at.Add(time.Minute) ||
+				lateHistory.InboxEvidence.ReviewHistory.ReviewState != "" {
+				t.Fatal("complete late history was not persisted without a submitted decision")
+			}
+			if lateHistory.InboxEvidence.Reviews == nil || lateHistory.InboxEvidence.Reviews.RequestedReviewCount == nil ||
+				*lateHistory.InboxEvidence.Reviews.RequestedReviewCount != 0 ||
+				lateHistory.InboxEvidence.Reviews.ObservedAt != at.Add(2*time.Minute) {
+				t.Fatal("stale requests replaced newer request evidence")
+			}
+		})
+	}
+}
+
 func TestTaskPRPendingIsDerivedFromRequestEvidence(t *testing.T) {
 	service, store, _ := setupSyncTest(t)
 	ctx := context.Background()

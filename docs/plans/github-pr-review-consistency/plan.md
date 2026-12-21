@@ -86,8 +86,8 @@ and after reload. Exact project commands are in Task 02.
 - Compact summary precedence tests passed; the projector no longer classifies unresolved comment threads as a PR failure.
 - Changed-Go lint, full web lint, typecheck, E2E sleep lint, repository formatting and `git diff --check` passed.
 - Desktop and phone captures were inspected for row color, request count, comment visibility and clipping. Hosted CI must be refreshed for the corrected PR head.
-- The additional review fixes for late pending responses and incomplete GraphQL review evidence pass focused backend and CI-automation regressions. Fresh desktop Chromium (3 tests) and phone Chromium (2 tests) passed on the corrected candidate; current phone captures were inspected, and the unchanged desktop captures remain applicable.
-- Exact-head reviewer approval and hosted CI for the corrected candidate are pending.
+- The latest late-history decision regression passes: complete review history now combines with the newest accepted request count, while request-only updates preserve submitted decisions. The exact isolated reviewer probes, focused backend and CI-automation suite, compact summary regressions, changed-Go lint, and formatting checks pass.
+- Fresh desktop and phone background-refresh journeys each passed 2 tests, and current captures were inspected. The first combined desktop attempt hit a workspace-not-found fixture response; its isolated approval spec passed on a fresh worker. The corrected candidate remains local and unpushed, so exact-head reviewer approval and hosted CI are pending.
 
 ## Risks
 

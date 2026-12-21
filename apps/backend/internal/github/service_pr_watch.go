@@ -1738,7 +1738,8 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	if status.PR.RequestedReviewCount != nil && !reviewObservationStale {
 		nextPendingReviewCount = *status.PR.RequestedReviewCount
 	}
-	nextReviewState := resolveTaskPRReviewState(tp.ReviewState, status, reviewObservationStale, reviewHistoryStale)
+	acceptedReviewRequestCount := taskPRAcceptedReviewRequestCount(ctx, tp, status, reviewObservationStale)
+	nextReviewState := resolveTaskPRReviewState(tp.ReviewState, status, acceptedReviewRequestCount, reviewHistoryStale)
 	// PRs can be retargeted to a different base branch; pick up the new
 	// branch from status.PR before resolving branch-protection so we don't
 	// indefinitely surface the wrong rule.
@@ -1813,39 +1814,27 @@ func taskPRThreadObservationIsStale(ctx context.Context, tp *TaskPR, status *PRS
 	)
 }
 
-func resolveTaskPRReviewState(previous string, status *PRStatus, requestsStale, historyStale bool) string {
+func resolveTaskPRReviewState(previous string, status *PRStatus, requestedCount *int, historyStale bool) string {
 	if status.ReviewCountsPopulated && !historyStale {
-		return resolvePopulatedTaskPRReviewState(previous, status, requestsStale)
+		return resolvePopulatedTaskPRReviewState(previous, status.ReviewState, requestedCount)
 	}
-	if status.PR.RequestedReviewCount != nil && !requestsStale {
-		if *status.PR.RequestedReviewCount > 0 && previous == "" {
+	if requestedCount != nil {
+		if *requestedCount > 0 && previous == "" {
 			return computedReviewStatePending
 		}
-		if *status.PR.RequestedReviewCount == 0 && previous == computedReviewStatePending {
+		if *requestedCount == 0 && previous == computedReviewStatePending {
 			return ""
 		}
 	}
 	return previous
 }
 
-func resolvePopulatedTaskPRReviewState(previous string, status *PRStatus, requestsStale bool) string {
-	if status.ReviewState == computedReviewStatePending {
-		if status.PR.RequestedReviewCount == nil || requestsStale {
-			return previous
-		}
-		if *status.PR.RequestedReviewCount > 0 {
-			return computedReviewStatePending
-		}
-		if previous == computedReviewStatePending {
-			return ""
-		}
-		return previous
+func resolvePopulatedTaskPRReviewState(previous, historyState string, requestedCount *int) string {
+	if historyState != "" && historyState != computedReviewStatePending {
+		return historyState
 	}
-	if status.ReviewState != "" {
-		return status.ReviewState
-	}
-	if status.PR.RequestedReviewCount != nil && !requestsStale {
-		if *status.PR.RequestedReviewCount > 0 {
+	if requestedCount != nil {
+		if *requestedCount > 0 {
 			return computedReviewStatePending
 		}
 		return ""
@@ -1854,6 +1843,17 @@ func resolvePopulatedTaskPRReviewState(previous string, status *PRStatus, reques
 		return previous
 	}
 	return ""
+}
+
+func taskPRAcceptedReviewRequestCount(ctx context.Context, tp *TaskPR, status *PRStatus, requestsStale bool) *int {
+	if status != nil && status.PR != nil && status.PR.RequestedReviewCount != nil && !requestsStale {
+		return status.PR.RequestedReviewCount
+	}
+	previous := taskPRInboxReviews(tp)
+	if previous == nil || previous.RequestedReviewCount == nil || !previous.Applicable(tp, inboxEvidenceScope(ctx)) {
+		return nil
+	}
+	return previous.RequestedReviewCount
 }
 
 func taskPRInboxEvidenceObservationIsStale(

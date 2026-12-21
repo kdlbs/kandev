@@ -118,7 +118,7 @@ See the [full preview](plan.md#ascii-ui-preview).
       "setup": "Known PR with passing CI and a deferred read",
       "action": "Resume monitoring with two requests while a branch search remains deferred",
       "expected": "Read back the row and emitted awaiting_review summary without task entry",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "cadence": "integrated"
     },
@@ -147,7 +147,7 @@ See the [full preview](plan.md#ascii-ui-preview).
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/task/statussummary -run 'TestPullRequestAggregateStatePrecedence|TestPullRequestAggregateStateAcrossPullRequests' -count=1 -timeout=5m)
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/pr/pr-review-event-approval.spec.ts e2e/tests/pr/pr-sidebar-background-refresh.spec.ts -- --retries=0
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/pr/mobile-pr-sidebar-background-refresh.spec.ts -- --retries=0
@@ -180,11 +180,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Fresh managed desktop Chromium passed 3 tests and phone Chromium passed 2 tests. Captures show the PR row blue before entry and after reload, two requested reviewers in detail, and a gray icon after request removal while the comment remains.",
-  "files": "Backend thread completeness regression and fresh desktop/phone run logs and screenshots for the existing sidebar and PR detail journeys.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-5d1d/desktop-e2e-recheck.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-5d1d/mobile-e2e.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-5d1d/screenshots/desktop-review-row-blue.png; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-5d1d/screenshots/mobile-review-picker-blue.png",
-  "remaining": "The revised candidate is local and unpushed; the original reviewer verdict is pending, and this local revision has no hosted CI results.",
-  "next": "Request the direct matching reviewer verdict; keep PR delivery unchanged until approval and the user-authorized delivery gate."
+  "progress": "Fresh Chromium background-refresh journeys passed on desktop (2 tests) and phone (2 tests). Inspected current captures show the requested-review row blue before entry and after reload, two requests in detail, and the icon gray after removal while the unresolved comment remains. The combined desktop attempt hit a workspace-not-found fixture response; its isolated approval spec passed on the next fresh worker.",
+  "files": "Fresh desktop and phone background-refresh logs and captures plus backend review-state evidence for the corrected local candidate.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-e2e-first-attempt.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-approval-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-sidebar-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/mobile-e2e-final-capture.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+  "remaining": "The corrected candidate is local and unpushed; direct review is pending and there are no hosted CI results for this local revision.",
+  "next": "Send the exact revision and refreshed evidence to the original reviewer; keep the draft state and wait for a matching verdict."
 }
 ```
 
@@ -774,6 +774,124 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Captured and reviewed fresh desktop and phone screenshots after the backend fix; both viewport suites pass with the task-title navigation behavior intact."
+  },
+  {
+    "id": "review-resume",
+    "attempt": 7,
+    "revision": "c69d18a99ab142755b13784c89ceac2566cdc4ca+working-tree",
+    "digest": "ec06608fbbb566c406ad76c98964d02d2ce805bcfecefbf8a5583b43ac7bf0a2",
+    "observed": "The scoped backend reader/watch and automation suite, compact status summary tests, and exact isolated reviewer suite passed. Desktop and phone background-refresh journeys each passed 2 tests. The first combined desktop run hit a workspace-not-found error during shared seedData setup; the exact approval spec passed alone on a fresh worker, and the desktop background-refresh spec passed in its own run.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-e2e-first-attempt.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-approval-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-sidebar-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/mobile-e2e-final-capture.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/recheck-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/backend-review-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/status-summary-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/go-lint-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-e2e-first-attempt.log": "b03d134fd0b94d64ad9a26815b5d2873b9ecb0a825a34998d6e72fe4d04521b1",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-approval-final.log": "f4a137f14d26a1c44ddb8836a150f42140181fa21d03c45b3299d4409f304b91",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-sidebar-final.log": "4d1fffd49320199cbebe1bcfb902c8b30564d3476d58717baf99859d7a846a2c",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/mobile-e2e-final-capture.log": "8c829797a12c2aa89823c12669222fed572379509d52fa1e97e6c8f3c6a3d63c",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/recheck-final.log": "09f81c5a6c3a7469a390d10485a6a64464bd5775775745c51de23e3b6d4613a9",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/backend-review-final.log": "6ccd1c7fe91b840e5803c0b8575b0c84d92b67d2e0bd4c12044b30ae650c1b83",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/status-summary-final.log": "d58ad8e82c60781f51f1455df836289c5c1bc70e30bc8ea71c5d71b8e8726c2f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Preserve the initial fixture setup failure; isolate its approval spec successfully and refresh the requested desktop and phone journeys on the corrected candidate."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 7,
+    "revision": "c69d18a99ab142755b13784c89ceac2566cdc4ca+working-tree",
+    "digest": "ec06608fbbb566c406ad76c98964d02d2ce805bcfecefbf8a5583b43ac7bf0a2",
+    "observed": "Fresh desktop and phone background-refresh journeys each passed 2 tests. I inspected the current captures: requested-review icons remain blue before entry and after reload; the detail surfaces show two requests and one unresolved comment; after request removal the icon turns gray and the comment remains visible. Both popovers fit their desktop and phone viewports without clipping.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-e2e-first-attempt.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-approval-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-sidebar-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/mobile-e2e-final-capture.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/recheck-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/backend-review-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/status-summary-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/go-lint-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-after-reload.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-comment-remains-gray.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-after-reload.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-comment-remains-gray.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-e2e-first-attempt.log": "b03d134fd0b94d64ad9a26815b5d2873b9ecb0a825a34998d6e72fe4d04521b1",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-approval-final.log": "f4a137f14d26a1c44ddb8836a150f42140181fa21d03c45b3299d4409f304b91",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/desktop-sidebar-final.log": "4d1fffd49320199cbebe1bcfb902c8b30564d3476d58717baf99859d7a846a2c",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/mobile-e2e-final-capture.log": "8c829797a12c2aa89823c12669222fed572379509d52fa1e97e6c8f3c6a3d63c",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/recheck-final.log": "09f81c5a6c3a7469a390d10485a6a64464bd5775775745c51de23e3b6d4613a9",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/backend-review-final.log": "6ccd1c7fe91b840e5803c0b8575b0c84d92b67d2e0bd4c12044b30ae650c1b83",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/status-summary-final.log": "d58ad8e82c60781f51f1455df836289c5c1bc70e30bc8ea71c5d71b8e8726c2f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-after-reload.png": "4da90704a2a8f5349fb4b74ee102281c0636811c04968b200307bb256cafe41a",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-comment-remains-gray.png": "51cc766ce0e55b8502859f5fe7d20863fe1a3ab6f5d0ac0eb9b3d46e0f355665",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-after-reload.png": "ba7f66c76734e574204d29f8f420d5b7d03c2b60694d4d17f694e1f8d8bfa808",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-comment-remains-gray.png": "e1f5e1296aad42ad7abd05c060ec874e05679808e1fc35bb071180f8b4bb13e1"
+    },
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "additional_captures": [
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-after-reload.png",
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-comment-remains-gray.png"
+        ],
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing sidebar PR icon communicates requested review state without added copy or controls.",
+        "visual_verdict": "pass",
+        "visual": "The row stays blue before entry and after reload, becomes gray after request removal, and remains within the desktop viewport."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "additional_captures": [
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-comment-remains-gray.png"
+        ],
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing popover separates passing checks, requested reviews, unresolved comments, and branch-protection state.",
+        "visual_verdict": "pass",
+        "visual": "Two requested reviewers and one unresolved comment fit in the desktop popover without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "additional_captures": [
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-after-reload.png",
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-comment-remains-gray.png"
+        ],
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone task picker uses the existing PR icon to show requested review state without new copy.",
+        "visual_verdict": "pass",
+        "visual": "The row remains blue through entry and reload, turns gray after request removal, and has no horizontal overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "additional_captures": [
+          "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-comment-remains-gray.png"
+        ],
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer separates passing checks, requested reviews, and unresolved comments.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one unresolved comment fit in the phone drawer without horizontal overflow."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Retain the first fixture setup failure and the isolated pass as separate evidence; the final desktop and phone captures are fresh on the corrected local candidate."
   }
 ]
 ```
