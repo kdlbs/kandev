@@ -607,92 +607,11 @@ and [design](../../specs/system-page/system-design/storage-controls.md), section
    "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json"
   ],
   "sha256": {
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-outcome-desktop.png": "22c91b8bd20d60c92ea510f0b7ced2c5debdcd139c01d5254d38927be79573aa",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-mixed-positive-outcome.png": "0f0a896c584113747e676af5dc8dd9a0afd3127945b940a0a57a21774fa80eb7",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-history-desktop.png": "d24926b63884607725001570f7dc69596b1838ce44818af94fd9d15ff425c025",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--partial-history-desktop.png": "58ec7c70966561aad670d54ec1bb231a8d36adf7b0b971f0d75e0efcca6ae8d7",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-outcome.png": "6827ca7b66bef7aed194202de25ce3477f937c21249a1854959914c2224ec9b4",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png": "162367199ec67984c3e2f2f815702ae7af91441514ce5f1201d3982d96539eec",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-history.png": "3180ee3e4a16a71229b310bef91faa2c3e2498b8fc52e33cf0eb76dc89bb462a",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-partial-history.png": "383f5ae2957f9194d3962b72d7d8a5d488f46a982e7c08549f4201063e736469",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-overview-desktop.png": "a8aebf68221ca9d2673ee8bd4b218f4a3e48ac8bdbd9d4c28ea85f6a1e2bdb60",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-overview.png": "381cb870618aae9028404bd533bece711c923dd00935870c33039b871417408a"
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f"
   },
   "proof_kind": "simulated",
   "proof_environment": "Managed app E2E with simulated storage and cleanup jobs; no physical device or live cleanup.",
-  "review": {
-   "desktop/zero": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-outcome-desktop.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/mixed-positive": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-mixed-positive-outcome.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/history": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-history-desktop.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/partial": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--partial-history-desktop.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/zero": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-outcome.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/mixed-positive": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/history": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-history.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/partial": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-partial-history.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/overview": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--zero-overview-desktop.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/overview": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-zero-overview.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   }
-  }
+  "archived_details": "Full pre-compaction attempt records and per-surface proof maps are retained at ~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/full-results-before-compaction.json (SHA-256 5e5473a3d2800120f15e6b958111ca68ee3023a6896589bf762b69ffdd74124b)."
  },
  {
   "id": "rules",
@@ -706,100 +625,11 @@ and [design](../../specs/system-page/system-design/storage-controls.md), section
    "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json"
   ],
   "sha256": {
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--go-cache-expanded.png": "8fcf8380bee20aba92184bee30c7d77af7a40860969d1a6626ca1fe2db2fa85c",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-docker-draft-collapse.png": "c5af9fe9fd67543bd3ffbb2eccec2366f32a1103f3dc18a1cb5f5ac21353ae4a",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-go-cache-expanded.png": "e804775cf129d2205bbd159fc037ad053a44934d1603390af16ca22a1bb463f2",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png": "dae142a4240da2633a606405ae6a543db5fbf82dcd7853032a7207f63b10eab2",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-switch-off.png": "f368bd45cc441cbb67702bce643622bdb0ce8e0ff49497d14fdf4f239f013074",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-invalid.png": "dea1c649c40ccea2356353ca6a2e0405d2ae99b0281a4d727c291f3295d26fb4",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-invalid.png": "0950d53e169d861dba85c780d229bbe856c7f5448ca2707b68b3b222badfc939",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png": "07ef01288b260b0586d44365a9afad3dedca2e08d603e67cbaa3b09b8894c482",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png": "a41328006b19c3986e13a0b6130a4211b34f4eb76326b0cc518cab21682aabc8",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png": "8ac7fef2df296a88d151b4a13f452b6760851c685900ce690f999b22f96552a7",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-dependency-folders.png": "0581c5a4e8111c00be32a862138b3f74a91e4bc8ca779e8c75c49a90020cbe77"
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f"
   },
   "proof_kind": "simulated",
   "proof_environment": "Managed app E2E with simulated storage and cleanup jobs; no physical device or live cleanup.",
-  "review": {
-   "desktop/expanded": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--go-cache-expanded.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/collapsed": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-docker-draft-collapse.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/expanded": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-go-cache-expanded.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/collapsed": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/switch-off": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-switch-off.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "desktop/invalid": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-invalid.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/invalid": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-invalid.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/long-path": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/long-translated-summary": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "tablet/touch": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   },
-   "phone/folders": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-dependency-folders.png",
-    "simplicity_verdict": "pass",
-    "simplicity": "Choices are easy to scan.",
-    "visual_verdict": "pass",
-    "visual": "Text and actions fit."
-   }
-  }
+  "archived_details": "Full pre-compaction attempt records and per-surface proof maps are retained at ~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/full-results-before-compaction.json (SHA-256 5e5473a3d2800120f15e6b958111ca68ee3023a6896589bf762b69ffdd74124b)."
  },
  {
   "id": "review",
@@ -813,134 +643,358 @@ and [design](../../specs/system-page/system-design/storage-controls.md), section
    "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json"
   ],
   "sha256": {
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-within-limit.png": "1168330aa467f7be2e06aa5929c4fd1ddd945ddccee3b6aee094236b059fafe1",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-unknown.png": "ab08e90e246ab76707506f138c8f522348e37d63f2878b57ce99a1169efa98db",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-unowned.png": "59d6e824f28bccb44f160cd99293bf708bceb73a5f0c66bd3eb2d5ba55307211",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-eligible.png": "f7e48a44c8d9faf10d43894fd2d37c5d6cbacac3d4efc0b998b50698ea80b740",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-within-limit.png": "a682b53783b5994b8bb64cf5b23e13d95af1908654de00bf443f350d346bdc1d",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-unknown.png": "e648525874e4b71c7c0c225336c9fd20ad4ac8282433c18102b06ce94a50e257",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-unowned.png": "09abc89bde8f36a7e1e4c4a4b700e7b9ef484c12762260a96e7c85e7f1f6d327",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-eligible.png": "51042e51ee5e388c0d1f73bc176426a3513cd68a551d07617d3b0ef113e6c98b",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-live-sole-selection.png": "205eb38943d7580750d00b7e008fe9de1289ed933cc8f27d7c66e7750ba09e3d",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-live-mixed-selection.png": "5bf9a2e7a8403f9dc21754bb81a135a98ac059665bf34665ecfef374dbe94a4b",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-busy-denied.png": "1bb7cf484fb7d8e30064f447e3dcaea7cec42e81ce5e3f8c7b9cae8ef6076bd1",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-busy-recovered.png": "048b2b6226efada924dd89bd560197c7a51837f2c82572e3b8f314ca4ec2e24b",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png": "35411e590fc0a9157c62a30365c674390ecf1837d5ad4f36a72664e1d3e79527",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png": "10604dd4f974fa3ef52b4b9f1beeb458655849c6a51f390301615064d60beede",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-busy-denied.png": "09abc89bde8f36a7e1e4c4a4b700e7b9ef484c12762260a96e7c85e7f1f6d327",
-   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png": "c5d38148cefd244815bbf4a560ec09b7490faa9743e3fbdca79bde425732124d"
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-evidence.json": "291732654e92eadc90e29e5ef2f2a4891e5dbe3dbec4586390afec6789d41a7f"
   },
   "proof_kind": "simulated",
   "proof_environment": "Managed app E2E with simulated storage and cleanup jobs; no physical device or live cleanup.",
+  "archived_details": "Full pre-compaction attempt records and per-surface proof maps are retained at ~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/full-results-before-compaction.json (SHA-256 5e5473a3d2800120f15e6b958111ca68ee3023a6896589bf762b69ffdd74124b)."
+ },
+ {
+  "id": "zero",
+  "attempt": 7,
+  "revision": "970b20b53df1c51ff1e49244570b997ccf883ad2",
+  "digest": "eac8e4e63e6916734761eac193f8aedce513565483145932ef39e55d8adeca7e",
+  "observed": "After merging latest main, focused storage tests passed 35/35; desktop Chromium and phone mobile-chrome E2E passed 14/14 each. Full web lint/typecheck and i18n checks passed.",
+  "verdict": "pass",
+  "resolution": "Merged latest main and reran focused storage regressions, full web lint/typecheck and both managed E2E suites. Skipped-provider result, History, disclosure, selection refresh, stale busy denial, focus, recovery and accepted-job cases all pass.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json": "c1d467369bc8a368f32f6d2893e2968d2ec1351bb4e63c8bb120f2541c189a62",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-outcome-desktop.png": "572d318a58e0c14d66b28a53e817b58e59deaa9de1c1ec0d1d705494086e5d28",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-mixed-positive-outcome.png": "476f7cb5970e81a25814cf878a1e53f021bd2b0651484489e9db6a412b5514d3",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-history-desktop.png": "fd1d796f13c9dc0866a7db2f0000c70e826ded54f11014dbad588decc43248ae",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--partial-history-desktop.png": "8f009a23663f720a8e6ba457154dbcfd6882a7129efb6af983b64ad025858891",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-outcome.png": "7539bd607207329d9869b3bca41f7850db45d487d3bb6d6a06ccece6668d4411",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png": "122b50a373c5d4678f7dc47d524320937878e9e28a2078839d3b98b6c5dc8cdf",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-history.png": "34403d5c98c19b21a914ede3c098bef303c9a38f8a175865b6c4b28da1dbb9f1",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-partial-history.png": "e21ace046e744d5e435be28c26a23c660fdf945a6a1a7d5d0e01aa8f498f7296",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-overview-desktop.png": "a8aebf68221ca9d2673ee8bd4b218f4a3e48ac8bdbd9d4c28ea85f6a1e2bdb60",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-overview.png": "381cb870618aae9028404bd533bece711c923dd00935870c33039b871417408a"
+  },
+  "proof_kind": "simulated",
+  "proof_environment": "Managed Chromium at 1390x900 and mobile-chrome at 390x844; simulated storage/jobs; no physical device or live cleanup.",
+  "review": {
+   "desktop/zero": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-outcome-desktop.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/mixed-positive": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-mixed-positive-outcome.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/history": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-history-desktop.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/partial": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--partial-history-desktop.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/zero": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-outcome.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/mixed-positive": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/history": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-history.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/partial": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-partial-history.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/overview": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--zero-overview-desktop.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/overview": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-zero-overview.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   }
+  }
+ },
+ {
+  "id": "rules",
+  "attempt": 6,
+  "revision": "970b20b53df1c51ff1e49244570b997ccf883ad2",
+  "digest": "eac8e4e63e6916734761eac193f8aedce513565483145932ef39e55d8adeca7e",
+  "observed": "After merging latest main, focused storage tests passed 35/35; desktop Chromium and phone mobile-chrome E2E passed 14/14 each. Full web lint/typecheck and i18n checks passed.",
+  "verdict": "pass",
+  "resolution": "Merged latest main and reran focused storage regressions, full web lint/typecheck and both managed E2E suites. Skipped-provider result, History, disclosure, selection refresh, stale busy denial, focus, recovery and accepted-job cases all pass.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json": "c1d467369bc8a368f32f6d2893e2968d2ec1351bb4e63c8bb120f2541c189a62",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--go-cache-expanded.png": "8fcf8380bee20aba92184bee30c7d77af7a40860969d1a6626ca1fe2db2fa85c",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-docker-draft-collapse.png": "c5af9fe9fd67543bd3ffbb2eccec2366f32a1103f3dc18a1cb5f5ac21353ae4a",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-go-cache-expanded.png": "e804775cf129d2205bbd159fc037ad053a44934d1603390af16ca22a1bb463f2",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png": "dae142a4240da2633a606405ae6a543db5fbf82dcd7853032a7207f63b10eab2",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-switch-off.png": "b83911e055a30551d2e98ec6d1f0b497a93947dc5fdf36d5d3074a6460e55827",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-invalid.png": "9c458da64246a370e51aeab57723294a06bb3599d8a348cb9a314c360cb46b9b",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-invalid.png": "0950d53e169d861dba85c780d229bbe856c7f5448ca2707b68b3b222badfc939",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png": "07ef01288b260b0586d44365a9afad3dedca2e08d603e67cbaa3b09b8894c482",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png": "a41328006b19c3986e13a0b6130a4211b34f4eb76326b0cc518cab21682aabc8",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png": "8ac7fef2df296a88d151b4a13f452b6760851c685900ce690f999b22f96552a7",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-dependency-folders.png": "0581c5a4e8111c00be32a862138b3f74a91e4bc8ca779e8c75c49a90020cbe77"
+  },
+  "proof_kind": "simulated",
+  "proof_environment": "Managed Chromium at 1390x900 and mobile-chrome at 390x844; simulated storage/jobs; no physical device or live cleanup.",
+  "review": {
+   "desktop/expanded": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--go-cache-expanded.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/collapsed": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-docker-draft-collapse.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/expanded": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-go-cache-expanded.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/collapsed": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/switch-off": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-switch-off.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "desktop/invalid": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-invalid.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/invalid": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-invalid.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/long-path": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/long-translated-summary": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "tablet/touch": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   },
+   "phone/folders": {
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-dependency-folders.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Choices are easy to scan.",
+    "visual_verdict": "pass",
+    "visual": "Text and actions fit."
+   }
+  }
+ },
+ {
+  "id": "review",
+  "attempt": 6,
+  "revision": "970b20b53df1c51ff1e49244570b997ccf883ad2",
+  "digest": "eac8e4e63e6916734761eac193f8aedce513565483145932ef39e55d8adeca7e",
+  "observed": "After merging latest main, focused storage tests passed 35/35; desktop Chromium and phone mobile-chrome E2E passed 14/14 each. Full web lint/typecheck and i18n checks passed.",
+  "verdict": "pass",
+  "resolution": "Merged latest main and reran focused storage regressions, full web lint/typecheck and both managed E2E suites. Skipped-provider result, History, disclosure, selection refresh, stale busy denial, focus, recovery and accepted-job cases all pass.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/renewal-after-main-evidence.json": "c1d467369bc8a368f32f6d2893e2968d2ec1351bb4e63c8bb120f2541c189a62",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-within-limit.png": "3aa5b81a3d8529525d57c83631d926bd924b35f1c6cf865a2671d14ae814109c",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-unknown.png": "3348db5d519ab5ccad8fa00c5a5a2c4ce7daa3271582f9d708b13e110cfbca07",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-unowned.png": "42c296b88152b17089b01df3e337c05ed2c2b16aab0c6c444aaed837908f307a",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-eligible.png": "8e9daf42a01cee95f1353371c53d5bf2d11174c6383225dc4f18a54dc771cb96",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-within-limit.png": "a682b53783b5994b8bb64cf5b23e13d95af1908654de00bf443f350d346bdc1d",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-unknown.png": "e648525874e4b71c7c0c225336c9fd20ad4ac8282433c18102b06ce94a50e257",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-unowned.png": "09abc89bde8f36a7e1e4c4a4b700e7b9ef484c12762260a96e7c85e7f1f6d327",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-eligible.png": "51042e51ee5e388c0d1f73bc176426a3513cd68a551d07617d3b0ef113e6c98b",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-live-sole-selection.png": "a38096ab6f8747743b8feebcc659d073e573c554ef44663a2dd094651271bf1d",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-live-mixed-selection.png": "25a90d31f682efaa52cbbb5f246d1cccd5b434149e98f437b261dddc3b5e49fa",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-busy-denied.png": "49774be13cf76a5dae1a511573d0994475451f49083a5eb49d9fde29e8115fbb",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-busy-recovered.png": "a0c450f1fd863e46859c952eebef361f106b44eb73bce1ead8cc7241e14c2611",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png": "35411e590fc0a9157c62a30365c674390ecf1837d5ad4f36a72664e1d3e79527",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png": "10604dd4f974fa3ef52b4b9f1beeb458655849c6a51f390301615064d60beede",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-busy-denied.png": "09abc89bde8f36a7e1e4c4a4b700e7b9ef484c12762260a96e7c85e7f1f6d327",
+   "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png": "c5d38148cefd244815bbf4a560ec09b7490faa9743e3fbdca79bde425732124d"
+  },
+  "proof_kind": "simulated",
+  "proof_environment": "Managed Chromium at 1390x900 and mobile-chrome at 390x844; simulated storage/jobs; no physical device or live cleanup.",
   "review": {
    "desktop/within-limit": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-within-limit.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-within-limit.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/unknown": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-unknown.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-unknown.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/unowned": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-unowned.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-unowned.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/eligible": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-eligible.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-eligible.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/within-limit": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-within-limit.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-within-limit.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/unknown": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-unknown.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-unknown.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/unowned": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-unowned.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-unowned.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/eligible": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-eligible.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-eligible.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/live-sole": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-live-sole-selection.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-live-sole-selection.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/live-mixed": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-live-mixed-selection.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-live-mixed-selection.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/busy-denied": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-busy-denied.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-busy-denied.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "desktop/recovered": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-current/storage-maintenance--storage-review-busy-recovered.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/desktop-after-main/assets/storage-maintenance--storage-review-busy-recovered.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/live-sole": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/live-mixed": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/busy-denied": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-busy-denied.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-busy-denied.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
     "visual": "Text and actions fit."
    },
    "phone/recovered": {
-    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-current/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png",
+    "capture": "~/.cache/kdev-control/runs/pr6051-fixup.uRTIFTFf/renewal-final-20261221/mobile-after-main/assets/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png",
     "simplicity_verdict": "pass",
     "simplicity": "Choices are easy to scan.",
     "visual_verdict": "pass",
