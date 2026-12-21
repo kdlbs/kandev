@@ -13,6 +13,7 @@ import {
   type TimingStatus,
 } from "./e2e-timings";
 
+import { executionCatalog } from "./plan-shards";
 import { assertCatalogCoverage, readCatalogSnapshot } from "./native-catalog";
 
 export type RetryAttachment = TimingAttachment & {
@@ -33,6 +34,7 @@ export type RetryTestSummary = {
   attempts: number;
   statuses: TimingStatus[];
   finalStatus: TimingStatus;
+  expectedStatus?: TimingStatus;
   outcome: TestOutcome;
   finalDurationSeconds: number;
   errorCategory: "none" | "failure" | "timeout" | "interrupted";
@@ -217,6 +219,7 @@ export function summarizeObservations(
         attempts: ordered.length,
         statuses,
         finalStatus: finalAttempt.status,
+        expectedStatus: finalAttempt.expectedStatus,
         outcome: computeOutcome(statuses, finalAttempt.expectedStatus ?? "passed"),
         finalDurationSeconds: finalAttempt.durationSeconds,
         errorCategory: errorCategory(finalAttempt.status, errors),
@@ -401,7 +404,7 @@ function runCli(): void {
   }
   if (args.catalog) {
     assertCatalogCoverage(
-      readCatalogSnapshot(path.resolve(args.catalog), process.cwd()),
+      executionCatalog(readCatalogSnapshot(path.resolve(args.catalog), process.cwd())),
       observations,
     );
   }

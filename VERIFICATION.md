@@ -93,3 +93,23 @@ reports `lost` and exits 125. Read the JSON state because a command can also
 return 124 or 125. Confirm the original command stopped before retrying.
 Keep the revision and inputs with evidence, copy needed proof before removing
 the temporary directory, and never publish raw logs with sensitive content.
+
+## Change-aware PR checks
+
+Draft and ready PRs use the same checks. The storage pilot starts in shadow
+mode. Read the E2E build decision and the comparison in **E2E Tests Passed**.
+The shard manifest artifact carries the proposed files and dependencies.
+Compare the timing diagnostics and actual failures before considering a
+policy change. A missing comparison, skipped evidence, unknown dependency or
+missed failure is a reason to keep full coverage.
+
+Only a reviewed change on the base branch to `.github/scripts/ci-impact.json`
+can promote the storage rule from `shadow` to `selected`. Check the dependency
+audit and full comparisons in the [rollout plan](docs/plans/change-aware-ci/plan.md)
+first. Selected runs retain storage, settings, auth, coordinator, phone, Docker
+and task smoke cases. Desktop, helper compilation and applicable unit, database
+and platform gates continue. The storage rule excludes Kubernetes compatibility.
+Use manual dispatch for full verification of a specific ref. To disable the
+pilot globally set the Actions variable `KANDEV_CI_FORCE_FULL=true` before
+a new run. This preserves existing irrelevant-path and independent Go test
+exemptions. No burst setting changes are required.

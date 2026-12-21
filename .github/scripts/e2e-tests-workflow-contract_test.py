@@ -142,7 +142,7 @@ class E2EWorkflowContractTest(unittest.TestCase):
         families = workflow.split("families: >-\n", 1)[1].split("burst:", 1)[0]
         family = next(f for f in json.loads(families) if f["name"] == "e2e")
         self.assertEqual(family["instances"], [{"shard": n} for n in range(1, count + 1)])
-        self.assertIn("name: E2E Shard ${{ matrix.shard }}/28", workflow)
+        self.assertIn("name: E2E Shard ${{ matrix.shard }}/${{ needs.build.outputs.count }}", workflow)
 
     def test_independent_helper_uses_shared_daily_cache_identity(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
@@ -506,7 +506,7 @@ cat "${FAKE_DOCKER_MANIFEST}"
         e2e_job = job_block(workflow, "e2e", "playwright_image")
         self.assertIn("runs-on: ${{ matrix.runner }}", e2e_job)
         self.assertIn(
-            "matrix: ${{ fromJSON(needs.changes.outputs.plan).e2e_matrix }}",
+            "matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}",
             e2e_job,
         )
 
