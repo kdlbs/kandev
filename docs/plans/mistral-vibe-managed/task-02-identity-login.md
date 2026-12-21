@@ -2,7 +2,7 @@
 id: "02-identity-login"
 specification_version: 1
 title: "ACP session identity and read-only login precedence"
-status: pending
+status: in_progress
 wave: 2
 depends_on: ["01-managed-runtime"]
 finishes_after: []
@@ -169,3 +169,33 @@ python3 scripts/lint-spec-files.py --all
   smallest existing-pattern option and test it.
 - OIDC billing acceptance and tenant headers need proof; collectors must not
   refresh tokens to obtain it.
+
+## TDD evidence
+
+1. RED (resolver): precedence tests failed to compile against the missing
+   resolver (`undefined: MistralVibeLoginResolver`); implemented the
+   read-only resolver, all precedence/read-only/store-unavailable tests green.
+2. RED (launch guard): guard tests failed to compile (`undefined:
+   MistralVibeLoginRequiredError`, `unknown field mistralVibeLogin`);
+   first GREEN placed the guard early in `Manager.Launch` calling
+   `resolveAgentProfile` — all new tests passed, but reading the existing
+   suite showed exact `ResolveProfile` call-count assertions
+   (recovery_launch_coalescing_test.go, manager_execution_test.go) that the
+   extra early resolution would break.
+3. GREEN (redesign): the guard moved to the two points where the launch path
+   has already resolved the agent type name (`launchInternal`,
+   `promoteWorkspaceExecution`), adding no profile resolution of its own.
+   All guard tests pass through full `Launch`; the 119 launch-path
+   regression tests including the call-count assertions pass unchanged.
+
+## Resume
+
+```json
+{
+  "progress": "Read-only Vibe login resolver (env > keyring ai.mistral.vibe > legacy vibe > $VIBE_HOME/.env > unexpired OIDC) implemented with Projection() exposing kind+state only, plus the AC-002.5 launch guard: new mistral-vibe-acp launches are refused with a typed MistralVibeLoginRequiredError (sentinel ErrMistralVibeReauthRequired) when the login state is setup_required, reauth_required, or unavailable. Guard runs in launchInternal and promoteWorkspaceExecution after the existing profile resolution, before credential preparation, workspace mutation, runtime allocation, or command building; recovery and interaction paths are never guarded so active sessions are unchanged.",
+  "files": "apps/backend/internal/agent/agents/mistral_vibe_login.go, apps/backend/internal/agent/agents/mistral_vibe_login_test.go, apps/backend/internal/agent/runtime/lifecycle/manager_mistral_vibe_login.go, apps/backend/internal/agent/runtime/lifecycle/manager_mistral_vibe_login_test.go, apps/backend/internal/agent/runtime/lifecycle/manager.go, apps/backend/internal/agent/runtime/lifecycle/manager_launch.go, docs/plans/mistral-vibe-managed/task-02-identity-login.md",
+  "evidence": "go test ./internal/agent/agents/ ./internal/agent/registry/ ok; lifecycle guard tests 5/5 (6 subtests) pass through full Launch on a NewManager fixture; 119 launch-path regression tests pass including exact ResolveProfile call-count assertions; go vet clean; gofmt clean (2026-12-21, golang:1.26-bookworm container on the build host — the agent container cannot build lifecycle, it needs CGO sqlite). Full lifecycle suite exceeds the 10m default go test timeout on the host; CI remains the full-suite gate.",
+  "remaining": "Identity checkpoint: run one real built-in Vibe session on the bespoke kandev-dev stack and record the ACP session ID alongside $VIBE_HOME/logs/session/unified/<uuid>/meta.json session_id (needs a repository registered in the kandev-dev UI and spends Mistral API credits). Then the ACP adapter session-identity mapping per the system design; a mismatch must disable attribution, not guess. Session-cost plugin Tasks 02-03 stay blocked on the checkpoint result.",
+  "next": "Ask the user to run one built-in Vibe session in the kandev-dev UI (repo registration required), record both identifiers, then implement the ACP adapter identity mapping test-first"
+}
+```
