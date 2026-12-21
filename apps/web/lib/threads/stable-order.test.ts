@@ -36,7 +36,7 @@ describe("applyStableThreadOrder", () => {
     expect(ids(reordered)).toEqual(["a", "b"]);
   });
 
-  it("appends a newly active thread instead of sorting it into the deck", () => {
+  it("appends a known task that becomes active again", () => {
     const withNew = applyStableThreadOrder(["a", "b"], [thread("new"), thread("a"), thread("b")]);
 
     expect(ids(withNew)).toEqual(["a", "b", "new"]);
@@ -82,16 +82,30 @@ describe("applyStableThreadOrder", () => {
 });
 
 describe("useStableThreadOrder", () => {
-  it("holds the deck's slots across re-renders", () => {
-    const { result, rerender } = renderHook(({ threads }) => useStableThreadOrder(threads), {
-      initialProps: { threads: [thread("a"), thread("b")] },
-    });
-    expect(ids(result.current)).toEqual(["a", "b"]);
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.8, AC-UI-THREADS-SAVED-VIEWS-003.19
+  it("ignores known tasks after a new match and resets history across workspaces", () => {
+    const { result, rerender } = renderHook(
+      ({ workspaceId, ranked }) => {
+        const threads = ranked.map(thread);
+        return useStableThreadOrder(threads, workspaceId, {
+          live: { workspaceId, snapshots: {}, matches: threads },
+          maxItems: 2,
+          resetThreads: threads.slice(0, 2),
+        });
+      },
+      { initialProps: { workspaceId: "one", ranked: ["a", "b"] } },
+    );
+    rerender({ workspaceId: "one", ranked: ["c", "b", "a"] });
+    expect(ids(result.current)).toEqual(["c", "b"]);
+    rerender({ workspaceId: "one", ranked: ["a", "b", "c"] });
+    expect(ids(result.current)).toEqual(["c", "b"]);
+    rerender({ workspaceId: "one", ranked: ["a", "b"] });
+    rerender({ workspaceId: "one", ranked: ["c", "a", "b"] });
+    expect(ids(result.current)).toEqual(["b", "a"]);
 
-    // The selector now ranks "a" last, and adds a thread ahead of both.
-    rerender({ threads: [thread("new"), thread("b"), thread("a")] });
-
-    expect(ids(result.current)).toEqual(["a", "b", "new"]);
+    rerender({ workspaceId: "two", ranked: ["d", "e"] });
+    rerender({ workspaceId: "two", ranked: ["c", "d", "e"] });
+    expect(ids(result.current)).toEqual(["c", "d"]);
   });
 
   it("restarts from the incoming sorted order when the query reset key changes", () => {
