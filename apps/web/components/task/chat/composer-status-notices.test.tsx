@@ -13,7 +13,8 @@ vi.mock("@/components/toast-provider", () => ({
   useOptionalToast: () => ({ toast: ws.toast }),
 }));
 
-vi.mock("@/lib/ws/connection", () => ({
+vi.mock("@/lib/ws/connection", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getWebSocketClient: () => ({ request: ws.request }),
 }));
 vi.mock("@/lib/state/task-environment-freshness", async (importOriginal) => ({

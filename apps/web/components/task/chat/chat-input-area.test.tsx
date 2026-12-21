@@ -18,6 +18,7 @@ const mockState = {
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
+  environmentReloadBySession: {},
   taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
@@ -37,6 +38,7 @@ vi.mock("@/components/state-provider", () => ({
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: toastMock }),
+  useOptionalToast: () => ({ toast: toastMock }),
 }));
 
 vi.mock("@/components/github/pr-status-chip", () => ({
