@@ -19,7 +19,8 @@ repeated package validation and broad audits after every local edit.
 Use the selected scenario's advisory `evidence` field on resume. Inspect
 `current` results before reuse. Run `missing` checks by their assigned gate.
 Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
-invalidates every result bound to it. Never skip mandatory checks, independent
+invalidates every result bound to it. For explicitly independent scenarios
+use the [scoped digest](../../../../docs/specs/guide/plans-and-work-orders.md#focused-receipts). Never skip mandatory checks, independent
 review or the final handoff based on this hint.
 
 Before a costly integrated run, reproduce the failure with a focused test
@@ -42,15 +43,15 @@ Repeat after relevant edits.
 
 Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
-1. Run each order's exact checks. Keep scoped regression, build, lint and
-   high-risk prerequisites early. Run shared journeys once at their integrated
-   order on unchanged inputs. For nonvisual changes, prove behavior
+1. Run the exact checks due at Implement. Keep scoped regressions, changed-file
+   lint and high-risk prerequisites early. Leave approved Review journeys and
+   Delivery checks to their owners. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit
    status and side effects in isolation. For rendered outcomes use
    [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
    to prove the outcome in the running app. Check persistence or recovery
    where applicable. Stop disposable instances after use.
-2. Capture functional proof and check obvious usability defects at the
+2. When rendered proof is due now, capture it and check usability at the
    rendered journey. The initial reviewer owns full design QA. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
    and phone views. Record simplicity and visual quality separately or explain
    why neither applies.

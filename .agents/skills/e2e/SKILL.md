@@ -11,7 +11,7 @@ Write and run E2E coverage directly in the primary conversation. For a
 cost-controlled feature workflow, the user switches that conversation to the
 lower-cost implementation/test model before this phase.
 
-Write E2E tests using TDD (Red-Green-Refactor). Always run the tests you create and watch them fail before implementing.
+Use [focused verification](../../../VERIFICATION.md). Start red at the lowest meaningful layer. If only the browser exposes the bug, run that case early. Otherwise batch affected journeys at integration.
 
 ## Related skills
 

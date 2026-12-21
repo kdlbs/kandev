@@ -117,12 +117,12 @@ resolve_runtime_image() {
 # --- clean: remove build/test artifacts, including root-owned ones from prior
 # docker runs (host user can't rm root-owned files, so shell out to a container).
 clean_artifacts() {
-  log "cleaning e2e/test-results, blob-report, PR assets, and /tmp shard logs"
-  rm -rf "$WEB_DIR"/e2e/test-results* "$WEB_DIR"/e2e/blob-report "$WEB_DIR"/.pr-assets 2>/dev/null
+  log "cleaning e2e/test-results, blob-report and /tmp shard logs"
+  rm -rf "$WEB_DIR"/e2e/test-results* "$WEB_DIR"/e2e/blob-report 2>/dev/null
   rm -f /tmp/e2e-host-shard-*.log /tmp/e2e-docker-shard-*.log 2>/dev/null
   if docker_up; then
     docker run --rm -v "$WEB_DIR":/web alpine sh -c \
-      'rm -rf /web/e2e/test-results* /web/e2e/blob-report /web/.pr-assets' \
+      'rm -rf /web/e2e/test-results* /web/e2e/blob-report' \
       2>/dev/null || true
   fi
 }
@@ -130,13 +130,15 @@ clean_artifacts() {
 prepare_pr_assets() {
   [[ -n "${CAPTURE_PR_ASSETS:-}" ]] || return
   log "preparing PR asset directory"
-  rm -rf "$WEB_DIR/.pr-assets" 2>/dev/null || true
-  if [[ -e "$WEB_DIR/.pr-assets" ]]; then
-    docker_up || die "cannot remove root-owned PR assets without Docker; run e2e:clean where Docker is available"
-    docker run --rm -v "$WEB_DIR":/web alpine sh -c 'rm -rf /web/.pr-assets' \
-      >/dev/null || die "failed to remove root-owned PR assets"
+  local history="$WEB_DIR/.pr-assets-history" prior
+  if [[ -e "$WEB_DIR/.pr-assets" || -L "$WEB_DIR/.pr-assets" ]]; then
+    [[ ! -L "$history" && ! -L "$WEB_DIR/.pr-assets" ]] || die "refusing symlinked PR asset directories"
+    mkdir -p "$history" || die "cannot create capture history"
+    prior="$(mktemp -d "$history/run.XXXXXXXX")" || die "cannot reserve capture history"
+    mv "$WEB_DIR/.pr-assets" "$prior/assets" || die "cannot archive prior captures"
+    log "previous captures preserved in $prior/assets"
   fi
-  mkdir -p "$WEB_DIR/.pr-assets"
+  mkdir -p "$WEB_DIR/.pr-assets" || die "cannot prepare PR captures"
 }
 
 restore_pr_asset_ownership() {
@@ -248,7 +250,27 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-if [[ "$SUBCMD" == clean ]]; then clean_artifacts; log "clean done"; exit 0; fi
+# Keep the checkout lock through rollover, shard completion and ownership
+# restoration. A second capture or explicit clean must leave live writers alone.
+if [[ "$SUBCMD" == clean || -n "${CAPTURE_PR_ASSETS:-}" ]]; then
+  exec 9<"$WEB_DIR" || die "cannot open capture workspace"
+  python3 -c 'import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("another managed capture or cleanup is active in this checkout")' ||
+    die "cannot acquire PR capture lock"
+fi
+
+if [[ "$SUBCMD" == clean ]]; then
+  clean_artifacts
+  rm -rf "$WEB_DIR/.pr-assets" "$WEB_DIR/.pr-assets-history" 2>/dev/null || {
+    docker_up || die "cannot clean root-owned captures without Docker"
+    docker run --rm -v "$WEB_DIR":/web alpine sh -c 'rm -rf /web/.pr-assets /web/.pr-assets-history' || die "cannot clean captures"
+  }
+  log "clean done"
+  exit 0
+fi
 
 # `docker` is a deprecated alias for the `containers` Playwright project
 # (playwright.config.ts only defines `containers`); normalize once so every

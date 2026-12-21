@@ -9,6 +9,9 @@ Use this workflow for non-trivial features and behavior-changing fixes. The
 user-started primary conversation performs every phase by default. Subagents
 require explicit user authorization.
 
+Apply [focused verification](../../../VERIFICATION.md) across work orders.
+Group shared QA at integration and keep approved CI obligations visible.
+
 ## Core flow
 
 ```text

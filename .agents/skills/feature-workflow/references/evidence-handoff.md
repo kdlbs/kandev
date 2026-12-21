@@ -31,7 +31,7 @@ test or a changed plan alone cannot authorize a new expectation.
 
 ## Waiting for verification
 
-Run long checks once with an adequate timeout. For browser tests use
+Run long checks once. Use [resumable waits](../../../../VERIFICATION.md#wait-without-starting-another-build) for noninteractive jobs. For browser tests use
 `scripts/run-quiet e2e --summary -- <command>` from the repository root.
 Keep machine-readable reports separate. Retain the job handle, log location,
 inputs and exit status. Use the runner's completion notification or a

@@ -251,13 +251,10 @@ Return to step 1 for the next behavior or edge case. Continue until the feature 
 
 ### 5. Final verification
 
-Run the targeted tests named in the task file and report their results. Commit
-and open the PR after all affected task checks pass; do not add broad local
-verification by default.
-
-After the final production-code edit, rerun every new or changed regression
-test and report the exact command and result. A prior green run does not cover
-a later patch.
+Follow [focused verification](../../../VERIFICATION.md). Report exact commands
+and results for the current phase. After a change rerun affected regressions,
+including shared dependencies. Reuse valid results for unaffected behavior.
+Keep required later gates visible when publishing an authorized PR.
 
 ## Testing anti-patterns
 
