@@ -183,7 +183,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
     <PanelBody
       padding={false}
       scroll={false}
-      className="flex flex-col overflow-hidden md:px-2.5 md:pb-2.5"
+      className="flex flex-col overflow-hidden md:p-2.5 md:has-[[data-grouped-by-root=true]]:pt-0"
     >
       <ComparisonTargetNotice
         comparisonTargets={props.comparisonTargets}

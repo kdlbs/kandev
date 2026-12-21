@@ -99,11 +99,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
     if (!focusRequest) return;
     revealRepository(changesRepositoryExpansionKey(targetRoot ?? ""));
   }, [focusRequest, revealRepository, targetRoot]);
-  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(
-    props,
-    !!unassigned?.length,
-    groupByRoot,
-  );
+  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props, !!unassigned?.length);
   const clearSelectionOnEscape = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== "Escape") return;
@@ -118,7 +114,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   );
 
   return (
-    <div className={cn("min-w-0", !groupByRoot && "md:pt-2.5")} onKeyDown={clearSelectionOnEscape}>
+    <div className="min-w-0" data-grouped-by-root={groupByRoot} onKeyDown={clearSelectionOnEscape}>
       {unassigned?.length ? <UnassignedPullRequests links={unassigned} /> : null}
       <div ref={anchorRef} />
       <ChangesTimelineViewport
@@ -291,11 +287,7 @@ function useWorkingTreeRows(
   );
 }
 
-function useWorkingTreeScrollMargin(
-  props: ChangesWorkingTreeProps,
-  hasUnassigned: boolean,
-  groupByRoot: boolean,
-) {
+function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigned: boolean) {
   const [scrollMargin, setScrollMargin] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -324,7 +316,7 @@ function useWorkingTreeScrollMargin(
       observer.disconnect();
       window.removeEventListener("resize", updateScrollMargin);
     };
-  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned, groupByRoot]);
+  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned]);
   return { anchorRef, scrollMargin };
 }
 
