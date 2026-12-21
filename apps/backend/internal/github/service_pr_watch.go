@@ -1829,6 +1829,18 @@ func resolveTaskPRReviewState(previous string, status *PRStatus, requestsStale, 
 }
 
 func resolvePopulatedTaskPRReviewState(previous string, status *PRStatus, requestsStale bool) string {
+	if status.ReviewState == computedReviewStatePending {
+		if status.PR.RequestedReviewCount == nil || requestsStale {
+			return previous
+		}
+		if *status.PR.RequestedReviewCount > 0 {
+			return computedReviewStatePending
+		}
+		if previous == computedReviewStatePending {
+			return ""
+		}
+		return previous
+	}
 	if status.ReviewState != "" {
 		return status.ReviewState
 	}

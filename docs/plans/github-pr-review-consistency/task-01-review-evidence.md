@@ -51,8 +51,10 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/service_pr_status_test.go",
     "apps/backend/internal/github/service_test.go",
     "apps/backend/internal/github/graphql.go",
+    "apps/backend/internal/github/graphql_test.go",
     "apps/backend/internal/github/service_pr_watch.go",
     "apps/backend/internal/github/service_pr_watch_review_evidence_test.go",
+    "apps/backend/internal/github/service_pr_watch_review_order_test.go",
     "apps/backend/internal/github/pat_client_contents_test.go",
     "apps/backend/internal/github/models.go",
     "apps/backend/internal/github/mock_client.go",
@@ -61,6 +63,7 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/inbox_review_regression_test.go",
     "apps/backend/internal/github/inbox_previous_evidence.go",
     "apps/backend/internal/github/inbox_attention.go",
+    "apps/backend/internal/github/inbox_attention_test.go",
     "apps/backend/internal/github/controller_inbox_attention_test.go",
     "apps/backend/internal/github/service_inbox_refresh_test.go",
     "apps/backend/internal/github/service_pr_conflict_observation_test.go",
@@ -81,7 +84,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Same head with two requests or only two commenters, plus approval and change-request controls",
       "action": "Alternate decoded GraphQL, PAT, gh and feedback writes in both orders",
       "expected": "Identical persisted review fields per fixture and no new automation eligibility",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -95,7 +98,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Persist two requests on one head",
       "action": "Omit requests, fail a refresh, then supply explicit zero",
       "expected": "Preserve two until zero, retain independent blockers and reject stale rollback",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -107,7 +110,7 @@ Browser presentation, polling changes and new provider requests.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
 ```
 
 Save failing and passing test output including subtest names and stored-field assertions. Verify each named test actually ran. Nonvisual scope.
@@ -137,11 +140,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "The review correction passes focused reader, persistence, stale-response, partial-history, fallback and merge-safeguard regressions on the rebased candidate.",
-  "files": "GitHub GraphQL/PAT decoding, independent inbox evidence groups and freshness, PR watch fallback/sync state, and permanent GitHub/orchestrator regression tests.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log",
-  "remaining": "Local Task 01 checks are complete. Draft PR re-review and hosted CI remain pending.",
-  "next": "Review the updated draft head and its CI."
+  "progress": "The review reproduction is covered by passing permanent regressions. Both GraphQL readers paginate complete review history; request, decision and thread facts retain independent presence and freshness.",
+  "files": "GitHub GraphQL review-history pagination, evidence-aware fallback and watch merging, permanent regressions, and the review-event E2E fixture.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274/expanded.log; /root/.cache/kdev-control/runs/review-6054-1797819398274/backend-review-r4.log; /root/.cache/kdev-control/runs/review-6054-1797819398274/backend-lint-r4.log",
+  "remaining": "The corrected candidate is not committed or pushed. The original reviewer verdict and hosted CI for the revised head are pending.",
+  "next": "Commit the validated candidate and request a direct verdict from the original reviewer; push only after matching approval."
 }
 ```
 
@@ -218,6 +221,100 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Separated request totals, submitted review history, and unresolved thread evidence; retained the prior decision until complete review history or an explicit request removal established the new state."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 3,
+    "revision": "87580207fbd3dddf27db2ed4f65c30d1a01d0f4b+working-tree",
+    "digest": "038fba28e0b62bc830563e1af3e007177aee358f2e89e1591cc22cc9daf5f913",
+    "observed": "A late pending response and a sibling fallback no longer restore derived pending after a newer explicit zero. A newer true zero still clears it. Batched GraphQL responses with null review nodes or a null thread connection preserve known review decisions and unresolved-thread blockers; complete empty evidence remains independently clearable. The clean passing PR with unresolved threads remains blocked by CI automation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-r2-red-confirmed.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-recheck.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/automation-r2-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-r2-recheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-r2-red-confirmed.log": "fbd00b16c17769bf7af8ce318336a722e550ce77ad9325de05d82c0de1851ee6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-final.log": "0e89c4c82939bf7f4e66a3aedd1bfcfe4d1ea43a45b9caa4fef92cbaa74d9190",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-recheck.log": "6be3aa50b89340ab8430ade74f1c9dc147c73cfab6eb2e18eb5462ff6ecca6ce",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/automation-r2-final.log": "1fcb6d1d2764476ada5608a3c5cc591d85435019947a3c0e9db1c95d94a9de59",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-r2-recheck.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Derived pending state now requires fresh request-count evidence. GraphQL review-history and thread blockers are populated only from complete connections and nodes."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 3,
+    "revision": "87580207fbd3dddf27db2ed4f65c30d1a01d0f4b+working-tree",
+    "digest": "038fba28e0b62bc830563e1af3e007177aee358f2e89e1591cc22cc9daf5f913",
+    "observed": "Incomplete GraphQL review-history nodes no longer replace the stored changes_requested decision, and a null thread connection no longer erases its unresolved-thread count. Explicit zero request totals remain known independently; complete zero history and a true empty thread connection can clear their respective facts.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-r2-red-confirmed.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-recheck.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/automation-r2-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-r2-recheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-r2-red-confirmed.log": "fbd00b16c17769bf7af8ce318336a722e550ce77ad9325de05d82c0de1851ee6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/github-r2-recheck.log": "6be3aa50b89340ab8430ade74f1c9dc147c73cfab6eb2e18eb5462ff6ecca6ce",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/automation-r2-final.log": "1fcb6d1d2764476ada5608a3c5cc591d85435019947a3c0e9db1c95d94a9de59",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-r2-recheck.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Added complete GraphQL connection and node validation so zero counts are written only from authoritative empty evidence."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 4,
+    "revision": "87580207fbd3dddf27db2ed4f65c30d1a01d0f4b+working-tree",
+    "digest": "d7fd01d4a4ba8658d4e9e4d9738b9d3e6ca2fe1d5c133eca6b78314b5829c230",
+    "observed": "The exact reviewer reproduction failed on fallback, null-request, stale-thread and missing-history cases before the correction. Permanent regressions now pass for both reader orders, late zero ordering, independent thread freshness, null versus explicit empty requests, partial history, and complete removal. GraphQL review-history paging now covers 202 reviews for watched PRs and branch lookup; incomplete pages and malformed initial review rows remain unknown.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/expanded.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-red.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-order-failure.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-malformed-prefix-red.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-review-r4.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-lint-r4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/expanded.log": "fb364880746e12e23f17a7481b1906610fe30adeb744eff4f69191c13835c31f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-red.log": "bd9a85e49378736c7d036d4755f12962610e625b4f87e8a8a97db78c9de50d72",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-order-failure.log": "2e685ec37953f4424bf110a279b90e57d7261b561e394ea26452b707b02c4d8f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-malformed-prefix-red.log": "af745a9223b259855c13103b604819d044ac252917b1d429bdc3f64f8bda4678",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-review-r4.log": "158e8681307e300b53eea980f570f2b2052f1bf78c36177ac875d753cd4e1156",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-lint-r4.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Added paginated review-history reads to both GraphQL readers and retained independent evidence presence and freshness through fallback and writes."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 4,
+    "revision": "87580207fbd3dddf27db2ed4f65c30d1a01d0f4b+working-tree",
+    "digest": "d7fd01d4a4ba8658d4e9e4d9738b9d3e6ca2fe1d5c133eca6b78314b5829c230",
+    "observed": "Fallback snapshots without scoped evidence do not fabricate zero counts. gh and PAT null or omitted request arrays remain unknown while explicit empty arrays record zero. A known zero with incomplete review history preserves changes_requested and approvals; complete empty history clears the decision. Older request/thread observations cannot restore state after a newer zero, and CI automation stays blocked while an unresolved thread remains.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/expanded.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-red.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-order-failure.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-malformed-prefix-red.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-review-r4.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-lint-r4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/expanded.log": "fb364880746e12e23f17a7481b1906610fe30adeb744eff4f69191c13835c31f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-red.log": "bd9a85e49378736c7d036d4755f12962610e625b4f87e8a8a97db78c9de50d72",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-order-failure.log": "2e685ec37953f4424bf110a279b90e57d7261b561e394ea26452b707b02c4d8f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/review-history-r3-malformed-prefix-red.log": "af745a9223b259855c13103b604819d044ac252917b1d429bdc3f64f8bda4678",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-review-r4.log": "158e8681307e300b53eea980f570f2b2052f1bf78c36177ac875d753cd4e1156",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-lint-r4.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Kept request totals, submitted review history and unresolved threads independent, with completeness and freshness required for each clear."
   }
 ]
 ```

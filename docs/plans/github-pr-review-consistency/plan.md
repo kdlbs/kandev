@@ -85,7 +85,9 @@ and after reload. Exact project commands are in Task 02.
 - `inactive-review`: passed 2 Chromium tests and 2 mobile-Chromium tests; both rows remained blue before entry and after reload, showed two requests, and turned gray after explicit removal while the comment stayed visible.
 - Compact summary precedence tests passed; the projector no longer classifies unresolved comment threads as a PR failure.
 - Changed-Go lint, full web lint, typecheck, E2E sleep lint, repository formatting and `git diff --check` passed.
-- Desktop and phone captures were inspected for row color, request count, comment visibility and clipping. CI remains pending for Draft PR.
+- Desktop and phone captures were inspected for row color, request count, comment visibility and clipping. Hosted CI must be refreshed for the corrected PR head.
+- The additional review fixes for late pending responses and incomplete GraphQL review evidence pass focused backend and CI-automation regressions. Fresh desktop Chromium (3 tests) and phone Chromium (2 tests) passed on the corrected candidate; current phone captures were inspected, and the unchanged desktop captures remain applicable.
+- Exact-head reviewer approval and hosted CI for the corrected candidate are pending.
 
 ## Risks
 

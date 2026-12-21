@@ -357,6 +357,19 @@ func reviewThreadsFixture(
 	}
 }
 
+func reviewHistoryFixture(
+	totalCount int,
+	nodes []map[string]any,
+	hasPreviousPage bool,
+	startCursor string,
+) map[string]any {
+	return map[string]any{
+		"totalCount": totalCount,
+		"nodes":      nodes,
+		"pageInfo":   map[string]any{"hasPreviousPage": hasPreviousPage, "startCursor": startCursor},
+	}
+}
+
 func batchedPRFixture(
 	title string,
 	url string,
@@ -370,7 +383,7 @@ func batchedPRFixture(
 		"headRefName": "feat", "baseRefName": "main", "headRefOid": "abc",
 		"author":    map[string]any{"login": "alice"},
 		"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-		"reviews":        map[string]any{"nodes": []any{}},
+		"reviews":        reviewHistoryFixture(0, []map[string]any{}, false, ""),
 		"reviewRequests": map[string]any{"totalCount": 0},
 		"reviewThreads":  reviewThreadsFixture(totalCount, nodes, hasNextPage, endCursor),
 		"commits":        map[string]any{"nodes": []any{}},
@@ -415,6 +428,17 @@ func reviewThreadPagesResponse(t *testing.T, pages ...map[string]any) string {
 	return mustJSON(t, map[string]any{
 		"data": data,
 	})
+}
+
+func reviewHistoryPageResponse(t *testing.T, pages ...map[string]any) string {
+	t.Helper()
+	data := make(map[string]any, len(pages))
+	for i, page := range pages {
+		data[fmt.Sprintf("repo%d", i)] = map[string]any{
+			"pr0": map[string]any{"reviews": page},
+		}
+	}
+	return mustJSON(t, map[string]any{"data": data})
 }
 
 func batchedBranchReviewThreadsResponse(
@@ -735,6 +759,163 @@ func TestRunBatchedPRQuery_PaginatesResolvedReviewThreads(t *testing.T) {
 	status := got[prStatusCacheKey("o", "r", 42)]
 	if status.UnresolvedReviewThreads != 0 {
 		t.Fatalf("UnresolvedReviewThreads = %d, want 0", status.UnresolvedReviewThreads)
+	}
+}
+
+func TestRunBatchedPRQuery_PaginatesReviewHistory(t *testing.T) {
+	const reviewPageSize = graphQLReviewHistoryPageSize
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-03T00:00:00Z",
+		},
+	}
+	for i := 1; i < reviewPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	olderReviews := make([]map[string]any, 0, reviewPageSize)
+	for i := 0; i < reviewPageSize; i++ {
+		olderReviews = append(olderReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("older-reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	oldestReviews := []map[string]any{
+		{
+			"state": "APPROVED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-01T00:00:00Z",
+		},
+		{
+			"state": "CHANGES_REQUESTED", "author": map[string]any{"login": "carol"},
+			"submittedAt": "2026-01-01T00:00:00Z",
+		},
+	}
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = reviewHistoryFixture(202, latestReviews, true, "history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(202, olderReviews, true, "history-middle")),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(202, oldestReviews, false, "history-older")),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(exec.queries) != 3 {
+		t.Fatalf("GraphQL query count = %d, want initial and two history pages", len(exec.queries))
+	}
+	if !strings.Contains(exec.queries[0], `reviews(last: 100)`) ||
+		!strings.Contains(exec.queries[0], `totalCount nodes`) ||
+		!strings.Contains(exec.queries[0], `pageInfo { hasPreviousPage startCursor }`) ||
+		!strings.Contains(exec.queries[1], `query ReviewHistoryPages`) ||
+		!strings.Contains(exec.queries[1], `before: "history-start"`) ||
+		!strings.Contains(exec.queries[2], `before: "history-middle"`) {
+		t.Fatalf("review history pagination queries are incomplete: %#v", exec.queries)
+	}
+	status := got[prStatusCacheKey("o", "r", 42)]
+	if !status.ReviewCountsPopulated || status.ReviewCount != 1 || status.ReviewState != computedReviewStateChangesRequested {
+		t.Fatalf("review history = populated:%v approvals:%d state:%q, want true, 1 and changes_requested",
+			status.ReviewCountsPopulated, status.ReviewCount, status.ReviewState)
+	}
+}
+
+func TestRunBatchedBranchQuery_PaginatesReviewHistory(t *testing.T) {
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		},
+	}
+	for i := 1; i < graphQLReviewHistoryPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	pr := batchedPRFixture("Busy branch PR", "https://x/42", 0, nil, false, "")
+	pr["number"] = 42
+	pr["reviews"] = reviewHistoryFixture(101, latestReviews, true, "branch-history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{
+			"b0": map[string]any{"pullRequests": map[string]any{"nodes": []any{pr}}},
+		}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(101, []map[string]any{
+			{
+				"state": "CHANGES_REQUESTED", "author": map[string]any{"login": "alice"},
+				"submittedAt": "2026-01-01T00:00:00Z",
+			},
+		}, false, "branch-history-older")),
+	}}
+
+	got, err := runBatchedBranchQuery(context.Background(), exec, []graphQLBranchRef{
+		{Owner: "o", Repo: "r", Branch: "feat"},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	status := got.Statuses[graphqlBranchKey("o", "r", "feat")]
+	if status == nil || !status.ReviewCountsPopulated || status.ReviewState != computedReviewStateChangesRequested {
+		t.Fatalf("branch review history = %#v, want complete changes-requested status", status)
+	}
+}
+
+func TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage(t *testing.T) {
+	latestReviews := []map[string]any{
+		{
+			"state": "COMMENTED", "author": map[string]any{"login": "alice"},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		},
+	}
+	for i := 1; i < graphQLReviewHistoryPageSize; i++ {
+		latestReviews = append(latestReviews, map[string]any{
+			"state": "COMMENTED", "author": map[string]any{"login": fmt.Sprintf("reviewer-%02d", i)},
+			"submittedAt": "2026-01-02T00:00:00Z",
+		})
+	}
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = reviewHistoryFixture(101, latestReviews, true, "history-start")
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+		reviewHistoryPageResponse(t, reviewHistoryFixture(101, []map[string]any{}, false, "history-older")),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err == nil || got != nil {
+		t.Fatalf("incomplete review page returned statuses %#v and error %v, want error without partial status", got, err)
+	}
+}
+
+func TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory(t *testing.T) {
+	initialPR := batchedPRFixture("Busy PR", "https://x/42", 0, nil, false, "")
+	initialPR["reviews"] = map[string]any{
+		"totalCount": 101,
+		"nodes":      []any{nil},
+		"pageInfo":   map[string]any{"hasPreviousPage": true, "startCursor": "history-start"},
+	}
+	exec := &stubGraphQLExecutor{responses: []string{
+		mustJSON(t, map[string]any{"data": map[string]any{"repo0": map[string]any{"pr0": initialPR}}}),
+	}}
+
+	got, err := runBatchedPRQuery(context.Background(), exec, []graphQLPRRef{
+		{Owner: "o", Repo: "r", Number: 42},
+	})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if len(exec.queries) != 1 {
+		t.Fatalf("GraphQL query count = %d, want only the incomplete initial observation", len(exec.queries))
+	}
+	status := got[prStatusCacheKey("o", "r", 42)]
+	if status.ReviewCountsPopulated {
+		t.Fatal("malformed initial review history was completed from older pages")
 	}
 }
 

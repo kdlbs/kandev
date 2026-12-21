@@ -355,7 +355,7 @@ func TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested(t *testing.
 	}
 
 	partialRaw = batchedPRResult{}
-	completeJSON := `{"state":"OPEN","headRefOid":"head","baseRefName":"main","baseRefOid":"base","reviewDecision":null,"reviewRequests":{"totalCount":0},"reviews":{"nodes":[],"pageInfo":{"hasPreviousPage":false}}}`
+	completeJSON := `{"state":"OPEN","headRefOid":"head","baseRefName":"main","baseRefOid":"base","reviewDecision":null,"reviewRequests":{"totalCount":0},"reviews":{"totalCount":0,"nodes":[],"pageInfo":{"hasPreviousPage":false,"startCursor":null}}}`
 	if err = json.Unmarshal([]byte(completeJSON), &partialRaw); err != nil {
 		t.Fatal(err)
 	}
@@ -385,11 +385,13 @@ func TestGraphQLReviewHistoryRequiresCompleteConnection(t *testing.T) {
 	}{
 		{name: "omitted", json: `{}`},
 		{name: "null", json: `{"reviews":null}`},
-		{name: "nodes omitted", json: `{"reviews":{"pageInfo":{"hasPreviousPage":false}}}`},
-		{name: "nodes null", json: `{"reviews":{"nodes":null,"pageInfo":{"hasPreviousPage":false}}}`},
-		{name: "truncated", json: `{"reviews":{"nodes":[],"pageInfo":{"hasPreviousPage":true}}}`},
-		{name: "complete empty", json: `{"reviews":{"nodes":[],"pageInfo":{"hasPreviousPage":false}}}`, want: true},
-		{name: "complete populated", json: `{"reviews":{"nodes":[{"state":"CHANGES_REQUESTED"}],"pageInfo":{"hasPreviousPage":false}}}`, want: true},
+		{name: "nodes omitted", json: `{"reviews":{"totalCount":0,"pageInfo":{"hasPreviousPage":false}}}`},
+		{name: "nodes null", json: `{"reviews":{"totalCount":0,"nodes":null,"pageInfo":{"hasPreviousPage":false}}}`},
+		{name: "missing count", json: `{"reviews":{"nodes":[],"pageInfo":{"hasPreviousPage":false}}}`},
+		{name: "count mismatch", json: `{"reviews":{"totalCount":1,"nodes":[],"pageInfo":{"hasPreviousPage":false}}}`},
+		{name: "truncated", json: `{"reviews":{"totalCount":1,"nodes":[],"pageInfo":{"hasPreviousPage":true}}}`},
+		{name: "complete empty", json: `{"reviews":{"totalCount":0,"nodes":[],"pageInfo":{"hasPreviousPage":false}}}`, want: true},
+		{name: "complete populated", json: `{"reviews":{"totalCount":1,"nodes":[{"state":"CHANGES_REQUESTED"}],"pageInfo":{"hasPreviousPage":false}}}`, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

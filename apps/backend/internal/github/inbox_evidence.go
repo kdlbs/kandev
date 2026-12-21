@@ -307,26 +307,103 @@ func (raw *batchedPRResult) UnmarshalJSON(data []byte) error {
 	if err := populateBatchedInboxFieldPresence(raw, fields); err != nil {
 		return err
 	}
-	raw.reviewHistoryPopulated = graphQLReviewHistoryComplete(fields["reviews"])
+	connection, reviewHistoryValid := decodeReviewHistoryConnection(fields["reviews"])
+	raw.reviewHistoryPopulated = reviewHistoryValid && !*connection.PageInfo.HasPreviousPage &&
+		*connection.TotalCount == len(connection.Nodes)
+	raw.reviewHistoryContinuationAvailable = reviewHistoryValid && *connection.PageInfo.HasPreviousPage
+	raw.reviewThreadsPopulated = graphQLReviewThreadConnectionComplete(fields["reviewThreads"])
 	return nil
 }
 
-func graphQLReviewHistoryComplete(value json.RawMessage) bool {
+func decodeReviewHistoryConnection(value json.RawMessage) (reviewHistoryConnection, bool) {
+	if isNullGraphQLValue(value) {
+		return reviewHistoryConnection{}, false
+	}
+	var connection reviewHistoryConnection
+	if err := json.Unmarshal(value, &connection); err != nil || connection.TotalCount == nil ||
+		*connection.TotalCount < 0 || connection.Nodes == nil || connection.PageInfo.HasPreviousPage == nil ||
+		*connection.TotalCount < len(connection.Nodes) {
+		return reviewHistoryConnection{}, false
+	}
+	for _, node := range connection.Nodes {
+		if !knownGraphQLReviewState(node.State) {
+			return reviewHistoryConnection{}, false
+		}
+	}
+	if *connection.PageInfo.HasPreviousPage &&
+		(*connection.TotalCount == len(connection.Nodes) || connection.PageInfo.StartCursor == nil ||
+			strings.TrimSpace(*connection.PageInfo.StartCursor) == "") {
+		return reviewHistoryConnection{}, false
+	}
+	return connection, true
+}
+
+func graphQLConnectionNodes(value json.RawMessage) ([]json.RawMessage, json.RawMessage, bool) {
 	if len(value) == 0 || string(value) == jsonNullLiteral {
-		return false
+		return nil, nil, false
 	}
 	var connection struct {
 		Nodes    json.RawMessage `json:"nodes"`
-		PageInfo struct {
-			HasPreviousPage *bool `json:"hasPreviousPage"`
-		} `json:"pageInfo"`
+		PageInfo json.RawMessage `json:"pageInfo"`
 	}
 	if err := json.Unmarshal(value, &connection); err != nil || len(connection.Nodes) == 0 ||
-		string(connection.Nodes) == jsonNullLiteral || connection.PageInfo.HasPreviousPage == nil || *connection.PageInfo.HasPreviousPage {
-		return false
+		string(connection.Nodes) == jsonNullLiteral || len(connection.PageInfo) == 0 || string(connection.PageInfo) == jsonNullLiteral {
+		return nil, nil, false
 	}
 	var nodes []json.RawMessage
-	return json.Unmarshal(connection.Nodes, &nodes) == nil && nodes != nil
+	if err := json.Unmarshal(connection.Nodes, &nodes); err != nil || nodes == nil {
+		return nil, nil, false
+	}
+	return nodes, connection.PageInfo, true
+}
+
+func graphQLNodesComplete(nodes []json.RawMessage, complete func(json.RawMessage) bool) bool {
+	for _, node := range nodes {
+		if !complete(node) {
+			return false
+		}
+	}
+	return true
+}
+
+func knownGraphQLReviewState(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case reviewStateApproved, reviewStateChangesRequested, reviewStateCommented, reviewStatePending, "DISMISSED":
+		return true
+	default:
+		return false
+	}
+}
+
+func graphQLReviewThreadConnectionComplete(value json.RawMessage) bool {
+	nodes, pageInfo, ok := graphQLConnectionNodes(value)
+	if !ok {
+		return false
+	}
+	var info struct {
+		HasNextPage *bool   `json:"hasNextPage"`
+		EndCursor   *string `json:"endCursor"`
+	}
+	if err := json.Unmarshal(pageInfo, &info); err != nil || info.HasNextPage == nil {
+		return false
+	}
+	if !graphQLNodesComplete(nodes, graphQLReviewThreadNodeComplete) {
+		return false
+	}
+	return !*info.HasNextPage || (info.EndCursor != nil && strings.TrimSpace(*info.EndCursor) != "")
+}
+
+func graphQLReviewThreadNodeComplete(node json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(node, &fields); err != nil || fields == nil {
+		return false
+	}
+	resolved, ok := fields["isResolved"]
+	if !ok || len(resolved) == 0 || string(resolved) == jsonNullLiteral {
+		return false
+	}
+	var isResolved bool
+	return json.Unmarshal(resolved, &isResolved) == nil
 }
 
 type inboxEvidenceFingerprintKey struct{}
