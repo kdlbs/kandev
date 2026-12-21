@@ -318,13 +318,49 @@ func TestPromptUsagePublishFailureFencesCumulativeCounter(t *testing.T) {
 	}
 	svc.publishPromptUsage(ctx, payload, session, "turn-fence")
 
-	var reason string
-	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT reason FROM task_usage_receipts WHERE task_id = 'task-fence' AND status = 'gap' ORDER BY created_at DESC LIMIT 1`).Scan(&reason))
-	require.Equal(t, "missing_baseline", reason)
-	var highWater int64
-	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT high_water FROM task_usage_counters WHERE counter_key = 'oc-fence'`).Scan(&highWater))
-	require.EqualValues(t, 100, highWater)
+	usage.ProviderReportedCostCumulativePresent = false
+	usage.CounterGapReason = "missing_counter_endpoint"
+	payload.Data.PromptGeneration++
+	svc.publishPromptUsage(ctx, payload, session, "turn-fence")
+
+	for _, generation := range []uint64{2, 3} {
+		var reason string
+		var highWater int64
+		eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, generation)
+		require.NoError(t, repo.DB().QueryRowContext(ctx, `
+			SELECT reason, counter_high_water FROM task_usage_receipts
+			WHERE usage_event_id = ? AND status = 'gap'`, eventID).Scan(&reason, &highWater))
+		require.EqualValues(t, 100, highWater)
+		require.Equal(t, "usage_admission_failed", reason)
+	}
+
+	// A late lower endpoint cannot become the baseline and make a rebound billable.
+	for _, step := range []struct {
+		id     string
+		amount int64
+		reason string
+		cost   int64
+	}{
+		{"late", 80, "counter_decrease", 0},
+		{"reanchor", 120, "unknown_counter_interval", 0},
+		{"next", 135, "", 15},
+	} {
+		result, err := repo.AcceptTaskUsageEvent(ctx, &models.TaskUsageEvent{
+			UsageEventID: step.id, TaskID: payload.TaskID, SessionID: payload.SessionID,
+			CounterKey: usage.CounterKey, CounterMode: usage.CounterMode,
+			CounterCurrency: usage.CostCurrency, CounterEpoch: usage.CounterEpoch,
+			CumulativeCostCents: &step.amount, OccurredAt: time.Now().UTC(),
+		})
+		require.NoError(t, err, step.id)
+		if step.reason != "" {
+			require.Equal(t, models.UsageAcceptanceGap, result.Status, step.id)
+			require.Equal(t, step.reason, result.Reason, step.id)
+		} else {
+			require.Equal(t, models.UsageAcceptanceAccepted, result.Status, step.id)
+		}
+		require.Equal(t, step.cost, result.AcceptedCost, step.id)
+	}
 	var rows int
 	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM task_usage_events WHERE task_id = 'task-fence'`).Scan(&rows))
-	require.Zero(t, rows)
+	require.Equal(t, 1, rows)
 }

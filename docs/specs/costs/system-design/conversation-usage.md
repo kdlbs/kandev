@@ -302,9 +302,12 @@ before acknowledging admission through the orchestrator, using the existing bus
 for notification. Preserve the original occurrence time and head-of-line order
 across retries. Retry pending keys in bounded pages on restart or lost wakeup.
 Cap outstanding bytes and age. Fail admission explicitly on exhaustion or storage
-failure, retry from the producer where possible and fence continuity on loss. A
-failed publish records a gap receipt and fences cumulative high water only after
-the exhausted retry bound.
+failure, retry from the producer where possible and fence continuity on loss.
+Exhausted admission retries leave an admission-failure gap and preserve the
+highest known cumulative endpoint without booking cost. A lower endpoint
+cannot re-establish continuity. The first subsequent monotonic sample anchors
+the counter before billing resumes. Notification failures after durable
+admission leave the staged measurement available for recovery.
 Record sanitized stage, transport, reason and opaque correlation ID for decode,
 binding, publish, queue, shutdown, validation, duplicate, mode conflict, retention,
 write and delivery outcomes. Expose these outcomes through structured backend logs. Extend the writer's

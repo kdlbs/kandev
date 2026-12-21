@@ -411,6 +411,44 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "selection",
+    "attempt": 7,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "539d647700860a13c9e039ba9e75f5fbb11c5e0f69f9a03cf85c0502193e1730",
+    "observed": "Codex response selection, same-turn boundaries, replay, and fallback validation passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the admission gap, stale counter endpoint, recovery and existing focused usage behavior. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "binding",
+    "attempt": 7,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "539d647700860a13c9e039ba9e75f5fbb11c5e0f69f9a03cf85c0502193e1730",
+    "observed": "Native binding and recovery fixtures passed, including acknowledged staging and preservation of an unknown child model. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the admission gap, stale counter endpoint, recovery and existing focused usage behavior. Earlier scenario evidence is retained."
   }
 ]
 ```

@@ -155,12 +155,14 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		}
 	}
 	if event.CounterGapReason != "" {
-		if event.CounterGapReason == "missing_counter_endpoint" {
-			if err := r.breakUsageCounterContinuityTx(ctx, tx, event); err != nil {
+		var highWater int64
+		if event.CounterGapReason == "missing_counter_endpoint" || event.CounterGapReason == models.UsageGapAdmissionFailed {
+			highWater, err = r.breakUsageCounterContinuityTx(ctx, tx, event)
+			if err != nil {
 				return nil, err
 			}
 		}
-		return r.acceptCounterGapWithTokensTx(ctx, tx, event, mismatch, 0)
+		return r.acceptCounterGapWithTokensTx(ctx, tx, event, mismatch, highWater)
 	}
 
 	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
@@ -422,16 +424,21 @@ func (r *Repository) applyUsageCounterTx(
 	return decision, err
 }
 
-func (r *Repository) breakUsageCounterContinuityTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) error {
+func (r *Repository) breakUsageCounterContinuityTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) (int64, error) {
 	now := time.Now().UTC()
-	if _, err := r.insertUsageCounterRowTx(ctx, tx, event, 0, 1, now); err != nil {
-		return err
+	endpoint := max(0, coalesceInt64(event.CumulativeCostCents))
+	if _, err := r.insertUsageCounterRowTx(ctx, tx, event, endpoint, 1, now); err != nil {
+		return 0, err
 	}
-	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+	// Preserve the greatest known endpoint while fencing the unaccepted interval.
+	var highWater int64
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		UPDATE task_usage_counters
-		   SET observed = 0, revision = revision + 1, updated_at = ?
-		 WHERE counter_key = ?`), now, event.CounterKey)
-	return err
+		   SET high_water = CASE WHEN high_water < ? THEN ? ELSE high_water END,
+		       observed = 0, revision = revision + 1, updated_at = ?
+		 WHERE counter_key = ?
+		RETURNING high_water`), endpoint, endpoint, now, event.CounterKey).Scan(&highWater)
+	return highWater, err
 }
 
 func (r *Repository) advanceExistingUsageCounterTx(

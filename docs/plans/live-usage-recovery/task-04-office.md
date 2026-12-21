@@ -296,6 +296,27 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked Office-disabled construction and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "budget",
+    "attempt": 8,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "7551530c5124bafa089f03fb5bfc3135344f065164a0ec6d02769b6de34bc8ad",
+    "observed": "Original-period budget evaluation, independent workspace delivery and retry, and PostgreSQL window queries passed. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt": "abac0509a690e2c4a9e9ca145094d63c8aee98cb5f2b49a6febd8ce93efd8c0a",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
   }
 ]
 ```

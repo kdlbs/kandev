@@ -81,8 +81,8 @@ func (s *Service) recordUsageAdmissionLoss(ctx context.Context, event *models.Ta
 	if event.OccurredAt.IsZero() {
 		event.OccurredAt = time.Now().UTC()
 	}
-	if event.CounterMode == "cumulative" && event.CounterKey != "" && event.CumulativeCostCents != nil {
-		event.CounterGapReason = "missing_counter_endpoint"
+	if event.CounterMode == "cumulative" && event.CounterKey != "" {
+		event.CounterGapReason = reason
 		if store, ok := s.repo.(taskUsageAcceptanceStore); ok {
 			if _, err := store.AcceptTaskUsageEvent(ctx, event); err == nil {
 				return

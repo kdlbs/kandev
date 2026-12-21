@@ -417,6 +417,48 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "audit",
+    "attempt": 7,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "fe575991b1f123366cd1484d866a827359270c97fa9682be1ad8408f2d149260",
+    "observed": "The bounded audit, dry-run, scope and conflict regressions passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "repair",
+    "attempt": 7,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "fe575991b1f123366cd1484d866a827359270c97fa9682be1ad8408f2d149260",
+    "observed": "Apply, repeat, rollback, undo, Office attribution, live replay fencing and recovered conversation turns passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
   }
 ]
 ```

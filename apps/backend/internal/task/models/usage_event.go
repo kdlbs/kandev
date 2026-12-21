@@ -112,6 +112,7 @@ const (
 	UsageAcceptanceAccepted  = "accepted"
 	UsageAcceptanceDuplicate = "duplicate"
 	UsageAcceptanceGap       = "gap"
+	UsageGapAdmissionFailed  = "usage_admission_failed"
 )
 
 // TaskUsageCounter is one durable cumulative provider counter checkpoint.

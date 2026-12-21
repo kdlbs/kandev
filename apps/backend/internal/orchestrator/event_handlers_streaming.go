@@ -4718,15 +4718,17 @@ func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *l
 	if model, agentType := resolvePromptUsageLabels(payload, session); model != "" || agentType != "" {
 		event.Model, event.AgentType = model, agentType
 	}
-	if usage.ProviderReportedCostCumulativePresent {
-		amount := usage.ProviderReportedCostCumulativeSubcents
+	if usage.ProviderReportedCostCumulativePresent || usage.CounterGapReason == "missing_counter_endpoint" {
 		event.CounterMode = "cumulative"
 		event.CounterKey = usage.CounterKey
 		event.CounterCurrency = usage.CostCurrency
 		event.CounterEpoch = usage.CounterEpoch
+	}
+	if usage.ProviderReportedCostCumulativePresent {
+		amount := usage.ProviderReportedCostCumulativeSubcents
 		event.CumulativeCostCents = &amount
 	}
-	s.recordUsageAdmissionLoss(ctx, event, "usage_admission_failed")
+	s.recordUsageAdmissionLoss(ctx, event, models.UsageGapAdmissionFailed)
 }
 
 func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {

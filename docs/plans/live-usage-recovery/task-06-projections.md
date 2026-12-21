@@ -950,6 +950,110 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
         "visual": "The estimate and token amount remain visible at the top of the scrollable drawer."
       }
     }
+  },
+  {
+    "id": "sources",
+    "attempt": 9,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "c3ebaf7c580d84881b261b921cb4eaa00c2a9c2d60c6fcf186ffc40e59a2e47b",
+    "observed": "Native and preview sources selected a single contribution in temporary SQLite after integrating current main. Earlier PostgreSQL and Office retry evidence still applies to the unchanged feature code.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-kubernetes-build-identity.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-kubernetes-build-identity.txt": "fd43087d37920fe8e60ab34aa42b035e16d4ab4b25e3b4ed5e7038944b2586ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "workflow",
+    "attempt": 9,
+    "revision": "d33807e6552b plus the cumulative admission-fence fix",
+    "digest": "c3ebaf7c580d84881b261b921cb4eaa00c2a9c2d60c6fcf186ffc40e59a2e47b",
+    "observed": "The SQLite integration passed plugin import, Office delivery, correction, and task, session, workflow and Stats totals. The older PostgreSQL result, mock-agent browser proof and simulated visual captures are carried forward. The workflow build contract accepts the GitHub-SHA version passed to Make and rejects an invalid version.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/continuation-browser.txt",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-readback.json",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-stats-desktop.png",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-stats-phone.png",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-kubernetes-build-identity.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/continuation-browser.txt": "4551d39e688337deebcddfdf9d2f3cc073c741aec88caada0609c3f8bb8eb3a6",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-readback.json": "1e3b85658b71be0ecc9363cebd76dd90a1b6d437fae655eacd6ad2d347a542c8",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-stats-desktop.png": "2eac6b1f20364a48d1770f340ede54a14437f0120c4f2d8384faa999a867f272",
+      "docs/plans/live-usage-recovery/evidence/continuation-preview-stats-phone.png": "e392595f4e64a0c9a6a12e61616e37567052d7b2d1df7cb6b50803438d392319",
+      "docs/plans/live-usage-recovery/evidence/continuation-desktop-loading.png": "eb96ed928a8d773567d125a00bf55f8c9da5075dc06c157ef8387d16a451aa57",
+      "docs/plans/live-usage-recovery/evidence/continuation-desktop-partial.png": "f9a9dfbc4cde1ceca93fc09870522c5a37e60136307476a48402f48bf121b48c",
+      "docs/plans/live-usage-recovery/evidence/continuation-desktop-refreshed.png": "4b0cd9f6f0959a37d793f68fd42bf7394ee94181a9415d18a45651854309d0a2",
+      "docs/plans/live-usage-recovery/evidence/continuation-phone-loading.png": "d54cd9aaaa43e19e4bf6fb631b0c234d763b2ededb71ac06ee326fc6c94d0c7f",
+      "docs/plans/live-usage-recovery/evidence/continuation-phone-partial.png": "3ca0b75ab27f32673d8d53a9b3140fd5b0fdf8dabb33db3a7bc7898eb7c8fb0d",
+      "docs/plans/live-usage-recovery/evidence/continuation-phone-refreshed.png": "8ffc5ffb765d0fca2232176c2be17cf5aa2206faa5c359430f97984bea0ea7b7",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-kubernetes-build-identity.txt": "fd43087d37920fe8e60ab34aa42b035e16d4ab4b25e3b4ed5e7038944b2586ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained.",
+    "review": {
+      "desktop/loading": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-desktop-loading.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The pending status and close controls are visible as soon as the panel opens.",
+        "visual": "The pending text and session heading have clear hierarchy in the anchored popover."
+      },
+      "desktop/partial": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-desktop-partial.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The token count, amount and partial status appear together before the breakdown.",
+        "visual": "Amounts align at the right and the partial notice is legible above the scroll region."
+      },
+      "desktop/refreshed": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-desktop-refreshed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The estimated cost and token total are visible at the top after reload.",
+        "visual": "The estimate and breakdown remain aligned, with the longer ledger section scrollable."
+      },
+      "phone/loading": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-phone-loading.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The pending status and close controls are visible as soon as the panel opens.",
+        "visual": "The drawer title, pending text and both dismiss controls fit without clipping."
+      },
+      "phone/partial": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-phone-partial.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The token count, amount and partial status appear together before the breakdown.",
+        "visual": "The turn amount and partial status fit in the drawer and the longer details scroll."
+      },
+      "phone/refreshed": {
+        "capture": "docs/plans/live-usage-recovery/evidence/continuation-phone-refreshed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The estimated cost and token total are visible at the top after reload.",
+        "visual": "The estimate and token amount remain visible at the top of the scrollable drawer."
+      }
+    }
   }
 ]
 ```
