@@ -60,6 +60,8 @@ UI-02 desktop Plan panel   |                        [Implement|v] [Download] [Hi
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/e2e-tests-workflow-contract_test.py",
+    "apps/web/e2e/scripts/kubernetes-pins.test.ts",
     "apps/web/components/task/task-plan-panel-header.tsx",
     "apps/web/components/task/task-plan-panel-header.test.tsx",
     "apps/web/components/task/task-plan-panel.tsx",
@@ -132,6 +134,17 @@ scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && pnpm e2e:run --projec
 scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project mobile-chrome tests/task/mobile-plan-toolbar-implement.spec.ts tests/task/mobile-plan-download.spec.ts'
 scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project chromium tests/task/plan-toolbar-implement.spec.ts tests/task/plan-download.spec.ts'
 git diff --check
+```
+
+### CI follow-up
+
+The backend build now runs through a timing wrapper. Check the version
+received by the build in the workflow test. The Kubernetes tests still
+check the tool and image versions. This correction changes only tests.
+
+```bash
+python3 .github/scripts/e2e-tests-workflow-contract_test.py
+(cd apps/web && pnpm exec vitest run e2e/scripts/kubernetes-pins.test.ts --retry=0)
 ```
 
 ## Files likely touched
@@ -430,6 +443,85 @@ in the existing desktop and coarse-pointer tests.
       },
       "phone/disabled": {
         "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Implementation starts once. The action stays disabled on reload.",
+        "visual_verdict": "pass",
+        "visual": "At 390px the disabled frame keeps the same left inset as the enabled frame. The right icons remain distinct."
+      }
+    }
+  },
+  {
+    "id": "plan-action-alignment",
+    "attempt": 7,
+    "revision": "50bed2046ee369f6ad36eb3145ae773722d89a0c with the CI test correction",
+    "digest": "978e70d1f2b8347f98185a2cb60b2888cbe2f9048996aff15702db3aebe884d7",
+    "observed": "All 14 browser tests, 11 header tests, Kubernetes pin tests and workflow contract tests passed on the updated base. The build test rejected an invalid version in an isolated copy.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/local.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/negative.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/pins-red.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.5BwnN2yV.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.5hcZaZIQ.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/local.log": "09a90e88369f06e501e06ba1c3c966931950898896bea365039a4b7936aa3157",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/negative.log": "49414cf9b31669c6f0f08df278ca20a98e8ba99bdbb2c451f5620922fa92a0cc",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/pins-red.log": "41d19d7e0a380055446bb65a48977cab8bf6ac5c27b1639e4d3c93a76a8f0f87",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome.log": "cc753261865979d73e1f4d07ae1b2f6b9ec45122e339e47415c5ebc9c7ce1b52",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.5BwnN2yV.log": "b03656645fa25c49c53ed9f47d433cb009812480b8ab0dcebc8a7fc19d84bdc0",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium.log": "f0a68b1cd77b364b02130c029df91c28561e4ecf968e0a34f84ac76b3531f994",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.5hcZaZIQ.log": "71eb5acf3ef3e7e0a56b458c5e6db461812325a18e3493279e2e8b8f0eccea22",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-download-desktop.png": "2d689afc8b7b93e12be46f8b988414bc05b9a245056a1d59666269b2f0fdcd39",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-download-narrow.png": "7d1888160496b86c84b186fd4f93837614e4a1089580c23394f16b7434ac4c7b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-fine-pointer-phone.png": "0d295ef3afab5a2ce0715b1059542a3372d4286a4bdd8962ae4f18e6f71a413b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png": "be86eca613eb818a5008780444dbc28c2d68f9a4d9f3dbf8db8770305ce4c00c",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png": "e84cbb8cc22a15aa1e4fd2cd0cdef79a1fd9a4ed222ba22227e0cd34c8a50961",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/disabled.png": "a00cc6934d541ac825ccde642f91ed6b3e4184ae2e72c9d8452a59fdb1df683d"
+    },
+    "verdict": "pass",
+    "resolution": "After the build command changed on main, checked the version received by the backend build instead of matching the shell command text. Rebuilt stale test fixtures before rerunning the browser checks.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-download-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280px, the three existing actions stay together and Download works directly.",
+        "visual_verdict": "pass",
+        "visual": "The split frame stays beside the utility icons at the right edge of the fixed header."
+      },
+      "desktop/narrow": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-download-narrow.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tab and Shift+Tab bring the full target into view. Enter opens History and Escape restores focus.",
+        "visual_verdict": "pass",
+        "visual": "The row scrolls inside the panel. History has a visible focus outline at the end, with part of Implement scrolled out of view."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/chromium/plan-download--plan-fine-pointer-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 375px, the same controls remain visible without opening another menu.",
+        "visual_verdict": "pass",
+        "visual": "The split frame aligns with the leading inset while the utility pair sits at the opposite edge."
+      },
+      "phone/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 390px, the primary action and menu are directly accessible. Escape returns focus to the trigger.",
+        "visual_verdict": "pass",
+        "visual": "The split frame starts at the left inset. The gap separates it from Download and History without wrapping."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clearing the draft hides Implement. Undo restores it in the same row.",
+        "visual_verdict": "pass",
+        "visual": "At 390px, disabled Download and active History keep their positions. The editor stays below the fixed toolbar."
+      },
+      "phone/disabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/pins/disabled.png",
         "simplicity_verdict": "pass",
         "simplicity": "Implementation starts once. The action stays disabled on reload.",
         "visual_verdict": "pass",
