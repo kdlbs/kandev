@@ -345,8 +345,6 @@
   "backgroundRunningTitle_other": "Ŕũńńĩńĝ ŵōŕķ ({{count}})",
   "backgroundStateCompleted": "Ćōḿƥĺēţēď",
   "backgroundStateEnded": "Ēńďēď",
-  "activityFailureCount_one": "ƒáĩĺēď {{count}}",
-  "activityFailureCount_other": "ƒáĩĺēď {{count}}",
   "backgroundStateFailed": "Ƒàĩĺēď",
   "backgroundStateInterrupted": "Ĩńţēŕŕũƥţēď",
   "backgroundStateRunning": "Ŕũńńĩńĝ",

@@ -248,6 +248,7 @@ export function quickChatFailureInspection(phone: boolean) {
     });
     const verifyFailureHistory = async () => {
       await expect(group).toHaveAttribute("aria-expanded", "false");
+      await expect(group).not.toContainText("2 failed");
       await expect(dialog.getByTestId("activity-command")).toHaveCount(0);
       await waitForTranscriptOverflow(list);
       await waitForTranscriptEnd(list);
@@ -284,7 +285,7 @@ export function quickChatFailureInspection(phone: boolean) {
       await expect(group).toHaveAttribute("aria-expanded", "true");
       const entries = dialog.locator("[data-activity-entry]");
       await expect(entries).toHaveCount(6);
-      await expect(dialog.getByTestId("activity-failure-count")).toHaveText("2 failed");
+      await expect(group).not.toContainText("2 failed");
       await expect(
         dialog.locator(`[data-activity-entry="${edit.messageId}"]`).getByLabel("Completed"),
       ).toHaveCount(1);
@@ -434,9 +435,8 @@ export function quickChatFailureInspection(phone: boolean) {
       }
       const pseudoChat = page.getByTestId("quick-chat-content");
       await expect(pseudoChat).toBeVisible();
-      const translatedFailures = pseudoChat.getByTestId("activity-failure-count");
-      await expect(translatedFailures).toContainText("2");
-      await expect(translatedFailures).toContainText(/[À-ɏ]/);
+      const translatedSummary = pseudoChat.getByTestId("activity-description");
+      await expect(translatedSummary).toContainText(/[À-ɏ]/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
