@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
 import type { ActiveThread } from "./active-threads";
 
-/** Keep surviving columns stable between sorts so replies do not move the reader's chat. */
+/** Keep surviving columns stable during replies. A departing thread releases its slot. */
 export function applyStableThreadOrder(
   previousOrder: readonly string[],
   threads: readonly ActiveThread[],
@@ -28,6 +28,7 @@ type LiveThreadView = {
 /** Existing inactive tasks are known at readiness. Later tasks count only on their first match. */
 function useNewThreadMatch(live: LiveThreadView | undefined): boolean {
   const history = useRef<{ workspaceId: string; ids: Set<string> } | null>(null);
+  // Only the layout effect records matches, so a discarded render cannot consume an arrival.
   const known = history.current;
   const hasNewMatch =
     !!live &&

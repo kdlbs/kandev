@@ -109,9 +109,11 @@ Pixel 5 showed Alpha before Bravo without a reload. The phone kept Bravo
 open at 2/2 and recovered to Alpha after the next arrival. Replies kept
 their positions. Lint, type checks and documentation checks passed.
 
-The browser tests used a temporary low-memory bundle. The standard Vite
-build hit the 4 GB systemd limit. [Task 01](task-01-sort-new-tasks.md#results)
-records the evidence and the remaining check.
+The first local run used a temporary low-memory bundle. The standard
+build exceeded 4 GB locally, then passed in PR CI. All three tests also
+passed against the downloaded CI bundle. A delayed subscription exposed a
+race in the test helper. The helper now waits for the server acknowledgment.
+The delayed subscription check passed after this change. See [Task 01](task-01-sort-new-tasks.md#results).
 
 ## Risks
 

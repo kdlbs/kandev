@@ -74,7 +74,7 @@ export async function openFullThreadView(page: Page, apiClient: ApiClient, seedD
   const charlie = await startPresentationThread(apiClient, seedData, "Charlie");
   await seedThreadPresentation(apiClient, { layout: "columns", maxChats: 2 });
   const gateway = watchWs(page);
-  await page.goto("/threads");
+  await Promise.all([gateway.waitForResponse("user.subscribe"), page.goto("/threads")]);
   const board = page.getByTestId("threads-board");
   const column = (id: string) => board.getByTestId(`thread-column-${id}`);
   const expectOrder = async (first: string, second: string) => {
