@@ -634,7 +634,7 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 	}
 	fillMissingHeadRepositoryIdentity(pr, raw.HeadRepository.NameWithOwner)
 
-	reviewState := summarizeReviewState(raw.Reviews.Nodes)
+	reviewState, pendingReviewCount := deriveReviewSyncStateFromSamples(pr, reviewNodesToSamples(raw.Reviews.Nodes))
 	checksState := ""
 	observedNone := raw.checksObservedNone
 	if len(raw.Commits.Nodes) > 0 && raw.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
@@ -659,7 +659,7 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		ChecksState:                           checksState,
 		MergeableState:                        pr.MergeableState,
 		ReviewCount:                           countApprovedReviewerNodes(raw.Reviews.Nodes),
-		PendingReviewCount:                    raw.ReviewRequests.TotalCount,
+		PendingReviewCount:                    pendingReviewCount,
 		ReviewCountsPopulated:                 true,
 		UnresolvedReviewThreads:               unresolved,
 		UnresolvedReviewThreadsPopulated:      true,

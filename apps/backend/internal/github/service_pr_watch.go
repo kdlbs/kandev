@@ -1345,6 +1345,7 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 	pr := &PR{
 		Number:                                snapshot.PRNumber,
 		Title:                                 snapshot.PRTitle,
+		RequestedReviewCount:                  &snapshot.PendingReviewCount,
 		URL:                                   snapshot.PRURL,
 		State:                                 snapshot.State,
 		HeadBranch:                            snapshot.HeadBranch,
@@ -1506,6 +1507,7 @@ func (s *Service) findTaskPRForStatus(ctx context.Context, taskID string, pr *PR
 type taskPRSyncState struct {
 	checksTotal, checksPassing                           int
 	unresolved, reviewCount, pendingReviewCount          int
+	reviewState                                          string
 	requiredReviews                                      *int
 	baseBranch, mergeableState, state                    string
 	hasMergeConflicts                                    *bool
@@ -1687,14 +1689,19 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	if status.UnresolvedReviewThreadsPopulated {
 		nextUnresolved = status.UnresolvedReviewThreads
 	}
-	// Review counts: only overwrite when the caller actually computed them.
-	// Both REST and GraphQL paths now populate these, but a partial sync
-	// path that doesn't would otherwise reset the popover's "Approved (N)"
-	// to zero.
+	// Review history and request totals have separate presence. A reader can
+	// return review history while its requested-review field is unavailable.
+	reviewObservationStale := taskPRReviewObservationIsStale(ctx, tp, status)
 	nextReviewCount, nextPendingReviewCount := tp.ReviewCount, tp.PendingReviewCount
-	if status.ReviewCountsPopulated {
+	if status.ReviewCountsPopulated && !reviewObservationStale {
 		nextReviewCount = status.ReviewCount
-		nextPendingReviewCount = status.PendingReviewCount
+	}
+	if status.PR.RequestedReviewCount != nil && !reviewObservationStale {
+		nextPendingReviewCount = *status.PR.RequestedReviewCount
+	}
+	nextReviewState := tp.ReviewState
+	if !reviewObservationStale && (status.ReviewState != "" || status.PR.RequestedReviewCount != nil) {
+		nextReviewState = status.ReviewState
 	}
 	// PRs can be retargeted to a different base branch; pick up the new
 	// branch from status.PR before resolving branch-protection so we don't
@@ -1734,6 +1741,7 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	return taskPRSyncState{
 		checksTotal: nextChecksTotal, checksPassing: nextChecksPassing,
 		unresolved: nextUnresolved, reviewCount: nextReviewCount, pendingReviewCount: nextPendingReviewCount,
+		reviewState:     nextReviewState,
 		requiredReviews: nextRequiredReviews, baseBranch: nextBaseBranch, mergeableState: nextMergeableState,
 		hasMergeConflicts: observedTaskPRMergeConflict(tp.HasMergeConflicts, status.PR, status.MergeableState),
 		mergeQueueState:   queue.state, mergeQueuePosition: queue.position, mergeQueueEstimate: queue.estimate,
@@ -1749,6 +1757,15 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 		workflowAttention:   nextWorkflowAttention,
 		checkSummary:        nextCheckSummary,
 	}
+}
+
+func taskPRReviewObservationIsStale(ctx context.Context, tp *TaskPR, status *PRStatus) bool {
+	if tp == nil || status == nil || status.PR == nil || status.PR.ObservedAt.IsZero() ||
+		status.PR.HeadSHA == "" || status.PR.HeadSHA != tp.HeadSHA || tp.InboxEvidence == nil {
+		return false
+	}
+	previous := tp.InboxEvidence.Reviews
+	return previous.Applicable(tp, inboxEvidenceScope(ctx)) && status.PR.ObservedAt.Before(previous.ObservedAt)
 }
 
 func observedPRMergeConflict(previous *bool, mergeableState string) *bool {
@@ -1793,7 +1810,7 @@ func taskPRChangedFields(tp *TaskPR, status *PRStatus, next taskPRSyncState) []s
 	changed = appendChangedField(changed, "pr_title", tp.PRTitle != status.PR.Title)
 	changed = appendChangedField(changed, "additions", tp.Additions != status.PR.Additions)
 	changed = appendChangedField(changed, "deletions", tp.Deletions != status.PR.Deletions)
-	changed = appendChangedField(changed, "review_state", tp.ReviewState != status.ReviewState)
+	changed = appendChangedField(changed, "review_state", tp.ReviewState != next.reviewState)
 	changed = appendChangedField(changed, "checks_state", tp.ChecksState != status.ChecksState)
 	changed = appendChangedField(changed, "mergeable_state", tp.MergeableState != next.mergeableState)
 	changed = appendChangedField(changed, "has_merge_conflicts", !boolPtrEqual(tp.HasMergeConflicts, next.hasMergeConflicts))
@@ -1943,7 +1960,7 @@ func (s *Service) prepareTaskPRSyncFromRowWithRequiredReviews(
 	tp.Deletions = status.PR.Deletions
 	tp.MergedAt = next.mergedAt
 	tp.ClosedAt = next.closedAt
-	tp.ReviewState = status.ReviewState
+	tp.ReviewState = next.reviewState
 	tp.ChecksState = status.ChecksState
 	tp.MergeableState = next.mergeableState
 	tp.HasMergeConflicts = next.hasMergeConflicts
