@@ -84,11 +84,16 @@ type OpenedNestSources = {
 function useContextMenuOpenState(props: ContextMenuProps, isMobile: boolean) {
   const [contextOpen, setContextOpen] = useState(false);
   const [openedNestSources, setOpenedNestSources] = useState<OpenedNestSources>({});
+  const [openedInterruptionIdentity, setOpenedInterruptionIdentity] = useState<{
+    taskId: string;
+    stamp: string;
+  } | null>(null);
   const lastPresentation = useRef(isMobile);
   useLayoutEffect(() => {
     if (lastPresentation.current === isMobile) return;
     lastPresentation.current = isMobile;
     setContextOpen(false);
+    setOpenedInterruptionIdentity(null);
   }, [isMobile, setContextOpen]);
   const handleContextOpenChange = (open: boolean) => {
     if (open) {
@@ -96,10 +101,26 @@ function useContextMenuOpenState(props: ContextMenuProps, isMobile: boolean) {
         candidates: props.getNestCandidateTasks?.() ?? props.nestCandidateTasks,
         hierarchy: props.getNestHierarchyTasks?.() ?? props.nestHierarchyTasks,
       });
+      setOpenedInterruptionIdentity({
+        taskId: props.task.id,
+        stamp: props.task.interruptionStamp ?? "",
+      });
+    } else {
+      setOpenedInterruptionIdentity(null);
     }
     setContextOpen(open);
   };
-  return { contextOpen, setContextOpen, openedNestSources, handleContextOpenChange };
+  const closeContextMenu = () => {
+    setOpenedInterruptionIdentity(null);
+    setContextOpen(false);
+  };
+  return {
+    contextOpen,
+    closeContextMenu,
+    openedNestSources,
+    openedInterruptionIdentity,
+    handleContextOpenChange,
+  };
 }
 
 // The portal belongs to the sortable row's React tree; these guards stop events before they reach dnd-kit.
@@ -112,11 +133,11 @@ function keepWorkflowMoveOpen(event: { target: EventTarget | null; preventDefaul
 }
 
 function createCloseMenu(
-  setContextOpen: (open: boolean) => void,
+  closeContextMenu: () => void,
   setMenuKey: (update: (key: number) => number) => void,
 ) {
   return () => {
-    setContextOpen(false);
+    closeContextMenu();
     setMenuKey((key) => key + 1);
   };
 }
@@ -173,6 +194,30 @@ export function buildTaskRowUnlinkEntries(
     });
   }
   return entries;
+}
+
+function buildTaskRowUnlinkEntriesForTask(
+  menu: ReturnType<typeof useTaskPRUnlinkMenu>,
+  t: ReturnType<typeof useTranslation>["t"],
+): KanbanCardMenuEntry[] {
+  return buildTaskRowUnlinkEntries(
+    menu,
+    (choice) =>
+      t("github:removeFromTask", {
+        repo: choice.owner ? `${choice.owner}/${choice.repo}` : choice.repo,
+        prnumber: choice.number,
+      }),
+    t("github:loadingPullRequests"),
+  );
+}
+
+function openedStampForTask(
+  identity: { taskId: string; stamp: string } | null,
+  task: TaskSwitcherItem,
+): string | undefined {
+  return identity?.taskId === task.id && identity.stamp === (task.interruptionStamp ?? "")
+    ? identity.stamp
+    : undefined;
 }
 
 function useTaskRowMoveMenu(
@@ -285,13 +330,18 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
   const prUnlinkMenu = useTaskPRUnlinkMenu(task.id, task.prInfo?.number);
   const store = useAppStoreApi();
   const { isFinePointer, isMobile } = useResponsiveBreakpoint();
-  const { contextOpen, setContextOpen, openedNestSources, handleContextOpenChange } =
-    useContextMenuOpenState(props, isMobile);
+  const {
+    contextOpen,
+    closeContextMenu,
+    openedNestSources,
+    openedInterruptionIdentity,
+    handleContextOpenChange,
+  } = useContextMenuOpenState(props, isMobile);
   const [menuKey, setMenuKey] = useState(0);
   const [changeWorkflowOpen, setChangeWorkflowOpen] = useState(false);
   const taskIdRef = useRef(task.id);
   taskIdRef.current = task.id;
-  const closeMenu = createCloseMenu(setContextOpen, setMenuKey);
+  const closeMenu = createCloseMenu(closeContextMenu, setMenuKey);
   const archive = useTaskSwitcherArchiveConfirmation({
     task,
     onArchiveTask: props.onArchiveTask,
@@ -313,19 +363,13 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
   const archiveConfirmation = archive.archiveOpen ? archive.archiveConfirmation : undefined;
   const inlineArchiveConfirmation = isMobile || isFinePointer ? undefined : archiveConfirmation;
   const { moveOptions, contextMenuProps } = useTaskRowMoveMenu(props, openedNestSources, closeMenu);
-  const nativeUnlinkEntries = buildTaskRowUnlinkEntries(
-    prUnlinkMenu,
-    (choice) =>
-      t("github:removeFromTask", {
-        repo: choice.owner ? `${choice.owner}/${choice.repo}` : choice.repo,
-        prnumber: choice.number,
-      }),
-    t("github:loadingPullRequests"),
-  );
+  const nativeUnlinkEntries = buildTaskRowUnlinkEntriesForTask(prUnlinkMenu, t);
+  const openedInterruptionStamp = openedStampForTask(openedInterruptionIdentity, task);
 
   const items = (
     <TaskContextMenuItems
       {...contextMenuProps}
+      openedInterruptionStamp={openedInterruptionStamp}
       onRenameTask={handoff.rename}
       flagActions={handoff.flag}
       nativeUnlinkEntries={nativeUnlinkEntries}
@@ -468,6 +512,8 @@ export type TaskContextMenuItemsProps = Omit<
     entryOptions: WorkflowMoveEntryOptions | undefined,
   ) => Promise<boolean>;
   moveOptionsBusy?: boolean;
+  /** Stamp frozen when this menu opened; omitted after an identity replacement. */
+  openedInterruptionStamp?: string;
 };
 
 function buildTaskContextMenuItemsProps(

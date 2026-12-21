@@ -3439,6 +3439,8 @@
   "storageAdvisoryPressureGuidanceLimit": "Les nouvelles sorties sont bloquées par une limite de livraison configurée. Inspectez les sorties conservées et la progression de la livraison avant de reprendre.",
   "storageAdvisoryPressureGuidanceWriteFailed": "Les nouvelles sorties sont bloquées par un échec d'écriture du stockage. Inspectez le stockage d'exécution avant de reprendre.",
   "dismissTurnError": "Ignorer l'erreur de tour",
+  "dismissInterruptionWarning": "Ignorer l’avertissement",
+  "failedToDismissInterruptionWarning": "Impossible d’ignorer l’avertissement",
   "failedToDismissTurnError": "Impossible d'ignorer l'erreur de tour",
   "dismissAndContinue": "Ignorer et continuer",
   "continuingTurnError": "Poursuite...",

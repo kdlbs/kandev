@@ -3335,6 +3335,8 @@
   "storageAdvisoryPressureGuidanceLimit": "設定された配信上限により新しい出力がブロックされています。再開する前に保持された出力と配信の進行状況を確認してください。",
   "storageAdvisoryPressureGuidanceWriteFailed": "ストレージの書き込み失敗により新しい出力がブロックされています。再開する前にランタイムのストレージを確認してください。",
   "dismissTurnError": "ターンのエラーを閉じる",
+  "dismissInterruptionWarning": "警告を閉じる",
+  "failedToDismissInterruptionWarning": "警告を閉じられませんでした",
   "failedToDismissTurnError": "ターンのエラーを閉じるのに失敗しました",
   "dismissAndContinue": "閉じて続行",
   "continuingTurnError": "続行中",

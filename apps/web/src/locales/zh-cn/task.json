@@ -3335,6 +3335,8 @@
   "storageAdvisoryPressureGuidanceLimit": "新输出已被配置的交付限制阻塞。恢复前请检查保留的输出和交付进度。",
   "storageAdvisoryPressureGuidanceWriteFailed": "新输出已被存储写入失败阻塞。恢复前请检查运行时存储。",
   "dismissTurnError": "忽略本轮错误",
+  "dismissInterruptionWarning": "忽略警告",
+  "failedToDismissInterruptionWarning": "无法忽略警告",
   "failedToDismissTurnError": "忽略本轮错误失败",
   "dismissAndContinue": "忽略并继续",
   "continuingTurnError": "正在继续",

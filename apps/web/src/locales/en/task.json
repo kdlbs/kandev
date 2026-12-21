@@ -3335,6 +3335,8 @@
   "storageAdvisoryPressureGuidanceLimit": "New output is blocked by a configured delivery limit. Inspect retained output and delivery progress before resuming.",
   "storageAdvisoryPressureGuidanceWriteFailed": "New output is blocked by a storage write failure. Inspect runtime storage before resuming.",
   "dismissTurnError": "Dismiss turn error",
+  "dismissInterruptionWarning": "Dismiss warning",
+  "failedToDismissInterruptionWarning": "Could not dismiss warning",
   "failedToDismissTurnError": "Failed to dismiss turn error",
   "dismissAndContinue": "Dismiss and continue",
   "continuingTurnError": "Continuing",

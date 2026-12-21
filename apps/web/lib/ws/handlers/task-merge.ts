@@ -175,7 +175,7 @@ export function mergeTaskUpdate(
   payload: TaskEventPayload,
 ): KanbanTask {
   if (!existing) {
-    return hasPayloadField(payload, "interrupted")
+    return hasPayloadField(payload, "interrupted") || hasPayloadField(payload, "interruption_stamp")
       ? { ...nextTask, interruptedGeneration: 1 }
       : nextTask;
   }
@@ -187,9 +187,16 @@ export function mergeTaskUpdate(
   // A snapshot can observe the same boolean value before and after a live
   // false -> true -> false marker episode. Count every explicit marker update
   // so an in-flight snapshot cannot erase that newer generation.
-  merged.interruptedGeneration = hasPayloadField(payload, "interrupted")
-    ? (existing.interruptedGeneration ?? 0) + 1
-    : existing.interruptedGeneration;
+  const hasInterruptionFlag = hasPayloadField(payload, "interrupted");
+  const hasInterruptionStamp = hasPayloadField(payload, "interruption_stamp");
+  if (!hasInterruptionFlag) merged.interrupted = existing.interrupted;
+  if (!hasInterruptionStamp) {
+    merged.interruptionStamp = hasInterruptionFlag ? undefined : existing.interruptionStamp;
+  }
+  merged.interruptedGeneration =
+    hasInterruptionFlag || hasInterruptionStamp
+      ? (existing.interruptedGeneration ?? 0) + 1
+      : existing.interruptedGeneration;
   preserveOmittedField(existing, merged, payload, nextTask, {
     payloadKey: "parent_id",
     taskField: "parentTaskId",
@@ -233,10 +240,6 @@ export function mergeTaskUpdate(
     taskField: "foregroundActivity",
   });
   mergeTaskParkedFields(existing, merged, nextTask);
-  preserveOmittedField(existing, merged, payload, nextTask, {
-    payloadKey: "interrupted",
-    taskField: "interrupted",
-  });
   preserveOmittedField(existing, merged, payload, nextTask, {
     payloadKey: "auto_start_failed",
     taskField: "autoStartFailed",
