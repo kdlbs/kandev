@@ -162,6 +162,9 @@ func TestPRReviewConsistency(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				readers := testPRReviewReaderStatuses(t, tc.requests, tc.reviews)
+				if !readers["GraphQL"].ReviewCountsPopulated {
+					t.Fatal("GraphQL reader did not populate review history from its complete fixture")
+				}
 				for name, status := range readers {
 					if status.ReviewState != tc.wantState || status.PendingReviewCount != tc.wantCount || status.ReviewCount != tc.wantApprovals {
 						t.Errorf("%s review = (%q, %d, %d), want (%q, %d, %d)",
@@ -358,7 +361,7 @@ func testPRReviewReaderStatuses(t *testing.T, requestCount int, reviews []PRRevi
 	if err != nil {
 		t.Fatal(err)
 	}
-	graphqlJSON := fmt.Sprintf(`{"state":"OPEN","url":"https://github.com/acme/widget/pull/42","headRefName":"feature","headRefOid":"head","baseRefName":"main","reviewRequests":{"totalCount":%d},"reviews":{"nodes":%s,"pageInfo":{"hasPreviousPage":false}}}`, requestCount, nodesJSON)
+	graphqlJSON := fmt.Sprintf(`{"state":"OPEN","url":"https://github.com/acme/widget/pull/42","headRefName":"feature","headRefOid":"head","baseRefName":"main","reviewRequests":{"totalCount":%d},"reviews":{"totalCount":%d,"nodes":%s,"pageInfo":{"hasPreviousPage":false}}}`, requestCount, len(nodes), nodesJSON)
 	var graphqlRaw batchedPRResult
 	if err := json.Unmarshal([]byte(graphqlJSON), &graphqlRaw); err != nil {
 		t.Fatalf("decode GraphQL PR: %v", err)

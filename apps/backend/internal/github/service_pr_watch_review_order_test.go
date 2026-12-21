@@ -72,6 +72,11 @@ func TestTaskPRPendingIsDerivedFromRequestEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := service.SyncTaskPR(ctx, "fallback-sibling", reviewEvidenceStatus(
+		at.Add(-time.Minute), intPtr(0), true, computedReviewStateChangesRequested, 1, 0, true,
+	)); err != nil {
+		t.Fatalf("seed sibling submitted decision: %v", err)
+	}
 	read := func(minute, requested int, partialHistory bool) *PRStatus {
 		t.Helper()
 		totalReviews, hasPreviousPage := 0, false
@@ -131,8 +136,9 @@ func TestTaskPRPendingIsDerivedFromRequestEvidence(t *testing.T) {
 	assertHistoryState(late, "")
 
 	fallback := put("fallback-sibling", prStatusFromTaskPRSnapshot(ctx, cleared))
-	if fallback.ReviewState != "" || fallback.PendingReviewCount != 0 {
-		t.Fatalf("fallback snapshot restored pending: review=%q requests=%d", fallback.ReviewState, fallback.PendingReviewCount)
+	if fallback.ReviewState != "" || fallback.PendingReviewCount != 0 || fallback.ReviewCount != 0 {
+		t.Fatalf("fallback snapshot retained superseded decision: review=%q requests=%d approvals=%d",
+			fallback.ReviewState, fallback.PendingReviewCount, fallback.ReviewCount)
 	}
 	assertHistoryState(fallback, "")
 }
@@ -159,7 +165,7 @@ func TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers(t *testing.T) {
 		{
 			name:                  "null review node",
 			reviews:               `{"totalCount":1,"nodes":[null],"pageInfo":{"hasPreviousPage":false}}`,
-			reviewThreads:         `{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}`,
+			reviewThreads:         `{"totalCount":0,"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}`,
 			wantHistoryPopulated:  false,
 			wantThreadsPopulated:  true,
 			wantReviewCount:       1,

@@ -114,11 +114,13 @@ type reviewThreadConnection struct {
 }
 
 type reviewThreadContinuation struct {
-	Ref            graphQLPRRef
-	Cursor         string
-	SeenCursors    map[string]struct{}
-	RemainingPages int
-	Status         *PRStatus
+	Ref             graphQLPRRef
+	Cursor          string
+	SeenCursors     map[string]struct{}
+	TotalCount      int
+	ReceivedThreads int
+	RemainingPages  int
+	Status          *PRStatus
 }
 
 type reviewHistoryContinuation struct {
@@ -177,11 +179,13 @@ func newReviewThreadContinuation(
 		)
 	}
 	return reviewThreadContinuation{
-		Ref:            ref,
-		Cursor:         cursor,
-		SeenCursors:    map[string]struct{}{cursor: {}},
-		RemainingPages: (remainingThreads + graphQLReviewThreadPageSize - 1) / graphQLReviewThreadPageSize,
-		Status:         status,
+		Ref:             ref,
+		Cursor:          cursor,
+		SeenCursors:     map[string]struct{}{cursor: {}},
+		TotalCount:      connection.TotalCount,
+		ReceivedThreads: len(connection.Nodes),
+		RemainingPages:  (remainingThreads + graphQLReviewThreadPageSize - 1) / graphQLReviewThreadPageSize,
+		Status:          status,
 	}, nil
 }
 
@@ -290,6 +294,7 @@ type batchedPRResult struct {
 	reviewHistoryPopulated             bool
 	reviewHistoryContinuationAvailable bool
 	reviewThreadsPopulated             bool
+	reviewThreadsContinuationAvailable bool
 	reviewDecisionObserved             bool
 	autoMergeObserved                  bool
 	ReviewDecision                     *string `json:"reviewDecision"`
@@ -1382,11 +1387,17 @@ func decodeReviewThreadPage(index int, data map[string]json.RawMessage) (reviewT
 			repoAlias,
 		)
 	}
-	var page reviewThreadConnection
-	if err := json.Unmarshal(rawPage.ReviewThreads, &page); err != nil {
-		return reviewThreadConnection{}, fmt.Errorf("decode review thread connection %s.pr0: %w", repoAlias, err)
+	nodes, hasNextPage, endCursor, complete := decodeGraphQLReviewThreadPage(rawPage.ReviewThreads)
+	if !complete {
+		return reviewThreadConnection{}, fmt.Errorf("decode review thread connection %s.pr0: incomplete page", repoAlias)
 	}
-	return page, nil
+	return reviewThreadConnection{
+		Nodes: nodes,
+		PageInfo: graphQLPageInfo{
+			HasNextPage: hasNextPage,
+			EndCursor:   endCursor,
+		},
+	}, nil
 }
 
 func advanceReviewThreadContinuation(
@@ -1397,15 +1408,26 @@ func advanceReviewThreadContinuation(
 		return continuation, false, reviewThreadPageLimitError(continuation.Ref)
 	}
 	continuation.RemainingPages--
+	remaining := continuation.TotalCount - continuation.ReceivedThreads
+	if remaining <= 0 || len(page.Nodes) > remaining {
+		return continuation, false, reviewThreadPaginationError(continuation.Ref, "returned an invalid page size")
+	}
+	if len(page.Nodes) == 0 && page.PageInfo.HasNextPage {
+		return continuation, false, reviewThreadPaginationError(continuation.Ref, "returned an empty page before completion")
+	}
 	for _, thread := range page.Nodes {
 		if !thread.IsResolved {
 			continuation.Status.UnresolvedReviewThreads++
 		}
 	}
+	continuation.ReceivedThreads += len(page.Nodes)
 	if !page.PageInfo.HasNextPage {
+		if continuation.ReceivedThreads == continuation.TotalCount {
+			continuation.Status.UnresolvedReviewThreadsPopulated = true
+		}
 		return continuation, false, nil
 	}
-	if continuation.RemainingPages == 0 {
+	if continuation.RemainingPages == 0 || continuation.ReceivedThreads >= continuation.TotalCount {
 		return continuation, false, reviewThreadPageLimitError(continuation.Ref)
 	}
 	nextCursor := page.PageInfo.EndCursor
@@ -1426,11 +1448,25 @@ func advanceReviewThreadContinuation(
 	return continuation, true, nil
 }
 
+func unresolvedReviewThreadCount(nodes []reviewThreadNode) int {
+	count := 0
+	for _, thread := range nodes {
+		if !thread.IsResolved {
+			count++
+		}
+	}
+	return count
+}
+
 func reviewThreadPageLimitError(ref graphQLPRRef) error {
 	return fmt.Errorf(
 		"review thread pagination for %s/%s#%d exceeded its page limit",
 		ref.Owner, ref.Repo, ref.Number,
 	)
+}
+
+func reviewThreadPaginationError(ref graphQLPRRef, reason string) error {
+	return fmt.Errorf("review thread pagination for %s/%s#%d %s", ref.Owner, ref.Repo, ref.Number, reason)
 }
 
 func isNullGraphQLValue(raw json.RawMessage) bool {
@@ -1472,12 +1508,19 @@ func decodeBatchedPRChunk(
 			status := convertBatchedPRResult(&raw, ref.Owner, ref.Repo, ref.Number)
 			result[prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)] = status
 			if raw.ReviewThreads.PageInfo.HasNextPage {
+				if !raw.reviewThreadsContinuationAvailable {
+					if strings.TrimSpace(raw.ReviewThreads.PageInfo.EndCursor) == "" {
+						return nil, nil, reviewThreadPaginationError(ref, "returned an empty cursor")
+					}
+					return nil, nil, reviewThreadPaginationError(ref, "returned incomplete initial page metadata")
+				}
 				continuation, err := newReviewThreadContinuation(
 					ref, raw.ReviewThreads, status,
 				)
 				if err != nil {
 					return nil, nil, err
 				}
+				status.UnresolvedReviewThreads = unresolvedReviewThreadCount(raw.ReviewThreads.Nodes)
 				continuations = append(continuations, continuation)
 			}
 			if raw.reviewHistoryContinuationAvailable {

@@ -316,6 +316,7 @@ func (raw *batchedPRResult) UnmarshalJSON(data []byte) error {
 		*connection.TotalCount == len(connection.Nodes)
 	raw.reviewHistoryContinuationAvailable = reviewHistoryValid && *connection.PageInfo.HasPreviousPage
 	raw.reviewThreadsPopulated = graphQLReviewThreadConnectionComplete(fields["reviewThreads"])
+	raw.reviewThreadsContinuationAvailable = graphQLReviewThreadContinuationAvailable(fields["reviewThreads"])
 	return nil
 }
 
@@ -380,21 +381,53 @@ func knownGraphQLReviewState(state string) bool {
 }
 
 func graphQLReviewThreadConnectionComplete(value json.RawMessage) bool {
-	nodes, pageInfo, ok := graphQLConnectionNodes(value)
-	if !ok {
+	nodes, hasNextPage, _, validPage := decodeGraphQLReviewThreadPage(value)
+	totalCount, validCount := graphQLReviewThreadTotalCount(value)
+	if !validPage || !validCount || hasNextPage {
 		return false
+	}
+	return totalCount == len(nodes)
+}
+
+func graphQLReviewThreadContinuationAvailable(value json.RawMessage) bool {
+	nodes, hasNextPage, endCursor, validPage := decodeGraphQLReviewThreadPage(value)
+	totalCount, validCount := graphQLReviewThreadTotalCount(value)
+	return validPage && validCount && hasNextPage && totalCount > len(nodes) && strings.TrimSpace(endCursor) != ""
+}
+
+func graphQLReviewThreadTotalCount(value json.RawMessage) (int, bool) {
+	var info struct {
+		TotalCount *int `json:"totalCount"`
+	}
+	if err := json.Unmarshal(value, &info); err != nil || info.TotalCount == nil || *info.TotalCount < 0 {
+		return 0, false
+	}
+	return *info.TotalCount, true
+}
+
+func decodeGraphQLReviewThreadPage(value json.RawMessage) ([]reviewThreadNode, bool, string, bool) {
+	rawNodes, rawPageInfo, ok := graphQLConnectionNodes(value)
+	if !ok || !graphQLNodesComplete(rawNodes, graphQLReviewThreadNodeComplete) {
+		return nil, false, "", false
 	}
 	var info struct {
 		HasNextPage *bool   `json:"hasNextPage"`
 		EndCursor   *string `json:"endCursor"`
 	}
-	if err := json.Unmarshal(pageInfo, &info); err != nil || info.HasNextPage == nil {
-		return false
+	if err := json.Unmarshal(rawPageInfo, &info); err != nil || info.HasNextPage == nil {
+		return nil, false, "", false
 	}
-	if !graphQLNodesComplete(nodes, graphQLReviewThreadNodeComplete) {
-		return false
+	var decoded struct {
+		Nodes []reviewThreadNode `json:"nodes"`
 	}
-	return !*info.HasNextPage || (info.EndCursor != nil && strings.TrimSpace(*info.EndCursor) != "")
+	if err := json.Unmarshal(value, &decoded); err != nil || decoded.Nodes == nil {
+		return nil, false, "", false
+	}
+	endCursor := ""
+	if info.EndCursor != nil {
+		endCursor = *info.EndCursor
+	}
+	return decoded.Nodes, *info.HasNextPage, endCursor, true
 }
 
 func graphQLReviewThreadNodeComplete(node json.RawMessage) bool {
