@@ -111,8 +111,6 @@ function useThreadDeck(
       }),
     [snapshots, workspaceId, activeThreadView, requestedTaskId, threadViews.draft, removals],
   );
-  // Ranking decides where a column first appears; after that the slot is the
-  // reader's, so replying to a thread cannot slide it across the deck.
   const orderResetKey = [
     workspaceId ?? "",
     query.fingerprint,
@@ -121,6 +119,10 @@ function useThreadDeck(
     initialSnapshotsReady ? "ready" : "loading",
   ].join(":");
   const threads = useStableThreadOrder(query.stableCandidates, orderResetKey, {
+    live:
+      initialSnapshotsReady && workspaceId
+        ? { workspaceId, snapshots, matches: query.matchingCandidates }
+        : undefined,
     resetThreads: query.admittedCandidates,
     maxItems: query.effectiveView.maxColumns,
   });

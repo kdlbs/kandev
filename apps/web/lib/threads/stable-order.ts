@@ -1,22 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
+import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
 import type { ActiveThread } from "./active-threads";
 
-/**
- * Holds the deck's columns in the slots they already occupy.
- *
- * `selectActiveThreads` ranks by attention and recency, which is the right
- * order to *arrive* at but the wrong thing to re-apply live: replying to a
- * thread moves it from "needs a human" to "working" and refreshes its
- * activity, so the column the reader was typing into would slide across the
- * deck, then slide back when the turn ended. A deck whose columns move while
- * you use them is unusable, so ranking decides where a column first appears
- * and nothing after that.
- *
- * New threads append rather than sorting in, so an arriving column never
- * displaces one already on screen. A thread that leaves gives up its slot
- * outright; reserving it would mean holding a gap for work that may never
- * come back.
- */
+/** Keep surviving columns stable between sorts so replies do not move the reader's chat. */
 export function applyStableThreadOrder(
   previousOrder: readonly string[],
   threads: readonly ActiveThread[],
@@ -33,15 +19,41 @@ export function applyStableThreadOrder(
   return maxItems === null ? ordered : ordered.slice(0, Math.max(0, maxItems));
 }
 
-/**
- * Applies {@link applyStableThreadOrder} across renders.
- *
- * The carried-over order is recorded after commit, not during render: a render
- * React discards must not leave its order behind, or a later render would hold
- * slots for an arrangement the reader never saw. Deriving during render stays
- * correct because the ordering is a pure function of the committed order and
- * the current threads.
- */
+type LiveThreadView = {
+  workspaceId: string;
+  snapshots: Record<string, WorkflowSnapshotData>;
+  matches: readonly ActiveThread[];
+};
+
+/** Existing inactive tasks are known at readiness. Later tasks count only on their first match. */
+function useNewThreadMatch(live: LiveThreadView | undefined): boolean {
+  const history = useRef<{ workspaceId: string; ids: Set<string> } | null>(null);
+  const known = history.current;
+  const hasNewMatch =
+    !!live &&
+    (known?.workspaceId !== live.workspaceId ||
+      live.matches.some(({ taskId }) => !known.ids.has(taskId)));
+
+  useLayoutEffect(() => {
+    if (!live) {
+      history.current = null;
+      return;
+    }
+    if (!hasNewMatch) return;
+    if (history.current?.workspaceId !== live.workspaceId) {
+      const ids = new Set<string>();
+      for (const snapshot of Object.values(live.snapshots)) {
+        for (const task of snapshot.tasks) ids.add(task.id);
+      }
+      history.current = { workspaceId: live.workspaceId, ids };
+    }
+    // Include matches beyond the cap so their next activity cannot reset the deck.
+    for (const match of live.matches) history.current.ids.add(match.taskId);
+  }, [live, hasNewMatch]);
+  return hasNewMatch;
+}
+
+/** Only committed renders can consume an arrival or change the reader's order. */
 export function useStableThreadOrder(
   threads: ActiveThread[],
   resetKey?: string | number,
@@ -50,11 +62,13 @@ export function useStableThreadOrder(
     resetThreads?: ActiveThread[];
     /** Hard admission bound for normal live reconciliation. */
     maxItems?: number | null;
+    live?: LiveThreadView;
   } = {},
 ): ActiveThread[] {
   const orderRef = useRef<string[]>([]);
   const resetKeyRef = useRef<string | number | undefined>(resetKey);
-  const isReset = resetKeyRef.current !== resetKey;
+  const hasNewMatch = useNewThreadMatch(options.live);
+  const isReset = hasNewMatch || resetKeyRef.current !== resetKey;
   const resetThreads = options.resetThreads ?? threads;
   const maxItems = options.maxItems ?? null;
   const source = isReset ? resetThreads : threads;
