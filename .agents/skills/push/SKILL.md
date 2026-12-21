@@ -43,8 +43,9 @@ Push the already committed branch to its remote.
 2. **Task-check evidence** — Require affected checks for this phase to pass.
    An authorized [pre-review draft](../feature-workflow/references/ci.md#draft-pr-before-final-review)
    requires all implementation gates. Carry explicitly approved hosted checks
-   forward. They block final delivery until verified. For other pushes require
-   all affected task checks. Rerun affected checks after changes.
+   forward. They block final delivery until verified. For authorized contributor
+   pushes also apply [phase checks](../../../VERIFICATION.md). Record pending
+   PR-only checks and fork holds. Rerun only affected checks after changes.
 
 3. **Safety check:** Verify the current branch is NOT `main` or `master`. If it is, stop and ask the user — direct pushes to the default branch should go through a PR.
 

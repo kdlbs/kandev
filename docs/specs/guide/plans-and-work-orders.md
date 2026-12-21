@@ -103,7 +103,7 @@ verification manifest. No second checklist is needed.
   candidate. Add separate checks only for distinct acceptance risks.
 - List every contributor directly. Include shared runtime/configuration files
   wherever they can invalidate results. Keep unrelated checks in separate
-  orders. A change to an order input invalidates all its attempts for reuse.
+  orders. By default an input change invalidates all attempts in its order.
   Shared plan or spec edits can require wider rechecks. Preserve earlier
   attempts. Reopen stale orders and recheck adjacent behavior when needed.
 - Local proof can advance eligible work. Keep unfinished obligations visible
@@ -115,6 +115,23 @@ manifest. Plain `validate` recognizes matching historical receipts and reports
 `historical_receipts` without authorizing execution. On resume reopen only the
 affected orders, retain the history and record new attempts. Never copy a
 new digest onto old proof. Archived plans need no bulk rewrite.
+
+## Focused receipts
+
+Follow [focused verification](../../../VERIFICATION.md) for phase selection.
+Prefer ordinary order receipts unless several focused local Implement checks
+have demonstrably disjoint dependencies. Each participating scenario can list
+`private_inputs`, a nonempty subset of canonical paths from the order's
+`inputs` used only by that scenario. For example, two checks can each name
+their own fixture. Never include a shared helper, runtime or configuration.
+Review the dependency split before using it. If unsure, omit the field.
+
+For a new attempt use the scenario's `digest` from `plan.py context` when
+present, otherwise use `focus.digest`. Only opted-in checks exclude the
+other participants' private paths. All declarations, shared inputs, linked
+specs and workflow documents still count. Missing inputs block execution.
+Early, integrated, external and CI-linked checks retain full scope. Review
+and Delivery identities always bind the full order. Never relabel prior proof.
 
 ## Phased scenarios
 

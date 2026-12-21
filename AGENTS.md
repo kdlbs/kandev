@@ -63,6 +63,10 @@ Production comments state the invariant, not the argument for it: no `AC-NN` ref
 
 ### Testing
 
+Follow [focused verification](VERIFICATION.md) in every workflow. Start with
+the smallest regression and changed-file checks. Batch integrated QA once,
+reuse unaffected evidence and leave broad suites to confirmed CI coverage.
+
 Cover new or changed behavior with tests. Reuse or extend existing cases first.
 Add a case only for a distinct behavior or failure mode that existing tests miss.
 Apply the [TDD test-value gate](.agents/skills/tdd/SKILL.md#test-value-gate)

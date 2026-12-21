@@ -50,7 +50,8 @@ esac""")
         self.tool("pnpm", """case "$1" in
   --filter) echo web >> "$LOG"; mkdir -p web/dist; echo ok > web/dist/index.html
     if [ -n "${FAIL_WEB:-}" ]; then exit 1; fi ;;
-  exec) echo "run $*" >> "$LOG" ;;
+  exec) echo "run $*" >> "$LOG"
+    if [ -n "${FAKE_CAPTURE:-}" ]; then printf %s "$FAKE_CAPTURE" > .pr-assets/test.png; fi ;;
 esac""")
         self.tool("go", "echo go-test")
         self.tool("df", "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\nmock 100000000 1 %s 1%% /\\n' \"${FREE:-99999999}\"")
@@ -71,6 +72,47 @@ esac""")
                                 "LOG": str(log), "CI": "", **env})
         self.assertEqual(result.returncode != 0, fail, result.stderr)
         return log.read_text()
+
+    def test_capture_isolation_and_explicit_cleanup(self):
+        web = self.root / "apps/web"
+        for label in ("desktop", "phone"):
+            self.invoke("--no-build", CAPTURE_PR_ASSETS="1", FAKE_CAPTURE=label)
+        self.assertEqual((web / ".pr-assets/test.png").read_text(), "phone")
+        self.assertEqual([p.read_text() for p in (web / ".pr-assets-history").rglob("test.png")], ["desktop"])
+        subprocess.run(["bash", RUNNER, "clean"], cwd=self.root, check=True,
+                       env={**git_fixture_env(), "KANDEV_E2E_DOCKER_PROBE_TIMEOUT": "0"})
+        self.assertFalse((web / ".pr-assets-history").exists())
+        self.assertFalse((web / ".pr-assets").exists())
+
+    def test_broken_archive_does_not_destroy_prior_capture(self):
+        self.write("apps/web/.pr-assets-history")
+        proof = self.write("apps/web/.pr-assets/example.png")
+        self.invoke("--no-build", CAPTURE_PR_ASSETS="1", fail=True)
+        self.assertEqual(proof.read_text(), "input")
+
+    def test_select_and_resume_one_command(self):
+        import json
+        import sys
+        def verify(*args, expected=0):
+            p = subprocess.run([sys.executable, ROOT / "scripts/verify.py", *args],
+                               cwd=self.root, env=git_fixture_env(), text=True, capture_output=True)
+            self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
+            return json.loads(p.stdout)
+
+        self.write("apps/backend/foo.go")
+        self.write("unmapped")
+        self.write("apps/web/e2e/README.md")
+        selection = verify("select", "--base", "HEAD", "--json")
+        self.assertTrue(selection["advisory"])
+        self.assertIn("backend-tests.yml", selection["ci_candidates"])
+        self.assertIn("unmapped", selection["unmapped"])
+        self.assertNotIn("e2e-tests.yml", selection["ci_candidates"])
+        job = verify("run", "--timeout", "0", "--", sys.executable, "-c",
+                     "import time; time.sleep(.2); open('counter','a').write('x'); exit(3)", expected=124)
+        self.assertEqual(job["state"], "pending")
+        for _ in range(2):
+            self.assertEqual(verify("wait", job["handle"], expected=3)["exit_code"], 3)
+        self.assertEqual((self.root / "counter").read_text(), "x")
 
     def test_selective_reuse(self):
         args = ("--reuse-build", "tests/a", "tests/b")

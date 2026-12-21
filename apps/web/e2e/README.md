@@ -2,6 +2,10 @@
 
 Playwright-based end-to-end tests. Each Playwright worker spawns its own real Go backend (no mocks of internal services) on isolated ports; that backend serves the Vite SPA assets and boot data while Playwright drives a real Chromium against it.
 
+Managed capture runs start with a fresh `.pr-assets` directory and move the
+prior set to `.pr-assets-history/run.*/assets` under `apps/web`. Verify inputs
+before reuse. After preserving required proof, `pnpm e2e:clean` removes both.
+
 ## Project layout
 
 | Folder                 | What's in it                                                                                                                                 |

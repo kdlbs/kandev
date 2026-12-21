@@ -172,10 +172,10 @@ required screenshot embedding in step 7 is complete.
      key, so multiple tests or default-key instances leave only the last
      flush's assets. If multiple instances are necessary, give them distinct
      `captureKey` values or use separate spec files.
-   - `apps/web/e2e/scripts/run-e2e.sh` clears `.pr-assets` at the start of each
-     managed-runner invocation. Capture desktop and mobile assets in one
-     invocation when possible; if separate runs are necessary, preserve/merge
-     the prior assets and revalidate the complete manifest afterward.
+   - Managed captures move previous assets to `apps/web/.pr-assets-history/`.
+     Prefer one invocation. For separate runs, verify inputs and freshness
+     before combining selected entries and revalidating the manifest.
+     Explicit `pnpm e2e:clean` removes both active and archived captures.
    - Reuse only fresh entries from `apps/web/.pr-assets/manifest.json`. After
      every capture, require a non-empty manifest with the intended fresh asset
      entries: `test -s apps/web/.pr-assets/manifest.json`. If it is absent or
