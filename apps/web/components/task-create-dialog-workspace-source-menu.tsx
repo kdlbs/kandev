@@ -162,7 +162,7 @@ export function WorkspaceSourceMenuContent(
               "min-w-0 cursor-pointer",
               fillHeight
                 ? "min-h-11 data-[state=active]:bg-background data-[state=active]:shadow-sm dark:data-[state=active]:bg-foreground/10"
-                : "min-h-7 data-[state=active]:bg-muted",
+                : "min-h-7 [@media(pointer:coarse)]:!min-h-11 data-[state=active]:bg-muted",
             )}
             data-testid={`workspace-source-menu-${value}`}
           >

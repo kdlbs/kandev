@@ -137,6 +137,10 @@ Implementation checks on 2026-12-20 used the working tree on `c3b72fdf3729d2e56e
 
 The latest Quick Chat changes kept the toolbar source icon and added a desktop dismissal check. The integrated version preserves both. All 16 phone tests, 3 desktop tests and 40 component tests passed after integration. The isolated test service was stopped after user testing.
 
+### Review fixes
+
+At 767px a mouse click on the repository option reached the parent sheet. Nested pickers now use drawers. The regression test selects a repository and branch with a mouse before resizing to desktop. The short phone test now uses Tab, Shift+Tab and Enter to reach and activate the picker controls.
+
 ## Risks
 
 A count can hide an incorrect branch or include an empty placeholder. Compare the summary with the open sheet and saved task. Shared row styles could affect Quick Chat or desktop. Scope the group to inline management.

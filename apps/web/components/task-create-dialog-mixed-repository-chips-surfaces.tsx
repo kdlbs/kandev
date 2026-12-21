@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
+import { TaskPickerDrawerContext } from "@/hooks/use-compact-task-chrome";
 import {
   DesktopWorkspaceSourceMenu,
   WorkspaceSourceMenuContent,
@@ -348,7 +349,7 @@ function MobileRepositoryManagement({
     return (
       <div className="flex flex-col gap-2" data-testid="mobile-repository-management">
         <div className="mobile-source-list flex flex-col divide-y divide-border/70 rounded-lg border bg-muted/40">
-          {selectionRows}
+          <TaskPickerDrawerContext.Provider value>{selectionRows}</TaskPickerDrawerContext.Provider>
           {!repositoryLocked && (
             <button
               type="button"
