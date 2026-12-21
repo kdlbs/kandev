@@ -18,6 +18,53 @@ const (
 	codexSubagentRunningStatus            = "running"
 )
 
+type retiredToolCallKey struct {
+	sessionID        string
+	nativeGeneration uint64
+	toolCallID       string
+}
+
+// retireToolCallLocked records positive evidence that a provider-local call was
+// retired in this exact native session binding. Callers hold a.mu.
+func (a *Adapter) retireToolCallLocked(sessionID, toolCallID string) {
+	if sessionID == "" || toolCallID == "" ||
+		(a.sessionID != "" && a.sessionID != sessionID) {
+		return
+	}
+	if a.retiredToolCalls == nil {
+		a.retiredToolCalls = make(map[retiredToolCallKey]struct{})
+	}
+	a.retiredToolCalls[retiredToolCallKey{
+		sessionID:        sessionID,
+		nativeGeneration: a.nativeGeneration,
+		toolCallID:       toolCallID,
+	}] = struct{}{}
+}
+
+func (a *Adapter) clearRetiredToolCallLocked(sessionID, toolCallID string) {
+	if sessionID == "" || toolCallID == "" {
+		return
+	}
+	delete(a.retiredToolCalls, retiredToolCallKey{
+		sessionID:        sessionID,
+		nativeGeneration: a.nativeGeneration,
+		toolCallID:       toolCallID,
+	})
+}
+
+func (a *Adapter) isRetiredToolCallLocked(sessionID, toolCallID string) bool {
+	if sessionID == "" || toolCallID == "" ||
+		(a.sessionID != "" && a.sessionID != sessionID) {
+		return false
+	}
+	_, retired := a.retiredToolCalls[retiredToolCallKey{
+		sessionID:        sessionID,
+		nativeGeneration: a.nativeGeneration,
+		toolCallID:       toolCallID,
+	}]
+	return retired
+}
+
 type codexSubagentCorrelationKey struct {
 	sessionID      string
 	toolCallID     string
@@ -267,6 +314,7 @@ func (a *Adapter) trackToolCallPayload(
 		a.trackCopilotSubagentCallLocked(sessionID, toolCallID, payload)
 		a.applyPendingCursorTaskMetaLocked(sessionID, toolCallID, payload)
 		a.trackAntigravityPermissionToolNameLocked(sessionID, call)
+		a.clearRetiredToolCallLocked(sessionID, toolCallID)
 		a.activeToolCalls[toolCallID] = payload
 		return payload, eventType, signal, toolCallID, "", false
 	}
@@ -282,6 +330,8 @@ func (a *Adapter) trackToolCallPayload(
 		return nil, "", signal, "", "", true
 	}
 	if !duplicate {
+		a.clearRetiredToolCallLocked(sessionID, toolCallID)
+		a.clearRetiredToolCallLocked(sessionID, correlation.emittedToolCallID)
 		a.activeToolCalls[correlation.emittedToolCallID] = correlation.payload
 		return cloneSubagentPayload(correlation.payload), eventType, signal,
 			correlation.emittedToolCallID, correlation.parentToolCallID, false
@@ -821,11 +871,14 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		tcu.RawInput,
 		tcu.Title == nil,
 	)
-	retiredToolUpdate := payload == nil && status != ""
 	if suppressCodexUpdate {
 		a.mu.Unlock()
 		return nil
 	}
+	retiredToolUpdate := payload == nil && status != "" &&
+		(a.isRetiredToolCallLocked(sessionID, toolCallID) ||
+			(emittedToolCallID != "" && emittedToolCallID != toolCallID &&
+				a.isRetiredToolCallLocked(sessionID, emittedToolCallID)))
 	monitorCommand := ""
 	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
 		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
@@ -1034,6 +1087,12 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			sessionID: sessionID, toolCallID: toolCallID,
 		})
 		if payload == nil || !payload.IsActiveBackgroundWork() {
+			if _, tracked := a.activeToolCalls[emittedToolCallID]; tracked {
+				a.retireToolCallLocked(sessionID, toolCallID)
+				if emittedToolCallID != toolCallID {
+					a.retireToolCallLocked(sessionID, emittedToolCallID)
+				}
+			}
 			delete(a.activeToolCalls, emittedToolCallID)
 			a.deleteToolCallNameLocked(sessionID, toolCallID)
 			a.forgetPromptHandoffToolLocked(emittedToolCallID)

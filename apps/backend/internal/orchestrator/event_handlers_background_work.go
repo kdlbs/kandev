@@ -271,13 +271,19 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 	if payload.SessionID == "" {
 		return
 	}
+	originTurnID := s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+	if payload.Data.SettledToolUpdate {
+		// Historical workload evidence belongs to its captured origin, never to
+		// whichever successor turn happens to be active now.
+		originTurnID = payload.Data.TurnID
+	}
 	var obs streams.WorkloadRunObservation
 	switch {
 	case payload.Data.BackgroundWork != nil:
 		obs = *payload.Data.BackgroundWork
 		obs.SessionID = payload.SessionID
 		if obs.OriginTurnID == "" {
-			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+			obs.OriginTurnID = originTurnID
 		}
 	case payload.Data.Normalized != nil:
 		if isMonitorPresentationOnlyToolUpdate(payload) {
@@ -286,7 +292,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 		if isSubagentPresentationUpdate(payload) {
 			return
 		}
-		fromNorm := buildObservationFromNormalized(payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
+		fromNorm := buildObservationFromNormalized(payload, originTurnID)
 		if fromNorm == nil {
 			return
 		}

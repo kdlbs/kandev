@@ -194,3 +194,141 @@ func TestLateCancelledShellHistory(t *testing.T) {
 }
 
 func cancelledShellExitCode(value int) *int { return &value }
+
+func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
+	t.Run("live monitor terminal update clears its background hold", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		const id = "live-monitor"
+		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
+		svc.registerBackgroundWorkKind("session1", id, "exec-1", "work-"+id, streams.BackgroundWorkKindMonitor)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+
+		payload := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: "tool_update", ToolCallID: id, ToolStatus: "complete",
+				Normalized: monitorGenericPayload(true),
+			},
+		}
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.False(t, payload.Data.SettledToolUpdate)
+		require.False(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+	})
+
+	t.Run("historical monitor terminal update clears matching hold without wake", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		const id = "old-monitor"
+		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
+		svc.registerBackgroundWorkKind("session1", id, "exec-1", "work-"+id, streams.BackgroundWorkKindMonitor)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
+			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
+			AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+			Metadata: map[string]any{
+				"tool_call_id": id,
+				"normalized":   monitorGenericPayload(false),
+				"status":       "in_progress",
+			},
+		}))
+
+		payload := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: "tool_update", ToolCallID: id, ToolStatus: "complete",
+				Normalized: monitorGenericPayload(true),
+			},
+		}
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.True(t, payload.Data.SettledToolUpdate)
+		require.Equal(t, "cancelled-turn", payload.Data.TurnID)
+		require.False(t, svc.hasBackgroundTask("session1", id, "exec-1"),
+			"settled monitor terminal update left its background hold active")
+		require.Equal(t, toolOwnershipUnknown, svc.toolOwnership("session1", id, "exec-1"))
+		require.Zero(t, f.taskRepo.stateWrites["task1"])
+		require.Zero(t, openTurnCount(t, f.repo, "session1"))
+		require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
+	})
+
+	t.Run("historical terminal update leaves reused successor registration", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		const id = "reused-monitor"
+		svc.recordToolOwnership("session1", id, "exec-successor", toolOwnershipBackground)
+		svc.registerBackgroundWorkKind(
+			"session1", id, "exec-successor", "work-successor", streams.BackgroundWorkKindMonitor,
+		)
+		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
+			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
+			AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+			Metadata: map[string]any{
+				"tool_call_id": id,
+				"normalized":   monitorGenericPayload(false),
+				"status":       "in_progress",
+			},
+		}))
+
+		payload := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: "tool_update", ToolCallID: id, ToolStatus: "complete",
+				Normalized: monitorGenericPayload(true),
+			},
+		}
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.True(t, payload.Data.SettledToolUpdate)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-successor"),
+			"historical output cleared a successor's reused tool ID")
+		require.Equal(t, toolOwnershipBackground, svc.toolOwnership("session1", id, "exec-successor"))
+		require.Zero(t, f.taskRepo.stateWrites["task1"])
+		require.Zero(t, openTurnCount(t, f.repo, "session1"))
+	})
+
+	t.Run("historical detached shell terminal records observation and clears hold", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		observer := &mockBackgroundWorkObserver{}
+		svc.backgroundWorkObserver = observer
+		const id = "shell-old"
+		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
+			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
+			AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+			Metadata: map[string]any{
+				"tool_call_id": id,
+				"normalized":   streams.NewShellExec("sleep 600", "", "", 0, true),
+				"status":       "cancelled",
+			},
+		}))
+		// A live successor turn must not become the origin of old workload evidence.
+		require.NoError(t, f.repo.CreateTurn(f.ctx, &models.Turn{
+			ID: "successor-turn", TaskID: "task1", TaskSessionID: "session1",
+		}))
+		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
+		svc.registerBackgroundWorkKind("session1", id, "exec-1", id, streams.BackgroundWorkKindShell)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+
+		payload := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: "tool_update", ToolCallID: id, ToolStatus: "complete",
+				Normalized: claudeBackgroundShellPayload("sleep 600", true),
+				BackgroundWork: &streams.WorkloadRunObservation{
+					WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateEnded,
+					SourceCallID: id,
+				},
+			},
+		}
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.True(t, payload.Data.SettledToolUpdate)
+		require.False(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+		observations := observer.allObservations()
+		require.Len(t, observations, 1)
+		require.Equal(t, id, observations[0].WorkID)
+		require.Equal(t, streams.RunStateEnded, observations[0].State)
+		require.Equal(t, "cancelled-turn", observations[0].OriginTurnID,
+			"historical workload evidence borrowed the live successor turn")
+		require.Zero(t, f.taskRepo.stateWrites["task1"])
+		require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
+	})
+}

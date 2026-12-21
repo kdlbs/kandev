@@ -450,6 +450,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.cursorChildLaunches)
 	clear(a.cursorChildren)
 	a.nativeGeneration++
+	clear(a.retiredToolCalls)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
 	if a.contextWindowOwnership != nil {

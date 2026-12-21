@@ -78,16 +78,25 @@ No layout, controls or browser-specific logic change.
   `TestWakeup_TurnContentStillFlipsToRunning`.
 - Orchestrator focused suite (`LateCancelledShellHistory`,
   `LateTerminalToolUpdate`, `StatuslessToolUpdate`,
-  `PromptTask_(AfterCancelledShellOutput|StalePromptStream|ReapsPromptDead)`,
+  `SettledToolUpdateBackgroundAccounting`,
+  `PromptTask_(AfterCancelledShellOutput|InterruptedUncertainRecoveryDoesNotDuplicateOrReplace|StalePromptStream|ReapsPromptDead)`,
   `EnsureSessionRunning_CancelledContext`) passed; the healthy follow-up
   dispatched once on the original connected execution with no recovery or
-  teardown. Detailed scenario observations and private log hashes are in the
-  work order Results.
-- ACP focused async-turn suite passed, including
-  `TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion`;
-  the full ACP transport package also passed after the retired-output fix.
+  teardown. Historical terminal background frames retired only their matching
+  workload and recorded origin evidence without foreground wake or successor
+  reuse damage, and intentionally interrupted uncertain recovery preserved the
+  prior unresolved submission with zero duplicate dispatch or replacement before
+  a bounded second recovery dispatched once. Detailed scenario observations and
+  private log hashes are in the work order Results.
+- ACP focused async-turn and retired-call suite passed, including
+  `TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion`,
+  fresh untracked active updates, binding-scoped retirement evidence and reused
+  IDs; the full ACP transport package also passed. Exact review reproductions
+  `TestReviewFreshActive` and `TestReviewMonitorAfterSettlement` passed from
+  the reviewer overlays.
 - `GOMAXPROCS=4 bash scripts/lint-go-changed <changed Go paths>` reported
-  `0 issues.`; `git diff --check` and verification formatting passed.
+  `0 issues.`; `git diff --check`, documentation validation and verification
+  formatting passed.
 - Publication is deferred to the assigned Draft PR step; hosted CI remains
   pending.
 

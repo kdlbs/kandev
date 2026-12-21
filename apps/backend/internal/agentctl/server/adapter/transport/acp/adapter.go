@@ -313,6 +313,11 @@ type Adapter struct {
 	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
+	// retiredToolCalls records calls removed from active tracking under the
+	// exact native session generation that retired them. Only a match here can
+	// classify a later untracked update as retired output; unrelated or reused
+	// IDs stay live unless explicitly retired again in the current binding.
+	retiredToolCalls map[retiredToolCallKey]struct{}
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -696,6 +701,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		retiredToolCalls:                  make(map[retiredToolCallKey]struct{}),
 		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
@@ -1162,6 +1168,7 @@ func (a *Adapter) Close() error {
 		return nil
 	}
 	a.closed = true
+	clear(a.retiredToolCalls)
 	clear(a.cursorShellWatches)
 	clear(a.cursorChildren)
 	clear(a.cursorChildLaunches)

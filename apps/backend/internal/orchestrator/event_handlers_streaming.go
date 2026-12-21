@@ -1255,6 +1255,19 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		// accounting remains available even when no messageCreator is wired.
 		s.trackBackgroundToolUpdate(ctx, payload, ownership)
 		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+	} else {
+		// Historical terminal frames still retire a matching background
+		// workload and record workload evidence, but they never wake the
+		// foreground, register new work, or clear a successor's reused ID.
+		if isTerminalToolStatus(payload.Data.ToolStatus) {
+			s.clearToolOwnership(
+				payload.SessionID,
+				payload.Data.ToolCallID,
+				payload.ExecutionID,
+			)
+			s.completeSettledBackgroundToolUpdate(ctx, payload)
+		}
+		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
 	}
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
@@ -1386,10 +1399,13 @@ func (s *Service) resolveSettledToolUpdate(ctx context.Context, payload *lifecyc
 		return false
 	}
 	message, ok := lookupToolOriginMessage(ctx, reader, payload)
-	if !ok {
+	if !ok || !s.settledToolOrigin(ctx, message, payload) {
 		return false
 	}
-	return s.settledToolOrigin(ctx, message, payload)
+	if payload.Data.TurnID == "" {
+		payload.Data.TurnID = message.TurnID
+	}
+	return true
 }
 
 func (s *Service) toolUpdateOwnedByCurrentGeneration(payload *lifecycle.AgentStreamEventPayload) bool {
@@ -1521,6 +1537,33 @@ func (s *Service) resolveTerminalToolUpdateTarget(
 		turnID:                turnID,
 		contextTurnID:         turnID,
 		allowFallbackCreation: turnID != "",
+	}
+}
+
+// completeSettledBackgroundToolUpdate retires an already-registered background
+// workload for a historical terminal frame. It keeps execution and workload
+// matching so a reused provider-local tool ID in a successor binding remains
+// untouched, and it does not register new work or wake the foreground.
+func (s *Service) completeSettledBackgroundToolUpdate(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || payload.Data.ToolCallID == "" {
+		return
+	}
+	if isSubagentPresentationUpdate(payload) {
+		return
+	}
+	if normalized := payload.Data.Normalized; normalized != nil &&
+		normalized.IsDetachedBackgroundLaunch() && normalized.IsVerifiedBackgroundWork() {
+		// A detached launch card completing is not terminal evidence for the
+		// workload it started. Leave that registration for its workload exit.
+		return
+	}
+	if s.completeBackgroundTaskForExecution(
+		payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+	) {
+		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 	}
 }
 
