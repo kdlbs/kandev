@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can now sync workflows and prompts from any Git repository: choose the Git provider in Workflow Sync or Prompt Sync settings and enter a clone URL over HTTPS or SSH. Private HTTPS repositories can store a per-workspace username and token.",
+  "media": {
+    "url": "https://raw.githubusercontent.com/JnManso/kandev/ab2e9bae76d6f145cc2744158659da7649a06dc9/workflow-sync-git-desktop.png",
+    "alt": "Workflow Sync settings with the Git provider tab open, showing the repository URL field and optional HTTPS credential fields"
+  }
+}
