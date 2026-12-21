@@ -6,6 +6,7 @@ import {
   createStandardProfile,
 } from "../../helpers/git-helper";
 import { expectControlHeight, expectTouchControl } from "../../helpers/control-sizing";
+import { getDockviewGroupWidth, resizeColumnViaSplitview } from "../../helpers/dockview-resize";
 import path from "node:path";
 
 test.describe("Commit file navigation", () => {
@@ -65,15 +66,49 @@ test.describe("Commit file navigation", () => {
 
     const row = testPage.getByTestId(`commit-row-${sha.slice(0, 7)}`);
     await expect(row).toBeVisible({ timeout: 15_000 });
-    const narrowDock = (await row.boundingBox())!.width <= 300;
     const toggle = row.getByTestId("commit-toggle");
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expectControlHeight(toggle, narrowDock ? 34 : 16);
     const openCommit = row.getByTestId(`commit-open-${sha.slice(0, 7)}`);
+
+    const rowContentWidth = () =>
+      row.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const horizontalPadding =
+          Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+        return element.clientWidth - horizontalPadding;
+      });
+    const resizeRowContentWidth = async (contentWidth: number) => {
+      const { rowWidth, paddingWidth, borderWidth } = await row.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const pixels = (value: string) => Number.parseFloat(value) || 0;
+        return {
+          rowWidth: element.getBoundingClientRect().width,
+          paddingWidth: pixels(style.paddingLeft) + pixels(style.paddingRight),
+          borderWidth: pixels(style.borderLeftWidth) + pixels(style.borderRightWidth),
+        };
+      });
+      const groupWidth = await getDockviewGroupWidth(testPage, "changes");
+      const targetRowWidth = contentWidth + paddingWidth + borderWidth;
+      await resizeColumnViaSplitview(testPage, "right", groupWidth + targetRowWidth - rowWidth);
+      await expect.poll(rowContentWidth).toBe(contentWidth);
+    };
+
+    await resizeRowContentWidth(299);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expectControlHeight(toggle, 34);
     await expectControlHeight(openCommit, 16);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(42);
+
+    await resizeRowContentWidth(300);
+    await expectControlHeight(toggle, 18);
+    await expectControlHeight(openCommit, 16);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
+
+    await resizeRowContentWidth(368);
+    await expectControlHeight(toggle, 18);
+    await expectControlHeight(openCommit, 16);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
     await expect(openCommit).toHaveAccessibleName("Open commit");
     await expect(openCommit).toHaveText("");
-    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(narrowDock ? 42 : 26);
 
     await row.getByTestId(`commit-open-${sha.slice(0, 7)}`).click();
     const detail = testPage.getByTestId("commit-detail-content");
