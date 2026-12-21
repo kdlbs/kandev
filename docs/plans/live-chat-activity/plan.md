@@ -118,13 +118,13 @@ Extend activityCases in compact-activity-helpers.ts via compact-activity.spec.ts
 
 ## Verification results
 
-- Refreshed on `443305d47a3163850688179355581d279712b78d`; implementation handoff passed with identity `35e2a97ba3e722fa8ebb1f2ab659f214ac135228696659b7d9a6d58135568a9c`.
-- The Task 01 paired-execution replay and Task 02 live rows, failure attribution, reveal positioning and compaction alignment have current pass results in their work orders.
-- Focused Vitest: 54 tests passed across 5 files. Frontend typecheck and changed-file web lint passed.
-- Desktop Chromium and mobile-chrome E2E: 6 tests passed in each project. Reveal geometry matched expected deltas within 1 CSS px; compaction label and grid centers differed by 0 px in normal and reduced motion.
+- Refreshed on `443305d47a3163850688179355581d279712b78d`; Task 02 corrections are in `1233f088a8bc5c495149dfb1dc6f87cf440e385a`. Implementation handoff passed with identity `aaca5e3fcb81e219099d1f86aee57cb55a150b4c1285411ffcdf8ae801ca13cd`.
+- The Task 01 paired-execution replay and Task 02 live rows, paired outcomes, disclosure persistence, reveal positioning and compaction alignment have current pass results in their work orders.
+- Focused Vitest: 117 tests passed across 5 files. Frontend typecheck, changed-file web lint and Prettier passed.
+- Desktop Chromium and mobile-chrome E2E: 6 tests passed in each project. Reveal geometry matched expected deltas within 1 CSS px; nested inspection displacement was 0 px and compaction label/grid centers differed by 0 px in normal and reduced motion.
 - ACP v2 paired-execution and mock compaction tests passed on the current base; the E2E runner built the backend and web app.
 - Plan validation, full specification validation, docs validation, Prettier, changed-file lint and `git diff --check` passed.
-- Current test evidence and geometry probes are retained under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/`; screenshots are retained under `/root/.cache/kdev-control/runs/lca/`.
+- Current test logs, screenshots and geometry probes are retained under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/`; earlier integrated implementation evidence remains under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/`.
 - Hosted CI is pending the Draft PR phase.
 
 ## Risks

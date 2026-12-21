@@ -124,6 +124,7 @@ On phone use the native Chat and full-height Quick Chat layouts. Keep each tap t
     "apps/web/components/task/chat/message-list-shared.test.tsx",
     "apps/web/components/task/chat/messages/activity-label.ts",
     "apps/web/components/task/chat/messages/activity-disclosure.tsx",
+    "apps/web/components/task/chat/message-renderer.tsx",
     "apps/web/components/task/chat/messages/agent-status.tsx",
     "apps/web/components/task/chat/messages/agent-status.test.ts",
     "apps/web/components/task/chat/messages/expandable-row.tsx",
@@ -511,80 +512,7 @@ sequential
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/typecheck.log",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log"
     ],
-    "verdict": "pass",
-    "review": {
-      "desktop/thinking": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-thinking.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The latest visible Thinking summary remains the selected activity.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the desktop chat."
-      },
-      "desktop/editing": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-editing.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active edit replaces Thinking without increasing the count early.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the desktop chat."
-      },
-      "desktop/gap": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-gap.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Working and elapsed time remain visible through the quiet interval.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the desktop chat."
-      },
-      "desktop/reconnected": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-reconnected.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reconnect retains the settled count and current gap status.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the desktop chat."
-      },
-      "phone/thinking": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-thinking.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The latest visible Thinking summary remains the selected activity.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the phone chat."
-      },
-      "phone/editing": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-editing.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active edit replaces Thinking without increasing the count early.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the phone chat."
-      },
-      "phone/gap": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-gap.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Working and elapsed time remain visible through the quiet interval.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the phone chat."
-      },
-      "phone/reconnected": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-reconnected.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reconnect retains the settled count and current gap status.",
-        "visual_verdict": "pass",
-        "visual": "The activity row and fixed indicator remain readable in the phone chat."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log": "a377d7af3b061c643164066801229549c84c689a93a0549bc267cc0e970d2cf7",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/typecheck.log": "85ed1a5550bd4974d550d4da24a83361097a560992d7666a13ed29a32045ef13",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log": "470c6782a1cbd6aab082e47662eef94fa303d58fc3b8bb5f26aaff42937e2fa0",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-editing.png": "057fcd1b11b5f0e339c662e31a9574980b93cc7ff5e8bfdede9536abff51302f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-gap.png": "5429391ab0c4b2d45e0a8b0ec82ea3dd4e0ea169688a29bb04fcec8c39155fe8",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-reconnected.png": "3c7f09871c242793f8b9d13ed4df1eb63bbbe7704e27a466d84d14f0f2d83502",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-thinking.png": "f8500625ee65cc592668d04d0a7b066f7dc5ecdf3de3c91abf3b857515b73317",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-editing.png": "edc7625c8e74ba34f764a94a18f0e8cc37ffd3f648ceba2879ab50b1447175ed",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-gap.png": "6b6d121e8df804364fcfbdc5b0a9ac2d389c5ddb344b98eaad0187e5c398691a",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-reconnected.png": "3abb60790c4d89aea45be458b4a796c3b59fd737d3bf65566a7baf661660e730",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-thinking.png": "bbfb95feb495579d9066e1ff41a12db7d8fa5acc93b0cce27bb566abb763b29a"
-    }
+    "verdict": "pass"
   },
   {
     "id": "failure-inspection",
@@ -599,79 +527,7 @@ sequential
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log"
     ],
-    "verdict": "pass",
-    "review": {
-      "desktop/collapsed": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact header separates six operations from two failures.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the desktop chat layout."
-      },
-      "desktop/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Both failed commands expose their own exit code on first expansion.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the desktop chat layout."
-      },
-      "desktop/settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-failure.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The successful edit keeps its completion check beside the failures.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the desktop chat layout."
-      },
-      "desktop/reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-reduced.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Failure details remain readable with reduced motion enabled.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the desktop chat layout."
-      },
-      "phone/collapsed": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact header separates six operations from two failures.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the phone chat layout."
-      },
-      "phone/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Both failed commands expose their own exit code on first expansion.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the phone chat layout."
-      },
-      "phone/settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-failure.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The successful edit keeps its completion check beside the failures.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the phone chat layout."
-      },
-      "phone/reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-reduced.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Failure details remain readable with reduced motion enabled.",
-        "visual_verdict": "pass",
-        "visual": "Failure labels and command details fit the phone chat layout."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-failure.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-reduced.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-failure.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-reduced.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log": "a377d7af3b061c643164066801229549c84c689a93a0549bc267cc0e970d2cf7",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log": "470c6782a1cbd6aab082e47662eef94fa303d58fc3b8bb5f26aaff42937e2fa0"
-    }
+    "verdict": "pass"
   },
   {
     "id": "reveal-group-end",
@@ -695,88 +551,7 @@ sequential
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-older.json",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log"
     ],
-    "verdict": "pass",
-    "review": {
-      "desktop/six-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The six-entry group remains compact until inspection.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the desktop chat."
-      },
-      "desktop/overflow": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Opening the group reveals the final entry above the composer.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the desktop chat."
-      },
-      "desktop/older-group": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-history.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The older group opens at its bottom without moving newer replies.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the desktop chat."
-      },
-      "desktop/already-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-activity.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "An already visible group stays anchored when opened.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the desktop chat."
-      },
-      "phone/six-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The six-entry group remains compact until inspection.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the phone chat."
-      },
-      "phone/overflow": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Opening the group reveals the final entry above the composer.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the phone chat."
-      },
-      "phone/older-group": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-history.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The older group opens at its bottom without moving newer replies.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the phone chat."
-      },
-      "phone/already-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-activity.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "An already visible group stays anchored when opened.",
-        "visual_verdict": "pass",
-        "visual": "The group and composer remain legible in the phone chat."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-activity.png": "4785aa311c7d48fd9ab368de363d54f54921de76a7738bbdea87aa0147572707",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-history.png": "252e6afabc35587821066ef3dd4241d952d64b220d6536e212c756e4f5a91642",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-inspect.json": "1cf985c0411611afd4941513c786e594390fce174e63de95322320e165e03f38",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-main.json": "0ca4e77ca2f90d3d0d5622979520ccc217058273b905dac9e008ebbb8d47bbfc",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-older.json": "0d26cf0e770b50e4f341cde55e431df2cdcb481b0cf9ef93c9f84c1aa7eb0d43",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-main.json": "9fa3b9c2eedc9418316dddb09f4f600467ed80d2def2bb78268831bea2dcb106",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-older.json": "7671e7a568ca8cf27140a3dc2fcab0e8c87c1e17d0d47f4a6bae41630b791755",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-activity.png": "6e72d41bf62457ed96ca517379b591d4a18f6634727dfd976d3181edfd38a790",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-history.png": "6ddae99abac54ef301905c8d2bddaeda81b85c251f719a7ad346d3c0b0344aea",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-inspect.json": "f46823be0b9c4e299cf32a122f503fb33c4336554bbd683d86551c179ed5f931",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-main.json": "bfefa7006e5d88df5821e0c3df50acafbd4d514fb04a8c60490aa349a9b328b3",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-older.json": "b26643b3540431c386e3b193da36cac96692d6bf877874fb1ce88c7fa3d1af8f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-main.json": "38463bb8c7541c0fd3fb8f537fdce3a3d64edb337162c5c2b42ae77a1f1c2cd9",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-older.json": "09c4b0a878d13ba21828bd9431c24c4a8d0bbac8dfed1b482b61b9e6c02b6364",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log": "a377d7af3b061c643164066801229549c84c689a93a0549bc267cc0e970d2cf7"
-    }
+    "verdict": "pass"
   },
   {
     "id": "compaction-alignment",
@@ -792,63 +567,352 @@ sequential
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction.json",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log"
     ],
+    "verdict": "pass"
+  },
+  {
+    "id": "live-replay",
+    "attempt": 6,
+    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
+    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
+    "resolution": "Fixed Thinking tail selection so later transcript items settle the preview, then replayed the integrated desktop and phone scenarios on the candidate.",
+    "observed": "All six desktop Chromium and six mobile-chrome E2E tests passed. The seven-call Thinking sequence keeps the count and newest summary, the next Edit advances to eight, reconnect retains the quiet status, and a later prose item no longer leaves the old Thinking preview live. The focused 117-test suite, typecheck and changed-file lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/typecheck.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/web-lint.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/prettier.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log"
+    ],
     "verdict": "pass",
     "review": {
-      "desktop/compacting": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-active.png",
+      "desktop/thinking": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-thinking.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The active state keeps one clear compaction label and indicator.",
+        "simplicity": "The seven-call count stays fixed through Thinking updates.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the desktop layout."
+        "visual": "The newest Thinking summary remains readable above the composer on desktop."
       },
-      "desktop/compacting-reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-reduced.png",
+      "desktop/editing": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-editing.png",
         "simplicity_verdict": "pass",
-        "simplicity": "Reduced motion preserves the active status and alignment.",
+        "simplicity": "The same row updates to the active Edit action.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the desktop layout."
+        "visual": "The action label and fixed indicator fit the desktop row."
       },
-      "desktop/compaction-settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-settled.png",
+      "desktop/gap": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-gap.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The settled outcome retains its icon and token metadata.",
+        "simplicity": "The settled action retains its failure count during the quiet interval.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the desktop layout."
+        "visual": "Working and elapsed time remain clear beside the transcript on desktop."
       },
-      "phone/compacting": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-active.png",
+      "desktop/reconnected": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-reconnected.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The active state keeps one clear compaction label and indicator.",
+        "simplicity": "Reconnect retains the quiet status without showing the prior action as live.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the phone layout."
+        "visual": "The row remains legible after reconnect on desktop."
       },
-      "phone/compacting-reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-reduced.png",
+      "phone/thinking": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-thinking.png",
         "simplicity_verdict": "pass",
-        "simplicity": "Reduced motion preserves the active status and alignment.",
+        "simplicity": "The seven-call count and newest Thinking summary share one compact row.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the phone layout."
+        "visual": "The row remains readable above the phone composer."
       },
-      "phone/compaction-settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-settled.png",
+      "phone/editing": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-editing.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The settled outcome retains its icon and token metadata.",
+        "simplicity": "The row updates to Edit without changing the operation count.",
         "visual_verdict": "pass",
-        "visual": "The status row and settled details read cleanly in the phone layout."
+        "visual": "The active action and fixed indicator fit the phone layout."
+      },
+      "phone/gap": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-gap.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The completed call count and failure count remain separate from Working.",
+        "visual_verdict": "pass",
+        "visual": "Working and elapsed time stay visible above the phone composer."
+      },
+      "phone/reconnected": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-reconnected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reconnect keeps the gap state and elapsed time.",
+        "visual_verdict": "pass",
+        "visual": "The status remains legible in the phone layout."
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-active.png": "c13c6f60c34d912fde7a6202ea3f76775ee99758a96db6ee1b15b1a441305e99",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-reduced.png": "b6e1204f8c2eb3a7aedab7c8575dedb9d587196005804dea2a7bd9c2e7e5ad3c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-settled.png": "d18f0cf973661b08061ed7afae7e5b04208f44e9588935b429477b6012ce509f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction.json": "245324f3a5465bf810a0ffce09909dd310fc1f16b0459ed6add3f0872624b12c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-active.png": "757a2fa75e4740380d5aeb5b673581f81feeb9c11d07aba7ebf509d66764d70e",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-reduced.png": "212cd7ee95b178a6e25440d53a5daa3fc8690f0e6f4c711962d0d5a4d0b3555f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-settled.png": "87d58b56b23cc2fe23c26949bbedd2054c7b1fbe1a02925b0de29c5ed40a17ff",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction.json": "74c1ccaeb6d3a55406f28bdf1759cdd1167271a9628b471b475e30e1f885aad5",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/release-validation.log": "a377d7af3b061c643164066801229549c84c689a93a0549bc267cc0e970d2cf7"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-editing.png": "64b17ccb4b1e172491545f19838b4956412a53629381120a421787e876948c11",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-gap.png": "146cfb0ab3dedeabf8cea3281260bc2ac385597bc19d3d489e3e2d15d3865758",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-reconnected.png": "4599d0593e0d7040518608ad47c1034c134596ca154445ecd4b9442ee66f7831",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-thinking.png": "b61593402a281e668affb35317f9429098c18e99eed40a24d1544ec7ea1a0607",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log": "673599728a3e59747b6efae0cf697ea24610079d2ae506d0c396f5a4699770a5",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-editing.png": "1a4b600ce94ed0e2e4f75174584ee1b4816f39a2ac34b3d3991491204fe27dcd",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-gap.png": "f5bf5431c5ce53f1c50608ee54b9a48bee687c309efb795ea06e4ff8dbc9d255",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-reconnected.png": "59700e2a4c9c5a41dc0a533c00793129aada17bcb26c8059a31a6014fea66b22",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-thinking.png": "51d89869b7521dfab495c21387d105ebb2b260ed297bdf589bf64c3e50226250",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log": "af694ae02aa9482241b1baa9560a30309679f7ac0bbcb2a1d07a2db8e59cae61",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/typecheck.log": "85ed1a5550bd4974d550d4da24a83361097a560992d7666a13ed29a32045ef13",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log": "b2d62e7aeef061557179e3af647313562d8af931f8b1a4710f61bffdf63dd3e4",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/web-lint.log": "d8df1f0a0b540d8358e0787ce0f141aefd8ef313ffdc0a274e9e886a7c2514d6"
+    }
+  },
+  {
+    "id": "failure-inspection",
+    "attempt": 6,
+    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
+    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
+    "resolution": "Combined the paired execution and terminal outcomes in the visible action while preserving each record ID for lazy output inspection; replayed the failure inspection on desktop and phone.",
+    "observed": "Desktop Chromium and mobile-chrome each passed all six integrated E2E tests. The six-call Quick Chat group exposes both failed commands and exit codes on first expansion. A paired execution error remains red even when its terminal record reports exit 0; technical details preserve the execution result and fetch by the execution ID, while primary output continues to fetch by the terminal ID.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/collapsed": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The six-call history stays compact until opened.",
+        "visual_verdict": "pass",
+        "visual": "The collapsed group leaves the desktop composer clear."
+      },
+      "desktop/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Opening the group reveals the final entry above the composer.",
+        "visual_verdict": "pass",
+        "visual": "The six-call list and composer remain distinct on desktop."
+      },
+      "desktop/settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-failure-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both failed commands show their exit codes after the layout settles.",
+        "visual_verdict": "pass",
+        "visual": "Failure labels and successful action status remain easy to scan."
+      },
+      "desktop/reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure details stay visible with reduced motion.",
+        "visual_verdict": "pass",
+        "visual": "The reduced-motion desktop capture keeps the inspection readable."
+      },
+      "phone/collapsed": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The six-call history stays compact until opened.",
+        "visual_verdict": "pass",
+        "visual": "The collapsed group remains above the phone composer."
+      },
+      "phone/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Opening the group reveals the final entry above the composer.",
+        "visual_verdict": "pass",
+        "visual": "The phone transcript keeps the final entry reachable above the composer."
+      },
+      "phone/settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-failure-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failed command detail shows its exit code after settling.",
+        "visual_verdict": "pass",
+        "visual": "Inline failure details remain readable in the phone inspection view."
+      },
+      "phone/reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure details stay visible with reduced motion.",
+        "visual_verdict": "pass",
+        "visual": "The reduced-motion phone capture keeps the inspection readable."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-failure-details.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-reduced-motion.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log": "673599728a3e59747b6efae0cf697ea24610079d2ae506d0c396f5a4699770a5",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-failure-details.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-reduced-motion.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log": "af694ae02aa9482241b1baa9560a30309679f7ac0bbcb2a1d07a2db8e59cae61",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/proofs/unit.log": "b2d62e7aeef061557179e3af647313562d8af931f8b1a4710f61bffdf63dd3e4"
+    }
+  },
+  {
+    "id": "reveal-group-end",
+    "attempt": 6,
+    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
+    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
+    "resolution": "Corrected anchor compensation to follow the measured header displacement and rechecked six-entry reveal, older history, already-visible groups and nested inspection on desktop and phone.",
+    "observed": "All desktop and phone E2E tests passed. Reveal deltas matched clipped height within 1 CSS px: 212 and 367 px on desktop, 340 and 451 px on phone; nested inspection displacement was 0 px. The last entry remained above each composer and document scroll stayed at 0.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-Quic-54be4-th-failures-at-the-composer-chromium/reveal-group-end.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-Quic-54be4-th-failures-at-the-composer-chromium/nested-inspection.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-insp-1123c-n-without-moving-the-reader-chromium/reveal-group-end.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-insp-1123c-n-without-moving-the-reader-chromium/nested-inspection.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-6e9a9-th-failures-at-the-composer-mobile-chrome/reveal-group-end.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-6e9a9-th-failures-at-the-composer-mobile-chrome/nested-inspection.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-ee655-n-without-moving-the-reader-mobile-chrome/reveal-group-end.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-ee655-n-without-moving-the-reader-mobile-chrome/nested-inspection.json"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/six-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The compact six-call group does not expand before inspection.",
+        "visual_verdict": "pass",
+        "visual": "The group fits above the composer on desktop."
+      },
+      "desktop/overflow": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Opening the group reveals its last entry above the composer.",
+        "visual_verdict": "pass",
+        "visual": "Expanded history and composer remain usable on desktop."
+      },
+      "desktop/older-group": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Older history opens at its bottom without moving newer replies.",
+        "visual_verdict": "pass",
+        "visual": "The expanded older group stays anchored in desktop chat."
+      },
+      "desktop/already-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An already visible group stays anchored when opened.",
+        "visual_verdict": "pass",
+        "visual": "The visible group retains its place in desktop chat."
+      },
+      "phone/six-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The compact six-call group remains closed until inspection.",
+        "visual_verdict": "pass",
+        "visual": "The group remains accessible above the phone composer."
+      },
+      "phone/overflow": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Opening the group reveals the last entry above the composer.",
+        "visual_verdict": "pass",
+        "visual": "The expanded history remains touch accessible on phone."
+      },
+      "phone/older-group": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Older history opens at its bottom without moving newer replies.",
+        "visual_verdict": "pass",
+        "visual": "The older group remains anchored in phone chat."
+      },
+      "phone/already-visible": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-activity.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An already visible group stays anchored when opened.",
+        "visual_verdict": "pass",
+        "visual": "The visible group retains its place in phone chat."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-activity.png": "44ab2f493a5fbfd005ea68427e496cd5c3142b6603f85417b8e3e7f1274164b4",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/compact-activity-helpers--desktop-history.png": "b7ce8159369abee35ae9ea42e5410a23185e107b99da99c1d773560deab61b7b",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity-expanded.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/quick-chat-compact-activity-helpers--desktop-quick-activity.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log": "673599728a3e59747b6efae0cf697ea24610079d2ae506d0c396f5a4699770a5",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-Quic-54be4-th-failures-at-the-composer-chromium/nested-inspection.json": "0ca4e77ca2f90d3d0d5622979520ccc217058273b905dac9e008ebbb8d47bbfc",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-Quic-54be4-th-failures-at-the-composer-chromium/reveal-group-end.json": "8d4e9455240be6570ad1180f958d6385c38ca27d76424283cdd38955ea5d0ad6",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-insp-1123c-n-without-moving-the-reader-chromium/nested-inspection.json": "ac12ff38e1d20cf2589dd5d9cc3c4d738199f9a660cd7be7726e8f3a3a680ae4",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-compact-activity-insp-1123c-n-without-moving-the-reader-chromium/reveal-group-end.json": "a8be2807a841702b5922157a425f1d8b367d945a8ffec74c418a30697e3d5fb5",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-activity.png": "039a1f37051bfce287fd8eaad0c878958a3c8d22bb641719a80d01a53b524b3c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/compact-activity-helpers--phone-history.png": "6ddae99abac54ef301905c8d2bddaeda81b85c251f719a7ad346d3c0b0344aea",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/quick-chat-compact-activity-helpers--phone-quick-activity.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log": "af694ae02aa9482241b1baa9560a30309679f7ac0bbcb2a1d07a2db8e59cae61",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-6e9a9-th-failures-at-the-composer-mobile-chrome/nested-inspection.json": "bfefa7006e5d88df5821e0c3df50acafbd4d514fb04a8c60490aa349a9b328b3",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-6e9a9-th-failures-at-the-composer-mobile-chrome/reveal-group-end.json": "d8ac1a51370237b2955e24dcd7720387b5e29524bd3cd2ff3d23153062500257",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-ee655-n-without-moving-the-reader-mobile-chrome/nested-inspection.json": "bc917b96c9a509662411630eaa596c6a4a4ac4407b2c8a13e246fe3f6ba7531e",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-compact-activi-ee655-n-without-moving-the-reader-mobile-chrome/reveal-group-end.json": "6667264be9c74f8a9e478d449bd3f2d008632522ab8c3cafc0ea410fe8377fbf"
+    }
+  },
+  {
+    "id": "compaction-alignment",
+    "attempt": 6,
+    "revision": "1233f088a8bc5c495149dfb1dc6f87cf440e385a",
+    "digest": "8f3f419129e7280579bb15e7b6c5f439e53053c928d7bc68d966038422d97d0d",
+    "resolution": "Repeated active and settled context compaction checks, including reduced motion, on the desktop and phone after the paired-outcome correction.",
+    "observed": "Desktop Chromium and mobile-chrome both passed the active and settled compaction scenarios. The grid and status label centers differ by 0 CSS px in normal and reduced-motion probes; settled captures retain the result icon and metadata.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-context-compaction-AC-8b595-uced-motion-before-settling-chromium/compaction-alignment.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-context-compac-30cde-uced-motion-before-settling-mobile-chrome/compaction-alignment.json"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/compacting": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The active compaction has one clear label and indicator.",
+        "visual_verdict": "pass",
+        "visual": "The grid sits beside its label in the desktop status row."
+      },
+      "desktop/compacting-reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reduced motion keeps the active status static.",
+        "visual_verdict": "pass",
+        "visual": "The grid remains aligned with the label on desktop."
+      },
+      "desktop/compaction-settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The settled result keeps its outcome and metadata.",
+        "visual_verdict": "pass",
+        "visual": "The completed compaction row stays readable on desktop."
+      },
+      "phone/compacting": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-active.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The active compaction has one clear label and indicator.",
+        "visual_verdict": "pass",
+        "visual": "The grid sits beside its label above the phone composer."
+      },
+      "phone/compacting-reduced-motion": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reduced motion keeps the active status static.",
+        "visual_verdict": "pass",
+        "visual": "The grid remains aligned with the label on phone."
+      },
+      "phone/compaction-settled": {
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The settled result keeps its outcome and metadata.",
+        "visual_verdict": "pass",
+        "visual": "The completed compaction row stays readable on phone."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-active.png": "bfbb8642bd8ada42e0904f6dbb0196de6c60e0d0e6f82c332ee904ead496bffc",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-reduced-motion.png": "e3f2671f1584bcfcea9870a9dded83f74affc6504ee4ec6a78242793af2e6830",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/assets/context-compaction--desktop-compaction-settled.png": "22b37875f6e3b45ab1ad0e05ab0f6606792afd44b2e4313e411551712a3870d6",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/capture.log": "673599728a3e59747b6efae0cf697ea24610079d2ae506d0c396f5a4699770a5",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/desktop/probes/chat-context-compaction-AC-8b595-uced-motion-before-settling-chromium/compaction-alignment.json": "245324f3a5465bf810a0ffce09909dd310fc1f16b0459ed6add3f0872624b12c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-active.png": "b640a356ca91443460a664c3191db92c2e9e6469bde6b3a8a4b474457b415da2",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-reduced-motion.png": "ba1a1d7766897d075fd2d2cf43983f39eff90ce7e69999045ec828dc8b11af70",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/assets/mobile-context-compaction--phone-compaction-settled.png": "8a42e5e6df01c4e8fd839731e681aba511f1a7b8f0b25b636cc28aa7186dd860",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/capture.log": "af694ae02aa9482241b1baa9560a30309679f7ac0bbcb2a1d07a2db8e59cae61",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-fixup/mobile/probes/chat-mobile-context-compac-30cde-uced-motion-before-settling-mobile-chrome/compaction-alignment.json": "74c1ccaeb6d3a55406f28bdf1759cdd1167271a9628b471b475e30e1f885aad5"
     }
   }
 ]
