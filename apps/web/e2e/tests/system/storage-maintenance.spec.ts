@@ -981,6 +981,7 @@ test.describe("System storage maintenance", () => {
           return body.summary?.go_cache?.owned;
         })
         .toBe(true);
+      const reviewInvoker = testPage.getByTestId("storage-review-open");
       await openStorageReview(testPage);
       const dialog = testPage.getByTestId("storage-review-dialog");
       await expect(dialog.getByTestId("storage-review-option-go_cache")).toBeChecked();
@@ -992,6 +993,7 @@ test.describe("System storage maintenance", () => {
       });
       await confirmStorageReview(testPage);
       await expect(dialog).toBeHidden({ timeout: 30_000 });
+      await expect(reviewInvoker).toBeFocused();
       expect(savedBodies).toEqual([{ resources: ["go_cache"] }]);
       await expect.poll(() => fs.existsSync(cache.artifact)).toBe(false);
       const runsResponse = await apiClient.rawRequest(

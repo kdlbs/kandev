@@ -1001,8 +1001,9 @@ test.describe("Mobile storage maintenance", () => {
           return body.summary?.go_cache?.owned;
         })
         .toBe(true);
-      await testPage.getByTestId("storage-review-open").scrollIntoViewIfNeeded();
-      await testPage.getByTestId("storage-review-open").tap();
+      const reviewInvoker = testPage.getByTestId("storage-review-open");
+      await reviewInvoker.scrollIntoViewIfNeeded();
+      await reviewInvoker.tap();
       const drawer = testPage.getByTestId("storage-review-drawer");
       await expect(drawer.getByTestId("storage-review-option-go_cache")).toBeChecked();
       await expect(drawer.getByTestId("storage-review-estimate-go_cache")).toContainText(
@@ -1013,6 +1014,7 @@ test.describe("Mobile storage maintenance", () => {
       });
       await drawer.getByTestId("storage-review-confirm").tap();
       await expect(drawer).toBeHidden({ timeout: 30_000 });
+      await expect(reviewInvoker).toBeFocused();
       expect(savedBodies).toEqual([{ resources: ["go_cache"] }]);
       await expect.poll(() => fs.existsSync(cache.artifact)).toBe(false);
       const runsResponse = await apiClient.rawRequest(

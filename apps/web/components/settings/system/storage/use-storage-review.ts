@@ -283,7 +283,9 @@ function settleSucceededReview(
   review: ReviewState,
   setReview: Dispatch<SetStateAction<ReviewState>>,
   submittingRef: MutableRefObject<boolean>,
+  closeReview: () => void,
 ) {
+  if (!review.pending) return;
   const accepted = review.acceptedSelection.length > 0 ? review.acceptedSelection : review.selected;
   const summary = completedRunResult(cleanupJob);
   const incomplete =
@@ -291,12 +293,13 @@ function settleSucceededReview(
     summary?.status === "incomplete" ||
     skippedSelectedProviders(cleanupJob.result, accepted);
   submittingRef.current = false;
-  setReview((current) => {
-    if (!current.pending) return current;
-    return incomplete
-      ? { ...current, pending: false, outcome: "partial" }
-      : { ...current, pending: false, open: false, acceptedSelection: [] };
-  });
+  if (incomplete) {
+    setReview((current) =>
+      current.pending ? { ...current, pending: false, outcome: "partial" } : current,
+    );
+    return;
+  }
+  closeReview();
 }
 
 function settleFailedReview(
@@ -318,6 +321,7 @@ function useReviewOutcomeWatcher(
   review: ReviewState,
   setReview: Dispatch<SetStateAction<ReviewState>>,
   submittingRef: MutableRefObject<boolean>,
+  closeReview: () => void,
 ) {
   const cleanupJob = controller.cleanupJob;
   useEffect(() => {
@@ -326,11 +330,11 @@ function useReviewOutcomeWatcher(
     if (!cleanupJob || cleanupJob.id === review.previousJobId) return;
     if (cleanupJob.state === "queued" || cleanupJob.state === "running") return;
     if (cleanupJob.state === "succeeded") {
-      settleSucceededReview(cleanupJob, review, setReview, submittingRef);
+      settleSucceededReview(cleanupJob, review, setReview, submittingRef, closeReview);
       return;
     }
     settleFailedReview(controller, cleanupJob, setReview, submittingRef);
-  }, [cleanupJob, controller, review, setReview, submittingRef]);
+  }, [cleanupJob, closeReview, controller, review, setReview, submittingRef]);
 
   useEffect(() => {
     if (!review.open || !cleanupJob || cleanupJob.id === review.previousJobId) return;
@@ -512,7 +516,7 @@ export function useStorageReview({
     isAdmin,
     reviewOptions,
   });
-  useReviewOutcomeWatcher(controller, review, setReview, submittingRef);
+  useReviewOutcomeWatcher(controller, review, setReview, submittingRef, closeReview);
   const { submitReview, submitForce } = useReviewSubmit({
     controller,
     review,
