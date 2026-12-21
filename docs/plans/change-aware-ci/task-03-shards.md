@@ -155,6 +155,36 @@ The focused shard-count case initially returned 28 instead of one. A second fail
       "docs/plans/change-aware-ci/evidence/03.txt": "305f860b0728e65db5f1e27b9ed783c15c8115537a1df6444cf827b3fca89d15"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "partition",
+    "attempt": 2,
+    "revision": "c79f135be1 + working tree",
+    "digest": "d92b07cbcdb29a37547728f719e5356081c4af39b20f8d7281df2e090bbb51cd",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Shard sizing and manifest tests passed for the fixture inventories.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/03-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/03-review.txt": "387078fa8b54f169e0850da42b240fd5efbad9c5e3b0f8f772a8028ac2b8ac42"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "inventory",
+    "attempt": 2,
+    "revision": "c79f135be1 + working tree",
+    "digest": "d92b07cbcdb29a37547728f719e5356081c4af39b20f8d7281df2e090bbb51cd",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Retry summary retains declared skip status. Selected inventory and retry fixtures passed.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/03-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/03-review.txt": "387078fa8b54f169e0850da42b240fd5efbad9c5e3b0f8f772a8028ac2b8ac42"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -14,7 +14,9 @@ def refine(plan, consumers):
                'src/settings-routes.', 'src/spa-routes.', 'src/spa-top-level-routes.',
                'src/app-shell.', 'src/main.', 'src/spa-routing.', 'app/coordinator/copilot/',
                'app/settings/executor/new/')
-    if not consumers or any(not p.startswith(allowed) for p in consumers):
+    # This test imports the SPA entry point. Keep the exception exact.
+    if not consumers or any(p != 'src/app-error-boundary.test.tsx' and not p.startswith(allowed)
+                            for p in consumers):
         return dict(plan, mode='full', reason='unverified-consumers')
     return dict(plan, consumers=consumers)
 
@@ -42,11 +44,19 @@ def compare(catalog, tests, files):
         return case['project'], case['file'], case['testId']
     expected = {identity(case) for case in catalog}
     observed = {identity(case) for case in tests}
+    # Playwright also calls interrupted and never-run cases "skipped".
+    def intentional_skip(case):
+        return (case['outcome'] == 'skipped' and case.get('expectedStatus') == 'skipped'
+                and case.get('statuses') == ['skipped'])
+
+    skipped = [identity(t) for t in tests if intentional_skip(t)]
     complete = bool(expected and files and len(expected) == len(catalog) == len(tests)
-                    and expected == observed and all(t['outcome'] in ('expected', 'unexpected', 'flaky')
-                                                    for t in tests))
-    misses = [identity(t) for t in tests if t['file'] not in files and t['outcome'] != 'expected']
-    return dict(complete=complete, eligible=complete and not misses,
+                    and expected == observed and all(
+                        t['outcome'] in ('expected', 'unexpected', 'flaky') or intentional_skip(t)
+                        for t in tests))
+    misses = [identity(t) for t in tests if t['file'] not in files
+              and t['outcome'] != 'expected' and not intentional_skip(t)]
+    return dict(complete=complete, eligible=complete and not misses, intentional_skips=skipped,
                 selected=sum(t['file'] in files for t in tests), total=len(catalog),
                 excluded_failures=misses)
 
@@ -128,7 +138,8 @@ def report():
         print('### Storage impact comparison', file=out)
         print(f"Projected {result['selected']} of {result['total']} native cases across "
               f"{result['projected_jobs']} shards. Excluded adverse outcomes "
-              f"{len(result['excluded_failures'])}. Complete and clean: {result['eligible']}. "
+              f"{len(result['excluded_failures'])}. Declared skips: {len(result['intentional_skips'])}. "
+              f"Complete and clean: {result['eligible']}. "
               "Full verification retained. See impact-report.json for details.", file=out)
 
 

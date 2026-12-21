@@ -34,6 +34,7 @@ export type RetryTestSummary = {
   attempts: number;
   statuses: TimingStatus[];
   finalStatus: TimingStatus;
+  expectedStatus?: TimingStatus;
   outcome: TestOutcome;
   finalDurationSeconds: number;
   errorCategory: "none" | "failure" | "timeout" | "interrupted";
@@ -218,6 +219,7 @@ export function summarizeObservations(
         attempts: ordered.length,
         statuses,
         finalStatus: finalAttempt.status,
+        expectedStatus: finalAttempt.expectedStatus,
         outcome: computeOutcome(statuses, finalAttempt.expectedStatus ?? "passed"),
         finalDurationSeconds: finalAttempt.durationSeconds,
         errorCategory: errorCategory(finalAttempt.status, errors),

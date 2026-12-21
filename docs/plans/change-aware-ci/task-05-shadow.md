@@ -175,6 +175,36 @@ Missing workflow wiring and incomplete comparison failed first. Full and partial
       "docs/plans/change-aware-ci/evidence/05.txt": "924847f5b8224a9a3b03abe586e364026c595568ac8509d1fdb3b8c3b98c0826"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "compare",
+    "attempt": 2,
+    "revision": "c79f135be1 + working tree",
+    "digest": "d4a8a6d9f90c156d3076e9e9cce3bf1de7313bd7cdcf1a2cc374449676a29002",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Declared skips were reported separately. Missing, interrupted, duplicate and adverse excluded results blocked eligibility. A simulated failed report job kept complete results ineligible.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/05-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/05-review.txt": "9e02e662fc60b7ef0c17c5561de83f9bd47421152dd2c300a487aad9346b8236"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shadow",
+    "attempt": 2,
+    "revision": "c79f135be1 + working tree",
+    "digest": "d4a8a6d9f90c156d3076e9e9cce3bf1de7313bd7cdcf1a2cc374449676a29002",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Both configured leaves resolved to shadow in the checkout. The workflow contract places comparison after report merge and gate validation and before diagnostics upload.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/05-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/05-review.txt": "9e02e662fc60b7ef0c17c5561de83f9bd47421152dd2c300a487aad9346b8236"
+    },
+    "verdict": "pass"
   }
 ]
 ```

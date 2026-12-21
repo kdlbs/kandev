@@ -1,0 +1,15 @@
+set -e
+python3 .github/scripts/ci-shadow_test.py
+python3 .github/scripts/ci-efficiency_test.py
+
+Exit 0
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 10.277s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.000s
+
+OK

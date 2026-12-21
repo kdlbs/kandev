@@ -1510,12 +1510,6 @@ jobs:
             --artifact-name e2e-timing-diagnostics \
             --artifact-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts"
 
-      - name: Compare proposed selection with full results
-        if: always() && needs.changes.outputs.run == 'true'
-        env:
-          ALL_SUCCESS: ${{ job.status == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-        run: python3 .github/scripts/ci-shadow.py report
-
       - name: Write E2E timing summary
         if: always() && needs.changes.outputs.run == 'true'
         working-directory: apps/web
@@ -1612,20 +1606,6 @@ jobs:
         with:
           name: e2e-retry-summary
           path: apps/web/e2e/retry-summary.json
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Upload timing diagnostics bundle
-        if: always() && needs.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: e2e-timing-diagnostics
-          path: |
-            apps/web/e2e/timing-profile.json
-            apps/web/e2e/retry-summary.json
-            apps/web/e2e/impact-report.json
-            apps/web/e2e/retry-artifacts/
-            apps/web/e2e/blob-reports/*metadata.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1821,3 +1801,23 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Compare proposed selection with full results
+        if: always() && needs.changes.outputs.run == 'true'
+        env:
+          ALL_SUCCESS: ${{ job.status == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: python3 .github/scripts/ci-shadow.py report
+
+      - name: Upload timing diagnostics bundle
+        if: always() && needs.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-timing-diagnostics
+          path: |
+            apps/web/e2e/timing-profile.json
+            apps/web/e2e/retry-summary.json
+            apps/web/e2e/impact-report.json
+            apps/web/e2e/retry-artifacts/
+            apps/web/e2e/blob-reports/*metadata.json
+          if-no-files-found: ignore
+          retention-days: 14

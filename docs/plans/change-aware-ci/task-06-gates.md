@@ -242,6 +242,36 @@ The allocation check failed on the fixed matrix. The first verification hit mixe
       "docs/plans/change-aware-ci/evidence/06-recheck.txt": "72911c27b64752ed08edbe238486eff8a92e280c57b37b4806dd1ebd9e50f1c1"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "integrated",
+    "attempt": 3,
+    "revision": "c79f135be1 + working tree",
+    "digest": "17b51a9c2f8a9a25917349437aca5bc809cb4090efd687d65d01fc594adb014b",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Runner placement and workflow contracts passed for the configured matrices. No hosted reduction was enabled.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/06-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/06-review.txt": "6b6e0335d631d2b954035578bcdbeb5783258922fb36e877c4502b66f04655de"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "missing",
+    "attempt": 3,
+    "revision": "c79f135be1 + working tree",
+    "digest": "17b51a9c2f8a9a25917349437aca5bc809cb4090efd687d65d01fc594adb014b",
+    "resolution": "Rechecked after correcting storage consumer classification, skip handling and report ordering.",
+    "observed": "Gate fixtures rejected missing and stale evidence, failed shards and duplicates. Partial reruns were not exercised on GitHub.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/06-review.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/06-review.txt": "6b6e0335d631d2b954035578bcdbeb5783258922fb36e877c4502b66f04655de"
+    },
+    "verdict": "pass"
   }
 ]
 ```

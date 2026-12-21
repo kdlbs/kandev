@@ -154,13 +154,20 @@ describe("retry summary", () => {
       observation({ key: `chromium::tests/bulk.spec.ts::case ${index}`, title: `case ${index}` }),
     );
     observations.push(
-      observation({ key: "chromium::tests/skipped.spec.ts::off", status: "skipped" }),
+      observation({
+        key: "chromium::tests/skipped.spec.ts::off",
+        status: "skipped",
+        expectedStatus: "skipped",
+      }),
       observation({ key: "chromium::tests/flaky.spec.ts::flaky", status: "failed" }),
       observation({ key: "chromium::tests/flaky.spec.ts::flaky", retry: 1, status: "passed" }),
     );
 
     const summary = summarizeObservations(observations, "2026-08-10T10:02:00.000Z");
 
+    expect(summary.tests.find((test) => test.outcome === "skipped")?.expectedStatus).toBe(
+      "skipped",
+    );
     expect(summary.flake.executed).toBe(9);
     expect(summary.flake.ratePerThousand).toBe(111.11);
   });
