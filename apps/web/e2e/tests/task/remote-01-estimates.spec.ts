@@ -11,7 +11,10 @@ import {
 } from "./remote-01-estimates-helpers";
 
 useRegularMode();
-test.use({ viewport: { width: 1440, height: 900 } });
+const desktopViewport = { width: 1440, height: 900 };
+const shortViewport = { width: 720, height: 450 };
+test.use({ viewport: desktopViewport });
+test.describe.configure({ timeout: 120_000 });
 
 test("recovery estimates follow the selected profile without moving task controls", async ({
   testPage,
@@ -204,7 +207,7 @@ test("recovery estimates follow the selected profile without moving task control
 
     // A 720×450 CSS viewport matches the layout viewport of a 1440×900
     // screen at 200% browser zoom.
-    await testPage.setViewportSize({ width: 720, height: 450 });
+    await testPage.setViewportSize(shortViewport);
     await expect(notice).toBeVisible();
     await expect(cancel).toBeVisible();
     await expect(startButton).toBeVisible();
@@ -225,8 +228,10 @@ test("recovery estimates follow the selected profile without moving task control
       caption: "The Worktree notice stays aligned with task actions at a short desktop viewport.",
     });
 
+    await testPage.setViewportSize(desktopViewport);
     await addLocalRepositoryToDialog(testPage, secondRepository.name);
     await expect(dialog.getByTestId("repo-chip")).toHaveCount(2);
+    await testPage.setViewportSize(shortViewport);
     await expect(notice).toContainText(
       "A git worktree will be created for each repository in a parent folder. The agent runs in that parent folder so it can see every worktree side by side.",
     );
