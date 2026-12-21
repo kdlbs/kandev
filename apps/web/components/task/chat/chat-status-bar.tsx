@@ -11,7 +11,8 @@
  */
 
 import type { WorkflowMovePreviewTarget } from "../workflow-move-preview-footer";
-import { useMemo, type ReactNode } from "react";
+import { PhoneChatSession } from "../mobile/phone-chat-session";
+import { useContext, useMemo, type ReactNode } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { WorkflowMoveProceedButton } from "@/components/task/workflow-move-proceed-button";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
@@ -221,7 +222,8 @@ function ChatStatusBarRightControls({
   showScrollToStart,
   onScrollToStart,
 }: ChatStatusBarRightControlsProps) {
-  const subscriptionUsage = useSessionSubscriptionUsage(sessionId);
+  const headerOwnsActions = useContext(PhoneChatSession) === sessionId && !!sessionId;
+  const subscriptionUsage = useSessionSubscriptionUsage(headerOwnsActions ? null : sessionId);
   return (
     <div
       data-testid="chat-status-bar-right-controls"
@@ -230,7 +232,7 @@ function ChatStatusBarRightControls({
       {showThreadsLink && <OpenInThreadsButton taskId={taskId} sessionId={sessionId} />}
       {showAutoScrollControl && sessionId && <AutoScrollToggleButton sessionId={sessionId} />}
       <TranscriptNavGroup
-        canShare={canShare}
+        canShare={canShare && !headerOwnsActions}
         taskId={taskId}
         sessionId={sessionId}
         showJumpToLatest={showJumpToLatest}
@@ -241,7 +243,7 @@ function ChatStatusBarRightControls({
         showScrollToStart={showScrollToStart}
         onScrollToStart={onScrollToStart}
         usageControl={
-          showConversationUsage && taskId && sessionId ? (
+          !headerOwnsActions && showConversationUsage && taskId && sessionId ? (
             <ConversationUsageDisplay
               taskId={taskId}
               sessionId={sessionId}

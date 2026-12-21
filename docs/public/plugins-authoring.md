@@ -978,7 +978,7 @@ to strings, but an unmounted name renders nowhere.
 | ------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | task-sidebar              | Bottom of task-detail sidebar                                                                         | none                                                          |
 | settings-nav              | Settings navigation tree                                                                              | none                                                          |
-| chat-input-actions        | Task or Quick Chat composer toolbar                                                                   | PluginComposerSlotProps                                       |
+| chat-input-actions        | Task or Quick Chat toolbar, or **More actions** on phones                                                                   | PluginComposerSlotProps                                       |
 | task-create-input-actions | Task creation composer toolbar                                                                        | PluginComposerSlotProps                                       |
 | new-session-input-actions | New-session composer toolbar                                                                          | PluginComposerSlotProps                                       |
 | chat-submit-decoration    | Layer over the composer's send button                                                                 | ChatSubmitDecorationSlotProps                                 |
@@ -1013,7 +1013,7 @@ button. `Action` does not accept `className`, `style`, `size`, `variant`,
 
 | Slot surface | Host presentation |
 | --- | --- |
-| `chat-input-actions`, `task-create-input-actions`, `new-session-input-actions` | 28px desktop controls with 16px icons; on phone, controls stay beside their composer and have touch-sized targets |
+| `chat-input-actions`, `task-create-input-actions`, `new-session-input-actions` | 28px desktop controls with 16px icons; on phones, controls have touch-sized targets |
 | `main-top-bar`, `chat-top-bar` | Match the surrounding 28px toolbar controls; on phone, actions appear in the shared Plugins navigation section with touch-sized targets |
 | `sidebar-workspace-actions` | Compact 24px desktop actions; phone actions appear in Plugins navigation with touch-sized targets |
 | `app-status-bar-left`, `app-status-bar-right` | Inline action fitting the 24px bar; tablet/coarse-pointer status stays compact, while the phone Status drawer provides touch-sized rows |
@@ -3908,7 +3908,7 @@ plugins at once. Available slots:
 | `task-sidebar`              | Bottom of the task-detail sidebar                                                                      | none                            |
 | `settings-nav`              | Settings navigation tree                                                                               | none                            |
 | `main-nav-footer`           | Footer of the main sidebar                                                                             | none                            |
-| `chat-input-actions`        | Task or Quick Chat composer toolbar                                                                    | `PluginComposerSlotProps`       |
+| `chat-input-actions`        | Task or Quick Chat toolbar, or **More actions** on phones                                                                    | `PluginComposerSlotProps`       |
 | `task-create-input-actions` | Task creation composer toolbar                                                                         | `PluginComposerSlotProps`       |
 | `new-session-input-actions` | New-session composer toolbar                                                                           | `PluginComposerSlotProps`       |
 | `chat-submit-decoration`    | Layer over the chat composer's send button, for adornments that belong on the send affordance itself   | `ChatSubmitDecorationSlotProps` |
@@ -3993,6 +3993,9 @@ Register `chat-input-actions`, `task-create-input-actions`, or
 `new-session-input-actions` to add an action to the corresponding composer.
 Each receives the versioned `PluginComposerSlotProps` contract described above,
 including presentation and native insert, focus, and submit capabilities.
+On phones, task chat and active Quick Chat show `chat-input-actions` in
+**More actions**. Closing the sheet keeps the action mounted for that session.
+Task creation and new session dialogs keep their own toolbar actions.
 
 On a host that supports interruption, a mounted task or Quick Chat composer also
 exposes optional `composer.interrupt(signal)`. Check for the method before calling

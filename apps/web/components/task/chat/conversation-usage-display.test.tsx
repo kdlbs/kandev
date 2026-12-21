@@ -226,6 +226,43 @@ describe("ConversationUsageDisplay subscription disclosure", () => {
   });
 });
 
+describe("ConversationUsageDisplay read failures", () => {
+  it("does not describe a failed read as pending", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = { totals: null, error: true, refresh: vi.fn() };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).not.toContain("Usage pending");
+  });
+  it("shows the recorded total alongside a refresh error", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        event_count: 1,
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+      },
+      error: true,
+      refresh: vi.fn(),
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("1,200");
+  });
+});
+
 describe("ConversationUsageDisplay refreshed usage", () => {
   it("keeps the refreshed latest turn ahead of stale loaded detail", () => {
     mocks.touchDrawer = true;

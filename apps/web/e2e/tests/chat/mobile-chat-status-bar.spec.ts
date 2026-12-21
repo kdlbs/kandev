@@ -120,7 +120,14 @@ function noticeGeometryViolations(sample: TouchGeometry, required: string[]) {
 
 function touchGeometryViolations(sample: TouchGeometry, withBanner: boolean) {
   const violations: string[] = [];
-  const required = ["share-task-button", "conversation-usage-trigger", "proceed-next-step"];
+  const required = ["proceed-next-step"];
+  violations.push(
+    ...sample.controls
+      .filter((control) =>
+        ["share-task-button", "conversation-usage-trigger"].includes(control.testId ?? ""),
+      )
+      .map((control) => `Duplicate header action: ${control.testId}`),
+  );
   for (const id of required) {
     const matches = sample.controls.filter((control) => control.testId === id);
     if (matches.length !== 1 || !matches[0].rendered) {
@@ -193,17 +200,17 @@ test("shares the workflow action, status, and transcript controls when they fit"
   const bar = session.chatStatusBar();
   const todo = bar.getByTestId("todo-indicator");
   const ci = bar.getByTestId("pr-status-chip");
-  const usage = bar.getByTestId("conversation-usage-trigger");
+  const autoScroll = bar.getByTestId("auto-scroll-toggle-button");
   await expect(todo).toBeVisible();
   await expect(ci).toBeVisible();
-  await expect(usage).toBeVisible();
+  await expect(autoScroll).toBeVisible();
   const proceed = bar.getByTestId("proceed-next-step");
   for (const width of [640, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
     // The workflow action leads the same row as status icons and utilities.
-    await expectSameControlRow(proceed, usage);
-    await expectSameControlRow(todo, usage);
-    await expectSameControlRow(ci, usage);
+    await expectSameControlRow(proceed, autoScroll);
+    await expectSameControlRow(todo, autoScroll);
+    await expectSameControlRow(ci, autoScroll);
     await expectContainedTouchTargets(bar);
   }
   // A crowded phone row wraps utilities below without shrinking targets.
@@ -228,11 +235,12 @@ test("shares the workflow action, status, and transcript controls when they fit"
   await ci.tap();
   await expect(testPage.getByTestId("pr-status-chip-drawer")).toBeVisible();
   await testPage.getByTestId("pr-status-chip-drawer-close").tap();
-  await usage.tap();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("conversation-usage-trigger").tap();
   const drawer = testPage.getByTestId("conversation-usage-drawer");
   await expect(drawer).toContainText("1,200");
   await drawer.getByRole("button", { name: "Close" }).first().tap();
-  await expect(usage).toBeFocused();
+  await expect(testPage.getByTestId("app-nav-trigger")).toBeFocused();
 });
 
 // @covers AC-UI-COMPOSER-ACTION-WRAP-001.7
@@ -361,7 +369,7 @@ test("gives the terminal notice its own phone row with reachable actions", async
   const banner = session.prMergedBanner();
   await expect(banner).toContainText("PR #3948 merged");
   await expect(bar.getByTestId("todo-indicator")).toBeVisible();
-  await expect(bar.getByTestId("conversation-usage-trigger")).toBeVisible();
+  await expect(bar.getByTestId("conversation-usage-trigger")).toHaveCount(0);
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
   await removeBoardMembership(testPage, taskId);
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
@@ -384,12 +392,14 @@ test("gives the terminal notice its own phone row with reachable actions", async
     "aria-pressed",
     "false",
   );
-  await bar.getByTestId("conversation-usage-trigger").tap();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("conversation-usage-trigger").tap();
   const usage = testPage.getByTestId("conversation-usage-drawer");
   await expect(usage).toContainText("1,200");
   await usage.getByRole("button", { name: "Close" }).first().tap();
-  await expect(bar.getByTestId("conversation-usage-trigger")).toBeFocused();
-  await bar.getByTestId("share-task-button").tap();
+  await expect(testPage.getByTestId("app-nav-trigger")).toBeFocused();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("share-task-button").tap();
   const share = testPage.getByRole("dialog", { name: "Share this task" });
   await expect(share).toBeVisible();
   await testPage.keyboard.press("Escape");
@@ -403,7 +413,7 @@ test("gives the terminal notice its own phone row with reachable actions", async
   await testPage.reload();
   await session.waitForLoad();
   await expect(banner).toBeHidden();
-  await expect(bar.getByTestId("share-task-button")).toBeVisible();
+  await expect(bar.getByTestId("share-task-button")).toHaveCount(0);
   const sibling = await apiClient.seedTask(seedData.workspaceId, "Another mobile task", {
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
@@ -514,7 +524,7 @@ test("retains phone targets on fine pointers and compact desktop controls", asyn
     await expect(bar.getByTestId("pr-status-chip")).toBeVisible();
     await expectSameControlRow(
       bar.getByTestId("pr-status-chip"),
-      bar.getByTestId("conversation-usage-trigger"),
+      bar.getByTestId("proceed-next-step"),
     );
     await expectContainedTouchTargets(bar);
   } finally {

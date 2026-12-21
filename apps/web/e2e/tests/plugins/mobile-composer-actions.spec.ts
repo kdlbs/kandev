@@ -4,8 +4,7 @@
  *
  * Capability parity, not layout parity: the same action, the same insertion
  * and the same native submit have to work by touch, from the shipped mobile
- * composer toolbar and the shipped full-height dialogs. There is no separate
- * plugin drawer to open.
+ * More actions sheet and the full-height dialogs.
  *
  * Filename matches /mobile-.*\.spec\.ts/ so the `mobile-chrome` project picks
  * it up.
@@ -89,6 +88,7 @@ test.describe("Mobile plugin composer actions", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     await installFixturePlugin(testPage);
 
@@ -109,23 +109,28 @@ test.describe("Mobile plugin composer actions", () => {
     await session.waitForLoad();
     const editor = await session.composerReady();
 
-    const composerAction = action(session.activeChat());
+    await editor.fill("head tail");
+    await caretBackFromEnd(editor, " tail".length);
+    await session.activeChat().getByTestId("phone-composer-more").tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    const composerAction = action(tools);
     await expect(composerAction).toHaveAttribute("data-surface", "task-chat");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
     await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
 
-    await editor.fill("head tail");
-    await caretBackFromEnd(editor, " tail".length);
-
     await composerAction.getByTestId("e2e-composer-insert").tap();
     await expect(editor).toHaveText(`head ${DICTATED} tail`);
 
+    await composerAction.getByTestId("e2e-composer-focus").tap();
+    await expect(tools).toBeHidden();
+    await expect(editor).toBeFocused();
+    await session.activeChat().getByTestId("phone-composer-more").tap();
     await composerAction.getByTestId("e2e-composer-submit").tap();
     await expect(composerAction).toHaveAttribute("data-status", "submitted");
+    await tools.getByRole("button", { name: "Close", exact: true }).tap();
     await session.expectChatResponseVisible(`head ${DICTATED} tail`);
+    await prCapture.screenshot("transcript");
 
-    // The composer toolbar still owns its own row: adding a plugin action
-    // must not push the page sideways.
     await expectNoHorizontalOverflow(testPage);
   });
 
@@ -167,6 +172,7 @@ test.describe("Mobile plugin composer actions", () => {
       testPage,
       apiClient,
       seedData,
+      prCapture,
     }) => {
       const ws = watchWs(testPage);
       await installFixturePlugin(testPage);
@@ -189,6 +195,10 @@ test.describe("Mobile plugin composer actions", () => {
 
       const before = (await apiClient.listTaskSessions(task.id)).sessions;
 
+      await session.activeChat().getByTestId("phone-composer-more").tap();
+      const originalTools = testPage.getByRole("dialog", { name: "More actions" });
+      await originalTools.getByTestId("e2e-standard-composer-action").tap();
+      await originalTools.getByRole("button", { name: "Close", exact: true }).tap();
       await session.openMobileNewSessionDialog();
       const dialog = session.newSessionDialog();
       await expect(dialog).toBeVisible();
@@ -242,6 +252,15 @@ test.describe("Mobile plugin composer actions", () => {
           sessions: [expect.objectContaining({ id: sessionId, task_id: task.id })],
           promptCount: 1,
         });
+      await testPage.getByTestId(`mobile-session-row-${sessionId}`).tap();
+      await expect(session.activeChat()).toHaveAttribute("data-session-id", sessionId);
+      await session.activeChat().getByTestId("phone-composer-more").tap();
+      const tools = testPage.getByRole("dialog", { name: "More actions" });
+      await expect(tools.getByTestId("e2e-standard-composer-action")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await prCapture.screenshot("session-switch");
       await expectNoHorizontalOverflow(testPage);
     });
   });
@@ -249,6 +268,7 @@ test.describe("Mobile plugin composer actions", () => {
   test("Quick Chat: touch action inserts and sends the opening prompt", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     await installFixturePlugin(testPage);
     await testPage.goto("/");
@@ -287,6 +307,10 @@ test.describe("Mobile plugin composer actions", () => {
         ).length;
       })
       .toBe(1);
+    await dialog.getByTestId("phone-composer-more").tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    await expect(action(tools)).toHaveAttribute("data-session-id", started.session_id);
+    await prCapture.screenshot("quick-chat");
     await expectNoHorizontalOverflow(testPage);
   });
 });

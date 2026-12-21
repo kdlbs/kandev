@@ -43,7 +43,11 @@ export async function verifyPluginActionMotion(
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.composerReady();
-  const chat = session.activeChat();
+  if (info.project.use.isMobile)
+    await session.activeChat().getByTestId("phone-composer-more").tap();
+  const chat = info.project.use.isMobile
+    ? page.getByRole("dialog", { name: "More actions" })
+    : session.activeChat();
   const actions = chat.locator('[data-slot="surface-action"][data-testid^="e2e-"]');
   const indicators = actions.locator('svg[role="status"]');
   await expectLoadingMotion(indicators, true);

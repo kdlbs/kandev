@@ -62,9 +62,7 @@ sidebar entry or, when it declares itself part of the Integrations section,
 alongside kandev's first-party integration links in the main sidebar's
 **Integrations** section: expect new entries to appear there once such a
 plugin is installed and active. Bundles can also inject components into
-host-defined slots, including **icon buttons in the chat composer toolbar**
-(beside the model picker, mic, and send button), so an active plugin can add
-its own action right where you message an agent. A bundle can also declare
+host-defined slots, including **actions in the chat composer**. A bundle can also declare
 **keybindings** (user-overridable on the installed plugin's detail page at
 **Settings > Plugins > `<plugin>`**, with core shortcuts always winning on a
 conflict) and open host-owned **modal windows** from anywhere in its code: see
@@ -103,7 +101,11 @@ Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
 ## Use plugins on a phone
 
-Open the hamburger menu to find plugin controls together under **Plugins**.
+In task chat or an active Quick Chat, tap **More actions** next to the send
+button to use a plugin such as Voice. You can close the sheet and open it
+again to stop a recording.
+
+For other plugin controls, open the hamburger menu and select **Plugins**.
 On a task, a plugin's task toolbar takes the place of its workspace toolbar,
 so shared status controls appear once. Workspace-only controls, sidebar actions,
 and plugin pages remain available. Desktop keeps its separate toolbar locations.

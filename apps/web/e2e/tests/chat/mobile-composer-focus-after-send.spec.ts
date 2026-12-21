@@ -207,7 +207,10 @@ test.describe("Mobile composer focus after send", () => {
       compactionCount: 2,
       source: "acp",
     });
-    const usageTrigger = session.chatStatusBar().getByTestId("conversation-usage-trigger");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    const usageTrigger = testPage
+      .getByTestId("app-nav-sheet")
+      .getByTestId("conversation-usage-trigger");
     await expect(usageTrigger).toBeVisible();
     const usageDetailResponse = waitForHttp(
       testPage,
@@ -369,7 +372,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `keyboard-short-height-${height}-wide`,
-          oversized: height <= 350,
+          oversized: height <= 340,
         });
         if (height === 350 || height === 330) {
           await prCapture.screenshot(`mobile-composer-short-height-${height}-wide`, {
@@ -416,7 +419,7 @@ test.describe("Mobile composer focus after send", () => {
         caption:
           "Latest response remains readable above the phone composer when a five-line draft is already present before the keyboard opens.",
       });
-      for (const height of [390, 375, 350]) {
+      for (const height of [390, 375, 350, 340]) {
         await setSimulatedVisualViewport(testPage, 0, height);
         await stabilizeTranscriptLayout(testPage, transcript, 1200);
         await expect(editor).toBeFocused();
@@ -431,7 +434,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `five-line-keyboard-resize-${height}-wide`,
-          oversized: height === 350,
+          oversized: height === 340,
         });
       }
       await setSimulatedVisualViewport(testPage, 0, 415);

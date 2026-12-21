@@ -254,6 +254,7 @@ test.describe("Mobile chat model selector", () => {
         );
       });
       expect(geometry).toBe(true);
+      await prCapture.screenshot(`phone-${width}`);
     }
     await testPage.setViewportSize({ ...originalViewport, width: 768 });
     await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
@@ -263,6 +264,7 @@ test.describe("Mobile chat model selector", () => {
     await expect(field).toHaveCSS("flex-basis", "0%");
     await expect(field).toHaveCSS("min-height", "0px");
     await expect(trigger).not.toHaveCSS("border-top-width", "4px");
+    await prCapture.screenshot("tablet");
     await testPage.setViewportSize({ width: 320, height: 760 });
     await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
     const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);

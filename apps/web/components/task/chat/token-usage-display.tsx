@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kande
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useSessionContextWindow } from "@/hooks/domains/session/use-session-context-window";
+import type { ContextWindowEntry } from "@/lib/state/store";
 import type { ContextCompactionReporting } from "@/lib/state/slices/session-runtime/types";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
 
@@ -13,6 +14,7 @@ type TokenUsageDisplayProps = {
   sessionId: string | null;
   detailActive?: boolean;
   className?: string;
+  variant?: "indicator" | "row";
 };
 
 /**
@@ -298,14 +300,14 @@ export const TokenUsageDisplay = memo(function TokenUsageDisplay({
   sessionId,
   detailActive = true,
   className,
+  variant,
 }: TokenUsageDisplayProps) {
   const { t } = useTranslation();
-  const tooltip = usePinnableTooltip();
   const contextWindow = useSessionContextWindow(sessionId, detailActive);
 
   if (!contextWindow) return null;
 
-  const { size, used, source, compactionCount, compactionReporting } = contextWindow;
+  const { size, used } = contextWindow;
 
   // Hide when there's no data yet (size 0) or the report is impossible
   // (used > size) — see isContextWindowReliable.
@@ -314,6 +316,84 @@ export const TokenUsageDisplay = memo(function TokenUsageDisplay({
   const usagePercent = (used / size) * 100;
   const pendingUsage = used === 0;
 
+  const label = pendingUsage
+    ? t("task:contextWindowNotMeasured")
+    : t("task:contextWindowUsed", { percent: usagePercent.toFixed(0) });
+  if (variant === "indicator") {
+    return (
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center [&>svg]:size-8">
+        <ContextWindowRing usagePercent={usagePercent} />
+        <span className="sr-only">{label}</span>
+      </span>
+    );
+  }
+  const ring = <ContextWindowRing usagePercent={usagePercent} />;
+  const details = <UsageDetails contextWindow={contextWindow} />;
+  if (variant === "row") {
+    return <UsageRow className={className} label={label} ring={ring} details={details} />;
+  }
+  return <UsageButton className={className} label={label} ring={ring} details={details} />;
+});
+
+type UsageControlProps = {
+  className?: string;
+  label: string;
+  ring: React.ReactNode;
+  details: React.ReactNode;
+};
+
+function UsageRow({ className, label, ring, details }: UsageControlProps) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <button
+        className={cn("flex items-center rounded-md hover:bg-muted", className)}
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {ring}
+        {label}
+      </button>
+      {expanded && <div className="rounded-md bg-muted/40 p-3 text-xs">{details}</div>}
+    </>
+  );
+}
+
+function UsageButton({ className, label, ring, details }: UsageControlProps) {
+  const tooltip = usePinnableTooltip();
+  return (
+    // The UI wrapper defaults this to true; the source control must remain reachable inside.
+    <TooltipProvider disableHoverableContent={false}>
+      <Tooltip open={tooltip.open} onOpenChange={tooltip.onOpenChange}>
+        <TooltipTrigger asChild>
+          <button
+            ref={tooltip.triggerRef}
+            type="button"
+            aria-label={label}
+            aria-expanded={tooltip.open}
+            onClick={tooltip.onTriggerClick}
+            className={cn(
+              "flex size-7 cursor-help items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:size-5",
+              className,
+            )}
+          >
+            {ring}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="pointer-events-auto">
+          <div className="min-w-64 text-xs">{details}</div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+function UsageDetails({ contextWindow }: { contextWindow: ContextWindowEntry }) {
+  const { t } = useTranslation();
+  const { size, used, source, compactionCount, compactionReporting } = contextWindow;
+  const usagePercent = (used / size) * 100;
+  const pendingUsage = used === 0;
   const usagePercentLabel = pendingUsage
     ? t("task:contextWindowUsagePendingPercent")
     : `${usagePercent.toFixed(0)}%`;
@@ -325,72 +405,36 @@ export const TokenUsageDisplay = memo(function TokenUsageDisplay({
       });
 
   return (
-    // The UI wrapper defaults this to true; the source control must remain reachable inside.
-    <TooltipProvider disableHoverableContent={false}>
-      <Tooltip open={tooltip.open} onOpenChange={tooltip.onOpenChange}>
-        <TooltipTrigger asChild>
-          <button
-            ref={tooltip.triggerRef}
-            type="button"
-            aria-label={
-              pendingUsage
-                ? t("task:contextWindowNotMeasured")
-                : t("task:contextWindowUsed", { percent: usagePercent.toFixed(0) })
-            }
-            aria-expanded={tooltip.open}
-            onClick={tooltip.onTriggerClick}
-            className={cn(
-              "flex size-7 cursor-help items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:size-5",
-              className,
-            )}
-          >
-            <ContextWindowRing usagePercent={usagePercent} />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="pointer-events-auto">
-          <div className="min-w-64 text-xs">
-            <div className="space-y-2" data-testid="context-window-usage">
-              <div className="flex items-baseline justify-between gap-6">
-                <span className="text-[10px] font-medium uppercase text-muted-foreground">
-                  {t("task:contextWindow")}
-                </span>
-                <span className="text-base font-semibold tabular-nums text-foreground">
-                  {usagePercentLabel}
-                </span>
-              </div>
-              <div
-                className={cn(
-                  "h-1.5 overflow-hidden rounded-full bg-muted",
-                  getCircleColor(usagePercent),
-                )}
-              >
-                <div
-                  className="h-full rounded-full bg-current transition-all duration-300 ease-out"
-                  style={{ width: `${usagePercent}%` }}
-                />
-              </div>
-              <div
-                className="flex min-h-6 items-center justify-between gap-3"
-                data-testid="context-window-token-row"
-              >
-                <span className="text-[11px] tabular-nums text-muted-foreground">
-                  {usageTokenLabel}
-                </span>
-                <ContextWindowSource source={source} />
-              </div>
-              {pendingUsage && (
-                <p
-                  className="text-[11px] text-muted-foreground"
-                  data-testid="context-window-usage-pending"
-                >
-                  {t("task:contextWindowUsagePendingExplain")}
-                </p>
-              )}
-              <ContextCompactionCount count={compactionCount} reporting={compactionReporting} />
-            </div>
-          </div>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <div className="space-y-2" data-testid="context-window-usage">
+      <div className="flex items-baseline justify-between gap-6">
+        <span className="text-[10px] font-medium uppercase text-muted-foreground">
+          {t("task:contextWindow")}
+        </span>
+        <span className="text-base font-semibold tabular-nums text-foreground">
+          {usagePercentLabel}
+        </span>
+      </div>
+      <div
+        className={cn("h-1.5 overflow-hidden rounded-full bg-muted", getCircleColor(usagePercent))}
+      >
+        <div
+          className="h-full rounded-full bg-current transition-all duration-300 ease-out"
+          style={{ width: `${usagePercent}%` }}
+        />
+      </div>
+      <div
+        className="flex min-h-6 items-center justify-between gap-3"
+        data-testid="context-window-token-row"
+      >
+        <span className="text-[11px] tabular-nums text-muted-foreground">{usageTokenLabel}</span>
+        <ContextWindowSource source={source} />
+      </div>
+      {pendingUsage && (
+        <p className="text-[11px] text-muted-foreground" data-testid="context-window-usage-pending">
+          {t("task:contextWindowUsagePendingExplain")}
+        </p>
+      )}
+      <ContextCompactionCount count={compactionCount} reporting={compactionReporting} />
+    </div>
   );
-});
+}
