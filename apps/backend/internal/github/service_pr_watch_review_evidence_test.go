@@ -51,6 +51,48 @@ func TestSyncTaskPRReviewEvidenceUsesIndependentFreshness(t *testing.T) {
 	}
 }
 
+func TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead(t *testing.T) {
+	service, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	row := reviewEvidenceTaskPR("review-evidence-new-head")
+	row.HeadSHA = "old-head"
+	row.ReviewState = computedReviewStateChangesRequested
+	row.ReviewCount = 1
+	row.PendingReviewCount = 2
+	at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	row.InboxEvidence = &InboxEvidence{
+		IdentityObservedAt: at,
+		Reviews: &InboxEvidenceGroup{
+			HeadSHA: "old-head", ObservedAt: at, RequestedReviewCount: intPtr(2),
+		},
+		ReviewHistory: &InboxEvidenceGroup{
+			HeadSHA: "old-head", ObservedAt: at, ReviewState: computedReviewStateChangesRequested, ReviewCount: intPtr(1),
+		},
+	}
+	if err := store.CreateTaskPR(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+
+	status := &PRStatus{
+		PR:          &PR{Number: 42, State: prStateOpen, RepoOwner: "acme", RepoName: "widget", HeadSHA: "new-head", BaseBranch: "main", ObservedAt: at.Add(time.Minute)},
+		ChecksState: checkStatusSuccess, MergeableState: "clean",
+	}
+	if err := service.SyncTaskPR(ctx, row.TaskID, status); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.GetTaskPR(ctx, row.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.HeadSHA != "new-head" || stored.ReviewState != "" || stored.ReviewCount != 0 || stored.PendingReviewCount != 0 {
+		t.Fatalf("old-head review facts survived new head: head=%q review=%q approvals=%d requests=%d",
+			stored.HeadSHA, stored.ReviewState, stored.ReviewCount, stored.PendingReviewCount)
+	}
+	if stored.InboxEvidence == nil || stored.InboxEvidence.Reviews != nil || stored.InboxEvidence.ReviewHistory != nil {
+		t.Fatalf("old-head evidence survived new head: %#v", stored.InboxEvidence)
+	}
+}
+
 func TestSyncTaskPRRequestZeroDoesNotClearUnknownReviewHistory(t *testing.T) {
 	service, store, _ := setupSyncTest(t)
 	ctx := context.Background()

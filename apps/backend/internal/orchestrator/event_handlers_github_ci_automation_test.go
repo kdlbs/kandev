@@ -161,8 +161,11 @@ func (r *archiveBeforeLifecycleQueueRepo) GetTask(ctx context.Context, taskID st
 
 func TestCIAutomationReadyToMerge(t *testing.T) {
 	required := 1
+	zero := 0
+	evidenceAt := time.Now().UTC()
 	ready := github.TaskPR{
 		State:                   "open",
+		HeadSHA:                 "head-sha",
 		ChecksState:             "success",
 		ReviewState:             "approved",
 		MergeableState:          "clean",
@@ -170,6 +173,12 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 		PendingReviewCount:      0,
 		RequiredReviews:         &required,
 		UnresolvedReviewThreads: 0,
+		InboxEvidence: &github.InboxEvidence{
+			IdentityObservedAt: evidenceAt,
+			Reviews: &github.InboxEvidenceGroup{
+				HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+			},
+		},
 	}
 	tests := []struct {
 		name   string
@@ -200,6 +209,15 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 			pr.ReviewState = ""
 			pr.PendingReviewCount = 0
 		}, want: true},
+		{name: "missing current-head request evidence", mutate: func(pr *github.TaskPR) {
+			pr.InboxEvidence.Reviews = nil
+		}, want: false},
+		{name: "old-head request evidence", mutate: func(pr *github.TaskPR) {
+			pr.InboxEvidence.Reviews.HeadSHA = "old-head"
+		}, want: false},
+		{name: "request count without matching evidence", mutate: func(pr *github.TaskPR) {
+			pr.PendingReviewCount = 1
+		}, want: false},
 		{name: "workflow attention", mutate: func(pr *github.TaskPR) {
 			pr.WorkflowAttention = &github.WorkflowAttention{
 				State:   github.WorkflowAttentionApprovalRequired,
@@ -211,6 +229,12 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pr := ready
+			pr.InboxEvidence = &github.InboxEvidence{
+				IdentityObservedAt: evidenceAt,
+				Reviews: &github.InboxEvidenceGroup{
+					HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+				},
+			}
 			if tt.mutate != nil {
 				tt.mutate(&pr)
 			}
@@ -306,8 +330,16 @@ func TestCIAutomationCancelledChecksDoNotConsumeRound(t *testing.T) {
 }
 
 func TestCIAutomationCancellationOnlyNotReadyToMerge(t *testing.T) {
+	zero := 0
+	evidenceAt := time.Now().UTC()
 	ready := github.TaskPR{
-		State: "open", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
+		State: "open", HeadSHA: "head-sha", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
+		InboxEvidence: &github.InboxEvidence{
+			IdentityObservedAt: evidenceAt,
+			Reviews: &github.InboxEvidenceGroup{
+				HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+			},
+		},
 	}
 	if !ciAutomationReadyToMerge(&ready) {
 		t.Fatal("positive control: clean successful PR should be ready")

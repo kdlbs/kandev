@@ -959,16 +959,35 @@ func TestSyncTaskPR_GraphQLCoveragePublishesOnceAfterRESTSnapshot(t *testing.T) 
 	raw.Author.Login = pr.AuthorLogin
 	raw.Mergeable = "MERGEABLE"
 	raw.MergeStatus = "CLEAN"
-	raw.Reviews.Nodes = []reviewNode{{State: "APPROVED"}}
-	raw.Reviews.Nodes[0].Author.Login = "alice"
-	raw.Reviews.Nodes[0].SubmittedAt = updatedAt
+	review := reviewNode{State: "APPROVED", SubmittedAt: updatedAt}
+	review.Author.Login = "alice"
+	raw.Reviews = reviewHistoryConnection{
+		TotalCount: intPtr(1),
+		Nodes:      []reviewNode{review},
+		PageInfo:   reviewHistoryPageInfo{HasPreviousPage: boolPtr(false)},
+	}
+	raw.ReviewThreads = reviewThreadConnection{
+		Nodes:    []reviewThreadNode{},
+		PageInfo: graphQLPageInfo{HasNextPage: false},
+	}
 	raw.Commits.Nodes = []batchedPRCommitNode{{
 		Commit: batchedPRCommit{
 			OID:               pr.HeadSHA,
 			StatusCheckRollup: &batchedStatusCheckRollup{State: "SUCCESS"},
 		},
 	}}
-	graphqlStatus := convertBatchedPRResult(raw, "owner", "repo", 1)
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatalf("encode complete GraphQL PR: %v", err)
+	}
+	var decoded batchedPRResult
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("decode complete GraphQL PR: %v", err)
+	}
+	if !decoded.reviewHistoryPopulated || !decoded.reviewThreadsPopulated {
+		t.Fatal("complete GraphQL fixture did not populate review history and threads")
+	}
+	graphqlStatus := convertBatchedPRResult(&decoded, "owner", "repo", 1)
 	if graphqlStatus.ChecksState != restStatus.ChecksState {
 		t.Fatalf("GraphQL checks state = %q, REST = %q", graphqlStatus.ChecksState, restStatus.ChecksState)
 	}

@@ -290,38 +290,40 @@ type PR struct {
 	ObservedAt              time.Time `json:"-"`
 	ReviewDecision          *string   `json:"review_decision,omitempty"`
 	ReviewDecisionObserved  bool      `json:"-"`
-	RequestedReviewCount    *int      `json:"-"`
-	AutoMergeObserved       bool      `json:"-"`
-	GitHubHost              string    `json:"github_host,omitempty"`
-	operationFence          *githubOperationFence
-	ID                      int64  `json:"id"`
-	NodeID                  string `json:"node_id"`
-	Number                  int    `json:"number"`
-	Title                   string `json:"title"`
-	URL                     string `json:"url"`
-	HTMLURL                 string `json:"html_url"`
-	State                   string `json:"state"` // open, closed, merged
-	HeadBranch              string `json:"head_branch"`
-	HeadSHA                 string `json:"head_sha"`
-	BaseBranch              string `json:"base_branch"`
-	BaseSHA                 string `json:"base_sha,omitempty"`
-	AuthorLogin             string `json:"author_login"`
-	RepoOwner               string `json:"repo_owner"`
-	RepoName                string `json:"repo_name"`
-	HeadRepoID              int64  `json:"head_repo_id,omitempty"`
-	HeadRepoNodeID          string `json:"head_repo_node_id,omitempty"`
-	HeadRepoOwner           string `json:"head_repo_owner,omitempty"`
-	HeadRepoName            string `json:"head_repo_name,omitempty"`
-	HeadRepoCloneURL        string `json:"head_repo_clone_url,omitempty"`
-	BaseRepoID              int64  `json:"base_repo_id,omitempty"`
-	BaseRepoOwner           string `json:"base_repo_owner,omitempty"`
-	BaseRepoName            string `json:"base_repo_name,omitempty"`
-	BaseDefaultBranch       string `json:"base_default_branch,omitempty"`
-	MaintainerCanModify     bool   `json:"maintainer_can_modify"`
-	Body                    string `json:"body"`
-	Draft                   bool   `json:"draft"`
-	Mergeable               bool   `json:"mergeable"`
-	MergeableState          string `json:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""
+	// RequestedReviewCount is exact when both REST request lists were observed.
+	// A positive value from a partial response is a known lower bound.
+	RequestedReviewCount *int   `json:"-"`
+	AutoMergeObserved    bool   `json:"-"`
+	GitHubHost           string `json:"github_host,omitempty"`
+	operationFence       *githubOperationFence
+	ID                   int64  `json:"id"`
+	NodeID               string `json:"node_id"`
+	Number               int    `json:"number"`
+	Title                string `json:"title"`
+	URL                  string `json:"url"`
+	HTMLURL              string `json:"html_url"`
+	State                string `json:"state"` // open, closed, merged
+	HeadBranch           string `json:"head_branch"`
+	HeadSHA              string `json:"head_sha"`
+	BaseBranch           string `json:"base_branch"`
+	BaseSHA              string `json:"base_sha,omitempty"`
+	AuthorLogin          string `json:"author_login"`
+	RepoOwner            string `json:"repo_owner"`
+	RepoName             string `json:"repo_name"`
+	HeadRepoID           int64  `json:"head_repo_id,omitempty"`
+	HeadRepoNodeID       string `json:"head_repo_node_id,omitempty"`
+	HeadRepoOwner        string `json:"head_repo_owner,omitempty"`
+	HeadRepoName         string `json:"head_repo_name,omitempty"`
+	HeadRepoCloneURL     string `json:"head_repo_clone_url,omitempty"`
+	BaseRepoID           int64  `json:"base_repo_id,omitempty"`
+	BaseRepoOwner        string `json:"base_repo_owner,omitempty"`
+	BaseRepoName         string `json:"base_repo_name,omitempty"`
+	BaseDefaultBranch    string `json:"base_default_branch,omitempty"`
+	MaintainerCanModify  bool   `json:"maintainer_can_modify"`
+	Body                 string `json:"body"`
+	Draft                bool   `json:"draft"`
+	Mergeable            bool   `json:"mergeable"`
+	MergeableState       string `json:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""
 	// HasMergeConflicts is the nullable raw value carried by a status snapshot.
 	HasMergeConflicts *bool `json:"-"`
 	// HasMergeConflictsObserved distinguishes an explicit nil observation from no snapshot override.

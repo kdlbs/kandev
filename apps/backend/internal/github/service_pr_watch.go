@@ -1731,7 +1731,13 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	// Review history and request totals keep separate presence and freshness.
 	reviewObservationStale := taskPRReviewObservationIsStale(ctx, tp, status)
 	reviewHistoryStale := taskPRReviewHistoryObservationIsStale(ctx, tp, status)
+	headChanged := status.PR.HeadSHA != "" && status.PR.HeadSHA != tp.HeadSHA
 	nextReviewCount, nextPendingReviewCount := tp.ReviewCount, tp.PendingReviewCount
+	previousReviewState := tp.ReviewState
+	if headChanged {
+		nextReviewCount, nextPendingReviewCount = 0, 0
+		previousReviewState = ""
+	}
 	if status.ReviewCountsPopulated && !reviewHistoryStale {
 		nextReviewCount = status.ReviewCount
 	}
@@ -1739,7 +1745,7 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 		nextPendingReviewCount = *status.PR.RequestedReviewCount
 	}
 	acceptedReviewRequestCount := taskPRAcceptedReviewRequestCount(ctx, tp, status, reviewObservationStale)
-	nextReviewState := resolveTaskPRReviewState(tp.ReviewState, status, acceptedReviewRequestCount, reviewHistoryStale)
+	nextReviewState := resolveTaskPRReviewState(previousReviewState, status, acceptedReviewRequestCount, reviewHistoryStale)
 	// PRs can be retargeted to a different base branch; pick up the new
 	// branch from status.PR before resolving branch-protection so we don't
 	// indefinitely surface the wrong rule.
@@ -1848,6 +1854,9 @@ func resolvePopulatedTaskPRReviewState(previous, historyState string, requestedC
 func taskPRAcceptedReviewRequestCount(ctx context.Context, tp *TaskPR, status *PRStatus, requestsStale bool) *int {
 	if status != nil && status.PR != nil && status.PR.RequestedReviewCount != nil && !requestsStale {
 		return status.PR.RequestedReviewCount
+	}
+	if status != nil && status.PR != nil && status.PR.HeadSHA != "" && (tp == nil || status.PR.HeadSHA != tp.HeadSHA) {
+		return nil
 	}
 	previous := taskPRInboxReviews(tp)
 	if previous == nil || previous.RequestedReviewCount == nil || !previous.Applicable(tp, inboxEvidenceScope(ctx)) {

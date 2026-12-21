@@ -1425,9 +1425,13 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		changedFiles = *raw.ChangedFiles
 	}
 	requestedCount := len(raw.RequestedReviewers) + len(raw.RequestedTeams)
+	var observedRequestedCount *int
+	if raw.requestedReviewsObserved || requestedCount > 0 {
+		observedRequestedCount = &requestedCount
+	}
 	pr := &PR{
 		ObservedAt:           time.Now().UTC(),
-		RequestedReviewCount: observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		RequestedReviewCount: observedRequestedCount,
 		AutoMergeObserved:    raw.autoMergeObserved,
 		Number:               raw.Number,
 		Title:                raw.Title,
