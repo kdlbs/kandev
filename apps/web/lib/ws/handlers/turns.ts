@@ -24,7 +24,16 @@ function markQuickChatTurnUnseen(
   }
 }
 
-/** Marks in-flight tool-call messages complete/errored when a turn completes. */
+function hasActiveDetachedBackgroundWork(metadata: Record<string, unknown> | undefined): boolean {
+  const normalized = metadata?.normalized;
+  if (!normalized || typeof normalized !== "object") return false;
+  const backgroundWork = (normalized as { background_work?: unknown }).background_work;
+  if (!backgroundWork || typeof backgroundWork !== "object") return false;
+  const work = backgroundWork as { detached?: unknown; ended?: unknown };
+  return work.detached === true && work.ended !== true;
+}
+
+/** Marks in-flight foreground tool-call messages complete when a turn completes. */
 function completePendingToolCalls(store: StoreApi<AppState>, sessionId: string): void {
   const messages = store.getState().messages.bySession[sessionId];
   if (!messages) return;
@@ -32,6 +41,7 @@ function completePendingToolCalls(store: StoreApi<AppState>, sessionId: string):
   for (const message of messages) {
     if (message.type === "permission_request") continue;
     const metadata = message.metadata as Record<string, unknown> | undefined;
+    if (hasActiveDetachedBackgroundWork(metadata)) continue;
     if (metadata?.tool_call_id && !isTerminalToolCallStatus(String(metadata.status ?? ""))) {
       store.getState().updateMessage({
         ...message,
@@ -129,12 +139,9 @@ export function registerTurnsHandlers(
       // Surface a notice when the turn finished with no agent output.
       maybeEmitEmptyTurnNotice(store, payload);
 
-      // Safety net: mark any tool calls still in a non-terminal state as "complete".
-      // This handles edge cases where tool_update events were dropped or not processed.
-      // Permission_request messages also carry `tool_call_id` in metadata, but their
-      // `status` represents the user's approve/reject decision — not the tool call
-      // state — so they must be excluded from the sweep. Forcing them to "complete"
-      // wipes "approved"/"rejected" and re-shows the prompt buttons in the UI.
+      // Safety net: mark in-flight foreground tool calls "complete" when their turn
+      // ends. Active detached background-work cards keep their provider-tracked
+      // status, and permission_request messages keep the user's decision status.
       completePendingToolCalls(store, payload.session_id);
     },
   };

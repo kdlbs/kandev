@@ -470,6 +470,47 @@ describe("session turn WebSocket handlers", () => {
     );
   });
 
+  it("keeps active detached background-work cards open when their origin turn completes", () => {
+    const store = makeStore();
+    const addCard = (id: string, callId: string, backgroundWork: Record<string, unknown>) =>
+      store.getState().addMessage({
+        id,
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        type: "tool_call",
+        metadata: {
+          status: "running",
+          tool_call_id: callId,
+          normalized: { kind: "subagent_task", background_work: backgroundWork },
+        },
+      } as never);
+    addCard("child-running", "tc-child", { kind: "subagent", detached: true });
+    addCard("child-ended", "tc-ended", {
+      kind: "subagent",
+      detached: true,
+      ended: true,
+    });
+    store.getState().addMessage({
+      id: "foreground-running",
+      session_id: SESSION_ID,
+      task_id: TASK_ID,
+      type: "tool_call",
+      metadata: { status: "running", tool_call_id: "tc-foreground" },
+    } as never);
+
+    send(store, TURN_COMPLETED, turn("turn-1", TURN_STARTED_AT, TURN_COMPLETED_AT));
+
+    const messages = store.getState().messages.bySession[SESSION_ID];
+    const statusById = Object.fromEntries(
+      messages.map((message) => [message.id, message.metadata?.status]),
+    );
+    expect(statusById).toEqual({
+      "child-running": "running",
+      "child-ended": "complete",
+      "foreground-running": "complete",
+    });
+  });
+
   it("flushes batched message updates before completing a turn", () => {
     const store = makeStore();
     const flush = vi.fn();

@@ -57,6 +57,7 @@ type mockAgent struct {
 	copilotSkillBudgetSubscribed       bool
 	clientSupportsCompaction           bool
 	clientSupportsSessionNotices       bool
+	clientSupportsOpenCodeChildUpdates bool
 	sessions                           map[acp.SessionId]bool
 	promptCancels                      map[acp.SessionId]context.CancelFunc
 	promptCancelHolds                  map[acp.SessionId]chan struct{}
@@ -155,6 +156,7 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 		req.ClientCapabilities.Session.Notices != nil
 	a.copilotNativeSubscribed = copilotNativeSubscriptionRequested(req.ClientCapabilities)
 	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
+	a.clientSupportsOpenCodeChildUpdates = req.ClientCapabilities.Meta["opencode/child-session-updates"] == true
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
 	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
@@ -655,10 +657,12 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	a.mu.Lock()
 	sessionMCPServers := cloneMCPServerDefs(a.sessionMCPServers[req.SessionId])
 	supportsCompaction := a.clientSupportsCompaction
+	supportsOpenCodeChildUpdates := a.clientSupportsOpenCodeChildUpdates
 	a.mu.Unlock()
 	e := &emitter{
 		ctx: promptCtx, conn: a.conn, sid: req.SessionId, mcpServers: sessionMCPServers,
 		registerDetachedWork: a.registerDetachedWork, supportsCompaction: supportsCompaction,
+		rawOut: a.rawOut, openCodeChildUpdates: supportsOpenCodeChildUpdates,
 	}
 	handlePrompt(e, prompt, a.sessionModel(req.SessionId))
 	if promptCtx.Err() != nil {

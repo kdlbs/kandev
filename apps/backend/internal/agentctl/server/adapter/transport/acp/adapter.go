@@ -320,6 +320,10 @@ type Adapter struct {
 	// on turn end / reset (clearCursorTaskMetaLocked), so it never outlives the
 	// turn that produced it.
 	cursorTaskMetaBySession map[string]map[string]cursorTaskMeta
+	// openCodeChildren tracks OpenCode child-session envelopes and launch
+	// correlations for the current native session binding.
+	openCodeChildren        *openCodeChildTracker
+	opencodeChildConversion atomic.Bool
 	// Dispatch bindings last one prompt. Retired child IDs suppress replay until
 	// the native session changes or the adapter closes.
 	retiredCursorChildren map[string]struct{}
@@ -794,6 +798,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		connectionOptions = append(connectionOptions,
 			acp.WithAllowedExtensionNotifications(copilotSessionEventMethod))
 	}
+	if a.agentID == openCodeAgentID {
+		connectionOptions = append(connectionOptions,
+			acp.WithAllowedExtensionNotifications(openCodeChildUpdateMethod))
+	}
 	var sessionClient acp.Client = a.acpClient
 	if a.agentID == cursorAgentID {
 		sessionClient = cursorSessionClient{Client: a.acpClient, adapter: a}
@@ -1166,6 +1174,7 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildren)
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
+	a.clearOpenCodeChildrenLocked()
 	a.clearCopilotInterruptionLocked()
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {

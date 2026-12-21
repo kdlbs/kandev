@@ -7,6 +7,7 @@ requirements:
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-003
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-004
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-005
+  - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
 ---
 
 # Subagent Provider Lifecycle System Design
@@ -26,6 +27,63 @@ admission, and session activity stay with their existing owners.
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect) |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume) |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels) |
+
+## OpenCode background children
+
+For REQ-AGENTS-SUBAGENT-LIFECYCLE-006, add the boolean
+`clientCapabilities._meta["opencode/child-session-updates"]` only on the interactive
+`opencode-acp` connection, independently of job display. Preserve other metadata.
+Allow exactly `opencode/session/child_update` through the SDK extension notification
+option for this dialect. Enqueue through the same ordered worker as tool frames.
+Keep legacy `task`, shell launches and plugin claims on their current paths.
+
+OpenCode 2.6.6 envelopes carry `rootSessionId`, `parentSessionId`, `childSessionId`,
+`depth`, optional `title` and either `type: status` with `status` or `type: update`
+with `update`. Check the bound root and connection generation. Reject blank IDs,
+cycles, conflicting parents and inconsistent depth. Resolve late parents by ID
+within a bounded pending set scoped to the binding. Drop unresolved data on
+eviction or replacement without exposing child content at root.
+
+Recognize `subagent` with structured `agent`, `description` and `prompt` on
+the call or incremental input. Within a validated child envelope account for
+OpenCode's exact child title prefix and child-prefixed call ID. Keep emitted
+IDs stable. Correlate by native child ID from structured launch metadata when
+available or the exact provider launch receipt in that tool's text content.
+Never match by timing, free-form assistant text or agent name. Join either
+arrival order. An unlinked child with valid ancestry can own a card keyed by
+its session ID. Enrich that same card on a later match, suppressing duplicate
+launch presentation. Optional input `sessionID` targets an existing child.
+A follow-up alone cannot attest a new live run.
+
+Retain the originating turn, immediate parent's emitted card ID and one stable
+work ID per confirmed child run across prompt completion. A created record
+establishes identity. Running attests activity. Launch success and prompt end
+do not settle it. Map completed, failed and interrupted to completed, failed
+and cancelled workload outcomes respectively. Keep the reported card outcome.
+Terminal evidence wins over stale updates within a run. Reuse a known card for
+a confirmed new round after an explicit follow-up, with a distinct job identity.
+Discard stale bindings on session replacement or teardown and use existing
+unknown-state recovery for lost work. Never synthesize success from silence.
+
+Emit existing `SubagentTaskPayload` updates with child identity and explicit
+running tool status while active. Turn completion leaves a card open while its
+normalized background-work evidence is detached and not ended; only the
+child's terminal report settles that card. Route child tool calls and results through
+normalization with `ParentToolCallID` set to the immediate card. Accumulate
+bounded assistant output on the child's result only. Keep child control,
+usage and completion frames out of the parent prompt path. Use the existing
+subagent context writer and typed `WorkloadRunObservation` for each job,
+including nested jobs whose tool ownership is child. Preserve execution
+and origin when a successor prompt starts. Keep ordinary late tools on the
+non-creating origin path. Do not broaden the Claude/mock stamping rule.
+
+The existing desktop and phone cards expand through the message parent index.
+Keep nested cards expandable at every reported level and refresh ancestors
+when a descendant changes. Read settled status and history from persisted
+messages and jobs on reload. Preserve normal prompt admission and the existing
+[background liveness](../../platform/requirements/background-work-liveness.md)
+and parked projection rules. A provider child may run in-process without a
+live OS descendant. Its card and job are independent of that probe.
 
 ## Cursor background children
 

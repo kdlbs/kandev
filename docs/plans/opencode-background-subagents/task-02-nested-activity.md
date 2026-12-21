@@ -1,0 +1,307 @@
+---
+id: "02-nested-activity"
+specification_version: 1
+title: "Inspect nested OpenCode activity after turn end"
+status: done
+wave: 2
+depends_on: [01-child-events]
+plan: plan.md
+requirements:
+  - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
+system_design:
+  - ../../specs/agents/system-design/subagent-provider-lifecycle.md
+acceptance_criteria:
+  - AC-AGENTS-SUBAGENT-LIFECYCLE-006.1
+  - AC-AGENTS-SUBAGENT-LIFECYCLE-006.2
+  - AC-AGENTS-SUBAGENT-LIFECYCLE-006.3
+---
+
+# Inspect nested OpenCode activity after turn end
+
+## Summary
+
+Extend the OpenCode mock fixture under the real opencode-acp identity.
+Emit the extension only on opt-in and use an explicit barrier after prompt
+return. Carry the child index through renderChild with a path-local cycle
+guard. Ensure memoization observes descendant updates without remounting
+expanded ancestors. Reuse existing card, composer and History components.
+
+## Out of scope
+
+Follow the [package exclusions](plan.md#scope-and-technical-approach).
+
+## Acceptance
+
+- Expand two levels and observe a newly arrived tool without collapsing or refreshing.
+- Desktop and phone retain the correct result and nesting after reload, with the composer available.
+
+## ASCII UI preview
+
+UI-01. Expand both cards in chat after the parent returns. Desktop and phone
+share this scrolling hierarchy. Wrap long descriptions within the available
+width. Keep the existing composer and job viewer navigation. Status wording is
+illustrative. Expansion, attribution and live updates are required for
+AC-AGENTS-SUBAGENT-LIFECYCLE-006.1 through .3.
+
+```text
+Before                     After
+subagent   completed       v Explore   completed
+(no late calls)              v Check   running
+                                Read file
+                           [1 active job]  [Send]
+
+After interruption and reload
+v Explore   completed
+  v Check   cancelled
+      Read file
+[History]  [Send]
+```
+See [UI-01 in the plan](plan.md#ascii-ui-preview).
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/cmd/mock-agent/emitter.go",
+    "apps/backend/cmd/mock-agent/handler.go",
+    "apps/backend/cmd/mock-agent/main.go",
+    "apps/backend/cmd/mock-agent/opencode_background_fixture.go",
+    "apps/backend/cmd/mock-agent/opencode_background_fixture_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_helpers.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_suggestion.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_notice.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/cursor_child_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_opencode.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/normalize.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_background_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_launch.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/subagent.go",
+    "apps/backend/internal/orchestrator/event_handlers_background_work.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/late_subagent_delivery_test.go",
+    "apps/backend/internal/orchestrator/opencode_child_delivery_test.go",
+    "apps/backend/internal/task/repository/sqlite/conversation_receipts.go",
+    "apps/backend/internal/task/repository/sqlite/message.go",
+    "apps/backend/internal/task/repository/sqlite/tool_completion_background_test.go",
+    "apps/web/components/task/chat/message-renderer.tsx",
+    "apps/web/components/task/chat/messages/tool-subagent-message.nested.test.tsx",
+    "apps/web/components/task/chat/messages/tool-subagent-message.test.tsx",
+    "apps/web/components/task/chat/messages/tool-subagent-message.tsx",
+    "apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts",
+    "apps/web/e2e/tests/task/opencode-background-work.spec.ts",
+    "apps/web/lib/ws/handlers/turns.test.ts",
+    "apps/web/lib/ws/handlers/turns.ts",
+    "docs/public/agents-and-profiles.md",
+    "docs/public/tasks-and-workflows.md"
+  ],
+  "scenarios": [
+    {
+      "id": "nesting",
+      "ac": [
+        "AC-AGENTS-SUBAGENT-LIFECYCLE-006.2"
+      ],
+      "setup": "Mounted nested cards and a malformed cyclic branch",
+      "action": "Expand both cards and append one grandchild tool",
+      "expected": "Updated leaf visible exactly once and cycle stops",
+      "check": "tool-subagent-message.nested.test.tsx",
+      "surfaces": [],
+      "owner": "02-nested-activity"
+    },
+    {
+      "id": "journey",
+      "ac": [
+        "AC-AGENTS-SUBAGENT-LIFECYCLE-006.1",
+        "AC-AGENTS-SUBAGENT-LIFECYCLE-006.2",
+        "AC-AGENTS-SUBAGENT-LIFECYCLE-006.3"
+      ],
+      "setup": "OpenCode mock profile with Background Work on and two nested children",
+      "action": "End root, send another prompt, expand both cards, release late tool and interrupt remaining child, reload",
+      "expected": "One active job after outer child completes. Late tool stays under inner card. Both outcomes survive in History and chat, no extra reply.",
+      "check": "Run both OpenCode specs below and inspect UI-01",
+      "surfaces": [
+        "desktop/running",
+        "desktop/reloaded",
+        "phone/running",
+        "phone/reloaded"
+      ],
+      "cadence": "integrated",
+      "owner": "02-nested-activity"
+    }
+  ]
+}
+```
+
+## Verification
+
+Start with a failing nested expansion through MessageRenderer. Check both
+projects for readable wrapped titles, reachable expand controls and no clipped
+tool output. Save before and after reload captures, job readback and the
+prompt count. Record simplicity and visual quality separately.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run components/task/chat/messages/tool-subagent-message.test.tsx components/task/chat/messages/tool-subagent-message.nested.test.tsx lib/ws/handlers/turns.test.ts)
+(cd apps/web && pnpm exec oxlint components/task/chat/message-renderer.tsx components/task/chat/messages/tool-subagent-message.tsx components/task/chat/messages/tool-subagent-message{,.nested}.test.tsx lib/ws/handlers/turns{,.test}.ts e2e/tests/task/{,mobile-}opencode-background-work.spec.ts)
+bash scripts/lint-go-changed apps/backend/cmd/mock-agent/{handler,emitter,opencode_background_fixture,opencode_background_fixture_test}.go
+make -C apps/backend build
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/opencode-background-work.spec.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-opencode-background-work.spec.ts
+git diff --check
+```
+
+## Files likely touched
+
+The Scenarios inputs give exact paths. Extend the list before recording proof
+if other files change. Keep unchanged controls as regression inputs.
+
+## Dependencies
+
+01-child-events
+
+## Risks
+
+An unchanged direct child can mask a new grandchild. Keep the outer
+card open across delivery and compare the live tree with the reloaded tree.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Provider design](../../specs/agents/system-design/subagent-provider-lifecycle.md#opencode-background-children)
+and [diagnosis](plan.md#overview).
+
+## Results
+
+```json
+[
+  {
+    "id": "nesting",
+    "attempt": 1,
+    "verdict": "pass",
+    "revision": "d0fa72d3ed3bd66965ce02ee7e7c14f34e917769 with uncommitted implementation changes",
+    "digest": "2f9e819e9c5738e9bf5a56cd27ccbab429dbcfbb0b0340b0895425cd8a2af731",
+    "observed": "83 Vitest tests passed across nested-card rendering, subagent behavior, and turn WebSocket handling. Expanded ancestors rerender when a grandchild arrives without remounting or collapsing, cyclic attribution stops at the repeated card, and turn completion leaves active detached background-work cards running while still completing foreground calls. Web lint, prettier and typecheck passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-vitest.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-lint.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-format.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-typecheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-vitest.log": "05f5a6f85220ddd1de8affb4008c559ac9a0be8860c3e57f550ca7182d148988",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-lint.log": "1a4e58f9c50566ce2d5c2bb3ac5fe02ab5870e89d67a619c7387067fa17c3dc6",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-format.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-typecheck.log": "46dea4ed4d1b60eaf08554dacf11699a01e054b03df0a706b54e188fa4085ea2"
+    }
+  },
+  {
+    "id": "journey",
+    "attempt": 1,
+    "verdict": "fail",
+    "revision": "d0fa72d3ed3bd66965ce02ee7e7c14f34e917769 with uncommitted implementation changes (initial nested E2E attempts)",
+    "digest": "pre-fix",
+    "observed": "Initial nested desktop run failed because fixture description equaled the typed agent label and was intentionally hidden; a later run failed because both backend and frontend turn-completion safety nets force-completed the still-running inner card while its job remained active.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-e2e/kandev-run.e2e.kXsdoyT0.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-final/kandev-run.e2e.z8KciBsx.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-e2e/kandev-run.e2e.kXsdoyT0.log": "5d9cb5bc651f0046a1d137ac188ffc7f21a72874b12f1a3e00f901b99e125b4c",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-final/kandev-run.e2e.z8KciBsx.log": "dab9635cd56fe8b3520d63618120efcae4671f76a2236ce343827e8d8ba0bc19"
+    }
+  },
+  {
+    "id": "journey",
+    "attempt": 2,
+    "verdict": "pass",
+    "revision": "d0fa72d3ed3bd66965ce02ee7e7c14f34e917769 with uncommitted implementation changes",
+    "digest": "2f9e819e9c5738e9bf5a56cd27ccbab429dbcfbb0b0340b0895425cd8a2af731",
+    "observed": "Fresh desktop Chromium run passed 3/3 and mobile-chrome passed 2/2. The root prompt returned with both children active, a successor prompt was accepted, both cards expanded, outer completion left one Background Job chip active while the late nested tool arrived under the inner card, and inner interruption settled Explore completed and Check interrupted with no extra agent reply. Reload preserved both expanded outcomes, late tool, History states and composer on both surface sizes; refreshed captures passed separate simplicity and visual review. Web tests/lint/format/typecheck, changed-Go lint, mock fixture test, pnpm frozen install and make build passed.",
+    "resolution": "Changed fixture labels so descriptions remain visible, exempted active detached background-work cards from both backend and frontend turn-completion sweeps, split oversized Go test helpers/functions and fixed lint findings, and wrapped narrow nested headers so phone controls remain unclipped. Rebuilt artifacts and reran both E2E projects and captured fresh before/after-reload images.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-pnpm-install.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-vitest.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-lint.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-format.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-typecheck.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-go-lint-mock-agent.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-mock-agent-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-backend-build.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-desktop-e2e-summary.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-final4/kandev-run.e2e.0LebTfIH.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-mobile-e2e-summary.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/mobile-final4/kandev-run.e2e.XvRZ4RxL.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png"
+    ],
+    "review": {
+      "desktop/running": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png",
+        "simplicity": "One hierarchical card exposes both expand controls, the active nested status, the late tool, and the single Background Job chip beside the ready composer without extra navigation.",
+        "visual": "The desktop view reads top-down from completed Explore to active Check and its late tool; the wrapped nested header, spinner, tool count, and chip stay aligned and unclipped.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, 1280x720 viewport",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png",
+        "simplicity": "Reload returns to the same expanded hierarchy with no new actions; the composer remains ready and the active job chip is absent after settlement.",
+        "visual": "Outer completed check and inner red cancelled mark preserve clear hierarchy, with the nested late tool and 17 B output retained and no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, 1280x720 viewport",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "phone/running": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png",
+        "simplicity": "The scrolling phone chat keeps expand controls, the nested running child, the late tool, the Background Job chip, and the composer reachable in one flow.",
+        "visual": "The narrow nested header wraps its action/status line and tool count without horizontal clipping; hierarchy indentation and touch controls remain legible above the composer.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, mobile-chrome phone viewport (393x851)",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png",
+        "simplicity": "After reload the same two-level expansion reveals both outcomes and the late tool without changing the History/Composer navigation.",
+        "visual": "Completed and cancelled indicators, wrapped header, late tool command, and Output 17 B remain readable with no horizontal overflow or clipped expand controls.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "proof_environment": "local host Chromium, mobile-chrome phone viewport (393x851)",
+        "simulated_provider": "opencode-acp mock fixture with local signal file"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-pnpm-install.log": "baf20912fe785699c0b49bb9b2acdf60a1216a351fc31381a071c16d63bb9eb2",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-vitest.log": "05f5a6f85220ddd1de8affb4008c559ac9a0be8860c3e57f550ca7182d148988",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-lint.log": "1a4e58f9c50566ce2d5c2bb3ac5fe02ab5870e89d67a619c7387067fa17c3dc6",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-format.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-typecheck.log": "46dea4ed4d1b60eaf08554dacf11699a01e054b03df0a706b54e188fa4085ea2",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-go-lint-mock-agent.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-mock-agent-tests.log": "ba5f1d1f042e9fa107f2155d2dffe36573004ad68b58d92b53c450daaeab7268",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-backend-build.log": "1526991273eda7f932ef37de28ff77c0c7a456dba9eb9c4f85076ad5ce3eaae0",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-desktop-e2e-summary.log": "8b7067f740fa053ec5721ff24a5262627bf01b73a984d8c4d0e6e3bb9ca4337d",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/desktop-final4/kandev-run.e2e.0LebTfIH.log": "abfd89c2a16b3a0adf064f662f0dd9b96b2b3e6a3d631e509579bc478b43cb4a",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/final-mobile-e2e-summary.log": "f06e1c0d0d27a2bc2a242861313e66e7a8d1084bc779dca99781ada01fe4a1d1",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/mobile-final4/kandev-run.e2e.XvRZ4RxL.log": "37e9144c546d8c9eda192e20c7d19e316a05f9849b58f01d56b0d067da036a05",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-running.png": "cab10614ae7de1d245dba2790ea3e50c3081336d2f2e17602785487eae155621",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/opencode-background-work--nested-desktop-reloaded.png": "2aff4b418c8bbe64db2c37c78b4ae6ec27e05f83d7da9c91966f206f37cd6f3f",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-running.png": "7cdb7ccc64bfe51e75e7ca91830e830d44c5c555cca6b5c1cfba043c7bc384d0",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/captures/mobile-opencode-background-work--nested-phone-reloaded.png": "5e94cfb11bc96c737f6cfd9e32960a02afa29aa752e608ec259835cd8d777d63"
+    }
+  }
+]
+```

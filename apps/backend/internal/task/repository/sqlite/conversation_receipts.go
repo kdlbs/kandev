@@ -46,9 +46,11 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		  AND type != 'permission_request'
 		  AND %s NOT IN ('complete', 'error')
 		  AND %s
+		  AND NOT %s
 	`, dialect.JSONSet(drv, "metadata", "status", "complete"),
 		dialect.JSONExtract(drv, "metadata", "status"),
-		dialect.JSONExtractIsNotNull(drv, "metadata", "tool_call_id"))
+		dialect.JSONExtractIsNotNull(drv, "metadata", "tool_call_id"),
+		activeDetachedBackgroundWorkPredicate(drv))
 	result, err := tx.ExecContext(ctx, tx.Rebind(query), time.Now().UTC(), turnID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to complete pending tool calls for turn %s: %w", turnID, err)
@@ -58,6 +60,20 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		return 0, err
 	}
 	return rows, nil
+}
+
+// activeDetachedBackgroundWorkPredicate keeps a running background-work card
+// open across its origin turn completion. Its provider reports the terminal
+// card outcome later, so the turn-end safety net must not mark it complete.
+func activeDetachedBackgroundWorkPredicate(driver string) string {
+	detached := dialect.JSONExtractPath(driver, "metadata", "normalized", "background_work", "detached")
+	ended := dialect.JSONExtractPath(driver, "metadata", "normalized", "background_work", "ended")
+	if dialect.IsPostgres(driver) {
+		return fmt.Sprintf(
+			"(COALESCE(%s, '') IN ('true', '1') AND COALESCE(%s, '') NOT IN ('true', '1'))",
+			detached, ended)
+	}
+	return fmt.Sprintf("(COALESCE(%s, 0) = 1 AND COALESCE(%s, 0) != 1)", detached, ended)
 }
 
 func (r *Repository) ensureConversationRevisionTx(ctx context.Context, tx *sqlx.Tx, sessionID string) (int64, error) {

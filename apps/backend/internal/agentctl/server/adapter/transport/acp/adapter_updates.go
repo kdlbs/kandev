@@ -42,6 +42,7 @@ const (
 type notifWork struct {
 	notif            acp.SessionNotification
 	cursorChild      *cursorChildFrame
+	openCodeChild    *openCodeChildNotification
 	native           *decodedCopilotNativeEvent
 	sync             chan struct{}
 	afterBarrier     func()
@@ -299,6 +300,10 @@ func (a *Adapter) processNotifWork(item notifWork) {
 	}
 	if item.cursorChild != nil {
 		a.observeCursorChild(*item.cursorChild, item.promptGeneration)
+		return
+	}
+	if item.openCodeChild != nil {
+		a.observeOpenCodeChildNotification(*item.openCodeChild)
 		return
 	}
 	if item.native != nil {

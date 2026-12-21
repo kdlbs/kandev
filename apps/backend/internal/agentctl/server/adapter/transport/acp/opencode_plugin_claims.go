@@ -449,6 +449,8 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.retiredCursorChildren)
 	clear(a.cursorChildLaunches)
 	clear(a.cursorChildren)
+	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
+	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
