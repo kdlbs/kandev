@@ -6,6 +6,7 @@ import (
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 var openCodeChildLaunchReceipt = regexp.MustCompile(
@@ -53,10 +54,9 @@ func (a *Adapter) handleOpenCodeSubagentCallFrame(
 	if !ok {
 		return nil, false
 	}
-	key := openCodeLaunchKey{toolCallID: string(call.ToolCallId)}
+	key := openCodeLaunchKey{toolCallID: strings.TrimSpace(string(call.ToolCallId))}
 	if _, exists := tracker.launches[key]; !exists {
-		title := call.Title
-		if !isOpenCodeSubagentCall(call.Name, title) {
+		if !isOpenCodeSubagentToolCall(call.Name, call.Title, call.RawInput) {
 			return nil, false
 		}
 	}
@@ -75,24 +75,43 @@ func (a *Adapter) handleOpenCodeSubagentResultFrame(
 	if a.agentID != openCodeAgentID || update == nil {
 		return nil, false
 	}
+	toolCallID := strings.TrimSpace(string(update.ToolCallId))
+	if toolCallID == "" {
+		return nil, false
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	parent, tracker, ok := a.openCodeRootParentLocked(sessionID)
 	if !ok {
 		return nil, false
 	}
-	key := openCodeLaunchKey{toolCallID: string(update.ToolCallId)}
+	key := openCodeLaunchKey{toolCallID: toolCallID}
 	_, exists := tracker.launches[key]
-	if !exists && openCodeLaunchUpdateChildID(update) == "" {
+	if !exists && !isOpenCodeSubagentUpdateIdentity(update) {
 		return nil, false
 	}
 	result := &openCodeChildResult{}
-	a.handleOpenCodeSubagentResultLocked(parent, string(update.ToolCallId), update,
+	a.handleOpenCodeSubagentResultLocked(parent, toolCallID, update,
 		promptGeneration, tracker, result)
 	if len(result.events) > 0 {
 		return &result.events[0], true
 	}
 	return nil, true
+}
+
+func isOpenCodeSubagentUpdateIdentity(update *acp.SessionToolCallUpdate) bool {
+	if update == nil {
+		return false
+	}
+	return isOpenCodeSubagentToolCall(update.Name, derefStr(update.Title), update.RawInput)
+}
+
+func isOpenCodeSubagentToolCall(name *string, title string, rawInput any) bool {
+	if isOpenCodeSubagentCall(name, title) {
+		return true
+	}
+	_, complete := parseOpenCodeSubagentInput(openCodeSubagentRawInput(rawInput))
+	return complete
 }
 
 func (a *Adapter) handleOpenCodeSubagentCallLocked(
@@ -202,6 +221,7 @@ func (a *Adapter) bindOpenCodeFollowUpLocked(
 		target.nextPrompt = launch.input.prompt
 		target.nextAgent = launch.input.agent
 	}
+	target.followUpLaunch = launch
 	if target.terminal {
 		target.followUpPending = true
 	}
@@ -255,20 +275,31 @@ func (a *Adapter) resolveOpenCodeSubagentResultLocked(
 	tracker *openCodeChildTracker,
 	result *openCodeChildResult,
 ) {
-	childID, _ := openCodeLaunchChildID(update)
 	status := ""
 	if update.Status != nil {
 		status = string(*update.Status)
 	}
-	if status == string(acp.ToolCallStatusFailed) || status == toolStatusError {
-		launch.resolved = true
-		return
-	}
+	failed := openCodeLaunchResultFailed(status)
 	if launch.followUp || launch.invalidTarget {
-		launch.resolved = true
+		if failed {
+			launch.resolved = true
+			a.clearOpenCodeFollowUpLocked(launch, tracker)
+			a.appendOpenCodeFailedLaunchLocked(launch, update, result)
+			return
+		}
+		if openCodeLaunchResultCompleted(status) {
+			launch.resolved = true
+		}
 		return
 	}
-	if childID == "" || (status != "" && status != string(acp.ToolCallStatusCompleted)) {
+	if failed {
+		launch.resolved = true
+		a.appendOpenCodeFailedLaunchLocked(launch, update, result)
+		return
+	}
+	childID, evidenceValid := openCodeLaunchChildID(update)
+	if childID == "" || !evidenceValid ||
+		(status != "" && !openCodeLaunchResultCompleted(status)) {
 		return
 	}
 	if launch.hasInput && launch.input.targetSessionID != "" {
@@ -280,13 +311,71 @@ func (a *Adapter) resolveOpenCodeSubagentResultLocked(
 	a.applyOpenCodeChildLaunchLocked(launch, childID, tracker, result)
 }
 
-func openCodeLaunchUpdateChildID(update *acp.SessionToolCallUpdate) string {
-	childID, _ := openCodeLaunchChildID(update)
-	return childID
+func openCodeLaunchResultFailed(status string) bool {
+	switch status {
+	case string(acp.ToolCallStatusFailed), toolStatusError, toolStatusErrored:
+		return true
+	default:
+		return false
+	}
+}
+
+func openCodeLaunchResultCompleted(status string) bool {
+	return status == string(acp.ToolCallStatusCompleted) || status == toolStatusComplete
+}
+
+func (a *Adapter) clearOpenCodeFollowUpLocked(
+	launch *openCodeLaunch, tracker *openCodeChildTracker,
+) {
+	if launch == nil || !launch.followUp || launch.targetChildID == "" {
+		return
+	}
+	target, ok := tracker.children[launch.targetChildID]
+	if !ok || target.followUpLaunch != launch {
+		return
+	}
+	target.followUpPending = false
+	target.followUpLaunch = nil
+	target.nextDescription, target.nextPrompt, target.nextAgent = "", "", ""
+}
+
+func (a *Adapter) appendOpenCodeFailedLaunchLocked(
+	launch *openCodeLaunch, update *acp.SessionToolCallUpdate, result *openCodeChildResult,
+) {
+	if launch == nil || update == nil || result == nil {
+		return
+	}
+	description := strings.TrimSpace(launch.input.description)
+	if description == "" {
+		description = strings.TrimSpace(derefStr(update.Title))
+	}
+	title := description
+	if title == "" {
+		title = openCodeSubagentToolName
+	}
+	errorText := toolErrorText(update.RawOutput, a.convertToolCallContents(update.Content))
+	payload := streams.NewSubagentTask(description, launch.input.prompt, launch.input.agent)
+	task := payload.SubagentTask()
+	task.Status = openCodeChildStatusFailed
+	task.ResultText = errorText
+	payload.SetToolName(openCodeSubagentToolName)
+	result.events = append(result.events, AgentEvent{
+		Type:              streams.EventTypeToolCall,
+		SessionID:         launch.rootSessionID,
+		ToolCallID:        launch.key.toolCallID,
+		ParentToolCallID:  launch.parentCardID,
+		ToolName:          openCodeSubagentToolName,
+		ToolTitle:         title,
+		ToolStatus:        toolStatusError,
+		NormalizedPayload: payload,
+	})
 }
 
 func openCodeLaunchChildID(update *acp.SessionToolCallUpdate) (string, bool) {
-	metadataID, _ := openCodeLaunchMetadataChildID(update.RawOutput)
+	if update == nil {
+		return "", false
+	}
+	metadataID, metadataValid := openCodeLaunchMetadataChildID(update.RawOutput)
 	receiptID := ""
 	for _, block := range update.Content {
 		if block.Content == nil || block.Content.Content.Text == nil {
@@ -301,9 +390,12 @@ func openCodeLaunchChildID(update *acp.SessionToolCallUpdate) (string, bool) {
 		return "", false
 	}
 	if metadataID != "" {
-		return metadataID, receiptID != ""
+		return metadataID, metadataValid || receiptID != ""
 	}
-	return receiptID, receiptID != ""
+	if receiptID != "" {
+		return receiptID, true
+	}
+	return "", false
 }
 
 func openCodeLaunchMetadataChildID(rawOutput any) (string, bool) {

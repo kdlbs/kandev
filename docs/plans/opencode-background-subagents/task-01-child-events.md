@@ -58,6 +58,7 @@ Follow the [package exclusions](plan.md#scope-and-technical-approach).
     "apps/backend/internal/agentctl/server/adapter/transport/acp/normalize.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_background_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_guard_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_launch.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
@@ -211,6 +212,61 @@ and [diagnosis](plan.md#overview).
       "/root/.cache/kdev-control/runs/opencode-background-subagents/final-sqlite-tests.log": "a2fb8a3c146c91595b273eed57240e26e2588bfa578f5d321055cdd4e0021530",
       "/root/.cache/kdev-control/runs/opencode-background-subagents/final-go-lint-orchestrator.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/root/.cache/kdev-control/runs/opencode-background-subagents/final-go-lint-sqlite.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "wire",
+    "attempt": 2,
+    "verdict": "pass",
+    "revision": "c1b9af904679c5ad1bff386ae25febad89f3f090 with uncommitted review corrections",
+    "digest": "7140b23c3e16641fe1d8cbe42b3f08f8c2c0c33ce539b20f624e69d06b4ae6a7",
+    "observed": "Wire handshake, launch-first and child-first child tracking, child tool/result routing, bounded result text and terminal job settlement still pass on the corrected guard implementation. Focused OpenCode ACP tests include the new guard regressions and changed-Go lint reported 0 issues.",
+    "resolution": "Re-ran wire coverage after the review correction added positive subagent identity and valid evidence checks, pre-activation child update validation, failed follow-up clearing and failed launch tool outcomes. Reviewer-confirmed failures are retained at /root/.cache/kdev-control/runs/review6061-YH5p/confirmed.log.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-acp-tests.log": "55e96bed01ac961acc78918b0b99aeb8190d24bd3df80d07fa7f7e02b5a85202",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 2,
+    "verdict": "pass",
+    "revision": "c1b9af904679c5ad1bff386ae25febad89f3f090 with uncommitted review corrections",
+    "digest": "7140b23c3e16641fe1d8cbe42b3f08f8c2c0c33ce539b20f624e69d06b4ae6a7",
+    "observed": "Unrelated inspect results with metadata or receipt text stay ordinary completions with no job; invalid child metadata and non-child-prefixed call IDs are rejected before activating a child or resolving a pending nested launch; failed follow-up clears tentative state so stale running replay cannot reopen a completed child while successful follow-up still needs running and ignores later replay; failed root, nested and unmatched launches remain inspectable failed tool outcomes with no job. Focused OpenCode ACP tests and changed-Go lint passed.",
+    "resolution": "Corrected all four reviewer-confirmed isolation and lifecycle failures and added focused regressions in opencode_child_guard_test.go.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-acp-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-acp-tests.log": "55e96bed01ac961acc78918b0b99aeb8190d24bd3df80d07fa7f7e02b5a85202",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "delivery",
+    "attempt": 2,
+    "verdict": "pass",
+    "revision": "c1b9af904679c5ad1bff386ae25febad89f3f090 with uncommitted review corrections",
+    "digest": "7140b23c3e16641fe1d8cbe42b3f08f8c2c0c33ce539b20f624e69d06b4ae6a7",
+    "observed": "Focused orchestrator TestOpenCodeChildDelivery and TestLateSubagentDelivery, SQLite turn-completion predicate, and mock-agent nested fixture tests passed on the corrected inputs; changed-Go lint passed. The PostgreSQL predicate arm remains skipped without KANDEV_TEST_POSTGRES_DSN.",
+    "resolution": "Re-ran delivery, repository and fixture coverage after the OpenCode child guard corrections.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-orchestrator-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-sqlite-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-mock-agent-tests.log",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-orchestrator-tests.log": "d5c8232038804fc71f89432bd219d350d818bb6e65658348925766d94bba2fa0",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-sqlite-tests.log": "d14fb9d4dedeac15e7776194a627bc9dc138ef7f5da1a20b1f1dc608099e9374",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-mock-agent-tests.log": "183c38a2f186a92ed4e76559b3397c8b730fdb01584cb8da09ee29a3aeaeb4cb",
+      "/root/.cache/kdev-control/runs/opencode-background-subagents/review-go-lint-acp.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

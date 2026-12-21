@@ -78,7 +78,10 @@ v Explore   completed
 Order 01 owns .1 to .4 in `opencode_child_test.go` (TestOpenCodeChildWire,
 TestOpenCodeChildIsolation) and `opencode_child_delivery_test.go`
 (TestOpenCodeChildDelivery, split out of the size-limited
-`late_subagent_delivery_test.go`). Order 02 owns .1 to .3 in the desktop and
+`late_subagent_delivery_test.go`). Review regressions for unrelated result
+evidence, invalid child update metadata/call IDs, follow-up failure and replay,
+and failed launch visibility live in `opencode_child_guard_test.go`.
+Order 02 owns .1 to .3 in the desktop and
 mobile OpenCode Background Work specs on chromium and mobile-chrome.
 Keep focused evidence local. The main risk is attaching late activity to
 a successor. Simulated transport proves the checked shapes only. Confirm
@@ -92,4 +95,5 @@ All implement-gated scenarios passed on the final working tree.
 - Order 01: focused ACP tests (`TestOpenCodeChildWire`, `TestOpenCodeChildIsolation`, Cursor and OpenCode launch/background controls), orchestrator (`TestOpenCodeChildDelivery`, `TestLateSubagentDelivery`), SQLite turn-completion predicate tests, mock-agent fixture tests, and per-package changed-Go lint passed. The PostgreSQL test branch was skipped because `KANDEV_TEST_POSTGRES_DSN` was unset; SQL generation is shared and covered by the dialect expressions.
 - Order 02: 83 Vitest tests, oxlint, Prettier, and web typecheck passed; `pnpm install --frozen-lockfile` and `make -C apps/backend build` passed. Final host E2E runs passed 3/3 on `chromium` (`tests/task/opencode-background-work.spec.ts`) and 2/2 on `mobile-chrome` (`tests/task/mobile-opencode-background-work.spec.ts`). Four refreshed captures were inspected for desktop/phone running and reloaded states with pass verdicts for simplicity and visual quality.
 - Earlier failures retained in the Results records: nested fixture description stripping, and backend/frontend turn-completion safety nets closing an active child card. Both were corrected and rechecked.
+- Review correction on PR #6061: corrected four reviewer-confirmed failures in OpenCode launch/result handling. Unrelated tool results now stay on the ordinary path unless positive subagent identity and valid evidence are present; invalid child update metadata or child-prefixed call IDs are rejected before child activation or pending launch resolution; failed follow-ups clear tentative target state so stale running reports cannot reopen finished children; and failed launches remain inspectable failed tool outcomes with no job on root, nested and unmatched paths. Added focused regressions in `opencode_child_guard_test.go` and reran ACP, orchestrator, SQLite, mock-agent, web, docs/spec, and desktop/mobile OpenCode journeys.
 - Raw logs and captures are retained under `~/.cache/kdev-control/runs/opencode-background-subagents/`; exact revisions, digests and SHA-256 maps are in each work order's Results block. Publication is deferred to the PR step.

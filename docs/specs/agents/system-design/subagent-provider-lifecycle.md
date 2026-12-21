@@ -40,7 +40,9 @@ Keep legacy `task`, shell launches and plugin claims on their current paths.
 OpenCode 2.6.6 envelopes carry `rootSessionId`, `parentSessionId`, `childSessionId`,
 `depth`, optional `title` and either `type: status` with `status` or `type: update`
 with `update`. Check the bound root and connection generation. Reject blank IDs,
-cycles, conflicting parents and inconsistent depth. Resolve late parents by ID
+cycles, conflicting parents and inconsistent depth. Validate inner child metadata
+and child-prefixed call IDs before activating a child or resolving a pending
+launch. Resolve late parents by ID
 within a bounded pending set scoped to the binding. Drop unresolved data on
 eviction or replacement without exposing child content at root.
 
@@ -53,7 +55,9 @@ Never match by timing, free-form assistant text or agent name. Join either
 arrival order. An unlinked child with valid ancestry can own a card keyed by
 its session ID. Enrich that same card on a later match, suppressing duplicate
 launch presentation. Optional input `sessionID` targets an existing child.
-A follow-up alone cannot attest a new live run.
+A follow-up alone cannot attest a new live run. A failed launch remains an
+inspectable failed tool result without creating a job; unrelated failed results
+stay on the ordinary tool-result path.
 
 Retain the originating turn, immediate parent's emitted card ID and one stable
 work ID per confirmed child run across prompt completion. A created record

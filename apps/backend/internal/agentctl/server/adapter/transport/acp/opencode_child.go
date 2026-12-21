@@ -81,6 +81,7 @@ type openCodeChild struct {
 	cardEmitted      bool
 	resultText       string
 	followUpPending  bool
+	followUpLaunch   *openCodeLaunch
 }
 
 type openCodeLaunchKey struct {
@@ -315,23 +316,52 @@ func validOpenCodeChildEnvelope(env openCodeChildEnvelope) bool {
 	}
 	switch env.Type {
 	case "status":
-		if len(env.Update) > 0 {
-			return false
-		}
-		return isOpenCodeChildStatus(env.Status)
+		return len(env.Update) == 0 && isOpenCodeChildStatus(env.Status)
 	case "update":
-		if env.Status != "" || len(env.Update) == 0 {
-			return false
-		}
-		var raw map[string]json.RawMessage
-		if json.Unmarshal(env.Update, &raw) != nil || len(raw["sessionUpdate"]) == 0 {
-			return false
-		}
-		var update acp.SessionUpdate
-		return json.Unmarshal(env.Update, &update) == nil
+		return validOpenCodeChildUpdateEnvelope(env)
 	default:
 		return false
 	}
+}
+
+func validOpenCodeChildUpdateEnvelope(env openCodeChildEnvelope) bool {
+	if env.Status != "" || len(env.Update) == 0 {
+		return false
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(env.Update, &raw) != nil || len(raw["sessionUpdate"]) == 0 {
+		return false
+	}
+	var update acp.SessionUpdate
+	return json.Unmarshal(env.Update, &update) == nil &&
+		validOpenCodeChildUpdatePayload(update, env)
+}
+
+func validOpenCodeChildUpdatePayload(update acp.SessionUpdate, env openCodeChildEnvelope) bool {
+	switch {
+	case update.ToolCall != nil:
+		return validOpenCodeChildToolPayload(
+			update.ToolCall.Meta, env, string(update.ToolCall.ToolCallId))
+	case update.ToolCallUpdate != nil:
+		return validOpenCodeChildToolPayload(
+			update.ToolCallUpdate.Meta, env, string(update.ToolCallUpdate.ToolCallId))
+	case update.AgentMessageChunk != nil:
+		return true
+	default:
+		return false
+	}
+}
+
+func validOpenCodeChildToolPayload(meta map[string]any, env openCodeChildEnvelope, callID string) bool {
+	return validOpenCodeChildCallID(env.ChildSessionID, callID) &&
+		isOpenCodeChildMetaValid(meta, env.ChildSessionID, env.ParentSessionID, env.Depth)
+}
+
+func validOpenCodeChildCallID(childID, callID string) bool {
+	prefix := childID + ":"
+	return childID != "" && callID == strings.TrimSpace(callID) &&
+		strings.HasPrefix(callID, prefix) &&
+		strings.TrimSpace(strings.TrimPrefix(callID, prefix)) != ""
 }
 
 func isOpenCodeChildStatus(status string) bool {
@@ -424,7 +454,7 @@ func (a *Adapter) applyOpenCodeChildStatusLocked(
 		}
 	case openCodeChildStatusRunning:
 		if child.terminal {
-			if !child.followUpPending {
+			if !child.followUpPending || child.followUpLaunch == nil {
 				return
 			}
 			a.startOpenCodeChildRoundLocked(child, true, result)
@@ -448,6 +478,7 @@ func (a *Adapter) startOpenCodeChildRoundLocked(
 	if newRound {
 		child.terminal = false
 		child.followUpPending = false
+		child.followUpLaunch = nil
 		child.resultText = ""
 		if child.nextDescription != "" {
 			child.description = child.nextDescription
@@ -479,6 +510,7 @@ func (a *Adapter) finishOpenCodeChildLocked(
 	child.terminal = true
 	child.status = status
 	child.followUpPending = false
+	child.followUpLaunch = nil
 	result.events = append(result.events, a.openCodeChildCardEventLocked(child, status))
 }
 
@@ -630,17 +662,17 @@ func (a *Adapter) processOpenCodeChildToolCallLocked(
 	if !isOpenCodeChildUpdateMetaValid(call.Meta, child) {
 		return
 	}
-	if isOpenCodeSubagentCall(call.Name, title) {
-		a.handleOpenCodeSubagentCallLocked(openCodeChildLaunchParent(child), string(call.ToolCallId),
-			title, call.RawInput, work.promptGeneration, tracker, result)
+	if !isOpenCodeSubagentToolCall(call.Name, title, call.RawInput) {
+		copyCall := *call
+		copyCall.Title = title
+		result.toolUpdates = append(result.toolUpdates, openCodeChildPreparedUpdate{
+			parentCardID: child.cardID,
+			update:       acp.SessionUpdate{ToolCall: &copyCall},
+		})
 		return
 	}
-	copyCall := *call
-	copyCall.Title = title
-	result.toolUpdates = append(result.toolUpdates, openCodeChildPreparedUpdate{
-		parentCardID: child.cardID,
-		update:       acp.SessionUpdate{ToolCall: &copyCall},
-	})
+	a.handleOpenCodeSubagentCallLocked(openCodeChildLaunchParent(child), string(call.ToolCallId),
+		title, call.RawInput, work.promptGeneration, tracker, result)
 }
 
 func (a *Adapter) processOpenCodeChildToolUpdateLocked(
@@ -654,13 +686,13 @@ func (a *Adapter) processOpenCodeChildToolUpdateLocked(
 	if call == nil || strings.TrimSpace(string(call.ToolCallId)) == "" {
 		return
 	}
-	key := openCodeLaunchKey{parentChildID: child.childID, toolCallID: string(call.ToolCallId)}
+	if !isOpenCodeChildUpdateMetaValid(call.Meta, child) {
+		return
+	}
+	key := openCodeLaunchKey{parentChildID: child.childID, toolCallID: strings.TrimSpace(string(call.ToolCallId))}
 	if _, pending := tracker.launches[key]; pending {
 		a.handleOpenCodeSubagentResultLocked(openCodeChildLaunchParent(child), string(call.ToolCallId),
 			call, work.promptGeneration, tracker, result)
-		return
-	}
-	if !isOpenCodeChildUpdateMetaValid(call.Meta, child) {
 		return
 	}
 	copyCall := *call
@@ -686,6 +718,13 @@ func openCodeChildLaunchParent(child *openCodeChild) openCodeLaunchParent {
 }
 
 func isOpenCodeChildUpdateMetaValid(meta map[string]any, child *openCodeChild) bool {
+	if child == nil {
+		return false
+	}
+	return isOpenCodeChildMetaValid(meta, child.childID, child.parentID, child.depth)
+}
+
+func isOpenCodeChildMetaValid(meta map[string]any, childID, parentID string, depth int) bool {
 	if meta == nil {
 		return true
 	}
@@ -699,10 +738,10 @@ func isOpenCodeChildUpdateMetaValid(meta map[string]any, child *openCodeChild) b
 	}
 	id, _ := value["id"].(string)
 	parent, _ := value["parentID"].(string)
-	if id != child.childID || parent != child.parentID {
+	if id != childID || parent != parentID {
 		return false
 	}
-	if depth, present := value["depth"]; present && asInt64(depth) != int64(child.depth) {
+	if reportedDepth, present := value["depth"]; present && asInt64(reportedDepth) != int64(depth) {
 		return false
 	}
 	return true
