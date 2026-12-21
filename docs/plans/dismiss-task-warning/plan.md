@@ -73,7 +73,7 @@ menu action, retry, live status and persistent board readback.
 - [x] [Task 01: Dismiss warning](task-01-dismiss-warning.md)
 
 ## Verification results
-The original feature verification passed with desktop and phone E2E evidence and independent review. Hosted run `50728064409` exposed two E2E assertion failures on `08b862ad128650c7f4649f1328e245964ec40dc4`; assertion-only corrections now pass the managed focused E2E tests. The refreshed work-order suite passed: focused Go regressions, 70 focused web tests, typecheck, i18n validation, lint, desktop and phone feature E2E, two recovery repetitions, and the container user namespace case. PostgreSQL tests were skipped locally because `KANDEV_TEST_POSTGRES_DSN` is not set. A fresh implementation handoff and renewed review are pending before pushing; the PR remains open and ready at the approved head.
+The original feature verification passed with desktop and phone E2E evidence and independent review. Hosted run `50728064409` exposed two E2E assertion failures on `08b862ad128650c7f4649f1328e245964ec40dc4`; assertion-only corrections now pass the managed focused E2E tests. The refreshed work-order suite passed: focused Go regressions, 70 focused web tests, typecheck, i18n validation, lint, desktop and phone feature E2E, two recovery repetitions, and the container user namespace case. PostgreSQL tests were skipped locally because `KANDEV_TEST_POSTGRES_DSN` is not set. Fixes are committed locally as `a749bafbf8db47d7dad8cb95c1235a526ce0a3c9`; implementation handoff identity is `9850529e18474972d04d63313b3ac5d5cd2eb1a4efe51aa3c002409a5ceaa52d`. Renewed review is pending before push, and the PR remains open and ready at the approved head.
 
 ## Risks
 

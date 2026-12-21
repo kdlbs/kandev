@@ -706,7 +706,7 @@ useTaskTurnError and the interrupted icon fixtures.
   {
     "id": "stale",
     "attempt": 5,
-    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "revision": "a749bafbf8db47d7dad8cb95c1235a526ce0a3c9",
     "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
     "observed": "Focused SQLite, handler, service and orchestrator regressions passed, including equal-timestamp warning identity publication and stale-write preservation. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
     "evidence": [
@@ -721,7 +721,7 @@ useTaskTurnError and the interrupted icon fixtures.
   {
     "id": "dismiss",
     "attempt": 8,
-    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "revision": "a749bafbf8db47d7dad8cb95c1235a526ce0a3c9",
     "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
     "observed": "The desktop and phone warning flows passed. Seventy focused web tests, typecheck, i18n validation and web lint passed. Both CI failure cases passed locally: the Bubblewrap assertion accepts both permission-message wordings, and the recovery test verifies one prompt response after reload even if the queue has already drained. Reused the unchanged reviewed UI captures.",
     "evidence": [
@@ -862,7 +862,7 @@ useTaskTurnError and the interrupted icon fixtures.
   {
     "id": "snapshot-recovery",
     "attempt": 4,
-    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "revision": "a749bafbf8db47d7dad8cb95c1235a526ce0a3c9",
     "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
     "observed": "Backend DTO, not-found correction and workflow snapshot regressions passed; seventy focused web tests and web quality checks passed. Full snapshots still clear stale markers, partial snapshots preserve omitted markers, and live changes remain authoritative.",
     "evidence": [
@@ -881,7 +881,7 @@ useTaskTurnError and the interrupted icon fixtures.
   {
     "id": "dismissal-recovery-retry",
     "attempt": 2,
-    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "revision": "a749bafbf8db47d7dad8cb95c1235a526ce0a3c9",
     "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
     "observed": "Focused backend regressions passed for recovery settlement retry and stale full-task writes; dismissed interruption state was not restored. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
     "evidence": [
@@ -896,7 +896,7 @@ useTaskTurnError and the interrupted icon fixtures.
   {
     "id": "resume-after-dismissal",
     "attempt": 2,
-    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "revision": "a749bafbf8db47d7dad8cb95c1235a526ce0a3c9",
     "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
     "observed": "Focused orchestrator regressions passed for the immutable empty marker snapshot and recovery settlement; pending recovery metadata remained cleared. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
     "evidence": [
