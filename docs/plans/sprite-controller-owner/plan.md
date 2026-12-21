@@ -46,6 +46,8 @@ Repeat the disposable Sprite 1 check with the production installer and a synthet
 
 The pre-fix regression exited 39 and replaced the old controller on owner mismatch. The focused owner, failure, cleanup, upload, retry, v2 streaming and launch classification checks now pass. On a disposable Sprite 1, the authenticated CLI replayed the production uploader’s payload, promotion command and executable probe. The synthetic controller ran once with matching digest, UID 0 and mode 0755. Teardown confirmed absence. The live task and stored token were untouched. No complete agent session was run.
 
+Backend Static Checks flagged the test file close. The fixup checks its result and repeats focused lifecycle and disposable Sprite 1 verification.
+
 ## Risks
 
 A guest may retain a writable handle to the upload. A separate privileged copy isolates the verified executable. Bound temporary storage to the current attempt and preserve the old executable if copying fails.

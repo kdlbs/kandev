@@ -166,6 +166,54 @@ Use the production shell functions and existing upload fixtures. The original co
     },
     "verdict": "pass",
     "proof_kind": "hosted"
+  },
+  {
+    "id": "owner",
+    "attempt": 2,
+    "resolution": "Reran the scenario after checking the fixture close result.",
+    "revision": "3f7fdc6d383658dab5bcf17419a52a3468a26a3d + working tree",
+    "digest": "30b7ed5950ff330af963c80dbe53b10c3aead342d810ec23fcf541c8d8ff20c8",
+    "observed": "After checking the test file close, repeated verification. Focused lifecycle tests passed, including ownership, corruption, cleanup, both upload transports and launch failure classification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/green-fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/green-fixup.log": "16fb8ff2c6b07fb03f249eae7f4fd829052b34f4a4b571bcc8e375d89e411f15"
+    },
+    "verdict": "pass",
+    "proof_kind": "local"
+  },
+  {
+    "id": "failure",
+    "attempt": 2,
+    "resolution": "Reran the scenario after checking the fixture close result.",
+    "revision": "3f7fdc6d383658dab5bcf17419a52a3468a26a3d + working tree",
+    "digest": "30b7ed5950ff330af963c80dbe53b10c3aead342d810ec23fcf541c8d8ff20c8",
+    "observed": "After checking the test file close, repeated verification. Focused lifecycle tests passed, including ownership, corruption, cleanup, both upload transports and launch failure classification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/green-fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/green-fixup.log": "16fb8ff2c6b07fb03f249eae7f4fd829052b34f4a4b571bcc8e375d89e411f15"
+    },
+    "verdict": "pass",
+    "proof_kind": "local"
+  },
+  {
+    "id": "provider",
+    "attempt": 2,
+    "resolution": "Reran the scenario after checking the fixture close result.",
+    "revision": "3f7fdc6d383658dab5bcf17419a52a3468a26a3d + working tree",
+    "digest": "30b7ed5950ff330af963c80dbe53b10c3aead342d810ec23fcf541c8d8ff20c8",
+    "observed": "After checking the test file close, repeated verification. Disposable Sprite 1 passed ownership, digest, execution and teardown checks.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/provider-fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/sprite-owner-e95c/provider-fixup.log": "ad7037664d543c521be43dac33943d1c77a43a5c63a9fd993459877a9244d206"
+    },
+    "verdict": "pass",
+    "proof_kind": "hosted"
   }
 ]
 ```

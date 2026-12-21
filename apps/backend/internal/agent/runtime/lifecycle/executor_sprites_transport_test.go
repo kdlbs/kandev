@@ -599,7 +599,7 @@ func TestSpritesPromoteGuestOwnedController(t *testing.T) {
 			require.NoError(t, os.WriteFile(dest, []byte("previous"), 0o755))
 			upload, err := os.OpenFile(temp, os.O_CREATE|os.O_RDWR, 0o600)
 			require.NoError(t, err)
-			defer upload.Close()
+			t.Cleanup(func() { require.NoError(t, upload.Close()) })
 			_, err = upload.WriteString("new")
 			require.NoError(t, err)
 			if os.Geteuid() == 0 {
