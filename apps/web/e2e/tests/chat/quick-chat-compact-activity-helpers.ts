@@ -265,7 +265,9 @@ export function quickChatFailureInspection(phone: boolean) {
         await group.press("Enter");
         await expect(group).toHaveAttribute("aria-expanded", "false");
       }
-      await waitForTwoFrames(page);
+      // Settle the viewport resize and any automatic scroll before measuring the tap.
+      await group.scrollIntoViewIfNeeded();
+      await stabilizeTranscriptLayout(page, list, 500);
       const before = await list.evaluate((element, rowId) => {
         const target = element.querySelector<HTMLElement>(`[id="${CSS.escape(rowId)}"]`);
         if (!target) throw new Error(`Missing activity row ${rowId}`);
@@ -326,7 +328,10 @@ export function quickChatFailureInspection(phone: boolean) {
         expect(after.firstEntryTop).toBeGreaterThanOrEqual(after.rootTop - 1);
       }
       const frames = await stopRowFrameProbe(page);
-      expect(Math.abs(frames.maxDisplacement - expectedReveal)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(frames.maxDisplacement - expectedReveal),
+        JSON.stringify({ before, after, expectedReveal, frames }),
+      ).toBeLessThanOrEqual(1);
       const composerBox = await dialog.locator(".tiptap.ProseMirror").boundingBox();
       if (!composerBox) throw new Error("Quick Chat composer geometry is unavailable");
       expect(after.rootBottom).toBeLessThanOrEqual(composerBox.y + 1);
