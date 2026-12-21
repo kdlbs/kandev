@@ -88,6 +88,8 @@ and after reload. Exact project commands are in Task 02.
 - Desktop and phone captures were inspected for row color, request count, comment visibility and clipping. Hosted CI must be refreshed for the corrected PR head.
 - The latest late-history decision regression passes: complete review history now combines with the newest accepted request count, while request-only updates preserve submitted decisions. The exact isolated reviewer probes, focused backend and CI-automation suite, compact summary regressions, changed-Go lint, and formatting checks pass.
 - Fresh desktop and phone background-refresh journeys each passed 2 tests, and current captures were inspected. The first combined desktop attempt hit a workspace-not-found fixture response; its isolated approval spec passed on a fresh worker. The corrected candidate remains local and unpushed, so exact-head reviewer approval and hosted CI are pending.
+- The latest head-transition and stale-write fixes pass focused permanent regressions after helper extraction. Changed-file Go lint, formatting, plan validation and `git diff --check` pass.
+- To avoid the shared local orchestrator compile queue, full backend/race coverage and exact-head frontend/browser/container coverage are assigned to `Backend Tests`, `Frontend Tests` and `E2E Tests` in PR CI. The retained desktop (3), phone (2), user-namespace (1) and compact-projector proof was run on code commit `4d3ba907b123ba345383b99e788fddc713424102`; this correction has no UI, E2E fixture or projector input changes. Exact-head hosted proof remains pending scoped reviewer renewal.
 
 ## Risks
 

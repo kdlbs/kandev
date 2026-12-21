@@ -1853,15 +1853,16 @@ func resolvePopulatedTaskPRReviewState(previous, historyState string, requestedC
 }
 
 func taskPRAcceptedReviewRequestCount(ctx context.Context, tp *TaskPR, status *PRStatus, requestsStale bool) *int {
-	if status != nil && status.PR != nil && status.PR.HeadSHA != "" && (tp == nil || status.PR.HeadSHA != tp.HeadSHA) {
-		return nil
-	}
+	headChanged := status != nil && status.PR != nil && status.PR.HeadSHA != "" && tp != nil && status.PR.HeadSHA != tp.HeadSHA
 	if status != nil && status.PR != nil && status.PR.RequestedReviewCount != nil && !requestsStale {
 		count := *status.PR.RequestedReviewCount
-		if taskPRRequestCountPartial(status.PR) {
+		if taskPRRequestCountPartial(status.PR) && !headChanged {
 			count = maxReviewRequestCount(count, taskPRPreviousReviewRequestCount(ctx, tp))
 		}
 		return &count
+	}
+	if headChanged {
+		return nil
 	}
 	return taskPRPreviousReviewRequestCountPtr(ctx, tp)
 }

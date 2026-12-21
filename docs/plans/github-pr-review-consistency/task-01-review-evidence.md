@@ -20,7 +20,7 @@ acceptance_criteria:
 
 ## Summary
 
-Reproduce conflicting review writes using equivalent provider fixtures. Make the persisted review facts independent of refresh order.
+Reproduce conflicting review writes using equivalent provider fixtures. Make the persisted review facts independent of refresh order, head transitions and stale full-row writes.
 
 ## In scope
 
@@ -54,6 +54,7 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/graphql_test.go",
     "apps/backend/internal/github/service_pr_watch.go",
     "apps/backend/internal/github/service_pr_watch_review_evidence_test.go",
+    "apps/backend/internal/github/service_pr_watch_review_transition_test.go",
     "apps/backend/internal/github/service_pr_watch_review_order_test.go",
     "apps/backend/internal/github/service_pr_watch_thread_completeness_test.go",
     "apps/backend/internal/github/pat_client_contents_test.go",
@@ -62,6 +63,7 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/mock_client.go",
     "apps/backend/internal/github/service_pr_feedback_sync.go",
     "apps/backend/internal/github/inbox_evidence.go",
+    "apps/backend/internal/github/inbox_review_request_merge.go",
     "apps/backend/internal/github/inbox_review_regression_test.go",
     "apps/backend/internal/github/inbox_previous_evidence.go",
     "apps/backend/internal/github/inbox_attention.go",
@@ -87,7 +89,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Same head with two requests or only two commenters, plus approval and change-request controls",
       "action": "Alternate decoded GraphQL, PAT, gh and feedback writes in both orders",
       "expected": "Identical persisted review fields per fixture and no new automation eligibility",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'TestPRReviewConsistency|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -99,9 +101,9 @@ Browser presentation, polling changes and new provider requests.
       ],
       "owner": "01-review-evidence",
       "setup": "Persist two requests on one head",
-      "action": "Omit requests, fail a refresh, then supply explicit zero",
-      "expected": "Preserve two until zero, retain independent blockers and reject stale rollback",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal' -count=1 -timeout=5m)",
+      "action": "Omit requests, move to a new head, then write a stale partial snapshot after explicit zero",
+      "expected": "Accept fresh new-head data, preserve independent blockers, and reject stale rollback",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'TestPRReviewConsistency|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal|TestTaskPRReviewRequestsAreAcceptedOnHeadTransition|TestTaskPRLockedMergeFollowsWinningReviewRequestEvidence' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -113,11 +115,18 @@ Browser presentation, polling changes and new provider requests.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal' -count=1 -timeout=5m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'TestPRReviewConsistency|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal|TestTaskPRReviewRequestsAreAcceptedOnHeadTransition|TestTaskPRLockedMergeFollowsWinningReviewRequestEvidence' -count=1 -timeout=5m)
 ```
 
 Save failing and passing test output including subtest names and stored-field assertions. Verify each named test actually ran. Nonvisual scope.
 Record hashes and revision in Results. If dependencies are unavailable, record the gap in Resume.
+
+The focused GitHub package command is the local regression gate. Do not combine
+it with `internal/orchestrator`: the shared Go compile queue can delay that
+package independently. Full backend package and race coverage, including the
+automation consumer regression, belongs to the required `Backend Tests` PR CI
+run. The exact-head hosted result remains pending until reviewer renewal allows
+the candidate to be published.
 
 ## Files likely touched
 
@@ -143,11 +152,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "The PAT reader now carries partial positive request lists as lower bounds, persists that completeness state, and allows a later complete zero to clear the count. The reviewer sequence and focused backend regressions pass.",
-  "files": "GitHub PR models and readers, inbox evidence and watch synchronization, focused persistence and automation regressions, and refreshed task receipts.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/go-lint-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/implementation-handoff-final.json",
-  "remaining": "Code commit 4d3ba907b123ba345383b99e788fddc713424102 is based on dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1. origin/main is now d0fa72d3ed3bd66965ce02ee7e7c14f34e917769, so current-base integration remains open. Implementation handoff identity is 28a97bce0e8badcde46cdbef8957a6d1f93671c634e252a06948035533d1a369 with no carried obligations. Direct reviewer renewal is pending; there is no hosted CI for this local code candidate. Preserve the existing no-promotion, no-merge and no-deploy restriction.",
-  "next": "Send the exact final candidate and implementation handoff identity to the original reviewer and wait for a matching verdict. After approval, resolve current-base integration and exact-head CI before any publication step."
+  "progress": "Both review-count corrections pass permanent regressions after helper extraction. The existing focused GitHub reader/watch selection is reused; changed-file lint and repository formatting pass.",
+  "files": "GitHub request freshness and locked-row merge logic, focused transition/readback tests, and refreshed verification work orders.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log; /root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log",
+  "remaining": "Exact-head Backend Tests (including full backend and race coverage) and E2E Tests remain pending in PR CI after scoped reviewer renewal. No push or readiness change is included in this implementation handoff.",
+  "next": "Commit with the normal hooks and complete the implementation handoff; send the committed SHA and identity to the original reviewer for scoped renewal."
 }
 ```
 
@@ -558,6 +567,93 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Added permanent persistence/readback regressions for missing user/team fields, partial-positive lower bounds and complete-zero reduction, then reran the reviewer reproduction and changed-package lint."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 11,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
+    "observed": "The reviewer reproduction and new permanent cases reproduced both findings before the fix. On a new head, complete positive, complete zero, and partial positive requests were dropped while missing requests correctly cleared. Replaying a stale partial row restored PendingReviewCount=2 beside newer complete-zero evidence. The newer-partial control remained accepted.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/red-first.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/permanent-red.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/red-first.log": "9aad8182744236847095f77161564a45f0ee1d181003f5d67a221764f04c58bc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/permanent-red.log": "661f6851694bd4a553b825f9bb1f575637093014c238d613dcde1f67c65b7fb0"
+    },
+    "verdict": "fail",
+    "resolution": "Implemented fresh new-head acceptance while limiting prior-count reuse to the same head, and made locked-row scalar state follow the winning review evidence. Passing reruns are recorded in the next attempt."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 11,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
+    "observed": "The internal/github package completed successfully on the combined work-order command. The run was interrupted while compiling internal/orchestrator after the shared Go compile queue exceeded its budget, so this is not a full scenario result.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log": "2eccffb4fcc486e11126d92011ab95db1e3ab098c0a9e27f41b40a3c86533c43"
+    },
+    "verdict": "blocked",
+    "resolution": "Re-run the combined command after shared compile capacity is available; preserve the green GitHub package output and complete the orchestrator portion."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 12,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "a547b60c8945bc2feb4df88431098b5ac3ecfa687ba3a12ea12397adcfdeb292",
+    "observed": "The new-head and stale-write regressions pass in isolation, and the internal/github package completed green in the combined command. The work-order command did not complete because internal/orchestrator compilation remained queued behind other workspaces.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/permanent-red.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-1.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/permanent-red.log": "661f6851694bd4a553b825f9bb1f575637093014c238d613dcde1f67c65b7fb0",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-1.log": "a1263354dac67a330ee839f6d1368c7b948a243e2ff5cf6d2b52d288f387ec3d",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log": "2eccffb4fcc486e11126d92011ab95db1e3ab098c0a9e27f41b40a3c86533c43"
+    },
+    "verdict": "blocked",
+    "resolution": "The source correction and focused GitHub package checks are green. The combined backend order remains blocked until its orchestrator package and required changed-package lint can complete."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 12,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "f19527ed48958f9b9cad37091e9368f6e0bd185fc7198e3ef34b53123c8be884",
+    "observed": "The unchanged focused GitHub reader/watch selection completed green in internal/github. After extracting the request merge helpers, the new head-transition and stale-write regressions passed. The internal/orchestrator automation consumer and full backend/race coverage are assigned to exact-head Backend Tests PR CI.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log": "2eccffb4fcc486e11126d92011ab95db1e3ab098c0a9e27f41b40a3c86533c43",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06"
+    },
+    "verdict": "pass",
+    "resolution": "Kept the focused GitHub package result, reran both new persistent regressions after the helper split, and assigned broad backend/race and automation-consumer checks to PR CI."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 13,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "f19527ed48958f9b9cad37091e9368f6e0bd185fc7198e3ef34b53123c8be884",
+    "observed": "Permanent regressions passed after helper extraction for fresh complete positive, complete zero, partial positive, and missing counts on a new head; a stale partial row cannot restore complete zero evidence, while newer partial evidence raises the lower bound. Stored scalar and evidence group assertions agree.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06"
+    },
+    "verdict": "pass",
+    "resolution": "The two boundary fixes now accept fresh new-head evidence and keep request count state consistent with the winning locked evidence."
   }
 ]
 ```

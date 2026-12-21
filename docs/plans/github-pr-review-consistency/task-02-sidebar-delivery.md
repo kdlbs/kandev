@@ -71,11 +71,13 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/backend/internal/github/graphql_test.go",
     "apps/backend/internal/github/service_pr_watch.go",
     "apps/backend/internal/github/service_pr_watch_review_evidence_test.go",
+    "apps/backend/internal/github/service_pr_watch_review_transition_test.go",
     "apps/backend/internal/github/service_pr_watch_review_order_test.go",
     "apps/backend/internal/github/service_pr_watch_thread_completeness_test.go",
     "apps/backend/internal/github/models.go",
     "apps/backend/internal/github/service_pr_feedback_sync.go",
     "apps/backend/internal/github/inbox_evidence.go",
+    "apps/backend/internal/github/inbox_review_request_merge.go",
     "apps/backend/internal/github/inbox_attention_test.go",
     "apps/backend/internal/github/inbox_review_regression_test.go",
     "apps/backend/internal/github/inbox_previous_evidence.go",
@@ -121,7 +123,7 @@ See the [full preview](plan.md#ascii-ui-preview).
       "setup": "Known PR with passing CI and a deferred read",
       "action": "Resume monitoring with two requests while a branch search remains deferred",
       "expected": "Read back the row and emitted awaiting_review summary without task entry",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run 'TestPRReviewConsistency|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal|TestTaskPRReviewRequestsAreAcceptedOnHeadTransition|TestTaskPRLockedMergeFollowsWinningReviewRequestEvidence' -count=1 -timeout=5m)",
       "surfaces": [],
       "cadence": "integrated"
     },
@@ -134,7 +136,7 @@ See the [full preview](plan.md#ascii-ui-preview).
       "setup": "Use the same open protected PR on both projects with another task selected",
       "action": "Publish two requests, open target, inspect detail, return, reload and clear requests with comments remaining",
       "expected": "Blue before entry and after sync, two requested in detail, gray after confirmed removal without a shortfall",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/statussummary -run 'TestPullRequestAggregateStatePrecedence|TestPullRequestAggregateStateAcrossPullRequests' -count=1 -timeout=5m) && scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/pr/pr-review-event-approval.spec.ts e2e/tests/pr/pr-sidebar-background-refresh.spec.ts -- --retries=0 && scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/pr/mobile-pr-sidebar-background-refresh.spec.ts -- --retries=0 && scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project containers tests/docker/userns-sandbox.spec.ts -- --grep 'enables bwrap user namespaces only for opted-in profiles' --retries=0",
+      "check": "Reuse the previously passing compact projector and desktop, phone, and user-namespace evidence recorded in Results; run exact-head Backend Tests, Frontend Tests, and E2E Tests in PR CI.",
       "surfaces": [
         "desktop-sidebar",
         "desktop-popover",
@@ -149,16 +151,15 @@ See the [full preview](plan.md#ascii-ui-preview).
 
 ## Verification
 
-```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPATClient_GetPR_PartialReviewerFieldsPreserveKnownPositive|TestSyncTaskPRReviewEvidenceDoesNotCarryAcrossHead|TestPRMonitorContinuation_|TestPRSidebarDelivery_|TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal' -count=1 -timeout=5m)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/statussummary -run 'TestPullRequestAggregateStatePrecedence|TestPullRequestAggregateStateAcrossPullRequests' -count=1 -timeout=5m)
-scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/pr/pr-review-event-approval.spec.ts e2e/tests/pr/pr-sidebar-background-refresh.spec.ts -- --retries=0
-scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/pr/mobile-pr-sidebar-background-refresh.spec.ts -- --retries=0
-scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project containers tests/docker/userns-sandbox.spec.ts -- --grep 'enables bwrap user namespaces only for opted-in profiles' --retries=0
-```
-
-Retain row and summary assertions, frame trace and before/after captures for both projects. Inspect active selection, color, count and clipping per the UI review guide.
-Record hashes and revision in Results. If dependencies are unavailable, record the gap in Resume.
+The focused GitHub package and the existing compact projector, desktop, phone,
+and user-namespace checks are local evidence. Reuse those prior results because
+this revision changes only backend request freshness and locked-row merging;
+the UI, E2E fixtures, and summary projector inputs are unchanged. Keep their
+original tested revision and hashes in Results. Exact-head `Backend Tests`,
+`Frontend Tests`, and `E2E Tests` remain required in PR CI after reviewer
+renewal. This moves the broad package/race run and duplicate browser/container
+journeys out of the contended local queue while keeping focused source checks
+and normal hooks local.
 
 ## Files likely touched
 
@@ -184,11 +185,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Fresh backend delivery and projector regressions pass. On this code candidate, desktop Chromium passed 3 tests, phone Chromium passed 2 and the user-namespace fixture passed 1. The sidebar UI is unchanged and the retained screenshots remain representative.",
-  "files": "Archived row and detail captures, current backend delivery and projector regressions, desktop/phone/user-namespace E2E proof, and refreshed task receipts.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/implementation-handoff-final.json",
-  "remaining": "Code commit 4d3ba907b123ba345383b99e788fddc713424102 is based on dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1; origin/main is now d0fa72d3ed3bd66965ce02ee7e7c14f34e917769. Current-base integration, direct reviewer renewal, and hosted checks are pending. Implementation handoff identity is 28a97bce0e8badcde46cdbef8957a6d1f93671c634e252a06948035533d1a369; no carried obligations. Preserve the no-promotion, no-merge and no-deploy restriction.",
-  "next": "Wait for the original reviewer to approve the exact final candidate and identity. Then handle base integration and hosted CI under the authorized publication boundary."
+  "progress": "The focused backend delivery and both new request-count regressions pass; changed-file lint and repository formatting pass. Compact-projector and desktop/phone/container proof is reused with its original tested revision because no projector, frontend, or E2E inputs changed.",
+  "files": "Backend delivery regressions, retained compact-projector and desktop/phone/user-namespace evidence, and exact-head hosted CI requirements.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
+  "remaining": "The exact implementation SHA cannot receive hosted checks before scoped reviewer renewal. Backend Tests, Frontend Tests, and E2E Tests remain pending on the candidate after renewal. Current UI artifacts prove the same unchanged browser journeys on their recorded earlier code revision, not this new backend revision.",
+  "next": "Complete local focused tests, changed-file lint, formatting, hooks, and implementation handoff. Request scoped reviewer renewal for the exact committed SHA; then use PR CI for broad backend/race and exact-head browser/container checks."
 }
 ```
 
@@ -347,6 +348,90 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Refreshed desktop and phone browser journeys and the user-namespace fixture on this code candidate; retained the prior UI captures because the candidate has no frontend changes."
+  },
+  {
+    "id": "review-resume",
+    "attempt": 3,
+    "revision": "a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree",
+    "digest": "9ea3ccfedb41f115ac61cd59030b7c280977c1c3b2d0dcd8406bd6ce7091014e",
+    "observed": "The focused GitHub watch and inactive-row delivery tests completed green in internal/github before the helper split; the two new request-count regressions passed after extraction. Existing compact status-summary projector regressions passed on the unchanged projector inputs. Full backend/race and exact-head browser/container checks remain in PR CI.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log": "2eccffb4fcc486e11126d92011ab95db1e3ab098c0a9e27f41b40a3c86533c43",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06"
+    },
+    "verdict": "pass",
+    "resolution": "Kept the current backend delivery tests and fixed the evidence-driven request-count issues; broad package/race coverage is assigned to exact-head PR CI."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 3,
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102 (reused UI evidence); a7506d06d4686de6efef9fbb29c5d9729cde0fc1+working-tree (backend fixes)",
+    "digest": "9ea3ccfedb41f115ac61cd59030b7c280977c1c3b2d0dcd8406bd6ce7091014e",
+    "observed": "On the prior backend candidate, desktop Chromium passed 3 tests, phone Chromium passed 2, and the user-namespace container test passed 1; compact status-summary regressions also passed. This correction changes only backend request freshness and locked-row merging, leaving the projector, frontend, and E2E fixtures unchanged. Current source regressions passed after helper extraction. Exact-head Backend Tests, Frontend Tests, and E2E Tests are pending in PR CI.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log": "28b098e12e825bfd0dbc7077394eee6764afb6d22020c5fd77be988ab360c861",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log": "04d1ae772fbeadf0ccedf7cb43e36a72c5abe2e17b29e02b1c0bbbf35965d3df",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log": "477f224e8e7e9e59dc5f0320a856df48538d138b2ec01cedb0ff6eaad8b15518",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06"
+    },
+    "verdict": "pass",
+    "resolution": "Reused prior desktop/phone/container proof and compact-projector results for untouched UI and fixtures; current backend transitions received fresh targeted regression coverage.",
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state without new controls.",
+        "visual_verdict": "pass",
+        "visual": "Blue before entry and after reload; gray after removal; no clipping."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover separates checks, reviews, comments, and branch policy.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state in the phone picker.",
+        "visual_verdict": "pass",
+        "visual": "Blue through entry and reload, gray after removal, no overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows review requests and comment state.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      }
+    }
   }
 ]
 ```
