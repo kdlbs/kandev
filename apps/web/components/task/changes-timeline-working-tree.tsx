@@ -410,7 +410,7 @@ function renderSectionTimelineRow(
   const file = row.collapsed ? undefined : row.inlineFile;
   const label = args.t(isUnstaged ? "task:unstagedFiles" : "task:stagedFiles");
   return (
-    <div className={cn("relative flex gap-2.5", row.inlineFile && row.repositoryName && "pl-2")}>
+    <div className="relative flex gap-2.5">
       <div className="flex flex-col items-center justify-center">
         <div
           className={`relative z-10 size-1.5 shrink-0 rounded-full ${SECTION_DOT_COLORS[row.variant]}`}
@@ -441,7 +441,10 @@ function renderSectionTimelineRow(
               </span>
               {folder && (
                 <span
-                  className="max-w-full truncate text-left normal-case tracking-normal font-normal text-muted-foreground"
+                  className={cn(
+                    "max-w-full truncate text-left normal-case tracking-normal font-normal text-muted-foreground",
+                    row.repositoryName && "ml-2 max-w-[calc(100%-0.5rem)]",
+                  )}
                   title={folder}
                 >
                   {folder}
