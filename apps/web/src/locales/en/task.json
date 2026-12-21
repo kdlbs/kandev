@@ -3806,6 +3806,7 @@
   "envPanelImpactExecutorProfile": "Set in the {{name}} executor profile. Every task that runs with this executor profile gets these values at its next launch or environment reset. Edit them in Settings.",
   "envPanelImpactAgentProfile": "Set in the {{name}} agent profile. Every task that uses this agent profile gets these values at its next launch or environment reset. Edit them in Settings.",
   "envPanelPendingUnavailable": "Environment status is unknown. Retry to check which settings have changed.",
+  "envPanelPendingUntracked": "Kandev can't compare this session's environment with your current settings, so it can't tell whether the agent has your latest changes. To track changes, start a new session. If Executor settings offers Reset environment, resetting also works but may discard uncommitted work.",
   "envPanelPendingCount_other": "{{count}} changes not in this session",
   "envPanelPendingRemoved": "(removed)",
   "envPanelPendingAdded": "(added)",
@@ -3891,5 +3892,6 @@
   "providerWaitHoldBody": "Messages you send will wait until the account hold is released.",
   "providerWaitTryNow": "Try now",
   "providerWaitTrying": "Trying",
-  "providerWaitRetryFailed": "Could not try again. Check your connection."
+  "providerWaitRetryFailed": "Could not try again. Check your connection.",
+  "envPanelChatSavedNotice": "You changed environment settings after this agent started. It may not have them until the environment is replaced. Replacing the environment may discard uncommitted work."
 }

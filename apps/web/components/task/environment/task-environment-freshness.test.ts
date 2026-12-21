@@ -4,11 +4,14 @@ import { createAppStore } from "@/lib/state/store";
 import {
   observeTaskEnvironmentFreshness,
   retryTaskEnvironmentFreshness,
+  taskEnvironmentIdentity,
 } from "@/lib/state/task-environment-freshness";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
 
 type Handler = (message: { payload: unknown }) => void;
+
+const RESUMED_EXECUTION = "execution-2";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -122,7 +125,7 @@ describe("task environment freshness recovery", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: RESUMED_EXECUTION },
             },
           },
         }) as never,
@@ -142,11 +145,28 @@ describe("task environment freshness recovery", () => {
     await vi.waitFor(() => {
       expect(store.getState().environmentFreshnessBySession["s-1"]).toMatchObject({
         status: "ready",
-        identity: JSON.stringify(["s-1", "env-1", "execution-2"]),
+        identity: JSON.stringify(["s-1", "env-1", RESUMED_EXECUTION]),
         keys: [],
       });
     });
     stop();
+  });
+
+  it("identifies a resumed session by the execution its agentctl reports ready", () => {
+    const store = sessionStore();
+    const resumedIdentity = JSON.stringify(["s-1", "env-1", RESUMED_EXECUTION]);
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "starting",
+      agentExecutionId: RESUMED_EXECUTION,
+    });
+    expect(taskEnvironmentIdentity(store.getState(), "s-1")).not.toBe(resumedIdentity);
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "ready",
+      agentExecutionId: RESUMED_EXECUTION,
+    });
+    expect(taskEnvironmentIdentity(store.getState(), "s-1")).toBe(resumedIdentity);
   });
 
   it("recovers after reconnect and a later successful check", async () => {
@@ -191,7 +211,7 @@ describe("task environment freshness observer lifecycle", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: RESUMED_EXECUTION },
             },
           },
         }) as never,

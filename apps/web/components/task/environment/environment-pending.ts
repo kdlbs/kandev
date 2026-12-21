@@ -16,9 +16,16 @@ export const UNAVAILABLE_PENDING: PendingState = {
   status: "unavailable",
 };
 
-export type PendingPanelStatus = "checking" | "pending" | "current" | "no_environment" | "unknown";
+export type PendingPanelStatus =
+  | "checking"
+  | "pending"
+  | "current"
+  | "no_environment"
+  | "untracked"
+  | "unknown";
 
-export type ChatFreshnessNoticeMode = "none" | "pending" | "unverified";
+/** saved: a local save awaits a comparison; unverified: a verified warning awaits a recheck. */
+export type ChatFreshnessNoticeMode = "none" | "pending" | "unverified" | "saved";
 
 /** Only a verified record can identify the keys the active environment lacks. */
 export function hasRecord(state: PendingState): boolean {
@@ -29,7 +36,7 @@ export function pendingPanelStatus(state: PendingState): PendingPanelStatus {
   if (state.status === "loading") return "checking";
   if (state.status === "unavailable") return "unknown";
   if (!state.environment) return "no_environment";
-  if (!state.recorded) return "unknown";
+  if (!state.recorded) return "untracked";
   return state.keys.length > 0 ? "pending" : "current";
 }
 
@@ -39,7 +46,8 @@ export function chatFreshnessNoticeMode(
 ): ChatFreshnessNoticeMode {
   if (state.status === "ready" && !state.environment) return "none";
   if (hasRecord(state)) return state.keys.length > 0 ? "pending" : "none";
-  if (state.lastKnownPending || fallbackPending) return "unverified";
+  if (state.lastKnownPending) return "unverified";
+  if (fallbackPending) return "saved";
   return "none";
 }
 

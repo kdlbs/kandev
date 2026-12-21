@@ -3806,6 +3806,7 @@
   "envPanelImpactExecutorProfile": "在执行器配置 {{name}} 中设置。使用此执行器配置运行的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。",
   "envPanelImpactAgentProfile": "在智能体配置 {{name}} 中设置。使用此智能体配置的每个任务会在下次启动或环境重置时获得这些值。请在设置中编辑。",
   "envPanelPendingUnavailable": "环境状态未知。请重试以检查哪些设置已更改。",
+  "envPanelPendingUntracked": "Kandev 无法将此会话的环境与当前设置进行比较，因此无法判断代理是否已获得你的最新更改。要跟踪更改，请开始新会话。如果执行器设置中提供“重置环境”，也可以重置，但可能会丢失未提交的工作。",
   "envPanelPendingCount_other": "{{count}} 项更改不在此会话中",
   "envPanelPendingRemoved": "（已移除）",
   "envPanelPendingAdded": "（已添加）",
@@ -3891,5 +3892,6 @@
   "providerWaitHoldBody": "您发送的消息会等到账户限制解除。",
   "providerWaitTryNow": "立即重试",
   "providerWaitTrying": "正在重试",
-  "providerWaitRetryFailed": "无法重试。请检查您的连接。"
+  "providerWaitRetryFailed": "无法重试。请检查您的连接。",
+  "envPanelChatSavedNotice": "你在此智能体启动后更改了环境设置。在替换环境之前，智能体可能无法获得这些设置。替换环境可能会丢失未提交的工作。"
 }

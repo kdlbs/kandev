@@ -2103,6 +2103,9 @@ type LaunchRequest struct {
 	// WorkspaceReuseRequired selects attach-only environment preparation.
 	WorkspaceReuseRequired      bool
 	generatedSSHBranchCandidate bool
+	// TaskEnvironmentProvisioned reports that the launch provisions the
+	// session's task environment, so even a resume records a new baseline.
+	TaskEnvironmentProvisioned bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool

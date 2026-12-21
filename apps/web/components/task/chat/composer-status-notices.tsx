@@ -22,6 +22,15 @@ import { summaryForSession } from "@/lib/session-recovery-summary";
 import { SessionMemoryPressureNotice } from "./session-memory-pressure-notice";
 import type { ChatPanelState } from "./use-chat-panel-state";
 
+const CHAT_NOTICE_COPY = {
+  pending: "task:envPanelChatFreshnessNotice",
+  unverified: "task:envPanelChatFreshnessUnverified",
+  saved: "task:envPanelChatSavedNotice",
+} as const;
+
+const NOTICE_ACTION_CLASS =
+  "min-h-7 cursor-pointer px-1 max-md:min-h-11 max-md:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+
 function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) {
   const pending = useAppStore((state) =>
     sessionId
@@ -35,6 +44,7 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
     sessionId ? state.taskSessions.items[sessionId] : undefined,
   );
   const setMobileSessionPanel = useAppStore((state) => state.setMobileSessionPanel);
+  const clearEnvironmentApplyPending = useAppStore((state) => state.clearEnvironmentApplyPending);
   const addEnvironmentPanel = useDockviewStore((state) => state.addEnvironmentPanel);
   const { isMobile } = useResponsiveBreakpoint();
   if (!sessionId) return null;
@@ -54,26 +64,34 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
       data-testid="env-chat-warning"
       data-state={mode}
     >
-      <span className="min-w-0 flex-1">
-        {t(
-          mode === "pending"
-            ? "task:envPanelChatFreshnessNotice"
-            : "task:envPanelChatFreshnessUnverified",
+      <span className="min-w-0 flex-1 max-md:basis-full">{t(CHAT_NOTICE_COPY[mode])}</span>
+      <span className="ml-auto flex items-center gap-1">
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className={NOTICE_ACTION_CLASS}
+          data-testid="env-chat-warning-open"
+          onClick={() => {
+            if (isMobile) setMobileSessionPanel(sessionId, "environment");
+            else addEnvironmentPanel();
+          }}
+        >
+          {t("task:envPanelViewEnvironment")}
+        </Button>
+        {mode === "saved" && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={NOTICE_ACTION_CLASS}
+            data-testid="env-chat-warning-dismiss"
+            onClick={() => clearEnvironmentApplyPending(sessionId)}
+          >
+            {t("task:dismiss")}
+          </Button>
         )}
       </span>
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        className="min-h-7 cursor-pointer px-1 max-md:min-h-11 pointer-coarse:min-h-11"
-        data-testid="env-chat-warning-open"
-        onClick={() => {
-          if (isMobile) setMobileSessionPanel(sessionId, "environment");
-          else addEnvironmentPanel();
-        }}
-      >
-        {t("task:envPanelViewEnvironment")}
-      </Button>
     </div>
   );
 }

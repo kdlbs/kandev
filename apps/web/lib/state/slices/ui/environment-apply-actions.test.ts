@@ -27,6 +27,23 @@ describe("environment freshness state", () => {
     expect(store.getState().environmentApplyPending["s-1"]).toBeUndefined();
   });
 
+  it("ignores a save without an environment because the next launch reads current settings", () => {
+    const store = makeStore();
+    store.getState().markEnvironmentApplyPending("s-1", null);
+    expect(store.getState().environmentApplyPending["s-1"]).toBeUndefined();
+  });
+
+  it("drops every saved-change signal of a reset environment", () => {
+    const store = makeStore();
+    store.getState().markEnvironmentApplyPending("s-1", "env-1");
+    store.getState().markEnvironmentApplyPending("s-2", "env-1");
+    store.getState().markEnvironmentApplyPending("s-3", "env-2");
+
+    store.getState().clearTaskEnvironmentApplyPending("env-1");
+
+    expect(Object.keys(store.getState().environmentApplyPending)).toEqual(["s-3"]);
+  });
+
   it("publishes one query result for chat and Environment to read", () => {
     const store = makeStore();
     const pending = {

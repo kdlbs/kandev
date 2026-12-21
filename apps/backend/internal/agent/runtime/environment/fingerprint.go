@@ -73,6 +73,10 @@ type LaunchRecord struct {
 	LaunchUserID string `json:"launch_user_id,omitempty"`
 	// AutomationRunID is the automation run that caused this launch, when any.
 	AutomationRunID string `json:"automation_run_id,omitempty"`
+	// DifferencesOnly marks a baseline carried to a process that did not
+	// receive it, such as a replacement after a warm resume. It still reports
+	// differences, but a match with current settings is not verified.
+	DifferencesOnly bool `json:"differences_only,omitempty"`
 }
 
 // Valid reports whether the record has the versioned identity and digest

@@ -37,6 +37,7 @@ import {
   runFreshnessWarningJourney,
 } from "./task-environment-freshness-flows";
 import { runFreshnessSlotJourney } from "./task-environment-slot-freshness";
+import { runFreshnessSavedNoticeJourney } from "./task-environment-saved-notice-flows";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -501,8 +502,8 @@ test.describe("Task Environment freshness on a phone", () => {
     await runFreshnessWarningJourney(testPage, apiClient, seedData, true, testInfo.retry);
   });
 
-  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
-  test("keeps missing launch identity unknown and distinguishes no environment", async ({
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3, AC-WORKSPACES-TASK-ENV-MANAGER-010.5, AC-WORKSPACES-TASK-ENV-MANAGER-008.5
+  test("explains an untracked launch and distinguishes no environment", async ({
     testPage,
     apiClient,
     seedData,
@@ -528,5 +529,15 @@ test.describe("Task Environment freshness on a phone", () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     await runFreshnessSlotJourney(backend, browser, true, testInfo.retry);
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.6
+  test("describes an unverified save in chat and lets the user dismiss it", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await runFreshnessSavedNoticeJourney(testPage, apiClient, seedData, true, testInfo.retry);
   });
 });

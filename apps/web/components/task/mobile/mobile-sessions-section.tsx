@@ -419,7 +419,7 @@ const MobileSessionsList = memo(function MobileSessionsList({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 gap-1 cursor-pointer"
+          className="h-11 gap-1 cursor-pointer"
           onClick={() => setLaunchOpen(true)}
           data-testid="mobile-launch-session"
         >

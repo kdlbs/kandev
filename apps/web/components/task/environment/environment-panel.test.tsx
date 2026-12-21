@@ -147,14 +147,29 @@ describe("EnvironmentPanel freshness status", () => {
     expect(screen.queryByTestId("env-apply-notice")).toBeNull();
   });
 
-  it("shows unknown when the environment has no trustworthy launch record", async () => {
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
+  it("explains an untracked environment without offering a retry that cannot help", async () => {
     renderPanelWithPending({ ...freshness, recorded: false });
 
     expect((await screen.findByTestId(STATUS_TEST_ID)).getAttribute(STATUS_ATTRIBUTE)).toBe(
-      "unknown",
+      "untracked",
     );
-    expect(screen.getByTestId("env-retry-pending")).toBeTruthy();
+    expect(screen.getByTestId("env-pending-untracked").textContent).toContain("Reset environment");
+    expect(screen.queryByTestId("env-retry-pending")).toBeNull();
+    expect(screen.queryByTestId("env-pending-unavailable")).toBeNull();
     expect(screen.queryByTestId("env-current-environment")).toBeNull();
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-008.5
+  it("labels each Settings destination in the toolbar with visible text", async () => {
+    renderPanelWithPending(freshness);
+
+    const toolbar = await screen.findByTestId("env-toolbar");
+    const links = toolbar.querySelectorAll("a");
+    expect([...links].map((link) => link.textContent?.trim())).toEqual([
+      "Workspace secrets",
+      "Global secrets",
+    ]);
   });
 
   it("shows the distinct no-environment state before the session is provisioned", async () => {

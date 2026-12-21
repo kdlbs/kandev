@@ -37,6 +37,7 @@ import {
   runFreshnessWarningJourney,
 } from "./task-environment-freshness-flows";
 import { runFreshnessSlotJourney } from "./task-environment-slot-freshness";
+import { runFreshnessSavedNoticeJourney } from "./task-environment-saved-notice-flows";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -491,8 +492,8 @@ test.describe("Task Environment freshness on desktop", () => {
     await runFreshnessWarningJourney(testPage, apiClient, seedData, false, testInfo.retry);
   });
 
-  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3
-  test("keeps an unverifiable launch unknown until retry verifies a matching record", async ({
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.3, AC-WORKSPACES-TASK-ENV-MANAGER-010.5, AC-WORKSPACES-TASK-ENV-MANAGER-008.5
+  test("separates a failed check from an untracked launch until a refresh verifies it", async ({
     testPage,
     apiClient,
     seedData,
@@ -518,5 +519,15 @@ test.describe("Task Environment freshness on desktop", () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     await runFreshnessSlotJourney(backend, browser, false, testInfo.retry);
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.6
+  test("describes an unverified save in chat and lets the user dismiss it", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await runFreshnessSavedNoticeJourney(testPage, apiClient, seedData, false, testInfo.retry);
   });
 });

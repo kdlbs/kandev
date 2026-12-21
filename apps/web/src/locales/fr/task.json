@@ -3949,6 +3949,7 @@
   "envPanelImpactExecutorProfile": "Défini dans le profil d'exécuteur {{name}}. Chaque tâche exécutée avec ce profil d'exécuteur reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres.",
   "envPanelImpactAgentProfile": "Défini dans le profil d'agent {{name}}. Chaque tâche qui utilise ce profil d'agent reçoit ces valeurs à son prochain lancement ou à la prochaine réinitialisation de l'environnement. Modifiez-les dans les Paramètres.",
   "envPanelPendingUnavailable": "Le statut de l’environnement est inconnu. Réessayez pour vérifier les paramètres modifiés.",
+  "envPanelPendingUntracked": "Kandev ne peut pas comparer l’environnement de cette session à vos paramètres actuels et ne peut donc pas savoir si l’agent dispose de vos dernières modifications. Pour suivre les modifications, démarrez une nouvelle session. Si les Paramètres de l'exécuteur proposent Réinitialiser l'environnement, la réinitialisation fonctionne aussi, mais peut supprimer le travail non validé.",
   "envPanelPendingNotice_many": "{{count}} modifications ne sont pas dans cette session :",
   "envPanelPendingCount_other": "{{count}} modifications absentes de cette session",
   "envPanelPendingRemoved": "(supprimée)",
@@ -4036,5 +4037,6 @@
   "providerWaitHoldBody": "Les messages envoyés attendront la levée du blocage du compte.",
   "providerWaitTryNow": "Réessayer maintenant",
   "providerWaitTrying": "Nouvel essai",
-  "providerWaitRetryFailed": "Impossible de réessayer. Vérifiez votre connexion."
+  "providerWaitRetryFailed": "Impossible de réessayer. Vérifiez votre connexion.",
+  "envPanelChatSavedNotice": "Vous avez modifié les paramètres d’environnement après le démarrage de cet agent. Il peut ne pas en disposer tant que l’environnement n’est pas remplacé. Remplacer l’environnement peut supprimer le travail non validé."
 }

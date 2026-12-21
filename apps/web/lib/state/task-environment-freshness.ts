@@ -33,12 +33,19 @@ function removeOwner(owner: FreshnessOwner): void {
   if (owners.size === 0) ownersByStore.delete(owner.store);
 }
 
+/** A resume reports its new execution through agentctl before the session record changes. */
+function liveExecutionId(state: AppState, sessionId: string): string | null {
+  const agentctl = state.sessionAgentctl.itemsBySessionId[sessionId];
+  if (agentctl?.status === "ready" && agentctl.agentExecutionId) return agentctl.agentExecutionId;
+  return state.taskSessions.items[sessionId]?.agent_execution_id ?? null;
+}
+
 export function taskEnvironmentIdentity(state: AppState, sessionId: string): string {
   const session = state.taskSessions.items[sessionId];
   return JSON.stringify([
     sessionId,
     session?.task_environment_id ?? state.environmentIdBySessionId[sessionId] ?? null,
-    session?.agent_execution_id ?? null,
+    liveExecutionId(state, sessionId),
   ]);
 }
 

@@ -385,21 +385,40 @@ export async function routePendingEnvironmentResponses(
 /** Audits only safe event summaries and whether any fixture secret value crossed the socket. */
 type FreshnessTrafficState = {
   pendingRequests: Array<{ sessionId?: string; otherFields: boolean }>;
+  pendingResponses: Array<{ recorded: boolean; keyCount: number }>;
   pendingChanges: Array<{ key: string; change: string; cause?: string }>;
   actions: string[];
 };
 
-function recordFreshnessFrame(
-  frame: {
-    type?: string;
-    action?: string;
-    payload?: {
-      session_id?: string;
-      keys?: Array<{ key?: unknown; change?: unknown; cause?: unknown }>;
-    };
-  },
+type FreshnessFrame = {
+  type?: string;
+  action?: string;
+  payload?: {
+    session_id?: string;
+    recorded?: unknown;
+    keys?: Array<{ key?: unknown; change?: unknown; cause?: unknown }>;
+  };
+};
+
+function recordFreshnessResponse(
+  payload: FreshnessFrame["payload"],
   state: FreshnessTrafficState,
 ): void {
+  state.pendingResponses.push({
+    recorded: payload?.recorded === true,
+    keyCount: payload?.keys?.length ?? 0,
+  });
+  for (const change of payload?.keys ?? []) {
+    if (typeof change.key !== "string" || typeof change.change !== "string") continue;
+    state.pendingChanges.push({
+      key: change.key,
+      change: change.change,
+      ...(typeof change.cause === "string" ? { cause: change.cause } : {}),
+    });
+  }
+}
+
+function recordFreshnessFrame(frame: FreshnessFrame, state: FreshnessTrafficState): void {
   if (typeof frame.action === "string") state.actions.push(frame.action);
   if (frame.action !== "task.environment.pending") return;
   if (frame.type === "request") {
@@ -408,14 +427,7 @@ function recordFreshnessFrame(
       otherFields: Object.keys(frame.payload ?? {}).some((key) => key !== "session_id"),
     });
   } else if (frame.type === "response") {
-    for (const change of frame.payload?.keys ?? []) {
-      if (typeof change.key !== "string" || typeof change.change !== "string") continue;
-      state.pendingChanges.push({
-        key: change.key,
-        change: change.change,
-        ...(typeof change.cause === "string" ? { cause: change.cause } : {}),
-      });
-    }
+    recordFreshnessResponse(frame.payload, state);
   }
 }
 
@@ -431,6 +443,7 @@ export function observeFreshnessTraffic(page: Page, fixture: FreshnessFixture) {
   ];
   const state: FreshnessTrafficState = {
     pendingRequests: [],
+    pendingResponses: [],
     pendingChanges: [],
     actions: [],
   };
@@ -455,6 +468,7 @@ export function observeFreshnessTraffic(page: Page, fixture: FreshnessFixture) {
   return {
     actions: state.actions,
     pendingRequests: state.pendingRequests,
+    pendingResponses: state.pendingResponses,
     pendingChanges: state.pendingChanges,
     leakedSecretValue: () => leakedSecretValue,
   };

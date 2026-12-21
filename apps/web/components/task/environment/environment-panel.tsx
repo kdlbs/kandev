@@ -45,6 +45,9 @@ function PanelNotices({ sources }: { sources: TaskEnvironmentSources }) {
           {pendingStatus === "no_environment" && (
             <span data-testid="env-fresh-environment">{t("task:envPanelNoEnvironment")}</span>
           )}
+          {pendingStatus === "untracked" && (
+            <span data-testid="env-pending-untracked">{t("task:envPanelPendingUntracked")}</span>
+          )}
           {pendingStatus === "unknown" && (
             <span data-testid="env-pending-unavailable">
               {t("task:envPanelPendingUnavailable")}

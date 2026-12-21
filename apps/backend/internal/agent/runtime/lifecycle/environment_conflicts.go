@@ -102,7 +102,7 @@ func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, 
 	if err != nil {
 		return nil, false, err
 	}
-	if !comparable {
+	if !comparable || (record.DifferencesOnly && len(changes) == 0) {
 		return nil, false, nil
 	}
 	stillCurrent, err := m.taskEnvironmentExecutionMatches(ctx, sessionID, req.TaskID, executionID)
