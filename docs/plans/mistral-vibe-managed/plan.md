@@ -101,6 +101,7 @@ After all three repositories implement their packages:
 
 ## Delivery boundary
 
-This change set is the design package only: requirements, system design, ADR,
-and this plan with its work orders. Production code, commits, pushes, and PR
-publication require a separate explicit request.
+This change set started as the design package only: requirements, system
+design, ADR, and this plan with its work orders. Production code was later
+requested explicitly (2026-12-21) and landed on this branch; pushes and PR
+publication still require a separate explicit request.

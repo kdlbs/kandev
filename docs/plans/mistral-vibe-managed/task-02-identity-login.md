@@ -195,8 +195,8 @@ python3 scripts/lint-spec-files.py --all
   "progress": "Read-only Vibe login resolver (env > keyring ai.mistral.vibe > legacy vibe > $VIBE_HOME/.env > unexpired OIDC) implemented with Projection() exposing kind+state only, plus the AC-002.5 launch guard: new mistral-vibe-acp launches are refused with a typed MistralVibeLoginRequiredError (sentinel ErrMistralVibeReauthRequired) when the login state is setup_required, reauth_required, or unavailable. Guard runs in launchInternal and promoteWorkspaceExecution after the existing profile resolution, before credential preparation, workspace mutation, runtime allocation, or command building; recovery and interaction paths are never guarded so active sessions are unchanged.",
   "files": "apps/backend/internal/agent/agents/mistral_vibe_login.go, apps/backend/internal/agent/agents/mistral_vibe_login_test.go, apps/backend/internal/agent/runtime/lifecycle/manager_mistral_vibe_login.go, apps/backend/internal/agent/runtime/lifecycle/manager_mistral_vibe_login_test.go, apps/backend/internal/agent/runtime/lifecycle/manager.go, apps/backend/internal/agent/runtime/lifecycle/manager_launch.go, docs/plans/mistral-vibe-managed/task-02-identity-login.md",
   "evidence": "go test ./internal/agent/agents/ ./internal/agent/registry/ ok; lifecycle guard tests 5/5 (6 subtests) pass through full Launch on a NewManager fixture; 119 launch-path regression tests pass including exact ResolveProfile call-count assertions; go vet clean; gofmt clean (2026-12-21, golang:1.26-bookworm container on the build host — the agent container cannot build lifecycle, it needs CGO sqlite). Full lifecycle suite exceeds the 10m default go test timeout on the host; CI remains the full-suite gate.",
-  "remaining": "Identity checkpoint: run one real built-in Vibe session on the bespoke kandev-dev stack and record the ACP session ID alongside $VIBE_HOME/logs/session/unified/<uuid>/meta.json session_id (needs a repository registered in the kandev-dev UI and spends Mistral API credits). Then the ACP adapter session-identity mapping per the system design; a mismatch must disable attribution, not guess. Session-cost plugin Tasks 02-03 stay blocked on the checkpoint result.",
-  "next": "Ask the user to run one built-in Vibe session in the kandev-dev UI (repo registration required), record both identifiers, then implement the ACP adapter identity mapping test-first"
+  "remaining": "Identity checkpoint ran 2026-12-21 (result recorded below): the ACP session ID is identical to the Vibe unified-store UUID, so no ACP adapter mapping code is needed in core — the host already derives usage targets from session metadata agent-agnostically, and the session-cost plugin resolves the store from the recorded ACP session ID and fails closed on a store whose CURRENT session_id mismatches its directory. Deferred, not implemented in core: AC-003.1 collector wiring inside core (authorized collectors resolve credentials plugin-side — the provider-usage plugin proves the pattern end-to-end) and API/UI surfacing of the re-authentication state (the typed MistralVibeLoginRequiredError exists; no API/UI mapping consumes it yet).",
+  "next": "None in core. Optional follow-ups: surface the re-authentication state in the API/UI, and wire an in-core authorized collector to the resolver if one is ever added"
 }
 ```
 
@@ -228,4 +228,7 @@ usage: 16164 input + 33 output tokens, model `mistral-5-0-flash`, mode
 Implementation consequence for the ACP adapter mapping: resolve the
 unified-store UUID from the recorded ACP session ID directly, and verify
 the store directory exists; if it does not, attribution is unavailable
-rather than guessed (per AC-AGENTS-MISTRAL-VIBE-002.4).
+rather than guessed (per AC-AGENTS-MISTRAL-VIBE-002.4). Landed in the
+session-cost plugin (reader verifies the store directory exists and that
+its `CURRENT` `session_id` matches the directory name, failing closed on
+mismatch); no core adapter change was needed.
