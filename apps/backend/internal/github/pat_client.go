@@ -1432,6 +1432,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 	pr := &PR{
 		ObservedAt:           time.Now().UTC(),
 		RequestedReviewCount: observedRequestedCount,
+		countComplete:        raw.requestedReviewsObserved,
 		AutoMergeObserved:    raw.autoMergeObserved,
 		Number:               raw.Number,
 		Title:                raw.Title,

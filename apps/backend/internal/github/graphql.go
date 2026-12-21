@@ -653,6 +653,7 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		ReviewDecision:         raw.ReviewDecision,
 		ReviewDecisionObserved: raw.reviewDecisionObserved,
 		RequestedReviewCount:   observedRequestedReviewCount(raw.ReviewRequests.TotalCount, raw.requestedReviewsObserved),
+		countComplete:          raw.requestedReviewsObserved,
 		AutoMergeObserved:      raw.autoMergeObserved,
 		Number:                 number,
 		Title:                  raw.Title,

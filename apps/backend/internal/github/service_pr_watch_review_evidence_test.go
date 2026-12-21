@@ -448,6 +448,164 @@ func TestGraphQLReviewHistoryRequiresCompleteConnection(t *testing.T) {
 	}
 }
 
+// @covers AC-INTEGRATIONS-GITHUB-PR-REVIEW-CONSISTENCY-001.2
+func TestTaskPRPartialPATRequestCountDoesNotReduceStoredTotal(t *testing.T) {
+	cases := []struct {
+		name             string
+		baselineFields   string
+		seedBaseline     bool
+		partialFields    string
+		wantInitial      int
+		wantAfterPartial int
+	}{
+		{
+			name:             "missing teams preserve stored total",
+			baselineFields:   `"requested_reviewers":[{"login":"alice"}],"requested_teams":[{"slug":"dev"}]`,
+			seedBaseline:     true,
+			partialFields:    `"requested_reviewers":[{"login":"alice"}],"requested_teams":null`,
+			wantInitial:      2,
+			wantAfterPartial: 2,
+		},
+		{
+			name:             "missing users preserve stored total",
+			baselineFields:   `"requested_reviewers":[{"login":"alice"}],"requested_teams":[{"slug":"dev"}]`,
+			seedBaseline:     true,
+			partialFields:    `"requested_reviewers":null,"requested_teams":[{"slug":"dev"}]`,
+			wantInitial:      2,
+			wantAfterPartial: 2,
+		},
+		{
+			name:             "partial positive raises missing count",
+			partialFields:    `"requested_reviewers":[{"login":"alice"}],"requested_teams":null`,
+			wantInitial:      0,
+			wantAfterPartial: 1,
+		},
+		{
+			name:             "partial positive raises explicit zero",
+			baselineFields:   `"requested_reviewers":[],"requested_teams":[]`,
+			seedBaseline:     true,
+			partialFields:    `"requested_reviewers":null,"requested_teams":[{"slug":"dev"}]`,
+			wantInitial:      0,
+			wantAfterPartial: 1,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			service, store, _ := setupSyncTest(t)
+			ctx := context.Background()
+			row := reviewEvidenceTaskPR("partial-pat-" + strings.ReplaceAll(tc.name, " ", "-"))
+			if err := store.CreateTaskPR(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+
+			decodeStatus := func(at time.Time, requestFields string) *PRStatus {
+				payload := `{"number":42,"state":"open","head":{"ref":"feature","sha":"head"},"base":{"ref":"main","sha":"base"}`
+				if requestFields != "" {
+					payload += "," + requestFields
+				}
+				payload += "}"
+				var raw patPR
+				if err := json.Unmarshal([]byte(payload), &raw); err != nil {
+					t.Fatal(err)
+				}
+				pr := convertPatPR(&raw, "acme", "widget")
+				pr.ObservedAt = at
+				return &PRStatus{PR: pr}
+			}
+
+			at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+			if tc.seedBaseline {
+				full := decodeStatus(at, tc.baselineFields)
+				if !full.PR.countComplete {
+					t.Fatalf("complete PAT baseline lost its request-count completeness: %#v", full.PR)
+				}
+				if err := service.SyncTaskPR(ctx, row.TaskID, full); err != nil {
+					t.Fatal(err)
+				}
+				stored, err := store.GetTaskPR(ctx, row.TaskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if stored.PendingReviewCount != tc.wantInitial {
+					t.Fatalf("complete PAT baseline count = %d, want %d", stored.PendingReviewCount, tc.wantInitial)
+				}
+			}
+			partial := decodeStatus(at.Add(time.Minute), tc.partialFields)
+			if partial.PR.countComplete {
+				t.Fatalf("partial PAT count lost its lower-bound marker: %#v", partial.PR)
+			}
+			if err := service.SyncTaskPR(ctx, row.TaskID, partial); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := store.GetTaskPR(ctx, row.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored.PendingReviewCount != tc.wantAfterPartial {
+				t.Fatalf("partial PAT request count = %d, want %d", stored.PendingReviewCount, tc.wantAfterPartial)
+			}
+			if group := taskPRInboxReviews(stored); group == nil || group.RequestedReviewCount == nil ||
+				*group.RequestedReviewCount != tc.wantAfterPartial || !group.RequestCountPartial {
+				t.Fatalf("partial PAT count was not persisted as a lower bound: %#v", group)
+			}
+			fallback := prStatusFromTaskPRSnapshot(ctx, stored)
+			if fallback.PR.RequestedReviewCount == nil || *fallback.PR.RequestedReviewCount != tc.wantAfterPartial ||
+				fallback.PR.countComplete {
+				t.Fatalf("partial PAT lower bound was lost in fallback: %#v", fallback.PR)
+			}
+
+			zero := decodeStatus(at.Add(2*time.Minute), `"requested_reviewers":[],"requested_teams":[]`)
+			if err = service.SyncTaskPR(ctx, row.TaskID, zero); err != nil {
+				t.Fatal(err)
+			}
+			stored, err = store.GetTaskPR(ctx, row.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored.PendingReviewCount != 0 {
+				t.Fatalf("complete PAT zero left %d pending requests", stored.PendingReviewCount)
+			}
+			if group := taskPRInboxReviews(stored); group == nil || group.RequestedReviewCount == nil ||
+				*group.RequestedReviewCount != 0 || group.RequestCountPartial {
+				t.Fatalf("complete PAT zero did not replace the lower bound: %#v", group)
+			}
+		})
+	}
+
+	t.Run("unmarked positive count is retained as a lower bound", func(t *testing.T) {
+		service, store, _ := setupSyncTest(t)
+		ctx := context.Background()
+		row := reviewEvidenceTaskPR("unmarked-partial-pat")
+		if err := store.CreateTaskPR(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+		for i, requested := range []int{2, 1, 0} {
+			status := reviewEvidenceStatus(at.Add(time.Duration(i)*time.Minute), intPtr(requested), false, "", 0, 0, false)
+			if err := service.SyncTaskPR(ctx, row.TaskID, status); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := store.GetTaskPR(ctx, row.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 2
+			if requested == 0 {
+				want = 0
+			}
+			if stored.PendingReviewCount != want {
+				t.Fatalf("unmarked request count %d persisted as %d, want %d", requested, stored.PendingReviewCount, want)
+			}
+			if requested == 1 {
+				group := taskPRInboxReviews(stored)
+				if group == nil || !group.RequestCountPartial {
+					t.Fatalf("unmarked positive count was not stored as a lower bound: %#v", group)
+				}
+			}
+		}
+	})
+}
+
 func reviewEvidenceTaskPR(taskID string) *TaskPR {
 	return &TaskPR{
 		TaskID: taskID, Owner: "acme", Repo: "widget", PRNumber: 42,

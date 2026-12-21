@@ -1402,6 +1402,7 @@ func prStatusFromTaskPRSnapshot(ctx context.Context, snapshot *TaskPR) *PRStatus
 	if group := taskPRSnapshotEvidence(ctx, snapshot, snapshotInboxReviews(snapshot)); group != nil && group.RequestedReviewCount != nil {
 		count := *group.RequestedReviewCount
 		pr.RequestedReviewCount = &count
+		pr.countComplete = !group.RequestCountPartial
 		pr.ObservedAt = group.ObservedAt
 	}
 	if group := taskPRSnapshotReviewHistory(ctx, snapshot); group != nil && group.ReviewCount != nil {
@@ -1741,10 +1742,10 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	if status.ReviewCountsPopulated && !reviewHistoryStale {
 		nextReviewCount = status.ReviewCount
 	}
-	if status.PR.RequestedReviewCount != nil && !reviewObservationStale {
-		nextPendingReviewCount = *status.PR.RequestedReviewCount
-	}
 	acceptedReviewRequestCount := taskPRAcceptedReviewRequestCount(ctx, tp, status, reviewObservationStale)
+	if acceptedReviewRequestCount != nil {
+		nextPendingReviewCount = *acceptedReviewRequestCount
+	}
 	nextReviewState := resolveTaskPRReviewState(previousReviewState, status, acceptedReviewRequestCount, reviewHistoryStale)
 	// PRs can be retargeted to a different base branch; pick up the new
 	// branch from status.PR before resolving branch-protection so we don't
@@ -1852,12 +1853,39 @@ func resolvePopulatedTaskPRReviewState(previous, historyState string, requestedC
 }
 
 func taskPRAcceptedReviewRequestCount(ctx context.Context, tp *TaskPR, status *PRStatus, requestsStale bool) *int {
-	if status != nil && status.PR != nil && status.PR.RequestedReviewCount != nil && !requestsStale {
-		return status.PR.RequestedReviewCount
-	}
 	if status != nil && status.PR != nil && status.PR.HeadSHA != "" && (tp == nil || status.PR.HeadSHA != tp.HeadSHA) {
 		return nil
 	}
+	if status != nil && status.PR != nil && status.PR.RequestedReviewCount != nil && !requestsStale {
+		count := *status.PR.RequestedReviewCount
+		if taskPRRequestCountPartial(status.PR) {
+			count = maxReviewRequestCount(count, taskPRPreviousReviewRequestCount(ctx, tp))
+		}
+		return &count
+	}
+	return taskPRPreviousReviewRequestCountPtr(ctx, tp)
+}
+
+func taskPRRequestCountPartial(pr *PR) bool {
+	return pr != nil && pr.RequestedReviewCount != nil &&
+		*pr.RequestedReviewCount > 0 && !pr.countComplete
+}
+
+func taskPRPreviousReviewRequestCount(ctx context.Context, tp *TaskPR) int {
+	if tp == nil {
+		return 0
+	}
+	previous := taskPRInboxReviews(tp)
+	if previous == nil {
+		return tp.PendingReviewCount
+	}
+	if previous.RequestedReviewCount == nil || !previous.Applicable(tp, inboxEvidenceScope(ctx)) {
+		return 0
+	}
+	return maxReviewRequestCount(tp.PendingReviewCount, *previous.RequestedReviewCount)
+}
+
+func taskPRPreviousReviewRequestCountPtr(ctx context.Context, tp *TaskPR) *int {
 	previous := taskPRInboxReviews(tp)
 	if previous == nil || previous.RequestedReviewCount == nil || !previous.Applicable(tp, inboxEvidenceScope(ctx)) {
 		return nil

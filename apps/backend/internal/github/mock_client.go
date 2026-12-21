@@ -256,6 +256,7 @@ func mockPRWithObservedRequests(pr *PR) *PR {
 	observed := *pr
 	requested := len(observed.RequestedReviewers)
 	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
 	return &observed
 }
 
@@ -789,6 +790,7 @@ func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number
 	observed.ObservedAt = observedAt
 	requested := len(observed.RequestedReviewers)
 	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
 	status.PR = &observed
 	status.ObservedAt = observedAt
 	return status, nil

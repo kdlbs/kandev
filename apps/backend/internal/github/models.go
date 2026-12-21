@@ -283,15 +283,16 @@ const (
 	TaskCIAutoFixOutcomeBlocked       TaskCIAutoFixOutcome = "blocked"
 )
 
-// PR represents a GitHub Pull Request.
+// PR represents a GitHub Pull Request. Request totals carry completeness and
+// lower-bound metadata separately from their numeric value.
 type PR struct {
 	// The CLI reads base OID separately from policy/mergeability.
 	baseEvidenceUnavailable bool
 	ObservedAt              time.Time `json:"-"`
 	ReviewDecision          *string   `json:"review_decision,omitempty"`
 	ReviewDecisionObserved  bool      `json:"-"`
-	// RequestedReviewCount is exact when both REST request lists were observed.
-	// A positive value from a partial response is a known lower bound.
+	// RequestedReviewCount is the source-provided total; countComplete marks
+	// whether it is exact.
 	RequestedReviewCount *int   `json:"-"`
 	AutoMergeObserved    bool   `json:"-"`
 	GitHubHost           string `json:"github_host,omitempty"`
@@ -375,6 +376,7 @@ type PR struct {
 	// observed empty queue entry/event from a REST payload with no queue data.
 	mergeQueuePopulated         bool `json:"-"`
 	mergeQueueRecoveryPopulated bool `json:"-"`
+	countComplete               bool `json:"-"`
 }
 
 // RequestedReviewer represents a pending reviewer request on a PR.

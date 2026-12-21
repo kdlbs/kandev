@@ -32,6 +32,8 @@ type InboxEvidence struct {
 	Workflow           *InboxEvidenceGroup `json:"workflow,omitempty"`
 }
 
+// InboxEvidenceGroup stores independent review and merge facts. Request counts
+// marked as lower bounds cannot replace a supported higher total.
 type InboxEvidenceGroup struct {
 	ConnectionFingerprint          string    `json:"connection_fingerprint"`
 	HeadSHA                        string    `json:"head_sha"`
@@ -42,6 +44,7 @@ type InboxEvidenceGroup struct {
 	Stale                          bool      `json:"stale"`
 	ReviewDecision                 *string   `json:"review_decision,omitempty"`
 	RequestedReviewCount           *int      `json:"requested_review_count,omitempty"`
+	RequestCountPartial            bool      `json:"requested_review_count_is_lower_bound,omitempty"`
 	ReviewCount                    *int      `json:"review_count,omitempty"`
 	ReviewState                    string    `json:"review_state,omitempty"`
 	ChecksState                    string    `json:"checks_state,omitempty"`
@@ -114,6 +117,10 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 	}
 	scope := inboxEvidenceScope(ctx)
 	fingerprint := inboxEvidenceFingerprint(ctx)
+	var requestCount *int
+	if pr.RequestedReviewCount != nil && !taskPRReviewObservationIsStale(ctx, tp, status) {
+		requestCount = taskPRAcceptedReviewRequestCount(ctx, tp, status, false)
+	}
 	retainPreviousInboxHead(ctx, tp, next, head)
 	invalidateInboxEvidence(next, head, pr.BaseBranch, scope)
 	if status.InboxEvidence != nil {
@@ -121,7 +128,7 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 		return next
 	}
 	populateInboxPRFacts(next, pr, scope, fingerprint)
-	populateInboxStatusFacts(next, status, scope, fingerprint)
+	populateInboxStatusFacts(next, status, scope, fingerprint, requestCount)
 	populateInboxWorkflowFacts(next, status, head, scope, fingerprint)
 	clearResolvedPreviousInboxHead(ctx, tp, status, next, head)
 	return next
@@ -166,12 +173,13 @@ func populateInboxPRFacts(e *InboxEvidence, pr *PR, scope, fingerprint string) {
 	}
 }
 
-func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string) {
+func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string, requestCount *int) {
 	pr := status.PR
-	if pr.RequestedReviewCount != nil {
+	if requestCount != nil {
 		if g := inboxGroup(pr, scope, fingerprint, pr.ObservedAt, false); g != nil {
-			count := *pr.RequestedReviewCount
+			count := *requestCount
 			g.RequestedReviewCount = &count
+			g.RequestCountPartial = taskPRRequestCountPartial(pr)
 			replaceInboxGroup(&e.Reviews, g)
 		}
 	}
@@ -726,6 +734,9 @@ func inboxWorkflowObservationChanged(previous *TaskPR, resolved *WorkflowAttenti
 // mergeLockedInboxEvidence preserves independently observed groups while the row is locked.
 func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 	if current.InboxEvidence == nil {
+		if next.InboxEvidence != nil {
+			preservePartialReviewRequestCount(ctx, current, next, next.InboxEvidence.Reviews)
+		}
 		return
 	}
 	if next.InboxEvidence == nil {
@@ -756,6 +767,7 @@ func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 	for i, pair := range groups {
 		mergeLockedInboxGroup(ctx, next, pair.previous, pair.target, candidates[i], incoming.IdentityObservedAt)
 	}
+	preservePartialReviewRequestCount(ctx, current, next, incoming.Reviews)
 	switch next.InboxEvidence.Workflow {
 	case prior.Workflow:
 		next.WorkflowAttention = cloneWorkflowAttention(current.WorkflowAttention)
@@ -768,8 +780,11 @@ func mergeLockedInboxGroup(ctx context.Context, row *TaskPR, previous *InboxEvid
 	valid := func(group *InboxEvidenceGroup) bool {
 		return group.Applicable(row, inboxEvidenceScope(ctx)) && (inboxEvidenceFingerprint(ctx) == "" || group.ConnectionFingerprint == inboxEvidenceFingerprint(ctx))
 	}
-	if valid(candidate) && (*target == nil || candidate.ObservedAt.After((*target).ObservedAt)) {
-		*target = candidate
+	if valid(candidate) {
+		candidate = preserveOlderReviewRequestCount(previous, candidate, valid(previous))
+		if *target == nil || candidate.ObservedAt.After((*target).ObservedAt) {
+			*target = candidate
+		}
 	}
 	if !valid(previous) {
 		return
@@ -781,4 +796,63 @@ func mergeLockedInboxGroup(ctx context.Context, row *TaskPR, previous *InboxEvid
 	if previous.ObservedAt.After(boundary) {
 		*target = previous
 	}
+}
+
+func preserveOlderReviewRequestCount(previous, candidate *InboxEvidenceGroup, previousValid bool) *InboxEvidenceGroup {
+	if candidate == nil || !candidate.RequestCountPartial || candidate.RequestedReviewCount == nil ||
+		!previousValid || previous.RequestedReviewCount == nil || candidate.HeadSHA != previous.HeadSHA ||
+		candidate.Scope != previous.Scope || candidate.ConnectionFingerprint != previous.ConnectionFingerprint ||
+		*previous.RequestedReviewCount <= *candidate.RequestedReviewCount {
+		return candidate
+	}
+	merged := *candidate
+	count := *previous.RequestedReviewCount
+	merged.RequestedReviewCount = &count
+	return &merged
+}
+
+func preservePartialReviewRequestCount(ctx context.Context, current, next *TaskPR, candidate *InboxEvidenceGroup) {
+	if !partialReviewRequestCandidateApplies(ctx, current, next, candidate) {
+		return
+	}
+	count := maxReviewRequestCount(*candidate.RequestedReviewCount, taskPRPreviousReviewRequestCount(ctx, current), next.PendingReviewCount)
+	if group := matchingPartialReviewRequestGroup(next.InboxEvidence.Reviews, candidate); group != nil {
+		if group.RequestedReviewCount != nil {
+			count = maxReviewRequestCount(count, *group.RequestedReviewCount)
+		}
+		group.RequestedReviewCount = &count
+	}
+	next.PendingReviewCount = count
+}
+
+func partialReviewRequestCandidateApplies(ctx context.Context, current, next *TaskPR, candidate *InboxEvidenceGroup) bool {
+	if current == nil || next == nil || candidate == nil || !candidate.RequestCountPartial || candidate.RequestedReviewCount == nil {
+		return false
+	}
+	if current.HeadSHA == "" || current.HeadSHA != next.HeadSHA || current.HeadSHA != candidate.HeadSHA {
+		return false
+	}
+	if !candidate.Applicable(next, inboxEvidenceScope(ctx)) {
+		return false
+	}
+	fingerprint := inboxEvidenceFingerprint(ctx)
+	return fingerprint == "" || candidate.ConnectionFingerprint == fingerprint
+}
+
+func matchingPartialReviewRequestGroup(group, candidate *InboxEvidenceGroup) *InboxEvidenceGroup {
+	if group == nil || !group.RequestCountPartial || group.HeadSHA != candidate.HeadSHA ||
+		group.Scope != candidate.Scope || group.ConnectionFingerprint != candidate.ConnectionFingerprint {
+		return nil
+	}
+	return group
+}
+
+func maxReviewRequestCount(counts ...int) int {
+	maximum := 0
+	for _, count := range counts {
+		if count > maximum {
+			maximum = count
+		}
+	}
+	return maximum
 }
