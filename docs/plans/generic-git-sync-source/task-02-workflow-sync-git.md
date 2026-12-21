@@ -188,3 +188,14 @@ sequential
   migration); `bash scripts/lint-go-changed` over the 28 changed files:
   0 issues (one De Morgan finding in `reposync/failure.go` fixed during the
   run); `go build -trimpath ./...` ok.
+- Real-repository verification (commit `b013a04e10`):
+  `service_git_real_test.go` serves a local repository over smart HTTP with
+  TLS and runs the real `gitsync.Client` and `workflowsync.Service` end to
+  end; the opt-in `service_git_live_test.go` and
+  `service_git_live_resync_test.go` (skipped without `KANDEV_GIT_SYNC_LIVE_*`
+  env vars) sync a real private GitHub repository over HTTPS with a
+  credential and prove a re-sync refreshes the cache instead of serving a
+  stale clone. A disposable instance built from this branch configured the
+  git source through the HTTP API (`provider=git`, write-only credential)
+  and rendered the synced workflow in the settings UI. The status card's
+  source label still shows the GitHub shape until the task-04 UI lands.
