@@ -98,6 +98,9 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/backend/internal/github/service_pr_watch_status_progress_test.go",
     "apps/backend/internal/orchestrator/event_handlers_github_ci_automation.go",
     "apps/backend/internal/orchestrator/event_handlers_github_ci_automation_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_fixtures_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_freshness_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_merge_queue_recovery_test.go",
     "apps/backend/internal/github/pr_sidebar_status_delivery_test.go",
     "apps/backend/internal/backendapp/status_summary_adapter.go",
     "apps/backend/internal/task/statussummary/projector_pr.go",
@@ -191,11 +194,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "The focused backend delivery and both new request-count regressions pass; changed-file lint and repository formatting pass. Compact-projector and desktop/phone/container proof is reused with its original tested revision because no projector, frontend, or E2E inputs changed.",
-  "files": "Backend delivery regressions, retained compact-projector and desktop/phone/user-namespace evidence, and exact-head hosted CI requirements.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
-  "remaining": "The exact implementation SHA cannot receive hosted checks before scoped reviewer renewal. Backend Tests, Frontend Tests, and E2E Tests remain pending on the candidate after renewal. Current UI artifacts prove the same unchanged browser journeys on their recorded earlier code revision, not this new backend revision.",
-  "next": "Complete local focused tests, changed-file lint, formatting, hooks, and implementation handoff. Request scoped reviewer renewal for the exact committed SHA; then use PR CI for broad backend/race and exact-head browser/container checks."
+  "progress": "Corrected auto-merge fixtures to include review-request evidence for the observed head. All failing orchestrator cases and targeted adjacent cases passed.",
+  "files": "Orchestrator automation, freshness and merge queue test fixtures.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+  "remaining": "GitHub Actions will rerun the backend, frontend and browser suites against the corrected PR revision.",
+  "next": "Check the hosted backend and E2E results for the corrected revision."
 }
 ```
 
@@ -408,6 +411,90 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Reused prior desktop/phone/container proof and compact-projector results for untouched UI and fixtures; current backend transitions received fresh targeted regression coverage.",
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state without new controls.",
+        "visual_verdict": "pass",
+        "visual": "Blue before entry and after reload; gray after removal; no clipping."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover separates checks, reviews, comments, and branch policy.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state in the phone picker.",
+        "visual_verdict": "pass",
+        "visual": "Blue through entry and reload, gray after removal, no overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows review requests and comment state.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      }
+    }
+  },
+  {
+    "id": "review-resume",
+    "attempt": 4,
+    "revision": "tested source tree 908ff2173cdf31e772c25a3a4db880ca03b15e05",
+    "digest": "dadd9d9766b6c6bd500bd563ae83a1fdeaf4931a2a75bd37b7741791c51df33c",
+    "observed": "The affected automation tests passed with explicit zero-request evidence. The earlier focused GitHub and projector results and browser captures cover unchanged inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log": "d8396c996f4f65bf89cfca933e9aa23bbe6ed7e4349579e202de000e8803c6bf"
+    },
+    "verdict": "pass",
+    "resolution": "Changed test fixtures only. Assertions still exercise explicit merge authorization, freshness, deduplication, and queue recovery. The broad suites run in GitHub Actions."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 4,
+    "revision": "tested source tree 908ff2173cdf31e772c25a3a4db880ca03b15e05",
+    "digest": "dadd9d9766b6c6bd500bd563ae83a1fdeaf4931a2a75bd37b7741791c51df33c",
+    "observed": "The affected automation tests passed with explicit zero-request evidence. The earlier focused GitHub and projector results and browser captures cover unchanged inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log": "5bf7c9d3626ff38cb2a317416352e53ad22404afb05b1fb39fdd7a70f768923f",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log": "28b098e12e825bfd0dbc7077394eee6764afb6d22020c5fd77be988ab360c861",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log": "04d1ae772fbeadf0ccedf7cb43e36a72c5abe2e17b29e02b1c0bbbf35965d3df",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log": "477f224e8e7e9e59dc5f0320a856df48538d138b2ec01cedb0ff6eaad8b15518",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06"
+    },
+    "verdict": "pass",
+    "resolution": "Changed test fixtures only. Assertions still exercise explicit merge authorization, freshness, deduplication, and queue recovery. The broad suites run in GitHub Actions.",
     "review": {
       "desktop-sidebar": {
         "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",

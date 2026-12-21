@@ -77,7 +77,10 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/poller_pr_continuation_test.go",
     "apps/backend/internal/github/poller_test.go",
     "apps/backend/internal/orchestrator/event_handlers_github_ci_automation.go",
-    "apps/backend/internal/orchestrator/event_handlers_github_ci_automation_test.go"
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_automation_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_fixtures_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_freshness_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_ci_merge_queue_recovery_test.go"
   ],
   "scenarios": [
     {
@@ -152,11 +155,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Both review-count corrections pass permanent regressions after helper extraction. The existing focused GitHub reader/watch selection is reused; changed-file lint and repository formatting pass.",
-  "files": "GitHub request freshness and locked-row merge logic, focused transition/readback tests, and refreshed verification work orders.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log; /root/.cache/kdev-control/runs/review-6054-renew-a750/backend-focused-final-r2.log",
-  "remaining": "Exact-head Backend Tests (including full backend and race coverage) and E2E Tests remain pending in PR CI after scoped reviewer renewal. No push or readiness change is included in this implementation handoff.",
-  "next": "Commit with the normal hooks and complete the implementation handoff; send the committed SHA and identity to the original reviewer for scoped renewal."
+  "progress": "Corrected auto-merge fixtures to include review-request evidence for the observed head. All failing orchestrator cases and targeted adjacent cases passed.",
+  "files": "Orchestrator automation, freshness and merge queue test fixtures.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+  "remaining": "GitHub Actions will rerun the backend, frontend and browser suites against the corrected PR revision.",
+  "next": "Check the hosted backend and E2E results for the corrected revision."
 }
 ```
 
@@ -654,6 +657,40 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "The two boundary fixes now accept fresh new-head evidence and keep request count state consistent with the winning locked evidence."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 13,
+    "revision": "tested source tree 908ff2173cdf31e772c25a3a4db880ca03b15e05",
+    "digest": "f205f7a5bcf4f4452f490ead654b9dea0a567c0548d9adbed11a5da662dc0633",
+    "observed": "The affected automation tests passed with explicit zero-request evidence. The earlier focused GitHub and projector results and browser captures cover unchanged inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log": "d8396c996f4f65bf89cfca933e9aa23bbe6ed7e4349579e202de000e8803c6bf"
+    },
+    "verdict": "pass",
+    "resolution": "Changed test fixtures only. Assertions still exercise explicit merge authorization, freshness, deduplication, and queue recovery. The broad suites run in GitHub Actions."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 14,
+    "revision": "tested source tree 908ff2173cdf31e772c25a3a4db880ca03b15e05",
+    "digest": "f205f7a5bcf4f4452f490ead654b9dea0a567c0548d9adbed11a5da662dc0633",
+    "observed": "The affected automation tests passed with explicit zero-request evidence. The earlier focused GitHub and projector results and browser captures cover unchanged inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log": "d8396c996f4f65bf89cfca933e9aa23bbe6ed7e4349579e202de000e8803c6bf"
+    },
+    "verdict": "pass",
+    "resolution": "Changed test fixtures only. Assertions still exercise explicit merge authorization, freshness, deduplication, and queue recovery. The broad suites run in GitHub Actions."
   }
 ]
 ```
