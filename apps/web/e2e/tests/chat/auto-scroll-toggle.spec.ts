@@ -1147,7 +1147,7 @@ test.describe("Transcript auto-scroll toggle", () => {
       await expect(
         session.activeChat().locator("[data-agent-message-body]").getByText("LIVE-FOLLOW-START"),
       ).toBeVisible();
-      const runningStatus = list.getByRole("status", { name: "Agent is running" });
+      const runningStatus = list.getByRole("status", { name: /Working|Agent is running/ });
       await expect(runningStatus).toBeVisible({ timeout: 10_000 });
       await expect
         .poll(async () =>
@@ -1176,7 +1176,8 @@ test.describe("Transcript auto-scroll toggle", () => {
       );
       await expect.poll(output.tailIsHeld).toBe(true);
       const startTop = await list.evaluate((element) => element.scrollTop);
-      await testPage.mouse.wheel(0, -30);
+      // Move past the temporary footer so its removal cannot clamp the reader to the bottom.
+      await testPage.mouse.wheel(0, -(Math.ceil(statusBox!.height) + 30));
       await expect
         .poll(async () => startTop - (await list.evaluate((element) => element.scrollTop)))
         .toBeGreaterThan(5);

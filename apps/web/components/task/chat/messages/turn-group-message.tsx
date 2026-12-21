@@ -91,7 +91,10 @@ function TurnGroupHeader({
           {count}
         </span>
       )}
-      <span className="flex size-4 shrink-0 items-center justify-center">
+      <span
+        data-testid={showIndicator ? "activity-active-indicator" : undefined}
+        className="flex size-4 shrink-0 items-center justify-center"
+      >
         {showIndicator && <GridSpinner className="text-muted-foreground" />}
       </span>
       <span
