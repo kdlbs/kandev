@@ -14,6 +14,32 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+def go_locks(directory=Path("/run/lock"), table=Path("/proc/locks")):
+    """Host-wide snapshot only. Never take a lock or infer a job's progress."""
+    keys, counts = {}, {}
+    try:
+        for name in ("admit", "build", "lint", "one", "two", "three"):
+            try:
+                info = (directory / f"kandev-go-{name}.lock").stat()
+            except FileNotFoundError:
+                continue
+            keys[(os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)] = name
+            counts[name] = dict(holders=0, waiting=0)
+        if not keys:
+            return None
+        for line in table.read_text().splitlines():
+            fields = line.split()
+            if len(fields) < 8:
+                continue
+            major, minor, inode = fields[-3].split(":")
+            name = keys.get((int(major, 16), int(minor, 16), int(inode)))
+            if name:
+                counts[name]["waiting" if fields[1] == "->" else "holders"] += 1
+    except (OSError, ValueError, AttributeError):
+        return None
+    return counts
+
+
 def select(base):
     revision = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
     ancestor = git("merge-base", "HEAD", revision.decode()).decode().strip()
@@ -49,12 +75,12 @@ def select(base):
                 local.add("target related Vitest cases for " + path)
                 ci.update(("frontend-tests.yml", "e2e-tests.yml"))
                 qa.add("check affected UI journeys and layouts if rendered behavior changed")
-        elif path.startswith((".agents/", "scripts/", ".github/")) or path == "AGENTS.md":
+        elif path.startswith((".agents/", "scripts/", ".github/")) or path == ".pre-commit-config.yaml":
             local.add("check changed guidance or run affected script regressions")
             ci.add("lint-harness-files.yml")
         else:
             unmapped.append(path)
-    print(json.dumps(dict(advisory=True, base=ancestor, local=sorted(local), review=sorted(qa),
+    print(json.dumps(dict(advisory=True, host_go_locks=go_locks(), base=ancestor, local=sorted(local), review=sorted(qa),
                           ci_candidates=sorted(ci), unmapped=unmapped,
                           warning="Confirm risk, coverage, job registration and head before relying on CI.")))
 
@@ -110,7 +136,10 @@ def wait(folder, timeout):
             state, result, code = "pending", 124, None
             break
         time.sleep(min(1, remaining))
-    print(json.dumps(dict(handle=str(folder), log=str(folder / "log"), exit_code=code, state=state)))
+    observation = dict(handle=str(folder), log=str(folder / "log"), exit_code=code, state=state)
+    if state == "pending":
+        observation["host_go_locks"] = go_locks()
+    print(json.dumps(observation))
     return result
 
 

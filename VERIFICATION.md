@@ -14,37 +14,69 @@ and choose a focused regression. Broaden coverage if the boundary is unclear.
 An unmapped file alone does not require the full suite. The selector neither
 runs tests nor confirms CI coverage.
 
-1. **During development** aim for 2–5 minutes per change. Reproduce the issue
-   with the smallest meaningful failing regression, make it pass and check
-   changed-file formatting and lint. For Go, target the package with
-   `go test -trimpath -run '^TestName$' ./path` from its module. For web, use
-   `pnpm exec vitest run path/to/file.test.ts` from `apps/web`. Check docs
-   and tooling with relevant validators or fixtures. Exercise high-risk
-   boundaries such as data loss, migrations and permissions early.
-2. **At integration** budget 10–15 minutes across the candidate for uncovered
-   behavior and required implementation checks. Group related checks. Avoid a
-   fresh build, typecheck, broad audit or browser suite per work order.
-3. **Review once** on the integrated candidate, typically 15–20 minutes.
-   Include the main outcome, a failure path and an independent adversarial
-   probe. For UI, run the affected managed Playwright journeys together per
-   project, inspect desktop and phone where relevant, and judge simplicity and
-   visual quality. Reuse valid captures. If there is no separate review phase,
-   complete the integrated checks before requesting review. Honor any required
-   independent sign-off. After corrections target affected and adjacent cases
-   (about five minutes), broadening only for changed dependencies or new risk.
-4. **Publish** with normal hooks and fresh evidence. Leave full Go, race,
-   database matrices, compatibility, typecheck, Vitest and Playwright suites
-   to matching CI jobs. Run broader checks locally when explicitly required,
-   when a concrete failure needs diagnosis or when required proof lacks CI
-   coverage. Verify actual selectors, skips, permissions and the PR head.
-   Record pending jobs or fork approval holds in an authorized PR. Never
-   count them as success, bypass required gates or grant yourself permissions.
+## Batch related work
+
+1. **Write regressions alongside changes.** Run cheap checks immediately.
+   Group expensive failing cases for the same package and run them together
+   before changing the covered behavior. Check high-risk assumptions early,
+   especially permissions, data loss, migrations and concurrency. Keep the
+   first failure. Never claim a failing baseline you did not observe.
+2. **Finish independent coding before expensive verification.** Group edits
+   that invalidate the same packages. Format changed files and inspect the
+   diff. For versioned plans, use the [batch checkpoint](docs/specs/guide/plans-and-work-orders.md#batch-checkpoint).
+   Respect start dependencies. A coding checkpoint cannot close a work order.
+3. **Verify the integrated candidate once.** Run the smallest combined set of
+   affected regressions with compatible tags, fixtures and environments. For
+   example, from a Go module use `go test -trimpath -run '^(TestA|TestB)$' ./path`.
+   Match required build tags and keep race tests separate. From `apps/web`
+   pass related files to one `pnpm exec vitest run`. Record each outcome.
+   Verify the affected target builds or runs before opening a PR. Reuse an
+   equivalent passing check. A package test alone cannot prove application
+   wiring, generated assets or a different build configuration.
+4. **Use CI for breadth.** Avoid routine local full builds, typechecks,
+   compatibility matrices, race scans and browser suites. Verify actual jobs,
+   filters, permissions and head. Keep required uncovered proof local or
+   blocked. Normal commits format Go files. For backend changes confirm
+   `Backend Static Checks` runs the lint step. Diagnose a failure or fill a
+   coverage gap with `bash scripts/lint-go-changed <changed-go-files>` from
+   the root. Run heavy jobs sequentially. On a constrained host a deliberate
+   manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m, range 1m–30m).
+
+Aim for 2–5 minutes per cheap check, 10–15 minutes across integration and
+15–20 minutes for integrated QA. After corrections target affected and
+adjacent cases, usually about five minutes. Expand when shared inputs change.
+
+## Publish and review
+
+When authorized to open a PR, prefer ready for review once implementation
+checks and normal hooks pass. Respect local-only scope, explicit draft
+requests, required prior approvals and fork restrictions. Record held runs
+for a maintainer. Never claim a skipped or pending check passed.
+
+When publication before independent review is authorized, run QA while CI
+and external reviews run. Otherwise complete required review first. Test
+the main outcome, a failure and an adversarial case. For UI, group affected
+Playwright journeys per project and independently inspect simplicity and
+visual quality on desktop and relevant phone layouts.
+
+The implementer owns repairs. Route a broken build or other QA blocker
+immediately. Continue independent checks where possible. Otherwise combine
+valid QA, CI and review findings into one correction pass and one push.
+Follow the [review collection procedure](.agents/skills/pr-fixup/references/waiting.md#initial-review-window).
+Recheck the new revision, renew affected approval and verify final checks.
+Opening a ready PR never authorizes merge or deployment.
 
 ## Wait without starting another build
 
 Use the [shared host queue policy](.agents/skills/feature-workflow/references/ci.md#local-go-queue-budget).
 Switch to independent work after two minutes of lock contention. At five
 minutes reconsider CI coverage and record any mandatory blocker.
+On Linux, selector and pending wait responses include `host_go_locks` when
+available. These counts describe the whole host. They cannot establish
+whether your job is queued. A null snapshot means unknown. The lint queue
+can precede the linter timeout. Compiler waits can consume that timeout.
+After a timeout confirm termination and change the conditions before retrying.
+Avoid identical retries, duplicate warm-ups and repeated process listings.
 
 For a long noninteractive check, use one handle on the same POSIX host and
 account. The absolute handle works even when `TMPDIR` changes.

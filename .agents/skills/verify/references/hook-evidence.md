@@ -35,12 +35,12 @@ command after declaring the receipt eligible.
 | --- | --- |
 | `harness-lint` | Targeted harness lint for committed harness/instruction files |
 | `gofmt` | Formatting of committed `apps/backend/**/*.go` files |
-| `go-lint` | Changed-code backend lint for the receipt range |
 | `prettier-format` | Formatting of committed matching web/CLI/packages files |
 | `web-lint` | Changed-code web lint for committed matching JS/TS files |
 | `commitlint` | Commit-message validation only; `verify` has no equivalent |
 
-`skipped` is not `passed` and grants no coverage.
+`skipped` grants no coverage. The manual Go lint stage never counts as
+ordinary commit proof. Check the actual hosted lint result or manual run.
 
 ## Never Covered
 

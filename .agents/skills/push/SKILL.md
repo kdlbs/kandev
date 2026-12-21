@@ -8,9 +8,9 @@ description: Push a committed branch whose task-defined checks passed. With --fi
 ## Planner Entry
 
 Use the assigned delivery session or the primary conversation by default.
-For an explicitly authorized [pre-review draft](../feature-workflow/references/ci.md#draft-pr-before-final-review),
+For an explicitly authorized [pre-review PR](../feature-workflow/references/ci.md#pre-review-publication),
 verify the implementation handoff before pushing. Independent review follows
-draft creation. For final delivery, confirm the
+PR creation. For final delivery, confirm the
 [delivery verdict](../feature-workflow/references/delivery.md)
 still covers the commit when independent review is required. With `--fixup`,
 continue with `/pr-fixup` in that same conversation; do not delegate polling or
@@ -41,7 +41,7 @@ Push the already committed branch to its remote.
    commit and the affected task checks are required first.
 
 2. **Task-check evidence** — Require affected checks for this phase to pass.
-   An authorized [pre-review draft](../feature-workflow/references/ci.md#draft-pr-before-final-review)
+   An authorized [pre-review PR](../feature-workflow/references/ci.md#pre-review-publication)
    requires all implementation gates. Carry explicitly approved hosted checks
    forward. They block final delivery until verified. For authorized contributor
    pushes also apply [phase checks](../../../VERIFICATION.md). Record pending
