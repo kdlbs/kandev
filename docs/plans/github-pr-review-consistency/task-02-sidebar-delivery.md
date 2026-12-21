@@ -118,6 +118,7 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/backend/internal/plugins/agent_tools_workspace_test.go",
     "apps/backend/internal/plugins/goleak_test.go",
     "apps/backend/internal/plugins/host_data_wire_test.go",
+    "apps/backend/internal/task/service/service_runner_mutability_views_test.go",
     "apps/backend/internal/task/service/service_runner_switch_test.go",
     ".changelog/pr-6054.json"
   ],
@@ -200,11 +201,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Rebased onto 4429fea030 to align the SSO workflow with the order 03 harness and prerequisite checker. All 17 PR patches replayed unchanged.",
-  "files": "The upstream backend workflow added CI impact classification. The Windows vet patch is unchanged.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/pg/focused.log",
-  "remaining": "The focused Go manifest test queued behind shared compiler locks and was stopped. Hosted CI owns the PostgreSQL matrix.",
-  "next": "Check the SSO workflow and required jobs on the rebased PR."
+  "progress": "Created the missing workflow step for runner mutability views. Tested all callers of the shared runner fixture.",
+  "files": "Runner mutability views fixture.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-ci-fix/mutability/focused.log",
+  "remaining": "Hosted CI will rerun the backend shard.",
+  "next": "Check the backend shard and required jobs on the updated PR."
 }
 ```
 
@@ -777,6 +778,106 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "The rebase preserved every PR patch. Reuse earlier product and browser proof. The full database runs remain with hosted CI.",
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state without new controls.",
+        "visual_verdict": "pass",
+        "visual": "Blue before entry and after reload; gray after removal; no clipping."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover separates checks, reviews, comments, and branch policy.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state in the phone picker.",
+        "visual_verdict": "pass",
+        "visual": "Blue through entry and reload, gray after removal, no overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows review requests and comment state.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      }
+    }
+  },
+  {
+    "id": "review-resume",
+    "attempt": 8,
+    "revision": "tested source tree db830b469ac94d7c075201d69fde95449dd7f58f",
+    "digest": "d48f1283a476bf09cb3dbad314b1317ad14c1c5fc1a37d22316a69a6b9964ffc",
+    "observed": "All 14 tests across the two runner fixture files passed, including the seven-task mutability case that failed in backend shard 1.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/pg/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/mutability/focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/backend.log": "d8396c996f4f65bf89cfca933e9aa23bbe6ed7e4349579e202de000e8803c6bf",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log": "25c6bdee98e684d5ad04e038f1490a497d01e01c93f7c85bd75ae728d510578a",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log": "c8b5329798708fe82e9b35c1bd7136b41dce714ce152ecea8096c3758d609585",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/pg/focused.log": "32630cfd7920c8195fd6209519d53a86b1b7645f6751134a5f92f91d9532471f",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/mutability/focused.log": "3a5b78849233c0b813cca913852d32ab3103245f806d10a80df68b84b5c2408c"
+    },
+    "verdict": "pass",
+    "resolution": "Persist the referenced step in the same workflow before task creation. Product and browser inputs are unchanged, so prior evidence applies."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 8,
+    "revision": "tested source tree db830b469ac94d7c075201d69fde95449dd7f58f",
+    "digest": "d48f1283a476bf09cb3dbad314b1317ad14c1c5fc1a37d22316a69a6b9964ffc",
+    "observed": "All 14 tests across the two runner fixture files passed, including the seven-task mutability case that failed in backend shard 1.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/pg/focused.log",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/mutability/focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/focused.log": "cdbfc333f843e70ad920c7a14fec789348521e8f7125f5834b78b1e2147cafe4",
+      "/root/.cache/kdev-control/runs/review-6054-takeover/projector.log": "5bf7c9d3626ff38cb2a317416352e53ad22404afb05b1fb39fdd7a70f768923f",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log": "28b098e12e825bfd0dbc7077394eee6764afb6d22020c5fd77be988ab360c861",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log": "04d1ae772fbeadf0ccedf7cb43e36a72c5abe2e17b29e02b1c0bbbf35965d3df",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log": "477f224e8e7e9e59dc5f0320a856df48538d138b2ec01cedb0ff6eaad8b15518",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/focused-green-final.log": "b1cf8bdfacdb4056d2cfca6ee66964c50640fb9f0dd1f662383df4452ea08def",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa",
+      "/root/.cache/kdev-control/runs/review-6054-renew-a750/changed-file-lint.receipt.json": "af3de6c18ba5e1200c54fa26402d4d3a00a921b6168de25ccc6a2cf98b676f06",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/windows-vet-contract.log": "25c6bdee98e684d5ad04e038f1490a497d01e01c93f7c85bd75ae728d510578a",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/next/focused.log": "c8b5329798708fe82e9b35c1bd7136b41dce714ce152ecea8096c3758d609585",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/pg/focused.log": "32630cfd7920c8195fd6209519d53a86b1b7645f6751134a5f92f91d9532471f",
+      "/root/.cache/kdev-control/runs/review-6054-ci-fix/mutability/focused.log": "3a5b78849233c0b813cca913852d32ab3103245f806d10a80df68b84b5c2408c"
+    },
+    "verdict": "pass",
+    "resolution": "Persist the referenced step in the same workflow before task creation. Product and browser inputs are unchanged, so prior evidence applies.",
     "review": {
       "desktop-sidebar": {
         "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
