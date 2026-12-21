@@ -126,3 +126,7 @@ A cancelled producer cannot publish proof. Other attempts proceed independently.
 - [Selection and limits](../../../decisions/2026-12-21-change-aware-ci.md)
 - [Duration-aware planning](../../../decisions/2026-08-10-duration-aware-e2e-sharding.md)
 - [Burst prerequisites](../../../decisions/2026-12-19-ci-burst-prerequisites.md)
+
+## E2E tool installation
+
+For criterion AC-PLATFORM-CI-PERFORMANCE-013.6, install pnpm under the runner temporary directory. Concurrent runner slots on the same host can share a home directory, where the installer would otherwise delete and recreate the same installation. Keep dependency caching keyed to the store resolved by each job.

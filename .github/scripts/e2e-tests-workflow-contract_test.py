@@ -107,6 +107,16 @@ class E2EWorkflowContractTest(unittest.TestCase):
         self.assertIn("catalog_attempt: ${{ steps.e2e_catalog.outputs.attempt }}", build)
         self.assertIn('"$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"', build)
 
+    def test_pnpm_self_installers_use_job_local_destinations(self) -> None:
+        workflow = E2E_WORKFLOW.read_text()
+        setups = re.findall(
+            r"(?ms)^      - name: Set up pnpm\n(.*?)(?=^      - name:|\Z)", workflow
+        )
+        self.assertEqual(len(setups), workflow.count("uses: pnpm/action-setup@"))
+        self.assertTrue(setups)
+        for setup in setups:
+            self.assertIn("dest: ${{ runner.temp }}/kandev-e2e-pnpm", setup)
+
     def test_browser_free_jobs_bootstrap_host_tools_and_share_one_store_writer(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
         build = job_block(workflow, "build", "e2e")
