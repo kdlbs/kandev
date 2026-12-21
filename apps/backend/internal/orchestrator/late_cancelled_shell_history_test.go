@@ -322,12 +322,72 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 		svc.handleToolUpdateEvent(f.ctx, payload)
 		require.True(t, payload.Data.SettledToolUpdate)
 		require.False(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+		require.Equal(t, toolOwnershipUnknown, svc.toolOwnership("session1", id, "exec-1"))
 		observations := observer.allObservations()
 		require.Len(t, observations, 1)
 		require.Equal(t, id, observations[0].WorkID)
 		require.Equal(t, streams.RunStateEnded, observations[0].State)
 		require.Equal(t, "cancelled-turn", observations[0].OriginTurnID,
 			"historical workload evidence borrowed the live successor turn")
+		require.Zero(t, f.taskRepo.stateWrites["task1"])
+		require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
+	})
+
+	t.Run("historical same-execution successor with different workload identity is preserved", func(t *testing.T) {
+		f := newCancelledShellHistoryFixture(t)
+		svc := f.service
+		observer := &mockBackgroundWorkObserver{}
+		svc.backgroundWorkObserver = observer
+		const id = "shell-old"
+		require.NoError(t, f.repo.CreateMessage(f.ctx, &models.Message{
+			ID: id, TaskID: "task1", TaskSessionID: "session1", TurnID: "cancelled-turn",
+			AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+			Metadata: map[string]any{
+				"tool_call_id": id,
+				"normalized":   streams.NewShellExec("sleep 600", "", "", 0, true),
+				"status":       "cancelled",
+			},
+		}))
+		require.NoError(t, f.repo.CreateTurn(f.ctx, &models.Turn{
+			ID: "successor-turn", TaskID: "task1", TaskSessionID: "session1",
+		}))
+		svc.recordToolOwnership("session1", id, "exec-1", toolOwnershipBackground)
+		svc.registerBackgroundWorkKind(
+			"session1", id, "exec-1", "successor-work", streams.BackgroundWorkKindShell,
+		)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"))
+
+		payload := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: "tool_update", ToolCallID: id, ToolStatus: "complete",
+				Normalized: claudeBackgroundShellPayload("sleep 600", true),
+				BackgroundWork: &streams.WorkloadRunObservation{
+					WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateEnded,
+					SourceCallID: id,
+				},
+			},
+		}
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.True(t, payload.Data.SettledToolUpdate)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"),
+			"old exit removed successor-work")
+		require.Equal(t, toolOwnershipBackground, svc.toolOwnership("session1", id, "exec-1"),
+			"old exit cleared successor ownership")
+
+		// Replaying the historical exit still preserves the successor binding.
+		svc.handleToolUpdateEvent(f.ctx, payload)
+		require.True(t, svc.hasBackgroundTask("session1", id, "exec-1"),
+			"replayed old exit removed successor-work")
+		require.Equal(t, toolOwnershipBackground, svc.toolOwnership("session1", id, "exec-1"),
+			"replayed old exit cleared successor ownership")
+		observations := observer.allObservations()
+		require.Len(t, observations, 2)
+		for _, observation := range observations {
+			require.Equal(t, id, observation.WorkID)
+			require.Equal(t, streams.RunStateEnded, observation.State)
+			require.Equal(t, "cancelled-turn", observation.OriginTurnID)
+		}
 		require.Zero(t, f.taskRepo.stateWrites["task1"])
 		require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
 	})

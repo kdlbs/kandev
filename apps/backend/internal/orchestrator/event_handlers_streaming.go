@@ -1230,7 +1230,9 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 	}
 	ownership := toolOwnershipUnknown
 	historical := s.settledToolUpdate(ctx, payload)
-	if !historical {
+	if historical {
+		s.handleHistoricalToolUpdate(ctx, payload)
+	} else {
 		ownership = s.resolveToolUpdateOwnership(ctx, payload)
 		if isTerminalToolStatus(payload.Data.ToolStatus) {
 			defer s.clearToolOwnership(
@@ -1255,23 +1257,42 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		// accounting remains available even when no messageCreator is wired.
 		s.trackBackgroundToolUpdate(ctx, payload, ownership)
 		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
-	} else {
-		// Historical terminal frames still retire a matching background
-		// workload and record workload evidence, but they never wake the
-		// foreground, register new work, or clear a successor's reused ID.
-		if isTerminalToolStatus(payload.Data.ToolStatus) {
-			s.clearToolOwnership(
-				payload.SessionID,
-				payload.Data.ToolCallID,
-				payload.ExecutionID,
-			)
-			s.completeSettledBackgroundToolUpdate(ctx, payload)
-		}
-		s.recordSubagentContextFromFrame(ctx, payload, payload.Data.TurnID)
-		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
 	}
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
+}
+
+// handleHistoricalToolUpdate preserves history, workload evidence, and late
+// subagent context for a settled turn without waking the foreground, register
+// new work, or clearing a reused successor's ownership.
+func (s *Service) handleHistoricalToolUpdate(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if isTerminalToolStatus(payload.Data.ToolStatus) {
+		s.finishHistoricalToolUpdate(ctx, payload)
+	}
+	s.recordSubagentContextFromFrame(ctx, payload, payload.Data.TurnID)
+	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+}
+
+func (s *Service) finishHistoricalToolUpdate(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	workID, kind := settledToolWorkloadIdentity(payload)
+	removeWorkload := !suppressSettledToolWorkloadCleanup(payload)
+	if !s.completeSettledToolActivity(
+		payload.SessionID,
+		payload.Data.ToolCallID,
+		payload.ExecutionID,
+		workID,
+		kind,
+		removeWorkload,
+	) {
+		return
+	}
+	s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 }
 
 // persistToolUpdateMessage handles the message-persistence half of a
@@ -1565,30 +1586,73 @@ func (s *Service) resolveTerminalToolUpdateTarget(
 	}
 }
 
-// completeSettledBackgroundToolUpdate retires an already-registered background
-// workload for a historical terminal frame. It keeps execution and workload
-// matching so a reused provider-local tool ID in a successor binding remains
-// untouched, and it does not register new work or wake the foreground.
-func (s *Service) completeSettledBackgroundToolUpdate(
-	ctx context.Context,
-	payload *lifecycle.AgentStreamEventPayload,
-) {
-	if payload == nil || payload.Data == nil || payload.Data.ToolCallID == "" {
-		return
-	}
+// suppressSettledToolWorkloadCleanup keeps a historical launch-card or
+// presentation update from retiring a background workload that is still
+// running. Its ownership card may still retire through the same matching lock.
+func suppressSettledToolWorkloadCleanup(payload *lifecycle.AgentStreamEventPayload) bool {
 	if isSubagentPresentationUpdate(payload) {
-		return
+		return true
 	}
 	if normalized := payload.Data.Normalized; normalized != nil &&
 		normalized.IsDetachedBackgroundLaunch() && normalized.IsVerifiedBackgroundWork() {
-		// A detached launch card completing is not terminal evidence for the
-		// workload it started. Leave that registration for its workload exit.
-		return
+		return true
 	}
-	if s.completeBackgroundTaskForExecution(
-		payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
-	) {
-		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+	return false
+}
+
+// settledToolWorkloadIdentity extracts the workload identity a historical
+// terminal update positively describes. Monitor presentation-only frames carry
+// a view identity rather than authoritative workload identity, so they retain
+// kind/execution matching to preserve existing terminal cleanup.
+func settledToolWorkloadIdentity(
+	payload *lifecycle.AgentStreamEventPayload,
+) (string, streams.BackgroundWorkKind) {
+	if payload == nil || payload.Data == nil {
+		return "", ""
+	}
+	if observation := payload.Data.BackgroundWork; observation != nil {
+		return observation.WorkID, observedSettledToolWorkloadKind(observation, payload.Data.Normalized)
+	}
+	normalized := payload.Data.Normalized
+	if normalized == nil {
+		return "", ""
+	}
+	if isMonitorPresentationOnlyToolUpdate(payload) {
+		return "", streams.BackgroundWorkKindMonitor
+	}
+	work := normalized.BackgroundWork()
+	if work == nil {
+		return "", ""
+	}
+	return work.WorkID, work.Kind
+}
+
+func observedSettledToolWorkloadKind(
+	observation *streams.WorkloadRunObservation,
+	normalized *streams.NormalizedPayload,
+) streams.BackgroundWorkKind {
+	if kind := observedBackgroundWorkKind(observation.Kind); kind != "" {
+		return kind
+	}
+	if normalized == nil {
+		return ""
+	}
+	if work := normalized.BackgroundWork(); work != nil {
+		return work.Kind
+	}
+	return ""
+}
+
+func observedBackgroundWorkKind(kind streams.WorkloadKind) streams.BackgroundWorkKind {
+	switch kind {
+	case streams.WorkloadKindShell:
+		return streams.BackgroundWorkKindShell
+	case streams.WorkloadKindSubagent:
+		return streams.BackgroundWorkKindSubagent
+	case streams.WorkloadKindMonitor:
+		return streams.BackgroundWorkKindMonitor
+	default:
+		return ""
 	}
 }
 

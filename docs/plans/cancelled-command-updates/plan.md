@@ -84,8 +84,10 @@ No layout, controls or browser-specific logic change.
   dispatched once on the original connected execution with no recovery or
   teardown. Historical terminal background frames retired only their matching
   workload and recorded origin evidence without foreground wake or successor
-  reuse damage, late subagent context observations remained recorded against
-  the original turn, and intentionally interrupted uncertain recovery preserved
+  reuse damage, preserving successor registrations and ownership together under
+  same-execution workload-identity mismatches including replay, while late
+  subagent context observations remained recorded against the original turn.
+  Intentionally interrupted uncertain recovery preserved
   the prior unresolved submission with zero duplicate dispatch or replacement
   before a bounded second recovery dispatched once. Detailed scenario
   observations and private log hashes are in the work order Results.

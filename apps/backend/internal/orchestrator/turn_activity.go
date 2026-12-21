@@ -296,6 +296,59 @@ func (s *Service) clearToolOwnership(sessionID, toolCallID, executionID string) 
 	}
 }
 
+// completeSettledToolActivity retires a historical terminal frame's matching
+// background workload and ownership in one activity-lock critical section. A
+// mismatched workload identity leaves both the successor registration and its
+// ownership intact, while a matching registration (or no registration) clears
+// ownership for the exact execution.
+func (s *Service) completeSettledToolActivity(
+	sessionID, toolCallID, executionID, workID string,
+	kind streams.BackgroundWorkKind,
+	removeWorkload bool,
+) bool {
+	if sessionID == "" || toolCallID == "" {
+		return false
+	}
+	ta := s.lockTurnActivity(sessionID, false)
+	if ta == nil {
+		return false
+	}
+	defer ta.mu.Unlock()
+	work, hasWork := ta.background[toolCallID]
+	if hasWork && !settledToolWorkloadMatches(work, executionID, workID, kind) {
+		return false
+	}
+	notify := false
+	if hasWork && removeWorkload {
+		delete(ta.background, toolCallID)
+		ta.revision++
+		visibleChanged := false
+		if len(ta.background) == 0 && ta.yielded {
+			ta.yielded = false
+			visibleChanged = true
+		}
+		notify = visibleChanged || work.kind == streams.BackgroundWorkKindSubagent
+	}
+	if record, ok := ta.tools[toolCallID]; ok && record.executionID == executionID {
+		delete(ta.tools, toolCallID)
+	}
+	return notify
+}
+
+func settledToolWorkloadMatches(
+	work backgroundWork,
+	executionID, workID string,
+	kind streams.BackgroundWorkKind,
+) bool {
+	if executionID != "" && work.executionID != "" && work.executionID != executionID {
+		return false
+	}
+	if kind != "" && work.kind != "" && work.kind != kind {
+		return false
+	}
+	return workID == "" || work.workID == "" || work.workID == workID
+}
+
 func (ta *turnActivity) claimExecutionLocked(executionID string) {
 	if executionID == "" {
 		return
