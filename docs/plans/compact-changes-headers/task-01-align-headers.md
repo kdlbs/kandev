@@ -288,6 +288,156 @@ verified builds and the repository actions case on mobile-chrome.
       ".kandev/proof/headers/phone/mobile-changes-panel--links-recovered.png": "bdffef8c18b5129dde179cf09c450d34103355da78943691457dfe3a53bdd4cf"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "geometry",
+    "attempt": 2,
+    "revision": "b168d5f79b64fccd7948d7db308e8fa977aae11d",
+    "digest": "7cc173663b722cb9fb8e81533a4519061b5ae4c7235bde284fd1bf0f7590b747",
+    "resolution": "Preserved focus when an inline link moves into overflow and when the final overflow trigger is removed. Aligned the reserved-width note with ml-26 and documented the fitting count. Refreshed focused evidence on the fixup commit.",
+    "evidence": [
+      ".kandev/proof/headers/unit-fixup.log",
+      ".kandev/proof/headers/desktop-fixup.log",
+      ".kandev/proof/headers/phone-fixup.log"
+    ],
+    "sha256": {
+      ".kandev/proof/headers/unit-fixup.log": "c9ac43bebf4f91b64a691d2b93800333ee28a7b5c58cae3cc6475f41a1f1494a",
+      ".kandev/proof/headers/desktop-fixup.log": "d7eb23a9e05501a766dbb2e769933caed70992ffb1ecbb247592f607731b0611",
+      ".kandev/proof/headers/phone-fixup.log": "2095ab15a55c318090f8832ff497650f171911245d669d41a41bfc38ba85b4a5",
+      ".kandev/proof/headers/desktop/root-gap-mixed.png": "6feae40e32d8cc939a31992557b20a2e0658efd83ea21643c57136351eab2c6b",
+      ".kandev/proof/headers/desktop/root-gap-collapsed.png": "96737225f6943d2579b4241a090bc7f69df0bb4cec1e6c01fc59ec272737b23b",
+      ".kandev/proof/headers/desktop/root-gap-restored.png": "141148af3419cf1a236db5566c913dbf9b99b8d801be692d4fe59a28791530d8",
+      ".kandev/proof/headers/desktop/links-inline.png": "8f20b3a433004899d163cbce1426e8ea01985e3c54b47ff641c722570a744491",
+      ".kandev/proof/headers/desktop/links-menu.png": "a46470ed4104603d38a57e69c2d7223e9044fcda70ec74c77961f8518f9e16cc",
+      ".kandev/proof/headers/desktop/links-recovered.png": "0c3cc8cfbe6afab72180d3082f79564a35de17a232edd1ce91a0fa0ca60303e9",
+      ".kandev/proof/headers/phone/root-gap-mixed.png": "a539a217f3a2f636151ae69d6ff34286cd35cc9cf5b76d165a545240379a9b20",
+      ".kandev/proof/headers/phone/root-gap-collapsed.png": "58fd8eb886fbc1e6be24f9ca9d2c26c09bc93a4ec547db75863edbfeb942a3d5",
+      ".kandev/proof/headers/phone/root-gap-restored.png": "db6488acd5ea03e03a79669b1cc0bcbd0d92157c995bfc43d3ef66e031cc1d5f",
+      ".kandev/proof/headers/phone/links-inline.png": "49c1f39c129e8d352291709e5f8fa2ab30bf6b18232195d3238ed74fc4f93cee",
+      ".kandev/proof/headers/phone/links-menu.png": "34dd96e3058c90211360eb981a992ad2b2ac2156123333cc55fb257972e0a331",
+      ".kandev/proof/headers/phone/links-recovered.png": "bdffef8c18b5129dde179cf09c450d34103355da78943691457dfe3a53bdd4cf"
+    },
+    "verdict": "pass",
+    "observed": "The focused unit tests and both browser journeys passed on the fixup commit. Adjacent repository rows remain flush, section markers align with disclosure centers and text starts, and folder indentation remains intact.",
+    "review": {
+      "desktop/mixed": {
+        "capture": ".kandev/proof/headers/desktop/root-gap-mixed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One root stays open while the other collapses.",
+        "visual": "Repository labels and section content remain aligned."
+      },
+      "desktop/collapsed": {
+        "capture": ".kandev/proof/headers/desktop/root-gap-collapsed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Both PR links remain available.",
+        "visual": "The two rows meet without a rule or spacer."
+      },
+      "desktop/restored": {
+        "capture": ".kandev/proof/headers/desktop/root-gap-restored.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Both trees reopen with the original actions.",
+        "visual": "Dots and labels align; folders retain their inset."
+      },
+      "phone/mixed": {
+        "capture": ".kandev/proof/headers/phone/root-gap-mixed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One root stays open while the other collapses.",
+        "visual": "Repository labels and section content remain aligned."
+      },
+      "phone/collapsed": {
+        "capture": ".kandev/proof/headers/phone/root-gap-collapsed.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Both PR links remain available.",
+        "visual": "The two rows meet without a rule or spacer."
+      },
+      "phone/restored": {
+        "capture": ".kandev/proof/headers/phone/root-gap-restored.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Both trees reopen with the original actions.",
+        "visual": "Dots and labels align; folders retain their inset."
+      }
+    }
+  },
+  {
+    "id": "links",
+    "attempt": 2,
+    "revision": "b168d5f79b64fccd7948d7db308e8fa977aae11d",
+    "digest": "7cc173663b722cb9fb8e81533a4519061b5ae4c7235bde284fd1bf0f7590b747",
+    "resolution": "Preserved focus when an inline link moves into overflow and when the final overflow trigger is removed. Aligned the reserved-width note with ml-26 and documented the fitting count. Refreshed focused evidence on the fixup commit.",
+    "evidence": [
+      ".kandev/proof/headers/unit-fixup.log",
+      ".kandev/proof/headers/desktop-fixup.log",
+      ".kandev/proof/headers/phone-fixup.log"
+    ],
+    "sha256": {
+      ".kandev/proof/headers/unit-fixup.log": "c9ac43bebf4f91b64a691d2b93800333ee28a7b5c58cae3cc6475f41a1f1494a",
+      ".kandev/proof/headers/desktop-fixup.log": "d7eb23a9e05501a766dbb2e769933caed70992ffb1ecbb247592f607731b0611",
+      ".kandev/proof/headers/phone-fixup.log": "2095ab15a55c318090f8832ff497650f171911245d669d41a41bfc38ba85b4a5",
+      ".kandev/proof/headers/desktop/root-gap-mixed.png": "6feae40e32d8cc939a31992557b20a2e0658efd83ea21643c57136351eab2c6b",
+      ".kandev/proof/headers/desktop/root-gap-collapsed.png": "96737225f6943d2579b4241a090bc7f69df0bb4cec1e6c01fc59ec272737b23b",
+      ".kandev/proof/headers/desktop/root-gap-restored.png": "141148af3419cf1a236db5566c913dbf9b99b8d801be692d4fe59a28791530d8",
+      ".kandev/proof/headers/desktop/links-inline.png": "8f20b3a433004899d163cbce1426e8ea01985e3c54b47ff641c722570a744491",
+      ".kandev/proof/headers/desktop/links-menu.png": "a46470ed4104603d38a57e69c2d7223e9044fcda70ec74c77961f8518f9e16cc",
+      ".kandev/proof/headers/desktop/links-recovered.png": "0c3cc8cfbe6afab72180d3082f79564a35de17a232edd1ce91a0fa0ca60303e9",
+      ".kandev/proof/headers/phone/root-gap-mixed.png": "a539a217f3a2f636151ae69d6ff34286cd35cc9cf5b76d165a545240379a9b20",
+      ".kandev/proof/headers/phone/root-gap-collapsed.png": "58fd8eb886fbc1e6be24f9ca9d2c26c09bc93a4ec547db75863edbfeb942a3d5",
+      ".kandev/proof/headers/phone/root-gap-restored.png": "db6488acd5ea03e03a79669b1cc0bcbd0d92157c995bfc43d3ef66e031cc1d5f",
+      ".kandev/proof/headers/phone/links-inline.png": "49c1f39c129e8d352291709e5f8fa2ab30bf6b18232195d3238ed74fc4f93cee",
+      ".kandev/proof/headers/phone/links-menu.png": "34dd96e3058c90211360eb981a992ad2b2ac2156123333cc55fb257972e0a331",
+      ".kandev/proof/headers/phone/links-recovered.png": "bdffef8c18b5129dde179cf09c450d34103355da78943691457dfe3a53bdd4cf"
+    },
+    "verdict": "pass",
+    "observed": "All 16 targets appeared once. Desktop keyboard resizing moved focus from a removed inline link to the root toggle, and deleting the remaining hidden PRs returned focus from +N to the root toggle. The desktop and phone journeys passed with all URLs reachable and accurate overflow counts.",
+    "review": {
+      "desktop/inline": {
+        "capture": ".kandev/proof/headers/desktop/links-inline.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Direct links precede a counted menu.",
+        "visual": "The long name truncates without clipping numbers."
+      },
+      "desktop/menu": {
+        "capture": ".kandev/proof/headers/desktop/links-menu.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The remaining targets have numbers and titles.",
+        "visual": "Status icons and text align across the list."
+      },
+      "desktop/recovered": {
+        "capture": ".kandev/proof/headers/desktop/links-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Focus remains in the repository header after resize.",
+        "visual": "The focus outline stays within the panel."
+      },
+      "phone/inline": {
+        "capture": ".kandev/proof/headers/phone/links-inline.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Direct links precede a counted menu.",
+        "visual": "The long name truncates without clipping numbers."
+      },
+      "phone/menu": {
+        "capture": ".kandev/proof/headers/phone/links-menu.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The remaining targets have numbers and titles.",
+        "visual": "The phone uses a scrollable sheet."
+      },
+      "phone/recovered": {
+        "capture": ".kandev/proof/headers/phone/links-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Focus remains available after overflow interaction.",
+        "visual": "Status icons and text align across the list."
+      }
+    }
   }
 ]
 ```
