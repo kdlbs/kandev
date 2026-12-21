@@ -7,17 +7,22 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	sprites "github.com/superfly/sprites-go"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	spritesutil "github.com/kandev/kandev/internal/sprites"
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/stretchr/testify/require"
 )
 
 // spritesAPIServer stands in for the Sprites control-plane REST API. Only the
@@ -99,7 +104,7 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			if message != "" {
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 			}
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/exec"):
+		case (r.Method == http.MethodGet || r.Method == http.MethodPost) && strings.HasSuffix(r.URL.Path, "/exec"):
 			handler := s.execHandler
 			s.execCommands = append(s.execCommands, append([]string(nil), r.URL.Query()["cmd"]...))
 			s.operations = append(s.operations, "exec")
@@ -116,6 +121,10 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			if status == http.StatusOK {
 				_, _ = w.Write([]byte(body))
 			}
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/v1/sprites/"):
+			s.operations = append(s.operations, "delete")
+			s.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			s.mu.Unlock()
 			http.NotFound(w, r)
@@ -123,6 +132,177 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 	}))
 	t.Cleanup(s.server.Close)
 	return s
+}
+
+func TestSpritesCreateInstanceClassifiesControllerUploadFailure(t *testing.T) {
+	for _, test := range []struct {
+		name              string
+		uploadExitCode    int
+		probeExitCode     int
+		cleanupExitCode   int
+		uploadProviderErr bool
+		wantReason        string
+		wantDetail        string
+	}{
+		{
+			name:           "size verification",
+			uploadExitCode: 36,
+			wantReason:     models.AgentErrorCauseReasonSpriteControllerSizeMismatch,
+			wantDetail:     "The agent controller upload did not match the expected size. Check the Sprite's available storage, then retry.",
+		},
+		{
+			name:           "digest verification",
+			uploadExitCode: 37,
+			wantReason:     models.AgentErrorCauseReasonSpriteControllerDigestMismatch,
+			wantDetail:     "The agent controller checksum did not match after upload. Retry the upload and check Sprite storage and network stability if it repeats.",
+		},
+		{
+			name:          "executable probe",
+			probeExitCode: 1,
+			wantReason:    models.AgentErrorCauseReasonSpriteControllerProbeFailed,
+			wantDetail:    "The agent controller was uploaded, but Sprites could not confirm it is executable. Check the Sprite token's command access and retry.",
+		},
+		{
+			name:            "cleanup failure",
+			uploadExitCode:  80,
+			cleanupExitCode: 81,
+			wantReason:      models.AgentErrorCauseReasonSpriteControllerCleanupFailed,
+			wantDetail:      "The agent controller upload failed and temporary files could not be removed. Check Sprite command access before retrying.",
+		},
+		{
+			name:              "provider error is unknown and redacted",
+			uploadProviderErr: true,
+			wantReason:        models.AgentErrorCauseReasonSpriteControllerUnknown,
+			wantDetail:        "The agent controller could not be uploaded to Sprites. Check the Sprite token's command access and retry.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := newSpritesAPIServer(t)
+			const instanceID = "abcdef0123456789"
+			spriteName := spritesNamePrefix + instanceID[:12]
+			api.mu.Lock()
+			api.getBody = `{"name":"` + spriteName + `","id":"sprite-1","status":"running","backend":"sprites_2"}`
+			api.mu.Unlock()
+
+			bundle := t.TempDir()
+			binaryPath := filepath.Join(bundle, "bin", agentctlBinaryName(SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}))
+			require.NoError(t, os.MkdirAll(filepath.Dir(binaryPath), 0o755))
+			require.NoError(t, os.WriteFile(binaryPath, []byte("agentctl provider sentinel"), 0o755))
+
+			api.execHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				command := strings.Join(req.URL.Query()["cmd"], " ")
+				connection, upgradeErr := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).
+					Upgrade(w, req, nil)
+				if upgradeErr != nil {
+					return
+				}
+				defer func() { _ = connection.Close() }()
+				if err := connection.WriteJSON(map[string]any{"type": "session_info", "session_id": "fixture", "tty": false}); err != nil {
+					return
+				}
+				for {
+					frameType, frame, readErr := connection.ReadMessage()
+					if readErr != nil || frameType != websocket.BinaryMessage || len(frame) == 0 {
+						return
+					}
+					if frame[0] == 4 {
+						break
+					}
+				}
+				if strings.Contains(command, spritePreflightScript()) {
+					_ = connection.WriteMessage(websocket.BinaryMessage, append([]byte{1}, []byte("/root\n")...))
+				}
+				exitCode := byte(0)
+				switch {
+				case strings.Contains(command, spriteUploadScript()):
+					if test.uploadProviderErr {
+						_ = connection.WriteMessage(websocket.TextMessage, []byte(`{"type":"error","error":"agentctl provider sentinel"}`))
+						return
+					}
+					exitCode = byte(test.uploadExitCode)
+				case strings.Contains(command, spriteCleanupScript()):
+					exitCode = byte(test.cleanupExitCode)
+				case strings.Contains(command, "test -x"):
+					exitCode = byte(test.probeExitCode)
+				}
+				_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, exitCode})
+			})
+
+			executor := newTestSpritesExecutor(nil)
+			executor.spriteAPIBaseURL = api.server.URL
+			executor.agentctlResolver = NewAgentctlResolverWithOptions(newResolverTestLogger(t), AgentctlResolverOptions{BundleDir: bundle})
+			var steps []PrepareStep
+			_, err := executor.CreateInstance(t.Context(), &ExecutorCreateRequest{
+				InstanceID:   instanceID,
+				TaskID:       "task-sprite-upload",
+				SessionID:    "session-sprite-upload",
+				ExecutorType: string(models.ExecutorTypeSprites),
+				Env:          map[string]string{"SPRITES_API_TOKEN": "fixture-token"},
+				OnProgress:   func(step PrepareStep, _, _ int) { steps = append(steps, step) },
+			})
+
+			require.Error(t, err)
+			var failure *BootstrapFailure
+			require.ErrorAs(t, err, &failure)
+			cause, ok := failure.SafeAgentErrorCause(models.AgentErrorCauseOperationStart)
+			require.True(t, ok)
+			require.Equal(t, test.wantReason, cause.Reason)
+			require.Equal(t, test.wantDetail, failure.SafeDetail())
+			require.NotContains(t, err.Error(), "agentctl provider sentinel")
+			normalizedCause := models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause})
+			require.Len(t, normalizedCause, 1)
+			require.Equal(t, test.wantReason, normalizedCause[0].Reason)
+			require.NotContains(t, normalizedCause[0].Detail, "agentctl provider sentinel")
+			var uploadStep *PrepareStep
+			for index := range steps {
+				if steps[index].Name == "Uploading agent controller" && steps[index].Status == PrepareStepFailed {
+					uploadStep = &steps[index]
+				}
+			}
+			require.NotNil(t, uploadStep)
+			require.Equal(t, failure.SafeDetail(), uploadStep.Error)
+			require.NotContains(t, uploadStep.Error, "agentctl provider sentinel")
+
+			manager, eventBus := newPrepareEventsTestManager(t, "profile-sprite-upload-failure")
+			recorder := newPrepareProgressRecorder(nil)
+			recorder.SeedSteps(steps)
+			recorder.preparationID = "preparation-sprite-upload-failure"
+			prepareResult := &EnvPrepareResult{Success: true}
+			manager.publishLaunchPrepareCompleted(
+				&LaunchRequest{TaskID: "task-sprite-upload", SessionID: "session-sprite-upload", ExecutorType: string(models.ExecutorTypeSprites)},
+				prepareResult,
+				recorder,
+				"/workspace",
+				false,
+				err,
+			)
+			completed := prepareCompletedPayloads(eventBus)
+			require.Len(t, completed, 1)
+			require.Equal(t, failure.SafeDetail(), completed[0].ErrorMessage)
+			require.Equal(t, failure.SafeDetail(), prepareResult.ErrorMessage)
+			completedStep := findPrepareStep(completed[0].Steps, "Uploading agent controller", PrepareStepFailed)
+			resultStep := findPrepareStep(prepareResult.Steps, "Uploading agent controller", PrepareStepFailed)
+			require.NotNil(t, completedStep)
+			require.NotNil(t, resultStep)
+			require.Equal(t, failure.SafeDetail(), completedStep.Error)
+			require.Equal(t, failure.SafeDetail(), resultStep.Error)
+			require.Empty(t, completedStep.Output)
+			require.Empty(t, resultStep.Output)
+			require.NotContains(t, completed[0].ErrorMessage, "agentctl provider sentinel")
+			encoded, marshalErr := json.Marshal(completed[0])
+			require.NoError(t, marshalErr)
+			require.NotContains(t, string(encoded), "agentctl provider sentinel")
+		})
+	}
+}
+
+func findPrepareStep(steps []PrepareStep, name string, status PrepareStepStatus) *PrepareStep {
+	for index := range steps {
+		if steps[index].Name == name && steps[index].Status == status {
+			return &steps[index]
+		}
+	}
+	return nil
 }
 
 func (s *spritesAPIServer) client() *sprites.Client {

@@ -236,6 +236,19 @@ describe("useExecutorProfileOptions", () => {
     expect(rendered.container.textContent).not.toContain("Missed messages can be restored");
     expect(rendered.container.textContent).toContain("Journaled Sprites");
   });
+
+  it.each(["local", "worktree"] as const)(
+    "offers recovery facts for %s profiles when estimates are available",
+    (executor_type) => {
+      const { result } = renderHook(() =>
+        useExecutorProfileOptions([{ ...profile, executor_type }], {
+          showRecoveryEstimateAction: true,
+        }),
+      );
+
+      expect(result.current[0]?.renderOptionAction).toBeTypeOf("function");
+    },
+  );
 });
 
 describe("useAgentProfileOptions enabled filter", () => {

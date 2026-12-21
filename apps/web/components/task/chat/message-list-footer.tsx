@@ -73,6 +73,7 @@ export function MessageListFooter({
   return (
     <>
       {!composerOwner?.model &&
+        !composerOwner?.bootstrapSetupError &&
         !recoveryOwnsFailure &&
         !(launchErrorOwned && sessionState === "FAILED") && (
           <AgentStatus

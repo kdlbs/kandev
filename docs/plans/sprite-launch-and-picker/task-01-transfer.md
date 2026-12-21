@@ -43,6 +43,8 @@ Live customer retries, provider migration and changes to launch defaults.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6050.json",
+    "apps/backend/internal/agent/runtime/lifecycle/bootstrap_failure.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transfer.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_helpers.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
@@ -50,7 +52,12 @@ Live customer retries, provider migration and changes to launch defaults.
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_upload_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
-    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_retry_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_retry_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch_error_chain_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch_prepare_events_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_launch_failure_classification_test.go",
+    "apps/backend/internal/task/models/launch_errors.go"
   ],
   "scenarios": [
     {
@@ -74,7 +81,7 @@ Live customer retries, provider migration and changes to launch defaults.
       "setup": "Both command adapters and fake cleanup",
       "action": "Inject gate 80 and 81, script exits 30 through 39, failed test -x, HTTP 403, unknown failure, cancellation, exhausted 503 and failed cleanup",
       "expected": "Preserve operation-specific reasons and both cleanup and primary categories. Stop on cleanup failure. No raw detail in step.error, prepare_result, returned errors or logs",
-      "check": "TestSpritesUploadFailureClassification checks redacted outputs, attempt counts and no start",
+      "check": "TestSpritesUploadFailureClassification covers terminal statuses and retry limits; TestSpritesCreateInstanceClassifiesControllerUploadFailure checks 36 versus 37, probe, cleanup, unknown provider failure, safe cause normalization, failed step, and event/result projection from the actual CreateInstance error",
       "surfaces": []
     },
     {
@@ -83,10 +90,10 @@ Live customer retries, provider migration and changes to launch defaults.
         "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
       ],
       "owner": "01-transfer",
-      "setup": "Pinned v1 PUT and v2 streaming clients with delayed reads and responses",
-      "action": "Exercise slow progress, body write timeout, header timeout and parent cancellation",
-      "expected": "Slow upload succeeds inside budget. Only transient failures with time remaining and verified cleanup retry. General API calls stay bounded",
-      "check": "TestSpritesUploadBudget verifies effective deadlines and request counts",
+      "setup": "Pinned v1 PUT and v2 streaming clients with a delayed response, stalled request body, parent cancellation, and a held v2 command",
+      "action": "Exercise a response delay after request upload, cancel a stalled v1 body, and end a v2 stream at the parent deadline",
+      "expected": "Cancellation stops the stalled v1 write and the v2 stream at the parent deadline. Transient retries remain bounded and unrelated API calls retain their limits",
+      "check": "TestSpritesUploadBudget and TestSpritesUploadCancellationAndV2Deadline verify request counts and deadlines",
       "surfaces": []
     }
   ]
@@ -100,7 +107,7 @@ For live confirmation, use an authorized disposable test profile and a synthetic
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Fake v1 filesystem and v2 streaming endpoints with one reset. Interrupt the first write then allow a clean retry. A fresh file receives all bytes, passes verification and launches once within budget. TestSpritesLargeUploadUsesSupportedTransport checks payload, cleanup and attempts.
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Both command adapters and fake cleanup. Inject gate exits 80 and 81, script exits 30 through 39, a failed test -x, HTTP 403, unknown failure, cancellation, exhausted 503 and failed cleanup. No unsafe retry, partial launch or secret leakage. Known codes survive both normalization passes and repeated 503 stops at the configured limit. TestSpritesUploadFailureClassification checks redacted outputs, attempt counts and no start.
 
-AC-EXECUTORS-SPRITE-RUNTIME-001.4 TestSpritesUploadBudget checks slow reads and wrapped body and header timeouts on both adapters with controlled deadlines. Check retained non-upload limits, prompt cancellation and redaction using sentinel errors.
+AC-EXECUTORS-SPRITE-RUNTIME-001.4 TestSpritesUploadBudget checks the delayed v1 response after request upload. TestSpritesUploadCancellationAndV2Deadline checks parent cancellation with a stalled v1 request body and the v2 streaming deadline. These cases do not claim a live provider upload or an independent five-minute per-attempt timeout.
 
 Capture the pre-fix failure and passing output with attempt counts or screenshots for every listed surface. The first scenario is highest risk. Verify it through the actual boundary to catch a false success.
 
@@ -191,6 +198,60 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     },
     "verdict": "pass",
     "resolution": "The test suite uses deterministic fake v1 and v2 endpoints; no disposable authenticated Sprite profile is available in this environment, so live provider confirmation remains outstanding."
+  },
+  {
+    "id": "retry",
+    "attempt": 2,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "7d05d778b03074c50984ed3ed266e2a9a5abf02fe961948bc0d37d7a05754133",
+    "observed": "The synthetic 54,390,946-byte helper transferred through the fake v1 filesystem and v2 streaming command, passed byte verification and cleanup, and retried the scripted reset without a partial launch.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log": "a3b28f8c7c5aa2d4eb2a8e9086c9564bd0649efb51a34cd6d020b155936641e2"
+    },
+    "verdict": "pass",
+    "resolution": "Fake v1/v2 endpoints were used; no authenticated disposable Sprite profile was available, so live provider confirmation remains outstanding."
+  },
+  {
+    "id": "terminal",
+    "attempt": 2,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "7d05d778b03074c50984ed3ed266e2a9a5abf02fe961948bc0d37d7a05754133",
+    "observed": "Actual CreateInstance failures preserved distinct safe size (exit 36), digest (37), probe, cleanup and unknown reasons. Failed-step progress, launch-completed events and persisted prepare results carried localized safe details without the sentinel. Gate and script exit cases, HTTP 403, cancellation and exhausted 503 retries stayed terminal.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log": "a3b28f8c7c5aa2d4eb2a8e9086c9564bd0649efb51a34cd6d020b155936641e2"
+    },
+    "verdict": "pass",
+    "resolution": "The provider was simulated locally; live disposable Sprite confirmation remains outstanding."
+  },
+  {
+    "id": "budget",
+    "attempt": 2,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "7d05d778b03074c50984ed3ed266e2a9a5abf02fe961948bc0d37d7a05754133",
+    "observed": "The v1 response-delay test still drains the request body first. Separate tests now hold a v1 request body until parent cancellation and hold the v2 stream through the parent deadline; request counts and cleanup were checked. No test claims the five-minute per-attempt timeout independently.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log": "a3b28f8c7c5aa2d4eb2a8e9086c9564bd0649efb51a34cd6d020b155936641e2"
+    },
+    "verdict": "pass",
+    "resolution": "These deterministic transport tests do not establish live Sprite behavior; live confirmation remains outstanding."
   }
 ]
 ```

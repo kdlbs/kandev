@@ -7,6 +7,7 @@ import { makeGitEnv } from "../../helpers/git-helper";
 
 export type RecoveryEstimateProfiles = {
   sprites: { id: string; name: string };
+  spritesSecond: { id: string; name: string };
   limited: { id: string; name: string };
   local: { id: string; name: string };
   worktree: { id: string; name: string };
@@ -22,9 +23,13 @@ export async function createRecoveryEstimateProfiles(
     const spriteExecutor = await apiClient.createExecutor(`Estimates Sprite ${suffix}`, "sprites");
     createdExecutorIds.push(spriteExecutor.id);
     const sprites = await apiClient.createExecutorProfile(spriteExecutor.id, {
-      name: `Journaled Sprite ${suffix}`,
+      name: `Northstar Sprite Profile ${suffix}`,
       // Profile creation requires a Sprites token source. This fixture value
       // is never used to launch a session or contact the provider.
+      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-placeholder-not-used" }],
+    });
+    const spritesSecond = await apiClient.createExecutorProfile(spriteExecutor.id, {
+      name: `Southstar Sprite Profile ${suffix}`,
       env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-placeholder-not-used" }],
     });
 
@@ -61,6 +66,7 @@ export async function createRecoveryEstimateProfiles(
 
     return {
       sprites,
+      spritesSecond,
       limited,
       local,
       worktree,

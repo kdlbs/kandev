@@ -5,6 +5,7 @@ import type { RecoveryEstimate } from "@/lib/types/http";
 
 const RESOURCE_LIFETIME_COPY = "Files stay until the workspace is removed";
 const JOURNALED_OUTPUT_COPY = "Missed messages can be restored";
+const DISCLOSURE_BUTTON_LABEL = "View recovery estimates";
 const RECOVERY_ESTIMATE_TEST_ID = "executor-recovery-estimate";
 
 const touchDrawer = vi.hoisted(() => ({ enabled: false }));
@@ -97,11 +98,28 @@ describe("ExecutorRecoveryEstimateInfo", () => {
         <ExecutorRecoveryEstimateInfo estimate={JOURNALED} />
       </TooltipProvider>,
     );
-    const trigger = screen.getByRole("button", { name: "View recovery estimates" });
+    const trigger = screen.getByRole("button", { name: DISCLOSURE_BUTTON_LABEL });
     fireEvent.click(trigger);
     expect((await screen.findByRole("tooltip")).textContent).toContain(JOURNALED_OUTPUT_COPY);
     fireEvent.keyDown(trigger, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("keeps Enter activation inside the disclosure button", () => {
+    const parentKeyDown = vi.fn();
+    render(
+      <TooltipProvider>
+        <div onKeyDown={parentKeyDown}>
+          <ExecutorRecoveryEstimateInfo estimate={JOURNALED} />
+        </div>
+      </TooltipProvider>,
+    );
+
+    fireEvent.keyDown(screen.getByRole("button", { name: DISCLOSURE_BUTTON_LABEL }), {
+      key: "Enter",
+    });
+
+    expect(parentKeyDown).not.toHaveBeenCalled();
   });
 
   it("includes the profile name in the row disclosure label", () => {

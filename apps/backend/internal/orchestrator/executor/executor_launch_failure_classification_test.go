@@ -257,10 +257,12 @@ func TestGenericLaunchFailureAlwaysOffersRetryLaunch(t *testing.T) {
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
 func TestSpriteSetupFailure(t *testing.T) {
 	exec := &Executor{}
+	const detail = "The agent controller checksum did not match after upload."
 	launchErr := &lifecycle.BootstrapFailure{
 		Operation: models.AgentErrorCauseOperationStart,
-		Code:      models.AgentErrorCauseCodeTransportUnavailable,
-		Detail:    "Could not install agentctl on Sprites: Sprite transfer timed out.",
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     models.AgentErrorCauseReasonSpriteControllerDigestMismatch,
+		Detail:    detail,
 		Cause:     errors.New("provider diagnostic sentinel must not persist"),
 	}
 
@@ -270,11 +272,12 @@ func TestSpriteSetupFailure(t *testing.T) {
 	}
 	cause := errorValue.Causes[0]
 	if cause.Operation != models.AgentErrorCauseOperationStart ||
-		cause.Code != models.AgentErrorCauseCodeTransportUnavailable ||
-		cause.Detail != launchErr.Detail {
+		cause.Code != models.AgentErrorCauseCodeUnknown ||
+		cause.Reason != models.AgentErrorCauseReasonSpriteControllerDigestMismatch ||
+		cause.Detail != detail {
 		t.Fatalf("bootstrap cause = %#v, want safe start transfer cause", cause)
 	}
-	if !strings.Contains(errorValue.Details, launchErr.Detail) {
+	if !strings.Contains(errorValue.Details, detail) {
 		t.Fatalf("launch details = %q, want safe installation reason", errorValue.Details)
 	}
 	if strings.Contains(errorValue.Details, "provider diagnostic sentinel") ||

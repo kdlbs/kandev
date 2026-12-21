@@ -67,6 +67,15 @@ test("recovery estimates follow the selected profile without moving task control
     await expect(rowTooltip).toHaveCount(0);
     await expect(testPage.getByRole("listbox")).toBeVisible();
     await expect(search).toHaveValue(profiles.sprites.name);
+    await spritesInfo.focus();
+    await testPage.keyboard.press("Enter");
+    await expect(rowTooltip).toContainText("Files stay until the workspace is removed");
+    await expect(testPage.getByRole("listbox")).toBeVisible();
+    await expect(search).toHaveValue(profiles.sprites.name);
+    await expect(selector).toContainText(profiles.worktree.name);
+    await testPage.keyboard.press("Escape");
+    await expect(testPage.getByRole("listbox")).toBeVisible();
+    await expect(search).toHaveValue(profiles.sprites.name);
     await spritesOption.click();
     await expect(selector).toContainText(profiles.sprites.name);
 
@@ -109,7 +118,7 @@ test("recovery estimates follow the selected profile without moving task control
     });
 
     await selectExecutorProfile(testPage, profiles.local.name);
-    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(0);
+    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(1);
     await expect(testPage.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
     await expect(title).toHaveValue("Recovery estimate draft");
     await expectTaskDescription(description, "Keep this prompt while executor profiles change.");
@@ -121,6 +130,7 @@ test("recovery estimates follow the selected profile without moving task control
     });
 
     await selectExecutorProfile(testPage, profiles.worktree.name);
+    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(1);
     const notice = testPage.getByTestId("task-create-dialog-supporting-notice");
     const cancel = testPage.getByTestId("submit-cancel");
     const startButton = testPage.getByTestId("submit-start-agent");

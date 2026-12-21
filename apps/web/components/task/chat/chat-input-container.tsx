@@ -455,6 +455,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     } else if (
       !props.isRestarting &&
+      !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
         isCompleted: p.isCompleted,

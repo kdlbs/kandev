@@ -94,6 +94,8 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/web/lib/ws/handlers/empty-turn-notice.ts",
     "apps/web/components/session/prepare-progress.tsx",
+    "apps/web/components/session/prepare-progress-status.ts",
+    "apps/web/components/session/prepare-progress.test.tsx",
     "apps/web/components/task/chat/composer-status-notices.tsx",
     "apps/web/components/task/chat/remote-continuity-view.ts",
     "apps/web/components/task/chat/messages/agent-error-label.ts",
@@ -114,6 +116,14 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/web/e2e/tests/workflow/workflow-agent-start-continuity.ts",
     "apps/web/e2e/helpers/remote-continuity.ts",
     "apps/web/components/task/chat/remote-continuity-summary.test.tsx",
+    "apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts",
+    "apps/web/components/task/chat/session-bootstrap-detail-fields.ts",
+    "apps/web/components/task/chat/session-bootstrap-sprite-recovery.ts",
+    "apps/web/components/task/chat/session-recovery-context.tsx",
+    "apps/web/components/task/chat/session-recovery-context.test.tsx",
+    "apps/web/components/task/task-chat-panel.tsx",
+    "apps/web/components/task/chat/chat-input-container.tsx",
+    "apps/web/components/task/chat/chat-input-container.test.tsx",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_error_chain_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_prepare_events_test.go",
@@ -130,8 +140,18 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/web/lib/session-last-agent-error.ts",
     "apps/web/components/task/chat/session-bootstrap-recovery-model.ts",
     "apps/web/components/task/chat/session-bootstrap-cause-labels.ts",
-    "apps/web/components/session/prepare-progress-status.ts",
     "apps/web/components/task/chat/messages/agent-status.tsx",
+    "apps/web/components/task/chat/message-list-footer.tsx",
+    "apps/web/components/task/chat/message-list-footer.test.tsx",
+    "apps/web/components/task/chat/message-list-shared.tsx",
+    "apps/web/components/task/chat/message-list-shared.test.tsx",
+    "apps/web/components/task/chat/last-agent-error-notice.tsx",
+    "apps/web/components/task/task-page-inner.tsx",
+    "apps/web/components/task/task-page-feedback.tsx",
+    "apps/web/components/task/task-page-recovery-feedback.test.tsx",
+    "apps/web/lib/active-session-recovery.ts",
+    "apps/web/lib/active-session-recovery.test.ts",
+    "apps/web/lib/sprite-controller-recovery.ts",
     "apps/web/components/task/chat/remote-continuity-summary.tsx",
     "apps/web/hooks/processed-turn-reply-outcomes.ts"
   ],
@@ -159,10 +179,10 @@ The example reason is illustrative and requires a verified size mismatch. No emp
         "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
       ],
       "owner": "02-feedback",
-      "setup": "Synchronous first helper failure with start ID, with and without prepare_result",
-      "action": "Open details and reload the task",
-      "expected": "The same safe installation reason survives reload without empty reply or unchecked history advice",
-      "check": "TestSpriteSetupFailure and Playwright check safe causes, turn outcome none, live and reloaded details, no history Resume or raw output",
+      "setup": "A real CreateInstance controller-upload failure and a fresh CREATED remote session with a digest failure, with and without prepare_result",
+      "action": "Classify the upload boundary, publish and persist the failed preparation, then reload both fixture variants",
+      "expected": "The size and digest causes stay distinct and actionable. The fresh failed session has no messages or turns, setup recovery remains visible, and no remote-disconnect warning or duplicate Resume appears",
+      "check": "TestSpritesCreateInstanceClassifiesControllerUploadFailure verifies safe causes, failed step, event and prepare_result; TestSpriteSetupFailure verifies durable cause projection; desktop and phone Playwright check both persisted result variants",
       "surfaces": [
         "desktop/details",
         "phone/details"
@@ -661,6 +681,191 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     },
     "verdict": "pass",
     "resolution": "Re-ran the projection test because the prior task digest no longer matched the updated base."
+  },
+  {
+    "id": "initial-upload",
+    "attempt": 3,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
+    "observed": "The backend projection regression and desktop/phone Playwright runs passed for tagged and untagged CREATED remote preparation across tab switch and reload, with no transient disconnect warning. Both runs also checked fresh failed setup with and without persisted prepare_result.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload\"",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload on a phone\""
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-fresh-failure.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-continuity-projection.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-with-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-without-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-fresh-failure.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png": "6f268dd239647a1c43d1ae30d64b368dc8de0e485156c6b5e65107201ccc96cd",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png": "f157385fbc6fe43dddff9b90e35a8ac3688ad9842d45f5254991898844a1218c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-fresh-failure.log": "d2cb03b06a2ad68a05c26e06437d6b9da31d21925418b0e291651e5dedf27548",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-continuity-projection.log": "e7d21e18ffed391282de0f4985eb7d4bfddb5eb16bfc1b2d18b06acf336b80d9",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-with-result.png": "629f10b585c8b620beb2b1402567a673ec28ed6d66b14ffd46be4559dfbf2b8d",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-without-result.png": "b126d83dac87769d335a1c901a5e2ec7416d6bbf236ffd8a97ba75a500f309a2",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-fresh-failure.log": "b1ff38bba10c2e5004cd32a631857873e63d36e46d024bf185e6f847b953c291",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png": "554a21df3c3fafa513b3b6ca36e0698ee0679e8e41d283c4525a95ed370baacb",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png": "806bceb727d80a4ffca8348a15d7c4cd3b1e17de9e50bb40fef9ebecfa36bbb0",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png": "2b192b62c52880d6ba233858c28d159bfd11e3df1c157a94a01cdf302467f32a",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png": "5323d0656154e0a37ee1dbf0a27c416a1963b0bd53940562f82e395a2fb6d34c"
+    },
+    "verdict": "pass",
+    "resolution": "The UI upload fixtures seed controller state in the local database; they do not call a live Sprite provider.",
+    "review": {
+      "desktop/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Preparation progress is the only recovery surface during a confirmed fresh upload.",
+        "visual_verdict": "pass",
+        "visual": "The active upload step is visible with no disconnect warning or resume action."
+      },
+      "desktop/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reload state keeps one clear preparation status.",
+        "visual_verdict": "pass",
+        "visual": "The active upload remains visible after reload without recovery chrome."
+      },
+      "phone/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone state presents progress without competing recovery actions.",
+        "visual_verdict": "pass",
+        "visual": "The upload step stays visible in the phone chat layout."
+      },
+      "phone/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload preserves the same single progress owner.",
+        "visual_verdict": "pass",
+        "visual": "The preparation step remains readable and no disconnect warning flashes."
+      }
+    }
+  },
+  {
+    "id": "failed",
+    "attempt": 3,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
+    "observed": "The fake provider CreateInstance boundary tests distinguish exit 36 size mismatch from 37 digest mismatch, plus probe, cleanup and unknown errors; normalized cause, failed step, event and prepare_result stay safe. The durable failure test passed. Desktop and phone reload variants have no messages or turns, show one actionable setup recovery, and suppress duplicate disconnect/history warnings.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure)$' -count=1",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload\"",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload on a phone\""
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-fresh-failure.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-with-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-without-result.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-fresh-failure.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-with-result-chromium.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-without-result-chromium.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-with-result-mobile-chrome.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-without-result-mobile-chrome.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png": "6f268dd239647a1c43d1ae30d64b368dc8de0e485156c6b5e65107201ccc96cd",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png": "f157385fbc6fe43dddff9b90e35a8ac3688ad9842d45f5254991898844a1218c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-fresh-failure.log": "d2cb03b06a2ad68a05c26e06437d6b9da31d21925418b0e291651e5dedf27548",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-focused-tests.log": "a3b28f8c7c5aa2d4eb2a8e9086c9564bd0649efb51a34cd6d020b155936641e2",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-with-result.png": "629f10b585c8b620beb2b1402567a673ec28ed6d66b14ffd46be4559dfbf2b8d",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-failed-without-result.png": "b126d83dac87769d335a1c901a5e2ec7416d6bbf236ffd8a97ba75a500f309a2",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-fresh-failure.log": "b1ff38bba10c2e5004cd32a631857873e63d36e46d024bf185e6f847b953c291",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-with-result-chromium.png": "5373abceb2c9a2e565f6941e51fbf81375200e198e8c9926f0b9b59746f16863",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-without-result-chromium.png": "2d71c6912c9f557cf41b12963ed8516e0942f72576d725e6605ae2e6fcba5b92",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-with-result-mobile-chrome.png": "cb98b5a4127bb7b4095d1d438a7ee4aec67af11e9d24def48d460a3b3259f71b",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-without-result-mobile-chrome.png": "33840c9f4a6bc817b245fd241ac5fc9a09320925b8151dae7a341b3daae9586a"
+    },
+    "verdict": "pass",
+    "resolution": "The provider and database failure fixtures are controlled local simulations; no live provider confirmation is available.",
+    "review": {
+      "desktop/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-with-result-chromium.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A typed setup recovery card owns the failure and keeps one retry action.",
+        "visual_verdict": "pass",
+        "visual": "The specific upload failure is visible without saved-history warnings or duplicate Resume actions."
+      },
+      "phone/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-with-result-mobile-chrome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone failure state has one recovery owner and one retry action.",
+        "visual_verdict": "pass",
+        "visual": "The typed upload failure remains readable without competing disconnect or history advice."
+      }
+    }
+  },
+  {
+    "id": "interrupted",
+    "attempt": 3,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
+    "observed": "Desktop and phone browser regressions kept the genuine transport interruption warning and safe recovery controls, and kept the real agent initialization error on its normal path while the fresh Sprite setup owner suppresses only duplicate surfaces.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep 'real transport loss stays visible|real first launch surfaces its agent initialization failure'",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep 'real transport loss stays visible|real first launch surfaces its agent initialization failure'"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-preserved-errors.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-preserved-errors.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png": "053741029a9cafb888db8bb548d2ecb590ee1dd278944dc68e145604b9e5111b",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-preserved-errors.log": "636ca80410af095de29b28644e98ccd841117ff95da0aff77975e5fb1b15b944",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png": "ffefbec8ddbc0cfe4788898385e0927a8e6bc3469e9d6ba8e16c1bc46b27192c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-preserved-errors.log": "e87ba65a2c027e083d93615dfd8ff5bd5487458b6b922976a23789afafdabaec"
+    },
+    "verdict": "pass",
+    "resolution": "The startup recovery owner is restricted to typed fresh Sprite controller failures; genuine interruption and initialization error paths remain on the existing recovery UI.",
+    "review": {
+      "desktop/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The actual interruption keeps its existing resume and safe recovery controls.",
+        "visual_verdict": "pass",
+        "visual": "The remote continuity warning remains visible for a genuine interrupted session."
+      },
+      "phone/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone recovery keeps the established action set for a genuine interruption.",
+        "visual_verdict": "pass",
+        "visual": "The interruption warning and safe recovery controls remain reachable on phone."
+      }
+    }
+  },
+  {
+    "id": "parked",
+    "attempt": 3,
+    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
+    "observed": "The projection regression asserts that parked or unstarted remote CREATED sessions, stale markers and failed lookups do not imply active preparation or attachment.",
+    "commands": [
+      "go -C apps/backend test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-continuity-projection.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-continuity-projection.log": "e7d21e18ffed391282de0f4985eb7d4bfddb5eb16bfc1b2d18b06acf336b80d9"
+    },
+    "verdict": "pass",
+    "resolution": "The preparation projection still requires current preparation evidence and reliable lookup results, so stale, parked and unknown states do not imply attachment."
   }
 ]
 ```

@@ -57,32 +57,33 @@ func TestPreparationAttemptKeepsEnvironmentOutcome(t *testing.T) {
 	}
 }
 
-func TestLaunchApplyPrepareResultPublishesSafeCorrelatedSpriteFailure(t *testing.T) {
+func TestLaunchPrepareCompletionProjectsSpriteControllerFailure(t *testing.T) {
 	mgr, eventBus := newPrepareEventsTestManager(t, "profile-sprite-failure")
 	startedAt := time.Now().UTC()
-	err := mgr.launchApplyPrepareResult(
-		&LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"},
-		&EnvPrepareResult{
-			Success: false, PreparationID: "preparation-sprite", PreparationStartedAt: startedAt,
-			ErrorMessage: "provider diagnostic sentinel",
-			Error:        &spriteCommandExitError{status: 36},
-			Steps: []PrepareStep{{
-				Name: "Uploading agent controller", Status: PrepareStepFailed,
-				Error: "provider diagnostic sentinel", Output: "provider diagnostic sentinel",
-			}},
-		},
-		new(string), new(string), new(string), new(string),
-	)
+	req := &LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"}
+	failure := spriteControllerBootstrapFailure(&ExecutorCreateRequest{}, errors.Join(
+		&spriteCommandExitError{status: 36}, errors.New("provider diagnostic sentinel"),
+	))
+	recorder := newPrepareProgressRecorder(nil)
+	recorder.preparationID = "preparation-sprite"
+	recorder.preparationStartedAt = startedAt
+	recorder.AppendStep(PrepareStep{
+		Name: "Uploading agent controller", Status: PrepareStepFailed,
+		Error: "provider diagnostic sentinel", Output: "provider diagnostic sentinel",
+	})
+	result := &EnvPrepareResult{Success: true}
+	mgr.publishLaunchPrepareCompleted(req, result, recorder, "/workspace", false, failure)
 
-	require.Error(t, err)
 	completed := prepareCompletedPayloads(eventBus)
 	require.Len(t, completed, 1)
 	require.Equal(t, "preparation-sprite", completed[0].PreparationID)
 	require.Equal(t, startedAt.Format(time.RFC3339Nano), completed[0].PreparationStartedAt)
-	require.Contains(t, completed[0].ErrorMessage, "Could not install agentctl on Sprites")
+	require.Equal(t, failure.SafeDetail(), completed[0].ErrorMessage)
 	require.NotContains(t, completed[0].ErrorMessage, "provider diagnostic sentinel")
-	require.Equal(t, "Could not install agentctl on Sprites: Sprite command exited with status 36.", completed[0].Steps[0].Error)
+	require.Equal(t, failure.SafeDetail(), completed[0].Steps[0].Error)
 	require.Empty(t, completed[0].Steps[0].Output)
+	require.Equal(t, failure.SafeDetail(), result.ErrorMessage)
+	require.Equal(t, failure.SafeDetail(), result.Steps[0].Error)
 	encoded, marshalErr := json.Marshal(completed[0])
 	require.NoError(t, marshalErr)
 	require.NotContains(t, string(encoded), "provider diagnostic sentinel")

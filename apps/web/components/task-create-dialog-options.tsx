@@ -386,7 +386,6 @@ const POLICY_REASON_KEYS = {
 } as const;
 
 function profileRecoveryEstimate(profile: ExecutorProfile) {
-  if (["local", "local_pc", "worktree"].includes(profile.executor_type ?? "local")) return null;
   return normalizeRecoveryEstimate(profile.recovery_estimate);
 }
 
@@ -417,14 +416,17 @@ function renderExecutorProfileOptionLabel({
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
         <span className="flex min-w-0 items-center justify-between gap-2">
-          <span className="truncate">{profile.name}</span>
+          <span data-testid="executor-profile-option-name" className="min-w-0 flex-1 truncate">
+            {profile.name}
+          </span>
           {executorLabel && (
             <Badge
+              data-testid="executor-profile-option-provider"
               aria-hidden={executorLabel === profile.name}
               variant="outline"
-              className="shrink-0 text-xs"
+              className="min-w-0 max-w-12 shrink overflow-hidden text-xs"
             >
-              {executorLabel}
+              <span className="block min-w-0 max-w-full truncate">{executorLabel}</span>
             </Badge>
           )}
         </span>

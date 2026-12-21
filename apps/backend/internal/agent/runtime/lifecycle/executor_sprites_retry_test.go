@@ -1,11 +1,14 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -118,6 +121,32 @@ func TestSpritesUploadFailureClassification(t *testing.T) {
 		require.Equal(t, []string{"write", "exec", "write", "exec"}, api.operations)
 	})
 
+	t.Run("exhausted v1 503 responses stop at the retry limit", func(t *testing.T) {
+		api := newSpritesAPIServer(t)
+		api.fileStatus = http.StatusServiceUnavailable
+		api.fileStatuses = []int{
+			http.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
+			http.StatusServiceUnavailable,
+		}
+		api.execHandler = newExecHandler()
+		executor := newTestSpritesExecutor(nil)
+		executor.spriteAPIBaseURL = api.server.URL
+		client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+
+		err := executor.writeFileWithRetry(ctx, "test-token", client.Sprite("kandev-abc"), spriteBackendV1,
+			"/usr/local/bin", "/usr/local/bin/agentctl", []byte("helper"), 0o755)
+		require.ErrorContains(t, err, "HTTP 503")
+
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		require.Len(t, api.fileWrites, spriteUploadMaxRetries+1)
+		require.Len(t, api.operations, (spriteUploadMaxRetries+1)*2)
+	})
+
 	t.Run("terminal promotion exit does not retry and keeps its status", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
 		api.fileStatus = http.StatusCreated
@@ -136,6 +165,19 @@ func TestSpritesUploadFailureClassification(t *testing.T) {
 		defer api.mu.Unlock()
 		require.Len(t, api.fileWrites, 1)
 		require.Equal(t, []string{"write", "exec", "exec"}, api.operations)
+	})
+
+	t.Run("gate and publish exits do not retry", func(t *testing.T) {
+		for _, gate := range []int{80, 81} {
+			t.Run("gate-"+strconv.Itoa(gate), func(t *testing.T) {
+				testSpriteTerminalTransferExit(t, gate)
+			})
+		}
+		for status := 30; status <= 39; status++ {
+			t.Run(strconv.Itoa(status), func(t *testing.T) {
+				testSpriteTerminalTransferExit(t, status)
+			})
+		}
 	})
 
 	t.Run("cleanup failure preserves primary and cleanup categories without retry", func(t *testing.T) {
@@ -158,6 +200,34 @@ func TestSpritesUploadFailureClassification(t *testing.T) {
 		require.Len(t, api.fileWrites, 1)
 		require.Equal(t, []string{"write", "exec"}, api.operations)
 	})
+}
+
+func testSpriteTerminalTransferExit(t *testing.T, status int) {
+	t.Helper()
+	api := newSpritesAPIServer(t)
+	api.fileStatus = http.StatusCreated
+	api.execHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).
+			Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.WriteJSON(map[string]any{"type": "exit", "exit_code": status})
+	})
+	executor := newTestSpritesExecutor(nil)
+	executor.spriteAPIBaseURL = api.server.URL
+	client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err := executor.writeFileWithRetry(ctx, "test-token", client.Sprite("kandev-abc"), spriteBackendV1,
+		"/usr/local/bin", "/usr/local/bin/agentctl", []byte("helper"), 0o755)
+	require.ErrorContains(t, err, "status "+strconv.Itoa(status))
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	require.Len(t, api.fileWrites, 1)
+	require.Equal(t, []string{"write", "exec", "exec"}, api.operations)
 }
 
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
@@ -195,4 +265,108 @@ func TestSpritesUploadBudget(t *testing.T) {
 	err = uploadClient.Sprite("fixture").Filesystem().WriteFileContext(ctx, "/tmp/helper", []byte("helper"), 0o600)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, requests.Load())
+}
+
+func TestSpritesUploadCancellationAndV2Deadline(t *testing.T) {
+	t.Run("v1 request body stall stops when the parent is canceled", func(t *testing.T) {
+		bodyStarted := make(chan struct{})
+		serverStopped := make(chan struct{})
+		var startedOnce sync.Once
+		var writes atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method == http.MethodPut && strings.HasSuffix(req.URL.Path, "/fs/write") {
+				writes.Add(1)
+				startedOnce.Do(func() { close(bodyStarted) })
+				select {
+				case <-req.Context().Done():
+				case <-serverStopped:
+				}
+				return
+			}
+			if req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/exec") {
+				conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).
+					Upgrade(w, req, nil)
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				_ = conn.WriteJSON(map[string]any{"type": "exit", "exit_code": 0})
+				return
+			}
+			http.NotFound(w, req)
+		}))
+		defer func() {
+			close(serverStopped)
+			server.Close()
+		}()
+		executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+		client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
+		ctx, cancel := context.WithCancel(t.Context())
+		finished := make(chan error, 1)
+		go func() {
+			finished <- executor.writeFileWithRetry(ctx, "fixture-token", client.Sprite("fixture"), spriteBackendV1,
+				"/usr/local/bin", "/usr/local/bin/agentctl", bytes.Repeat([]byte("x"), 8<<20), 0o755)
+		}()
+
+		<-bodyStarted
+		cancel()
+		err := <-finished
+		require.ErrorIs(t, err, context.Canceled)
+		require.EqualValues(t, 1, writes.Load())
+	})
+
+	t.Run("v2 streaming command ends at the parent deadline", func(t *testing.T) {
+		var uploadCommands atomic.Int32
+		var cleanupCommands atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method != http.MethodGet || !strings.HasSuffix(req.URL.Path, "/exec") {
+				http.NotFound(w, req)
+				return
+			}
+			command := strings.Join(req.URL.Query()["cmd"], " ")
+			isCleanup := strings.Contains(command, spriteCleanupScript())
+			if isCleanup {
+				cleanupCommands.Add(1)
+			} else {
+				uploadCommands.Add(1)
+			}
+			conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).
+				Upgrade(w, req, nil)
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+			if err := conn.WriteJSON(map[string]any{"type": "session_info", "session_id": "fixture", "tty": false}); err != nil {
+				return
+			}
+			for {
+				frameType, frame, readErr := conn.ReadMessage()
+				if readErr != nil || frameType != websocket.BinaryMessage || len(frame) == 0 {
+					return
+				}
+				if frame[0] == 4 {
+					if isCleanup {
+						_ = conn.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+						return
+					}
+					for {
+						if _, _, readErr = conn.ReadMessage(); readErr != nil {
+							return
+						}
+					}
+				}
+			}
+		}))
+		defer server.Close()
+		executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+		client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+		defer cancel()
+
+		err := executor.writeFileWithRetry(ctx, "fixture-token", client.Sprite("fixture"), spriteBackendV2,
+			"/usr/local/bin", "/usr/local/bin/agentctl", []byte("helper"), 0o755)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.EqualValues(t, 1, uploadCommands.Load())
+		require.EqualValues(t, 1, cleanupCommands.Load())
+	})
 }

@@ -41,11 +41,57 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await expect(outerPicker).toBeVisible();
     const search = testPage.getByPlaceholder("Search profiles...");
     const spritesOption = testPage.getByRole("option").filter({ hasText: profiles.sprites.name });
+    const spritesSecondOption = testPage
+      .getByRole("option")
+      .filter({ hasText: profiles.spritesSecond.name });
     const spritesInfo = testPage.getByRole("button", {
       name: `View recovery estimates for ${profiles.sprites.name}`,
     });
     await expect(spritesOption).toBeVisible();
+    await expect(spritesSecondOption).toBeVisible();
     await expect(spritesOption).not.toContainText("Files stay until the workspace is removed");
+
+    const phoneViewport = testPage.viewportSize();
+    expect(phoneViewport).not.toBeNull();
+    await testPage.setViewportSize({ width: 320, height: phoneViewport!.height });
+    await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(320);
+    const profileWidths = await Promise.all(
+      [spritesOption, spritesSecondOption].map(async (option) => {
+        const name = option.getByTestId("executor-profile-option-name");
+        const provider = option.getByTestId("executor-profile-option-provider");
+        const [nameWidth, providerWidth] = await Promise.all([
+          name.evaluate((element) => ({
+            visible: element.clientWidth,
+            content: element.scrollWidth,
+          })),
+          provider.evaluate((element) => element.clientWidth),
+        ]);
+        const optionWidth = await option.evaluate((element) => element.clientWidth);
+        return { nameWidth, providerWidth, optionWidth };
+      }),
+    );
+    for (const { nameWidth, providerWidth, optionWidth } of profileWidths) {
+      expect(
+        nameWidth.visible,
+        JSON.stringify({ nameWidth, providerWidth, optionWidth }),
+      ).toBeGreaterThanOrEqual(80);
+      expect(nameWidth.content).toBeGreaterThan(nameWidth.visible);
+      expect(providerWidth).toBeGreaterThan(0);
+      expect(providerWidth).toBeLessThanOrEqual(52);
+    }
+    await expect(spritesOption.getByTestId("executor-profile-option-name")).toHaveText(
+      /^Northstar Sprite Profile/,
+    );
+    await expect(spritesSecondOption.getByTestId("executor-profile-option-name")).toHaveText(
+      /^Southstar Sprite Profile/,
+    );
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("phone-profile-menu-320px.png"),
+    });
+    await testPage.setViewportSize(phoneViewport!);
+    await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(phoneViewport!.width);
+
     await search.fill("profile that does not exist");
     await expect(spritesOption).toHaveCount(0);
     await expect(spritesInfo).toHaveCount(0);
@@ -64,6 +110,16 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await expect(rowEstimateSheet.getByTestId("executor-recovery-estimate")).toContainText(
       "Missed messages can be restored",
     );
+    await testPage.keyboard.press("Escape");
+    await expect(rowEstimateSheet).toHaveCount(0);
+    await expect(outerPicker).toBeVisible();
+    await expect(search).toHaveValue(profiles.sprites.name);
+    await spritesInfo.focus();
+    await testPage.keyboard.press("Enter");
+    await expect(rowEstimateSheet).toBeVisible();
+    await expect(outerPicker).toBeVisible();
+    await expect(search).toHaveValue(profiles.sprites.name);
+    await expect(selector).toContainText(profiles.worktree.name);
     await testPage.keyboard.press("Escape");
     await expect(rowEstimateSheet).toHaveCount(0);
     await expect(outerPicker).toBeVisible();
@@ -144,7 +200,7 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await testPage.keyboard.press("Escape");
 
     await selectExecutorProfile(testPage, profiles.local.name);
-    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(0);
+    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(1);
     await expect(estimateSheet).toHaveCount(0);
     await expect(title).toHaveValue("Phone recovery estimate draft");
     await expectTaskDescription(description, "Keep this prompt while executor profiles change.");
@@ -167,6 +223,7 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     });
 
     await selectExecutorProfile(testPage, profiles.worktree.name);
+    await expect(testPage.getByRole("button", { name: "View recovery estimates" })).toHaveCount(1);
     const notice = testPage.getByTestId("task-create-dialog-supporting-notice");
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("A git worktree will be created from the base branch.");

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 const START_FRESH_TEST_ID = "remote-continuity-start-fresh";
 const START_FRESH_CONFIRMATION_TEST_ID = "remote-continuity-start-fresh-confirmation";
 const CONFIRM_START_FRESH_TEST_ID = "remote-continuity-confirm-start-fresh";
+const REMOTE_CONTINUITY_WARNING_TEST_ID = "remote-continuity-warning";
+const REMOTE_CONTINUITY_RESUME_TEST_ID = "remote-continuity-resume";
 const TASK_ID = "task-1";
 const SESSION_ID = "session-1";
 
@@ -142,9 +144,9 @@ describe("remote continuity recovery status", () => {
     render(<RemoteContinuitySummary session={preparing} />);
 
     expect(screen.queryByTestId("remote-continuity-summary")).toBeNull();
-    expect(screen.queryByTestId("remote-continuity-warning")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
     expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
-    expect(screen.queryByTestId("remote-continuity-resume")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
   });
 
   it("keeps recovery ownership stable through startup progress and retires it when healthy", () => {
@@ -182,16 +184,75 @@ describe("remote continuity recovery status", () => {
     rendered.rerender(<RemoteContinuitySummary session={healthy} />);
     expect(mocks.recoveryStateKeys.at(-1)).not.toBe(failedKey);
   });
+});
 
+describe("Sprite controller setup failure continuity", () => {
+  it("hides disconnect advice after a confirmed fresh Sprite controller setup failure", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      execution_runtime: null,
+      error_message: "The agent controller could not be uploaded to Sprites.",
+      metadata: {
+        prepare_result: {
+          success: false,
+          error_message: "The agent controller could not be uploaded to Sprites.",
+        },
+        last_agent_error: {
+          message: "The agent could not start.",
+          causes: [
+            {
+              operation: "start",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+              detail: "The agent controller checksum did not match after upload.",
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.queryByTestId("remote-continuity-summary")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
+  it("keeps Resume for a Sprite failure that happened during an existing session", () => {
+    const interrupted = {
+      ...remoteSession("resume"),
+      metadata: {
+        last_agent_error: {
+          message: "The agent could not resume.",
+          causes: [
+            {
+              operation: "resume",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={interrupted} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+});
+
+describe("remote continuity recovery status", () => {
   it("shows a progress label while Resume is pending", () => {
     mocks.busyAction = "resume";
     render(<RemoteContinuitySummary session={remoteSession("resume")} />);
 
-    const resume = screen.getByTestId("remote-continuity-resume") as HTMLButtonElement;
+    const resume = screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID) as HTMLButtonElement;
     expect(resume.disabled).toBe(true);
     expect(resume.textContent).toBe(mocks.resumingLabel);
     expect(resume.getAttribute("aria-label")).toBe("Resume");
-    expect(screen.getByTestId("remote-continuity-warning").textContent).toContain(
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
       mocks.resumingLabel,
     );
   });

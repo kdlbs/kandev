@@ -137,6 +137,109 @@ function completeActivePreparation(options: {
   }
 }
 
+function failActiveSpriteControllerPreparation(options: {
+  backend: BackendContext;
+  sessionId: string;
+  marker: PreparationMarker;
+  includePrepareResult: boolean;
+}) {
+  const { backend, sessionId, marker, includePrepareResult } = options;
+  const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    const row = database
+      .prepare("SELECT metadata, task_id FROM task_sessions WHERE id = ?")
+      .get(sessionId) as { metadata?: string; task_id: string } | undefined;
+    if (!row) throw new Error(`Missing seeded session ${sessionId}`);
+    const task = database
+      .prepare("SELECT workspace_id FROM tasks WHERE id = ?")
+      .get(row.task_id) as { workspace_id?: string } | undefined;
+    if (!task?.workspace_id) throw new Error(`Missing task for session ${sessionId}`);
+    const metadata = JSON.parse(row.metadata || "{}") as Record<string, unknown>;
+    const detail = "The agent controller checksum did not match after upload.";
+    const occurredAt = new Date().toISOString();
+    const stamp = `sprite-controller-failure-${sessionId}`;
+    const causes = [
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "sprite_controller_digest_mismatch",
+        detail,
+      },
+    ];
+    if (includePrepareResult) {
+      metadata.prepare_result = {
+        ...marker,
+        status: "failed",
+        error_message: detail,
+        steps: [{ name: "Uploading agent controller", status: "failed", error: detail }],
+      };
+    } else {
+      delete metadata.prepare_result;
+    }
+    metadata.last_agent_error = {
+      scope: "session",
+      stamp,
+      occurred_at: occurredAt,
+      message: "The agent could not start.",
+      phase: "bootstrap",
+      causes,
+    };
+    const activeError = {
+      scope: "session",
+      session_id: sessionId,
+      stamp,
+      occurred_at: occurredAt,
+      preview: "The agent could not start.",
+      phase: "bootstrap",
+      causes,
+    };
+    const summaryRow = database
+      .prepare("SELECT summary, revision FROM task_status_summaries WHERE task_id = ?")
+      .get(row.task_id) as { summary?: string; revision?: number } | undefined;
+    const summary = JSON.parse(summaryRow?.summary || "{}") as Record<string, unknown>;
+    summary.primary_session = { id: sessionId, state: "FAILED" };
+    summary.has_running_session = false;
+    summary.active_error = activeError;
+
+    database.exec("BEGIN IMMEDIATE");
+    database
+      .prepare(
+        `UPDATE task_sessions
+         SET state = 'FAILED', error_message = ?, metadata = ?
+         WHERE id = ?`,
+      )
+      .run(detail, JSON.stringify(metadata), sessionId);
+    database.prepare("DELETE FROM executors_running WHERE session_id = ?").run(sessionId);
+    if (summaryRow) {
+      database
+        .prepare(
+          `UPDATE task_status_summaries
+           SET revision = ?, summary = ?, updated_at = ?
+           WHERE task_id = ?`,
+        )
+        .run((summaryRow.revision ?? 0) + 1, JSON.stringify(summary), occurredAt, row.task_id);
+    } else {
+      database
+        .prepare(
+          `INSERT INTO task_status_summaries (task_id, workspace_id, revision, summary, updated_at)
+           VALUES (?, ?, 1, ?, ?)`,
+        )
+        .run(row.task_id, task.workspace_id, JSON.stringify(summary), occurredAt);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // Preserve the fixture error if SQLite already ended the transaction.
+    }
+    throw error;
+  } finally {
+    database.close();
+  }
+}
+
 async function observeRecoveryActions(page: Page, key: string) {
   await page.addInitScript((storageKey) => {
     const selectors = [
@@ -176,6 +279,95 @@ async function assertNoRecoveryActions(page: Page, key: string) {
     key,
   );
   expect(events).toEqual([]);
+}
+
+async function assertFailedFreshSpritePreparation(options: {
+  backend: BackendContext;
+  apiClient: ApiClient;
+  page: Page;
+  marker: PreparationMarker;
+  session: SessionPage;
+  sessionId: string;
+  observationKey: string;
+  testInfo: TestInfo;
+  prCapture: PrAssetCapture;
+  includePrepareResult: boolean;
+}) {
+  const {
+    backend,
+    apiClient,
+    page,
+    marker,
+    session,
+    sessionId,
+    observationKey,
+    testInfo,
+    prCapture,
+    includePrepareResult,
+  } = options;
+  failActiveSpriteControllerPreparation({ backend, sessionId, marker, includePrepareResult });
+  const failed = (await apiClient.getTaskSession(sessionId)).session;
+  expect(failed.state).toBe("FAILED");
+  expect(failed.agent_execution_id ?? "").toBe("");
+  expect(failed.metadata?.last_agent_error).toBeTruthy();
+  expect(failed.metadata?.agent_start_attempt_id).toBe(`start-${sessionId}`);
+  if (includePrepareResult) {
+    expect(failed.metadata?.prepare_result).toMatchObject({ status: "failed" });
+  } else {
+    expect(failed.metadata?.prepare_result).toBeUndefined();
+  }
+  expect((await apiClient.listSessionMessages(sessionId)).messages).toEqual([]);
+  expect((await apiClient.listSessionTurns(sessionId)).turns).toEqual([]);
+
+  await page.reload();
+  await session.waitForLoad();
+  const panel = session.activeChat().getByTestId("prepare-progress-panel");
+  if (includePrepareResult) {
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("data-status", "failed");
+    await panel.getByRole("button", { name: /show preparation details/i }).click();
+    await expect(panel).toContainText("Uploading agent controller");
+  } else {
+    if (await panel.count()) await expect(panel).toHaveAttribute("data-status", "failed");
+  }
+  await assertNoRecoveryActions(page, observationKey);
+  await expect(page.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+  await expect(page.getByTestId("last-agent-error-notice")).toHaveCount(0);
+  await expect(page.getByText(/Agent has encountered an error/i)).toHaveCount(0);
+  const setupRecovery = page.getByTestId("session-bootstrap-recovery-card");
+  await expect(setupRecovery).toBeVisible();
+  await expect(setupRecovery).toContainText("checksum mismatch");
+  await expect(setupRecovery).toContainText(/retry/i);
+  await expect(page.getByTestId("recovery-resume-button")).toHaveCount(1);
+  await prCapture.screenshot(
+    `remote-initial-upload-failed-${includePrepareResult ? "with" : "without"}-result-${testInfo.project.name}`,
+    {
+      caption:
+        "A failed fresh controller upload shows setup failure without remote disconnect advice.",
+    },
+  );
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath(
+      `remote-initial-upload-failed-${includePrepareResult ? "with" : "without"}-result.png`,
+    ),
+  });
+}
+
+async function verifyFreshSpriteSetupFailureVariants(options: {
+  backend: BackendContext;
+  apiClient: ApiClient;
+  page: Page;
+  marker: PreparationMarker;
+  session: SessionPage;
+  sessionId: string;
+  observationKey: string;
+  testInfo: TestInfo;
+  prCapture: PrAssetCapture;
+}) {
+  for (const includePrepareResult of [true, false]) {
+    await assertFailedFreshSpritePreparation({ ...options, includePrepareResult });
+  }
 }
 
 async function runActivePreparationVariant(options: ScenarioOptions, tagged: boolean) {
@@ -257,19 +449,33 @@ async function runActivePreparationVariant(options: ScenarioOptions, tagged: boo
       caption: "Reload and a browser tab switch preserve preparation without a disconnect warning.",
     });
 
-    completeActivePreparation({
-      backend,
-      sessionId,
-      taskId: task.id,
-      executorId: executor.id,
-      profileId: profile.id,
-      marker,
-    });
-    await page.reload();
-    await session.waitForLoad();
-    const attached = (await apiClient.getTaskSession(sessionId)).session;
-    expect(attached.state).toBe("RUNNING");
-    expect(attached.recovery_summary?.connection).toBe("connected");
+    if (tagged) {
+      await verifyFreshSpriteSetupFailureVariants({
+        backend,
+        apiClient,
+        page,
+        marker,
+        session,
+        sessionId,
+        observationKey,
+        testInfo,
+        prCapture,
+      });
+    } else {
+      completeActivePreparation({
+        backend,
+        sessionId,
+        taskId: task.id,
+        executorId: executor.id,
+        profileId: profile.id,
+        marker,
+      });
+      await page.reload();
+      await session.waitForLoad();
+      const attached = (await apiClient.getTaskSession(sessionId)).session;
+      expect(attached.state).toBe("RUNNING");
+      expect(attached.recovery_summary?.connection).toBe("connected");
+    }
   } finally {
     if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
     if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);

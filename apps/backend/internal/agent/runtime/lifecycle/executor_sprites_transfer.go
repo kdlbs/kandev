@@ -311,7 +311,9 @@ func (r *SpritesExecutor) writeFileWithRetry(
 	}
 	backoff := 700 * time.Millisecond
 	for attempt := 1; attempt <= spriteUploadMaxRetries+1; attempt++ {
-		err := r.writeSpriteFileOnce(ctx, token, sprite, backend, allowedRoot, destination, data, mode)
+		attemptCtx, cancel := context.WithTimeout(ctx, spriteUploadAttemptTimeout)
+		err := r.writeSpriteFileOnce(attemptCtx, token, sprite, backend, allowedRoot, destination, data, mode)
+		cancel()
 		if err == nil {
 			return nil
 		}

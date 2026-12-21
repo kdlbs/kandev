@@ -251,7 +251,7 @@ function renderTouchExecutorProfileOption(
       value={option.value}
       keywords={keywords}
       disabled={option.disabled}
-      className={cn("min-w-0 flex-1 min-h-12 py-2", option.renderOptionAction && "pr-7")}
+      className="min-w-0 flex-1 min-h-12 py-2"
       onSelect={() => {
         if (option.disabled) return;
         onValueChange(option.value);

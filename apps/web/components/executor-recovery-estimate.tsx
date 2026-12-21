@@ -51,6 +51,10 @@ export function ExecutorRecoveryEstimateInfo({
     : t("task:recoveryEstimateInfoLabel");
   const title = t("task:recoveryEstimateInfoTitle");
   const handleEscape = (event: React.KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.stopPropagation();
+      return;
+    }
     if (event.key !== "Escape" || !open) return;
     event.preventDefault();
     event.stopPropagation();

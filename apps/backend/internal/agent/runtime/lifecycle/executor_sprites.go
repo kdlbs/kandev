@@ -102,12 +102,15 @@ const (
 	// sprite (agentctl ~21 MB, credential files, skill files). Sized for slow
 	// home connections — a 21 MB push needs ~1.4 Mbit/s to fit in 2 min, which
 	// many residential uplinks can't sustain.
-	spriteUploadTimeout    = 10 * time.Minute
-	spriteHealthTimeout    = 15 * time.Second
-	spriteDestroyTimeout   = 30 * time.Second
-	spriteHealthRetryWait  = 500 * time.Millisecond
-	spriteOutputMaxLines   = 20
-	spriteUploadMaxRetries = 3
+	spriteUploadTimeout = 10 * time.Minute
+	// spriteUploadAttemptTimeout bounds a stalled provider request while
+	// preserving most of the operation budget for a verified retry.
+	spriteUploadAttemptTimeout = 5 * time.Minute
+	spriteHealthTimeout        = 15 * time.Second
+	spriteDestroyTimeout       = 30 * time.Second
+	spriteHealthRetryWait      = 500 * time.Millisecond
+	spriteOutputMaxLines       = 20
+	spriteUploadMaxRetries     = 3
 )
 
 // SpritesProxySession tracks an active port-forwarding session to a sprite.
@@ -509,9 +512,10 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	}
 	helperProgress := func(step PrepareStep, _, _ int) { report(spriteStepResolveAgentctl, step) }
 	if err := r.uploadAgentctl(ctx, helperCtx, sprite, backend, token, helperProgress); err != nil {
-		completeStepError(&step, err.Error())
+		failure := spriteControllerBootstrapFailure(req, err)
+		completeStepError(&step, failure.SafeDetail())
 		report(spriteStepUploadAgentctl, step)
-		return err
+		return failure
 	}
 	completeStepSuccess(&step)
 	report(spriteStepUploadAgentctl, step)
@@ -555,6 +559,55 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	report(spriteStepRunPrepareScript, step)
 	return nil
 }
+
+func spriteControllerBootstrapFailure(req *ExecutorCreateRequest, err error) *BootstrapFailure {
+	reason := BootstrapClassSpriteControllerUnknown
+	detail := "The agent controller could not be uploaded to Sprites. Check the Sprite token's command access and retry."
+	var exitCode *int
+	var probeErr *spriteControllerProbeError
+	var cleanupErr *spriteTransferCleanupError
+	var transportErr *spriteCommandTransportError
+	var statusErr *spriteCommandHTTPStatusError
+	var commandErr *spriteCommandExitError
+	switch {
+	case errors.As(err, &cleanupErr):
+		reason = BootstrapClassSpriteControllerCleanupFailed
+		detail = "The agent controller upload failed and temporary files could not be removed. Check Sprite command access before retrying."
+	case errors.As(err, &probeErr):
+		reason = BootstrapClassSpriteControllerProbeFailed
+		detail = "The agent controller was uploaded, but Sprites could not confirm it is executable. Check the Sprite token's command access and retry."
+	case errors.As(err, &commandErr) && commandErr.status == 36:
+		reason = BootstrapClassSpriteControllerSizeMismatch
+		detail = "The agent controller upload did not match the expected size. Check the Sprite's available storage, then retry."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &commandErr) && commandErr.status == 37:
+		reason = BootstrapClassSpriteControllerDigestMismatch
+		detail = "The agent controller checksum did not match after upload. Retry the upload and check Sprite storage and network stability if it repeats."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &transportErr), errors.As(err, &statusErr):
+		reason = BootstrapClassSpriteControllerTransportFailed
+		detail = "Sprites could not complete the agent controller transfer. Check the Sprite token's command access and network connection, then retry."
+	case errors.As(err, &commandErr):
+		exitCode = intPointer(commandErr.status)
+	}
+	operation := models.AgentErrorCauseOperationStart
+	if req != nil && req.PreviousExecutionID != "" {
+		operation = models.AgentErrorCauseOperationResume
+	}
+	return &BootstrapFailure{
+		Operation: operation,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     reason,
+		Detail:    detail,
+		ExitCode:  exitCode,
+		Cause: &prepareResultError{
+			message: detail,
+			cause:   err,
+		},
+	}
+}
+
+func intPointer(value int) *int { return &value }
 
 // stepWaitHealthy handles step 4: wait for agentctl health inside the sprite.
 func (r *SpritesExecutor) stepWaitHealthy(

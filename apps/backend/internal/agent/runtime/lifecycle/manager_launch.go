@@ -2098,74 +2098,6 @@ func buildEnvPrepareRequest(req *LaunchRequest, workspacePath string, execName e
 	return prepReq
 }
 
-// launchApplyPrepareResult applies workspace metadata from the preparer result.
-// Returns an error if the preparer failed.
-func spritePreparationBootstrapFailure(req *LaunchRequest, result *EnvPrepareResult) *BootstrapFailure {
-	if req == nil || result == nil || result.Error == nil || req.ExecutorType != string(models.ExecutorTypeSprites) {
-		return nil
-	}
-	if !hasFailedSpriteControllerStep(result.Steps) {
-		return nil
-	}
-
-	code, detail, exitCode, ok := spritePreparationFailureDetails(safeSpriteCommandError(result.Error))
-	if !ok {
-		return nil
-	}
-	operation := models.AgentErrorCauseOperationStart
-	if req.PreviousExecutionID != "" {
-		operation = models.AgentErrorCauseOperationResume
-	}
-	return &BootstrapFailure{
-		Operation: operation,
-		Code:      code,
-		Detail:    detail,
-		ExitCode:  exitCode,
-		Cause: &prepareResultError{
-			message: detail,
-			cause:   result.Error,
-		},
-	}
-}
-
-func hasFailedSpriteControllerStep(steps []PrepareStep) bool {
-	for _, step := range steps {
-		name := strings.ToLower(step.Name)
-		if step.Status == PrepareStepFailed &&
-			(strings.Contains(name, "agent controller") || strings.Contains(name, "agentctl")) {
-			return true
-		}
-	}
-	return false
-}
-
-func spritePreparationFailureDetails(err error) (string, string, *int, bool) {
-	var cleanupErr *spriteTransferCleanupError
-	var transportErr *spriteCommandTransportError
-	var statusErr *spriteCommandHTTPStatusError
-	var commandExitErr *spriteCommandExitError
-	switch {
-	case errors.As(err, &cleanupErr):
-		return models.AgentErrorCauseCodeRuntimeCleanupFailed,
-			"Could not install agentctl on Sprites because temporary transfer cleanup failed.", nil, true
-	case errors.As(err, &transportErr):
-		return models.AgentErrorCauseCodeTransportUnavailable,
-			fmt.Sprintf("Could not install agentctl on Sprites: %s.", strings.TrimSuffix(transportErr.Error(), ".")),
-			nil, true
-	case errors.As(err, &statusErr):
-		return models.AgentErrorCauseCodeTransportUnavailable,
-			fmt.Sprintf("Could not install agentctl on Sprites: Sprite command transport failed with HTTP %d.", statusErr.statusCode),
-			nil, true
-	case errors.As(err, &commandExitErr):
-		status := commandExitErr.status
-		return models.AgentErrorCauseCodeUnknown,
-			fmt.Sprintf("Could not install agentctl on Sprites: Sprite command exited with status %d.", status),
-			&status, true
-	default:
-		return "", "", nil, false
-	}
-}
-
 func safeSpritePreparationSteps(steps []PrepareStep, detail string) []PrepareStep {
 	safeSteps := append([]PrepareStep(nil), steps...)
 	for index := range safeSteps {
@@ -2183,31 +2115,29 @@ func safeSpritePreparationSteps(steps []PrepareStep, detail string) []PrepareSte
 	return safeSteps
 }
 
+func spriteControllerBootstrapFailureFrom(err error) *BootstrapFailure {
+	var failure *BootstrapFailure
+	if errors.As(err, &failure) && strings.HasPrefix(failure.SafeClass(), "sprite_controller_") {
+		return failure
+	}
+	return nil
+}
+
 func (m *Manager) launchApplyPrepareResult(
 	req *LaunchRequest,
 	result *EnvPrepareResult,
 	workspacePath, mainRepoGitDir, worktreeID, worktreeBranch *string,
 ) error {
 	if !result.Success {
-		bootstrapFailure := spritePreparationBootstrapFailure(req, result)
-		errorMessage := result.ErrorMessage
-		steps := result.Steps
-		if bootstrapFailure != nil {
-			errorMessage = bootstrapFailure.SafeDetail()
-			steps = safeSpritePreparationSteps(result.Steps, errorMessage)
-		}
 		m.eventPublisher.PublishPrepareCompleted(req.SessionID, &PrepareCompletedEventPayload{
 			TaskID:               req.TaskID,
 			SessionID:            req.SessionID,
 			PreparationID:        result.PreparationID,
 			PreparationStartedAt: preparationStartedAtString(result.PreparationStartedAt),
 			Success:              false,
-			ErrorMessage:         errorMessage,
-			Steps:                steps,
+			ErrorMessage:         result.ErrorMessage,
+			Steps:                result.Steps,
 		})
-		if bootstrapFailure != nil {
-			return fmt.Errorf("environment preparation failed: %w", bootstrapFailure)
-		}
 		// Prefer the typed chain on result.Error so errors.Is/errors.As reach
 		// the underlying sentinel (worktree.ErrBranchCheckedOut, etc.). Fall
 		// back to the textual ErrorMessage when the preparer did not supply a
@@ -2272,10 +2202,16 @@ func (m *Manager) publishLaunchPrepareCompleted(req *LaunchRequest, result *EnvP
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		if result != nil {
 			result.Success = false
-			result.ErrorMessage = err.Error()
+			result.ErrorMessage = payload.ErrorMessage
+			result.Steps = payload.Steps
 		}
 	}
 	m.eventPublisher.PublishPrepareCompleted(req.SessionID, payload)
@@ -2300,9 +2236,15 @@ func (m *Manager) publishExecutionPrepareCompleted(execution *AgentExecution, re
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		result.Success = false
-		result.ErrorMessage = err.Error()
+		result.ErrorMessage = payload.ErrorMessage
+		result.Steps = payload.Steps
 		execution.PrepareResult = result
 	}
 	m.eventPublisher.PublishPrepareCompleted(execution.SessionID, payload)

@@ -5,6 +5,7 @@ import {
 import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
 import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
+import { isSpriteControllerStartupErrorForSession } from "@/lib/sprite-controller-recovery";
 
 export function TaskPageRecoveryFeedback({
   ownedByChat,
@@ -23,7 +24,11 @@ export function TaskPageRecoveryFeedback({
   workspaceId: string | null;
   isPassthrough: boolean;
 }) {
-  if (bootstrapRecoveryError && sessionId && isPassthrough) {
+  if (
+    bootstrapRecoveryError &&
+    sessionId &&
+    (isPassthrough || isSpriteControllerStartupErrorForSession(bootstrapRecoveryError, sessionId))
+  ) {
     return (
       <SessionBootstrapRecoveryCard
         taskId={taskId}

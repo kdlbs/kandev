@@ -1,8 +1,10 @@
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
 import { hasRecoveryWarning, isCompactConnectedSummary } from "@/lib/session-recovery-summary";
+import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
+import { isFreshSpriteControllerStartupFailure } from "@/lib/sprite-controller-recovery";
 
 type SessionRecoveryContext = Pick<TaskSession, "state" | "metadata" | "error_message"> &
-  Partial<Pick<TaskSession, "session_recovery_blocks">>;
+  Partial<Pick<TaskSession, "session_recovery_blocks" | "agent_execution_id">>;
 
 export type RemoteContinuityView = {
   shouldRender: boolean;
@@ -53,6 +55,11 @@ function hasActiveRecoveryEvidence(session: SessionRecoveryContext): boolean {
     if (phase === "reconnecting" || phase === "uncertain") return true;
   }
   return Boolean(session.session_recovery_blocks?.length);
+}
+
+function hasConfirmedFreshSpriteControllerFailure(session: SessionRecoveryContext): boolean {
+  const causes = readLastAgentErrorIncludingDismissed(session.metadata)?.causes ?? [];
+  return isFreshSpriteControllerStartupFailure(session, causes);
 }
 
 function hasPriorityRecoverySummary(summary: RecoverySummary | null): boolean {
@@ -156,13 +163,18 @@ export function summarizeRecoveryView(
   taskCloudAvailable: boolean,
 ): RemoteContinuityView {
   const compact = isCompactConnectedSummary(summary);
+  const setupFailedBeforeAttachment = hasConfirmedFreshSpriteControllerFailure(session);
   const attemptID = activeLaunchAttemptId(session);
   const latestAttemptID = latestLaunchAttemptId(session);
   const explicitRecovery = hasExplicitRecovery(session, summary, latestAttemptID);
   const staleSummary = isStaleLaunchSummary(session, summary, latestAttemptID);
   const deferToStartup = shouldDeferToStartup(attemptID, explicitRecovery, summary);
   const connectedFallback = compact && !taskCloudAvailable && !staleSummary;
-  const shouldRender = !deferToStartup && !staleSummary && !(compact && taskCloudAvailable);
+  const shouldRender =
+    !setupFailedBeforeAttachment &&
+    !deferToStartup &&
+    !staleSummary &&
+    !(compact && taskCloudAvailable);
   const activeRecovery = Boolean(attemptID && hasActiveRecoveryEvidence(session));
   return {
     shouldRender,
