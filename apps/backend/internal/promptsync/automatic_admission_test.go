@@ -194,7 +194,7 @@ func newPacedFixture(t *testing.T, gh *pacedGitHub) (*Service, *promptservice.Se
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
 	require.NoError(t, err)
 	prompts := promptservice.NewService(repo)
-	svc := NewService(newTestStore(t, database), gh, nil, prompts, nil, log)
+	svc := NewService(newTestStore(t, database), gh, nil, nil, prompts, nil, log)
 	_, err = svc.SetConfig(context.Background(), &SetConfigRequest{
 		WorkspaceID: "ws-1", Provider: reposync.ProviderGitHub, RepoOwner: "acme", RepoName: "eng",
 	})

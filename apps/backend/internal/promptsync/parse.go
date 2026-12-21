@@ -19,9 +19,10 @@ const promptFileExtension = ".md"
 const githubContentsListLimit = 1000
 
 // completeListing rejects a listing that may be truncated. GitLab listings
-// are paginated to the end; GitHub's contents API stops at its limit.
+// are paginated to the end and the git source lists the whole tree; only
+// GitHub's contents API stops at its limit.
 func completeListing(provider string, entries []reposync.Entry) error {
-	if provider != reposync.ProviderGitLab && len(entries) >= githubContentsListLimit {
+	if provider == reposync.ProviderGitHub && len(entries) >= githubContentsListLimit {
 		return ErrListingIncomplete
 	}
 	return nil

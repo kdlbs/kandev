@@ -55,6 +55,11 @@ type Source struct {
 	RepoURL     string
 	Branch      string
 	Path        string
+	// CredentialIntegration names the sync feature (see the
+	// CredentialIntegration* constants) whose credential namespace owns
+	// this source's git credential secret. The gitsync client ignores it;
+	// the backend wiring switches on it.
+	CredentialIntegration string
 }
 
 // Entry is a provider-neutral directory listing entry.

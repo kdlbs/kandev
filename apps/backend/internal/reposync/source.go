@@ -19,6 +19,15 @@ const (
 	ProviderGit = "git"
 )
 
+// Credential integration namespaces for Source.CredentialIntegration: the
+// sync feature that owns a git source's credential secret. The backend
+// wiring switches on these to pick the secret namespace; readers ignore
+// the field. The values match the secrets store's internal key prefixes.
+const (
+	CredentialIntegrationWorkflowSync = "workflowsync"
+	CredentialIntegrationPromptSync   = "promptsync"
+)
+
 // Defaults and bounds shared by repository-backed sync configurations.
 const (
 	DefaultBranch          = "main"

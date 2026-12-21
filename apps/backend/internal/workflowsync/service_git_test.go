@@ -133,6 +133,7 @@ func TestSyncWorkspace_GitProvider_DispatchesAndApplies(t *testing.T) {
 	assert.Equal(t, gitTestRepoURL, src.RepoURL)
 	assert.Equal(t, DefaultBranch, src.Branch)
 	assert.Equal(t, DefaultPath, src.Path)
+	assert.Equal(t, reposync.CredentialIntegrationWorkflowSync, src.CredentialIntegration)
 
 	cfg, err := svc.GetConfigForWorkspace(context.Background(), "ws-1")
 	require.NoError(t, err)

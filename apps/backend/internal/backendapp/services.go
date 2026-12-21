@@ -685,14 +685,23 @@ func initThirdPartyProviders(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "sentry", sentryErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize sentry: %w", recordErr)
 	}
-	workflowSyncSvc, _, workflowSyncErr := initWorkflowSyncServiceRequired(dbPool, cfg, repos.Secrets, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
+	// The generic git source client is shared by both sync features: one
+	// fetch cache keyed by repo URL, and one credential lookup that reveals
+	// the secret from the namespace of the feature owning the source. A nil
+	// cfg or secret store skips the wiring: git-configured sources then fail
+	// as not-configured at sync time instead of booting without the source.
+	var gitClient *gitsync.Client
+	if cfg != nil && repos.Secrets != nil {
+		gitClient = newGitSyncClient(cfg, repos.Secrets, log)
+	}
+	workflowSyncSvc, _, workflowSyncErr := initWorkflowSyncServiceRequired(dbPool, gitClient, repos.Secrets, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
 	if recordErr := recordRequiredStore(ctx, storeTracker, "workflow-sync", workflowSyncErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize workflow sync: %w", recordErr)
 	}
 	if workflowSyncSvc != nil && promptSvc != nil {
 		workflowSyncSvc.SetPromptReferenceChecker(promptSvc)
 	}
-	promptSyncSvc, _, promptSyncErr := initPromptSyncServiceRequired(dbPool, githubSvc, gitlabSvc, promptSvc, repos, taskSvc, log)
+	promptSyncSvc, _, promptSyncErr := initPromptSyncServiceRequired(dbPool, gitClient, repos.Secrets, githubSvc, gitlabSvc, promptSvc, repos, taskSvc, log)
 	if recordErr := recordRequiredStore(ctx, storeTracker, "prompt-sync", promptSyncErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize prompt sync: %w", recordErr)
 	}
@@ -1714,8 +1723,9 @@ func initJiraServiceRequired(dbPool *db.Pool, eventBus bus.EventBus, secretsStor
 // may be nil; a workspace configured for the unavailable one gets an
 // actionable failure at sync time rather than the service failing to boot.
 // Failures are non-fatal; the service is nil only if the store itself fails.
-// This wrapper carries no config or secret store, so the generic git source
-// stays unwired here; production wiring goes through initThirdPartyProviders.
+// This wrapper carries no git client or secret store, so the generic git
+// source stays unwired here; production wiring goes through
+// initThirdPartyProviders.
 func initWorkflowSyncService(
 	dbPool *db.Pool, githubSvc *github.Service, gitlabSvc *gitlab.Service,
 	workflowSvc *workflowservice.Service, taskSvc *taskservice.Service, log *logger.Logger,
@@ -1731,8 +1741,12 @@ func initWorkflowSyncService(
 	return svc
 }
 
+// initWorkflowSyncServiceRequired wires the workflow-sync service around a
+// shared generic-git client. A nil gitClient skips the generic git wiring:
+// git-configured workspaces then fail as not-configured at sync time instead
+// of booting without the source.
 func initWorkflowSyncServiceRequired(
-	dbPool *db.Pool, cfg *config.Config, secretsStore secrets.SecretStore,
+	dbPool *db.Pool, gitClient *gitsync.Client, secretsStore secrets.SecretStore,
 	githubSvc *github.Service, gitlabSvc *gitlab.Service,
 	workflowSvc *workflowservice.Service, taskSvc *taskservice.Service, log *logger.Logger,
 ) (*workflowsync.Service, func() error, error) {
@@ -1745,16 +1759,9 @@ func initWorkflowSyncServiceRequired(
 	if gitlabSvc != nil {
 		gitlabClients = gitlabSvc
 	}
-	// A nil cfg or secret store skips the generic git wiring: git-configured
-	// workspaces then fail as not-configured at sync time instead of booting
-	// without the source.
 	var gitProvider workflowsync.GitSourceProvider
-	var gitClient *gitsync.Client
-	if cfg != nil && secretsStore != nil {
-		gitClient = newGitSyncClient(cfg, secretsStore, log)
-		if gitClient != nil {
-			gitProvider = gitClient
-		}
+	if gitClient != nil {
+		gitProvider = gitClient
 	}
 	svc, cleanup, err := workflowsync.Provide(
 		dbPool.Writer(), dbPool.Reader(), githubClients, gitlabClients, gitProvider, workflowSvc, log)
@@ -1796,7 +1803,7 @@ func newGitSyncClient(cfg *config.Config, secretsStore secrets.SecretStore, log 
 	}
 	client := gitsync.NewClient(cacheRoot)
 	client.SetCredentialLookup(func(ctx context.Context, src reposync.Source) (gitsync.Credential, bool) {
-		value, err := secretsStore.Reveal(ctx, workflowsync.GitCredentialSecretID(src.WorkspaceID))
+		value, err := secretsStore.Reveal(ctx, gitCredentialSecretID(src))
 		if err != nil || value == "" {
 			return gitsync.Credential{}, false
 		}
@@ -1807,6 +1814,19 @@ func newGitSyncClient(cfg *config.Config, secretsStore secrets.SecretStore, log 
 		return gitsync.Credential{Username: cred.Username, Token: cred.Token}, true
 	})
 	return client
+}
+
+// gitCredentialSecretID picks the secret namespace of the sync feature that
+// owns the source's git credential. The shared gitsync client serves both
+// features, so the lookup must reveal the secret from the requesting
+// feature's namespace; an unset namespace keeps the workflow-sync default.
+func gitCredentialSecretID(src reposync.Source) string {
+	switch src.CredentialIntegration {
+	case reposync.CredentialIntegrationPromptSync:
+		return promptsync.GitCredentialSecretID(src.WorkspaceID)
+	default:
+		return workflowsync.GitCredentialSecretID(src.WorkspaceID)
+	}
 }
 
 // initLinearService wires up the Linear integration. Failures are non-fatal.

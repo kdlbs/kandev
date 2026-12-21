@@ -32,7 +32,7 @@ func IsWorkspaceIntegrationID(id string) bool {
 		return isSentryIntegrationKey(parts)
 	case "github":
 		return isGitHubWorkspaceIntegrationKey(parts)
-	case "workflowsync":
+	case "workflowsync", "promptsync":
 		return len(parts) == 3 && parts[2] == "git_credential"
 	default:
 		return false

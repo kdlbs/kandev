@@ -52,12 +52,18 @@ const (
 
 // Service owns the prompt sync configuration and sync runs.
 type Service struct {
-	store   *Store
-	github  reposync.GitHubClientProvider
-	gitlab  reposync.GitLabClientProvider
-	prompts PromptApplier
-	refs    ReferenceSource
-	logger  *logger.Logger
+	store       *Store
+	github      reposync.GitHubClientProvider
+	gitlab      reposync.GitLabClientProvider
+	gitProvider reposync.GitSourceProvider
+	// gitCredentials persists the install-wide config's generic-git HTTPS
+	// credential; gitCacheRemover deletes its fetch cache on config removal.
+	// Both are optional; nil disables the behavior.
+	gitCredentials  GitCredentialStore
+	gitCacheRemover GitCacheRemover
+	prompts         PromptApplier
+	refs            ReferenceSource
+	logger          *logger.Logger
 	// mu serializes manual runs, automatic apply, configuration saves, and
 	// removal, held across fetch and apply for manual runs.
 	mu sync.Mutex
@@ -74,14 +80,15 @@ type Service struct {
 	credentialRecheck time.Duration
 }
 
-// NewService creates the prompt sync service. Either provider client may be
+// NewService creates the prompt sync service. Any provider client may be
 // nil; a configuration for that provider then fails at sync time.
 func NewService(
 	store *Store, githubClients reposync.GitHubClientProvider, gitlabClients reposync.GitLabClientProvider,
-	prompts PromptApplier, refs ReferenceSource, log *logger.Logger,
+	gitProvider reposync.GitSourceProvider, prompts PromptApplier, refs ReferenceSource, log *logger.Logger,
 ) *Service {
 	return &Service{
-		store: store, github: githubClients, gitlab: gitlabClients, prompts: prompts, refs: refs,
+		store: store, github: githubClients, gitlab: gitlabClients, gitProvider: gitProvider,
+		prompts: prompts, refs: refs,
 		logger: log.WithFields(zap.String("component", "promptsync-service")),
 		now:    time.Now, jitter: reposync.DefaultJitter, credentialRecheck: PollInterval,
 	}
@@ -140,6 +147,7 @@ func (s *Service) GetConfig(ctx context.Context) (*Config, error) {
 	}
 	cfg.LastError = safeStoredMessage(cfg.LastError)
 	cfg.PollSuspensionReason = safeStoredMessage(cfg.PollSuspensionReason)
+	cfg.GitCredentialConfigured = s.gitCredentialConfigured(ctx, cfg)
 	return cfg, nil
 }
 
@@ -159,20 +167,40 @@ func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*Config
 // saveLocked stores a normalized, authorized request. The caller holds s.mu.
 func (s *Service) saveLocked(ctx context.Context, req *SetConfigRequest) (*Config, error) {
 	s.supersedeAutomaticLocked()
-	if req.Provider != reposync.ProviderGitHub || s.github == nil {
-		return s.store.Upsert(ctx, req)
-	}
-	bound, err := s.github.BindWorkspaceGitHubHost(ctx, req.WorkspaceID, req.GitHubHost)
-	if err != nil {
-		return nil, err
-	}
 	var cfg *Config
-	err = s.github.CommitWorkspaceGitHubHost(bound, req.WorkspaceID, func(commitCtx context.Context) error {
-		var saveErr error
-		cfg, saveErr = s.store.Upsert(commitCtx, req)
-		return saveErr
-	})
-	return cfg, err
+	var err error
+	if req.Provider == reposync.ProviderGitHub && s.github != nil {
+		var bound context.Context
+		bound, err = s.github.BindWorkspaceGitHubHost(ctx, req.WorkspaceID, req.GitHubHost)
+		if err != nil {
+			return nil, err
+		}
+		err = s.github.CommitWorkspaceGitHubHost(bound, req.WorkspaceID, func(commitCtx context.Context) error {
+			var saveErr error
+			cfg, saveErr = s.store.Upsert(commitCtx, req)
+			return saveErr
+		})
+	} else {
+		var prev *Config
+		if prev, err = s.store.Get(ctx); err != nil {
+			return nil, err
+		}
+		cfg, err = s.store.Upsert(ctx, req)
+		if err == nil {
+			s.removeOrphanGitCredential(ctx, prev, req)
+		}
+	}
+	if err != nil {
+		return cfg, err
+	}
+	// The git credential lifecycle runs after every save so a provider switch
+	// leaves no orphaned secret behind. A credential-store failure keeps the
+	// stored configuration: the retry sees the new configuration.
+	if err := s.applyGitCredential(ctx, req); err != nil {
+		return cfg, err
+	}
+	cfg.GitCredentialConfigured = s.gitCredentialConfigured(ctx, cfg)
+	return cfg, nil
 }
 
 // Removal is the user's choices when Prompt Sync is removed: Choices picks the
@@ -217,7 +245,13 @@ func (s *Service) DeleteConfig(ctx context.Context, removal Removal) error {
 	if released > 0 {
 		s.logger.Info("released synced prompts", zap.Int64("count", released), zap.Int("repository_only_to_delete", len(removal.DeleteRepositoryOnly)))
 	}
-	return s.store.Delete(ctx)
+	if err := s.store.Delete(ctx); err != nil {
+		return err
+	}
+	// The config row is the source of truth: remove its git artifacts only
+	// after the row is gone, best-effort.
+	s.removeGitArtifacts(ctx, cfg)
+	return nil
 }
 
 // Sync runs one sync immediately, bypassing the automatic schedule.
@@ -267,6 +301,11 @@ func (s *Service) refreshCredentialFingerprint(ctx context.Context, cfg *Config)
 }
 
 func (s *Service) fingerprintProvider(provider string) (CredentialFingerprintProvider, bool) {
+	if provider == reposync.ProviderGit {
+		// The git source has no workspace connection whose fingerprint could
+		// change; its credential changes are applied at save time.
+		return nil, false
+	}
 	if provider == reposync.ProviderGitLab {
 		p, ok := s.gitlab.(CredentialFingerprintProvider)
 		return p, ok
@@ -301,7 +340,10 @@ type fetchedRun struct {
 // reads the prompt files. Automatic GitHub runs resolve one SHA before reading.
 // With a non-nil wait, a deferred read waits for admission and runs again.
 func (s *Service) fetchRun(ctx context.Context, mode syncMode, cfg *Config, wait admissionWait) fetchedRun {
-	run := fetchedRun{ctx: ctx, useGitHub: cfg.Provider != reposync.ProviderGitLab && s.github != nil}
+	// A git source is its own connection: no GitHub host binding and no
+	// connection fingerprint applies to it.
+	useGitHub := cfg.Provider != reposync.ProviderGitLab && cfg.Provider != reposync.ProviderGit && s.github != nil
+	run := fetchedRun{ctx: ctx, useGitHub: useGitHub}
 	if run.err = s.checkWorkspace(ctx, cfg.WorkspaceID); run.err != nil {
 		return run
 	}
@@ -399,7 +441,7 @@ func (s *Service) fetch(ctx context.Context, cfg *Config) ([]fetchedFile, error)
 }
 
 func (s *Service) fetchWith(ctx context.Context, cfg *Config, wait admissionWait) ([]fetchedFile, error) {
-	reader := reposync.Reader{GitHub: s.github, GitLab: s.gitlab}
+	reader := reposync.Reader{GitHub: s.github, GitLab: s.gitlab, Git: s.gitProvider}
 	entries, err := retryDeferred(ctx, wait, func() ([]reposync.Entry, error) {
 		return reader.List(ctx, cfg.source())
 	})

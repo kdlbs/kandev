@@ -31,6 +31,7 @@ func (s *Service) failureDirective(cfg *Config, syncErr error) reposync.FailureD
 		ConsecutiveFailures: cfg.ConsecutiveFailures,
 		Circuit:             cfg.circuitState(),
 		GenericMessage:      genericFailureMessage,
+		Source:              cfg.source(),
 	}, syncErr, s.now().UTC(), s.jitter)
 	if errors.Is(syncErr, github.ErrGitHubAdmissionWaitRequired) {
 		directive.Class = github.RateLimitErrorCode

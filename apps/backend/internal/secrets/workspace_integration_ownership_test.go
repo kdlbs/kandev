@@ -9,11 +9,11 @@ import (
 )
 
 func TestWorkspaceIntegrationKeyClassifier(t *testing.T) {
-	for _, id := range []string{"jira:ws:token", "jira:ws:oauth_access_token", "jira:ws:oauth_refresh_token", "linear:ws:token", "gitlab:ws:token", "sentry:instance:id:token", "sentry:ws:token", "github:workspace:ws:pat", "github:workspace:ws:host:ghe.example:8443:pat", "workflowsync:ws:git_credential"} {
+	for _, id := range []string{"jira:ws:token", "jira:ws:oauth_access_token", "jira:ws:oauth_refresh_token", "linear:ws:token", "gitlab:ws:token", "sentry:instance:id:token", "sentry:ws:token", "github:workspace:ws:pat", "github:workspace:ws:host:ghe.example:8443:pat", "workflowsync:ws:git_credential", "promptsync:ws:git_credential"} {
 		require.True(t, IsWorkspaceIntegrationID(id), id)
 		require.True(t, IsInternalID(id), id)
 	}
-	for _, id := range []string{"personal", "jira:personal:notes", "jira::token", "linear:ws:token:extra", "sentry:instance::token", "github:user:ws:alice:access", "github:user:ws:alice:host:ghe.example:refresh", "github:workspace::pat", "github:workspace:ws:host::pat", "github:app:registration:private_key", "JIRA:ws:token", " jira:ws:token", "workflowsync::git_credential", "workflowsync:ws:other", "workflowsync:ws:git_credential:extra", "Workflowsync:ws:git_credential"} {
+	for _, id := range []string{"personal", "jira:personal:notes", "jira::token", "linear:ws:token:extra", "sentry:instance::token", "github:user:ws:alice:access", "github:user:ws:alice:host:ghe.example:refresh", "github:workspace::pat", "github:workspace:ws:host::pat", "github:app:registration:private_key", "JIRA:ws:token", " jira:ws:token", "workflowsync::git_credential", "workflowsync:ws:other", "workflowsync:ws:git_credential:extra", "Workflowsync:ws:git_credential", "promptsync:git_credential", "promptsync::git_credential", "promptsync:ws:other", "promptsync:ws:git_credential:extra", "Promptsync:ws:git_credential"} {
 		require.False(t, IsWorkspaceIntegrationID(id), id)
 	}
 }
@@ -21,7 +21,7 @@ func TestWorkspaceIntegrationKeyClassifier(t *testing.T) {
 func TestUserVisibleStoreRejectsWorkspaceIntegrationCredentials(t *testing.T) {
 	raw := newTestSQLiteStore(t)
 	alice := authn.WithIdentity(t.Context(), authn.Identity{UserID: "alice"})
-	for _, id := range []string{"jira:ws:token", "linear:ws:token", "gitlab:ws:token", "sentry:instance:id:token", "github:workspace:ws:pat", "workflowsync:ws:git_credential"} {
+	for _, id := range []string{"jira:ws:token", "linear:ws:token", "gitlab:ws:token", "sentry:instance:id:token", "github:workspace:ws:pat", "workflowsync:ws:git_credential", "promptsync:ws:git_credential"} {
 		require.NoError(t, raw.Create(alice, &SecretWithValue{Secret: Secret{ID: id, Name: "integration"}, Value: "hidden"}))
 		require.ErrorIs(t, ValidateGlobalReference(alice, raw, id), ErrNotFound)
 		_, err := raw.GetForWorkspace(alice, id, "ws")

@@ -2,7 +2,7 @@
 id: "03-prompt-sync-git"
 specification_version: 1
 title: "Prompt Sync git source"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-reposync-gitsync-core"]
 finishes_after: []
@@ -151,4 +151,66 @@ task 02; run after 02 or rebase carefully)
 
 ## Results
 
-Pending.
+- Implemented the `git` provider in `internal/promptsync`:
+  `Config.RepoURL` + `GitCredentialConfigured` (computed on read, never
+  stored), `SetConfigRequest.RepoURL` + write-only `GitUsername`/`GitToken`,
+  and `Normalize` routing `RepoURL` through `reposync.Target` (reusing the
+  task-01 validation: URL scheme rules, mixed-coordinate rejection,
+  provider-switch clears `repo_url`). Added the idempotent `repo_url` column
+  migration (`addRepoURLColumn`, duplicate-column tolerant) plus
+  select/scan/upsert plumbing.
+- Credential lifecycle (`service_git.go`): the JSON `{username, token}` pair
+  is stored at `promptsync:<workspace_id>:git_credential` and registered in
+  `secrets.IsWorkspaceIntegrationID` (service-owned, excluded from
+  user-visible APIs); a credential-store failure fails the save with the
+  configuration kept; an empty pair, a provider switch, or a config delete
+  removes it best-effort; moving the install-wide config to another
+  workspace deletes the previous workspace's orphan credential after the
+  upsert. `GET /config` reports `repo_url` + `git_credential_configured`
+  only. Config deletion removes the row first, then the secret and fetch
+  cache best-effort through the `GitCacheRemover` seam.
+- Deviation (key shape): the design listed the 2-part key
+  `promptsync:git_credential`, but the `IsWorkspaceIntegrationID` guard
+  requires ≥3 parts with a non-empty workspace segment, so a 2-part key
+  would be user-visible and creatable through the secrets API (token leak).
+  Per the work order risk note ("adjust the key, not the store contract")
+  the implementation uses the 3-part workspace-scoped key. The credential
+  workspace stays required and authorized (`ErrCredentialWorkspaceMissing`
+  semantics unchanged) and its provider connection is never consulted for
+  git reads.
+- Deviation (client sharing): instead of building a second gitsync client,
+  `newGitSyncClient` moved from `initWorkflowSyncServiceRequired` into
+  `initThirdPartyProviders` so one `gitsync.Client` (one URL-keyed fetch
+  cache under `<ResolvedDataDir>/git-sync`) serves both features. The shared
+  credential lookup discriminates by `reposync.Source.CredentialIntegration`
+  (`workflowsync`/`promptsync` constants set by each feature's `source()`;
+  unset keeps the workflowsync default) via the `gitCredentialSecretID(src)`
+  helper. Rejected alternative: trying both key namespaces in the lookup —
+  the credential helper is not host-aware, so a promptsync fetch could
+  reveal a workflowsync secret (cross-feature token leak).
+- Sync path: `NewService`/`Provide` take the `reposync.GitSourceProvider`;
+  `fetchWith` dispatches git sources; `fetchRun` and `Check` never bind the
+  workspace GitHub host for git; `fingerprintProvider` returns no
+  fingerprint for git (its credential changes only through saves, which
+  reset the circuit); `completeListing` is GitHub-only so git listings are
+  never `ErrListingIncomplete`; `failureDirective` passes `Source:
+  cfg.source()` so git auth/SSH failures carry host/key guidance. The HTTPS
+  credential is never applied to an SSH fetch (gitsync consults the lookup
+  only for http(s) URLs).
+- Deviation (fingerprint): the work order's "fingerprint includes
+  `repo_url`" applies to Workflow Sync, which already does it (task-02);
+  promptsync has no config-fingerprint mechanism to extend, and git sources
+  intentionally produce no credential fingerprint.
+- Tests: new `promptsync` git suites (models/store/service/handlers), a
+  secrets classifier case, a workflowsync `CredentialIntegration`
+  assertion, and a backendapp namespace-discriminator test. They cover all
+  five work order scenarios: config save + normalization + provider-
+  connection isolation; sync runs (anonymous vs credential-configured,
+  reconcile, oversized-file warning, never-incomplete listing, missing
+  coordinate message); auth suspend/resume via save, Sync now, and poller
+  ticks + SSH host naming; credential lifecycle (GET surface, replace,
+  clear, delete); restart rebuild + provider switch.
+- Verification: `go test -race -trimpath ./internal/promptsync/...
+  -count=1` ok; full `./internal/backendapp/` suite ok; `-race` ok for
+  workflowsync/reposync/gitsync/secrets; sqlguard and storeconformance ok;
+  `scripts/lint-go-changed` 0 issues; `gofmt` clean; `go build ./...` ok.

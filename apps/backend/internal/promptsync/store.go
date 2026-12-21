@@ -11,6 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/reposync"
 )
@@ -30,7 +31,21 @@ func NewStore(writer, reader *sqlx.DB) (*Store, error) {
 	if _, err := s.db.Exec(dialect.MustRenderSchema(s.db.DriverName(), createTableSQL)); err != nil {
 		return nil, fmt.Errorf("promptsync schema init: %w", err)
 	}
+	if err := s.addRepoURLColumn(); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// addRepoURLColumn brings databases created before the generic git source up
+// to the current schema. The empty default is what every pre-existing row
+// implicitly was: none of them pointed at a raw clone URL.
+func (s *Store) addRepoURLColumn() error {
+	const stmt = `ALTER TABLE prompt_sync_config ADD COLUMN repo_url TEXT NOT NULL DEFAULT ''`
+	if _, err := s.db.Exec(stmt); err != nil && !db.IsDuplicateColumnError(err) {
+		return err
+	}
+	return nil
 }
 
 const createTableSQL = `
@@ -42,6 +57,7 @@ const createTableSQL = `
 		repo_owner TEXT NOT NULL DEFAULT '',
 		repo_name TEXT NOT NULL DEFAULT '',
 		project_path TEXT NOT NULL DEFAULT '',
+		repo_url TEXT NOT NULL DEFAULT '',
 		branch TEXT NOT NULL,
 		path TEXT NOT NULL,
 		interval_seconds INTEGER NOT NULL,
@@ -63,7 +79,7 @@ const createTableSQL = `
 	);
 `
 
-const configColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
+const configColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, repo_url, branch, path,
 	interval_seconds, poll_enabled, last_synced_at, last_ok, last_error, last_warnings,
 	failure_class, consecutive_failures, next_attempt_at, last_error_class, poll_suspended,
 	poll_suspension_reason, credential_fingerprint, created_at, updated_at`
@@ -75,7 +91,7 @@ func (s *Store) Get(ctx context.Context) (*Config, error) {
 	var warningsJSON, failureClass string
 	err := s.ro.QueryRowContext(ctx, s.ro.Rebind(`SELECT `+configColumns+` FROM prompt_sync_config WHERE id = ?`), configRowID).Scan(
 		&cfg.WorkspaceID, &cfg.Provider, &cfg.GitHubHost, &cfg.RepoOwner, &cfg.RepoName, &cfg.ProjectPath,
-		&cfg.Branch, &cfg.Path, &cfg.IntervalSeconds, &cfg.PollEnabled, &lastSyncedAt, &cfg.LastOk,
+		&cfg.RepoURL, &cfg.Branch, &cfg.Path, &cfg.IntervalSeconds, &cfg.PollEnabled, &lastSyncedAt, &cfg.LastOk,
 		&cfg.LastError, &warningsJSON, &failureClass, &cfg.ConsecutiveFailures,
 		&nextAttemptAt, &cfg.LastErrorClass, &cfg.PollSuspended, &cfg.PollSuspensionReason,
 		&cfg.CredentialFingerprint, &cfg.CreatedAt, &cfg.UpdatedAt,
@@ -107,21 +123,22 @@ func (s *Store) Upsert(ctx context.Context, req *SetConfigRequest) (*Config, err
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO prompt_sync_config (
-			id, workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
+			id, workspace_id, provider, github_host, repo_owner, repo_name, project_path, repo_url, branch, path,
 			interval_seconds, poll_enabled, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			workspace_id = excluded.workspace_id, provider = excluded.provider,
 			github_host = excluded.github_host, repo_owner = excluded.repo_owner,
 			repo_name = excluded.repo_name, project_path = excluded.project_path,
-			branch = excluded.branch, path = excluded.path,
+			repo_url = excluded.repo_url, branch = excluded.branch, path = excluded.path,
 			interval_seconds = excluded.interval_seconds, poll_enabled = excluded.poll_enabled,
 			last_synced_at = NULL, last_ok = FALSE, last_error = '', last_warnings = '[]', last_hash = '',
 			failure_class = '', consecutive_failures = 0, next_attempt_at = NULL,
 			last_error_class = '', poll_suspended = FALSE, poll_suspension_reason = '',
 			updated_at = excluded.updated_at
 	`), configRowID, req.WorkspaceID, req.Provider, req.GitHubHost, req.RepoOwner, req.RepoName,
-		req.ProjectPath, req.Branch, req.Path, req.IntervalSeconds, req.PollEnabled != nil && *req.PollEnabled, now, now)
+		req.ProjectPath, req.RepoURL, req.Branch, req.Path, req.IntervalSeconds,
+		req.PollEnabled != nil && *req.PollEnabled, now, now)
 	if err != nil {
 		return nil, err
 	}

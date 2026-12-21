@@ -45,7 +45,9 @@ func (s *Service) Check(ctx context.Context, req *SetConfigRequest) (*CheckResul
 	if err := s.checkWorkspace(ctx, cfg.WorkspaceID); err != nil {
 		return nil, err
 	}
-	if cfg.Provider != reposync.ProviderGitLab && s.github != nil {
+	// A git source is its own connection: never bind the workspace's GitHub
+	// host for it.
+	if cfg.Provider != reposync.ProviderGitLab && cfg.Provider != reposync.ProviderGit && s.github != nil {
 		if ctx, err = s.github.BindWorkspaceGitHubHost(ctx, cfg.WorkspaceID, cfg.GitHubHost); err != nil {
 			return nil, err
 		}

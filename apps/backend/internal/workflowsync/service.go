@@ -707,6 +707,7 @@ func sourceForConfig(cfg *Config) reposync.Source {
 	return reposync.Source{
 		WorkspaceID: cfg.WorkspaceID, Provider: cfg.Provider, RepoOwner: cfg.RepoOwner, RepoName: cfg.RepoName,
 		ProjectPath: cfg.ProjectPath, RepoURL: cfg.RepoURL, Branch: cfg.Branch, Path: cfg.Path,
+		CredentialIntegration: reposync.CredentialIntegrationWorkflowSync,
 	}
 }
 

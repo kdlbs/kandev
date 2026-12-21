@@ -84,7 +84,7 @@ func newGitHubFixture(t *testing.T) (*Service, *fakeGitHub, *promptservice.Servi
 	require.NoError(t, err)
 	gh := &fakeGitHub{files: map[string]string{"a.md": "A"}, fingerprint: "fp-1"}
 	prompts := promptservice.NewService(repo)
-	svc := NewService(newTestStore(t, database), gh, nil, prompts, nil, log)
+	svc := NewService(newTestStore(t, database), gh, nil, nil, prompts, nil, log)
 	_, err = svc.SetConfig(context.Background(), &SetConfigRequest{WorkspaceID: "ws-1", RepoOwner: "acme", RepoName: "eng"})
 	require.NoError(t, err)
 	return svc, gh, prompts

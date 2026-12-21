@@ -32,28 +32,37 @@ var ErrCredentialWorkspaceMissing = errors.New("the credential workspace for pro
 
 // Config is the install-wide prompt sync configuration and its last status.
 type Config struct {
-	WorkspaceID          string                   `json:"workspace_id"`
-	Provider             string                   `json:"provider"`
-	GitHubHost           string                   `json:"github_host"`
-	RepoOwner            string                   `json:"repo_owner"`
-	RepoName             string                   `json:"repo_name"`
-	ProjectPath          string                   `json:"project_path"`
-	Branch               string                   `json:"branch"`
-	Path                 string                   `json:"path"`
-	IntervalSeconds      int                      `json:"interval_seconds"`
-	PollEnabled          bool                     `json:"poll_enabled"`
-	LastSyncedAt         *time.Time               `json:"last_synced_at,omitempty"`
-	LastOk               bool                     `json:"last_ok"`
-	LastError            string                   `json:"last_error,omitempty"`
-	LastWarnings         []string                 `json:"last_warnings,omitempty"`
-	FailureClass         authcircuit.FailureClass `json:"failure_class,omitempty"`
-	ConsecutiveFailures  int                      `json:"consecutive_failures,omitempty"`
-	NextAttemptAt        *time.Time               `json:"next_attempt_at,omitempty"`
-	LastErrorClass       string                   `json:"last_error_class,omitempty"`
-	PollSuspended        bool                     `json:"poll_suspended"`
-	PollSuspensionReason string                   `json:"poll_suspension_reason,omitempty"`
-	CreatedAt            time.Time                `json:"created_at"`
-	UpdatedAt            time.Time                `json:"updated_at"`
+	WorkspaceID string `json:"workspace_id"`
+	Provider    string `json:"provider"`
+	GitHubHost  string `json:"github_host"`
+	// RepoOwner and RepoName belong to GitHub; ProjectPath to GitLab;
+	// RepoURL to the git provider.
+	RepoOwner   string `json:"repo_owner"`
+	RepoName    string `json:"repo_name"`
+	ProjectPath string `json:"project_path"`
+	// RepoURL is the credential-free clone URL of the git source; empty for
+	// the provider connections.
+	RepoURL string `json:"repo_url"`
+	Branch  string `json:"branch"`
+	Path    string `json:"path"`
+	// GitCredentialConfigured reports whether the git credential secret
+	// exists for the configured workspace. It is computed on read and never
+	// stored.
+	GitCredentialConfigured bool                     `json:"git_credential_configured"`
+	IntervalSeconds         int                      `json:"interval_seconds"`
+	PollEnabled             bool                     `json:"poll_enabled"`
+	LastSyncedAt            *time.Time               `json:"last_synced_at,omitempty"`
+	LastOk                  bool                     `json:"last_ok"`
+	LastError               string                   `json:"last_error,omitempty"`
+	LastWarnings            []string                 `json:"last_warnings,omitempty"`
+	FailureClass            authcircuit.FailureClass `json:"failure_class,omitempty"`
+	ConsecutiveFailures     int                      `json:"consecutive_failures,omitempty"`
+	NextAttemptAt           *time.Time               `json:"next_attempt_at,omitempty"`
+	LastErrorClass          string                   `json:"last_error_class,omitempty"`
+	PollSuspended           bool                     `json:"poll_suspended"`
+	PollSuspensionReason    string                   `json:"poll_suspension_reason,omitempty"`
+	CreatedAt               time.Time                `json:"created_at"`
+	UpdatedAt               time.Time                `json:"updated_at"`
 
 	CredentialFingerprint string `json:"-"`
 }
@@ -61,7 +70,8 @@ type Config struct {
 func (c *Config) source() reposync.Source {
 	return reposync.Source{
 		WorkspaceID: c.WorkspaceID, Provider: c.Provider, RepoOwner: c.RepoOwner, RepoName: c.RepoName,
-		ProjectPath: c.ProjectPath, Branch: c.Branch, Path: c.Path,
+		ProjectPath: c.ProjectPath, RepoURL: c.RepoURL, Branch: c.Branch, Path: c.Path,
+		CredentialIntegration: reposync.CredentialIntegrationPromptSync,
 	}
 }
 
@@ -90,14 +100,21 @@ func (c *Config) due(now time.Time) bool {
 
 // SetConfigRequest creates or replaces the prompt sync configuration.
 type SetConfigRequest struct {
-	WorkspaceID     string `json:"workspace_id"`
-	Provider        string `json:"provider"`
-	GitHubHost      string `json:"github_host"`
-	RepoOwner       string `json:"repo_owner"`
-	RepoName        string `json:"repo_name"`
-	ProjectPath     string `json:"project_path"`
-	Branch          string `json:"branch"`
-	Path            string `json:"path"`
+	WorkspaceID string `json:"workspace_id"`
+	Provider    string `json:"provider"`
+	GitHubHost  string `json:"github_host"`
+	RepoOwner   string `json:"repo_owner"`
+	RepoName    string `json:"repo_name"`
+	ProjectPath string `json:"project_path"`
+	// RepoURL is the credential-free clone URL of the git source.
+	RepoURL string `json:"repo_url"`
+	Branch  string `json:"branch"`
+	Path    string `json:"path"`
+	// GitUsername and GitToken are the write-only HTTPS credential of the
+	// git source. They are never stored on the configuration; an empty pair
+	// removes the stored credential.
+	GitUsername     string `json:"git_username"`
+	GitToken        string `json:"git_token"`
 	IntervalSeconds int    `json:"interval_seconds"`
 	PollEnabled     *bool  `json:"poll_enabled"`
 	// Resolutions are the user's conflict choices for the sync that runs
@@ -112,11 +129,13 @@ func (r *SetConfigRequest) Normalize() error {
 	}
 	target := reposync.Target{
 		GitHubHost: r.GitHubHost, Provider: r.Provider, RepoOwner: r.RepoOwner, RepoName: r.RepoName,
-		ProjectPath: r.ProjectPath, Branch: r.Branch, Path: r.Path, IntervalSeconds: r.IntervalSeconds,
+		ProjectPath: r.ProjectPath, RepoURL: r.RepoURL, Branch: r.Branch, Path: r.Path,
+		IntervalSeconds: r.IntervalSeconds,
 	}
 	err := target.Normalize(DefaultPath, ErrInvalidConfig)
 	r.GitHubHost, r.Provider, r.RepoOwner, r.RepoName = target.GitHubHost, target.Provider, target.RepoOwner, target.RepoName
-	r.ProjectPath, r.Branch, r.Path, r.IntervalSeconds = target.ProjectPath, target.Branch, target.Path, target.IntervalSeconds
+	r.ProjectPath, r.RepoURL, r.Branch, r.Path = target.ProjectPath, target.RepoURL, target.Branch, target.Path
+	r.IntervalSeconds = target.IntervalSeconds
 	if err != nil {
 		return err
 	}
@@ -147,7 +166,7 @@ func configFromRequest(req *SetConfigRequest) *Config {
 	return &Config{
 		WorkspaceID: req.WorkspaceID, Provider: req.Provider, GitHubHost: req.GitHubHost,
 		RepoOwner: req.RepoOwner, RepoName: req.RepoName, ProjectPath: req.ProjectPath,
-		Branch: req.Branch, Path: req.Path,
+		RepoURL: req.RepoURL, Branch: req.Branch, Path: req.Path,
 	}
 }
 

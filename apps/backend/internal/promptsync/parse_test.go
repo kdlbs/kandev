@@ -100,6 +100,7 @@ func TestCompleteListingRejectsACappedGitHubDirectory(t *testing.T) {
 	assert.ErrorIs(t, completeListing(reposync.ProviderGitHub, full), ErrListingIncomplete)
 	assert.NoError(t, completeListing(reposync.ProviderGitHub, full[:githubContentsListLimit-1]))
 	assert.NoError(t, completeListing(reposync.ProviderGitLab, full), "GitLab listings are paginated to the end")
+	assert.NoError(t, completeListing(reposync.ProviderGit, full), "the git source has no contents-API limit")
 	assert.Equal(t, ErrListingIncomplete.Error(), safeErrorMessage(ErrListingIncomplete))
 	assert.Equal(t, ErrListingIncomplete.Error(), safeStoredMessage(ErrListingIncomplete.Error()))
 }

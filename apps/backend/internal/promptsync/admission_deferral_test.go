@@ -64,7 +64,7 @@ func assertManualQuotaSaveScenario(t *testing.T, stage string) {
 		client: client, tracker: tracker, retryAt: retryAt,
 		blockListing: stage == "before listing", seedAfterFirstRead: stage == "after one file read",
 	}
-	svc := NewService(newTestStore(t, database), provider, nil, prompts, nil, log)
+	svc := NewService(newTestStore(t, database), provider, nil, nil, prompts, nil, log)
 	_, err = svc.SetConfig(ctx, &SetConfigRequest{
 		WorkspaceID: "ws-1", Provider: reposync.ProviderGitHub, RepoOwner: "acme", RepoName: "eng",
 	})

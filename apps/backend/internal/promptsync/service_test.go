@@ -77,7 +77,7 @@ func newSyncFixture(t *testing.T) *syncFixture {
 		refs:    &fakeReferences{},
 		now:     time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC),
 	}
-	f.svc = NewService(newTestStore(t, database), nil, f.gitlab, f.prompts, f.refs, log)
+	f.svc = NewService(newTestStore(t, database), nil, f.gitlab, nil, f.prompts, f.refs, log)
 	f.svc.now = func() time.Time { return f.now }
 	f.svc.jitter = func(time.Duration) time.Duration { return 0 }
 	f.svc.workspaceExists = func(context.Context, string) (bool, error) { return true, nil }
