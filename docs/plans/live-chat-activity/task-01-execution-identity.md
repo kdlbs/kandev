@@ -143,7 +143,7 @@ sequential
   {
     "id": "paired-executions",
     "attempt": 4,
-    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "revision": "feature commit 11022ee995126ff67c14a864adfbbc096c407a22 on base 443305d47a3163850688179355581d279712b78d; release metadata 3d84f36343238db38b320c673aa638e53991f1fa",
     "digest": "e91861882e1c8c64cd3e1796d22d99d57b5dd63756f1b7a10300a3106f2ffdad",
     "resolution": "Rebased onto the current origin/main tip after ACP v2 updates changed a declared input; reran the bridge replay and integrated desktop/phone scenarios.",
     "observed": "The transport replay passed tool-first and terminal-first, retained execution identity through partial updates, and preserved output and exit 7. Desktop and phone integrated activity suites each passed all six tests; focused Vitest passed 54 tests across 5 files.",
