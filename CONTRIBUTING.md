@@ -44,8 +44,10 @@ coverage.
    risk surface, make review easier, and reduce maintainer burden.
 3. **Update public docs when behavior changes.** User-facing docs live in `docs/public/**`. If your change affects CLI commands, config keys, install/deploy flows, workflows, executors, APIs, screenshots, or user-facing terminology, update the relevant public docs in the same PR. See the [public docs contribution guide](docs/public/README.md) when editing navigation or adding a page.
 4. **Test your changes.** Follow [focused verification](VERIFICATION.md).
-   Format and lint changed files, run the affected regressions and verify
-   the integrated outcome. Use matching PR CI jobs for broad suites. UI candidate PRs
+   Format changed files, batch affected regressions and verify the integrated
+   outcome. PR CI runs backend lint. For local diagnostics use
+   `pre-commit run --hook-stage manual go-lint --files <backend-go-paths>`.
+   Open complete contributions ready for review unless a draft is needed. UI candidate PRs
    must include a fresh screenshot as an HTTPS Markdown image with descriptive
    alt text under `## Screenshots`; this rule also applies to fork PRs. The
    check verifies presence. Reviewers assess freshness, visibility, relevance,

@@ -88,20 +88,26 @@ const (
 	AgentErrorCauseCodePluginPreparationFailed   = "plugin_preparation_failed"
 	AgentErrorCauseCodeProcessExited             = "process_exited"
 
-	AgentErrorCauseReasonRequestedNotAdvertised       = "requested_not_advertised"
-	AgentErrorCauseReasonCatalogEmpty                 = "catalog_empty"
-	AgentErrorCauseReasonSelectionUnsupported         = "selection_unsupported"
-	AgentErrorCauseReasonApplicationFailed            = "application_failed"
-	AgentErrorCauseReasonSelectionMissing             = "selection_missing"
-	AgentErrorCauseReasonClientUnavailable            = "client_unavailable"
-	AgentErrorCauseReasonConfirmationMissing          = "confirmation_missing"
-	AgentErrorCauseReasonEffectiveMismatch            = "effective_mismatch"
-	AgentErrorCauseReasonMiseConfigUntrusted          = "mise_config_untrusted"
-	AgentErrorCauseReasonUnclassified                 = "unclassified"
-	AgentErrorCauseReasonAgentctlStartRejected        = "agentctl_start_rejected"
-	AgentErrorCauseReasonAgentctlUnreachable          = "agentctl_unreachable"
-	AgentErrorCauseReasonPassthroughCLIUnavailable    = "passthrough_cli_unavailable"
-	AgentErrorCauseReasonRemoteInitialPromptUncertain = "remote_initial_prompt_uncertain"
+	AgentErrorCauseReasonRequestedNotAdvertised          = "requested_not_advertised"
+	AgentErrorCauseReasonCatalogEmpty                    = "catalog_empty"
+	AgentErrorCauseReasonSelectionUnsupported            = "selection_unsupported"
+	AgentErrorCauseReasonApplicationFailed               = "application_failed"
+	AgentErrorCauseReasonSelectionMissing                = "selection_missing"
+	AgentErrorCauseReasonClientUnavailable               = "client_unavailable"
+	AgentErrorCauseReasonConfirmationMissing             = "confirmation_missing"
+	AgentErrorCauseReasonEffectiveMismatch               = "effective_mismatch"
+	AgentErrorCauseReasonMiseConfigUntrusted             = "mise_config_untrusted"
+	AgentErrorCauseReasonUnclassified                    = "unclassified"
+	AgentErrorCauseReasonAgentctlStartRejected           = "agentctl_start_rejected"
+	AgentErrorCauseReasonAgentctlUnreachable             = "agentctl_unreachable"
+	AgentErrorCauseReasonPassthroughCLIUnavailable       = "passthrough_cli_unavailable"
+	AgentErrorCauseReasonRemoteInitialPromptUncertain    = "remote_initial_prompt_uncertain"
+	AgentErrorCauseReasonSpriteControllerSizeMismatch    = "sprite_controller_size_mismatch"
+	AgentErrorCauseReasonSpriteControllerDigestMismatch  = "sprite_controller_digest_mismatch"
+	AgentErrorCauseReasonSpriteControllerProbeFailed     = "sprite_controller_probe_failed"
+	AgentErrorCauseReasonSpriteControllerCleanupFailed   = "sprite_controller_cleanup_failed"
+	AgentErrorCauseReasonSpriteControllerTransportFailed = "sprite_controller_transport_failed"
+	AgentErrorCauseReasonSpriteControllerUnknown         = "sprite_controller_unknown"
 )
 
 const AgentErrorCausePluginPreparationDetail = "The selected Copilot plugins could not be prepared."
@@ -415,6 +421,12 @@ func isKnownAgentErrorCauseReason(code, reason string) bool {
 			reason == AgentErrorCauseReasonAgentctlUnreachable ||
 			reason == AgentErrorCauseReasonPassthroughCLIUnavailable ||
 			reason == AgentErrorCauseReasonRemoteInitialPromptUncertain ||
+			reason == AgentErrorCauseReasonSpriteControllerSizeMismatch ||
+			reason == AgentErrorCauseReasonSpriteControllerDigestMismatch ||
+			reason == AgentErrorCauseReasonSpriteControllerProbeFailed ||
+			reason == AgentErrorCauseReasonSpriteControllerCleanupFailed ||
+			reason == AgentErrorCauseReasonSpriteControllerTransportFailed ||
+			reason == AgentErrorCauseReasonSpriteControllerUnknown ||
 			reason == AgentErrorCauseReasonUnclassified
 	default:
 		return false
@@ -640,6 +652,7 @@ func normalizeLastAgentError(value LastAgentError) LastAgentError {
 	value.TaskRepositoryID = truncateUTF8Bytes(value.TaskRepositoryID, maxTaskRepositoryIDBytes)
 	value.AgentExecutionID = truncateUTF8Bytes(value.AgentExecutionID, maxLaunchErrorIDBytes)
 	value.ExecutionID = truncateUTF8Bytes(value.ExecutionID, maxLaunchErrorIDBytes)
+	value.TurnID = truncateUTF8Bytes(value.TurnID, maxLaunchErrorIDBytes)
 	if value.ExecutionID == "" {
 		value.ExecutionID = value.AgentExecutionID
 	}

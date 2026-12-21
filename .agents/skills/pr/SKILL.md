@@ -9,7 +9,7 @@ description: Create a PR from a committed and pushed branch after task-defined c
 
 Use the assigned delivery session or the primary conversation by default.
 Create the PR after commit, task-defined checks and push. Continue ready
-PR monitoring and remediation through `/pr-fixup` in the same conversation.
+PR monitoring via `/pr-fixup` unless the workflow assigns it to a later step.
 
 > **Host detection:** This skill works on GitHub, GitLab, and Azure Repos. Detect the host before publication by inspecting `git remote get-url origin`:
 > - URL contains `dev.azure.com`, `visualstudio.com`, or `ssh.dev.azure.com` → use the **Azure Repos flow** below.
@@ -137,8 +137,8 @@ explicitly requests task tracking.
 
    For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
 
-6. **If ready (not draft):** For GitHub, do not begin `/pr-fixup` until any
-required screenshot embedding in step 7 is complete.
+6. **Ready PRs** — Finish required screenshots, then hand off to assigned QA
+or use [batched fixup](../pr-fixup/references/waiting.md#initial-review-window) directly.
 
 7. **Screenshots — publish already captured assets.** If the diff touches user-visible UI (typically under `apps/web/`, excluding e2e-only or backend-only edits), publish the affected-viewport assets captured and validated in step 4 through the host-specific flow before treating the PR as complete — do not wait to be asked. Preserve any structural-absence rationale recorded in step 4.
 

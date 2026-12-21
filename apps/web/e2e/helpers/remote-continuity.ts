@@ -259,7 +259,7 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await durableOption.click();
-    const trigger = dialog.getByRole("button", { name: "View recovery estimates" });
+    const trigger = dialog.getByRole("button", { name: "View recovery estimates", exact: true });
     const estimate = mobile
       ? page
           .getByRole("dialog", { name: "Recovery estimates" })

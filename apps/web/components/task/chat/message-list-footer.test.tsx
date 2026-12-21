@@ -2,6 +2,14 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
+const composerRecovery = vi.hoisted(() => ({
+  current: null as { model: unknown; bootstrapSetupError?: unknown } | null,
+}));
+
+vi.mock("./session-recovery-context", () => ({
+  useSessionComposerRecovery: () => composerRecovery.current,
+}));
+
 vi.mock("@/components/task/chat/messages/agent-status", () => ({
   AgentStatus: () => <div data-testid="agent-status">Agent failed</div>,
 }));
@@ -19,7 +27,10 @@ const ACTION_MESSAGE_TEST_ID = "action-message";
 const SESSION_ID = "session-1";
 const FAILED_SESSION_STATE = "FAILED" as const;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  composerRecovery.current = null;
+});
 
 const actionableFailure = {
   id: "failure-1",
@@ -138,6 +149,20 @@ describe("MessageListFooter", () => {
 
     expect(screen.queryByTestId(AGENT_STATUS_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(ACTION_MESSAGE_TEST_ID)).toBeNull();
+  });
+
+  it("hides generic failed status when Sprite setup recovery owns the error", () => {
+    composerRecovery.current = { model: null, bootstrapSetupError: {} };
+
+    render(
+      <MessageListFooter
+        sessionState={FAILED_SESSION_STATE}
+        sessionId={SESSION_ID}
+        messages={[]}
+      />,
+    );
+
+    expect(screen.queryByTestId(AGENT_STATUS_TEST_ID)).toBeNull();
   });
 
   it("keeps stale launch failure footer history when the current card owns the error", () => {

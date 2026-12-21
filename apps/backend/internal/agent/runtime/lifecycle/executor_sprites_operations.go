@@ -87,10 +87,16 @@ func (r *SpritesExecutor) uploadAgentctl(ctx, helperCtx context.Context, sprite 
 
 	// Verify the binary is present and executable.
 	if _, err := r.runSpriteCommandOutput(stepCtx, token, sprite, backend, "test", "-x", "/usr/local/bin/agentctl"); err != nil {
-		return fmt.Errorf("agentctl verification failed: %w", err)
+		return &spriteControllerProbeError{cause: err}
 	}
 	return nil
 }
+
+type spriteControllerProbeError struct{ cause error }
+
+func (e *spriteControllerProbeError) Error() string { return "agent controller verification failed" }
+
+func (e *spriteControllerProbeError) Unwrap() error { return e.cause }
 
 // uploadSkillFiles uploads office skill and instruction files to a sprite.
 // This is a no-op when the request metadata does not contain a skill manifest

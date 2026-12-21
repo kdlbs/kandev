@@ -634,6 +634,14 @@ def inspect(folder, contracts=None, review_report=None, briefs=None, dependencie
             order["state"] = "done"
         else:
             order["state"] = status
+        # A scheduling hint only. Failed, stale and early checks stay urgent.
+        if order["state"] == "resumable" and details and not details["input_gaps"]:
+            checkpoint = records(record["content"], "Resume")
+            pending = details["scenario_gaps"]["implement"]
+            if (checkpoint.get("code_complete") is True and pending and
+                    all(key in details["scenarios"] and not details["attempts"][key]
+                        and details["scenarios"][key].get("cadence") != "early" for key in pending)):
+                order["verification_pending"] = True
         visible_gaps = order["evidence_gaps"]
         if review_report and details:
             visible_gaps = list(details["input_gaps"]) + [
@@ -1009,12 +1017,22 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
     return result
 
 
+def next_work(orders):
+    eligible = [o for o in orders if o["state"] in ("ready", "active", "resumable")
+                and not o["start_blockers"]]
+    pending = [o["id"] for o in eligible if o.get("verification_pending")]
+    coding = [o["id"] for o in eligible if not o.get("verification_pending")]
+    resume = [o["id"] for o in eligible if o["state"] == "resumable" and not o.get("verification_pending")]
+    return coding + pending, pending, next(iter(resume or coding or pending), None)
+
+
 def compact_context(orders, briefs, readiness, phase, errors):
     # A navigation hint only. Handoff still checks the entire package and diff.
-    eligible = [o["id"] for o in orders if o["state"] in ("ready", "active", "resumable")]
-    resume = [o["id"] for o in orders if o["state"] == "resumable"]
-    selected = next(iter(resume or eligible), None) if phase == "implement" else None
+    eligible, pending, selected = next_work(orders)
+    if phase != "implement":
+        selected = None
     result = dict(phase=phase, errors=errors, next=selected, eligible=eligible, advisory=True,
+                  verification_pending=pending,
                   ready={k: v["ready"] and not errors for k, v in readiness.items()},
                   orders=[dict(id=o["id"], state=o["state"], path="docs/plans/" + o["path"],
                                gaps=o["evidence_gaps"], start=o["start_blockers"], finish=o["finish_blockers"])
@@ -1126,11 +1144,9 @@ def main():
     elif args.command == "context":
         print(json.dumps(compact_context(orders, briefs, readiness, args.phase or "implement", errors)))
     elif args.json:
-        eligible = [o["id"] for o in orders if not o["start_blockers"] and
-                    o["state"] in ("ready", "resumable", "active")]
-        resume = [o["id"] for o in orders if o["state"] == "resumable"]
+        eligible, pending, selected = next_work(orders)
         if any(item["code"] == "historical_receipts" for item in diagnostics):
-            eligible, resume, partial_selection = [], [], False
+            eligible, pending, selected, partial_selection = [], [], None, False
         action = "invalid" if errors else "blocked"
         if eligible:
             action = "continue"
@@ -1139,7 +1155,7 @@ def main():
         ):
             action = "complete"
         print(json.dumps(dict(version=1, eligible=eligible, action=action,
-                              next=next(iter(resume or eligible), None), orders=orders, errors=errors,
+                              next=selected, verification_pending=pending, orders=orders, errors=errors,
                               diagnostics=diagnostics, readiness=readiness)))
     elif errors:
         print(*errors, sep="\n", file=sys.stderr)

@@ -1,22 +1,34 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { Message } from "@/lib/types/http";
+import type { Message, MessageType } from "@/lib/types/http";
 import { kandevToolStemOf, type ToolCallMetadata } from "../types";
 import { isBackgroundTool, activityStatus } from "@/hooks/chat-activity";
+import { firstMeaningfulLine } from "./thinking-message";
 
 export function useActivityLabel(message: Message | undefined) {
   const { t } = useTranslation();
   if (!message) return t("task:working");
   const meta = message.metadata as ToolCallMetadata | undefined;
-  const payload = meta?.normalized;
-  if (message.type === "tool_execute")
-    return commandLabel(message, payload?.shell_exec?.description, t);
-  if (message.type === "tool_read")
-    return fileLabel(t("chat:activityRead"), payload?.read_file?.file_path);
-  if (message.type === "tool_edit")
-    return fileLabel(t("chat:activityEdit"), payload?.modify_file?.file_path);
-  if (message.type === "tool_search") return t("task:searching");
-  return genericLabel(message, meta, t);
+  const labelers: Partial<Record<MessageType, (item: Message) => string>> = {
+    thinking: (item) =>
+      firstMeaningfulLine(
+        (item.metadata as { thinking?: string } | undefined)?.thinking || item.content,
+      ) || t("task:thinking"),
+    tool_execute: (item) => {
+      const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
+      return commandLabel(item, payload?.shell_exec?.description, t);
+    },
+    tool_read: (item) => {
+      const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
+      return fileLabel(t("chat:activityRead"), payload?.read_file?.file_path);
+    },
+    tool_edit: (item) => {
+      const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
+      return fileLabel(t("chat:activityEdit"), payload?.modify_file?.file_path);
+    },
+    tool_search: () => t("task:searching"),
+  };
+  return labelers[message.type]?.(message) ?? genericLabel(message, meta, t);
 }
 
 function fileLabel(label: string, path?: string) {

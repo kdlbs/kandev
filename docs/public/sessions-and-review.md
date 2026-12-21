@@ -742,7 +742,9 @@ upgrade and recovery limits.
 
 The ring in the chat-input toolbar shows the active session's context-window use
 when the agent reports a trustworthy window size. Open it to see used and total
-tokens; it focuses on the active session's context window. The hover also shows
+tokens. On narrow phones, the ring can surround the **More actions** button.
+Open **More actions** and tap the context percentage to see the details.
+On desktop, the hover also shows
 a session compaction count inferred from drops in used tokens. Copilot ACP
 sessions, which can mix parent and subagent usage, are excluded from that
 inference. On a supported Copilot runtime, new increments instead use successful
@@ -767,6 +769,10 @@ its own when the preference is off. When it is on, the plugin can also appear in
 the desktop/tablet bottom bar or phone Status drawer. Configure the plugin under **Settings > Plugins >
 Provider Usage**. Kandev hides the context ring rather than presenting
 impossible data when reported use exceeds the reported window.
+
+In phone task chat, open the menu in the task header and select **Usage**
+under **Task actions** to see recorded tokens and costs for the active session.
+The menu hides **Usage** when the session has no recorded usage.
 
 For workspace token and cost totals, open **Stats > Token Usage**.
 Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
@@ -1082,7 +1088,11 @@ Lifecycle messages only report the observed event and canonical MR URL, and Kand
 
 ## Share a session
 
-For an eligible structured-chat session, right-click its tab and select **Share**. Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
+On a phone, open the menu in the task header and select **Share** under
+**Task actions**. On desktop, right-click the session tab and select **Share**.
+Review the preview before you publish.
+
+Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
 
 Kandev creates a preview, applies heuristic redaction, and publishes the snapshot as a secret GitHub Gist after you confirm. GitHub authentication with Gist permission is required. The maximum snapshot size is 10 MiB. The returned viewing URL uses `gist.githack.com` to render the Gist through a third-party, Cloudflare-backed CDN and shows an anti-phishing interstitial on first visit. Publishing therefore exposes the snapshot not only to anyone with the unlisted URL but also to that rendering service.
 

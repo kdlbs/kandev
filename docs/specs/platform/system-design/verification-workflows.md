@@ -197,6 +197,22 @@ Use the same deadline and monitor for delayed CI and review changes. Check
 comments and threads separately. An unavailable optional reviewer cannot
 supply an approval. Keep retries bounded and preserve the original failure.
 
+## Batched verification and publication
+
+The [batch checkpoint](../../guide/plans-and-work-orders.md#batch-checkpoint)
+changes selection among eligible orders only. Resume stays outside the proof
+digest. Pending verification remains visible until fresh evidence clears it.
+Linux host lock counts use device and inode matches in the kernel lock table.
+Missing visibility means unknown. Counts cannot authorize retry or completion.
+
+Verify affected builds on stable inputs. When authorized to publish before
+review, open a ready PR unless draft constraints apply. Verify remote state
+and run independent QA while hosted feedback arrives. Count the initial
+collection window from publication. Send build blockers promptly and combine
+other accepted findings. After a push recheck changed inputs, required jobs
+and late feedback on the current revision. Preserve independent approval
+and all delivery obligations.
+
 ## Focused execution
 
 [Contributor defaults](../../../../VERIFICATION.md) apply independently of

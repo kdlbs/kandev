@@ -3363,6 +3363,36 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 	s.activeTurns.CompareAndDelete(sessionID, turnID)
 }
 
+func (s *Service) completeFailedLaunchTurnIfCurrent(ctx context.Context, sessionID, turnID string) {
+	if s.turnService == nil || turnID == "" {
+		return
+	}
+	turn, err := s.turnService.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		s.logger.Warn("failed to look up active turn after launch failure",
+			zap.String("session_id", sessionID), zap.Error(err))
+		return
+	}
+	if turn == nil || turn.ID != turnID {
+		return
+	}
+	if err := s.turnService.PatchTurnMetadata(ctx, sessionID, turnID, map[string]interface{}{
+		models.TurnMetaKeyErrorTerminated: true,
+	}); err != nil {
+		s.logger.Warn("failed to mark launch-failed turn error-terminated",
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return
+	}
+	if err := s.completeExpectedTurnOutcome(
+		ctx, turnID, nil, streams.ReplyDispositionExcluded,
+	); err != nil {
+		s.logger.Warn("failed to complete launch-failed turn",
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return
+	}
+	s.activeTurns.CompareAndDelete(sessionID, turnID)
+}
+
 // getActiveTurnID returns the active turn ID for a session.
 // If no active turn exists and the session ID is provided, it will start a new turn.
 // This ensures messages always have a valid turn ID even in edge cases like resumed sessions.

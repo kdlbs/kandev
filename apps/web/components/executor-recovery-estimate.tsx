@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@kandev/ui/drawer";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerNested,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@kandev/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -25,14 +32,34 @@ export function ExecutorRecoveryEstimate({ estimate }: { estimate?: RecoveryEsti
   );
 }
 
-export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: RecoveryEstimate | null }) {
+export function ExecutorRecoveryEstimateInfo({
+  estimate,
+  profileName,
+  nested = false,
+}: {
+  estimate?: RecoveryEstimate | null;
+  profileName?: string;
+  nested?: boolean;
+}) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
   const [open, setOpen] = useState(false);
   if (!estimate) return null;
 
-  const label = t("task:recoveryEstimateInfoLabel");
+  const label = profileName
+    ? t("task:recoveryEstimateInfoLabelForProfile", { profileName })
+    : t("task:recoveryEstimateInfoLabel");
   const title = t("task:recoveryEstimateInfoTitle");
+  const handleEscape = (event: React.KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.stopPropagation();
+      return;
+    }
+    if (event.key !== "Escape" || !open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+  };
   const trigger = (
     <button
       type="button"
@@ -41,16 +68,28 @@ export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: Recovery
       aria-expanded={usesTouchDrawer ? open : undefined}
       aria-haspopup={usesTouchDrawer ? "dialog" : undefined}
       data-testid="executor-recovery-estimate-info"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={handleEscape}
     >
       <IconInfoCircle className="h-3.5 w-3.5" aria-hidden="true" />
     </button>
   );
 
   if (usesTouchDrawer) {
+    const DrawerRoot = nested ? DrawerNested : Drawer;
     return (
-      <Drawer open={open} onOpenChange={setOpen}>
+      <DrawerRoot open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent>
+        <DrawerContent
+          className={nested ? "z-[80]" : undefined}
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Escape" || !open) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+          }}
+        >
           <DrawerHeader>
             <DrawerTitle>{title}</DrawerTitle>
           </DrawerHeader>
@@ -58,7 +97,7 @@ export function ExecutorRecoveryEstimateInfo({ estimate }: { estimate?: Recovery
             <ExecutorRecoveryEstimate estimate={estimate} />
           </div>
         </DrawerContent>
-      </Drawer>
+      </DrawerRoot>
     );
   }
 

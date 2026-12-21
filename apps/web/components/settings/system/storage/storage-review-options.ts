@@ -16,6 +16,7 @@ export interface StorageReviewOption {
   estimateBytes: number | null;
   unavailableReason?: string;
   note?: string;
+  withinLimit?: { eligibleBytes: number; triggerBytes: number };
 }
 
 function freshSummary(overview: StorageOverviewResponse | null): StorageSummary | null {
@@ -35,25 +36,44 @@ function unavailableUnless(t: TFunction, enabled: boolean, key: string): string 
   return enabled ? undefined : t(key);
 }
 
+function finiteGoCacheEligibility(fresh: StorageSummary | null): number | null {
+  const goSummary = fresh?.go_cache;
+  const eligible = goSummary?.cleanup_eligible_size_bytes ?? goSummary?.size_bytes ?? null;
+  return typeof eligible === "number" && Number.isFinite(eligible) && eligible >= 0
+    ? eligible
+    : null;
+}
+
+function validGoCacheTrigger(settings: StorageMaintenanceSettings): number | null {
+  const trigger = settings.go_cache.max_bytes;
+  return Number.isFinite(trigger) && trigger > 0 ? trigger : null;
+}
+
 function goCacheReviewState(
   fresh: StorageSummary | null,
   settings: StorageMaintenanceSettings,
   t: TFunction,
-): { estimateBytes: number | null; unavailableReason?: string } {
+): {
+  estimateBytes: number | null;
+  unavailableReason?: string;
+  withinLimit?: { eligibleBytes: number; triggerBytes: number };
+} {
   const goSummary = fresh?.go_cache;
-  const goEligible = goSummary?.cleanup_eligible_size_bytes ?? goSummary?.size_bytes ?? null;
+  const goEligible = finiteGoCacheEligibility(fresh);
+  const triggerBytes = validGoCacheTrigger(settings);
   if (goSummary?.owned === false) {
     return { estimateBytes: null, unavailableReason: t("system:storageGoCacheNotOwned") };
   }
-  if (fresh && typeof goEligible === "number" && goEligible <= settings.go_cache.max_bytes) {
-    return { estimateBytes: null, unavailableReason: t("system:storageGoCacheBelowLimit") };
-  }
-  if (fresh && typeof goEligible === "number") {
+  if (fresh && goEligible !== null && triggerBytes !== null && goEligible <= triggerBytes) {
     return {
-      estimateBytes: Math.max(
-        0,
-        goEligible - storageGoCacheTargetBytes(settings.go_cache.max_bytes),
-      ),
+      estimateBytes: null,
+      unavailableReason: t("system:storageGoCacheWithinLimit"),
+      withinLimit: { eligibleBytes: goEligible, triggerBytes },
+    };
+  }
+  if (fresh && goEligible !== null && triggerBytes !== null) {
+    return {
+      estimateBytes: Math.max(0, goEligible - storageGoCacheTargetBytes(triggerBytes)),
     };
   }
   return { estimateBytes: null };
@@ -98,6 +118,7 @@ export function buildStorageReviewOptions({
       description: t("system:storageReviewGoDescription"),
       estimateBytes: go.estimateBytes,
       unavailableReason: go.unavailableReason,
+      withinLimit: go.withinLimit,
     },
     {
       id: "workspaces",

@@ -226,6 +226,7 @@ function buildEditorAreaProps(
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
     submitDisabledReason: p.submitDisabledReason ?? s.submitDisabledReason,
     hasPendingAttachmentUploads: s.hasPendingAttachmentUploads,
+    hasSubmitComments: s.hasPendingComments || p.hasContextComments,
     planModeEnabled: p.planModeEnabled,
     planModeAvailable: p.planModeAvailable ?? true,
     mcpServers: p.mcpServers ?? [],
@@ -454,6 +455,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     } else if (
       !props.isRestarting &&
+      !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
         isCompleted: p.isCompleted,

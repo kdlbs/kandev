@@ -17,8 +17,14 @@ const mocks = vi.hoisted(() => ({
 const START_FRESH_TEST_ID = "remote-continuity-start-fresh";
 const START_FRESH_CONFIRMATION_TEST_ID = "remote-continuity-start-fresh-confirmation";
 const CONFIRM_START_FRESH_TEST_ID = "remote-continuity-confirm-start-fresh";
+const REMOTE_CONTINUITY_WARNING_TEST_ID = "remote-continuity-warning";
+const REMOTE_CONTINUITY_RESUME_TEST_ID = "remote-continuity-resume";
 const TASK_ID = "task-1";
 const SESSION_ID = "session-1";
+const SPRITE_UPLOAD_FAILURE_MESSAGE = "The agent controller could not be uploaded to Sprites.";
+const SPRITE_DIGEST_FAILURE_DETAIL = "The agent controller checksum did not match after upload.";
+const SPRITE_START_FAILURE_MESSAGE = "The agent could not start.";
+const REMOTE_CONTINUITY_SUMMARY_TEST_ID = "remote-continuity-summary";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
@@ -72,6 +78,8 @@ vi.mock("react-i18next", () => ({
         "task:sessionRecoveryFailedDetail": "The session could not be recovered.",
         "task:recoveryDetailsTitle": "Session details",
         "task:recoveryDetails": "Details",
+        "task:recoveryHistoryIncompleteAdvice":
+          "Some messages are missing. Check recent changes before continuing.",
         "common:cancel": "Cancel",
       })[key] ?? key,
   }),
@@ -105,7 +113,7 @@ function remoteSession(
     output_recovery: "journaled",
     offline_cancellation: "supported",
     connection: "stopped",
-    history_integrity: "incomplete",
+    history_integrity: "unverified",
     turn_disposition: "stopped",
     safe_action: safeAction,
     ...(workspaceLost ? { workspace_lost: true } : {}),
@@ -120,6 +128,33 @@ function remoteSession(
 }
 
 describe("remote continuity recovery status", () => {
+  it("hides recovery controls during an active initial preparation", () => {
+    const preparing = {
+      ...remoteSession("none"),
+      state: "CREATED",
+      metadata: {
+        prepare_attempt: {
+          preparation_id: "preparation-1",
+          preparation_started_at: "2026-12-20T18:00:00Z",
+        },
+      },
+      recovery_summary: {
+        ...remoteSession("none").recovery_summary!,
+        connection: "preparing",
+        history_integrity: "unknown",
+        turn_disposition: "running",
+        safe_action: "none",
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={preparing} />);
+
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
   it("keeps recovery ownership stable through startup progress and retires it when healthy", () => {
     const failed = remoteSession("resume");
     const rendered = render(<RemoteContinuitySummary session={failed} />);
@@ -155,16 +190,195 @@ describe("remote continuity recovery status", () => {
     rendered.rerender(<RemoteContinuitySummary session={healthy} />);
     expect(mocks.recoveryStateKeys.at(-1)).not.toBe(failedKey);
   });
+});
 
+describe("Sprite controller setup failure continuity", () => {
+  it("hides unverified disconnect advice after a confirmed fresh Sprite controller setup failure", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      recovery_summary: {
+        ...remoteSession("resume").recovery_summary!,
+        history_integrity: "unverified",
+      },
+      execution_runtime: null,
+      error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+      metadata: {
+        prepare_result: {
+          success: false,
+          error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+        },
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          causes: [
+            {
+              operation: "start",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+              detail: SPRITE_DIGEST_FAILURE_DETAIL,
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
+  it("keeps a genuine missing-message warning without a duplicate Resume after setup failure", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      recovery_summary: {
+        ...remoteSession("resume").recovery_summary!,
+        history_integrity: "incomplete",
+      },
+      execution_runtime: null,
+      error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+      metadata: {
+        prepare_result: {
+          success: false,
+          error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+        },
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          causes: [
+            {
+              operation: "start",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+              detail: SPRITE_DIGEST_FAILURE_DETAIL,
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Some messages are missing. Check recent changes before continuing.",
+    );
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+});
+
+describe("mixed remote evidence beside Sprite setup failure", () => {
+  it.each([
+    {
+      name: "open recovery block",
+      session: {
+        ...remoteSession("resume"),
+        session_recovery_blocks: [
+          {
+            id: "old:g1",
+            incarnation_id: "old",
+            expected_generation: 1,
+            reason: "unknown_prompt_outcome",
+            consumer_reference: "agent_delivery",
+            delivery_submission_id: "previous-delivery",
+            delivery_stream_id: "old:g1",
+            updated_at: "2026-12-21T00:00:00Z",
+          },
+        ],
+      },
+      expectedWarning: "task:recoveryReconnectingAdvice",
+    },
+    {
+      name: "lost workspace",
+      session: remoteSession("start_fresh", true),
+      expectedWarning: "task:recoveryWorkspaceLostAdvice",
+    },
+    {
+      name: "unavailable storage",
+      session: {
+        ...remoteSession("none"),
+        recovery_summary: {
+          ...remoteSession("none").recovery_summary!,
+          send_blocked: true,
+          output_recovery: "unavailable",
+          safe_action: "storage",
+        },
+      },
+      expectedWarning: "task:recoveryOutputUnavailableAdvice",
+    },
+  ])(
+    "retains $name evidence beside setup recovery without a duplicate action",
+    ({ session, expectedWarning }) => {
+      const failed = {
+        ...session,
+        execution_runtime: null,
+        error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+        metadata: {
+          prepare_result: {
+            success: false,
+            error_message: SPRITE_UPLOAD_FAILURE_MESSAGE,
+          },
+          last_agent_error: {
+            message: SPRITE_START_FAILURE_MESSAGE,
+            causes: [
+              {
+                operation: "start",
+                code: "unknown",
+                reason: "sprite_controller_digest_mismatch",
+                detail: SPRITE_DIGEST_FAILURE_DETAIL,
+              },
+            ],
+          },
+        },
+      } as TaskSession;
+
+      render(<RemoteContinuitySummary session={failed} />);
+
+      expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+      expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+        expectedWarning,
+      );
+      expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+      expect(screen.queryByTestId("remote-continuity-start-fresh")).toBeNull();
+    },
+  );
+});
+
+describe("Sprite controller setup failure after attachment", () => {
+  it("keeps Resume for a Sprite failure that happened during an existing session", () => {
+    const interrupted = {
+      ...remoteSession("resume"),
+      metadata: {
+        last_agent_error: {
+          message: "The agent could not resume.",
+          causes: [
+            {
+              operation: "resume",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={interrupted} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+});
+
+describe("remote continuity recovery status", () => {
   it("shows a progress label while Resume is pending", () => {
     mocks.busyAction = "resume";
     render(<RemoteContinuitySummary session={remoteSession("resume")} />);
 
-    const resume = screen.getByTestId("remote-continuity-resume") as HTMLButtonElement;
+    const resume = screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID) as HTMLButtonElement;
     expect(resume.disabled).toBe(true);
     expect(resume.textContent).toBe(mocks.resumingLabel);
     expect(resume.getAttribute("aria-label")).toBe("Resume");
-    expect(screen.getByTestId("remote-continuity-warning").textContent).toContain(
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
       mocks.resumingLabel,
     );
   });

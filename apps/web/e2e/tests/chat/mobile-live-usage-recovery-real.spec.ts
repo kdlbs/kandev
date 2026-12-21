@@ -44,7 +44,8 @@ test("phone: real host usage totals survive reload without route substitution", 
     )
     .toEqual({ tokens: 150, events: 1 });
 
-  const trigger = testPage.getByTestId("chat-status-bar").getByTestId("conversation-usage-trigger");
+  await testPage.getByTestId("app-nav-trigger").tap();
+  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await trigger.tap();
   const drawer = testPage.getByTestId("conversation-usage-drawer");
@@ -55,11 +56,9 @@ test("phone: real host usage totals survive reload without route substitution", 
   await expect(drawer).not.toContainText("Usage pending");
 
   await testPage.reload();
-  const reloadedTrigger = testPage
-    .getByTestId("chat-status-bar")
-    .getByTestId("conversation-usage-trigger");
-  await expect(reloadedTrigger).toBeVisible({ timeout: 15_000 });
-  await reloadedTrigger.tap();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await expect(trigger).toBeVisible({ timeout: 15_000 });
+  await trigger.tap();
   const refreshed = testPage.getByTestId("conversation-usage-drawer");
   await expect(refreshed.getByTestId("usage-turn-summary")).toContainText("150", {
     timeout: 15_000,

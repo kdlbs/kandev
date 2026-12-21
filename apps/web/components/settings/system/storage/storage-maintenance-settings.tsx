@@ -210,7 +210,7 @@ function StorageReviewSection({
       outcome={reviewState.review.outcome}
       busy={controller.busy ?? null}
       isAdmin={isAdmin}
-      onCancel={reviewState.closeReview}
+      onCancel={() => reviewState.closeReview()}
       onConfirm={() => void reviewState.submitReview()}
       onForceConfirm={() => void reviewState.submitForce()}
       onViewHistory={() => {
@@ -218,7 +218,7 @@ function StorageReviewSection({
         reviewState.closeReview({ restoreFocus: false });
         onOpenHistory(runId);
       }}
-      onClose={reviewState.closeReview}
+      onClose={() => reviewState.closeReview()}
     />
   );
 }

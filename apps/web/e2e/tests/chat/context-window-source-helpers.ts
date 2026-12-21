@@ -169,17 +169,25 @@ export async function expectComposerFits(
   shell: Locator,
   usageLabel = "Context window: 77% used",
   expectedButtonCount = 4,
+  compactUsage = false,
 ) {
   const toolbar = shell.getByTestId("mobile-chat-input-toolbar");
-  await expect(toolbar.getByRole("button", { name: usageLabel })).toBeVisible();
+  if (compactUsage) {
+    await expect(toolbar.getByTestId("phone-composer-more")).toHaveAccessibleDescription(
+      usageLabel,
+    );
+  } else {
+    await expect(toolbar.getByRole("button", { name: usageLabel })).toBeVisible();
+  }
   await expect(
     toolbar.getByTestId("mobile-chat-toolbar-left-actions").getByRole("button"),
-  ).toHaveCount(expectedButtonCount);
+  ).toHaveCount(expectedButtonCount + (compactUsage ? 0 : 1));
   const bounds = await shell.evaluate((el) => {
     const frame = el.getBoundingClientRect();
     const bar = el.querySelector('[data-testid="mobile-chat-input-toolbar"]')!;
     const row = bar.getBoundingClientRect();
     return {
+      singleRow: getComputedStyle(document.documentElement).fontSize !== "16px" || row.height <= 46,
       overflow: row.bottom - frame.bottom,
       pageOverflow: document.documentElement.scrollWidth - innerWidth,
       typingSpace:
@@ -202,6 +210,7 @@ export async function expectComposerFits(
         frame.right <= innerWidth + 1,
     };
   });
+  expect(bounds.singleRow).toBe(true);
   expect(bounds.overflow, "toolbar extends below the composer").toBeLessThanOrEqual(1);
   expect(bounds.pageOverflow).toBeLessThanOrEqual(1);
   expect(bounds.typingSpace).toBeGreaterThanOrEqual(3);

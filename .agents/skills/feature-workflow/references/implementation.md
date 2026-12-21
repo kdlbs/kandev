@@ -3,8 +3,9 @@
 Confirm authorization for the reviewed scope. Read the work orders, current
 diff and any Resume checkpoint. Follow [spec-driven development](../../spec-driven-development/SKILL.md)
 and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
-code, apply the test-value gate and run the applicable failing case. Preserve
-the first failure while it is observable.
+code, apply the test-value gate. Group expensive failing cases by shared
+inputs and preserve the first failure. Use the [batch checkpoint](../../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
+to continue independent coding before the grouped green run.
 
 Use `python3 scripts/plan.py context <package> --json` for navigation.
 Read the selected order, applicable criteria and missing guidance. Reuse
@@ -43,11 +44,13 @@ Repeat after relevant edits.
 
 Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
-1. Run the exact checks due at Implement. Keep scoped regressions, changed-file
-   lint and high-risk prerequisites early. Leave approved Review journeys and
-   Delivery checks to their owners. For nonvisual changes, prove behavior
+1. Run the exact checks due at Implement. Run cheap checks and high-risk
+   prerequisites early. Before handoff prove the affected build or runnable
+   path once. Reuse passing checks with equivalent coverage. For guidance
+   or non-executable changes run relevant validation instead. Leave approved
+   Review journeys and Delivery checks to their owners. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit
-   status and side effects in isolation. For rendered outcomes use
+   status and side effects in isolation. For rendered proof due now use
    [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
    to prove the outcome in the running app. Check persistence or recovery
    where applicable. Stop disposable instances after use.
@@ -78,6 +81,10 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Pass on explicit user limits separately. An uncommitted candidate or
    unrun hosted CI describes current state only.
 
+Own repairs to blocked builds and QA environments. For other findings,
+combine accepted corrections and recheck affected paths once. If authorized
+to update the open PR during Review, use normal hooks, push one batch and
+report the verified new head. Never race a reviewer editing the checkout.
 When correcting a review finding, reproduce it first. Add regression
 coverage when appropriate, refresh affected evidence and send the new
 identity and evidence to the requesting reviewer in the same task when

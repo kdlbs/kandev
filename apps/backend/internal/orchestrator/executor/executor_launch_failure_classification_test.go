@@ -254,6 +254,38 @@ func TestGenericLaunchFailureAlwaysOffersRetryLaunch(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
+func TestSpriteSetupFailure(t *testing.T) {
+	exec := &Executor{}
+	const detail = "The agent controller checksum did not match after upload."
+	launchErr := &lifecycle.BootstrapFailure{
+		Operation: models.AgentErrorCauseOperationStart,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     models.AgentErrorCauseReasonSpriteControllerDigestMismatch,
+		Detail:    detail,
+		Cause:     errors.New("provider diagnostic sentinel must not persist"),
+	}
+
+	errorValue := exec.buildLastAgentError(context.Background(), "task-1", "", launchErr)
+	if len(errorValue.Causes) != 1 {
+		t.Fatalf("bootstrap causes = %#v, want one safe cause", errorValue.Causes)
+	}
+	cause := errorValue.Causes[0]
+	if cause.Operation != models.AgentErrorCauseOperationStart ||
+		cause.Code != models.AgentErrorCauseCodeUnknown ||
+		cause.Reason != models.AgentErrorCauseReasonSpriteControllerDigestMismatch ||
+		cause.Detail != detail {
+		t.Fatalf("bootstrap cause = %#v, want safe start transfer cause", cause)
+	}
+	if !strings.Contains(errorValue.Details, detail) {
+		t.Fatalf("launch details = %q, want safe installation reason", errorValue.Details)
+	}
+	if strings.Contains(errorValue.Details, "provider diagnostic sentinel") ||
+		strings.Contains(cause.Detail, "provider diagnostic sentinel") {
+		t.Fatalf("launch error exposed provider detail: %#v", errorValue)
+	}
+}
+
 func TestBuildLastAgentErrorSanitizesRepositoryPreparationDetails(t *testing.T) {
 	exec := &Executor{}
 	launchErr := &lifecycle.RepositoryPreparationError{

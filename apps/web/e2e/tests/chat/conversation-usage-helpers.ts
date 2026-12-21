@@ -71,7 +71,7 @@ const responseDetails = {
   responses: [response],
 };
 
-function totals(sessionId: string) {
+export function totals(sessionId: string) {
   return {
     scope: "session",
     scope_id: sessionId,
