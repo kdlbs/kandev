@@ -79,7 +79,7 @@ func newEnvironmentReloadFixture(t *testing.T) *environmentReloadFixture {
 	mgr.SetExecutorProfileReader(&recoveryEnvironmentReader{
 		fakeExecutorProfileReader: fakeExecutorProfileReader{
 			task:     &models.Task{ID: "task-1", WorkspaceID: "ws-1"},
-			session:  &models.TaskSession{ID: "session-1", ExecutorProfileID: profile.ID},
+			session:  &models.TaskSession{ID: "session-1", TaskID: "task-1", ExecutorProfileID: profile.ID},
 			profiles: map[string]*models.ExecutorProfile{profile.ID: profile},
 		},
 	})

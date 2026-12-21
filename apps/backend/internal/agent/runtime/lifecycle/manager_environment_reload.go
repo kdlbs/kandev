@@ -98,11 +98,15 @@ func (m *Manager) EnvironmentReloadPending(ctx context.Context, sessionID string
 	if m.executorProfileReader != nil {
 		req.ExecutorProfileID = m.terminalExecutorProfileID(ctx, sessionID, execution.TaskEnvironmentID)
 	}
+	trust, valid, err := m.loadPendingSlotTrust(ctx, sessionID, &req)
+	if err != nil || !valid {
+		return false, err
+	}
 	record, _, current, err := m.pendingLaunchExecution(ctx, sessionID, req)
 	if err != nil || !current || record.ExecutionID != execution.ID {
 		return false, err
 	}
-	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record)
+	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, bindLaunchAuthority(trust, record))
 	if err != nil || !comparable {
 		return false, err
 	}
