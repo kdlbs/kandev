@@ -629,8 +629,10 @@ export async function runDesktopTaskPickerScenario(scenario: PickerScenario): Pr
       "New Task Add menu reaches the last GitHub repository while tabs and search stay fixed.",
   });
   await lastOption.click();
-  await expect(page.getByTestId("remote-repo-chip-trigger")).toContainText(firstIdentity);
+  // The closing Add menu restores focus and can dismiss a newly opened row picker.
+  await expect(page.getByTestId("add-repository")).toBeFocused();
   const trigger = page.getByTestId("remote-repo-chip-trigger");
+  await expect(trigger).toContainText(firstIdentity);
   let remoteOptions = await openRemoteRowPicker(page, trigger, false);
   const remoteInput = page.getByTestId(REMOTE_INPUT);
   await fillFilter(remoteInput, remoteOptions, MATCH_QUERY, MATCH_COUNT);

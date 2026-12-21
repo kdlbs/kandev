@@ -84,6 +84,7 @@ No live activation, runner purchases, permission changes or assertion removal.
     ".github/scripts/e2e-tests-workflow-contract_test.py",
     ".github/actions/plan-external-runners/action.yml",
     "apps/web/e2e/playwright.config.ts",
+    "apps/web/e2e/helpers/repository-picker-navigation.ts",
     ".github/workflows/lint-action-pinning.yml",
     "docs/decisions/2026-12-21-change-aware-ci.md",
     "VERIFICATION.md"
@@ -209,6 +210,36 @@ The allocation check failed on the fixed matrix. The first verification hit mixe
     ],
     "sha256": {
       "docs/plans/change-aware-ci/evidence/06.txt": "ccbf13cf87c096debce222ca91ed15743daa554f8e93ffc3d3afae5cb0ba262e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "integrated",
+    "attempt": 2,
+    "resolution": "After shard 6 failed on PR 6058, wait for focus to return to Add before opening the repository row. Rechecked gates with the corrected E2E helper.",
+    "revision": "3b91b50706 + working tree",
+    "digest": "0e010091b6762b39260ef3ae8313bdfab98febb80ce2237b7f47a98c508d356c",
+    "observed": "Runner placement tests passed for hosted and burst configurations. Invalid counts were rejected.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/06-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/06-recheck.txt": "72911c27b64752ed08edbe238486eff8a92e280c57b37b4806dd1ebd9e50f1c1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "missing",
+    "attempt": 2,
+    "resolution": "After shard 6 failed on PR 6058, wait for focus to return to Add before opening the repository row. Rechecked gates with the corrected E2E helper.",
+    "revision": "3b91b50706 + working tree",
+    "digest": "0e010091b6762b39260ef3ae8313bdfab98febb80ce2237b7f47a98c508d356c",
+    "observed": "Gate and artifact checks passed, including missing shards, stale identity and duplicate evidence.",
+    "evidence": [
+      "docs/plans/change-aware-ci/evidence/06-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/change-aware-ci/evidence/06-recheck.txt": "72911c27b64752ed08edbe238486eff8a92e280c57b37b4806dd1ebd9e50f1c1"
     },
     "verdict": "pass"
   }
