@@ -2,7 +2,7 @@
 
 import { memo, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronDown, IconChevronRight, IconTerminal } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconTerminal2 } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn, transformPathsInText } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
@@ -81,7 +81,9 @@ function TurnGroupHeader({
       ) : (
         <IconChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0" />
       )}
-      {background && <IconTerminal aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+      {background && (
+        <IconTerminal2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      )}
       {!background && (
         <span
           data-testid="activity-operation-count"
@@ -351,8 +353,8 @@ function CommandEntry({
           onClick={toggle}
           data-testid="activity-command"
         >
-          <Chevron className="size-3.5 shrink-0" />
-          <IconTerminal className="size-4 shrink-0" />
+          <Chevron aria-hidden className="size-3.5 shrink-0" />
+          <IconTerminal2 aria-hidden className="size-4 shrink-0" />
           <span className="truncate">{title.split("\n")[0]}</span>
         </button>
       )}
