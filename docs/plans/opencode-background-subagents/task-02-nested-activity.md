@@ -63,6 +63,7 @@ See [UI-01 in the plan](plan.md#ascii-ui-preview).
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6061.json",
     "apps/backend/cmd/mock-agent/emitter.go",
     "apps/backend/cmd/mock-agent/handler.go",
     "apps/backend/cmd/mock-agent/main.go",
@@ -189,7 +190,7 @@ and [diagnosis](plan.md#overview).
     "attempt": 1,
     "verdict": "pass",
     "revision": "d0fa72d3ed3bd66965ce02ee7e7c14f34e917769 with uncommitted implementation changes",
-    "digest": "2f9e819e9c5738e9bf5a56cd27ccbab429dbcfbb0b0340b0895425cd8a2af731",
+    "digest": "6ec5a147b9b05427316997b12947469d12aeec005e9fb64f2776e13f91ad64ce",
     "observed": "83 Vitest tests passed across nested-card rendering, subagent behavior, and turn WebSocket handling. Expanded ancestors rerender when a grandchild arrives without remounting or collapsing, cyclic attribution stops at the repeated card, and turn completion leaves active detached background-work cards running while still completing foreground calls. Web lint, prettier and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/opencode-background-subagents/final-web-vitest.log",
@@ -225,7 +226,7 @@ and [diagnosis](plan.md#overview).
     "attempt": 2,
     "verdict": "pass",
     "revision": "d0fa72d3ed3bd66965ce02ee7e7c14f34e917769 with uncommitted implementation changes",
-    "digest": "2f9e819e9c5738e9bf5a56cd27ccbab429dbcfbb0b0340b0895425cd8a2af731",
+    "digest": "6ec5a147b9b05427316997b12947469d12aeec005e9fb64f2776e13f91ad64ce",
     "observed": "Fresh desktop Chromium run passed 3/3 and mobile-chrome passed 2/2. The root prompt returned with both children active, a successor prompt was accepted, both cards expanded, outer completion left one Background Job chip active while the late nested tool arrived under the inner card, and inner interruption settled Explore completed and Check interrupted with no extra agent reply. Reload preserved both expanded outcomes, late tool, History states and composer on both surface sizes; refreshed captures passed separate simplicity and visual review. Web tests/lint/format/typecheck, changed-Go lint, mock fixture test, pnpm frozen install and make build passed.",
     "resolution": "Changed fixture labels so descriptions remain visible, exempted active detached background-work cards from both backend and frontend turn-completion sweeps, split oversized Go test helpers/functions and fixed lint findings, and wrapped narrow nested headers so phone controls remain unclipped. Rebuilt artifacts and reran both E2E projects and captured fresh before/after-reload images.",
     "evidence": [
