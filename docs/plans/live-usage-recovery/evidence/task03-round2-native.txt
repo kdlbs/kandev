@@ -1,0 +1,143 @@
+$ go test -trimpath -tags fts5 -race -count=1 -v ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agentctl/server/adapter/transport/acp -run "TestNativeUsage|TestRawResponses|TestDelayed|TestFallback|TestOpenCodeCounter|TestReview"
+=== RUN   TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+=== RUN   TestDelayedUsageRetainsTurnModelAndGeneration
+--- PASS: TestDelayedUsageRetainsTurnModelAndGeneration (0.00s)
+=== RUN   TestFallbackUsageRetainsTurnModelAfterSwitch
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+=== RUN   TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn
+--- PASS: TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn (0.00s)
+=== RUN   TestNativeUsageRecovery
+=== RUN   TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once
+=== RUN   TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta
+=== RUN   TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final
+=== RUN   TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water
+=== RUN   TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback
+=== RUN   TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode
+=== RUN   TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback
+=== RUN   TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback
+=== RUN   TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored
+=== RUN   TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components
+--- PASS: TestNativeUsageRecovery (0.63s)
+    --- PASS: TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once (0.10s)
+    --- PASS: TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta (0.10s)
+    --- PASS: TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final (0.20s)
+    --- PASS: TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water (0.00s)
+    --- PASS: TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode (0.00s)
+    --- PASS: TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback (0.10s)
+    --- PASS: TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored (0.10s)
+    --- PASS: TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components (0.00s)
+=== RUN   TestNativeUsageLatePredecessorSeedsSuccessorBoundary
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+=== RUN   TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary
+--- PASS: TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary (0.00s)
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback
+=== RUN   TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion
+--- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles (0.11s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot (0.00s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback (0.00s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion (0.10s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	1.825s
+=== RUN   TestOpenCodeCounterRecovery
+2026-12-20T00:58:36.097Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-20T00:58:36.099Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-20T00:58:36.101Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-20T00:58:36.102Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:164
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-20T00:58:36.103Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:164
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestOpenCodeCounterRecovery (0.51s)
+=== RUN   TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow
+--- PASS: TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow (0.00s)
+=== RUN   TestOpenCodeCounterIdentityGapWhenUnverified
+--- PASS: TestOpenCodeCounterIdentityGapWhenUnverified (0.00s)
+=== RUN   TestDelayedSuggestionAfterNewerTurnCompletesIsDropped
+--- PASS: TestDelayedSuggestionAfterNewerTurnCompletesIsDropped (0.00s)
+=== RUN   TestFallbackConfigEmittersIgnoreReplacedSession
+=== RUN   TestFallbackConfigEmittersIgnoreReplacedSession/model
+=== RUN   TestFallbackConfigEmittersIgnoreReplacedSession/config_option
+--- PASS: TestFallbackConfigEmittersIgnoreReplacedSession (0.00s)
+    --- PASS: TestFallbackConfigEmittersIgnoreReplacedSession/model (0.00s)
+    --- PASS: TestFallbackConfigEmittersIgnoreReplacedSession/config_option (0.00s)
+=== RUN   TestFallbackUsageForNilTypedUsage
+=== RUN   TestFallbackUsageForNilTypedUsage/no_growth_and_no_cost_sample_yields_nil
+=== RUN   TestFallbackUsageForNilTypedUsage/context_growth_alone_attaches_an_estimated_input-only_frame
+=== RUN   TestFallbackUsageForNilTypedUsage/cost_sample_present_attaches_the_delta_as_an_estimated_frame
+=== RUN   TestFallbackUsageForNilTypedUsage/cost_sample_present_with_zero_growth_still_attaches
+--- PASS: TestFallbackUsageForNilTypedUsage (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/no_growth_and_no_cost_sample_yields_nil (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/context_growth_alone_attaches_an_estimated_input-only_frame (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/cost_sample_present_attaches_the_delta_as_an_estimated_frame (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/cost_sample_present_with_zero_growth_still_attaches (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	1.716s
+EXIT:0
+$ go test -trimpath -tags fts5 -count=1 -v ./internal/orchestrator -run "TestNativeUsage|TestPromptUsagePublishFailure"
+=== RUN   TestNativeUsageRecoveryOwnership
+--- PASS: TestNativeUsageRecoveryOwnership (0.26s)
+=== RUN   TestNativeUsagePendingRestartAndExpiry
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.02s)
+=== RUN   TestPromptUsagePublishFailureFencesCumulativeCounter
+--- PASS: TestPromptUsagePublishFailureFencesCumulativeCounter (0.08s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	0.569s
+EXIT:0

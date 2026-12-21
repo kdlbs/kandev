@@ -872,6 +872,14 @@ type Service struct {
 	// Turn service for managing session turns
 	turnService TurnService
 
+	// Native usage binding recovery: unresolved observations are bounded in
+	// memory and persisted through the task repository when available.
+	nativeUsagePendingMu sync.Mutex
+	nativeUsageDrainMu   sync.Mutex
+	nativeUsagePending   map[string]*pendingNativeUsageObservation
+	nativeUsageRetryWG   sync.WaitGroup
+	usageAdmission       func(context.Context, *bus.Event) error
+
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
 	taskEvents                   TaskEventPublisher
@@ -3803,6 +3811,11 @@ func (s *Service) subscribeStartupEvents() {
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
+	s.recoverPendingNativeUsageObservations(ctx)
+	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil && s.usageAdmission != nil {
+		s.nativeUsageRetryWG.Add(1)
+		go s.runNativeUsageRecovery(lifecycleCtx)
+	}
 	// Restore durable dynamic policy waits after the route and lifecycle
 	// services are ready. Only un-dispatched pending states are scheduled.
 	s.startDynamicPolicyRecovery(ctx)
@@ -3876,6 +3889,7 @@ func (s *Service) Stop() error {
 
 	s.builtinApplicationWorkers.Wait()
 	s.logger.Info("stopping orchestrator service")
+	s.nativeUsageRetryWG.Wait()
 	s.awaitTransientLaunchRetries(cancelLaunchRetries, launchRetryWorkers)
 	// Stop owns every in-flight resume attempt. Its detached request context
 	// must not let startup callbacks outlive the service generation.

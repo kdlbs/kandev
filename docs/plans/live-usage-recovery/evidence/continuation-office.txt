@@ -1,0 +1,51 @@
+Before incorporating main, SQLite and PostgreSQL 16 race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestOfficeUsage\|TestCreateCostEvent\|TestPeriodAwareRollups\|TestPostgresCostEventContractMigration\|TestPostgresCostsWindowQueries\|TestPostgresBudgetClaims ./internal/office/service ./internal/office/repository/sqlite
+=== RUN   TestOfficeUsageRecovery
+--- PASS: TestOfficeUsageRecovery (0.03s)
+=== RUN   TestOfficeUsageObligationBacklogAndBudgetSettlement
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.10s)
+=== RUN   TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.04s)
+ok  	github.com/kandev/kandev/internal/office/service	1.353s
+=== RUN   TestPostgresBudgetClaims
+--- PASS: TestPostgresBudgetClaims (5.92s)
+=== RUN   TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey
+--- PASS: TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey (5.61s)
+=== RUN   TestPostgresBudgetClaims_LegacyTableRecreated
+--- PASS: TestPostgresBudgetClaims_LegacyTableRecreated (10.10s)
+=== RUN   TestPostgresCostEventContractMigration
+--- PASS: TestPostgresCostEventContractMigration (8.34s)
+=== RUN   TestCreateCostEvent_DuplicateUsageEventID
+--- PASS: TestCreateCostEvent_DuplicateUsageEventID (0.01s)
+=== RUN   TestPeriodAwareRollups
+--- PASS: TestPeriodAwareRollups (0.01s)
+=== RUN   TestPostgresCostsWindowQueries
+--- PASS: TestPostgresCostsWindowQueries (6.11s)
+ok  	github.com/kandev/kandev/internal/office/repository/sqlite	37.295s
+
+After incorporating main, focused recheck
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestOfficeUsage\|TestCreateCostEvent\|TestPeriodAwareRollups\|TestPostgresCostEventContractMigration\|TestPostgresCostsWindowQueries\|TestPostgresBudgetClaims ./internal/office/service ./internal/office/repository/sqlite
+=== RUN   TestOfficeUsageRecovery
+--- PASS: TestOfficeUsageRecovery (0.02s)
+=== RUN   TestOfficeUsageObligationBacklogAndBudgetSettlement
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.06s)
+=== RUN   TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.04s)
+ok  	github.com/kandev/kandev/internal/office/service	0.182s
+=== RUN   TestPostgresBudgetClaims
+--- PASS: TestPostgresBudgetClaims (3.98s)
+=== RUN   TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey
+--- PASS: TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey (3.92s)
+=== RUN   TestPostgresBudgetClaims_LegacyTableRecreated
+--- PASS: TestPostgresBudgetClaims_LegacyTableRecreated (4.28s)
+=== RUN   TestPostgresCostEventContractMigration
+--- PASS: TestPostgresCostEventContractMigration (4.66s)
+=== RUN   TestCreateCostEvent_DuplicateUsageEventID
+--- PASS: TestCreateCostEvent_DuplicateUsageEventID (0.01s)
+=== RUN   TestPeriodAwareRollups
+--- PASS: TestPeriodAwareRollups (0.01s)
+=== RUN   TestPostgresCostsWindowQueries
+--- PASS: TestPostgresCostsWindowQueries (4.80s)
+ok  	github.com/kandev/kandev/internal/office/repository/sqlite	21.800s

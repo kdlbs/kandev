@@ -2525,6 +2525,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 		}
 	case streams.EventTypeUsageObservation:
 		if event.TurnID == "" {
+			// A delayed observation without a generation is resolved by its
+			// durable provider binding in the orchestrator.
+			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
+		}
+	case streams.EventTypeTurnStarted:
+		if event.TurnID == "" {
 			if event.PromptGeneration != 0 {
 				event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 			} else {

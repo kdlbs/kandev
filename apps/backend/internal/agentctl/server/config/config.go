@@ -409,6 +409,10 @@ type InstanceConfig struct {
 	// TaskID is the task ID for this agent instance (used in MCP plan tool calls)
 	TaskID string
 
+	// WorkspaceID is the stable host workspace owner bound to this instance.
+	// It scopes provider usage identity separately from per-session IDs.
+	WorkspaceID string
+
 	// ContinueCommand is the command template for follow-up prompts in one-shot agents.
 	// When set, the adapter spawns a new process per prompt using this command for
 	// continuation (thread ID appended at runtime). No production adapter is
@@ -892,6 +896,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.TaskID != "" {
 		cfg.TaskID = overrides.TaskID
 	}
+	if overrides.WorkspaceID != "" {
+		cfg.WorkspaceID = overrides.WorkspaceID
+	}
 	if overrides.DisableAskQuestion {
 		cfg.DisableAskQuestion = true
 	}
@@ -1020,6 +1027,7 @@ type InstanceOverrides struct {
 	McpServers                   []McpServerConfig
 	SessionID                    string
 	TaskID                       string
+	WorkspaceID                  string
 	DisableAskQuestion           bool
 	PromptSuggestions            bool
 	CopilotNativeSessionEvents   bool

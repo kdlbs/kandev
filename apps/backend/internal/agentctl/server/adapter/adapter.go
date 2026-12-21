@@ -470,6 +470,12 @@ type Config struct {
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
 
+	// UsageAccountID and UsageCounterEpoch carry verified provider connection
+	// identity into durable cumulative counters. Empty withholds cumulative
+	// counters as an explicit gap instead of sharing a default namespace.
+	UsageAccountID    string
+	UsageCounterEpoch string
+
 	SessionNotices bool
 }
 
@@ -497,6 +503,8 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         c.ProjectMCPDelivery.Clone(),
 		AgentID:                    c.AgentID,
+		UsageAccountID:             c.UsageAccountID,
+		UsageCounterEpoch:          c.UsageCounterEpoch,
 		AgentName:                  c.AgentName,
 		BaseURL:                    c.BaseURL,
 		AuthHeader:                 c.AuthHeader,

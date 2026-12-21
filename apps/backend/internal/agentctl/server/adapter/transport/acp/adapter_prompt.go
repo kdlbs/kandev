@@ -450,21 +450,55 @@ func (a *Adapter) sendPrompt(
 	// result.usage and no recognized _meta shape leaves usage nil here.
 	// usageBySession tracks cumulative context-window occupancy
 	// (usage_update frames) as a fallback signal for that case; see
-	// fallbackUsageForNilTypedUsage's doc comment. usage_update cost is
-	// cumulative session cost; consumeUsageDelta converts it to the
-	// current turn's nonnegative delta.
-	delta, costSubcents, costPresent := a.consumeUsageDeltaWithPresence(sessionID)
+	// fallbackUsageForNilTypedUsage's doc comment. The original cumulative
+	// USD reading is carried separately so the durable counter, not the
+	// process-local baseline, owns cumulative spend.
+	sample := a.consumeUsageSample(sessionID)
 	if usage == nil {
-		usage = fallbackUsageForNilTypedUsage(delta, costSubcents, costPresent)
-	} else if costPresent {
-		// claude-acp: usage_update.cost.amount carries authoritative cumulative
-		// USD cost — attach the derived turn delta so Layer A wins
-		// downstream and the office cost subscriber stores the row
-		// verbatim instead of falling back to models.dev. claude-acp's
-		// model id is a logical alias (sonnet / haiku) that won't match
-		// any pricing entry, so this is the only accurate cost path.
-		usage.ProviderReportedCostSubcents = costSubcents
+		usage = fallbackUsageForNilTypedUsage(sample.deltaUsed, sample.deltaCostSubcents, sample.costPresent)
+	} else if sample.costPresent {
+		usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
 		usage.ProviderReportedCostPresent = true
+	}
+	if a.agentID == openCodeAgentID && !sample.cumulativePresent && (usage == nil || !usage.ProviderReportedCostPresent) {
+		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, acpUSDCurrency); verified {
+			if usage == nil {
+				usage = &streams.PromptUsage{}
+			}
+			usage.CounterGapReason = "missing_counter_endpoint"
+			usage.CounterKey, usage.CounterMode = counterKey, "cumulative"
+			usage.CostCurrency, usage.CounterEpoch = acpUSDCurrency, epoch
+		}
+	}
+	if usage != nil && sample.cumulativePresent {
+		currency := sample.costCurrency
+		if currency == "" {
+			currency = acpUSDCurrency
+		}
+		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, currency); verified {
+			usage.ProviderReportedCostCumulativeSubcents = sample.cumulativeSubcents
+			usage.ProviderReportedCostCumulativePresent = true
+			usage.CostCurrency = currency
+			usage.CounterKey = counterKey
+			usage.CounterMode = "cumulative"
+			usage.CounterEpoch = epoch
+			usage.CounterStartMode = sample.startMode
+			usage.CounterBaselinePresent = sample.baselinePresent
+			usage.CounterBaselineSubcents = sample.baselineSubcents
+		} else {
+			usage.ProviderReportedCostSubcents = 0
+			usage.ProviderReportedCostPresent = false
+			usage.ProviderReportedCostCumulativeSubcents = 0
+			usage.ProviderReportedCostCumulativePresent = false
+			usage.CostCurrency = ""
+			usage.CounterKey = ""
+			usage.CounterMode = ""
+			usage.CounterEpoch = ""
+			usage.CounterGapReason = "missing_counter_identity"
+		}
+		usage.UsageTransport = "acp"
+		usage.UsageLifecycle = a.usageLifecycleEvidence()
+		usage.CorrelationID = acpOpaqueCorrelationID(sessionID)
 	}
 	var configurationResult *streams.ConfigurationCommandResult
 	if stopReason == string(acp.StopReasonEndTurn) {
@@ -481,6 +515,16 @@ func (a *Adapter) sendPrompt(
 	})
 
 	return nil
+}
+
+func (a *Adapter) usageLifecycleEvidence() string {
+	a.mu.RLock()
+	loading := a.isLoadingSession
+	a.mu.RUnlock()
+	if loading {
+		return "restore"
+	}
+	return "live"
 }
 
 // fallbackUsageForNilTypedUsage synthesizes a usage frame from

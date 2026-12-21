@@ -15,6 +15,7 @@ import (
 var (
 	eventsWrittenTotal = expvar.NewMap("task_usage_events_written_total")
 	eventsDroppedTotal = expvar.NewMap("task_usage_events_dropped_total")
+	eventsGapTotal     = expvar.NewMap("task_usage_events_gap_total")
 )
 
 // Reasons a session-prompt-usage event never became a stored
@@ -30,6 +31,9 @@ const (
 	dropReasonDrainTimeout   = "drain_timeout"
 	dropReasonShutdown       = "shutdown"
 	dropReasonError          = "error"
+	dropReasonStagedExpired  = "staged_expired"
+	dropReasonStagedFull     = "staged_full"
+	dropReasonStoreError     = "store_error"
 )
 
 const (
@@ -59,10 +63,37 @@ func (w *Writer) recordWritten(source, provider string) {
 }
 
 // recordDropped bumps task_usage_events_dropped_total, keyed by reason.
-func (w *Writer) recordDropped(reason, taskID string) {
+func (w *Writer) recordDropped(reason, _ string) {
 	eventsDroppedTotal.Add(usageMetricLabel("reason", reason), 1)
+}
+
+func (w *Writer) recordDroppedForPayload(reason string, p *usageEventPayload) {
+	if p == nil {
+		w.recordStageOutcome("queue", "dropped", reason, "", "")
+		w.recordDropped(reason, "")
+		return
+	}
+	w.recordStageOutcome("queue", "dropped", reason, p.usageTransport(), correlationForPayload(p))
+	w.recordDropped(reason, p.TaskID)
+}
+
+// recordStageOutcome emits one sanitized structured log line keyed by an
+// opaque correlation ID. It never logs payloads, paths, credentials, raw
+// provider identifiers, or task/session identifiers.
+func (w *Writer) recordStageOutcome(stage, outcome, reason, transport, correlationID string) {
 	if w.log == nil {
 		return
 	}
-	w.log.Warn(metricEventDropped, zap.String("reason", reason), zap.String("task_id", taskID))
+	fields := []zap.Field{
+		zap.String("stage", stage),
+		zap.String("outcome", outcome),
+		zap.String("reason", reason),
+		zap.String("transport", transport),
+		zap.String("correlation_id", correlationID),
+	}
+	if outcome == "accepted" || outcome == "gap" {
+		w.log.Info("usage admission outcome", fields...)
+		return
+	}
+	w.log.Warn("usage admission outcome", fields...)
 }

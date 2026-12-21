@@ -1971,6 +1971,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {
@@ -1979,6 +1982,10 @@ func constructOfficeServices(
 	}
 
 	services.Office = runProcessorSvc
+	addCleanup(func() error {
+		services.Office.StopUsageObligationRetry()
+		return nil
+	})
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)

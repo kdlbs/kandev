@@ -224,7 +224,7 @@ describe("PromptsSettings export", () => {
     fireEvent.click(screen.getByRole("button", { name: exportAllLabel }));
 
     await waitFor(() => expect(mocks.exportPrompts).toHaveBeenCalledWith({ cache: "no-store" }));
-    const dialog = screen.getByRole("dialog", { name: "Export prompts" });
+    const dialog = await screen.findByRole("dialog", { name: "Export prompts" });
     const document = within(dialog).getByRole("textbox") as HTMLTextAreaElement;
     expect(document.value).toBe(exportDocument);
     fireEvent.click(within(dialog).getByRole("button", { name: "Download" }));
@@ -246,7 +246,7 @@ describe("PromptsSettings export", () => {
     await waitFor(() =>
       expect(mocks.exportPrompt).toHaveBeenCalledWith(promptId, { cache: "no-store" }),
     );
-    const dialog = screen.getByRole("dialog", { name: "Export prompt" });
+    const dialog = await screen.findByRole("dialog", { name: "Export prompt" });
     expect((within(dialog).getByRole("textbox") as HTMLTextAreaElement).value).toBe(
       singleExportDocument,
     );

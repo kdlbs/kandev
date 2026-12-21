@@ -27,6 +27,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
@@ -2880,6 +2881,9 @@ func (m *Manager) buildAdapterConfig() error {
 	if err != nil {
 		return fmt.Errorf("resolve MCP servers for agent session: %w", err)
 	}
+	usageAccountID, usageCounterEpoch := shared.DeriveUsageIdentity(
+		m.cfg.HomeDir, m.cfg.WorkspaceID, m.cfg.AgentType, m.cfg.AgentEnv,
+	)
 	m.adapterCfg = &adapter.Config{
 		ACPProtocolVersion:         m.requestedACPProtocolVersion(),
 		WorkDir:                    m.cfg.WorkDir,
@@ -2899,6 +2903,8 @@ func (m *Manager) buildAdapterConfig() error {
 		AuthPolicy:                 m.cfg.AuthPolicy,
 		PromptSuggestions:          m.cfg.PromptSuggestions,
 		CopilotNativeSessionEvents: m.cfg.CopilotNativeSessionEvents,
+		UsageAccountID:             usageAccountID,
+		UsageCounterEpoch:          usageCounterEpoch,
 		SessionNotices:             m.cfg.SessionNotices,
 	}
 

@@ -547,6 +547,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		WorkspacePath:         workspacePath,
 		SessionID:             req.SessionID,
 		TaskID:                req.TaskID,
+		WorkspaceID:           req.WorkspaceID,
 		Protocol:              req.Protocol,
 		CodexAppServerEnabled: req.CodexAppServerEnabled,
 		AgentType:             agentTypeFromReq(req),
