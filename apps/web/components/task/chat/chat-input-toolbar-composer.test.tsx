@@ -153,7 +153,20 @@ describe("ChatInputToolbar forwards the composer capability to the plugin slot",
     const composer = makeCapability();
     renderToolbar({ composerCapability: composer });
 
-    expect(lastSlotProps().composer).toBe(composer);
+    expect(lastSlotProps().composer.insertText).toBe(composer.insertText);
+    expect(lastSlotProps().composer.submit).toBe(composer.submit);
+  });
+
+  it("disables only Send for an empty phone draft and keeps plugin insertion available", () => {
+    responsiveMock.breakpoint = "mobile";
+    const view = renderToolbar({ hasContent: false });
+    expect((view.getByTestId("submit-message-button") as HTMLButtonElement).disabled).toBe(true);
+    expect(lastSlotProps().disabled).toBe(false);
+    view.unmount();
+    const suggestion = renderToolbar({ hasContent: false, canSubmitEmpty: true });
+    expect((suggestion.getByTestId("submit-message-button") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 
   it("reaches the slot on a tablet, which uses the compact toolbar", () => {

@@ -52,7 +52,13 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-003.2:** A session usage control shall show recorded totals without installing a plugin or enabling Office.
 - **AC-COSTS-CONVERSATION-USAGE-003.3:** Desktop and phone users shall reach the same detail and provenance. Phone disclosure shall use a touch-accessible drawer with one scroll owner.
 - **AC-COSTS-CONVERSATION-USAGE-003.4:** Delayed accounting and fetch errors shall appear as pending or unavailable states. They shall not block the agent or erase known values.
-- **AC-COSTS-CONVERSATION-USAGE-003.5:** When the composer is shown, available, pending, or failed usage shall have one icon-only Usage control in the status row above the composer, alongside transcript navigation and sharing. An archived transcript shall retain the same control in its read-only banner. The control shall have a localized accessible name, and the transcript footer shall not show a second Usage control.
+- **AC-COSTS-CONVERSATION-USAGE-003.5:** Available, pending or failed usage shall have one Usage control.
+  In [standard phone task chat](../../ui/requirements/phone-composer-actions.md),
+  the header menu shall show a labelled entry. Other active layouts shall
+  keep the icon beside transcript navigation above the composer.
+  An archived transcript shall retain the control in its read-only banner.
+  Give the control a localized accessible name. The transcript footer
+  shall not show a second Usage control.
 
 ### REQ-COSTS-CONVERSATION-USAGE-004: Compatible durable accounting
 

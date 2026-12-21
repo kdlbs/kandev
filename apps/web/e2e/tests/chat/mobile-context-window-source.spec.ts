@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import {
@@ -13,6 +14,19 @@ import {
   openContextWindowDetails,
   seedOrderedContextWindowTurn,
 } from "./ordered-context-window-fixture";
+
+async function expectCenterReachable(control: Locator) {
+  await expect
+    .poll(() =>
+      control.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      }),
+    )
+    .toBe(true);
+}
 
 test("pending context usage is reachable by touch without overflow", async ({
   testPage,
@@ -160,19 +174,43 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
     await prCapture.screenshot("usage");
 
     await testPage.setViewportSize({ width: 320, height: 760 });
+    const editor = shell.locator('.tiptap.ProseMirror[contenteditable="true"]');
+    await editor.fill("Check the tests");
+    await expectComposerFits(shell, "Context window: 77% used", 5, true);
+    await expect(shell.getByTestId("model-provider-icon")).toBeVisible();
+    await prCapture.screenshot("queue");
+    await shell.getByTestId("phone-composer-more").tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    await tools.getByRole("button", { name: "Context window: 77% used" }).tap();
+    await expect(tools.getByTestId("context-window-usage")).toContainText(
+      "200.0K of 258.4K tokens",
+    );
+    await prCapture.screenshot("context-in-more");
+    await tools.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(tools).toBeHidden();
+    await expect(editor).toHaveText("Check the tests");
+    const queue = await apiClient.getQueueSessionIdentity(fixture.taskId, fixture.sessionId);
+    await apiClient.setQueueAutoRun(queue, false);
+    const queueButton = shell.getByTestId("submit-message-button");
+    await expectCenterReachable(queueButton);
+    await queueButton.tap({ position: { x: 3, y: 22 } });
+    await expect.poll(async () => (await apiClient.getQueueStatus(queue)).count).toBe(1);
+    await expect(shell.getByTestId("cancel-agent-button")).toBeEnabled();
+    await expect(editor).toHaveText("");
+    await apiClient.clearQueue(queue);
     const root = testPage.locator("html");
     const originalSize = await root.evaluate((el) => el.style.fontSize);
     await root.evaluate((el) => {
       el.style.fontSize = "20px";
     });
-    await expectComposerFits(shell, "Context window: 77% used", 4);
+    // Enlarged controls reflow and leave room for a separate context button.
+    await expectComposerFits(shell);
     await prCapture.screenshot("large-text");
     await root.evaluate((el, size) => {
       el.style.fontSize = size;
     }, originalSize);
 
     await testPage.setViewportSize({ width: 390, height: 530 });
-    const editor = shell.locator('.tiptap.ProseMirror[contenteditable="true"]');
     const compactHeight = (await shell.boundingBox())!.height;
     await editor.fill("A long draft that needs to scroll. ".repeat(80));
     await expect.poll(async () => (await shell.boundingBox())!.height).toBeCloseTo(530 * 0.6, 0);
@@ -196,14 +234,7 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
     await expectComposerFits(shell);
     const send = shell.getByTestId("submit-message-button");
     await expect(send).toBeEnabled();
-    expect(
-      await send.evaluate((button) => {
-        const box = button.getBoundingClientRect();
-        return button.contains(
-          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
-        );
-      }),
-    ).toBe(true);
+    await expectCenterReachable(send);
     await prCapture.screenshot("shortened");
     await send.tap();
     await expect(
