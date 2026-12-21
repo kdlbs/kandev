@@ -30,16 +30,21 @@ consistent across views without changing the underlying conversation.
 
 Implement the [technical approach](plan.md#technical-approach), translate
 all locales and document the action in sessions-and-review.md.
+Also correct the two E2E assertion failures reported on PR #6048 without
+changing product behavior.
 
 ## Out of scope
 
-Bulk dismissal, prompt delivery, chat notice changes and new error actions.
+Bulk dismissal, product prompt-delivery behavior, chat notice changes and new
+error actions.
 
 ## Acceptance
 
 - Offer the action only for a visible restart warning with a known stamp.
 - Dismiss only the observed warning and propagate the committed result.
 - Keep changed warnings safe and provide localized failure and retry.
+- Accept both observed Bubblewrap permission-message wordings and verify
+  prompt delivery after reload even if recovery has already consumed the queue.
 
 ## ASCII UI preview
 
@@ -104,6 +109,8 @@ The pending action is disabled. Spacing and icon artwork are illustrative.
     "apps/web/hooks/domains/kanban/workflow-snapshot-live-markers.ts",
     "apps/web/e2e/tests/task/task-interrupted-icon.spec.ts",
     "apps/web/e2e/tests/task/mobile-task-interrupted-icon.spec.ts",
+    "apps/web/e2e/tests/docker/userns-sandbox.spec.ts",
+    "apps/web/e2e/tests/session/session-recovery.spec.ts",
     "apps/web/e2e/helpers/interrupted-prompt-recovery.ts",
     "apps/web/components/task/task-session-sidebar-aggregate.ts",
     "apps/web/components/task/task-session-sidebar-item.ts",
@@ -245,12 +252,16 @@ failure, bulk omission, duplicate prevention and that no prompt is sent.
 (cd apps/web && pnpm run typecheck && pnpm run i18n:check && pnpm lint)
 (cd apps/web && pnpm e2e:run --project chromium tests/task/task-interrupted-icon.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-task-interrupted-icon.spec.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/session/session-recovery.spec.ts --grep 'session startup keeps the composer editable and queues a submitted prompt' --repeat-each=2 --retries=0)
+(cd apps/web && pnpm e2e:run --host --project containers e2e/tests/docker/userns-sandbox.spec.ts --grep 'enables bwrap user namespaces only for opted-in profiles' --retries=0)
 git diff --check
 ```
 
 ## Files likely touched
 
 Use the paths in Scenarios. Reconcile inputs with actual changes before verification.
+- `apps/web/e2e/tests/docker/userns-sandbox.spec.ts`
+- `apps/web/e2e/tests/session/session-recovery.spec.ts`
 
 ## Dependencies
 
@@ -691,6 +702,211 @@ useTaskTurnError and the interrupted icon fixtures.
     },
     "verdict": "pass",
     "resolution": "Record successful full reads as captured snapshots whether or not the scalar interruption marker is present."
+  },
+  {
+    "id": "stale",
+    "attempt": 5,
+    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
+    "observed": "Focused SQLite, handler, service and orchestrator regressions passed, including equal-timestamp warning identity publication and stale-write preservation. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log": "bc6b5985cdbeaa07f0207b968379a438cf8812d4bb33d2276b76d047a0c5b682"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the exact-head CI correction files and reran the scoped package checks on the resulting inputs."
+  },
+  {
+    "id": "dismiss",
+    "attempt": 8,
+    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
+    "observed": "The desktop and phone warning flows passed. Seventy focused web tests, typecheck, i18n validation and web lint passed. Both CI failure cases passed locally: the Bubblewrap assertion accepts both permission-message wordings, and the recovery test verifies one prompt response after reload even if the queue has already drained. Reused the unchanged reviewed UI captures.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-quality.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/session-recovery-repeat2.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/docker-userns.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/feature-desktop.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/feature-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log": "bc6b5985cdbeaa07f0207b968379a438cf8812d4bb33d2276b76d047a0c5b682",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/docker-userns.log": "4a627d7acbb95bb3ad0e1f5db3b88c47bca656e5410b0fc8a6a39b08b720fc45",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/feature-desktop.log": "e6b984e2174dc85da57f8f950ab232862107be063ed821a3a6b3b607b9dddaa9",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/feature-phone.log": "d63b603c786fbac2f59b7c396fec953fa4713956669edca530645aa715c2bfd0",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/session-recovery-repeat2.log": "358bfcb5b5f30c9111af11d488d5fe9fe9ec6e6cf04f0595c4eeee128f2a6c95",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-focused.log": "5fcbafbfe27633922e581b875bdf36f3e6d91c0d1ce954321fbb475a70a760fe",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-quality.log": "b601bb2f1ff0008c2a697a25b7236ce637984ae72258aadbb23cfa615fe0c28e",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png": "75f3482135beb32a1d0711e9ae881afd2f339f08c8b3a8146ef57a4e7c64e36a",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png": "14369253ec48614e5464d63784726282b2e6b6dc3f3f0730d13a39b003bb96be",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png": "345b1a46e664d420c4a6c5deb49b35710c5a0ae72d81773a84f78207bbf7131b",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png": "b8382fa9f140573a5e8ecbedb72b86e381b8b4e1653941e51c5c6adda96e9bc1",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png": "a64583bb12eddaa41b864f932c4515784337dc4be585d55ad4397f15c1ea3330",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png": "e4f3e4718edf0f11bc82d8c7ddbc026d2e362fe443b8e99b91bcac0904ecc057",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png": "40241ccb851fa1a58c515bc9dbb1d7ee8a31808db4077bbc3c8ab05b4de61095",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png": "49a776e84c588f5e2beb0ede044f942b83800b5d3f7484db94dc7ec06fb9e859",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png": "4ce2c5594d1e4092591990c583d11139f1ed089da385b46edf81556defc057b2",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png": "db2aa8c358f9288b1ff6ed1de632c3e32f051a748da5781b22efcefacfa8ae16",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png": "27ee52db494d0c64cdf223bd2a5cc14f14cf03212d01ad7c54bd5420340a5882",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-reloaded-rows-phone.png": "5ce55714f3f2b250fb76e124478ca1d179ee5880943433571ef3cdf89b7e0a3d",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png": "0b78406c415b31506f9577f99c503900e58f6d7ff52f0be3b2832709043a388b",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png": "baf0b0c617a87c4374174dba1fd339bb598d639e849cb40424b2640fccb94b2e"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the exact-head CI correction files and reran the scoped package checks on the resulting inputs.",
+    "review": {
+      "desktop/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning action stays with the existing single-task actions.",
+        "visual_verdict": "pass",
+        "visual": "Both labels fit the desktop menu clearly."
+      },
+      "desktop/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending state stays disabled after reopening the menu.",
+        "visual_verdict": "pass",
+        "visual": "The disabled action remains legible in the desktop menu."
+      },
+      "desktop/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure keeps the warning and allows retry after settlement.",
+        "visual_verdict": "pass",
+        "visual": "The task warning and failure feedback remain visible."
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A stale click leaves the replacement warning available.",
+        "visual_verdict": "pass",
+        "visual": "Conflict feedback does not obscure the warning."
+      },
+      "desktop/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action.",
+        "visual_verdict": "pass",
+        "visual": "Turn-error dismissal remains available in the existing group."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload clears the dismissed warning and leaves the sibling intact.",
+        "visual_verdict": "pass",
+        "visual": "Both desktop task rows are visible and aligned."
+      },
+      "desktop/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A later interruption restores the warning action.",
+        "visual_verdict": "pass",
+        "visual": "The fresh warning is clear beside task status."
+      },
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both actions stay reachable in the existing scrolling task sheet.",
+        "visual_verdict": "pass",
+        "visual": "The labels fit the narrow phone sheet."
+      },
+      "phone/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending status survives reopening the phone action sheet.",
+        "visual_verdict": "pass",
+        "visual": "The disabled dismissal action is legible at phone width."
+      },
+      "phone/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure keeps the warning retryable after the sheet closes.",
+        "visual_verdict": "pass",
+        "visual": "Failure feedback and task controls remain readable."
+      },
+      "phone/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action.",
+        "visual_verdict": "pass",
+        "visual": "The independent turn-error action is visible after scrolling."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reloaded rows show the dismissed task beside its unaffected sibling.",
+        "visual_verdict": "pass",
+        "visual": "Both task rows fit in the phone viewport."
+      },
+      "phone/new-warning-reloaded-rows": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-reloaded-rows-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reloaded rows show the new warning and unaffected sibling with the sheet closed.",
+        "visual_verdict": "pass",
+        "visual": "The fresh warning row and sibling are both visible."
+      },
+      "phone/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-2/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The fresh dismissal action is scrolled into view in the phone sheet.",
+        "visual_verdict": "pass",
+        "visual": "The action label fits without clipping."
+      }
+    }
+  },
+  {
+    "id": "snapshot-recovery",
+    "attempt": 4,
+    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
+    "observed": "Backend DTO, not-found correction and workflow snapshot regressions passed; seventy focused web tests and web quality checks passed. Full snapshots still clear stale markers, partial snapshots preserve omitted markers, and live changes remain authoritative.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-quality.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log": "bc6b5985cdbeaa07f0207b968379a438cf8812d4bb33d2276b76d047a0c5b682",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-focused.log": "5fcbafbfe27633922e581b875bdf36f3e6d91c0d1ce954321fbb475a70a760fe",
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/web-quality.log": "b601bb2f1ff0008c2a697a25b7236ce637984ae72258aadbb23cfa615fe0c28e"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the exact-head CI correction files and reran the scoped package checks on the resulting inputs."
+  },
+  {
+    "id": "dismissal-recovery-retry",
+    "attempt": 2,
+    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
+    "observed": "Focused backend regressions passed for recovery settlement retry and stale full-task writes; dismissed interruption state was not restored. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log": "bc6b5985cdbeaa07f0207b968379a438cf8812d4bb33d2276b76d047a0c5b682"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the exact-head CI correction files and reran the scoped package checks on the resulting inputs."
+  },
+  {
+    "id": "resume-after-dismissal",
+    "attempt": 2,
+    "revision": "08b862ad128650c7f4649f1328e245964ec40dc4+dirty",
+    "digest": "946c7ed7fa46f22c70cd5d254d2d62b06a218574bf51cd68a1d5beaee80d3487",
+    "observed": "Focused orchestrator regressions passed for the immutable empty marker snapshot and recovery settlement; pending recovery metadata remained cleared. PostgreSQL subtests were skipped without KANDEV_TEST_POSTGRES_DSN.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-08b862ad/fixup-tests/backend-focused.log": "bc6b5985cdbeaa07f0207b968379a438cf8812d4bb33d2276b76d047a0c5b682"
+    },
+    "verdict": "pass",
+    "resolution": "Declared the exact-head CI correction files and reran the scoped package checks on the resulting inputs."
   }
 ]
 ```

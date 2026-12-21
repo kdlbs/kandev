@@ -317,7 +317,6 @@ test.describe("Session recovery", () => {
       // @covers AC-TASKS-RESUME-PROMPT-QUEUE-001.8
       await testPage.reload();
       await fixture.session.waitForLoad();
-      await waitForQueuedCount(apiClient, fixture.identity, 1);
 
       await waitForSessionReady(testPage, apiClient, fixture.task.id, fixture.identity.sessionId);
 

@@ -73,7 +73,7 @@ menu action, retry, live status and persistent board readback.
 - [x] [Task 01: Dismiss warning](task-01-dismiss-warning.md)
 
 ## Verification results
-Correction-round backend DTO/service/orchestrator regressions, changed-Go lint, 52 focused web tests, typecheck, localization, web lint, desktop and phone Playwright flows with traces, fresh visual review, formatting, plan validation and the Implement handoff gate passed. PR #6048 remains a draft; hosted CI and review are pending. PostgreSQL cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is not set.
+The original feature verification passed with desktop and phone E2E evidence and independent review. Hosted run `50728064409` exposed two E2E assertion failures on `08b862ad128650c7f4649f1328e245964ec40dc4`; assertion-only corrections now pass the managed focused E2E tests. The refreshed work-order suite passed: focused Go regressions, 70 focused web tests, typecheck, i18n validation, lint, desktop and phone feature E2E, two recovery repetitions, and the container user namespace case. PostgreSQL tests were skipped locally because `KANDEV_TEST_POSTGRES_DSN` is not set. A fresh implementation handoff and renewed review are pending before pushing; the PR remains open and ready at the approved head.
 
 ## Risks
 
