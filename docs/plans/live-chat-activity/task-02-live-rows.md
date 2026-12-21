@@ -408,10 +408,58 @@ sequential
     "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
     "observed": "The seven-call Task Chat replay stayed at seven through ten Thinking summaries, advanced on the edit, retained an earlier exit-7 failure, and showed Working with elapsed time across reconnect. Quick Chat paired the mkdir tool and terminal records once. Desktop Chromium and mobile-chrome each passed all six integrated tests.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/typecheck.log"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "failure-inspection",
+    "attempt": 3,
+    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
+    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
+    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
+    "observed": "The six-call Quick Chat group showed the two failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "reveal-group-end",
+    "attempt": 3,
+    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
+    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
+    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
+    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched the calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "compaction-alignment",
+    "attempt": 3,
+    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
+    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
+    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
+    "observed": "Desktop and phone center differences were 0 CSS px in normal and reduced motion. The settled output retained its outcome icon, token counts, compaction mode and duration.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "live-replay",
+    "attempt": 4,
+    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
+    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
+    "observed": "The seven-call Task Chat replay stayed at seven through ten Thinking summaries, advanced on the edit, retained an earlier exit-7 failure, and showed Working with elapsed time across reconnect. Quick Chat paired the mkdir tool and terminal records once. Desktop Chromium and mobile-chrome each passed all six integrated tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
@@ -473,85 +521,85 @@ sequential
       }
     },
     "sha256": {
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/typecheck.log": "85ed1a5550bd4974d550d4da24a83361097a560992d7666a13ed29a32045ef13",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log": "470c6782a1cbd6aab082e47662eef94fa303d58fc3b8bb5f26aaff42937e2fa0",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-editing.png": "057fcd1b11b5f0e339c662e31a9574980b93cc7ff5e8bfdede9536abff51302f",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-gap.png": "5429391ab0c4b2d45e0a8b0ec82ea3dd4e0ea169688a29bb04fcec8c39155fe8",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-reconnected.png": "3c7f09871c242793f8b9d13ed4df1eb63bbbe7704e27a466d84d14f0f2d83502",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity-thinking.png": "f8500625ee65cc592668d04d0a7b066f7dc5ecdf3de3c91abf3b857515b73317",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log": "6a30b1bb5c5184b080e814408b10d528fd45a80bac7ebb9d87cb56783f0e5197",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-editing.png": "edc7625c8e74ba34f764a94a18f0e8cc37ffd3f648ceba2879ab50b1447175ed",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-gap.png": "6b6d121e8df804364fcfbdc5b0a9ac2d389c5ddb344b98eaad0187e5c398691a",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-reconnected.png": "3abb60790c4d89aea45be458b4a796c3b59fd737d3bf65566a7baf661660e730",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-thinking.png": "bbfb95feb495579d9066e1ff41a12db7d8fa5acc93b0cce27bb566abb763b29a",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log": "8f4bdc7decb47fe7bfabbef420296a34f40c5b9f7acad98dae0e3274a2dbbd84",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/typecheck.log": "85ed1a5550bd4974d550d4da24a83361097a560992d7666a13ed29a32045ef13",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log": "30f2f63ff85f80b8693f7d12947b7b6ee8485518b07f5d1b2122ffa783803b84"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity-thinking.png": "bbfb95feb495579d9066e1ff41a12db7d8fa5acc93b0cce27bb566abb763b29a"
     }
   },
   {
     "id": "failure-inspection",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "observed": "The six-call Quick Chat group showed the two failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone.",
+    "attempt": 4,
+    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
+    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
+    "observed": "The six-call Quick Chat group showed both failed commands with exit codes 1 and 2 on first expansion, while the successful edit kept its check. Output, focus and reduced-motion cases passed on desktop and phone.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log"
     ],
     "verdict": "pass",
     "review": {
       "desktop/collapsed": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-collapsed.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png",
         "simplicity_verdict": "pass",
         "simplicity": "The compact header separates six operations from two failures.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the desktop chat layout."
       },
       "desktop/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Both failed commands expose their own exit code on first expansion.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the desktop chat layout."
       },
       "desktop/settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-failure.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-failure.png",
         "simplicity_verdict": "pass",
         "simplicity": "The successful edit keeps its completion check beside the failures.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the desktop chat layout."
       },
       "desktop/reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-reduced.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-reduced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Failure details remain readable with reduced motion enabled.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the desktop chat layout."
       },
       "phone/collapsed": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-collapsed.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png",
         "simplicity_verdict": "pass",
         "simplicity": "The compact header separates six operations from two failures.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the phone chat layout."
       },
       "phone/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Both failed commands expose their own exit code on first expansion.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the phone chat layout."
       },
       "phone/settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-failure.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-failure.png",
         "simplicity_verdict": "pass",
         "simplicity": "The successful edit keeps its completion check beside the failures.",
         "visual_verdict": "pass",
         "visual": "Failure labels and command details fit the phone chat layout."
       },
       "phone/reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-reduced.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-reduced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Failure details remain readable with reduced motion enabled.",
         "visual_verdict": "pass",
@@ -559,93 +607,93 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log": "6a30b1bb5c5184b080e814408b10d528fd45a80bac7ebb9d87cb56783f0e5197",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-failure.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-reduced.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log": "8f4bdc7decb47fe7bfabbef420296a34f40c5b9f7acad98dae0e3274a2dbbd84",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-collapsed.png": "cd56cec78e0882c63d59648f5ff3b73a9bfbd70a91e596bd5d6681cc894a0908",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-failure.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-reduced.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log": "30f2f63ff85f80b8693f7d12947b7b6ee8485518b07f5d1b2122ffa783803b84"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-failure.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-reduced.png": "e8efd701874186ffe9a7179c1abaf2782dd646535044a9b528267b16c965e057",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-failure.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-reduced.png": "0b28205eec2cd3a9177870f28a50e7bf4b2361b1f49f88965b8a5acc7640a137",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log": "470c6782a1cbd6aab082e47662eef94fa303d58fc3b8bb5f26aaff42937e2fa0"
     }
   },
   {
     "id": "reveal-group-end",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
-    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched the calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer.",
+    "attempt": 4,
+    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
+    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
+    "observed": "Group opening revealed only the needed amount. Desktop and phone reveal deltas matched calculated clipped height within 1 CSS px; nested inspection displacement was 0 px and the last entry remained above the composer.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-reveal-main.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-reveal-older.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-reveal-main.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-reveal-older.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-inspect.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-inspect.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-nested-main.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-nested-older.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-nested-main.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-nested-older.json"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-main.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-older.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-inspect.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-main.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-older.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-main.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-older.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-inspect.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-main.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-older.json"
     ],
     "verdict": "pass",
     "review": {
       "desktop/six-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-collapsed.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png",
         "simplicity_verdict": "pass",
         "simplicity": "The six-entry group remains compact until inspection.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the desktop chat."
       },
       "desktop/overflow": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Opening the group reveals the final entry above the composer.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the desktop chat."
       },
       "desktop/older-group": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-history.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-history.png",
         "simplicity_verdict": "pass",
         "simplicity": "The older group opens at its bottom without moving newer replies.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the desktop chat."
       },
       "desktop/already-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-activity.png",
         "simplicity_verdict": "pass",
         "simplicity": "An already visible group stays anchored when opened.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the desktop chat."
       },
       "phone/six-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-collapsed.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png",
         "simplicity_verdict": "pass",
         "simplicity": "The six-entry group remains compact until inspection.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the phone chat."
       },
       "phone/overflow": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Opening the group reveals the final entry above the composer.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the phone chat."
       },
       "phone/older-group": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-history.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-history.png",
         "simplicity_verdict": "pass",
         "simplicity": "The older group opens at its bottom without moving newer replies.",
         "visual_verdict": "pass",
         "visual": "The group and composer remain legible in the phone chat."
       },
       "phone/already-visible": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-activity.png",
         "simplicity_verdict": "pass",
         "simplicity": "An already visible group stays anchored when opened.",
         "visual_verdict": "pass",
@@ -653,80 +701,80 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-activity.png": "8d29df5608e407f62d6fa8d8978daffb5e4c2c18f6d0dc03e5a2d066abbc0407",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log": "6a30b1bb5c5184b080e814408b10d528fd45a80bac7ebb9d87cb56783f0e5197",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-history.png": "95c6dd409ba618463a9f4c6e79e5bd9993aff6c1533b6db8830655461b2d11c1",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-inspect.json": "717edf1966d21ae5e0e82f1f606880a603ffdf8d9faea13990cc7857788215b7",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-nested-main.json": "0ca4e77ca2f90d3d0d5622979520ccc217058273b905dac9e008ebbb8d47bbfc",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-nested-older.json": "0d26cf0e770b50e4f341cde55e431df2cdcb481b0cf9ef93c9f84c1aa7eb0d43",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-reveal-main.json": "3ce0ce946d919837cb12c47c7eb03718990ca5e11ddbdc72b2c892c51ec4720f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-reveal-older.json": "a6311504bacebf6201c4305df2ac5f5b3d032356a4dafca90411b880ad4fb864",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-activity.png": "cd4d75e45dcc9cd52b0e1f1582273d8351829d56d52f94d7191e35275a48de38",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log": "8f4bdc7decb47fe7bfabbef420296a34f40c5b9f7acad98dae0e3274a2dbbd84",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-history.png": "6ddae99abac54ef301905c8d2bddaeda81b85c251f719a7ad346d3c0b0344aea",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-inspect.json": "f46823be0b9c4e299cf32a122f503fb33c4336554bbd683d86551c179ed5f931",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-nested-main.json": "bfefa7006e5d88df5821e0c3df50acafbd4d514fb04a8c60490aa349a9b328b3",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-nested-older.json": "b26643b3540431c386e3b193da36cac96692d6bf877874fb1ce88c7fa3d1af8f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-collapsed.png": "cd56cec78e0882c63d59648f5ff3b73a9bfbd70a91e596bd5d6681cc894a0908",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-reveal-main.json": "15587badaa7f48e8385e1c12d459cc4c6af93e8e1505d1f16de4f2889dd6012f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-reveal-older.json": "09c4b0a878d13ba21828bd9431c24c4a8d0bbac8dfed1b482b61b9e6c02b6364"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-activity.png": "4785aa311c7d48fd9ab368de363d54f54921de76a7738bbdea87aa0147572707",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-history.png": "252e6afabc35587821066ef3dd4241d952d64b220d6536e212c756e4f5a91642",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-inspect.json": "1cf985c0411611afd4941513c786e594390fce174e63de95322320e165e03f38",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-main.json": "0ca4e77ca2f90d3d0d5622979520ccc217058273b905dac9e008ebbb8d47bbfc",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-nested-older.json": "0d26cf0e770b50e4f341cde55e431df2cdcb481b0cf9ef93c9f84c1aa7eb0d43",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-collapsed.png": "2824aa3213917c296074994fe16b2e6cd43dedfa3ad76b44e2df19204ffb7d16",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-quick-expanded.png": "d4f621543487bf3e92ea8a354e65a3300987a3a9001dcf633273a5ed5e2e6bde",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-main.json": "9fa3b9c2eedc9418316dddb09f4f600467ed80d2def2bb78268831bea2dcb106",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-reveal-older.json": "7671e7a568ca8cf27140a3dc2fcab0e8c87c1e17d0d47f4a6bae41630b791755",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-activity.png": "6e72d41bf62457ed96ca517379b591d4a18f6634727dfd976d3181edfd38a790",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-history.png": "6ddae99abac54ef301905c8d2bddaeda81b85c251f719a7ad346d3c0b0344aea",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-inspect.json": "f46823be0b9c4e299cf32a122f503fb33c4336554bbd683d86551c179ed5f931",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-main.json": "bfefa7006e5d88df5821e0c3df50acafbd4d514fb04a8c60490aa349a9b328b3",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-nested-older.json": "b26643b3540431c386e3b193da36cac96692d6bf877874fb1ce88c7fa3d1af8f",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-collapsed.png": "f3218def25b698530b73cd5e89a53b5cebc39a83c2bd704d5516c95b2a7fb503",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-quick-expanded.png": "52083d5b28ca3f4b89be2a6c7d2c9ae47c9f69947c1d995722f6e3d5f03b453c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-main.json": "38463bb8c7541c0fd3fb8f537fdce3a3d64edb337162c5c2b42ae77a1f1c2cd9",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-reveal-older.json": "09c4b0a878d13ba21828bd9431c24c4a8d0bbac8dfed1b482b61b9e6c02b6364"
     }
   },
   {
     "id": "compaction-alignment",
-    "attempt": 3,
-    "revision": "ede9348ffdfc6505c4e498c4f6b088969c967036 + working tree",
-    "digest": "a2358ed00fa3ef5458744127db951ccdfd64d461ca57a8ed736521aee19052d5",
-    "resolution": "Refreshed on the current origin/main tip after upstream ACP v2 compaction changes; reran desktop and phone integrated E2E with fresh captures and geometry probes.",
+    "attempt": 4,
+    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "digest": "8bdd1cbb08a27284c22abfa741fb4e7557e3f601a3b6ecf6869acbb08c366c41",
+    "resolution": "Refreshed after rebasing onto the current origin/main tip; reran desktop and phone E2E with fresh captures and geometry probes.",
     "observed": "Desktop and phone center differences were 0 CSS px in normal and reduced motion. The settled output retained its outcome icon, token counts, compaction mode and duration.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction.json"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction.json"
     ],
     "verdict": "pass",
     "review": {
       "desktop/compacting": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-active.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-active.png",
         "simplicity_verdict": "pass",
         "simplicity": "The active state keeps one clear compaction label and indicator.",
         "visual_verdict": "pass",
         "visual": "The status row and settled details read cleanly in the desktop layout."
       },
       "desktop/compacting-reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-reduced.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-reduced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Reduced motion preserves the active status and alignment.",
         "visual_verdict": "pass",
         "visual": "The status row and settled details read cleanly in the desktop layout."
       },
       "desktop/compaction-settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-settled.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-settled.png",
         "simplicity_verdict": "pass",
         "simplicity": "The settled outcome retains its icon and token metadata.",
         "visual_verdict": "pass",
         "visual": "The status row and settled details read cleanly in the desktop layout."
       },
       "phone/compacting": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-active.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-active.png",
         "simplicity_verdict": "pass",
         "simplicity": "The active state keeps one clear compaction label and indicator.",
         "visual_verdict": "pass",
         "visual": "The status row and settled details read cleanly in the phone layout."
       },
       "phone/compacting-reduced-motion": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-reduced.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-reduced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Reduced motion preserves the active status and alignment.",
         "visual_verdict": "pass",
         "visual": "The status row and settled details read cleanly in the phone layout."
       },
       "phone/compaction-settled": {
-        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-settled.png",
+        "capture": "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-settled.png",
         "simplicity_verdict": "pass",
         "simplicity": "The settled outcome retains its icon and token metadata.",
         "visual_verdict": "pass",
@@ -734,16 +782,16 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-active.png": "6c8ca732aa1fc1bdcb718cb1187d1155082b645edbbf6540f1375ce3edb95b61",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-reduced.png": "3519d7679bfa08c78df69ab3b1ba3347c07e130db8cd321246b5c04142f3b601",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction-settled.png": "fb5fbee55b3de339faf3dcbbbf1003c99908270a5c733aab86cea08c2981fdc3",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-compaction.json": "245324f3a5465bf810a0ffce09909dd310fc1f16b0459ed6add3f0872624b12c",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/d-e2e.log": "6a30b1bb5c5184b080e814408b10d528fd45a80bac7ebb9d87cb56783f0e5197",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-active.png": "d96dac0d3ffaecea35232d3e290b631603616e7019af2aeec1557194ad489481",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-reduced.png": "f382ac35c17be40b563c8bd2f8dfd73b8330db01c800560799edbdad0f42756f",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction-settled.png": "599cccb8e29b2b30ca7c6993988388da374dbd9ab468b913886b509ba8decc43",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-compaction.json": "5f72871cd34b4c908716c0d4f7cbeef9c2f2c801e41ef954f7c8cc71e03cdb7b",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/p-e2e.log": "8f4bdc7decb47fe7bfabbef420296a34f40c5b9f7acad98dae0e3274a2dbbd84"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-active.png": "c13c6f60c34d912fde7a6202ea3f76775ee99758a96db6ee1b15b1a441305e99",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-reduced.png": "b6e1204f8c2eb3a7aedab7c8575dedb9d587196005804dea2a7bd9c2e7e5ad3c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction-settled.png": "d18f0cf973661b08061ed7afae7e5b04208f44e9588935b429477b6012ce509f",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/d-compaction.json": "245324f3a5465bf810a0ffce09909dd310fc1f16b0459ed6add3f0872624b12c",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-active.png": "757a2fa75e4740380d5aeb5b673581f81feeb9c11d07aba7ebf509d66764d70e",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-reduced.png": "212cd7ee95b178a6e25440d53a5daa3fc8690f0e6f4c711962d0d5a4d0b3555f",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction-settled.png": "87d58b56b23cc2fe23c26949bbedd2054c7b1fbe1a02925b0de29c5ed40a17ff",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/p-compaction.json": "74c1ccaeb6d3a55406f28bdf1759cdd1167271a9628b471b475e30e1f885aad5"
     }
   }
 ]

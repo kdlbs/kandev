@@ -114,15 +114,6 @@ sequential
     "evidence": [
       "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-go-test.log"
     ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-go-test.log": "c6e26bf6a7983b1c3d94a8f3f36251daf444e6e455c3444811ec9cc142979bc9",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-vitest.log": "5cb9664a8293760c0cf0cc9d4d3f73ac53936f6862b195d473b237712b1bae8b",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-oxlint.log": "dd887a1ea887e9a314a8397a8991f6bf2f2c7fa371b922d56cf34cbdb5845973",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-diff-check.log": "2d0582f56d02ef3b69ef68368f867be3298b1bf7ee9ffb8ae2d05378c7cd097d",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-sanitized-trace.json": "89505ab2d4a9ed384dee388d2b186e898972ff389bc7be3f4791d1751ee8fd42",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/task-01-summary.txt": "948c6f1c93f432618002bf493d89d95d51ee0904fb7d09fd27bf7059a4c26353"
-    },
     "verdict": "pass"
   },
   {
@@ -135,12 +126,6 @@ sequential
     "evidence": [
       "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/go-acpv2-test.log"
     ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/format-check.log": "86ee8660a978a2e701117882879d3dd6c75455d0bbb03fbc1a3cf96308fd512a",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/go-acpv2-test.log": "f6e81d0f411b312d4737e0a0aa8ef07445643daffe16a22c084909beae6f9fe7",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/oxlint.log": "4de3d8c063470746a57be40431c25e6b166dbe8ca9a2cc0c9233cfb62c1c2b1c",
-      "/root/.cache/kdev-control/runs/live-chat-activity-ef69f92b-20261220/refresh/vitest.log": "392acfcdb30d12dec07462491ecf0ed3a45ae41c475c79710e831e6898305858"
-    },
     "verdict": "pass"
   },
   {
@@ -151,17 +136,33 @@ sequential
     "resolution": "Refreshed against the current origin/main tip and reran the paired terminal replay together with the focused web activity suite.",
     "observed": "The transport replay passed tool-first and terminal-first, retained the same execution identity through partial updates, and preserved terminal output and exit 7. The focused web suite passed 54 tests across 5 files on the refreshed candidate.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/go-acp.log",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/trace.json",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/summary.txt",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/go-acp.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "paired-executions",
+    "attempt": 4,
+    "revision": "443305d47a3163850688179355581d279712b78d + working tree",
+    "digest": "e91861882e1c8c64cd3e1796d22d99d57b5dd63756f1b7a10300a3106f2ffdad",
+    "resolution": "Rebased onto the current origin/main tip after ACP v2 updates changed a declared input; reran the bridge replay and integrated desktop/phone scenarios.",
+    "observed": "The transport replay passed tool-first and terminal-first, retained execution identity through partial updates, and preserved output and exit 7. Desktop and phone integrated activity suites each passed all six tests; focused Vitest passed 54 tests across 5 files.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/go-acp.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/trace.json",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/summary.txt",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log"
     ],
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/go-acp.log": "c6f0008edd85d677b082cbf48e1086a83383146d0a438438a9bfd39766b05c25",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/summary.txt": "948c6f1c93f432618002bf493d89d95d51ee0904fb7d09fd27bf7059a4c26353",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/trace.json": "89505ab2d4a9ed384dee388d2b186e898972ff389bc7be3f4791d1751ee8fd42",
-      "/root/.cache/kdev-control/runs/lca/live-activity-ef69/vitest.log": "30f2f63ff85f80b8693f7d12947b7b6ee8485518b07f5d1b2122ffa783803b84"
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/go-acp.log": "c6f0008edd85d677b082cbf48e1086a83383146d0a438438a9bfd39766b05c25",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/trace.json": "89505ab2d4a9ed384dee388d2b186e898972ff389bc7be3f4791d1751ee8fd42",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/summary.txt": "948c6f1c93f432618002bf493d89d95d51ee0904fb7d09fd27bf7059a4c26353",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/vitest.log": "470c6782a1cbd6aab082e47662eef94fa303d58fc3b8bb5f26aaff42937e2fa0",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
+      "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873"
     }
   }
 ]

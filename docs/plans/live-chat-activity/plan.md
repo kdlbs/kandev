@@ -118,13 +118,13 @@ Extend activityCases in compact-activity-helpers.ts via compact-activity.spec.ts
 
 ## Verification results
 
-- Refreshed on `ede9348ffdfc6505c4e498c4f6b088969c967036`; implementation handoff passed with identity `4a0cd34196cc9ce3d09b501dbca5d868c60481c4267c08b32ddf283fc6df8612`.
+- Refreshed on `443305d47a3163850688179355581d279712b78d`; implementation handoff passed with identity `3d4a88546af254145c2e01d91d98792259a3af45c97babb7a4319d852ffb7df2`.
 - The Task 01 paired-execution replay and Task 02 live rows, failure attribution, reveal positioning and compaction alignment have current pass results in their work orders.
 - Focused Vitest: 54 tests passed across 5 files. Frontend typecheck and changed-file web lint passed.
 - Desktop Chromium and mobile-chrome E2E: 6 tests passed in each project. Reveal geometry matched expected deltas within 1 CSS px; compaction label and grid centers differed by 0 px in normal and reduced motion.
 - ACP v2 paired-execution and mock compaction tests passed on the current base; the E2E runner built the backend and web app.
-- Specification and plan validators, Prettier, changed-file lint and `git diff --check` passed.
-- Current screenshots, E2E logs and geometry probes are retained under `/root/.cache/kdev-control/runs/lca/live-activity-ef69/`.
+- Plan validation, full specification validation, docs validation, Prettier, changed-file lint and `git diff --check` passed.
+- Current E2E logs and geometry probes are retained under `/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/`; screenshots are retained under `/root/.cache/kdev-control/runs/lca/`.
 - Hosted CI is pending the Draft PR phase.
 
 ## Risks
