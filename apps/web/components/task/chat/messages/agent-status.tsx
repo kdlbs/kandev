@@ -221,12 +221,7 @@ function AgentRunningStatus({
   );
 }
 
-function useAgentStatusData(
-  sessionId: string | null,
-  messages: Message[],
-  isRunning: boolean,
-  activityDisplay: boolean,
-) {
+function useAgentStatusData(sessionId: string | null, messages: Message[], isRunning: boolean) {
   const { lastTurnDuration, isActive: isTurnActive } = useSessionTurn(sessionId);
   const activeTurn = useActiveTurn(sessionId);
   const { formatted: runningDuration, elapsedSeconds } = useRunningTimer(
@@ -237,9 +232,7 @@ function useAgentStatusData(
     if (lastTurnDuration) return null;
     return calculateTurnDurationFromMessages(messages);
   }, [messages, lastTurnDuration]);
-  const displayDuration = activityDisplay
-    ? null
-    : (lastTurnDuration?.formatted ?? fallbackDuration);
+  const displayDuration = lastTurnDuration?.formatted ?? fallbackDuration;
   const activeTurnMessages = activeTurn
     ? messages.filter((message) => message.turn_id === activeTurn.id)
     : [];
@@ -367,7 +360,7 @@ export function AgentStatus({
   const isRunning = config?.icon === "spinner";
   const agentLabel = useAgentLabel(sessionId, config?.dynamicLabel);
 
-  const runningData = useAgentStatusData(sessionId, messages, isRunning, activityDisplay);
+  const runningData = useAgentStatusData(sessionId, messages, isRunning);
 
   if (config?.icon === "error" && recoveryOwned) return null;
   const coarseStatus = renderCoarseRunningStatus({
