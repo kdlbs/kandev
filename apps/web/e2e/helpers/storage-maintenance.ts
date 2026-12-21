@@ -246,6 +246,67 @@ export function storageMaintenanceHistoryRuns(): StorageMaintenanceRun[] {
   ];
 }
 
+export function storageZeroGoCacheRun(
+  options: { skippedWorkspaces?: boolean } = {},
+): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  const skippedWorkspaces = options.skippedWorkspaces === true;
+  const measuredBytes = Math.round((skippedWorkspaces ? 19 : 24.37) * gib);
+  return {
+    id: skippedWorkspaces ? "history-zero-go-cache-skipped-workspaces" : "history-zero-go-cache",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: { go_cache: { max_bytes: (skippedWorkspaces ? 21 : 25) * gib } } as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 0,
+          bytes_before: measuredBytes,
+          bytes_before_complete: true,
+          bytes_after: measuredBytes,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+      ...(skippedWorkspaces
+        ? { skipped_providers: { workspaces: { reason: "activity_busy" } } }
+        : {}),
+    },
+    message: "",
+    started_at: "2026-12-20T18:02:00Z",
+  };
+}
+
+export function storageMixedPositiveGoCacheRun(): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  return {
+    id: "history-mixed-positive",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: {} as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 4 * gib,
+          bytes_before: 33 * gib,
+          bytes_after: 29 * gib,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+      workspaces: {
+        result: {
+          reclaimed_bytes: 2 * gib,
+        },
+      },
+    },
+    message: "",
+    started_at: "2026-12-20T18:04:00Z",
+  };
+}
+
 export async function mockStorageMaintenanceRuns(
   page: Page,
   runs: StorageMaintenanceRun[] = storageMaintenanceHistoryRuns(),
@@ -341,12 +402,15 @@ export function storageBarsSnapshot(
 
 export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   setSnapshot: (snapshot: Record<string, unknown>) => void;
+  setRefreshDueAt: (refreshDueAt: string | null) => void;
   holdNextOverviewRefresh: () => {
     started: Promise<void>;
     release: () => void;
   };
 }> {
   let snapshot = storageBarsSnapshot();
+  let refreshDueAtOverride: string | null | undefined;
+  let analysisJobId = 0;
   let heldRefresh: {
     resolveStarted: () => void;
     released: Promise<void>;
@@ -379,6 +443,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
       stale: false,
       error: null,
       partial_summary: null,
+      ...(refreshDueAtOverride !== undefined ? { refresh_due_at: refreshDueAtOverride } : {}),
     };
     if (heldRefresh) {
       const refresh = heldRefresh;
@@ -393,18 +458,21 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
     });
   });
   await page.route("**/api/v1/system/storage/analyze", async (route) => {
+    analysisJobId += 1;
+    const jobId = `storage-bars-analysis-${analysisJobId}`;
     await route.fulfill({
       status: 202,
       contentType: "application/json",
-      body: JSON.stringify({ job_id: "storage-bars-analysis" }),
+      body: JSON.stringify({ job_id: jobId }),
     });
   });
-  await page.route("**/api/v1/system/jobs/storage-bars-analysis", async (route) => {
+  await page.route("**/api/v1/system/jobs/storage-bars-analysis-*", async (route) => {
+    const jobId = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        id: "storage-bars-analysis",
+        id: jobId,
         kind: "storage-analysis",
         state: "succeeded",
         started_at: new Date().toISOString(),
@@ -413,6 +481,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   });
   return {
     setSnapshot: (nextSnapshot) => (snapshot = nextSnapshot),
+    setRefreshDueAt: (nextRefreshDueAt) => (refreshDueAtOverride = nextRefreshDueAt),
     holdNextOverviewRefresh: () => {
       let resolveStarted!: () => void;
       let resolveRelease!: () => void;
@@ -888,6 +957,34 @@ export async function openStorageRule(page: Page, rule: string): Promise<void> {
     await trigger.click();
   }
   await expect(page.getByTestId(`storage-rule-${rule}-content`)).toBeVisible();
+}
+
+export async function storageSwitchPaint(locator: Locator) {
+  return locator.evaluate((element) => {
+    const root = window.getComputedStyle(element);
+    const track = window.getComputedStyle(element, "::before");
+    const thumb = element.querySelector<HTMLElement>("[data-slot='switch-thumb']");
+    const rootBackgroundAlpha = (() => {
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context || !CSS.supports("color", root.backgroundColor)) return null;
+      context.fillStyle = root.backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    })();
+    return {
+      rootBackgroundAlpha,
+      trackBackground: track.backgroundColor,
+      trackContent: track.content,
+      trackWidth: track.width,
+      trackHeight: track.height,
+      trackLeft: track.left,
+      thumbWidth: thumb ? window.getComputedStyle(thumb).width : null,
+      thumbHeight: thumb ? window.getComputedStyle(thumb).height : null,
+      targetWidth: element.getBoundingClientRect().width,
+      targetHeight: element.getBoundingClientRect().height,
+    };
+  });
 }
 
 export async function openStorageReview(

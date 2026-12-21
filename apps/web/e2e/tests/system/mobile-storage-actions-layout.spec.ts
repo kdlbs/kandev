@@ -269,6 +269,11 @@ test("keeps side-by-side actions touchable on a coarse-pointer tablet", async ({
   await testPage.goto("/settings/system/storage");
   expect(await testPage.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
   await expectStorageActionsFit(testPage);
+  const schedulingHelp = await testPage.getByTestId("storage-scheduling-help").boundingBox();
+  const firstPreset = await testPage.getByTestId("storage-preset-conservative").boundingBox();
+  expect(schedulingHelp).not.toBeNull();
+  expect(firstPreset).not.toBeNull();
+  expect(firstPreset!.y).toBeGreaterThanOrEqual(schedulingHelp!.y + schedulingHelp!.height);
   for (const id of ["storage-analyze", "storage-review-open"]) {
     await expectStorageActionHitTarget(testPage, id);
   }

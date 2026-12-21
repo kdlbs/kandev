@@ -53,6 +53,7 @@ export function WorkspacesRuleDetails({
           disabled={pending || !settings.workspaces.enabled}
           onChange={(orphan_grace_hours) => onChange({ ...settings, orphan_grace_hours })}
           testId="storage-orphan-grace"
+          compact
           isDirty={settings.orphan_grace_hours !== savedSettings.orphan_grace_hours}
           error={storageFieldError(t, issues, "storage-orphan-grace")}
         />
@@ -187,6 +188,7 @@ export function QuarantineRuleDetails({
           onChange({ ...settings, quarantine_retention_hours })
         }
         testId="storage-quarantine-retention"
+        compact
         isDirty={settings.quarantine_retention_hours !== savedSettings.quarantine_retention_hours}
         error={storageFieldError(t, issues, "storage-quarantine-retention")}
       />

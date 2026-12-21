@@ -210,8 +210,8 @@ function PolicyCardHeader({
       targetId={SYSTEM_SETTINGS_TARGETS.storageSchedule}
       className="min-w-0 space-y-3 max-md:space-y-1.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 max-md:gap-1.5">
-        <span className="flex min-w-0 items-center gap-1.5">
+      <div className="grid min-w-0 grid-cols-1 items-center gap-y-1 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3 lg:gap-y-3">
+        <span className="flex min-w-0 items-center gap-1.5 lg:col-start-1 lg:row-start-1">
           <h2 className="text-sm font-semibold">{t("system:storageAutomaticCleanup")}</h2>
           <StorageSettingHelp
             label={t("system:storageAutomaticCleanup")}
@@ -230,13 +230,17 @@ function PolicyCardHeader({
             className={SWITCH_TOUCH_TARGET_CLASS}
           />
         </span>
-        <PresetSelector
-          preset={preset}
-          pending={pending}
-          onChange={(choice) => onChange(choosePreset(choice))}
-        />
+        <div className="space-y-1.5 lg:col-span-2 lg:row-start-2">
+          <PolicySummary settings={settings} savedSettings={savedSettings} />
+        </div>
+        <div className="lg:col-start-2 lg:row-start-1">
+          <PresetSelector
+            preset={preset}
+            pending={pending}
+            onChange={(choice) => onChange(choosePreset(choice))}
+          />
+        </div>
       </div>
-      <PolicySummary settings={settings} savedSettings={savedSettings} />
       {preset === "custom" && (
         <CustomSchedule
           settings={settings}
@@ -320,11 +324,11 @@ export function StoragePolicyCardContent({
   };
   return (
     <Card
-      className="min-w-0"
+      className="min-w-0 max-md:py-3"
       data-testid="storage-policy-card"
       data-settings-dirty={policyCardDirty}
     >
-      <CardContent className="min-w-0 space-y-3 p-3 max-md:space-y-2">
+      <CardContent className="min-w-0 space-y-3 p-3 max-md:space-y-2 max-md:pt-1">
         <PolicyCardHeader
           settings={settings}
           savedSettings={savedSettings}
