@@ -780,13 +780,7 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	// message creation above may have legitimately started one already.
 	s.recordSubagentContextFromFrame(ctx, payload,
 		s.toolCallContextTurnID(ctx, payload.SessionID, ownership, originTurnID, originResolved))
-	if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
-		if originResolved {
-			s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, true)
-		}
-	} else {
-		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
-	}
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved)
 
 	s.recordToolOwnership(
 		payload.SessionID,
@@ -1257,13 +1251,11 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 	// Background-work bookkeeping runs regardless of message persistence so
 	// accounting remains available even when no messageCreator is wired.
 	s.trackBackgroundToolUpdate(ctx, payload, ownership)
+	originTurnID, originResolved := "", false
 	if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
-		if originTurnID, resolved := s.resolvedOriginForSubagentEvent(ctx, payload, ownership); resolved {
-			s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, true)
-		}
-	} else {
-		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+		originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
 	}
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved)
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
 }
