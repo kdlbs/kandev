@@ -156,6 +156,36 @@ a title, input, content, or locations. The stream carries `ToolStatusMissing`
 so both consumers can recognize these updates. A status-less update can
 refresh activity timestamps while the execution stays Ready.
 
+### Late command output (002.9, 002.10)
+
+A shell output patch describes an existing command. In the durable path,
+`committedShellProjectionEvent` resolves that command before converting
+`shell_output_update` to `tool_update`. Preserve the distinction through
+the lifecycle callback. Use the existing patch payload if it survives
+projection, otherwise retain its provenance locally at conversion. Keep the
+actual status and output for transcript consumers. A running snapshot of
+existing output alone cannot establish new foreground work.
+
+Apply that distinction before `recordActivity` can wake an idle execution
+or refresh a successor. Keep normal current-command activity and terminal
+cleanup scoped to their owner. Ordinary tool updates with explicit activity
+remain eligible unless positively attributed to settled work. Use the
+original canonical message and turn within the same session and delivery
+binding. Never infer ownership from a command string, ID suffix, elapsed
+time or the currently selected prompt. Preserve unresolved projection and
+replay rules. Do not start a fallback turn for historical output.
+
+The adapter must not start a synthetic finalizer solely for old output.
+Check the incoming event before conversion when tracing that boundary.
+A real foreground call, message or new active tool retains ordinary
+eligibility. Preserve ADR 0035 generation checks throughout replacement.
+
+A healthy execution stays available to `IsAgentReadyForPrompt`.
+`prepareExistingSessionForResume` retains its existing recovery and
+readiness gates for disconnected or indeterminate delivery. A historical
+update is neither a readiness acknowledgement nor permission to retry a
+submission. Verify admission with dispatch and recovery call counts.
+
 ### MCP startup reports
 
 Codex ACP can report MCP startup failures after the session RPC succeeds. The
@@ -182,3 +212,4 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
+- [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).

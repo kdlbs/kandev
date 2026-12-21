@@ -821,6 +821,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		tcu.RawInput,
 		tcu.Title == nil,
 	)
+	retiredToolUpdate := payload == nil && status != ""
 	if suppressCodexUpdate {
 		a.mu.Unlock()
 		return nil
@@ -1103,6 +1104,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		ToolTitle:         title,
 		ToolStatus:        status,
 		ToolStatusMissing: statusMissing,
+		SettledToolUpdate: retiredToolUpdate,
 		NormalizedPayload: emittedPayload,
 		ToolCallContents:  convertedContents,
 		BackgroundWork:    selectWorkloadObservation(claudeTerminalObservation, claudeMonitorObservation),

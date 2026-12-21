@@ -13,6 +13,14 @@ type canonicalShellMessageReader interface {
 	RehydrateMessagePayload(context.Context, *models.Message) error
 }
 
+type canonicalMessageByIDReader interface {
+	GetMessage(context.Context, string) (*models.Message, error)
+}
+
+type canonicalTurnReader interface {
+	GetTurn(context.Context, string) (*models.Turn, error)
+}
+
 func canonicalShellStartEvent(event agentctl.AgentEvent) bool {
 	if event.Type != streams.EventTypeToolCall || event.Role == string(models.MessageAuthorUser) || event.ToolCallID == "" || event.NormalizedPayload == nil || event.NormalizedPayload.BackgroundWork() != nil {
 		return false
@@ -37,8 +45,15 @@ func committedShellProjectionEvent(ctx context.Context, delivery AgentDeliveryRe
 	if event.Type == streams.EventTypeToolCall {
 		return event, nil
 	}
+	shellOutputUpdate := event.Type == streams.EventTypeShellOutputUpdate || event.ShellOutput != nil
 	event.Type = streams.EventTypeToolUpdate
 	event.CanonicalMessageAppend = true
+	if shellOutputUpdate {
+		event.ToolOriginResolved = true
+		if settledToolMessageOrigin(ctx, reader, message, event) {
+			event.SettledToolUpdate = true
+		}
+	}
 	if !isTerminalToolUpdate(event) || models.ToolPayloadRemoved(message.Metadata) {
 		return event, nil
 	}
@@ -52,4 +67,146 @@ func committedShellProjectionEvent(ctx context.Context, delivery AgentDeliveryRe
 	event.NormalizedPayload = event.NormalizedPayload.Snapshot()
 	event.NormalizedPayload.ShellExec().Output = &streams.ShellExecOutput{Stdout: output.Stdout, Stderr: output.Stderr, ExitCode: output.ExitCode, Truncated: output.Truncated}
 	return event, nil
+}
+
+// settledToolMessageOrigin positively attributes an update to the original
+// canonical message only when its session, turn, completion state, and
+// delivery binding agree with the event. Absent proof or read errors keep the
+// update eligible for normal activity handling.
+func settledToolMessageOrigin(
+	ctx context.Context,
+	reader canonicalShellMessageReader,
+	message *models.Message,
+	event agentctl.AgentEvent,
+) bool {
+	if message == nil || message.ID == "" || message.TurnID == "" {
+		return false
+	}
+	if event.TurnID != "" && event.TurnID != message.TurnID {
+		return false
+	}
+	turnReader, ok := reader.(canonicalTurnReader)
+	if !ok {
+		return false
+	}
+	turn, err := turnReader.GetTurn(ctx, message.TurnID)
+	if err != nil || turn == nil || turn.TaskSessionID != message.TaskSessionID || turn.CompletedAt == nil {
+		return false
+	}
+	return toolUpdateMatchesDeliveryBinding(message, turn, event)
+}
+
+func toolUpdateMatchesDeliveryBinding(message *models.Message, turn *models.Turn, event agentctl.AgentEvent) bool {
+	if event.DeliveryStreamID == "" {
+		return true
+	}
+	if recorded, _ := message.Metadata["delivery_stream_id"].(string); recorded != "" && recorded != event.DeliveryStreamID {
+		return false
+	}
+	if turn != nil && turn.Metadata != nil {
+		if recorded := models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]); recorded != "" && recorded != event.DeliveryStreamID {
+			return false
+		}
+	}
+	return true
+}
+
+func eventMatchesExecutionDeliveryBinding(execution *AgentExecution, event agentctl.AgentEvent) bool {
+	if execution == nil {
+		return false
+	}
+	if event.DeliveryStreamID != "" && execution.DeliveryStreamID != "" && event.DeliveryStreamID != execution.DeliveryStreamID {
+		return false
+	}
+	if event.DeliveryIncarnationID != "" && execution.DeliveryIncarnationID != "" && event.DeliveryIncarnationID != execution.DeliveryIncarnationID {
+		return false
+	}
+	return event.DeliveryHarnessGeneration == 0 || execution.DeliveryHarnessGeneration == 0 ||
+		event.DeliveryHarnessGeneration == execution.DeliveryHarnessGeneration
+}
+
+func eventTargetsCurrentPrompt(execution *AgentExecution, event agentctl.AgentEvent) bool {
+	if execution == nil || event.PromptGeneration == 0 || !eventMatchesExecutionDeliveryBinding(execution, event) {
+		return false
+	}
+	if event.PromptGeneration == execution.promptGenerationSnapshot() {
+		return true
+	}
+	turnID := execution.promptTurnIDForGeneration(event.PromptGeneration)
+	return turnID != "" && event.TurnID == turnID
+}
+
+func isToolOutputEventType(eventType string) bool {
+	return eventType == streams.EventTypeToolUpdate || eventType == streams.EventTypeShellOutputUpdate
+}
+
+func loadToolOriginMessage(
+	ctx context.Context,
+	delivery AgentDeliveryRepository,
+	reader canonicalShellMessageReader,
+	sessionID string,
+	event agentctl.AgentEvent,
+) *models.Message {
+	var message *models.Message
+	var err error
+	if event.CanonicalProjection && event.CanonicalMessageID != "" {
+		if byID, ok := delivery.(canonicalMessageByIDReader); ok {
+			message, err = byID.GetMessage(ctx, event.CanonicalMessageID)
+		} else {
+			message, err = reader.GetMessageByToolCallID(ctx, sessionID, event.ToolCallID)
+		}
+	} else if event.ToolCallID != "" {
+		message, err = reader.GetMessageByToolCallID(ctx, sessionID, event.ToolCallID)
+	}
+	if err != nil {
+		return nil
+	}
+	return message
+}
+
+// markSettledToolUpdate resolves ordinary tool updates against the canonical
+// message and turn they describe. Only positively settled origin sets the
+// historical marker; current-prompt work always stays live.
+func markSettledToolUpdate(
+	ctx context.Context,
+	delivery AgentDeliveryRepository,
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+) agentctl.AgentEvent {
+	if event.ToolOriginResolved || !isToolOutputEventType(event.Type) {
+		return event
+	}
+	event.ToolOriginResolved = true
+	if eventTargetsCurrentPrompt(execution, event) || execution == nil || execution.SessionID == "" {
+		return event
+	}
+	reader, ok := delivery.(canonicalShellMessageReader)
+	if !ok {
+		return event
+	}
+	message := loadToolOriginMessage(ctx, delivery, reader, execution.SessionID, event)
+	if message == nil || message.TaskSessionID != execution.SessionID {
+		return event
+	}
+	if event.CanonicalMessageID != "" && message.ID != event.CanonicalMessageID {
+		return event
+	}
+	if settledToolMessageOrigin(ctx, reader, message, event) {
+		event.SettledToolUpdate = true
+	}
+	return event
+}
+
+// resolveSettledToolUpdate covers direct lifecycle event callers that did not
+// pass through the committed delivery projector. The projector normally
+// stamps the provenance before the callback runs.
+func (m *Manager) resolveSettledToolUpdate(execution *AgentExecution, event agentctl.AgentEvent) agentctl.AgentEvent {
+	if event.ToolOriginResolved || event.Type != streams.EventTypeToolUpdate || m.streamManager == nil {
+		return event
+	}
+	delivery := m.streamManager.deliveryRepository()
+	if delivery == nil {
+		return event
+	}
+	return markSettledToolUpdate(context.Background(), delivery, execution, event)
 }

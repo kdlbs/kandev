@@ -1,0 +1,202 @@
+---
+id: "01-preserve-readiness"
+specification_version: 1
+title: "Preserve readiness after cancelled command output"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-SESSION-TURN-SETTLEMENT-002
+acceptance_criteria:
+  - AC-TASKS-SESSION-TURN-SETTLEMENT-002.6
+  - AC-TASKS-SESSION-TURN-SETTLEMENT-002.9
+  - AC-TASKS-SESSION-TURN-SETTLEMENT-002.10
+system_design:
+  - ../../specs/tasks/system-design/session-turn-settlement.md
+---
+
+# Task 01: Preserve readiness after cancelled command output
+
+## Summary
+
+Reproduce the false wake through real delivery projection. Correct the
+earliest point that mistakes historical output for fresh agent activity,
+then prove the next prompt can use the same execution.
+
+## In scope
+
+1. Extend TestIncrementalShellCommittedProjectionCallback with a cancelled
+   turn and two distinct shell records for one command. Drive generation-zero
+   running patches before final success and error updates. Feed the committed
+   callbacks through the real lifecycle handler. Require a red Running event
+   or extra turn before editing production. The native transcript and logs
+   establish the sequence but raw ACP frames were unavailable. Exercise plain
+   tool updates to those same records too. If the patch path stays green,
+   trace the ordinary update path before choosing the guard.
+2. Check ShellOutput at committedShellProjectionEvent and before recordActivity.
+   Keep current-generation work live. Use proven original ownership for
+   ordinary updates. Check maybeScheduleAsyncTurnComplete and
+   resolveToolUpdateTarget for independent starts. Change only paths the
+   regression demonstrates. Preserve output delivery, ACKs and terminal cleanup.
+3. Exercise PromptTask after replay on an initialized connected execution.
+   On failure capture status, stream presence, initialization and submission
+   settlement separately. Never force Ready. Keep the order open if healthy
+   admission still waits. Verify the uncertain branch separately.
+
+## Out of scope
+
+No new wire protocol, retry policy, cancellation semantics or transcript filters.
+
+## Acceptance
+
+- Historical progress and final output persist once with one cancellation and no new turn.
+- Real new activity starts normally and stale updates cannot affect a replacement.
+- A healthy follow-up dispatches once without recovery. Uncertain delivery retains safeguards.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/incremental_shell_projection.go",
+    "apps/backend/internal/agent/runtime/lifecycle/incremental_shell_projection_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/streams_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/wakeup_statusless_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/agent/runtime/lifecycle/durable_delivery_stream.go",
+    "apps/backend/internal/agent/runtime/lifecycle/event_types.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/types.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/prompt_idle_session_test.go",
+    "apps/backend/internal/orchestrator/late_cancelled_shell_history_test.go",
+    "apps/backend/internal/orchestrator/prompt_cancelled_shell_output_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_async_complete.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/async_complete_status_test.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go"
+  ],
+  "scenarios": [
+    {
+      "id": "history",
+      "ac": [
+        "AC-TASKS-SESSION-TURN-SETTLEMENT-002.9"
+      ],
+      "owner": "01-preserve-readiness",
+      "setup": "Cancel one foreground command with two stored shell IDs",
+      "action": "Deliver repeated active snapshots then terminal results, replay the sequence and reopen from storage",
+      "expected": "Original rows hold final output, one cancellation, no extra turn, Running event, task transition or synthetic completion",
+      "check": "TestIncrementalShellCancelledOutput and TestLateCancelledShellHistory",
+      "surfaces": []
+    },
+    {
+      "id": "successor",
+      "ac": [
+        "AC-TASKS-SESSION-TURN-SETTLEMENT-002.6",
+        "AC-TASKS-SESSION-TURN-SETTLEMENT-002.9"
+      ],
+      "owner": "01-preserve-readiness",
+      "setup": "Keep old history and a ready execution",
+      "action": "Start a fresh active tool and interleave late output during a numbered successor, including replacement with a reused local ID",
+      "expected": "Genuine work wakes once, old output neither refreshes nor completes the successor",
+      "check": "TestWakeup_TurnContentStillFlipsToRunning and TestIncrementalShellCancelledOutput",
+      "surfaces": []
+    },
+    {
+      "id": "dispatch",
+      "ac": [
+        "AC-TASKS-SESSION-TURN-SETTLEMENT-002.10"
+      ],
+      "owner": "01-preserve-readiness",
+      "setup": "Connected initialized agent after history scenario",
+      "action": "Send one follow-up through PromptTask",
+      "expected": "One dispatch on the original execution, zero recovery, teardown and resume attempts, one response",
+      "check": "TestPromptTask_AfterCancelledShellOutput",
+      "surfaces": []
+    },
+    {
+      "id": "uncertain",
+      "ac": [
+        "AC-TASKS-SESSION-TURN-SETTLEMENT-002.10"
+      ],
+      "owner": "01-preserve-readiness",
+      "setup": "Disconnected execution with unresolved prior submission",
+      "action": "Send and interrupt recovery before settlement, then restore confirmed readiness",
+      "expected": "No duplicate dispatch or premature replacement, bounded recovery remains available",
+      "check": "TestPromptTask_AfterCancelledShellOutput and TestPromptTask_StalePromptStreamRecoversBeforeTimeout",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Capture the failing and passing event order, stored row and turn counts,
+dispatch identity and call counts for each scenario. The highest risk is
+settling a live replacement from an old command. Hold its completion behind
+a barrier, replay old output and verify the replacement remains active until
+its own completion. Use a fresh repository read after replay. Exercise the
+shared session entry point without browser automation. No pause or queue
+policy changes. Repeat the historical check after reopening the repository.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run '^Test(IncrementalShell|Wakeup_|IsAgentReadyForPrompt|RecoverAgentPromptStream)')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/orchestrator -run '^Test(LateCancelledShellHistory|LateTerminalToolUpdate|StatuslessToolUpdate|PromptTask_(AfterCancelledShellOutput|StalePromptStream|ReapsPromptDead)|EnsureSessionRunning_CancelledContext)')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agentctl/server/adapter/transport/acp -run '^TestAsyncTurn(Complete|Finalizer)_')
+git diff --check
+```
+
+Confirm each named regression actually ran. Run bash scripts/lint-go-changed
+with the changed Go paths from the list below. Record the exact invocation.
+
+## Files likely touched
+
+- `apps/backend/internal/agent/runtime/lifecycle/incremental_shell_projection.go`
+- `apps/backend/internal/agent/runtime/lifecycle/incremental_shell_projection_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/streams_events.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_events.go`
+- `apps/backend/internal/agent/runtime/lifecycle/wakeup_statusless_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go`
+- `apps/backend/internal/orchestrator/event_handlers_streaming.go`
+- `apps/backend/internal/orchestrator/event_handlers_streaming_test.go`
+- `apps/backend/internal/orchestrator/task_operations.go`
+- `apps/backend/internal/orchestrator/prompt_idle_session_test.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_async_complete.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/async_complete_status_test.go`
+
+## Dependencies
+
+None.
+
+## Risks
+
+Do not infer ownership by parsing provider IDs. A fake that starts ready
+without replaying historical events can hide the original defect.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Session turn settlement](../../specs/tasks/system-design/session-turn-settlement.md),
+ADR 0035, existing projection fixture and prompt recovery controls listed above.
+
+## Results
+
+```json
+[{"id":"history","attempt":1,"revision":"47c8dda5bf-dirty","digest":"55034b92ac1194b5748486b70e43e9c9cd6c44171a2d678b85617064c9cd7e51","observed":"Cancelled shell history with two stored shell IDs replayed repeated running and terminal updates through real durable projection and lifecycle handling. Original rows kept final stdout and complete/error status, the single cancellation notice remained on the cancelled turn, no turn or Running event was added, and replay plus a fresh repository read preserved the same history. Plain tool updates to the same records stayed history-only.","evidence":["~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log","~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log"],"sha256":{"~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log":"bb169f114d0a3a7db0a6f53c9c10f59e0307e888d87be346f454162aade14dab","~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log":"0e513bd24a9884301d81f43cfa623b55e09b81350beca2d4f1d30d277fdcdfc6","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log":"e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"},"verdict":"pass"},{"id":"successor","attempt":1,"revision":"47c8dda5bf-dirty","digest":"55034b92ac1194b5748486b70e43e9c9cd6c44171a2d678b85617064c9cd7e51","observed":"A genuine fresh tool woke the ready execution once. Late cancelled output did not refresh activity, clear the successor active tool, borrow the successor turn or submission, or complete a reused-local-ID replacement. A genuine numbered successor terminal update still cleaned up its own reused ID. The adapter retained retired shell updates as history without synthetic completion or successor generation stamping. Positive wake tests stayed green.","evidence":["~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log","~/.cache/kdev-control/runs/cancelled-command-updates/acp.log","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log"],"sha256":{"~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log":"bb169f114d0a3a7db0a6f53c9c10f59e0307e888d87be346f454162aade14dab","~/.cache/kdev-control/runs/cancelled-command-updates/acp.log":"b5fc83687e56460d9c33a22316abf91a17c8076b663f1b4b44c5a903889ef3b6","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log":"e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"},"verdict":"pass"},{"id":"dispatch","attempt":1,"revision":"47c8dda5bf-dirty","digest":"55034b92ac1194b5748486b70e43e9c9cd6c44171a2d678b85617064c9cd7e51","observed":"After replayed cancelled shell output on an initialized connected execution, one follow-up PromptTask dispatched once to the original execution with zero recovery launches and zero teardown or stop attempts while the execution remained ready and the stream stayed connected.","evidence":["~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log","~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log"],"sha256":{"~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log":"0e513bd24a9884301d81f43cfa623b55e09b81350beca2d4f1d30d277fdcdfc6","~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log":"bb169f114d0a3a7db0a6f53c9c10f59e0307e888d87be346f454162aade14dab","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log":"e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"},"verdict":"pass"},{"id":"uncertain","attempt":1,"revision":"47c8dda5bf-dirty","digest":"55034b92ac1194b5748486b70e43e9c9cd6c44171a2d678b85617064c9cd7e51","observed":"Stale prompt stream recovery and cancelled-context execution preservation passed with bounded recovery and no duplicate dispatch. Historical shell output skips submission overwrite during successor replay, preserving uncertainty safeguards; no replacement or premature teardown was observed.","evidence":["~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log","~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log"],"sha256":{"~/.cache/kdev-control/runs/cancelled-command-updates/orchestrator.log":"0e513bd24a9884301d81f43cfa623b55e09b81350beca2d4f1d30d277fdcdfc6","~/.cache/kdev-control/runs/cancelled-command-updates/lifecycle.log":"bb169f114d0a3a7db0a6f53c9c10f59e0307e888d87be346f454162aade14dab","~/.cache/kdev-control/runs/cancelled-command-updates/lint.log":"e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"},"verdict":"pass"}]
+```
+
+- Focused commands (from `apps/backend`): lifecycle `go test -trimpath -tags fts5 -count=1 -v ./internal/agent/runtime/lifecycle -run '^Test(IncrementalShell|Wakeup_|IsAgentReadyForPrompt|RecoverAgentPromptStream)'`; orchestrator `go test -trimpath -tags fts5 -count=1 -v ./internal/orchestrator -run '^Test(LateCancelledShellHistory|LateTerminalToolUpdate|StatuslessToolUpdate|PromptTask_(AfterCancelledShellOutput|StalePromptStream|ReapsPromptDead)|EnsureSessionRunning_CancelledContext)'`; ACP `go test -trimpath -tags fts5 -count=1 -v ./internal/agentctl/server/adapter/transport/acp -run '^TestAsyncTurn(Complete|Finalizer)_'`. All named regressions ran and passed.
+- Full `./internal/agentctl/server/adapter/transport/acp` package suite passed after the retired-output conversion fix.
+- Changed-Go lint from repository root: `GOMAXPROCS=4 bash scripts/lint-go-changed <changed Go paths>` passed with `0 issues.`
+- `git diff --check` and `python3 scripts/verification_format.py --write <changed paths>` passed.
+- Publication is deferred to the assigned Draft PR step; hosted CI remains pending.

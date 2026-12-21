@@ -294,6 +294,57 @@ func TestHandleACPUpdate_StatuslessToolUpdateKeepsPromptGeneration(t *testing.T)
 	}
 }
 
+// TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion pins
+// that late output for a cancelled/retired tool call reaches history but
+// cannot start an agent-started turn finalizer or complete a successor.
+func TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+		a := newTestAdapter()
+		defer func() { _ = a.Close() }()
+		a.mu.Lock()
+		a.sessionID = "session"
+		a.activeToolCalls["shell-1"] = streams.NewShellExec("sleep 600", "/tmp", "", 0, false)
+		a.mu.Unlock()
+
+		a.cancelPromptEndToolCalls("session")
+		for range drainEvents(a) {
+		}
+
+		inProgress := acp.ToolCallStatus("in_progress")
+		completed := acp.ToolCallStatus("completed")
+		a.handleACPUpdate(makeNotification("session", acp.SessionUpdate{
+			ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &inProgress},
+		}), 7)
+		a.handleACPUpdate(makeNotification("session", acp.SessionUpdate{
+			ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &completed},
+		}), 7)
+
+		events := drainEvents(a)
+		updates := 0
+		for _, event := range events {
+			if event.Type == streams.EventTypeToolUpdate && event.ToolCallID == "shell-1" {
+				updates++
+				if event.PromptGeneration != 0 {
+					t.Fatalf("retired shell update acquired successor generation %d", event.PromptGeneration)
+				}
+			}
+		}
+		if updates != 2 {
+			t.Fatalf("late retired shell updates delivered = %d, want history updates retained", updates)
+		}
+		if _, completed := drainAdapterEventsWithoutComplete(t, a, 50*time.Millisecond); completed != 0 {
+			t.Fatalf("retired shell output synthesized %d completion(s)", completed)
+		}
+		a.asyncTurnMu.Lock()
+		finalizers := len(a.asyncTurnFinalizers)
+		a.asyncTurnMu.Unlock()
+		if finalizers != 0 {
+			t.Fatalf("retired shell output created %d finalizer(s)", finalizers)
+		}
+	})
+}
+
 func TestHandleACPUpdate_StatuslessMetadataDoesNotReactivateCompletedTool(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)

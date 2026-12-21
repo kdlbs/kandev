@@ -737,7 +737,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	}
 	payloadEvent := event
 	sessionNotice := streams.IsSessionNoticeEvent(event.Type)
-	if payloadEvent.TurnID == "" && execution != nil && !sessionNotice {
+	if payloadEvent.TurnID == "" && execution != nil && !sessionNotice && !event.SettledToolUpdate {
 		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		} else {
@@ -761,7 +761,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
 	submissionID := event.DeliverySubmissionID
-	if sessionNotice {
+	if sessionNotice || event.SettledToolUpdate {
 		submissionID = ""
 	}
 	return &models.AgentDeliveryEvent{

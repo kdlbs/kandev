@@ -163,6 +163,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
 		return
 	}
+	if eventType == agentEventToolUpdate && s.settledToolUpdate(ctx, payload) {
+		s.handleToolUpdateEvent(ctx, payload)
+		return
+	}
 	isChildFrame := payload.Data.ParentToolCallID != ""
 	switch eventType {
 	case streams.EventTypeMessageChunk:
@@ -1224,31 +1228,34 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		s.recordSubagentContextFromFrame(ctx, payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
 		return
 	}
-	ownership := s.resolveToolUpdateOwnership(ctx, payload)
-	if isTerminalToolStatus(payload.Data.ToolStatus) {
-		defer s.clearToolOwnership(
-			payload.SessionID,
-			payload.Data.ToolCallID,
-			payload.ExecutionID,
-		)
+	ownership := toolOwnershipUnknown
+	historical := s.settledToolUpdate(ctx, payload)
+	if !historical {
+		ownership = s.resolveToolUpdateOwnership(ctx, payload)
+		if isTerminalToolStatus(payload.Data.ToolStatus) {
+			defer s.clearToolOwnership(
+				payload.SessionID,
+				payload.Data.ToolCallID,
+				payload.ExecutionID,
+			)
+		}
+		// A terminal update from a foreground tool can be the last substantive frame
+		// after the provider has already announced foreground-idle. Its output still
+		// belongs to the current prompt and therefore temporarily restores foreground
+		// precedence until turn completion. Ownership comes from the initial tool
+		// call; missing parent metadata on an incremental update cannot promote a
+		// child or unknown tool to foreground.
+		if isTerminalToolStatus(payload.Data.ToolStatus) &&
+			(len(payload.Data.ToolCallContents) > 0 || (payload.Data.CanonicalProjection && payload.Data.ShellOutputHasContent)) &&
+			ownership == toolOwnershipForeground &&
+			s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
+		// Background-work bookkeeping runs regardless of message persistence so
+		// accounting remains available even when no messageCreator is wired.
+		s.trackBackgroundToolUpdate(ctx, payload, ownership)
+		s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
 	}
-	// A terminal update from a foreground tool can be the last substantive frame
-	// after the provider has already announced foreground-idle. Its output still
-	// belongs to the current prompt and therefore temporarily restores foreground
-	// precedence until turn completion. Ownership comes from the initial tool
-	// call; missing parent metadata on an incremental update cannot promote a
-	// child or unknown tool to foreground.
-	if isTerminalToolStatus(payload.Data.ToolStatus) &&
-		(len(payload.Data.ToolCallContents) > 0 || (payload.Data.CanonicalProjection && payload.Data.ShellOutputHasContent)) &&
-		ownership == toolOwnershipForeground &&
-		s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
-		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
-	}
-
-	// Background-work bookkeeping runs regardless of message persistence so
-	// accounting remains available even when no messageCreator is wired.
-	s.trackBackgroundToolUpdate(ctx, payload, ownership)
-	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
 
 	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
 }
@@ -1275,13 +1282,14 @@ func (s *Service) persistToolUpdateMessageWithOwnership(
 		return
 	}
 	terminal := isTerminalToolStatus(status)
+	historical := s.settledToolUpdate(ctx, payload)
 	target := s.resolveToolUpdateTarget(ctx, payload, ownership, terminal)
 
 	// Message persistence is optional (see SetMessageCreator); turn-id
 	// resolution and subagent-context recording below must not depend on it.
 	if s.messageCreator != nil {
 		fallbackMsgType := msgType
-		if !target.allowFallbackCreation || (terminal && target.turnID == "") {
+		if historical || !target.allowFallbackCreation || (terminal && target.turnID == "") {
 			// A late terminal update can update its existing card, but must not
 			// create a message (and implicitly a turn) after the turn settled.
 			fallbackMsgType = ""
@@ -1306,6 +1314,9 @@ func (s *Service) persistToolUpdateMessageWithOwnership(
 				zap.String("tool_call_id", payload.Data.ToolCallID),
 				zap.Error(err))
 		}
+	}
+	if historical {
+		return
 	}
 	s.recordSubagentContextFromFrame(ctx, payload, target.contextTurnID)
 
@@ -1336,6 +1347,109 @@ func validToolUpdateStatus(status string) bool {
 	}
 }
 
+type toolOriginMessageReader interface {
+	GetMessage(context.Context, string) (*models.Message, error)
+	GetMessageByToolCallID(context.Context, string, string) (*models.Message, error)
+}
+
+type promptGenerationOwner interface {
+	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
+}
+
+// settledToolUpdate positively attributes a tool update to a completed turn
+// already recorded for its canonical message. Such an update may refresh old
+// history but must not start a turn, wake the session, or disturb a successor
+// that reuses the same provider-local tool ID.
+func (s *Service) settledToolUpdate(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload == nil || payload.Data == nil ||
+		(payload.Data.Type != "" && payload.Data.Type != streams.EventTypeToolUpdate) || payload.SessionID == "" {
+		return false
+	}
+	if payload.Data.ToolOriginResolved {
+		return payload.Data.SettledToolUpdate
+	}
+	settled := s.resolveSettledToolUpdate(ctx, payload)
+	payload.Data.ToolOriginResolved = true
+	payload.Data.SettledToolUpdate = settled
+	return settled
+}
+
+func (s *Service) resolveSettledToolUpdate(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload.Data.SettledToolUpdate {
+		return true
+	}
+	if s.toolUpdateOwnedByCurrentGeneration(payload) || s.repo == nil {
+		return false
+	}
+	reader, ok := s.repo.(toolOriginMessageReader)
+	if !ok {
+		return false
+	}
+	message, ok := lookupToolOriginMessage(ctx, reader, payload)
+	if !ok {
+		return false
+	}
+	return s.settledToolOrigin(ctx, message, payload)
+}
+
+func (s *Service) toolUpdateOwnedByCurrentGeneration(payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload.Data.PromptGeneration == 0 {
+		return false
+	}
+	owner, ok := s.agentManager.(promptGenerationOwner)
+	return ok && owner.OwnsPromptGeneration(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+}
+
+func lookupToolOriginMessage(
+	ctx context.Context,
+	reader toolOriginMessageReader,
+	payload *lifecycle.AgentStreamEventPayload,
+) (*models.Message, bool) {
+	var message *models.Message
+	var err error
+	switch {
+	case payload.Data.MessageID != "":
+		message, err = reader.GetMessage(ctx, payload.Data.MessageID)
+	case payload.Data.ToolCallID != "":
+		message, err = reader.GetMessageByToolCallID(ctx, payload.SessionID, payload.Data.ToolCallID)
+	default:
+		return nil, false
+	}
+	if err != nil || message == nil || message.TaskSessionID != payload.SessionID || message.TurnID == "" {
+		return nil, false
+	}
+	if payload.Data.TurnID != "" && payload.Data.TurnID != message.TurnID {
+		return nil, false
+	}
+	return message, true
+}
+
+func (s *Service) settledToolOrigin(
+	ctx context.Context,
+	message *models.Message,
+	payload *lifecycle.AgentStreamEventPayload,
+) bool {
+	turn, err := s.durableOriginTurn(ctx, message.TurnID)
+	if err != nil || turn == nil || turn.TaskSessionID != message.TaskSessionID || turn.CompletedAt == nil {
+		return false
+	}
+	return toolUpdateMatchesDeliveryBinding(message, turn, payload.Data.DeliveryStreamID)
+}
+
+func toolUpdateMatchesDeliveryBinding(message *models.Message, turn *models.Turn, streamID string) bool {
+	if streamID == "" {
+		return true
+	}
+	if recorded, _ := message.Metadata["delivery_stream_id"].(string); recorded != "" && recorded != streamID {
+		return false
+	}
+	if turn.Metadata == nil {
+		return true
+	}
+	recorded := models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart])
+	return recorded == "" || recorded == streamID
+}
+
 type toolUpdateTarget struct {
 	turnID                string
 	contextTurnID         string
@@ -1348,6 +1462,9 @@ func (s *Service) resolveToolUpdateTarget(
 	ownership toolOwnership,
 	terminal bool,
 ) toolUpdateTarget {
+	if s.settledToolUpdate(ctx, payload) {
+		return toolUpdateTarget{}
+	}
 	nonForeground := ownership == toolOwnershipChild || ownership == toolOwnershipBackground
 	originTurnID, originResolved := "", false
 	if nonForeground {

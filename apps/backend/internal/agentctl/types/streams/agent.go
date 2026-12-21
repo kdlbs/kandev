@@ -416,6 +416,16 @@ type AgentEvent struct {
 	// canonical message already existed when this event was projected.
 	CanonicalMessageAppend bool `json:"canonical_message_append,omitempty"`
 
+	// SettledToolUpdate marks a tool update positively attributed to a
+	// completed turn. Consumers may persist its output, but it must not wake an
+	// idle execution, refresh or complete a successor, or clean up active
+	// successor work. It is local lifecycle provenance and never serialized.
+	SettledToolUpdate bool `json:"-"`
+
+	// ToolOriginResolved records that lifecycle or adapter ownership checks
+	// already classified this event's turn origin. It is local provenance.
+	ToolOriginResolved bool `json:"-"`
+
 	// --- Message fields (for "message_chunk" type) ---
 
 	// Text contains streaming text content from the agent.
