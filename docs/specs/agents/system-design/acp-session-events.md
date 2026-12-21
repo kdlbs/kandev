@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-ACP-SESSION-EVENTS-001
@@ -181,6 +181,11 @@ or other severity. Keep that text rule local to Codex. Never infer a mismatch
 from generic fallback text, assistant output or another dialect's wording.
 Preserve binding, load replay exclusion and raw diagnostics.
 
+Both ACP versions use the same Codex-specific title check. ACP v2 can
+receive a plain warning without structured model metadata. Preserve valid
+structured evidence and never use a text match to override conflicting or
+malformed model evidence. Other providers retain their existing handling.
+
 #### Decide once per occurrence
 
 Open a configuration window before native start or restore, including automatic
@@ -211,6 +216,12 @@ origin names a replaced operation cannot enter a successor window, even before
 that successor accepts its own operation. Keep the existing replay checks and
 committed visibility. Arrival time at SQL cannot establish when the adapter
 received the warning.
+
+In ACP v2, the pending session attachment owns its staged live updates.
+Associate its host attempt ID only with recognized root notices staged for
+that attachment and released on successful commit. On resume this excludes
+history before replay completion. Discard failed attachment state and never
+stamp ordinary updates after commit, even for the same native thread.
 
 Cover immediate `AgentExecution.SettleConfigOptions` in
 `publishSettledConfigOptions` and deferred `SetModelStateApplyingSettlement`

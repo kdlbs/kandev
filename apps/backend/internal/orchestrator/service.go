@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	runtimekind "github.com/kandev/kandev/internal/agentruntime"
@@ -1545,6 +1546,11 @@ type Service struct {
 	// reset retries only that verified commit before replacing the provider
 	// conversation again.
 	pendingResetReconciliations sync.Map
+
+	builtinApplicationAuthorize mcpconfig.BuiltinPolicyAuthorizer
+	builtinApplicationWake      chan struct{}
+	builtinApplicationWorkers   sync.WaitGroup
+
 	// sessionLifecycleLocks serializes context resets with every path that can
 	// resume a session from executors_running. The lock is intentionally shared
 	// by resetAgentContext and ensureSessionRunning so a lazy resume cannot read
@@ -3353,22 +3359,66 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 // If no active turn exists and the session ID is provided, it will start a new turn.
 // This ensures messages always have a valid turn ID even in edge cases like resumed sessions.
 func (s *Service) getActiveTurnID(sessionID string) string {
+	turnID, _ := s.getActiveTurnIDForOrigin(context.Background(), sessionID, "", 0)
+	return turnID
+}
+
+// getActiveTurnIDForOrigin lazily starts a turn and records the delivery stream
+// position that caused its creation. Request-only turns need that origin so a
+// later synthetic idle terminal can settle the exact turn it created. A newly
+// created turn whose origin cannot be persisted is closed before the error is
+// returned; adopted turns keep their existing provenance.
+func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, streamID string, sequence uint64) (string, error) {
 	if sessionID == "" {
-		return ""
+		return "", nil
 	}
 	turnIDVal, ok := s.activeTurns.Load(sessionID)
 	if ok {
 		turnID, _ := turnIDVal.(string)
 		if turnID != "" {
-			return turnID
+			return turnID, nil
 		}
 	}
 	if turnID := s.reservedPromptTurnID(sessionID); turnID != "" {
-		return turnID
+		return turnID, nil
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	return s.startTurnForSession(context.Background(), sessionID)
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, sessionID, false, nil)
+	if err != nil {
+		s.logger.Warn("failed to start turn",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return "", fmt.Errorf("start turn: %w", err)
+	}
+	if created {
+		var stampErr error
+		for attempt := 1; attempt <= 2; attempt++ {
+			stampErr = s.stampTurnDeliveryOriginValues(ctx, sessionID, streamID, sequence, turnID)
+			if stampErr == nil {
+				return turnID, nil
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		s.compensateUnstampedRequestTurn(ctx, sessionID, turnID)
+		return "", fmt.Errorf("stamp turn delivery origin: %w", stampErr)
+	}
+	return turnID, nil
+}
+
+// compensateUnstampedRequestTurn closes a newly created turn whose delivery
+// origin could not be persisted so a later request cannot adopt it as though
+// its idle settlement were provable.
+func (s *Service) compensateUnstampedRequestTurn(ctx context.Context, sessionID, turnID string) {
+	if s.turnService == nil || turnID == "" {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), automaticPermissionCleanupTimeout)
+	defer cancel()
+	s.completeTurnIfCurrent(cleanupCtx, sessionID, turnID)
+	s.activeTurns.CompareAndDelete(sessionID, turnID)
 }
 
 // peekActiveTurnID returns sessionID's currently active turn ID, or "" if
@@ -3710,6 +3760,7 @@ func (s *Service) startWatcherAndScheduler(ctx context.Context) error {
 		// docs/specs/startup-listener-before-recovery/spec.md. Service.Stop
 		// joins this goroutine (bounded) via stopLifecycleSweepAsync.
 		s.startLifecycleSweepAsync(ctx)
+		s.startBuiltinMCPApplications(s.recoveryLifecycleContext())
 		return nil
 	})
 }
@@ -3823,6 +3874,7 @@ func (s *Service) Stop() error {
 		recoveryLifecycleCancel()
 	}
 
+	s.builtinApplicationWorkers.Wait()
 	s.logger.Info("stopping orchestrator service")
 	s.awaitTransientLaunchRetries(cancelLaunchRetries, launchRetryWorkers)
 	// Stop owns every in-flight resume attempt. Its detached request context

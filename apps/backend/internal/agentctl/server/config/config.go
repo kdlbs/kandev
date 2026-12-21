@@ -348,6 +348,10 @@ type InstanceConfig struct {
 	// AutoApprovePermissions auto-approves permission requests
 	AutoApprovePermissions bool
 
+	// PermissionTimeout overrides how long provider permission callbacks wait.
+	// Zero uses the adapter default.
+	PermissionTimeout time.Duration `json:"-"`
+
 	// ShellEnabled enables auto-shell feature
 	ShellEnabled bool
 
@@ -445,7 +449,8 @@ type InstanceConfig struct {
 	McpProviders []string
 
 	// McpProfile is the backend-owned typed MCP tool profile.
-	McpProfile *mcpprofile.Context
+	McpProfile  *mcpprofile.Context
+	ProviderMCP *ProviderMCPConfig `json:"-"`
 
 	// ProjectMCPDelivery is execution-bound evidence that the host materialized
 	// the bound built-in packages into a project configuration file. It is

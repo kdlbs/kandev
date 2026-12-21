@@ -2,10 +2,12 @@ package acpv2
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -20,6 +22,8 @@ type projection struct {
 	children            map[wire.SessionID]childReference
 	subagents           map[wire.SessionID]subagentProjection
 	backgroundWork      map[backgroundWorkKey]backgroundWorkRecord
+	providerRunning     bool
+	providerBackground  bool
 	compactions         map[string]*streams.NormalizedPayload
 	unsolicitedRunning  bool
 	unsolicitedActivity bool
@@ -57,6 +61,8 @@ type messageKey struct {
 }
 
 func (a *Adapter) handleUpdate(_ context.Context, notification wire.UpdateSessionNotification) error {
+	defer a.updateOrder.noteHandled()
+	a.logRawUpdate(notification)
 	a.project(func(batch *eventBatch) {
 		if a.ctx.Err() != nil {
 			return
@@ -70,6 +76,18 @@ func (a *Adapter) handleUpdate(_ context.Context, notification wire.UpdateSessio
 	return nil
 }
 
+func (a *Adapter) logRawUpdate(notification wire.UpdateSessionNotification) {
+	if !shared.ACPDebugEnabled() {
+		return
+	}
+	rawData, err := json.Marshal(notification)
+	if err != nil || len(rawData) == 0 {
+		return
+	}
+	shared.LogRawEvent(shared.ProtocolACP, a.cfg.AgentID,
+		string(notification.SessionID), "session_notification", rawData)
+}
+
 func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.UpdateSessionNotification) {
 	if attach.session == "" || attach.replayed {
 		attach.live = append(attach.live, notification)
@@ -79,6 +97,9 @@ func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.Updat
 		attach.replayed = true
 		close(attach.replay)
 		return
+	}
+	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == attach.session {
+		attach.state.recordProviderActivity(state)
 	}
 	a.projectEntity(&attach.state, attach.session, notification, nil)
 }
@@ -112,13 +133,11 @@ func (a *Adapter) projectRootUpdate(
 ) bool {
 	switch value := update.(type) {
 	case *wire.StateUpdate:
+		a.state.recordProviderActivity(value)
 		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
 		a.observeForeground(value, batch)
 		if allowSynthetic && a.turn == nil {
-			if value.State == wire.StateRunning {
-				a.state.unsolicitedRunning = true
-			}
-			a.settleUnsolicitedNotification(value, batch, requireFreshCycle)
+			a.observeUnsolicitedRootState(value, batch, requireFreshCycle)
 		}
 	case *wire.ConfigOptionUpdate:
 		a.projectSettings(value.ConfigOptions, "", map[string]any{
@@ -232,6 +251,45 @@ func (a *Adapter) settleUnsolicitedNotification(
 		event.Error = "ACP v2 agent reported a foreground error"
 	}
 	batch.add(event)
+}
+
+func liveRootState(state wire.SessionState) bool {
+	return state == wire.StateRunning || state == wire.StateRequiresAction
+}
+
+func (a *Adapter) observeUnsolicitedRootState(
+	update *wire.StateUpdate, batch *eventBatch, requireFreshCycle bool,
+) {
+	if update == nil {
+		return
+	}
+	if liveRootState(update.State) {
+		a.state.unsolicitedRunning = true
+		a.openInteractionScopeLocked(a.session)
+		return
+	}
+	if update.State == wire.StateIdle {
+		a.retireInteractionScopeLocked("idle")
+		a.settleUnsolicitedNotification(update, batch, requireFreshCycle)
+	}
+}
+
+func (a *Adapter) openInteractionScopeLocked(root wire.SessionID) {
+	if a.turn != nil || a.scope != nil || root == "" || a.ctx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.scope = &interactionScope{root: root, ctx: ctx, cancel: cancel}
+}
+
+func (a *Adapter) retireInteractionScopeLocked(reason string) {
+	scope := a.scope
+	if scope == nil {
+		return
+	}
+	a.scope = nil
+	scope.cancel()
+	a.logInteractionCancelled("scope", reason)
 }
 
 func syntheticNotificationStopReason(reason wire.StopReason) bool {

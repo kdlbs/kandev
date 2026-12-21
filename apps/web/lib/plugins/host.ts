@@ -17,6 +17,7 @@
  */
 import { getBackendConfig } from "@/lib/config";
 import { pluginModalManager } from "./modal-manager";
+import { trackFileViewerLoad } from "./file-viewer-selection";
 import { pluginRegistry } from "./registry";
 import { generationFencedHost, PluginLoadResources } from "./host-runtime-resources";
 import type { ActivePlugin, KandevPlugin, PluginHostApi, PluginRegistry } from "./types";
@@ -206,9 +207,14 @@ export async function loadPlugins(
   initTimeoutMs: number = DEFAULT_INITIALIZE_TIMEOUT_MS,
 ): Promise<void> {
   installPluginGlobal(win);
+  // Register queued viewers before restoration can race the first bundle import.
+  let previous: Promise<void> | undefined;
   for (const plugin of bootPlugins) {
-    await loadPlugin(plugin, hostFactory, importer, initTimeoutMs);
+    const start = () => loadPlugin(plugin, hostFactory, importer, initTimeoutMs);
+    previous = previous ? previous.then(start) : start();
+    if (plugin.fileViewers?.length) trackFileViewerLoad(plugin.fileViewers, previous);
   }
+  await previous;
 }
 
 // eslint-disable-next-line max-lines-per-function -- Plugin loading keeps the guarded lifecycle in one transaction.

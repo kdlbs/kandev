@@ -17,6 +17,7 @@ test("mobile task creation adds a folder through one contents sheet", async ({
   testPage,
   apiClient,
   backend,
+  prCapture,
 }) => {
   const folderPath = path.join(backend.tmpDir, "mobile-task-assets");
   fs.mkdirSync(folderPath, { recursive: true });
@@ -44,7 +45,19 @@ test("mobile task creation adds a folder through one contents sheet", async ({
 
   const options = sheet.getByTestId("workspace-source-menu-options");
   await expect(options.getByRole("tab")).toHaveText(["Repositories", "Folders", "Sets"]);
-  await expectTouchControl(sheet.getByTestId("task-repository-picker-input"));
+  const search = sheet.getByTestId("task-repository-picker-input");
+  await expectTouchControl(search);
+  const height = (await sheet.boundingBox())!.height;
+  expect(height).toBeGreaterThan(testPage.viewportSize()!.height * 0.6);
+  await expect(options).toHaveCSS("border-bottom-width", "0px");
+  expect((await search.boundingBox())!.width).toBeGreaterThan(
+    (await options.boundingBox())!.width * 0.9,
+  );
+  await expect(search).toHaveCSS("font-size", "16px");
+  expect(
+    await search.evaluate((el) => parseFloat(getComputedStyle(el, "::placeholder").fontSize)),
+  ).toBeLessThan(16);
+  await prCapture.screenshot("picker-add-repositories");
   await expectTouchControl(sheet.getByTestId("task-repository-source-filter"));
   await expectTouchSquareControl(sheet.getByTestId("task-repository-picker-refresh"));
   for (const option of await options.locator("button").all()) {
@@ -55,7 +68,21 @@ test("mobile task creation adds a folder through one contents sheet", async ({
 
   const picker = sheet.getByTestId("folder-picker-inline");
   await expect(picker).toBeVisible();
-  await expectTouchControl(picker.getByTestId("folder-picker-path-input"));
+  const pathInput = picker.getByTestId("folder-picker-path-input");
+  await expectTouchControl(pathInput);
+  expect((await sheet.boundingBox())!.height).toBeCloseTo(height, 0);
+  await expect(pathInput).toHaveCSS("font-size", "16px");
+  expect(
+    await pathInput.evaluate((el) => parseFloat(getComputedStyle(el, "::placeholder").fontSize)),
+  ).toBeLessThan(16);
+  await prCapture.screenshot("picker-add-folders");
+  const portrait = testPage.viewportSize()!;
+  await testPage.setViewportSize({ width: 568, height: 320 });
+  const firstFolder = picker.getByTestId("folder-picker-entry").first();
+  await firstFolder.scrollIntoViewIfNeeded();
+  await expect(firstFolder).toBeInViewport({ ratio: 0.98 });
+  await expect(pathInput).toBeInViewport({ ratio: 0.98 });
+  await testPage.setViewportSize(portrait);
   await expectTouchSquareControl(picker.getByTestId("folder-picker-path-go"));
   await picker.getByTestId("folder-picker-path-input").fill(folderPath);
   await picker.getByTestId("folder-picker-path-go").tap();
@@ -63,9 +90,12 @@ test("mobile task creation adds a folder through one contents sheet", async ({
   await picker.getByTestId("folder-picker-choose").tap();
 
   await expect(sheet).not.toBeVisible();
+  await expect(manager).toContainText("+1");
   await manager.tap();
   await expect(sheet.getByTestId("workspace-folder-selection")).toContainText("mobile-task-assets");
   await expect(sheet.getByTestId("repo-chip")).toHaveCount(1);
+  await expect(testPage.getByRole("heading", { name: "Workspace contents (2)" })).toBeVisible();
+  await prCapture.screenshot("picker-folder");
   await testPage.getByTestId("mobile-repository-done").tap();
   await assertNoDocumentHorizontalOverflow(testPage, "mobile task workspace contents");
 

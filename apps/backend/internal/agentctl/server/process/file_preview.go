@@ -12,8 +12,6 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
-const maxFilePreviewBytes int64 = 64 << 20
-
 var (
 	errFilePreviewLimit       = types.ErrFilePreviewLimit
 	errFilePreviewChanged     = errors.New("file preview changed")
@@ -23,6 +21,7 @@ var (
 // filePreview holds a metadata-only selection. Its owner must authorize external
 // access before calling CopyTo and close it on cancellation or receipt expiry.
 type filePreview struct {
+	mode     string
 	Path     string
 	External bool
 	Size     int64
@@ -35,6 +34,10 @@ type filePreview struct {
 }
 
 func prepareFilePreview(root, path string) (*filePreview, error) {
+	return preparePreviewMode(root, path, "")
+}
+
+func preparePreviewMode(root, path, mode string) (*filePreview, error) {
 	selected, canonical, external, err := resolveFilePreviewPath(root, path)
 	if err != nil {
 		return nil, err
@@ -43,7 +46,7 @@ func prepareFilePreview(root, path string) (*filePreview, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errFilePreviewUnavailable
 	}
-	if info.Size() > maxFilePreviewBytes {
+	if info.Size() > types.PreviewLimit(mode) {
 		return nil, errFilePreviewLimit
 	}
 	// Walk canonical parents without following replacement symlinks.
@@ -61,7 +64,7 @@ func prepareFilePreview(root, path string) (*filePreview, error) {
 		_ = file.Close()
 		return nil, errFilePreviewChanged
 	}
-	p := &filePreview{Path: canonical, External: external, Size: info.Size(), file: file, info: info, selected: selected}
+	p := &filePreview{mode: mode, Path: canonical, External: external, Size: info.Size(), file: file, info: info, selected: selected}
 	if err := p.validate(); err != nil {
 		_ = p.Close()
 		return nil, err
@@ -134,25 +137,38 @@ func (p *filePreview) Close() error {
 }
 
 func (p *filePreview) CopyTo(ctx context.Context, w io.Writer) error {
+	return p.copySection(ctx, w, nil)
+}
+
+func (p *filePreview) copySection(ctx context.Context, w io.Writer, section *types.FilePreviewRange) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.file == nil || p.consumed {
+	if p.file == nil || p.consumed || (section != nil) != (p.mode == types.PreviewRangeMode) {
 		return errFilePreviewUnavailable
 	}
-	p.consumed = true
+	nbytes := p.Size
+	var offset int64
+	if section != nil {
+		if !section.Valid(p.Size) {
+			return errFilePreviewUnavailable
+		}
+		offset, nbytes = *section.Offset, section.Length
+	} else {
+		p.consumed = true
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := p.validate(); err != nil {
 		return err
 	}
-	reader := &filePreviewReader{ctx: ctx, reader: io.LimitReader(p.file, maxFilePreviewBytes+1)}
+	reader := &filePreviewReader{ctx: ctx, reader: io.NewSectionReader(p.file, offset, nbytes)}
 	n, err := io.CopyBuffer(w, reader, make([]byte, 32<<10))
 	if err != nil {
 		return err
 	}
-	if n > maxFilePreviewBytes {
-		return errFilePreviewLimit
+	if n != nbytes {
+		return io.ErrUnexpectedEOF
 	}
 	if err := ctx.Err(); err != nil {
 		return err
