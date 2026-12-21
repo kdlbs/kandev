@@ -66,7 +66,8 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	testFiles := []string{
 		"sso_upgrade_access_test.go", "sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
 		"sso_upgrade_control_test.go", "sso_upgrade_harness_test.go", "sso_upgrade_legacy_test.go",
-		"sso_upgrade_order02_test.go", "sso_upgrade_order03_test.go", "sso_upgrade_precommit_test.go",
+		"sso_upgrade_order02_test.go", "sso_upgrade_order03_fullstartup_test.go", "sso_upgrade_order03_test.go",
+		"sso_upgrade_precommit_test.go",
 		"sso_upgrade_prior_runner_test.go", "sso_upgrade_seed_test.go", "sso_upgrade_snapshot_test.go",
 	}
 	replace := make(map[string]string, len(testFiles))
