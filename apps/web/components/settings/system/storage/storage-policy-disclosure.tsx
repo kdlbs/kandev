@@ -186,7 +186,7 @@ export function PresetSelector({
     <div
       role="radiogroup"
       aria-label={t("system:storageCleanupPresetAria")}
-      className="grid min-w-0 grid-cols-2 gap-2 max-md:gap-1 md:flex md:flex-wrap"
+      className="grid min-w-0 grid-cols-2 gap-2 max-md:gap-0.5 md:flex md:flex-wrap"
     >
       {PRESET_CHOICES.map((choice, index) => {
         const active = choice.id === preset;

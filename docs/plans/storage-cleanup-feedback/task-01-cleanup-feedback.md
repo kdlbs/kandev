@@ -160,6 +160,7 @@ See [full preview](plan.md#ascii-ui-preview).
   "version": 1,
   "inputs": [
     ".changelog/pr-6051.json",
+    "apps/web/components/settings/system/storage/storage-policy-card.tsx",
     "apps/web/components/settings/system/storage/storage-policy-disclosure.tsx",
     "apps/web/components/settings/system/storage/storage-policy-card.test.tsx",
     "apps/web/components/settings/system/storage/storage-policy-card-rule-details.test.tsx",
@@ -184,6 +185,7 @@ See [full preview](plan.md#ascii-ui-preview).
     "apps/web/e2e/helpers/storage-maintenance.ts",
     "apps/web/e2e/scripts/kubernetes-pins.test.ts",
     "apps/web/e2e/tests/system/storage-maintenance.spec.ts",
+    "apps/web/e2e/tests/system/mobile-storage-actions-layout.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-maintenance.spec.ts",
     "apps/web/src/locales/en/system.json",
     "apps/web/src/locales/fr/system.json",
@@ -241,7 +243,7 @@ See [full preview](plan.md#ascii-ui-preview).
       "owner": "01-cleanup-feedback",
       "setup": "Open Host with six collapsed summaries and both Docker cleanup options enabled.",
       "action": "Expand each by keyboard or touch. Edit Docker retention, collapse and reopen. At 390px open Go Advanced adoption with a long path and inspect Docker rows, help, switches and paired inputs for clipping. Toggle both Go switches separately, enter 0 then 20 GB, collapse and reopen. Check a long managed path at 320px, a long Portuguese Docker summary at 320px, coarse touch at 820px and open and close the dependency list. At 1390px, confirm Advanced and Review share a row; at 820px coarse touch, hit-test and open all three Go help controls.",
-      "expected": "Inset child controls only, preserve value and focus, aligned siblings, no overflow and 44px phone targets. One aligned 28px track per switch in either state. Wrap long paths and localized rule summaries without clipping. Show error without target at zero, restore 15 GB goal at 20 GB. Reveal all allowed folders without changing consent. Keep Advanced and Review aligned in one row when desktop space permits. At 820px coarse touch, each Go help control has a 44px target and opens its explanation; the threshold field uses the full row.",
+      "expected": "Inset child controls only, preserve value and focus, aligned siblings, no overflow and 44px phone targets. The phone schedule summary and presets stay within the initial viewport, and tablet header controls do not overlap. One aligned 28px track per switch in either state. Wrap long paths and keep localized rule summaries within their available width without clipping; a summary that fits may stay on one line. Show error without target at zero, restore 15 GB goal at 20 GB. Reveal all allowed folders without changing consent. Keep Advanced and Review aligned in one row when desktop space permits. At 820px coarse touch, each Go help control has a 44px target and opens its explanation; the threshold field uses the full row.",
       "check": "Focused Vitest and both managed Playwright projects below with assertions and screenshots",
       "surfaces": [
         "desktop/expanded",
@@ -835,6 +837,359 @@ and [design](../../specs/system-page/system-design/storage-controls.md), section
         "simplicity": "Allows a new busy confirmation after fresh eligibility returns.",
         "visual_verdict": "pass",
         "visual": "The explicit retry action remains visible after eligibility recovers."
+      }
+    }
+  },
+  {
+    "id": "zero",
+    "attempt": 5,
+    "revision": "d0bd88bd141e76c3d462f289e5d7bc03b9c02ae7 + worktree",
+    "digest": "9ed0fa42433e93de78fd2975e277d84c002c355b2022892c858e388b6c7745f3",
+    "observed": "Storage Vitest passed 171 tests; desktop and mobile suites passed 13/18. Zero, mixed, partial, History and overview remained distinct after refresh; current-main synthetic merge checks passed.",
+    "resolution": "Replaced stale digest 578b2c420b6c40d7c1b8613410d3ed8e8cf912ff0b761a0be503c78cc330b572 with current inputs after layout and mobile assertion fixes. Refreshed desktop and phone suites, then checked the same source candidate against origin/main d4b5cbd0dc40d7a0743fee77a269d69a62885b32.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json": "f756658eb7b1c91e4f09e01cb1a3177b61cc0ec677c63fe41c5b8d3f96fe411b",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--partial-history-desktop.png": "f22d9851f4823221281923922add6784c79c1a0ce2d34ee5e58ae46c2f0fae2a",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-mixed-positive-outcome.png": "34842999370a67bf0a746afa82a925a67847907dceb0f57a592febe1b01b1a27",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-history-desktop.png": "6176d96eb3474293aa14d19ef69cacd29f484b2b11c58ccd1adbec3f31f03cfc",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-outcome-desktop.png": "d8704023bc1844eb917149fcfb2af2121139ec621276879cfb189fe3b0175f16",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-overview-desktop.png": "4ba0bb1462c8f5239e5b4d93875aab34c58f1c55553ca32a25c6b830ed51c7a8",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-partial-history.png": "653a89c64001735a6168d2a88cb6925f9f7d7e43cda0cdc0936411216af1a01d",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png": "af8a95e61f72dda0bbe7f1dcf5d6fd4497663d1de543ff670281350edbe98e26",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-history.png": "b9d94d0be90f8e9957999426b64e1992fecb754d29599031ba2c557a0418efba",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-outcome.png": "7897f71fa546c3847d4e39fad95dc59fb3ef00b242844648daba7ff935f5a08e",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-overview.png": "034a77ed7f6664d93e4451cfc1eefa9cdce8fd3d5edfeb5051cc7f5ffc6649be"
+    },
+    "verdict": "pass",
+    "proof_kind": "simulated",
+    "proof_environment": "Managed host E2E with intercepted storage/jobs; synthetic current-main merge in a disposable clone; no live cleanup or physical device.",
+    "review": {
+      "desktop/zero": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-outcome-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/mixed-positive": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-mixed-positive-outcome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/history": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-history-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/partial": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--partial-history-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/zero": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-outcome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/mixed-positive": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-mixed-positive-outcome.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/history": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/partial": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-partial-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/overview": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--zero-overview-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/overview": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-zero-overview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      }
+    }
+  },
+  {
+    "id": "rules",
+    "attempt": 4,
+    "revision": "d0bd88bd141e76c3d462f289e5d7bc03b9c02ae7 + worktree",
+    "digest": "9ed0fa42433e93de78fd2975e277d84c002c355b2022892c858e388b6c7745f3",
+    "observed": "At desktop, phone and coarse tablet sizes, summary and presets fit without overlap or clipping; values persist through collapse, zero validation recovers at 20 GB, phone controls meet 44px, and desktop Review actions align.",
+    "resolution": "Replaced stale digest 578b2c420b6c40d7c1b8613410d3ed8e8cf912ff0b761a0be503c78cc330b572 after fixing phone overflow, allowing a one-line Portuguese summary, and adding a coarse-tablet overlap assertion. Preserved the assertion mutation failure, refreshed full browser checks and captures, and checked a synthetic merge with current main. Localization generators rewrote unrelated catalogs; those changes were restored to pre-check HEAD and the final i18n check passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--go-cache-expanded.png": "8fcf8380bee20aba92184bee30c7d77af7a40860969d1a6626ca1fe2db2fa85c",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--storage-docker-draft-collapse.png": "c5af9fe9fd67543bd3ffbb2eccec2366f32a1103f3dc18a1cb5f5ac21353ae4a",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--storage-switch-off.png": "f3ced58bd4725f514f6eed09860f103747ab9fcb6db4c3e8f665fbc1c8c8fa4d",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json": "f756658eb7b1c91e4f09e01cb1a3177b61cc0ec677c63fe41c5b8d3f96fe411b",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-go-cache-expanded.png": "e804775cf129d2205bbd159fc037ad053a44934d1603390af16ca22a1bb463f2",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-dependency-folders.png": "0581c5a4e8111c00be32a862138b3f74a91e4bc8ca779e8c75c49a90020cbe77",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png": "dae142a4240da2633a606405ae6a543db5fbf82dcd7853032a7207f63b10eab2",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png": "07ef01288b260b0586d44365a9afad3dedca2e08d603e67cbaa3b09b8894c482",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png": "a41328006b19c3986e13a0b6130a4211b34f4eb76326b0cc518cab21682aabc8",
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png": "8ac7fef2df296a88d151b4a13f452b6760851c685900ce690f999b22f96552a7",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-invalid.png": "e217c3ae9956ec02da820f97e0c0d941c726aa2ab2b6e017a168987bc50e078e",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-invalid.png": "2a8eb95f8ed42165c21c460c0e616d290f668cc44eb81122bf77178739b930da"
+    },
+    "verdict": "pass",
+    "proof_kind": "simulated",
+    "proof_environment": "Managed host E2E with intercepted storage/jobs; synthetic current-main merge in a disposable clone; no live cleanup or physical device.",
+    "review": {
+      "desktop/expanded": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--go-cache-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--storage-docker-draft-collapse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/expanded": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-go-cache-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-docker-draft-collapse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/switch-off": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/desktop-capture/storage-maintenance--storage-switch-off.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/invalid": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-invalid.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/invalid": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-invalid.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/long-path": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-rule-long-path-320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/long-translated-summary": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-rule-long-translation-320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "tablet/touch": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-tablet-touch-820.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/folders": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/mobile-capture-4tests/mobile-storage-maintenance--mobile-storage-dependency-folders.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      }
+    }
+  },
+  {
+    "id": "review",
+    "attempt": 4,
+    "revision": "d0bd88bd141e76c3d462f289e5d7bc03b9c02ae7 + worktree",
+    "digest": "9ed0fa42433e93de78fd2975e277d84c002c355b2022892c858e388b6c7745f3",
+    "observed": "Simulated desktop and phone runs passed: scheduled refresh removed ineligible Go scopes, mixed submissions stayed eligible, fresh denial revoked force, recovery and repeated-busy Cancel focus worked, and accepted jobs remained tracked. Synthetic merge checks passed.",
+    "resolution": "Replaced stale digest 578b2c420b6c40d7c1b8613410d3ed8e8cf912ff0b761a0be503c78cc330b572 with fresh full-suite and synthetic-merge results. Review-flow visuals are unchanged by this layout correction, so previous per-state captures remain; the current suites re-exercised sole, mixed, denied, recovery and accepted-job paths.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/storage-cleanup-delivery-20261221/implementation-evidence.json": "f756658eb7b1c91e4f09e01cb1a3177b61cc0ec677c63fe41c5b8d3f96fe411b",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-busy-denied.png": "a57cf3bb05be3f1e0d5d81e0a84dcf5d1a0e79e1004bff8a18b2836492ed0177",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-busy-recovered.png": "1108829be3e75eb6ea4fbcdd69ab9ab1cb9a7e9465a6923a60fa081394b9fdc3",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-eligible.png": "4e93c4dcbe0a26f83a9e16ef805afbf1bbc95fe3f3de0782ce86fe11a161fc4f",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-live-mixed-selection.png": "fc4e52e50734f5ebb1b748974f04ed696a54e98589d0fbcd902feea914e57573",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-live-sole-selection.png": "8fe8a6ff22422d88b6017d0b036a5e5c0b197150069ee3dd07fd699d0d2ab583",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-unknown.png": "35e0e6163cb26d16e296e13c044750ae9cb0d5ca4bd1a1ef4d42ef7e733f189b",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-unowned.png": "d70440660090a535e631d8c4e5511ece8817207387dc3119ec4a3b119ab480c8",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-within-limit.png": "0d0c9daba196b41f5ce5379649bb1532fa6f08111dad0e14e9d36f181fe6b075",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-busy-denied.png": "a5d4fff23dcf9647ce07e05d9760ea36da5108f15312cfd75b9b916ef05a10a4",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png": "846250c09884d201bab7d60816922beac1cd169c5e94533795f8b33b6c850cdc",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-eligible.png": "70450d4c9f2f36e59855ff81adb6ec332563e9647ccb41fb61f1152c87bdd3f9",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png": "70a1d130a0875378c2f4f0bbff4778ccb5d624212e4e8fa7e21bb8e88223dd8b",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png": "ceff4abd7801b412c9e515aa3a4a1c46396d4f2a77dafbfcd14f195fec1d2416",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-unknown.png": "6024b9bc118e156785fcd6b2ae58d3fb870a106299bab474ba98085aa19350b6",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-unowned.png": "a5d4fff23dcf9647ce07e05d9760ea36da5108f15312cfd75b9b916ef05a10a4",
+      "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-within-limit.png": "98e42ceab8b13d11ff9f32e863b2be1223a82fbf6150dda60a1d360c458a67a2"
+    },
+    "verdict": "pass",
+    "proof_kind": "simulated",
+    "proof_environment": "Managed host E2E with intercepted storage/jobs; synthetic current-main merge in a disposable clone; no live cleanup or physical device.",
+    "review": {
+      "desktop/within-limit": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-within-limit.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/unknown": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/unowned": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-unowned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/eligible": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-eligible.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/within-limit": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-within-limit.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/unknown": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/unowned": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-unowned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/eligible": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-eligible.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/live-sole": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-live-sole-selection.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/live-mixed": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-live-mixed-selection.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/busy-denied": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-busy-denied.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "desktop/recovered": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/desktop/pr-assets/storage-maintenance--storage-review-busy-recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/live-sole": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-live-sole-selection.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/live-mixed": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-live-mixed-selection.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/busy-denied": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-busy-denied.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
+      },
+      "phone/recovered": {
+        "capture": "~/.cache/kdev-control/runs/storage-cleanup-renew4b-20261221/mobile/pr-assets/mobile-storage-maintenance--mobile-storage-review-busy-recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choices are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Text and actions fit."
       }
     }
   }

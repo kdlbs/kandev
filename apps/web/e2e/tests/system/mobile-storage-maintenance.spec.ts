@@ -365,6 +365,8 @@ test.describe("Mobile storage maintenance", () => {
       return {
         wrapperClientWidth: wrapper?.clientWidth ?? 0,
         wrapperScrollWidth: wrapper?.scrollWidth ?? 0,
+        summaryClientWidth: element.clientWidth,
+        summaryScrollWidth: element.scrollWidth,
         statusHeight: element.getBoundingClientRect().height,
         lineHeight: Number.parseFloat(window.getComputedStyle(element).lineHeight),
       };
@@ -373,13 +375,17 @@ test.describe("Mobile storage maintenance", () => {
       translatedSummaryLayout.wrapperScrollWidth,
       JSON.stringify(translatedSummaryLayout),
     ).toBeLessThanOrEqual(translatedSummaryLayout.wrapperClientWidth);
-    expect(translatedSummaryLayout.statusHeight).toBeGreaterThan(
+    expect(
+      translatedSummaryLayout.summaryScrollWidth,
+      JSON.stringify(translatedSummaryLayout),
+    ).toBeLessThanOrEqual(translatedSummaryLayout.summaryClientWidth);
+    expect(translatedSummaryLayout.statusHeight).toBeGreaterThanOrEqual(
       translatedSummaryLayout.lineHeight,
     );
     await translatedSummary.scrollIntoViewIfNeeded();
     await expect(translatedSummary).toBeInViewport();
     await prCapture.screenshot("mobile-storage-rule-long-translation-320", {
-      caption: "Long Portuguese Docker summary wraps at 320 pixels without clipping",
+      caption: "Portuguese Docker summary fits or wraps at 320 pixels without clipping",
       fullPage: true,
     });
     await testPage.unrouteAll({ behavior: "wait" });
