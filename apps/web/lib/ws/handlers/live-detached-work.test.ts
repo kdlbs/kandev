@@ -261,3 +261,39 @@ describe("late detached background settlement boundaries", () => {
     registration.dispose();
   });
 });
+
+describe("late detached background session isolation", () => {
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ] as const)(
+    "partitions same-frame incoming updates (localLive=%s childFirst=%s)",
+    (localLive, childFirst) => {
+      const initial: Record<string, StoredMessage[]> = localLive
+        ? { [SESSION_ID]: [cardMessage()] }
+        : {};
+      const { store, updateMessages } = makeStore(initial);
+      const registration = createMessagesHandlerRegistration(store);
+      const child = frame(UPDATE_ACTION, LATE_CHILD_ID, childToolMetadata());
+      const foreign = frame(
+        UPDATE_ACTION,
+        LATE_PARENT_ID,
+        { ...DETACHED_CARD_METADATA, status: localLive ? STATUS_UNKNOWN : STATUS_RUNNING },
+        { session_id: OTHER_SESSION_ID },
+      );
+
+      for (const incomingFrame of childFirst ? [child, foreign] : [foreign, child]) {
+        registration.handlers[UPDATE_ACTION]!(incomingFrame as never);
+      }
+      registration.scheduler.flush();
+
+      const updated = updateMessages.mock.calls[0]?.[0] ?? [];
+      expect(updated.find((message) => message.id === LATE_CHILD_ID)?.metadata?.status).toBe(
+        localLive ? STATUS_RUNNING : "complete",
+      );
+      registration.dispose();
+    },
+  );
+});

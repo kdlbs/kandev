@@ -40,8 +40,9 @@ export function activeDetachedBackgroundCardIds(
 
 /**
  * Checks whether a running child tool's direct parent is a live detached card.
- * Messages from the store are evaluated first, then same-frame incoming updates
- * in arrival order, so a queued parent completion or unknown retirement wins.
+ * Messages from the store are evaluated first, then same-session same-frame
+ * incoming updates in arrival order, so a queued parent completion or unknown
+ * retirement wins.
  */
 export function isLiveDetachedChildTool(
   metadata: MessageMetadata,

@@ -160,8 +160,18 @@ export function createMessageUpdateScheduler(
       if (isOlderThanCurrentSnapshot(store, payload)) continue;
       incoming.push(toMessage(payload));
     }
+    const incomingBySession = new Map<string, MessageUpdate[]>();
+    for (const message of incoming) {
+      const sessionMessages = incomingBySession.get(message.session_id);
+      if (sessionMessages) sessionMessages.push(message);
+      else incomingBySession.set(message.session_id, [message]);
+    }
     const messages = incoming.map((message) =>
-      settleMessageForCompletedTurn(store, message, incoming),
+      settleMessageForCompletedTurn(
+        store,
+        message,
+        incomingBySession.get(message.session_id) ?? [],
+      ),
     );
     if (messages.length > 0) store.getState().updateMessages(messages);
   };
