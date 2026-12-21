@@ -212,6 +212,12 @@ lines and checks full visibility at 350px and scrolling at 340px on both
 phone widths. The status test waits for the PR chip before tapping the
 auto-scroll control. Both cases passed together with retries disabled.
 
+The plugin test measured a button while More was opening and checked the
+old coordinates in a later browser call. The test now samples bounds and
+the hit target together. All four journeys passed three times. This change
+only affects the test. The browser evidence for the other scenarios remains
+valid because the application and those checks are unchanged.
+
 ## Risks
 
 - Closing a drawer can unmount a live voice plugin. Test reopening it

@@ -37,27 +37,22 @@ function action(scope: Page | Locator): Locator {
  * this fixture keeps its buttons deliberately tiny so five of them fit where
  * a real plugin puts one.
  */
-async function expectTouchReachable(page: Page, button: Locator): Promise<void> {
+async function expectTouchReachable(button: Locator): Promise<void> {
   await expect(button).toBeVisible();
-  const box = await button.boundingBox();
-  expect(box, "the action must have a hit box").not.toBeNull();
-  expect(box!.width).toBeGreaterThan(0);
-  expect(box!.height).toBeGreaterThan(0);
-
-  const viewport = page.viewportSize();
-  expect(viewport).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
-
-  // Nothing native may sit on top of it: a tap has to land on the action.
-  const hit = await page.evaluate(
-    ({ x, y }) => {
-      const el = document.elementFromPoint(x, y);
-      return el?.closest("[data-testid='e2e-composer-action']") !== null;
-    },
-    { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
-  );
-  expect(hit, "a native control is intercepting taps on the plugin action").toBe(true);
+  // Sample the bounds and hit target in the same frame as the sheet opens.
+  await expect
+    .poll(() =>
+      button.evaluate((element) => {
+        const { left, top, width, height, right, bottom } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return {
+          hasArea: width > 0 && height > 0,
+          onScreen: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight,
+          ownsCenter: element.contains(hit),
+        };
+      }),
+    )
+    .toEqual({ hasArea: true, onScreen: true, ownsCenter: true });
 }
 
 /**
@@ -132,7 +127,7 @@ test.describe("Mobile plugin composer actions", () => {
     const composerAction = action(tools);
     await expect(composerAction).toHaveAttribute("data-surface", "task-chat");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await composerAction.getByTestId("e2e-composer-insert").tap();
     await expect(editor).toHaveText(`head ${DICTATED} tail`);
@@ -170,7 +165,7 @@ test.describe("Mobile plugin composer actions", () => {
     const composerAction = action(dialog);
     await expect(composerAction).toHaveAttribute("data-surface", "task-create");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await description.fill("head tail");
     await caretBackFromEnd(description, " tail".length);
@@ -226,7 +221,7 @@ test.describe("Mobile plugin composer actions", () => {
       const composerAction = action(dialog);
       await expect(composerAction).toHaveAttribute("data-surface", "new-session");
       await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-      await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+      await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
       await description.fill("head tail");
       await caretBackFromEnd(description, " tail".length);
@@ -300,7 +295,7 @@ test.describe("Mobile plugin composer actions", () => {
     const composerAction = action(dialog);
     await expect(composerAction).toHaveAttribute("data-surface", "quick-chat");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await editor.fill("head tail");
     await caretBackFromEnd(editor, " tail".length);

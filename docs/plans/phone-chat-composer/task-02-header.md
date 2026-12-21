@@ -835,6 +835,161 @@ Retain existing gates, localized labels and session identity checks.
         "visual": "The final response and input remain distinct without an extra toolbar."
       }
     }
+  },
+  {
+    "id": "header",
+    "attempt": 4,
+    "resolution": "Only the plugin test changed. Reused the verified browser captures from attempt 3 and reran the focused web checks.",
+    "revision": "4834766212a94feddcc5c4aa83333cea1ecafdee",
+    "digest": "73ccbe35c26749cb9158a4a3ae3c5082bd475894aac8e38bc85c7bd388622f83",
+    "observed": "The phone header opens Usage and Share. Each closes back to its trigger without publishing a share or losing the draft. The archive and desktop retained their controls. Waiting for the PR chip and the settled row before tapping switched auto-scroll off.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt": "2169fadddd665c8f563a001430731e5292c4f10b9769ad4412bfe56251efd869",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--task-menu.png": "29e3ea4fe9310216817466558ac9b915e6e235048261e9ced2209e000f5fbc63",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--mobile-conversation-usage.png": "19f1fac93482c0171f33da51625a2e8f796b19077c57af0645adddb0d163bc65",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--share-preview.png": "976ce839d0e9a7d22ba14650a5bafb7865d0666ab3be2abfac456596e67a22d3",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--archived.png": "d276ccb062966b9671f68eb14f60ef5bd842d757c0c979342539f65c56818231",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/conversation-usage--conversation-usage-desktop.png": "2b6d6eb775e6a365b72b3e3848018f0866b6a1c69bfa10b370cf0f9282324708"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--task-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Usage and Share have short labels together under Task actions.",
+        "visual_verdict": "pass",
+        "visual": "Both rows align with the heading and remain distinct from the Tasks section."
+      },
+      "phone/usage": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--mobile-conversation-usage.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One drawer groups turn and session data with a single scroll area.",
+        "visual_verdict": "pass",
+        "visual": "The 1,200 total and cost align at the right. The close button stays clear of the figures."
+      },
+      "phone/share": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--share-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The preview replaces the menu and requires an explicit publish action.",
+        "visual_verdict": "pass",
+        "visual": "The warning and message preview fit the width. Cancel remains visible above the bottom inset."
+      },
+      "phone/archived": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--archived.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The read-only footer keeps a single Usage control.",
+        "visual_verdict": "pass",
+        "visual": "The icon fits alongside the archive notice and the transcript stays unobstructed."
+      },
+      "desktop/status": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/conversation-usage--conversation-usage-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop status bar still provides direct access to usage.",
+        "visual_verdict": "pass",
+        "visual": "The existing control group fits above the input without a second action row."
+      }
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 4,
+    "resolution": "Only the plugin test changed. Reused the verified browser captures from attempt 3 and reran the focused web checks.",
+    "revision": "4834766212a94feddcc5c4aa83333cea1ecafdee",
+    "digest": "73ccbe35c26749cb9158a4a3ae3c5082bd475894aac8e38bc85c7bd388622f83",
+    "observed": "Usage opened from the phone header before and after reload. Live totals survived the reload. Pending, partial pricing, error, retry, unavailable and session switch checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt": "2169fadddd665c8f563a001430731e5292c4f10b9769ad4412bfe56251efd869",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--unavailable.png": "8b558ac9d3d58aea269679b49e5f498f08b416acb15a000a54b401838e414fcf",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--pending.png": "687cc077bbfbd7bf9b7d54b55beb66992525b5777593e82aca1eb0fa784e0c25",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--error.png": "d10455bef181ae1ee82236cee6a0357bee0cbfea87b35b7e4cb5784d9ef63ffd",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--recovered.png": "dd215a456a239adc28a58943a7e8737df89b5ea0a908a0a0eac3a6c0aceff093"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/unavailable": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the eligible Share action is listed.",
+        "visual_verdict": "pass",
+        "visual": "No blank row separates the task actions from navigation."
+      },
+      "phone/pending": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One pending message explains the wait without duplicate totals.",
+        "visual_verdict": "pass",
+        "visual": "The short sheet keeps its title and close controls visible."
+      },
+      "phone/error": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The error offers one Retry action and no pending total.",
+        "visual_verdict": "pass",
+        "visual": "The button sits clear of the error text within the drawer."
+      },
+      "phone/recovered": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores the turn in the same drawer.",
+        "visual_verdict": "pass",
+        "visual": "The 1,200 total and estimated cost appear above the response breakdown."
+      }
+    }
+  },
+  {
+    "id": "keyboard",
+    "attempt": 4,
+    "resolution": "Only the plugin test changed. Reused the verified browser captures from attempt 3 and reran the focused web checks.",
+    "revision": "4834766212a94feddcc5c4aa83333cea1ecafdee",
+    "digest": "73ccbe35c26749cb9158a4a3ae3c5082bd475894aac8e38bc85c7bd388622f83",
+    "observed": "Overlay, resize, pan and dismissal kept the draft and controls visible. With explicit line breaks at 360px and 393px widths, the reply fits at 350px of visible height. The short viewport case checks overflow at 340px. Scroll and send checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review-hit/hit-checks.txt": "2169fadddd665c8f563a001430731e5292c4f10b9769ad4412bfe56251efd869",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png": "f4ed346514c96171a8dfbac117fbb3fba0f6728b4566f9cd20b6c62272ba03ea",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png": "94ecf15a31ff124f0a6c446c7a3878308e23662abf497d55841075f4559430d1",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png": "3113475d8edb0be6373101f619a70400db38ed9300ebf0ce009470276a0bdab6",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png": "fdc1add8afc00d74170f7cadfd91be5b8476d9079b8368273f2ccbe4ec8880fb"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/keyboard": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single toolbar keeps the draft and Send together.",
+        "visual_verdict": "pass",
+        "visual": "The response fits above the input. The draft scrolls to the fifth line and Send clears the overlay."
+      },
+      "phone/panned": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor stays usable while the viewport shifts.",
+        "visual_verdict": "pass",
+        "visual": "The top reservation keeps the visible reply and the draft separate."
+      },
+      "phone/resized": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same model and actions stay available after resize.",
+        "visual_verdict": "pass",
+        "visual": "The row remains aligned with no clipping at the lower edge."
+      },
+      "phone/restored": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Closing the keyboard restores transcript space.",
+        "visual_verdict": "pass",
+        "visual": "The final response and input remain distinct without an extra toolbar."
+      }
+    }
   }
 ]
 ```
