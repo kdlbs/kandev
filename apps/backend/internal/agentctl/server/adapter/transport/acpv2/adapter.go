@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
@@ -39,6 +40,7 @@ type Adapter struct {
 	client                 *wire.ClientSideConnection
 	info                   *wire.InitializeResponse
 	session                wire.SessionID
+	sessionStarted         time.Time
 	attach                 *sessionAttachment
 	state                  projection
 	blocked                bool

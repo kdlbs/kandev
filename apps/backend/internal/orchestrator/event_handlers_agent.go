@@ -2795,6 +2795,7 @@ func (s *Service) handleQueuedMessageExecutionError(
 		manualRecovery || seam3Refusal ||
 		errors.Is(err, lifecycle.ErrCancelEscalated) || isSessionResetInProgressError(err) ||
 		errors.Is(err, ErrSessionRuntimeUnavailable) ||
+		errors.Is(err, lifecycle.ErrProviderMCPApplicationPending) ||
 		errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) || ensureSessionRunningTimeout {
 		if userMessageRecorded {
 			markQueuedUserMessageRecorded(queuedMsg)

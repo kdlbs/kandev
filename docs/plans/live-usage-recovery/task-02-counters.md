@@ -437,6 +437,48 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the admission gap, stale counter endpoint, recovery and existing focused usage behavior. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "counter",
+    "attempt": 8,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "ebff46627a0d7c1b9b64335f1d6da8a8d99f71bb466ed9c19f5b32ee92b8201d",
+    "observed": "OpenCode cumulative values and restored counter fixtures passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged SSO fixture, Codex native usage and provider replacement. The earlier scenario evidence is retained."
+  },
+  {
+    "id": "boundary",
+    "attempt": 8,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "ebff46627a0d7c1b9b64335f1d6da8a8d99f71bb466ed9c19f5b32ee92b8201d",
+    "observed": "A missing counter endpoint fences the interval and a later sample safely reanchors it while preserving independently measured tokens. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged SSO fixture, Codex native usage and provider replacement. The earlier scenario evidence is retained."
   }
 ]
 ```

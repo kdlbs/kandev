@@ -317,6 +317,29 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "budget",
+    "attempt": 9,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "33674bef730c57e1b83ed2c8c06b15b619dd418e09191d8fa2d7a368dd3803fd",
+    "observed": "Original-period budget evaluation, independent workspace delivery and retry, and PostgreSQL window queries passed. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt": "abac0509a690e2c4a9e9ca145094d63c8aee98cb5f2b49a6febd8ce93efd8c0a",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged startup and usage-admission boundaries. The earlier scenario evidence is retained."
   }
 ]
 ```

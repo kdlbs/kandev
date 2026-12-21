@@ -459,6 +459,52 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the integrated SQLite workflow and source selection with the admission-fence change. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "audit",
+    "attempt": 8,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "45d8cbb9b2eefb5d0f864784d3ca0efb70b724fcdddf2a7c0836a4f8cc2f0d69",
+    "observed": "The bounded audit, dry-run, scope and conflict regressions passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged startup and usage-admission boundaries. The earlier scenario evidence is retained."
+  },
+  {
+    "id": "repair",
+    "attempt": 8,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "45d8cbb9b2eefb5d0f864784d3ca0efb70b724fcdddf2a7c0836a4f8cc2f0d69",
+    "observed": "Apply, repeat, rollback, undo, Office attribution, live replay fencing and recovered conversation turns passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged startup and usage-admission boundaries. The earlier scenario evidence is retained."
   }
 ]
 ```

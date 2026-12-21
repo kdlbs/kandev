@@ -22,6 +22,8 @@ type projection struct {
 	children            map[wire.SessionID]childReference
 	subagents           map[wire.SessionID]subagentProjection
 	backgroundWork      map[backgroundWorkKey]backgroundWorkRecord
+	providerRunning     bool
+	providerBackground  bool
 	compactions         map[string]*streams.NormalizedPayload
 	unsolicitedRunning  bool
 	unsolicitedActivity bool
@@ -96,6 +98,9 @@ func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.Updat
 		close(attach.replay)
 		return
 	}
+	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == attach.session {
+		attach.state.recordProviderActivity(state)
+	}
 	a.projectEntity(&attach.state, attach.session, notification, nil)
 }
 
@@ -128,6 +133,7 @@ func (a *Adapter) projectRootUpdate(
 ) bool {
 	switch value := update.(type) {
 	case *wire.StateUpdate:
+		a.state.recordProviderActivity(value)
 		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
 		a.observeForeground(value, batch)
 		if allowSynthetic && a.turn == nil {

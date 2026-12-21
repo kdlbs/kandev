@@ -160,21 +160,10 @@ func compareSSOUpgradeSnapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	fullStartup := expectedRevision == ssoUpgradeControlRevision
-	if fullStartup {
-		expectedTables := make(map[string]bool, len(addedTables)+len(ssoCandidateUsageTables))
-		maps.Copy(expectedTables, addedTables)
-		maps.Copy(expectedTables, ssoCandidateUsageTables)
-		addedTables = expectedTables
-		for table := range ssoCandidateUsageTables {
-			if rows := current.Tables[table].Rows; len(rows) != 0 {
-				return fmt.Errorf("new usage table %s is expected empty, found %d rows", table, len(rows))
-			}
-		}
-	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, addedTables); err != nil {
+	if err := compareSSOCandidateTableSet(expected, current, expectedRevision, addedTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
+	fullStartup := expectedRevision == ssoUpgradeControlRevision
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := addedColumns[name]
@@ -489,6 +478,23 @@ func normalizeSSOAction(value string) string {
 	}
 }
 
+// Full repository startup creates empty MCP and usage tables after the pinned
+// control revision. Auth-store-only retries must still match the prior schema.
+func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string, additions map[string]bool) error {
+	if revision == ssoUpgradeControlRevision {
+		full := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
+		maps.Copy(full, ssoCandidateUsageTables)
+		for name := range full {
+			if len(current.Tables[name].Rows) != 0 {
+				return fmt.Errorf("new full-startup table %s must be empty", name)
+			}
+		}
+		maps.Copy(full, additions)
+		additions = full
+	}
+	return compareSSOTableSet(expected.Tables, current.Tables, additions)
+}
+
 func compareSSOTableSet(expected, actual map[string]ssoTableData, additions map[string]bool) error {
 	for name := range expected {
 		if _, ok := actual[name]; !ok {
@@ -756,4 +762,41 @@ func replaceColumnSchema(table ssoTableData, replacement ssoColumnSchema) ssoTab
 		}
 	}
 	return table
+}
+
+func TestSSOUpgradeCandidateTablesOnlyAppearEmptyOnFullBoot(t *testing.T) {
+	prior, control := ssoComparisonFixture()
+	verify := func(before, after *ssoSnapshot, revision string) error {
+		return compareSSOUpgradeSnapshots(before, after, revision, revision, ssoOrder02Tables, nil, nil)
+	}
+	withAuth := func(source *ssoSnapshot) *ssoSnapshot {
+		snapshot := cloneSSOSnapshot(source)
+		for name := range ssoOrder02Tables {
+			snapshot.Tables[name] = ssoTableData{}
+		}
+		return snapshot
+	}
+	authOnly := withAuth(prior)
+	require.NoError(t, verify(prior, authOnly, "prior"))
+	candidate := withAuth(control)
+	fullStartupTables := []string{"agent_provider_mcp_bindings", "task_builtin_mcp_applications"}
+	for name := range ssoCandidateUsageTables {
+		fullStartupTables = append(fullStartupTables, name)
+	}
+	sort.Strings(fullStartupTables)
+	for _, name := range fullStartupTables {
+		require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
+		candidate.Tables[name] = ssoTableData{}
+		wrongAuth := cloneSSOSnapshot(authOnly)
+		wrongAuth.Tables[name] = ssoTableData{}
+		require.Error(t, verify(prior, wrongAuth, "prior"))
+	}
+	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
+	for _, name := range fullStartupTables {
+		dirty := cloneSSOSnapshot(candidate)
+		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision), name)
+	}
+	candidate.Tables["unknown"] = ssoTableData{}
+	require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
 }

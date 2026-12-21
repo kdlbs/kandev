@@ -481,6 +481,52 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the admission gap, stale counter endpoint, recovery and existing focused usage behavior. Earlier scenario evidence is retained."
+  },
+  {
+    "id": "atomic",
+    "attempt": 9,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "21d993bc1d370fc29a63261087822d6e91b5f26a68ac3a799c5fb263d3a24dba",
+    "observed": "Durable staging, lost wakeup, bounded concurrent admission, deleted-owner cleanup and retry passed. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged SSO fixture, Codex native usage and provider replacement. The earlier scenario evidence is retained."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 9,
+    "revision": "58fc34347373 merged with 443305d47a31 and the SSO fixture resolution",
+    "digest": "21d993bc1d370fc29a63261087822d6e91b5f26a68ac3a799c5fb263d3a24dba",
+    "observed": "Previous stable upgrades and transaction rollback passed on SQLite and PostgreSQL 18.6. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-admission-counter-fence.txt": "5bb1b8499fe5aa42daa7fe417fb86ae96e5ba0d9fe802a90ff91dc5d273b4d64",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-main-mcp-merge.txt": "9ab25a0ab7e9ca3fa71a4a53c9bb1219c14c4bb04a47837fad349712d84e104b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the merged SSO fixture, Codex native usage and provider replacement. The earlier scenario evidence is retained."
   }
 ]
 ```
