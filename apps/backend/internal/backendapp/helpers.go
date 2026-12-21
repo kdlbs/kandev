@@ -1673,7 +1673,7 @@ func bootActivePlugins(p routeParams) []webapp.ActivePluginPayload {
 			StyleURLs: pluginStyleURLs(rec),
 		}
 		for _, viewer := range rec.UI.FileViewers {
-			entry.FileViewers = append(entry.FileViewers, webapp.FileViewerPayload{ID: viewer.ID, Title: viewer.Title, Extensions: append([]string(nil), viewer.Extensions...)})
+			entry.FileViewers = append(entry.FileViewers, webapp.FileViewerPayload{ReadMode: viewer.ReadMode, ID: viewer.ID, Title: viewer.Title, Extensions: append([]string(nil), viewer.Extensions...)})
 		}
 		if rec.RepositoryProviders != nil {
 			providerIDs := make([]string, len(rec.RepositoryProviders))

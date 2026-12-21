@@ -348,6 +348,10 @@ type InstanceConfig struct {
 	// AutoApprovePermissions auto-approves permission requests
 	AutoApprovePermissions bool
 
+	// PermissionTimeout overrides how long provider permission callbacks wait.
+	// Zero uses the adapter default.
+	PermissionTimeout time.Duration `json:"-"`
+
 	// ShellEnabled enables auto-shell feature
 	ShellEnabled bool
 
@@ -405,6 +409,10 @@ type InstanceConfig struct {
 	// TaskID is the task ID for this agent instance (used in MCP plan tool calls)
 	TaskID string
 
+	// WorkspaceID is the stable host workspace owner bound to this instance.
+	// It scopes provider usage identity separately from per-session IDs.
+	WorkspaceID string
+
 	// ContinueCommand is the command template for follow-up prompts in one-shot agents.
 	// When set, the adapter spawns a new process per prompt using this command for
 	// continuation (thread ID appended at runtime). No production adapter is
@@ -445,7 +453,8 @@ type InstanceConfig struct {
 	McpProviders []string
 
 	// McpProfile is the backend-owned typed MCP tool profile.
-	McpProfile *mcpprofile.Context
+	McpProfile  *mcpprofile.Context
+	ProviderMCP *ProviderMCPConfig `json:"-"`
 
 	// ProjectMCPDelivery is execution-bound evidence that the host materialized
 	// the bound built-in packages into a project configuration file. It is
@@ -887,6 +896,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.TaskID != "" {
 		cfg.TaskID = overrides.TaskID
 	}
+	if overrides.WorkspaceID != "" {
+		cfg.WorkspaceID = overrides.WorkspaceID
+	}
 	if overrides.DisableAskQuestion {
 		cfg.DisableAskQuestion = true
 	}
@@ -1015,6 +1027,7 @@ type InstanceOverrides struct {
 	McpServers                   []McpServerConfig
 	SessionID                    string
 	TaskID                       string
+	WorkspaceID                  string
 	DisableAskQuestion           bool
 	PromptSuggestions            bool
 	CopilotNativeSessionEvents   bool

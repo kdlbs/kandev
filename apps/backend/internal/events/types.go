@@ -390,8 +390,9 @@ const (
 )
 
 const (
-	SessionPromptUsageUpdated = "session_prompt_usage.updated" // Prompt token usage updated
-	SessionUsageUpdated       = "session.usage_updated"        // A committed usage row changed session projections
+	SessionPromptUsageUpdated        = "session_prompt_usage.updated" // Prompt token usage updated
+	SessionPromptUsageAdmittedSource = "orchestrator-usage-admitted"
+	SessionUsageUpdated              = "session.usage_updated" // A committed usage row changed session projections
 )
 
 // Event types for automations

@@ -10,28 +10,28 @@ describe("getDockedChatInputAllocation", () => {
     });
   });
 
-  it("reduces transcript space on a short viewport to keep the full composer visible", () => {
-    expect(getDockedChatInputAllocation(350, 104)).toEqual({
-      maxHeight: 190,
-      transcriptHeight: 48,
+  it("keeps a wrapped reply above the single toolbar at 375px", () => {
+    expect(getDockedChatInputAllocation(375, 104)).toEqual({
+      maxHeight: 167,
+      transcriptHeight: 96,
       topReservation: 0,
     });
   });
 
   it("reserves a wrapped response row while keeping the composer usable", () => {
     expect(getDockedChatInputAllocation(350, 104)).toEqual({
-      maxHeight: 190,
-      transcriptHeight: 48,
+      maxHeight: 166,
+      transcriptHeight: 72,
       topReservation: 0,
     });
     expect(getDockedChatInputAllocation(340, 104)).toEqual({
-      maxHeight: 190,
-      transcriptHeight: 38,
+      maxHeight: 166,
+      transcriptHeight: 62,
       topReservation: 0,
     });
     expect(getDockedChatInputAllocation(330, 104)).toEqual({
-      maxHeight: 190,
-      transcriptHeight: 28,
+      maxHeight: 166,
+      transcriptHeight: 52,
       topReservation: 0,
     });
   });

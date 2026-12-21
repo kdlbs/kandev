@@ -1,6 +1,6 @@
 # Verification on a shared host
 
-Use this policy for planning, implementation, review and delivery. Keep
+Start with [focused verification](../../../../VERIFICATION.md) in every phase. Keep
 the host's CPU, memory, process and Go lock limits in force. Do not edit
 wrappers, bypass hooks, kill another task's processes or start parallel
 copies to jump a queue.

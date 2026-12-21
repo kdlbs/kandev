@@ -30,7 +30,9 @@ import (
 
 const (
 	sessionModelConfigKey   = "model"
+	sessionModeConfigKey    = "mode"
 	codexAppServerAgentType = "codex-app-server"
+	usageLifecycleLive      = "live"
 )
 
 // usageEventIDNamespace seeds the deterministic UUID usageEventIDFor derives
@@ -362,6 +364,7 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			}
 			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
 		}
+		s.persistNativeUsageBinding(ctx, payload)
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -416,13 +419,19 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return
 	}
-	turn, err := s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	var turn *models.Turn
+	if payload.Data.TurnID != "" {
+		turn, err = s.turnService.GetTurn(ctx, payload.Data.TurnID)
+	} else {
+		turn, err = s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	}
 	if err != nil {
 		s.logger.Warn("failed to resolve active Kandev turn for native Codex turn",
 			zap.String("session_id", payload.SessionID), zap.Error(err))
 		return
 	}
-	if turn == nil {
+	if turn == nil || turn.TaskSessionID != payload.SessionID ||
+		(payload.TaskID != "" && turn.TaskID != payload.TaskID) {
 		return
 	}
 	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turn.ID, map[string]interface{}{
@@ -932,19 +941,36 @@ func (s *Service) stampTurnDeliveryOrigin(
 	payload *lifecycle.AgentStreamEventPayload,
 	turnID string,
 ) {
-	if payload == nil || payload.Data == nil || turnID == "" || s.turnService == nil ||
-		payload.Data.DeliveryStreamID == "" || payload.Data.DeliverySequence == 0 ||
-		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
+	if payload == nil || payload.Data == nil {
 		return
 	}
+	_ = s.stampTurnDeliveryOriginValues(
+		ctx, payload.SessionID, payload.Data.DeliveryStreamID,
+		payload.Data.DeliverySequence, turnID,
+	)
+}
+
+func (s *Service) stampTurnDeliveryOriginValues(
+	ctx context.Context,
+	sessionID, streamID string,
+	sequence uint64,
+	turnID string,
+) error {
+	if sessionID == "" || turnID == "" || s.turnService == nil ||
+		streamID == "" || sequence == 0 ||
+		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
+		return nil
+	}
 	updates := map[string]interface{}{
-		models.TurnMetaKeyDeliveryStreamIDAtStart: payload.Data.DeliveryStreamID,
-		models.TurnMetaKeyDeliverySequenceAtStart: fmt.Sprintf("%d", payload.Data.DeliverySequence),
+		models.TurnMetaKeyDeliveryStreamIDAtStart: streamID,
+		models.TurnMetaKeyDeliverySequenceAtStart: fmt.Sprintf("%d", sequence),
 	}
-	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turnID, updates); err != nil {
+	if err := s.turnService.PatchTurnMetadata(ctx, sessionID, turnID, updates); err != nil {
 		s.logger.Warn("failed to stamp turn delivery origin",
-			zap.String("session_id", payload.SessionID), zap.String("turn_id", turnID), zap.Error(err))
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, turnID string) {
@@ -4628,6 +4654,13 @@ func (s *Service) publishPromptUsage(
 		agentProfileID = session.AgentProfileID
 	}
 
+	usage := *payload.Data.Usage
+	if usage.UsageTransport == "" {
+		usage.UsageTransport = "acp"
+	}
+	if usage.UsageLifecycle == "" {
+		usage.UsageLifecycle = usageLifecycleLive
+	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
 		TaskID:         payload.TaskID,
 		SessionID:      sessionID,
@@ -4635,7 +4668,7 @@ func (s *Service) publishPromptUsage(
 		AgentProfileID: agentProfileID,
 		AgentType:      agentType,
 		Model:          model,
-		Usage:          payload.Data.Usage,
+		Usage:          &usage,
 		Timestamp:      time.Now().UTC().Format(time.RFC3339),
 		TurnID:         turnID,
 		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
@@ -4643,50 +4676,154 @@ func (s *Service) publishPromptUsage(
 			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
 		),
 	}
-	subject := events.BuildSessionPromptUsageSubject(sessionID)
-	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload))
+	var publishErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		publishErr = s.admitAndPublishUsage(ctx, eventPayload)
+		if publishErr == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			attempt = 3
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Millisecond):
+		}
+	}
+	if publishErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("prompt usage was not admitted",
+				zap.String("stage", "admission"), zap.String("outcome", "gap"),
+				zap.String("correlation_id", usage.CorrelationID), zap.Error(publishErr))
+		}
+		s.recordPromptUsageAdmissionLoss(ctx, payload, session, turnID, &usage)
+	}
+}
+
+func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, session *models.TaskSession, turnID string, usage *streams.PromptUsage) {
+	if s == nil || payload == nil || usage == nil {
+		return
+	}
+	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	event := &models.TaskUsageEvent{
+		UsageEventID: eventID, TaskID: payload.TaskID, SessionID: payload.SessionID, TurnID: turnID,
+		Transport: usage.UsageTransport, Lifecycle: usage.UsageLifecycle,
+		CorrelationID: usage.CorrelationID, OccurredAt: time.Now().UTC(),
+	}
+	if event.Transport == "" {
+		event.Transport = "acp"
+	}
+	if event.CorrelationID == "" {
+		sum := sha256.Sum256([]byte("usage-admission:" + eventID))
+		event.CorrelationID = "usage-" + hex.EncodeToString(sum[:8])
+	}
+	if model, agentType := resolvePromptUsageLabels(payload, session); model != "" || agentType != "" {
+		event.Model, event.AgentType = model, agentType
+	}
+	if usage.ProviderReportedCostCumulativePresent || usage.CounterGapReason == "missing_counter_endpoint" {
+		event.CounterMode = "cumulative"
+		event.CounterKey = usage.CounterKey
+		event.CounterCurrency = usage.CostCurrency
+		event.CounterEpoch = usage.CounterEpoch
+	}
+	if usage.ProviderReportedCostCumulativePresent {
+		amount := usage.ProviderReportedCostCumulativeSubcents
+		event.CumulativeCostCents = &amount
+	}
+	s.recordUsageAdmissionLoss(ctx, event, models.UsageGapAdmissionFailed)
+}
+
+func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {
+	if payload == nil {
+		return nil
+	}
+	frame := &nativeUsageStreamFrame{
+		TaskID: payload.TaskID, SessionID: payload.SessionID,
+		ExecutionID: payload.ExecutionID, AgentID: payload.AgentID, AgentType: payload.AgentType,
+	}
+	if payload.Data != nil {
+		frame.Data = &nativeUsageStreamData{
+			ACPSessionID: payload.Data.ACPSessionID, OperationID: payload.Data.OperationID,
+			TurnID: payload.Data.TurnID, CurrentModelID: payload.Data.CurrentModelID,
+			ParentToolCallID: payload.Data.ParentToolCallID,
+			PromptGeneration: payload.Data.PromptGeneration,
+			Usage:            payload.Data.Usage,
+			UsageObservation: payload.Data.UsageObservation,
+		}
+	}
+	return frame
+}
+
+func (s *Service) persistNativeUsageBinding(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	s.persistNativeUsageBindingFrame(ctx, nativeUsageFrameFromPayload(payload))
 }
 
 func (s *Service) publishNativeUsageObservation(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) {
-	if !nativeUsageObservationReady(s, payload) {
-		return
+	s.publishNativeUsageObservationFrame(ctx, nativeUsageFrameFromPayload(payload))
+}
+
+func (s *Service) publishNativeUsageObservationResolvedFrame(
+	ctx context.Context,
+	frame *nativeUsageStreamFrame,
+) (bool, error) {
+	if !nativeUsageObservationReadyFrame(s, frame) {
+		return false, nil
 	}
-	observation := payload.Data.UsageObservation
-	turnID, session, agentType, ok := s.resolveNativeUsageObservation(ctx, payload)
+	observation := frame.Data.UsageObservation
+	turnID, session, agentType, binding, ok := s.resolveNativeUsageObservationBindingFrame(ctx, frame)
 	if !ok {
-		return
+		return false, nil
 	}
-	usage := *payload.Data.Usage
+	usage := *frame.Data.Usage
 	usage.PriceSuppressed = usage.PriceSuppressed || observation.PriceSuppressed
 	model := observation.Model
+	if model == "" && binding != nil && binding.Model != "" {
+		model = binding.Model
+	}
 	if model == "" && observation.Scope != "child" {
-		model = payload.Data.CurrentModelID
+		model = frame.Data.CurrentModelID
 	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
-		TaskID:           payload.TaskID,
-		SessionID:        payload.SessionID,
-		AgentID:          payload.AgentID,
+		TaskID:           frame.TaskID,
+		SessionID:        frame.SessionID,
+		AgentID:          frame.AgentID,
 		AgentProfileID:   session.AgentProfileID,
 		AgentType:        agentType,
 		Model:            model,
 		Usage:            &usage,
 		UsageObservation: observation,
-		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+		Timestamp:        frame.OccurredAt.UTC().Format(time.RFC3339Nano),
 		TurnID:           turnID,
-		UsageBindingID:   s.usageBindingIDForTurn(ctx, payload.SessionID, turnID),
-		UsageEventID:     nativeUsageEventIDFor(payload.SessionID, observation),
+		UsageBindingID:   s.usageBindingIDForTurn(ctx, frame.SessionID, turnID),
+		UsageEventID:     nativeUsageEventIDFor(frame.SessionID, observation),
+	}
+	if err := s.admitAndPublishUsage(ctx, eventPayload); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("native usage admission pending", zap.String("stage", "admission"), zap.Error(err))
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) admitAndPublishUsage(ctx context.Context, payload lifecycle.SessionPromptUsageEventPayload) error {
+	event := bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", payload)
+	if s.usageAdmission != nil {
+		if err := s.usageAdmission(ctx, event); err != nil {
+			return err
+		}
+		event.Source = events.SessionPromptUsageAdmittedSource
 	}
 	subject := events.BuildSessionPromptUsageSubject(payload.SessionID)
-	if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)); err != nil {
-		s.logger.Warn("failed to publish native usage observation",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.String("provider_thread_id", observation.ProviderThreadID),
-			zap.Error(err))
+	err := s.eventBus.Publish(ctx, subject, event)
+	if err == nil || s.usageAdmission == nil {
+		return err
 	}
+	if s.logger != nil {
+		s.logger.Warn("failed to notify subscribers of admitted usage", zap.String("stage", "publish"), zap.Error(err))
+	}
+	return nil
 }
 
 func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID string) string {
@@ -4698,35 +4835,6 @@ func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID s
 		return ""
 	}
 	return turn.UsageBindingID
-}
-
-func nativeUsageObservationReady(s *Service, payload *lifecycle.AgentStreamEventPayload) bool {
-	return s != nil && s.eventBus != nil && payload != nil && payload.Data != nil &&
-		payload.Data.UsageObservation != nil && payload.Data.Usage != nil && payload.SessionID != ""
-}
-
-func (s *Service) resolveNativeUsageObservation(
-	ctx context.Context,
-	payload *lifecycle.AgentStreamEventPayload,
-) (string, *models.TaskSession, string, bool) {
-	observation := payload.Data.UsageObservation
-	turnID := payload.Data.TurnID
-	if turnID == "" {
-		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
-	}
-	if turnID == "" || observation.ProviderThreadID == "" || observation.ProviderTurnID == "" {
-		return "", nil, "", false
-	}
-	session, err := s.repo.GetTaskSession(ctx, payload.SessionID)
-	if err != nil || session == nil || session.TaskID != payload.TaskID {
-		s.logger.Warn("skipping native usage observation with unresolved session ownership",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.Error(err))
-		return "", nil, "", false
-	}
-	_, agentType := resolvePromptUsageLabels(payload, session)
-	return turnID, session, agentType, true
 }
 
 func resolvePromptUsageLabels(
@@ -5114,17 +5222,27 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 				stepID = task.WorkflowStepID
 			}
 		}
+		family := "the active session"
+		if s.repo != nil {
+			if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+				if detected := sessionAgentFamily(session); detected != "" {
+					family = detected
+				}
+			}
+		}
 		s.warnWorkflowSessionConfig(ctx, payload.TaskID, sessionID, stepID,
-			fmt.Sprintf("Some session settings could not be applied at startup: %s.", strings.Join(failures, ", ")))
+			fmt.Sprintf("Some session settings for %s could not be applied at startup: %s. Failed fields kept their previous values.", family, strings.Join(failures, ", ")))
 		return
 	}
 	providerRestored := payload.Data.SessionSettingsPolicy == streams.SessionSettingsPolicyProviderRestored
 	if !providerRestored {
-		if _, err := s.sessionOriginalEffectiveConfigurationForEvent(ctx, sessionID, payload.Data); err != nil {
+		if _, err := s.captureStartingSessionConfiguration(ctx, payload); err != nil {
 			s.logger.Warn("failed to persist original effective session configuration",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
 		}
+	} else {
+		s.retireStartingConfigCapture(ctx, sessionID, false)
 	}
 	settled := configOptionsSettled(payload.Data.Data)
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -5573,42 +5691,6 @@ func workflowSessionConfigFailures(raw any) []string {
 	}
 }
 
-func (s *Service) sessionOriginalEffectiveConfigurationForEvent(
-	ctx context.Context,
-	sessionID string,
-	data *lifecycle.AgentStreamEventData,
-) (*models.SessionOriginalEffectiveConfiguration, error) {
-	if data == nil || !originalConfigSettled(data.Data) || s.repo == nil {
-		return nil, nil
-	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if session == nil || !models.IsOriginalTaskSession(session.Metadata) {
-		return nil, nil
-	}
-	if existing, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata); ok {
-		return &existing, nil
-	}
-	config := originalConfigurationFromEvent(data)
-	if config.Model == "" && len(config.ConfigOptions) == 0 {
-		return nil, nil
-	}
-	return s.persistOriginalSessionConfiguration(ctx, sessionID, session, config)
-}
-
-func originalConfigurationFromEvent(data *lifecycle.AgentStreamEventData) models.SessionOriginalEffectiveConfiguration {
-	options := data.OriginalConfigCandidate
-	if len(options) == 0 {
-		options = data.ConfigOptions
-	}
-	return models.SessionOriginalEffectiveConfiguration{
-		Model:         data.CurrentModelID,
-		ConfigOptions: configOptionValuesWithoutModel(options),
-	}
-}
-
 func (s *Service) persistOriginalSessionConfiguration(
 	ctx context.Context,
 	sessionID string,
@@ -5755,7 +5837,9 @@ func configOptionValuesWithoutModel(options []streams.ConfigOption) map[string]s
 		// The immutable restore snapshot contains only selectable ACP options.
 		// Toggle/boolean values are provider state, not model configuration, and
 		// may be invalid when replayed after a model switch.
-		if option.Type != "select" || key == sessionModelConfigKey || option.Category == sessionModelConfigKey {
+		if (option.Type != "" && option.Type != "select") ||
+			key == sessionModelConfigKey || key == sessionModeConfigKey ||
+			option.Category == sessionModelConfigKey || option.Category == sessionModeConfigKey {
 			delete(values, key)
 		}
 	}

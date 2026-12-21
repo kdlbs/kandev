@@ -1799,6 +1799,12 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 	metadata := cloneMetadata(task.Metadata)
 	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
 	metadata = seed.ApplyToMetadata(metadata)
+	if workflowStepID != "" {
+		if metadata == nil {
+			metadata = make(map[string]interface{})
+		}
+		metadata[models.SessionMetaKeyStartingConfigCaptureStepID] = workflowStepID
+	}
 	runnerResolvedFromTask, taskRunnerProfileID := taskRunnerResolution(
 		task, executorProfileID, taskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != ""),
 	)
@@ -1854,6 +1860,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 		metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == agentProfileID && !hasAtomicInitialRuntimeSeed {
 			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
+			metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 			appliedInitialRuntimeConfig = true
 		}
 	}
@@ -2728,6 +2735,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	}
 	if len(sessions) > 0 {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
+		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {
 			delete(session.Metadata, models.SessionMetaKeyRuntimeConfigOverrides)
 		}

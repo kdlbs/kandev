@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -154,7 +154,7 @@ export class PrAssetCapture {
    */
   async screenshot(
     name: string,
-    opts?: { caption?: string; fullPage?: boolean; page?: Page },
+    opts?: { caption?: string; fullPage?: boolean; page?: Page; locator?: Locator },
   ): Promise<void> {
     if (!this.enabled) return;
 
@@ -164,10 +164,14 @@ export class PrAssetCapture {
     const page = opts?.page ?? this.page;
 
     await waitForFiniteAnimations(page);
-    await page.screenshot({
-      path: filePath,
-      fullPage: opts?.fullPage ?? false,
-    });
+    if (opts?.locator) {
+      await opts.locator.screenshot({ path: filePath });
+    } else {
+      await page.screenshot({
+        path: filePath,
+        fullPage: opts?.fullPage ?? false,
+      });
+    }
 
     this.assets.push({
       name: safeName,

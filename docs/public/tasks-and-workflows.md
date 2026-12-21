@@ -386,7 +386,9 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 1. **Set a title.** If the title field appears, enter up to 60 characters. With **Agent-generated task titles** enabled, Kandev uses the prompt's first six words as a provisional title. See [advanced task creation](#let-the-agent-name-new-tasks).
 2. **Choose a workspace and workflow.** Kandev can infer them from the current view. A regular task must belong to a workflow. Use the arrow between the workflow and step names to see where each start action places the task. Open the workflow selector to compare the ordered steps in each available workflow. If a preview fails, select **Retry** on that row. Your workflow selection and task draft stay unchanged.
-3. **Add workspace contents.** Select **+ Add Repository/Folder** to add the first source. Use **+ Add** for each additional source. Mix local repositories, remote repositories, and folders in the order you need.
+3. **Add workspace contents.** Mix local repositories, remote repositories, and folders in the order you need.
+   - On a phone, tap **Add repository or folder** above the prompt. If you already selected a source, tap its name to edit the selection or add another source. A count such as **+2** means you selected two more items.
+   - On desktop, select **+ Add Repository/Folder** for the first source. Use **+ Add** for each additional source.
    - **Repositories** opens first. Search local checkouts and remote repositories together. Use **All sources** to narrow the list to **Local** or a connected provider such as GitHub, GitLab, or a repository plugin. You can also create a repository on `main` with an empty initial commit. Choose a base branch or a [branch policy](#branch-policies) for each repository.
    - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
    - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.
@@ -1406,11 +1408,37 @@ resuming a session while another session is active.
 
 When a workflow keeps the same conversation across steps, it can change that session's model and provider options:
 
-- Add one rule for each agent family that needs an override. Kandev ignores rules for other families.
-- Use **Set**, **Keep**, or **Restore original** to select each step's behavior.
-- Kandev applies the rule before the step's automatic prompt. A rejected field shows a warning; accepted fields remain active.
-- A fixed agent profile creates a separate session and cannot use these rules.
+- Add one rule for each agent family that needs an override. Kandev applies only the rule for the active conversation's matching agent family.
+- Use **Set**, **Keep**, **Restore original**, or **Restore user settings** to select each step's behavior.
+- **Set** changes only the fields named by the rule; those changes remain active in later steps until another action changes them. **Keep** leaves the current values unchanged. **Restore original** reapplies the conversation's starting model and selectable options. **Restore user settings** uses your latest manual choice for each field and falls back to the conversation's starting value for fields you have not chosen.
+- Each conversation keeps its own starting configuration and latest manual choices. Chat edits and workflow rules share the same effective session settings without erasing those choices. A start-step **Set** is excluded from the starting values.
+- Kandev applies the rule before the step's automatic prompt. A rejected field shows one warning with the failed fields while accepted fields remain active and the step continues. An existing session without a trustworthy starting configuration skips both restoration actions and warns instead of guessing.
+- A fixed agent profile creates a separate session and cannot use these rules. Explicit session targets also remain mutually exclusive with conditional session options.
 - Synced workflows show the rules but cannot edit them.
+
+A conditional rule is stored in the step's `on_enter` action. For example:
+
+```json
+{
+  "type": "configure_session",
+  "config": {
+    "rules": [
+      {
+        "agent_name": "codex",
+        "operation": "set",
+        "model": "gpt-5.6-luna",
+        "config_options": { "reasoning_effort": "max" }
+      },
+      {
+        "agent_name": "claude",
+        "operation": "restore_user_settings"
+      }
+    ]
+  }
+}
+```
+
+Existing `restore_original` rules retain their meaning and now also apply to later reused conversations of the matching agent family. Upgraded sessions that predate per-session starting snapshots do not infer starting values from older overrides; they warn that restoration is unavailable.
 
 For event actions, completion signals, and human gates, see [Workflow Tips](workflow-tips.md#events-and-actions).
 

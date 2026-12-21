@@ -112,6 +112,7 @@ export function RemoteRepoChip({
     >
       <span
         className="grid max-w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center rounded-md border border-input bg-input/20 dark:bg-input/30 pr-0.5 md:inline-flex"
+        data-slot="source-row"
         data-testid="remote-repo-chip"
         data-remote-url={row.url}
       >

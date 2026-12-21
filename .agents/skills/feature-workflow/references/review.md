@@ -5,7 +5,7 @@ recheck and direct verdict to delivery. Do not signal completion of PR.
 The full initial Review procedure follows.
 
 When a draft exists, check the verified PR head and [CI obligations](ci.md).
-Run independent review while CI runs. A held fork run may remain an explicit
+Use [integrated QA](../../../../VERIFICATION.md) while CI runs. A held fork run may remain an explicit
 delivery blocker. Report its URL without taking privileged actions.
 
 Read the original request, design, acceptance criteria and

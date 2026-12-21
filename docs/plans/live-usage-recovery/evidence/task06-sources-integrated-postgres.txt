@@ -1,0 +1,225 @@
+$ KANDEV_TEST_POSTGRES_DSN=<disposable local postgres:16> (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -v ./internal/analytics/repository/sqlite -run "TestLiveUsageSourceSelection|TestUsageOwnership|TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats")
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (1.12s)
+=== RUN   TestLiveUsageSourceSelection
+--- PASS: TestLiveUsageSourceSelection (0.83s)
+=== RUN   TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding (0.80s)
+=== RUN   TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding
+    usage_history_ownership_aggregate_test.go:86: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding (18.59s)
+=== RUN   TestUsageOwnershipAggregateCostUsesSourceOrder
+--- PASS: TestUsageOwnershipAggregateCostUsesSourceOrder (0.00s)
+=== RUN   TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis
+--- PASS: TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis (0.00s)
+=== RUN   TestUsageOwnershipCompactsSupersededGenerations
+--- PASS: TestUsageOwnershipCompactsSupersededGenerations (1.12s)
+=== RUN   TestUsageOwnershipPostgresCompactsSupersededGenerations
+    usage_history_ownership_compact_test.go:94: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresCompactsSupersededGenerations (25.70s)
+=== RUN   TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector (0.80s)
+=== RUN   TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector
+    usage_history_ownership_compact_test.go:32: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector (20.74s)
+=== RUN   TestUsageOwnershipExpiredSealedGenerationCanBeDiscarded
+--- PASS: TestUsageOwnershipExpiredSealedGenerationCanBeDiscarded (0.61s)
+=== RUN   TestUsageOwnershipPostgresExpiredSealedGenerationCanBeDiscarded
+    usage_history_ownership_compact_test.go:235: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresExpiredSealedGenerationCanBeDiscarded (20.58s)
+=== RUN   TestUsageOwnershipErasureDeletesStagedAndCommittedScopeData
+--- PASS: TestUsageOwnershipErasureDeletesStagedAndCommittedScopeData (0.81s)
+=== RUN   TestUsageOwnershipPostgresErasureDeletesStagedAndCommittedScopeData
+    usage_history_ownership_erasure_test.go:38: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresErasureDeletesStagedAndCommittedScopeData (23.89s)
+=== RUN   TestUsageOwnershipSchemaReplayPreservesStagedRows
+--- PASS: TestUsageOwnershipSchemaReplayPreservesStagedRows (0.95s)
+=== RUN   TestUsageOwnershipPostgresSchemaReplayPreservesStagedRows
+    usage_history_ownership_erasure_test.go:70: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresSchemaReplayPreservesStagedRows (21.11s)
+=== RUN   TestUsageOwnershipExpiredStagingCleanupRetainsAbortTombstone
+--- PASS: TestUsageOwnershipExpiredStagingCleanupRetainsAbortTombstone (1.33s)
+=== RUN   TestUsageOwnershipPostgresExpiredStagingCleanupRetainsAbortTombstone
+    usage_history_ownership_erasure_test.go:81: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresExpiredStagingCleanupRetainsAbortTombstone (14.90s)
+=== RUN   TestUsageOwnershipStorageBytesAreScopeBound
+--- PASS: TestUsageOwnershipStorageBytesAreScopeBound (0.70s)
+=== RUN   TestUsageOwnershipInventoryAllowsUnadmittedEligibleTarget
+--- PASS: TestUsageOwnershipInventoryAllowsUnadmittedEligibleTarget (0.84s)
+=== RUN   TestUsageOwnershipPostgresInventoryAllowsUnadmittedEligibleTarget
+    usage_history_ownership_inventory_test.go:23: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresInventoryAllowsUnadmittedEligibleTarget (15.94s)
+=== RUN   TestUsageOwnershipLegacyRowsRequireExplicitReconstruction
+--- PASS: TestUsageOwnershipLegacyRowsRequireExplicitReconstruction (0.67s)
+=== RUN   TestUsageOwnershipPostgresLegacyRowsRequireExplicitReconstruction
+    usage_history_ownership_legacy_test.go:22: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresLegacyRowsRequireExplicitReconstruction (15.83s)
+=== RUN   TestUsageOwnershipIncompleteLegacyReconstructionRetainsPriorReport
+--- PASS: TestUsageOwnershipIncompleteLegacyReconstructionRetainsPriorReport (0.77s)
+=== RUN   TestUsageOwnershipPostgresIncompleteLegacyReconstructionRetainsPriorReport
+    usage_history_ownership_legacy_test.go:90: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresIncompleteLegacyReconstructionRetainsPriorReport (10.28s)
+=== RUN   TestUsageOwnershipLegacyReconstructionRequiresProvenDatedCoverage
+--- PASS: TestUsageOwnershipLegacyReconstructionRequiresProvenDatedCoverage (0.97s)
+=== RUN   TestUsageOwnershipPostgresLegacyReconstructionRequiresProvenDatedCoverage
+    usage_history_ownership_legacy_test.go:168: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresLegacyReconstructionRequiresProvenDatedCoverage (10.15s)
+=== RUN   TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory (1.91s)
+=== RUN   TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory
+    usage_history_ownership_publish_test.go:248: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+    usage_history_ownership_publish_test.go:253: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory (20.22s)
+=== RUN   TestUsageOwnershipPublicationRejectsStaleGrant
+--- PASS: TestUsageOwnershipPublicationRejectsStaleGrant (3.07s)
+=== RUN   TestUsageOwnershipPostgresPublicationRejectsStaleGrant
+    usage_history_ownership_publish_test.go:146: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationRejectsStaleGrant (17.96s)
+=== RUN   TestUsageOwnershipPublicationRejectsErasureFence
+--- PASS: TestUsageOwnershipPublicationRejectsErasureFence (0.74s)
+=== RUN   TestUsageOwnershipPostgresPublicationRejectsErasureFence
+    usage_history_ownership_publish_test.go:67: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationRejectsErasureFence (12.91s)
+=== RUN   TestUsageOwnershipPublicationPreservesRevokedSource
+--- PASS: TestUsageOwnershipPublicationPreservesRevokedSource (1.05s)
+=== RUN   TestUsageOwnershipPostgresPublicationPreservesRevokedSource
+    usage_history_ownership_publish_test.go:95: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationPreservesRevokedSource (16.96s)
+=== RUN   TestUsageOwnershipPublicationRecoversAfterAtomicFailure
+--- PASS: TestUsageOwnershipPublicationRecoversAfterAtomicFailure (0.88s)
+=== RUN   TestUsageOwnershipPostgresPublicationRecoversAfterAtomicFailure
+    usage_history_ownership_publish_test.go:176: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationRecoversAfterAtomicFailure (14.37s)
+=== RUN   TestUsageOwnershipPublicationLeavesAmbiguousAliasesUnallocated
+--- PASS: TestUsageOwnershipPublicationLeavesAmbiguousAliasesUnallocated (0.78s)
+=== RUN   TestUsageOwnershipPostgresPublicationLeavesAmbiguousAliasesUnallocated
+    usage_history_ownership_publish_test.go:428: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPublicationLeavesAmbiguousAliasesUnallocated (9.76s)
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked
+--- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound (0.94s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked (0.00s)
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound
+    usage_history_ownership_review_test.go:22: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked
+--- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound (13.61s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector (0.01s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector (0.00s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation (0.00s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked (0.00s)
+=== RUN   TestUsageOwnershipPreserveUsesCollectorSpecificPredecessor
+--- PASS: TestUsageOwnershipPreserveUsesCollectorSpecificPredecessor (0.83s)
+=== RUN   TestUsageOwnershipPostgresPreserveUsesCollectorSpecificPredecessor
+    usage_history_ownership_review_test.go:113: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPreserveUsesCollectorSpecificPredecessor (13.79s)
+=== RUN   TestUsageOwnershipAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipAggregateRepairPreservesTrustedIdentity (1.94s)
+=== RUN   TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity
+    usage_history_ownership_review_test.go:171: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity (22.59s)
+=== RUN   TestUsageOwnershipPublicationCommitsScaledGeneration
+    usage_history_ownership_runtime_repro_test.go:125: scaled publication committed: sources=8 claims=1725 aggregates=8 chunks=14 first_publish=625ms
+--- PASS: TestUsageOwnershipPublicationCommitsScaledGeneration (2.84s)
+=== RUN   TestUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal
+--- PASS: TestUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal (0.78s)
+=== RUN   TestUsageOwnershipPostgresGenerationStagesCompleteInventoryBeforeSeal
+    usage_history_ownership_stage_test.go:31: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresGenerationStagesCompleteInventoryBeforeSeal (15.88s)
+=== RUN   TestUsageOwnershipSealRevalidatesRevokedSourceGrant
+--- PASS: TestUsageOwnershipSealRevalidatesRevokedSourceGrant (0.52s)
+=== RUN   TestUsageOwnershipPostgresSealRevalidatesRevokedSourceGrant
+    usage_history_ownership_stage_test.go:119: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresSealRevalidatesRevokedSourceGrant (16.63s)
+=== RUN   TestUsageOwnershipTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted
+--- PASS: TestUsageOwnershipTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted (0.82s)
+=== RUN   TestUsageOwnershipPostgresTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted
+    usage_history_ownership_target_test.go:25: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted (10.01s)
+=== RUN   TestUsageOwnershipRevokedSourcePreservesPriorClaimsWithoutReadingSource
+--- PASS: TestUsageOwnershipRevokedSourcePreservesPriorClaimsWithoutReadingSource (0.80s)
+=== RUN   TestUsageOwnershipPostgresRevokedSourcePreservesPriorClaimsWithoutReadingSource
+    usage_history_ownership_target_test.go:101: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresRevokedSourcePreservesPriorClaimsWithoutReadingSource (11.80s)
+=== RUN   TestUsageOwnershipWinnerMaterializationIndexesPriorIdentityAndKeepsTies
+--- PASS: TestUsageOwnershipWinnerMaterializationIndexesPriorIdentityAndKeepsTies (0.50s)
+=== RUN   TestUsageOwnershipPublicationTempTablesAreRemovedAfterCancellation
+--- PASS: TestUsageOwnershipPublicationTempTablesAreRemovedAfterCancellation (0.60s)
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/day
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary
+--- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost (0.99s)
+    --- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/day (0.01s)
+    --- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary (0.03s)
+=== RUN   TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost
+    usage_history_report_partial_cost_test.go:174: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+=== RUN   TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost/day
+=== RUN   TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary
+--- PASS: TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost (11.70s)
+    --- PASS: TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost/day (0.02s)
+    --- PASS: TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary (0.04s)
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/day
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/month_summary
+--- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing (0.82s)
+    --- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/day (0.01s)
+    --- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/month_summary (0.01s)
+=== RUN   TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing
+    usage_history_report_partial_cost_test.go:174: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+=== RUN   TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing/day
+=== RUN   TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing/month_summary
+--- PASS: TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing (12.92s)
+    --- PASS: TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing/day (0.04s)
+    --- PASS: TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing/month_summary (0.04s)
+=== RUN   TestUsageOwnershipSnapshotSurvivesNewerDiscoverySnapshot
+--- PASS: TestUsageOwnershipSnapshotSurvivesNewerDiscoverySnapshot (0.60s)
+=== RUN   TestUsageOwnershipPostgresSnapshotSurvivesNewerDiscoverySnapshot
+    usage_history_snapshot_retention_test.go:26: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresSnapshotSurvivesNewerDiscoverySnapshot (14.67s)
+=== RUN   TestUsageOwnershipSnapshotRetentionBoundsEphemeralSnapshots
+--- PASS: TestUsageOwnershipSnapshotRetentionBoundsEphemeralSnapshots (0.85s)
+=== RUN   TestUsageOwnershipPostgresSnapshotRetentionBoundsEphemeralSnapshots
+    usage_history_snapshot_retention_test.go:51: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresSnapshotRetentionBoundsEphemeralSnapshots (10.20s)
+=== RUN   TestUsageOwnershipPinnedImportSnapshotSurvivesEphemeralCompaction
+--- PASS: TestUsageOwnershipPinnedImportSnapshotSurvivesEphemeralCompaction (0.90s)
+=== RUN   TestUsageOwnershipPostgresPinnedImportSnapshotSurvivesEphemeralCompaction
+    usage_history_snapshot_retention_test.go:83: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresPinnedImportSnapshotSurvivesEphemeralCompaction (7.90s)
+=== RUN   TestUsageOwnershipSnapshotRetentionRechecksAuthorizationAndReleasesExactPin
+--- PASS: TestUsageOwnershipSnapshotRetentionRechecksAuthorizationAndReleasesExactPin (0.67s)
+=== RUN   TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit
+--- PASS: TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit (0.96s)
+=== RUN   TestUsageOwnershipPostgresLegacyReconstructionPromotesPendingSnapshotAfterCommit
+    usage_history_snapshot_retention_test.go:152: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresLegacyReconstructionPromotesPendingSnapshotAfterCommit (8.36s)
+=== RUN   TestUsageOwnershipSnapshotValidationReadsWhileWriterHeld
+--- PASS: TestUsageOwnershipSnapshotValidationReadsWhileWriterHeld (0.55s)
+=== RUN   TestUsageOwnershipPostgresSnapshotValidationIsReadOnlyAndRechecksAuthorization
+    usage_history_snapshot_validation_test.go:50: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)
+--- PASS: TestUsageOwnershipPostgresSnapshotValidationIsReadOnlyAndRechecksAuthorization (7.82s)
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/revoked_grant
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/erasure_fence
+--- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence (1.16s)
+    --- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/revoked_grant (0.57s)
+    --- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/erasure_fence (0.59s)
+PASS
+ok      github.com/kandev/kandev/internal/analytics/repository/sqlite    507.753s
+EXIT:0

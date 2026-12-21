@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canFindViewerForFileType,
+  canPreviewAfterTextReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 import { useAppStoreApi } from "@/components/state-provider";
 import { isRenameReserved, trackRenameOpen } from "./file-rename-continuity";
@@ -44,6 +44,8 @@ export function useTaskCenterFileOpen({
         return;
       }
       const pending = trackRenameOpen(store, activeSessionId, filePath, repo);
+      const canOpen = () =>
+        pending.current() && !isRenameReserved(store, activeSessionId, filePath, repo);
       const operation = beginOpen({ path: filePath, repo });
       if (!operation) {
         pending.dispose();
@@ -58,7 +60,7 @@ export function useTaskCenterFileOpen({
         );
         const fileName = filePath.split("/").pop() || filePath;
         const hash = await calculateHash(response.content);
-        if (!pending.current() || isRenameReserved(store, activeSessionId, filePath, repo)) return;
+        if (!canOpen()) return;
         const file: OpenFileTab = {
           path: filePath,
           repo,
@@ -72,8 +74,10 @@ export function useTaskCenterFileOpen({
         };
         if (operation.current(file)) addFileTab(file);
       } catch (error) {
-        if (canFindViewerForFileType(filePath) && pending.current()) {
-          addFileTab(previewFileState(filePath, repo));
+        if (!canOpen()) return;
+        if (canPreviewAfterTextReadFailure(filePath)) {
+          const preview = previewFileState(filePath, repo);
+          if (operation.current(preview)) addFileTab(preview);
           return;
         }
         toast({

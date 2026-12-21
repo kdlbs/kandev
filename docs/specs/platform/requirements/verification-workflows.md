@@ -166,6 +166,9 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.2:** Verification outputs and QA records shall distinguish local or simulated proof from real hosted, staging or physical device proof while preserving rendered UI simplicity, visual quality, accessibility and independent adversarial probes.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.3:** Managed E2E builds shall check disk headroom before building. Checked local reuse shall reject missing, modified or incompatible artifacts and keep test execution separate from build reuse.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.4:** The repository shall reject malformed workflow YAML and syntax errors in supported embedded scripts before publication without executing workflow steps.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.5:** Contributors in any workflow shall receive focused local check guidance, identify candidate CI coverage without treating it as proof and resume a bounded wait without launching another command.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.6:** Independent local checks may retain valid proof across another check's private input correction. Shared edits shall invalidate affected proof and full candidate approval.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.7:** Successive managed captures shall preserve earlier assets separately until explicit cleanup and stop safely when archiving fails.
 
 ## Out of scope
 

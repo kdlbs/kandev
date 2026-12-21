@@ -72,6 +72,8 @@ export type TaskLike = {
   task_pending_action?: TaskPendingAction | null;
   /** True when the task's session was mid-turn when the backend died. */
   interrupted?: boolean;
+  /** Opaque identity for the currently visible restart warning. */
+  interruption_stamp?: string;
   /** True when a workflow step's auto_start_agent on_enter action failed to
    *  launch a run for this task. */
   auto_start_failed?: boolean;
@@ -330,6 +332,7 @@ export function toKanbanTask(source: TaskLike, options?: KanbanTaskProjectionOpt
     primarySessionPendingAction: pickPendingAction(source.primary_session_pending_action),
     taskPendingAction: pickPendingAction(source.task_pending_action),
     interrupted: source.interrupted,
+    interruptionStamp: source.interruption_stamp,
     autoStartFailed: source.auto_start_failed,
     workspaceOrphaned: source.workspace_orphaned,
     foregroundActivity: pickForegroundActivity(source.foreground_activity),

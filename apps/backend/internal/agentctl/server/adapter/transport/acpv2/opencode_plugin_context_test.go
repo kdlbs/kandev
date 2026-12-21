@@ -1,11 +1,13 @@
 package acpv2
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func contextV2Admission(turnID string, ordinal uint64) opencodeplugin.Admission {
@@ -60,4 +62,30 @@ func TestOpenCodeACPv2ContextBindingAndNativePrecedence(t *testing.T) {
 	require.Equal(t, "ses-v2-next", nextBinding.NativeSessionID)
 	require.NotEqual(t, binding.NativeGeneration, nextBinding.NativeGeneration)
 	require.Equal(t, "8", nextBinding.TurnID)
+}
+
+func TestOpenCodeACPv2ContextBindingStartsAtDispatch(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.AgentID = openCodeAgentID
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+
+	_, abort, err := fixture.adapter.AdmitPrompt(context.Background(), "aborted prompt", nil, 26)
+	require.NoError(t, err)
+	_, ok := fixture.adapter.OpenCodePluginContextBinding()
+	require.False(t, ok, "admission alone does not grant sampling authority")
+	abort()
+
+	done, prompt := fixture.prompt()
+	binding, ok := fixture.adapter.OpenCodePluginContextBinding()
+	require.True(t, ok)
+	require.Equal(t, "27", binding.TurnID)
+
+	fixture.reply(prompt, map[string]any{"messageId": "prompt-context"})
+	fixture.state("running", "")
+	fixture.state("idle", "end_turn")
+	fixture.event(streams.EventTypeComplete)
+	require.NoError(t, fixture.wait(done))
+	_, ok = fixture.adapter.OpenCodePluginContextBinding()
+	require.False(t, ok, "the terminal event releases sampling authority")
 }

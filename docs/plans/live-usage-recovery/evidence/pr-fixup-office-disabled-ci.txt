@@ -1,0 +1,11 @@
+CI review fix for Office-disabled backend construction
+Backend shard 3/4 at 05ea0a5f29a7 reproduced a nil orchestrator dereference in TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled.
+The usage writer still starts when no orchestrator is supplied, as required by the disabled-Office wiring test.
+go test -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -v -run '^TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled$' ./internal/backendapp
+--- PASS: TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled (0.18s)
+ok  	github.com/kandev/kandev/internal/backendapp	0.221s
+
+E2E shard 6/28 also reported mobile composer visibility and fixture-readiness failures.
+Focused retries-disabled repeats used the archived CI binaries, Vite bundle, and plugin fixture from synthetic commit 5bd4257adc14, whose tree matches 05ea0a5f29a7.
+Both composer assertions and both managed SSH viewports passed three times in a single mobile worker. The coordinator improvement assertion passed three times in a single Chromium worker.
+The focused checks did not reproduce the shard failures under the local runner. The next CI run exercises the full matrix.

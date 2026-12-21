@@ -58,6 +58,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.sessionModels.bySessionId[sessionId];
   delete state.configurationFeedback.bySessionId[sessionId];
   delete state.sessionMcpStatus.bySessionId[sessionId];
+  delete state.mcpApplicationWarnings[sessionId];
   delete state.promptUsage.bySessionId[sessionId];
   delete state.usageInvalidation.bySessionId[sessionId];
   delete state.sessionTodos.bySessionId[sessionId];
@@ -146,6 +147,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
   sessionModels: { bySessionId: {} },
   configurationFeedback: { bySessionId: {} },
   sessionMcpStatus: { bySessionId: {} },
+  mcpApplicationWarnings: {},
   promptUsage: { bySessionId: {} },
   usageInvalidation: { bySessionId: {} },
   sessionTodos: { bySessionId: {} },

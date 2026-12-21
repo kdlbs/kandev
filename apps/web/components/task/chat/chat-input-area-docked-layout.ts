@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 
 const PREFERRED_DOCKED_TRANSCRIPT_HEIGHT_PX = 96;
 const MIN_DOCKED_TRANSCRIPT_HEIGHT_PX = 24;
-const MIN_DOCKED_COMPOSER_HEIGHT_PX = 190;
+// Keep space for the status controls, a two-line draft and one action row.
+const MIN_DOCKED_COMPOSER_HEIGHT_PX = 166;
 export const DOCKED_CHAT_COMPOSER_GAP_PX = 8;
 
 export function getDockedChatInputAllocation(

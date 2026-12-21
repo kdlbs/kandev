@@ -302,6 +302,7 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 				ctx,
 				req.TaskSessionID,
 				messageID,
+				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
@@ -820,11 +821,17 @@ func (s *Service) getSessionWithRetry(ctx context.Context, sessionID, messageID 
 }
 
 // getOrStartTurnWithRetry fetches or starts a turn, retrying short-lived FK/session visibility races.
-func (s *Service) getOrStartTurnWithRetry(ctx context.Context, sessionID, messageID string, maxRetries int, retryDelay time.Duration) (*models.Turn, error) {
+func (s *Service) getOrStartTurnWithRetry(
+	ctx context.Context,
+	sessionID, messageID string,
+	origin turnDeliveryOrigin,
+	maxRetries int,
+	retryDelay time.Duration,
+) (*models.Turn, error) {
 	var turn *models.Turn
 	var err error
 	for attempt := 0; attempt < maxRetries; attempt++ {
-		turn, err = s.getOrStartTurn(ctx, sessionID)
+		turn, err = s.getOrStartTurn(ctx, sessionID, origin)
 		if err == nil {
 			return turn, nil
 		}
@@ -872,6 +879,7 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 				ctx,
 				req.TaskSessionID,
 				id,
+				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)

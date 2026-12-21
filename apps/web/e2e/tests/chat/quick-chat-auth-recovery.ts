@@ -23,32 +23,6 @@ type QuickChatAuthRecoveryFlow = {
 
 const SUCCESSFUL_SESSION_STATES = new Set(["IDLE", "WAITING_FOR_INPUT", "COMPLETED"]);
 
-function findWorktreeProfile(
-  executors: Array<{ type: string; profiles?: Array<{ id: string; name: string }> }>,
-  profileId: string,
-) {
-  const profile = executors
-    .filter((executor) => executor.type === "worktree")
-    .flatMap((executor) => executor.profiles ?? [])
-    .find((candidate) => candidate.id === profileId);
-  if (!profile) throw new Error("Quick Chat worktree executor profile was not found");
-  return profile;
-}
-
-async function selectWorktreeEnvironment(
-  dialog: Locator,
-  testPage: Page,
-  profileId: string,
-  profileName: string,
-) {
-  const environment = dialog.getByTestId("quick-chat-environment");
-  await environment.click();
-  const option = testPage.locator(`[role="option"][data-value="${profileId}"]`);
-  await expect(option).toBeVisible();
-  await option.click();
-  await expect(environment).toContainText(profileName);
-}
-
 export async function beginQuickChatAuthenticationRecovery({
   testPage,
   apiClient,
@@ -71,16 +45,12 @@ export async function beginQuickChatAuthenticationRecovery({
     title,
   );
   try {
-    const { executors } = await apiClient.listExecutors();
-    const worktreeProfile = findWorktreeProfile(executors, seedData.worktreeExecutorProfileId);
     const dialog = await openQuickChatSetup(testPage);
     await selectAgentIfNeeded(dialog, testPage, fixture.agentName);
     await addQuickChatRepository(dialog, testPage, seedData.repositoryId, mobile);
-    await selectWorktreeEnvironment(
-      dialog,
-      testPage,
-      seedData.worktreeExecutorProfileId,
-      worktreeProfile.name,
+    await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+    await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+      "A repository was added, so this chat will use an isolated Worktree.",
     );
     const openingMessage = "Please start the requested work.";
 

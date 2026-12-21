@@ -795,8 +795,7 @@ func TestBuildWorkflowMovePreview_PreservesDiagnosticNotices(t *testing.T) {
 				Type: wfmodels.OnEnterConfigureSession,
 				Config: map[string]interface{}{"rules": []interface{}{map[string]interface{}{
 					"agent_name": "codex",
-					"operation":  "set",
-					"model":      "gpt-5.6-astra",
+					"operation":  "restore_original",
 				}}},
 			}}},
 		},

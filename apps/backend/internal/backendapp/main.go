@@ -1795,14 +1795,17 @@ func startGatewayAndServe(
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
-		gateway.Hub.AddUserSubscriptionListener(func(userID string) {
-			if userID != userstore.DefaultUserID {
-				return
-			}
-			if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
-				log.Warn("failed to replay cached update notification", zap.Error(err))
-			}
-		})
+		// E2E mode must not replay cached release alerts into unrelated tests.
+		if os.Getenv("KANDEV_E2E_MOCK") != "true" {
+			gateway.Hub.AddUserSubscriptionListener(func(userID string) {
+				if userID != userstore.DefaultUserID {
+					return
+				}
+				if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
+					log.Warn("failed to replay cached update notification", zap.Error(err))
+				}
+			})
+		}
 	}
 	agentSettingsController.SetRuntimeUpdateNotifier(notificationSvc)
 	var runtimeUpdateReadiness <-chan struct{} = hostUtilityReady
@@ -1968,6 +1971,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {
@@ -1976,6 +1982,10 @@ func constructOfficeServices(
 	}
 
 	services.Office = runProcessorSvc
+	addCleanup(func() error {
+		services.Office.StopUsageObligationRetry()
+		return nil
+	})
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)

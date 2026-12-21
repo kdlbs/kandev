@@ -78,6 +78,7 @@ type CreateInstanceRequest struct {
 	McpServers                 []McpServerConfig   `json:"mcp_servers,omitempty"`
 	SessionID                  string              `json:"session_id,omitempty"`                    // Task session ID for MCP tool calls
 	TaskID                     string              `json:"task_id,omitempty"`                       // Task ID for MCP plan tool calls (server-side injection)
+	WorkspaceID                string              `json:"workspace_id,omitempty"`                  // Host workspace owner for scoped usage identity
 	DisableAskQuestion         bool                `json:"disable_ask_question,omitempty"`          // Disable ask_user_question MCP tool (TUI agents)
 	PromptSuggestions          bool                `json:"prompt_suggestions,omitempty"`            // Ask native-suggestion agents to emit next-prompt suggestions
 	CopilotNativeSessionEvents bool                `json:"copilot_native_session_events,omitempty"` // Enable Copilot native compaction and attributed usage

@@ -1,6 +1,7 @@
 package passthroughconfig
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -103,12 +104,19 @@ func withRegistry(ctx context.Context, workspace string, operation func(*os.Root
 	if err != nil {
 		return err
 	}
+	before, err := json.Marshal(entries)
+	if err != nil {
+		return err
+	}
 	if err := operation(root, entries); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(entries)
 	if err != nil {
 		return err
+	}
+	if bytes.Equal(before, encoded) {
+		return nil
 	}
 	return atomicRootWrite(root, registryPath, encoded, original)
 }

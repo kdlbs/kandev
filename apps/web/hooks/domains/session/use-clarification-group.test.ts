@@ -188,19 +188,6 @@ describe("useClarificationGroup — submit + skip", () => {
     });
     expect(result.current.submitState).toBe("ok");
   });
-
-  it("submitState transitions to 'error' when fetch returns non-OK", async () => {
-    fetchMock.mockResolvedValueOnce(new Response("nope", { status: 400 }));
-    const msgs = [clarMessage({ id: "m1", pendingId: "p1", questionId: "q1", index: 0, total: 1 })];
-    const { result } = renderHook(() => useClarificationGroup(msgs));
-
-    await act(async () => {
-      await result.current.submitCollected({
-        q1: { question_id: "q1", selected_options: ["o1"] },
-      });
-    });
-    expect(result.current.submitState).toBe("error");
-  });
 });
 
 describe("useClarificationGroup — submit failure and conflict handling", () => {

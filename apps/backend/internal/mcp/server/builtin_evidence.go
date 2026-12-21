@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -50,10 +51,20 @@ func (s *Server) addBuiltinObservationHooks(hooks *server.Hooks, name string) {
 	hooks.AddAfterCallTool(func(ctx context.Context, _ any, _ *mcp.CallToolRequest, _ any) {
 		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceToolCallObserved, 0, "", name)
 	})
-	hooks.AddOnError(func(ctx context.Context, _ any, _ mcp.MCPMethod, _ any, err error) {
-		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceExplicitError, 0, err.Error(), name)
-	})
+	hooks.AddOnError(s.observeAttachmentError(name))
 	hooks.AddOnUnregisterSession(func(_ context.Context, session server.ClientSession) {
 		s.unregisterMCPConnection(session.SessionID(), name)
 	})
+}
+
+func (s *Server) observeAttachmentError(name string) server.OnErrorHookFunc {
+	return func(ctx context.Context, _ any, method mcp.MCPMethod, _ any, err error) {
+		switch method {
+		case mcp.MethodResourcesList, mcp.MethodResourcesTemplatesList, mcp.MethodPromptsList:
+			if errors.Is(err, server.ErrUnsupported) {
+				return
+			}
+		}
+		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceExplicitError, 0, err.Error(), name)
+	}
 }

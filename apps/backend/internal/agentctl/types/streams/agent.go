@@ -329,6 +329,12 @@ type AgentEvent struct {
 	// when agentctl can establish that association.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
 
+	// DeliveryFence is a process-local synchronization callback carried on the
+	// adapter update queue. The forwarding consumer calls it with nil once all
+	// earlier events are committed, or with an error when it cannot certify
+	// that position (for example after a failed write). It is never serialized.
+	DeliveryFence func(certifyErr error) `json:"-"`
+
 	// DetachedAtCommit is stamped on a terminal event when the instance had no
 	// live backend stream at the moment agentctl committed it, and CommittedAt
 	// is the agentctl clock at that moment.
@@ -731,6 +737,8 @@ type AgentEvent struct {
 type NativeUsageObservation struct {
 	SchemaVersion            int    `json:"schema_version"`
 	Source                   string `json:"source"`
+	ProviderAccountID        string `json:"provider_account_id,omitempty"`
+	ProviderEpoch            string `json:"provider_epoch,omitempty"`
 	ProviderThreadID         string `json:"provider_thread_id"`
 	ProviderTurnID           string `json:"provider_turn_id"`
 	ProviderResponseID       string `json:"provider_response_id,omitempty"`
@@ -990,6 +998,25 @@ type PromptUsage struct {
 	// PriceSuppressed marks a native measurement whose input categories do
 	// not map to the ledger's reviewed pricing components.
 	PriceSuppressed bool `json:"price_suppressed,omitempty"`
+
+	// ProviderReportedCostCumulativeSubcents carries an absolute cumulative
+	// provider cost reading for a verified counter. It is only authoritative
+	// when ProviderReportedCostCumulativePresent is true; zero is a valid
+	// reading. The accepted ledger derives spend by subtracting the durable
+	// high-water checkpoint, never the adapter-local baseline.
+	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
+	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`
+	CostCurrency                           string `json:"cost_currency,omitempty"`
+	CounterKey                             string `json:"counter_key,omitempty"`
+	CounterMode                            string `json:"counter_mode,omitempty"`
+	CounterEpoch                           string `json:"counter_epoch,omitempty"`
+	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	CounterGapReason                       string `json:"counter_gap_reason,omitempty"`
+	UsageTransport                         string `json:"usage_transport,omitempty"`
+	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
+	CorrelationID                          string `json:"correlation_id,omitempty"`
 }
 
 // ToolCallContentItem represents a content item produced by a tool call.

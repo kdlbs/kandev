@@ -404,6 +404,9 @@ type Adapter struct {
 	// (delta > 0) OR a provider-reported cost sample is present —
 	// either condition alone is enough.
 	usageBySession map[string]*usageTracker
+	// restoredUsage remembers verified restored-session intent even when a
+	// provider load replay has not created a usage tracker yet.
+	restoredUsage map[string]bool
 
 	// Available auth methods captured from the ACP initialize response.
 	// Re-emitted via EventTypeAuthRequired when session/new fails with the
@@ -708,6 +711,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		completedClaudeMonitorCompletions: make(map[string]map[claudeMonitorCompletionKey]struct{}),
 		pendingWakeups:                    make(map[string]*pendingWakeup),
 		usageBySession:                    make(map[string]*usageTracker),
+		restoredUsage:                     make(map[string]bool),
 		contextSamples:                    make(map[string]contextWindowSample),
 		nativeGaugeMaxSize:                make(map[string]int64),
 		attachMgr:                         shared.NewAttachmentManager(cfg.WorkDir, l.Zap()),
@@ -1211,6 +1215,7 @@ func (a *Adapter) Close() error {
 	a.clearCursorTaskMetaLocked("")
 	a.clearPromptHandoffToolTrackingLocked()
 	clear(a.usageBySession)
+	clear(a.restoredUsage)
 	a.mu.Unlock()
 
 	// Clean up any saved attachments

@@ -124,17 +124,35 @@ export function RepositorySourceTabs({
 }
 
 export function SourceFilter({
+  sheet,
   source,
   providers,
   onSelect,
 }: {
+  sheet?: boolean;
   source: RepositorySource;
   providers: RemoteRepositoryProvider[];
   onSelect: (source: RepositorySource) => void;
 }) {
   const { t } = useTranslation();
+  let label = useRemoteRepositoryProviderLabel(source);
+  if (!source) label = t("task:allRepositorySources");
+  if (source === "local") label = t("task:repositorySourceLocal");
   return (
-    <div className="relative max-w-[40%] shrink-0 md:max-w-[32%]">
+    <div
+      className={cn(
+        "relative shrink-0",
+        sheet
+          ? "repository-source-filter inline-flex min-h-11 max-w-[45%] items-center rounded-md px-2 pe-7 text-[0.8125rem] hover:bg-muted focus-within:ring-2 focus-within:ring-ring"
+          : "max-w-[40%] md:max-w-[32%]",
+      )}
+    >
+      {/* Keep the native touch control at 16px to prevent focus zoom. */}
+      {sheet && (
+        <span aria-hidden className="truncate">
+          {label}
+        </span>
+      )}
       <select
         value={source}
         onChange={(event) => onSelect(event.target.value)}
@@ -142,7 +160,9 @@ export function SourceFilter({
         data-testid="task-repository-source-filter"
         className={controlSizingClassName(
           "standard",
-          "block max-w-full cursor-pointer appearance-none truncate rounded-md border border-border/60 bg-muted/30 ps-2 pe-7 text-xs hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
+          sheet
+            ? "absolute inset-0 w-full cursor-pointer opacity-0"
+            : "block max-w-full cursor-pointer appearance-none truncate rounded-md border border-border/60 bg-muted/30 ps-2 pe-7 text-xs hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35",
         )}
       >
         <option value="">{t("task:allRepositorySources")}</option>

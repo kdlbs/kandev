@@ -926,6 +926,9 @@ installation; a local development address alone is not externally reachable.
 ASCII without a leading period: `[a-z0-9][a-z0-9_-]{0,31}`. Wildcards, paths, MIME
 guesses, and duplicate values are rejected. A UI bundle is required.
 
+Set the optional `read_mode` to `range` for on-demand reads. Register that
+viewer with `readMode: "range"`. Omit both fields for whole-file access.
+
 Runtime `registerFileViewer({ id, Component })` must match a declaration. The host
 owns selection, byte delivery, external-file consent, and lifecycle cleanup.
 See [File viewer plugins](plugins-authoring.md#file-viewer-plugins).

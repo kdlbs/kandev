@@ -1,4 +1,6 @@
+import type { Locator, Page } from "@playwright/test";
 import type { Executor } from "../../../lib/types/http";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { expect, test } from "../../fixtures/test-base";
 import {
@@ -6,6 +8,7 @@ import {
   openQuickChatSetup,
   selectAgentIfNeeded,
 } from "./quick-chat-helpers";
+import { expectPromptKeepsFocusAfterOutsideDismissal } from "../../helpers/popover-prompt-dismissal";
 
 const FIXTURE_EXECUTORS = [
   {
@@ -47,7 +50,9 @@ const FIXTURE_EXECUTORS = [
   },
 ] as const;
 
-async function installEnvironmentFixtures(page: import("@playwright/test").Page) {
+const REMOTE_REPOSITORY_URL = "https://github.com/kandev-fixture/quick-chat-remote";
+
+async function installEnvironmentFixtures(page: Page) {
   const now = new Date().toISOString();
   const executors = FIXTURE_EXECUTORS.map((fixture) => ({
     id: fixture.id,
@@ -91,23 +96,219 @@ async function installEnvironmentFixtures(page: import("@playwright/test").Page)
   );
 }
 
-async function selectEnvironment(
-  page: import("@playwright/test").Page,
-  dialog: import("@playwright/test").Locator,
-  profileId: string,
-  mobile: boolean,
-) {
+async function addConfiguredRemoteProfileToCatalog(page: Page) {
+  await page.route("**/api/v1/executors**", async (route) => {
+    if (
+      route.request().method() !== "GET" ||
+      new URL(route.request().url()).pathname !== "/api/v1/executors"
+    ) {
+      return route.continue();
+    }
+    const response = await route.fetch();
+    const body = (await response.json()) as { executors?: Executor[] };
+    const now = new Date().toISOString();
+    body.executors = [
+      ...(body.executors ?? []),
+      {
+        id: "quick-chat-catalog-remote-executor",
+        name: "Catalog remote",
+        type: "ssh",
+        status: "active",
+        is_system: false,
+        created_at: now,
+        updated_at: now,
+        profiles: [
+          {
+            id: "quick-chat-catalog-remote-profile",
+            executor_id: "quick-chat-catalog-remote-executor",
+            executor_type: "ssh",
+            executor_name: "Catalog remote",
+            name: "Catalog",
+            prepare_script: "",
+            cleanup_script: "",
+            created_at: now,
+            updated_at: now,
+          },
+        ],
+      },
+    ];
+    await route.fulfill({
+      status: response.status(),
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+}
+
+async function environmentDescription(dialog: Locator): Promise<string> {
+  return (await dialog.getByTestId("quick-chat-environment-description").textContent()) ?? "";
+}
+
+async function tapOrClick(locator: Locator, mobile: boolean) {
+  if (mobile) await locator.tap();
+  else await locator.click();
+}
+
+async function selectEnvironment(page: Page, dialog: Locator, profileId: string, mobile: boolean) {
   const trigger = dialog.getByTestId("quick-chat-environment");
-  if (mobile) await trigger.tap();
-  else await trigger.click();
+  await tapOrClick(trigger, mobile);
   const option = page.locator(`[role="option"][data-value="${profileId}"]`);
   await expect(option).toBeVisible();
   if (mobile)
     await expect
       .poll(() => option.boundingBox().then((box) => box?.height ?? 0))
       .toBeGreaterThanOrEqual(44);
-  if (mobile) await option.tap();
-  else await option.click();
+  await tapOrClick(option, mobile);
+  await expect(trigger).toBeFocused();
+}
+
+async function expectEnvironmentTriggerPresentation(args: {
+  page: Page;
+  dialog: Locator;
+  trigger: Locator;
+  mobile: boolean;
+  capture: (name: string, options: { caption: string }) => Promise<void>;
+}) {
+  const { page, dialog, trigger, mobile, capture } = args;
+  const tooltip = page.getByRole("tooltip", { name: /Environment/ });
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveAttribute("data-testid", "quick-chat-environment");
+  await expect(trigger).toHaveAccessibleName("Environment");
+  await expect.poll(() => environmentDescription(dialog)).toBe("Worktree");
+  const triggerBox = await trigger.boundingBox();
+  expect(triggerBox).not.toBeNull();
+  if (!mobile) {
+    expect(Math.abs((triggerBox?.width ?? 0) - 28)).toBeLessThanOrEqual(1);
+    expect(Math.abs((triggerBox?.height ?? 0) - 28)).toBeLessThanOrEqual(1);
+  } else {
+    expect(triggerBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(triggerBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  await page.mouse.move(0, 0);
+  await trigger.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await capture(mobile ? "environment-toolbar-phone" : "environment-toolbar-desktop", {
+    caption: mobile
+      ? "Phone Quick Chat keeps every toolbar control in one row with Environment visible"
+      : "Desktop Quick Chat shows the code monitor beside the windowed source trigger and configuration action",
+  });
+  if (!mobile) {
+    await trigger.hover();
+    await expect(tooltip).toContainText("Environment");
+    await expect(tooltip).toContainText("Worktree");
+    await capture("environment-tooltip-desktop", {
+      caption: "The desktop code monitor names the effective Worktree environment on hover",
+    });
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+    await trigger.focus();
+    await expect(tooltip).toContainText("Environment");
+    await expect(tooltip).toContainText("Worktree");
+  }
+}
+
+async function expectEnvironmentChooserRows(args: {
+  page: Page;
+  trigger: Locator;
+  mobile: boolean;
+  capture: (name: string, options: { caption: string }) => Promise<void>;
+}) {
+  const { page, trigger, mobile, capture } = args;
+  await tapOrClick(trigger, mobile);
+  const selectedOption = page.locator(
+    `[role="option"][data-value="${FIXTURE_EXECUTORS[3].profileId}"]`,
+  );
+  await expect(selectedOption).toBeVisible();
+  await expect(selectedOption.locator("svg").last()).toHaveCSS("opacity", "1");
+  const sshOption = page.locator(`[role="option"][data-value="${FIXTURE_EXECUTORS[4].profileId}"]`);
+  await expect(sshOption).toBeDisabled();
+  await expect(sshOption).toContainText("This executor type is disabled on this instance.");
+  await capture(
+    mobile ? "environment-disabled-reason-phone" : "environment-disabled-reason-desktop",
+    {
+      caption: mobile
+        ? "Quick Chat explains why SSH is unavailable in the phone environment picker"
+        : "Quick Chat explains why SSH is unavailable in the desktop environment picker",
+    },
+  );
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+}
+
+async function expectEnvironmentOutsidePointerPreservesDraft(
+  page: Page,
+  dialog: Locator,
+  trigger: Locator,
+) {
+  const editor = dialog.getByTestId("task-description-input");
+  const popover = page.locator('[data-slot="popover-content"]').filter({
+    has: page.locator('input[placeholder="Search profiles..."]'),
+  });
+  const draft = "Keep this draft while closing the environment picker";
+  await editor.fill(draft);
+  await trigger.click();
+  await expectPromptKeepsFocusAfterOutsideDismissal({
+    page,
+    prompt: editor,
+    popover,
+    trigger,
+  });
+  await page.keyboard.press("Space");
+  await page.keyboard.type("Z");
+  await expect(editor).toHaveValue(`${draft} Z`);
+  await expect(popover).toBeHidden();
+  await expect(editor).toBeFocused();
+}
+
+async function expectEnvironmentToolbarFits(page: Page, dialog: Locator, mobile: boolean) {
+  const controls = [
+    dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository"),
+    dialog.getByRole("button", { name: "Attach files" }),
+    dialog.getByTestId("quick-chat-environment"),
+    dialog.getByTestId("quick-chat-configuration-action"),
+    dialog.getByTestId("agent-profile-selector"),
+    dialog.getByTestId("quick-chat-send"),
+  ];
+  const toolbar = dialog.getByTestId("quick-chat-composer-toolbar");
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+    await expect
+      .poll(
+        async () => (await dialog.getByTestId("agent-profile-selector").boundingBox())?.height ?? 0,
+      )
+      .toBeGreaterThanOrEqual(44);
+    await waitForFiniteAnimations(dialog);
+    await expect.poll(async () => (await toolbar.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    const toolbarBox = await toolbar.boundingBox();
+    const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
+    if (!toolbarBox || boxes.some((box) => !box)) throw new Error("toolbar bounds missing");
+    const settled = boxes as NonNullable<(typeof boxes)[number]>[];
+    for (const [index, box] of settled.entries()) {
+      expect(box.width, `control ${index} width at ${width}px`).toBeGreaterThanOrEqual(44);
+      expect(box.height, `control ${index} height at ${width}px`).toBeGreaterThanOrEqual(44);
+      expect(
+        Math.abs(box.y + box.height / 2 - settled[0].y - settled[0].height / 2),
+        `control ${index} vertical alignment at ${width}px`,
+      ).toBeLessThanOrEqual(1);
+      expect(box.x, `control ${index} left edge at ${width}px`).toBeGreaterThanOrEqual(
+        toolbarBox.x - 1,
+      );
+      expect(box.x + box.width, `control ${index} right edge at ${width}px`).toBeLessThanOrEqual(
+        toolbarBox.x + toolbarBox.width + 1,
+      );
+      if (index > 0) {
+        const previous = settled[index - 1];
+        expect(
+          previous.x + previous.width,
+          `control ${index - 1} and ${index} overlap at ${width}px`,
+        ).toBeLessThanOrEqual(box.x + 0.5);
+      }
+    }
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+  }
 }
 
 export function environmentScenarios(mobile: boolean) {
@@ -125,39 +326,30 @@ export function environmentScenarios(mobile: boolean) {
     ]);
     const dialog = await openQuickChatSetup(testPage);
     await selectAgentIfNeeded(dialog, testPage, "Mock");
-    await addQuickChatRemoteRepository(
-      dialog,
-      testPage,
-      "https://github.com/kandev-fixture/quick-chat-remote",
-      mobile,
-    );
+    await addQuickChatRemoteRepository(dialog, testPage, REMOTE_REPOSITORY_URL, mobile);
 
     const trigger = dialog.getByTestId("quick-chat-environment");
-    await expect(trigger).toBeVisible();
-    await expect(trigger).toHaveAttribute("data-testid", "quick-chat-environment");
+    await expectEnvironmentTriggerPresentation({
+      page: testPage,
+      dialog,
+      trigger,
+      mobile,
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
     for (const fixture of FIXTURE_EXECUTORS.slice(0, 4)) {
       await selectEnvironment(testPage, dialog, fixture.profileId, mobile);
-      await expect(trigger).toContainText(fixture.profileName);
+      await expect.poll(() => environmentDescription(dialog)).toContain(fixture.profileName);
+    }
+    await expectEnvironmentChooserRows({
+      page: testPage,
+      trigger,
+      mobile,
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
+    if (!mobile) {
+      await expectEnvironmentOutsidePointerPreservesDraft(testPage, dialog, trigger);
     }
 
-    if (mobile) await trigger.tap();
-    else await trigger.click();
-    const sshOption = testPage.locator(
-      `[role="option"][data-value="${FIXTURE_EXECUTORS[4].profileId}"]`,
-    );
-    await expect(sshOption).toBeDisabled();
-    await expect(sshOption).toContainText("This executor type is disabled on this instance.");
-    await prCapture.screenshot(
-      mobile ? "environment-disabled-reason-phone" : "environment-disabled-reason-desktop",
-      {
-        caption: mobile
-          ? "Quick Chat explains why SSH is unavailable in the phone environment picker"
-          : "Quick Chat explains why SSH is unavailable in the desktop environment picker",
-      },
-    );
-    await testPage.keyboard.press("Escape");
-
-    const environment = dialog.getByTestId("quick-chat-environment");
     await selectEnvironment(testPage, dialog, FIXTURE_EXECUTORS[2].profileId, mobile);
     await dialog.getByTestId("task-description-input").fill("Keep this Docker setup selected.");
     await testPage.route("**/api/v1/workspaces/*/quick-chat", (route) =>
@@ -175,8 +367,7 @@ export function environmentScenarios(mobile: boolean) {
         candidate.method() === "POST" && new URL(candidate.url()).pathname.endsWith("/quick-chat"),
     );
     const send = dialog.getByTestId("quick-chat-send");
-    if (mobile) await send.tap();
-    else await send.click();
+    await tapOrClick(send, mobile);
     const payload = (await request).postDataJSON() as {
       executor_id: string;
       executor_profile_id: string;
@@ -185,7 +376,7 @@ export function environmentScenarios(mobile: boolean) {
       executor_id: FIXTURE_EXECUTORS[2].id,
       executor_profile_id: FIXTURE_EXECUTORS[2].profileId,
     });
-    await expect(environment).toContainText("Docker");
+    await expect.poll(() => environmentDescription(dialog)).toContain("Docker");
     await expect(dialog.getByTestId("task-description-input")).toHaveValue(
       "Keep this Docker setup selected.",
     );
@@ -195,6 +386,7 @@ export function environmentScenarios(mobile: boolean) {
         ? "Quick Chat environment choices in the phone picker"
         : "Quick Chat environment choices in the desktop picker",
     });
+    await expectEnvironmentToolbarFits(testPage, dialog, mobile);
   });
 
   if (!mobile) {
@@ -221,6 +413,7 @@ export function environmentScenarios(mobile: boolean) {
           name: "Quick Chat profile choice",
         });
         extraProfileId = extraProfile.id;
+        await addConfiguredRemoteProfileToCatalog(testPage);
 
         await testPage.setViewportSize({ width: 1440, height: 900 });
         const dialog = await openQuickChatSetup(testPage);
@@ -233,16 +426,25 @@ export function environmentScenarios(mobile: boolean) {
         await expect(dialog.getByTestId("quick-chat-send")).toBeDisabled();
 
         const trigger = dialog.getByTestId("quick-chat-environment");
+        await expect(trigger).toBeVisible();
+        await expect.poll(() => environmentDescription(dialog)).toBe("Choose environment");
         await trigger.click();
-        await expect(testPage.locator('[role="option"]').filter({ hasText: "Local" })).toHaveCount(
-          2,
-        );
+        const options = testPage.locator('[role="option"]').filter({ hasText: "Local" });
+        await expect(options).toHaveCount(2);
         await expect(dialog.getByTestId("quick-chat-send")).toBeDisabled();
+        const choice = testPage.locator(`[role="option"][data-value="${extraProfileId}"]`);
+        await choice.click();
+        await expect(trigger).toBeFocused();
+        await expect
+          .poll(() => environmentDescription(dialog))
+          .toContain("Quick Chat profile choice");
+        await expect(dialog.getByTestId("quick-chat-send")).toBeEnabled();
         await assertNoDocumentHorizontalOverflow(testPage);
         await prCapture.screenshot("environment-profile-required-desktop", {
           caption: "Quick Chat requires choosing between multiple Local profiles before sending",
         });
       } finally {
+        await testPage.unrouteAll({ behavior: "ignoreErrors" });
         try {
           if (extraProfileId) await apiClient.deleteExecutorProfile(extraProfileId);
         } finally {

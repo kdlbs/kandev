@@ -1,0 +1,44 @@
+Task 04 removal-inventory evidence (2026-12-19)
+
+Old inventory: 36 Chromium cases in one file:
+  tests/session/session-primary-removal.spec.ts
+New inventory: same 36 project/full-suite/title identities exactly once across:
+  session-primary-removal.spec.ts        21 cases (top-level 4 + owned-removal 17)
+  session-primary-removal-boot.spec.ts    6 cases (real Go boot)
+  session-primary-removal-routing.spec.ts 9 cases (explicit routes + Preview route)
+Comparison of old/new Playwright --list full identities: 0 missing, 0 duplicate,
+0 extra; suite/title strings preserved; all four workflow modes (hidden,
+failed-workflow, agentless-workflow, skip-prompt-workflow), annotations, and
+screenshot media names retained. No full matrix/workflow change.
+
+Shared helper now captures unread_divider, unread_task_dot, hide delay,
+agent_tab_close_behavior, preview-on-click, and prevent-auto-start from one
+getUserSettings response and restores baseline after every case; owned-removal
+override is applied per describe so failed-resume keeps auto-start enabled.
+
+Planner replay with changed/unknown files (temporary profile, output outside Git):
+  tests/session/session-primary-removal.spec.ts: 21 tests, changed fileHash => warm, 540s
+  tests/session/session-primary-removal-boot.spec.ts: unknown fallback 6*10=60s
+  tests/session/session-primary-removal-routing.spec.ts: unknown fallback 9*10=90s
+Planner/plan/run unit tests: 48 passed.
+Playwright discovery command: 36 tests in 3 files.
+Full browser command: e2e:run --host --shards 1 --project chromium
+  tests/session/session-primary-removal => 36 passed (7.9m, no skips/retries).
+No hosted comparable pairs are authorized, so matrix/workflow redistribution is
+retained; only the file split/fallback placement changes.
+
+Review fallback (2026-12-19):
+- Split experiment result retained above for audit; the 3-file split was not
+  adopted because authorized comparable hosted pairs are unavailable. Original
+  placement retained: tests/session/session-primary-removal.spec.ts contains all
+  36 journeys; the two candidate spec paths were removed from repository and
+  scenario inputs.
+- Preserved single settings read: registerRemovalSettingsHooks captures the full
+  baseline (unread divider/dot/hide delay, agent close behavior, prevent auto
+  start, preview-on-click) with one GET and restores it after every case; owned
+  removal setup applies defaults with one PATCH.
+- Playwright discovery on retained layout: 36 tests in 1 file.
+- Planner tests: 48 passed (3 files).
+- Full browser command: e2e:run --host --shards 1 --project chromium
+  tests/session/session-primary-removal => 36 passed (7.8m, 0 skipped/retried).
+- Matrix/workflow redistribution remains unchanged.

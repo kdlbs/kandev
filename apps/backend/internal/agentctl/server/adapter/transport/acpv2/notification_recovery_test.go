@@ -1,9 +1,11 @@
 package acpv2
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
 )
@@ -329,4 +331,117 @@ func TestWireBackgroundShellExitDoesNotCompleteNotificationTurn(t *testing.T) {
 		"background": backgroundEntries("terminal"),
 	})
 	requireSyntheticNotificationComplete(t, fixture)
+}
+
+// @covers AC-AGENTS-ACP-V2-002.2
+func TestWireWakeSettlement(t *testing.T) {
+	for _, mode := range []string{"permission", "form"} {
+		t.Run(mode+" request only", func(t *testing.T) {
+			fixture := newWireFixture(t)
+			permissions := make(chan *types.PermissionRequest, 2)
+			forms := make(chan *types.UserInputRequest, 2)
+			fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+				permissions <- req
+				return &types.PermissionResponse{OptionID: "reject"}, nil
+			})
+			fixture.adapter.SetUserInputRequestHandler(func(_ context.Context, req *types.UserInputRequest) (*types.UserInputResponse, error) {
+				forms <- req
+				return &types.UserInputResponse{Rejected: true}, nil
+			})
+			fixture.initialize()
+			fixture.newSession(fixtureSession)
+
+			done, prompt := fixture.prompt()
+			fixture.reply(prompt, map[string]any{"messageId": "parent-user-message"})
+			fixture.state("running", "")
+			fixture.state("idle", "end_turn")
+			fixture.event(streams.EventTypeComplete)
+			require.NoError(t, fixture.wait(done))
+
+			fixture.state("requires_action", "")
+			if mode == "permission" {
+				fixture.send(permissionFrame("wake-request", fixtureSession, "read", "tool-1"))
+				awaitPermissionInvocation(t, permissions, "read")
+				reply := readRequestReply(t, fixture, "wake-request")
+				require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+			} else {
+				fixture.send(elicitationFrame("wake-request", fixtureSession, "Continue?", choiceSchema()))
+				awaitElicitationInvocation(t, forms, "Continue?")
+				reply := readRequestReply(t, fixture, "wake-request")
+				require.JSONEq(t, `{"action":"decline"}`, string(reply.Result))
+			}
+
+			fixture.state("idle", "end_turn")
+			requireSyntheticNotificationComplete(t, fixture)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+			// A successor foreground turn still settles exactly once.
+			done, prompt = fixture.prompt()
+			fixture.reply(prompt, map[string]any{"messageId": "successor-user-message"})
+			fixture.state("running", "")
+			fixture.chunk(fixtureSession, "successor-answer", "successor")
+			chunk := fixture.event(streams.EventTypeMessageChunk)
+			require.EqualValues(t, 27, chunk.PromptGeneration)
+			fixture.state("idle", "end_turn")
+			complete := fixture.event(streams.EventTypeComplete)
+			require.EqualValues(t, 27, complete.PromptGeneration)
+			require.NoError(t, fixture.wait(done))
+		})
+	}
+
+	t.Run("post replay requires_action fresh cycle", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		permissions := make(chan *types.PermissionRequest, 2)
+		fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+			permissions <- req
+			return &types.PermissionResponse{OptionID: "reject"}, nil
+		})
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		fixture.chunk(fixtureSession, "old-replay", "persisted notification")
+		fixture.state("idle", "end_turn")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.state("requires_action", "")
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+		fixture.send(permissionFrame("post-replay", fixtureSession, "read", "tool-1"))
+		awaitPermissionInvocation(t, permissions, "read")
+		reply := readRequestReply(t, fixture, "post-replay")
+		require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+		fixture.state("idle", "end_turn")
+		requireSyntheticNotificationComplete(t, fixture)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("state only replay cycle emits nothing", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		fixture.chunk(fixtureSession, "old-replay", "persisted notification")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.state("requires_action", "")
+		fixture.state("idle", "end_turn")
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
 }

@@ -27,7 +27,7 @@ function PullRequestLink({ pr, unassigned }: { pr: RootPullRequest; unassigned?:
           {pr.owner}/{pr.repo}
         </span>
       )}
-      #{pr.pr_number}
+      <span>#{pr.pr_number}</span>
       <IconArrowUpRight className="size-3 shrink-0 text-muted-foreground" />
       {status && <span className={color}>{status}</span>}
     </a>
@@ -66,10 +66,10 @@ export function ChangesRootHeader({
     roots.roots.some((other) => other !== root && other.repositoryName === root.repositoryName);
   const label = duplicate ? root.displayLabel : root?.repositoryName || displayName;
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 bg-muted pr-1 py-0.5 rounded-sm">
+    <div className="-mx-[var(--changes-gutter)] flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2 bg-muted px-[var(--changes-gutter)] shadow-[inset_0_-1px] shadow-foreground/10">
       <RootContextMenuIfAvailable root={root} surface="changes">
         <ChangesPanelGroupHeader
-          className="flex-1 basis-24 pl-1"
+          className="flex-1 basis-24"
           label={label}
           title={root?.displayLabel ?? label}
           collapsed={row.collapsed}

@@ -268,5 +268,8 @@ func acquireLogicalStatsAdmission(pool *db.Pool) (func(), error) {
 }
 
 func (s *Service) persistenceHealthy() bool {
-	return s.healthy == nil || s.healthy()
+	s.healthMu.RLock()
+	healthy := s.healthy
+	s.healthMu.RUnlock()
+	return healthy == nil || healthy()
 }

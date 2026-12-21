@@ -539,6 +539,10 @@ export type DialogFormState = {
   setWorkflowAgentProfileId: (v: string) => void;
   /** Clear draft on successful submission (before closing dialog) */
   clearDraft: () => void;
+  /** Preserve edited repository contents before the cancel handler resets the form. */
+  preserveRepositoryDraft?: () => void;
+  /** Skip last-used sources for the workspace while its canceled draft is restored. */
+  isRepositoryDraftRestoredForWorkspace?: (workspaceId: string | null) => boolean;
   /** Local executor only: opt-in to discard local changes and start the task on a new branch */
   freshBranchEnabled: boolean;
   setFreshBranchEnabled: (v: boolean) => void;
@@ -657,6 +661,8 @@ export type SubmitHandlersDeps = {
   setFetchedSteps: (v: null) => void;
   setInitialWorkspaceLayout: (v: InitialWorkspaceLayout) => void;
   clearDraft: () => void;
+  /** Preserve the current source selection before cancel resets the form. */
+  preserveRepositoryDraft?: () => void;
   freshBranchEnabled: boolean;
   isLocalExecutor: boolean;
   /** True when the selected executor materializes local repositories from origin. */

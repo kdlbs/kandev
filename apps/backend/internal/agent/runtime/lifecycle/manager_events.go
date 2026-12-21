@@ -2237,6 +2237,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 			zap.String("event_type", event.Type), zap.Uint64("runtime_epoch", execution.runtimeEpoch))
 		return
 	}
+	if execution.providerMCPEffectsClosed() && m.executionStore.ActivePromptGeneration(execution.ID) == 0 && (event.Type == streams.EventTypeError || event.Type == streams.EventTypeComplete) {
+		return
+	}
 	event.AttemptID = attemptID
 	if !idleSuspensionReplay && execution.bufferIdleSuspensionEvent(idleSuspensionEvent{
 		event: event, enforceResetBoundary: enforceResetBoundary, attemptID: attemptID,
@@ -2521,6 +2524,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		}
 	case streams.EventTypeUsageObservation:
+		if event.TurnID == "" {
+			// A delayed observation without a generation is resolved by its
+			// durable provider binding in the orchestrator.
+			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
+		}
+	case streams.EventTypeTurnStarted:
 		if event.TurnID == "" {
 			if event.PromptGeneration != 0 {
 				event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)

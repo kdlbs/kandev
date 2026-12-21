@@ -754,7 +754,11 @@ function FormInputsToolbar({
           onImport={linearImport.onImport}
         />
       )}
-      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
+      <div
+        className={`ml-auto flex min-w-0 items-center gap-1 ${
+          quickChatComposer ? "shrink" : "shrink-0"
+        }`}
+      >
         {pluginActions}
         {toolbarActions}
       </div>

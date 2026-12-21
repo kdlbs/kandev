@@ -1,0 +1,30 @@
+$ go test -trimpath -tags fts5 -race -count=1 -v ./internal/task/usage -run "TestWriter_EndToEnd_LiveAcceptance|TestWriter_EndToEnd_RealRepoPreservesArrivalOrder|TestWriterDurableStagingRecoveryAndLostWakeup|TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder|TestWriterCounterIdentityGapReceiptsWithoutRow|TestProcessEventPublishesUsageInvalidationAfterCommit"
+=== RUN   TestWriter_EndToEnd_RealRepoPreservesArrivalOrder
+--- PASS: TestWriter_EndToEnd_RealRepoPreservesArrivalOrder (0.41s)
+=== RUN   TestWriter_EndToEnd_LiveAcceptance
+2026-12-19T23:41:59.597Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-live", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/task/usage.publishLiveAcceptance
+	github.com/kandev/kandev/internal/task/usage/writer_integration_test.go:174
+github.com/kandev/kandev/internal/task/usage.TestWriter_EndToEnd_LiveAcceptance
+	github.com/kandev/kandev/internal/task/usage/writer_integration_test.go:225
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestWriter_EndToEnd_LiveAcceptance (0.42s)
+=== RUN   TestWriterDurableStagingRecoveryAndLostWakeup
+--- PASS: TestWriterDurableStagingRecoveryAndLostWakeup (0.37s)
+=== RUN   TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder
+--- PASS: TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder (0.62s)
+=== RUN   TestWriterCounterIdentityGapReceiptsWithoutRow
+--- PASS: TestWriterCounterIdentityGapReceiptsWithoutRow (0.36s)
+=== RUN   TestProcessEventPublishesUsageInvalidationAfterCommit
+2026-12-19T23:42:00.992Z	[34mINFO[0m	logger/logger.go:240	Memory event bus closed
+--- PASS: TestProcessEventPublishesUsageInvalidationAfterCommit (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/usage	3.281s
+EXIT:0
+$ go run -trimpath ./cmd/sqlguard ./internal
+EXIT:0

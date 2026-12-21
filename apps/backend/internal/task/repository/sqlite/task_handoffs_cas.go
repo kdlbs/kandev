@@ -104,16 +104,15 @@ func (r *Repository) lockTaskRowForHandoffs(ctx context.Context, tx *sqlx.Tx, ta
 	return raw.String, nil
 }
 
-// protectedLiveMetadataKeys are task metadata keys with their own conditional
-// writers that must never regress to a stale in-memory value. Handoff
-// provenance is written by SetTaskHandoffsIfUnchanged outside any
-// *models.Task snapshot; turn-error attention is written by the stamped
-// record/acknowledge operations. A full-row writer holding a snapshot from
-// before either commit must not clear or overwrite them.
+// protectedLiveMetadataKeys have independent conditional write paths, so
+// full-row task writes preserve their committed values and their absence.
 var protectedLiveMetadataKeys = []string{
 	models.MetaKeyHandoffs,
 	models.MetaKeyHandoffSource,
 	models.MetaKeyLastTurnError,
+	models.MetaKeyInterruptedAt,
+	models.MetaKeyInterruptedSessions,
+	models.MetaKeyLegacyInterruptedAt,
 	models.MetaKeyReviewSource,
 }
 
@@ -132,13 +131,13 @@ func (r *Repository) preserveProtectedLiveMetadata(ctx context.Context, tx *sql.
 		return outgoing, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read current metadata for handoff provenance: %w", err)
+		return nil, fmt.Errorf("read current protected task metadata: %w", err)
 	}
 
 	merged := make(map[string]json.RawMessage)
 	if len(outgoing) > 0 {
 		if err := json.Unmarshal(outgoing, &merged); err != nil {
-			return nil, fmt.Errorf("parse outgoing metadata for handoff provenance: %w", err)
+			return nil, fmt.Errorf("parse outgoing protected task metadata: %w", err)
 		}
 		if merged == nil {
 			// A JSON null payload decodes to a nil map; the live protected keys
@@ -150,7 +149,7 @@ func (r *Repository) preserveProtectedLiveMetadata(ctx context.Context, tx *sql.
 	var current map[string]json.RawMessage
 	if raw.Valid && strings.TrimSpace(raw.String) != "" {
 		if err := json.Unmarshal([]byte(raw.String), &current); err != nil {
-			return nil, fmt.Errorf("parse current metadata for handoff provenance: %w", err)
+			return nil, fmt.Errorf("parse current protected task metadata: %w", err)
 		}
 	}
 

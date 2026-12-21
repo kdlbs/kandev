@@ -1,0 +1,81 @@
+Before incorporating main, SQLite and PostgreSQL 16 race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestUsageAudit\|TestUsageRepair\|TestReviewRound3\|TestPostgresUsageRepair ./internal/costs/reconcile ./cmd/usage-reconcile
+=== RUN   TestPostgresUsageRepairTransactionFailureAndUndo
+--- PASS: TestPostgresUsageRepairTransactionFailureAndUndo (5.87s)
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/unproved_replacement_amount_is_rejected
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/proved_move_updates_reads_and_reverses_cleanly
+--- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution (0.65s)
+=== RUN   TestUsageAuditContinuationOpaqueAndApplyAtSameLimits
+--- PASS: TestUsageAuditContinuationOpaqueAndApplyAtSameLimits (0.33s)
+=== RUN   TestUsageAuditDetectsShiftedOfficePeriod
+--- PASS: TestUsageAuditDetectsShiftedOfficePeriod (0.29s)
+=== RUN   TestUsageAuditDetectsShiftedWorkflowStepProjection
+--- PASS: TestUsageAuditDetectsShiftedWorkflowStepProjection (0.33s)
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/authorized_legacy_ACP_row_recovers_without_inventing_native_bindings
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/missing_legacy_turn_binding_stays_blocked
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/historical_boundary_cannot_invent_native_response_identity
+--- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery (0.87s)
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/pending_move_undo_restores_payload_before_delivery
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/delivery_retry_after_move_projects_to_destination_and_undo_reverses
+--- PASS: TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo (0.64s)
+=== RUN   TestUsageAuditReadOnly
+--- PASS: TestUsageAuditReadOnly (0.27s)
+=== RUN   TestUsageRepairRecovery
+=== RUN   TestUsageRepairRecovery/atomic_failure_rolls_back_every_dependent_write
+=== RUN   TestUsageRepairRecovery/apply_repeat_undo_and_stale_replay
+--- PASS: TestUsageRepairRecovery (0.71s)
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/session_ownership_is_checked_on_audit_and_apply
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/conflicting_evidence_group_blocks_repair
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/backup_must_be_independent_valid_database
+--- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence (0.32s)
+=== RUN   TestUsageAuditCursorBindingAndWorkflowOverlay
+--- PASS: TestUsageAuditCursorBindingAndWorkflowOverlay (0.36s)
+ok  	github.com/kandev/kandev/internal/costs/reconcile	11.759s
+?   	github.com/kandev/kandev/cmd/usage-reconcile	[no test files]
+
+After incorporating main, focused recheck
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestUsageAudit\|TestUsageRepair\|TestReviewRound3\|TestPostgresUsageRepair ./internal/costs/reconcile ./cmd/usage-reconcile
+=== RUN   TestPostgresUsageRepairTransactionFailureAndUndo
+--- PASS: TestPostgresUsageRepairTransactionFailureAndUndo (4.79s)
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/unproved_replacement_amount_is_rejected
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/proved_move_updates_reads_and_reverses_cleanly
+--- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution (1.43s)
+=== RUN   TestUsageAuditContinuationOpaqueAndApplyAtSameLimits
+--- PASS: TestUsageAuditContinuationOpaqueAndApplyAtSameLimits (0.60s)
+=== RUN   TestUsageAuditDetectsShiftedOfficePeriod
+--- PASS: TestUsageAuditDetectsShiftedOfficePeriod (0.53s)
+=== RUN   TestUsageAuditDetectsShiftedWorkflowStepProjection
+--- PASS: TestUsageAuditDetectsShiftedWorkflowStepProjection (0.83s)
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/authorized_legacy_ACP_row_recovers_without_inventing_native_bindings
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/missing_legacy_turn_binding_stays_blocked
+=== RUN   TestReviewRound3LegacyHistoricalBoundaryRecovery/historical_boundary_cannot_invent_native_response_identity
+--- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery (2.19s)
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/pending_move_undo_restores_payload_before_delivery
+=== RUN   TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/delivery_retry_after_move_projects_to_destination_and_undo_reverses
+--- PASS: TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo (1.41s)
+=== RUN   TestUsageAuditReadOnly
+--- PASS: TestUsageAuditReadOnly (0.38s)
+=== RUN   TestUsageRepairRecovery
+=== RUN   TestUsageRepairRecovery/atomic_failure_rolls_back_every_dependent_write
+=== RUN   TestUsageRepairRecovery/apply_repeat_undo_and_stale_replay
+--- PASS: TestUsageRepairRecovery (0.94s)
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/session_ownership_is_checked_on_audit_and_apply
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/conflicting_evidence_group_blocks_repair
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/backup_must_be_independent_valid_database
+--- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence (0.54s)
+=== RUN   TestUsageAuditCursorBindingAndWorkflowOverlay
+--- PASS: TestUsageAuditCursorBindingAndWorkflowOverlay (0.58s)
+ok  	github.com/kandev/kandev/internal/costs/reconcile	14.393s
+?   	github.com/kandev/kandev/cmd/usage-reconcile	[no test files]
+
+The CLI build and SQL guard also completed on the integrated branch.

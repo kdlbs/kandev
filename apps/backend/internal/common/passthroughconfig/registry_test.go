@@ -134,3 +134,21 @@ func TestPrepareWithOwnedAdvanceRejectsUserModifiedFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, modified, actual)
 }
+
+func TestReplaceOwnedProtectsClaimsAndRollback(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "mcp.json")
+	old := []byte(`{"old":true}`)
+	files := []File{{Path: path, Content: old}}
+	require.NoError(t, Prepare(t.Context(), workspace, workspace, "one", files))
+	edit := func(_ string, _ []byte) ([]byte, error) { return []byte(`{"new":true}`), nil }
+	paths := []string{"mcp.json"}
+	require.ErrorIs(t, ReplaceOwned(t.Context(), workspace, "two", paths, edit), ErrOwnershipConflict)
+	require.ErrorIs(t, ReplaceOwned(t.Context(), workspace, "one", append(paths, "missing"), edit), ErrOwnershipConflict)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, old, data)
+	require.NoError(t, ReplaceOwned(t.Context(), workspace, "one", paths, edit))
+	require.NoError(t, Cleanup(t.Context(), workspace, "one", false))
+	require.NoFileExists(t, path)
+}
