@@ -7,6 +7,10 @@ import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { agentProfileId, sessionId, taskId } from "@/lib/types/http";
 import { maybeEmitEmptyTurnNotice } from "@/lib/ws/handlers/empty-turn-notice";
 import type { MessageUpdateScheduler } from "@/lib/ws/handlers/messages";
+import {
+  activeDetachedBackgroundCardIds,
+  hasActiveDetachedBackgroundWork,
+} from "@/lib/ws/handlers/live-detached-work";
 
 const debug = createDebugLogger("session:turns");
 
@@ -22,29 +26,6 @@ function markQuickChatTurnUnseen(
   if (!completedAt || store.getState().recordQuickChatSettled(sessionId, completedAt)) {
     store.getState().markQuickChatUnseenIdle(sessionId, session.workspaceId);
   }
-}
-
-function hasActiveDetachedBackgroundWork(metadata: Record<string, unknown> | undefined): boolean {
-  if (metadata?.status === "unknown") return false;
-  const normalized = metadata?.normalized;
-  if (!normalized || typeof normalized !== "object") return false;
-  const backgroundWork = (normalized as { background_work?: unknown }).background_work;
-  if (!backgroundWork || typeof backgroundWork !== "object") return false;
-  const work = backgroundWork as { detached?: unknown; ended?: unknown };
-  return work.detached === true && work.ended !== true;
-}
-
-function activeDetachedBackgroundCardIds(
-  messages: AppState["messages"]["bySession"][string],
-): Set<string> {
-  const ids = new Set<string>();
-  for (const message of messages) {
-    const metadata = message.metadata as Record<string, unknown> | undefined;
-    if (!hasActiveDetachedBackgroundWork(metadata)) continue;
-    const toolCallId = metadata?.tool_call_id;
-    if (typeof toolCallId === "string" && toolCallId) ids.add(toolCallId);
-  }
-  return ids;
 }
 
 /** Marks in-flight foreground tool-call messages complete when a turn completes. */
