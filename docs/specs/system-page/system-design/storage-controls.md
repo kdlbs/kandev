@@ -104,6 +104,8 @@ plural durations and generated variants.
 Apply border-s, theme border color and responsive inline-start padding
 (ps-3 md:ps-4) to the mounted body of RuleDisclosure. Keep the header,
 focus behavior, minimum width safeguards and parent form state unchanged.
+Allow long localized rule summaries to wrap within the available header width
+on narrow screens while leaving short summaries on one line.
 
 Use one switch treatment in expanded SettingRow controls. Prefer the
 existing SETTINGS_SWITCH_CLASS_NAME in settings-control.ts. Remove
@@ -168,6 +170,11 @@ StorageMaintenanceSettings already routes global review, the Go rule and
 the enabled All disk usage Go action through reviewState.openReview.
 Keep the overview's separate admission checks. initialReviewSelection and
 submission filter unavailableReason. Preserve these guards through refresh.
+Each overview refresh reconciles the editable selection with the refreshed
+options and removes newly unavailable scopes. If no eligible scope remains,
+disable confirmation and block dispatch. Revalidate regular and busy-force
+submissions against current options; a fresh ownership denial clears the busy
+approval. Keep accepted jobs tracked while refreshed options change.
 
 Extend goCacheReviewState in storage-review-options.ts. It already checks
 fresh ownership denial first, compares cleanup_eligible_size_bytes (legacy

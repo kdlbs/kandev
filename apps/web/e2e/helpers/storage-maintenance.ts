@@ -271,6 +271,35 @@ export function storageZeroGoCacheRun(): StorageMaintenanceRun {
   };
 }
 
+export function storageMixedPositiveGoCacheRun(): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  return {
+    id: "history-mixed-positive",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: {} as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 4 * gib,
+          bytes_before: 33 * gib,
+          bytes_after: 29 * gib,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+      workspaces: {
+        result: {
+          reclaimed_bytes: 2 * gib,
+        },
+      },
+    },
+    message: "",
+    started_at: "2026-12-20T18:04:00Z",
+  };
+}
+
 export async function mockStorageMaintenanceRuns(
   page: Page,
   runs: StorageMaintenanceRun[] = storageMaintenanceHistoryRuns(),
@@ -366,12 +395,15 @@ export function storageBarsSnapshot(
 
 export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   setSnapshot: (snapshot: Record<string, unknown>) => void;
+  setRefreshDueAt: (refreshDueAt: string | null) => void;
   holdNextOverviewRefresh: () => {
     started: Promise<void>;
     release: () => void;
   };
 }> {
   let snapshot = storageBarsSnapshot();
+  let refreshDueAtOverride: string | null | undefined;
+  let analysisJobId = 0;
   let heldRefresh: {
     resolveStarted: () => void;
     released: Promise<void>;
@@ -404,6 +436,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
       stale: false,
       error: null,
       partial_summary: null,
+      ...(refreshDueAtOverride !== undefined ? { refresh_due_at: refreshDueAtOverride } : {}),
     };
     if (heldRefresh) {
       const refresh = heldRefresh;
@@ -418,18 +451,21 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
     });
   });
   await page.route("**/api/v1/system/storage/analyze", async (route) => {
+    analysisJobId += 1;
+    const jobId = `storage-bars-analysis-${analysisJobId}`;
     await route.fulfill({
       status: 202,
       contentType: "application/json",
-      body: JSON.stringify({ job_id: "storage-bars-analysis" }),
+      body: JSON.stringify({ job_id: jobId }),
     });
   });
-  await page.route("**/api/v1/system/jobs/storage-bars-analysis", async (route) => {
+  await page.route("**/api/v1/system/jobs/storage-bars-analysis-*", async (route) => {
+    const jobId = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        id: "storage-bars-analysis",
+        id: jobId,
         kind: "storage-analysis",
         state: "succeeded",
         started_at: new Date().toISOString(),
@@ -438,6 +474,7 @@ export async function mockStorageAnalysisBarsOverview(page: Page): Promise<{
   });
   return {
     setSnapshot: (nextSnapshot) => (snapshot = nextSnapshot),
+    setRefreshDueAt: (nextRefreshDueAt) => (refreshDueAtOverride = nextRefreshDueAt),
     holdNextOverviewRefresh: () => {
       let resolveStarted!: () => void;
       let resolveRelease!: () => void;

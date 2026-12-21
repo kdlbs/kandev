@@ -12,6 +12,7 @@ import {
   seedManagedGoCache,
   storageBarsSnapshot,
   storageMaintenanceHistoryRuns,
+  storageMixedPositiveGoCacheRun,
   storageSwitchPaint,
   storageZeroGoCacheRun,
 } from "../../helpers/storage-maintenance";
@@ -202,10 +203,17 @@ test.describe("System storage maintenance", () => {
       body.analysis = { ...(body.analysis ?? {}), state: "ready", stale: false };
       await route.fulfill({ response, json: body });
     });
+    await testPage.setViewportSize({ width: 1390, height: 900 });
     await mockStorageMaintenanceRuns(testPage, []);
     await testPage.goto("/settings/system/storage");
     await openStorageRule(testPage, "go-cache");
     const content = testPage.getByTestId("storage-rule-go-cache-content");
+    const advancedBox = await content.getByTestId("storage-go-cache-advanced").boundingBox();
+    const reviewBox = await content.getByTestId("storage-go-cache-review-cleanup").boundingBox();
+    expect(advancedBox).not.toBeNull();
+    expect(reviewBox).not.toBeNull();
+    expect(Math.abs(advancedBox!.y - reviewBox!.y)).toBeLessThanOrEqual(2);
+    expect(reviewBox!.x).toBeGreaterThan(advancedBox!.x);
     await expect(testPage.getByTestId("storage-rule-go-cache-trigger")).toContainText("84 GB");
     await expect(content.getByTestId("storage-go-cache-max")).toHaveValue("60");
     await expect(content.getByTestId("storage-go-cache-goal")).toContainText("45 GB");
@@ -607,11 +615,33 @@ test.describe("System storage maintenance", () => {
     }
   });
 
+  // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-001.3
+  test("outcome: mixed cleanup labels positive Go reclamation", async ({ testPage, prCapture }) => {
+    const mixedRun = storageMixedPositiveGoCacheRun();
+    await mockStorageMaintenanceRuns(testPage, [mixedRun]);
+
+    await testPage.goto("/settings/system/storage");
+    const outcome = testPage.getByTestId("storage-cleanup-outcome");
+    await expect(outcome).toContainText("Go build cache: Removed 4 GB");
+    await expect(outcome).not.toContainText("Removed 6 GB");
+    await prCapture.screenshot("storage-mixed-positive-outcome", {
+      caption: "Desktop mixed cleanup labels the 4 GB amount as Go cache reclamation",
+    });
+
+    await testPage.getByTestId("storage-cleanup-history-link").click();
+    const row = testPage.getByTestId(`storage-run-${mixedRun.id}`);
+    await row.locator("[data-slot='accordion-trigger']").click();
+    await expect(row.getByTestId("storage-go-cache-removed")).toContainText("Removed: 4 GB");
+    await expect(row.getByTestId("storage-go-cache-result")).not.toContainText("Removed: 6 GB");
+  });
+
+  // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3
   test("review: refresh removes Go from global and rule selections at the saved trigger", async ({
     testPage,
     apiClient,
     prCapture,
   }) => {
+    await testPage.setViewportSize({ width: 1390, height: 900 });
     const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
     await requestStorageMaintenanceSettings(apiClient, "PATCH", {
       ...original,
@@ -719,6 +749,186 @@ test.describe("System storage maintenance", () => {
       await dialog.getByTestId("storage-review-confirm").click();
       await expect(dialog).toBeHidden();
       expect(bodies).toEqual([{ resources: ["workspaces"] }]);
+    } finally {
+      await restoreStorageMaintenanceSettings(apiClient, original);
+    }
+  });
+
+  test("review: scheduled refresh reconciles sole and mixed selections", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await testPage.setViewportSize({ width: 1390, height: 900 });
+    const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    await requestStorageMaintenanceSettings(apiClient, "PATCH", {
+      ...original,
+      workspaces: { ...original.workspaces, enabled: true },
+      go_cache: { ...original.go_cache, enabled: true, max_bytes: 23 * GIB },
+    });
+    const eligible = storageBarsSnapshot({ goCache: 33 * GIB, goCacheCleanupEligible: 33 * GIB });
+    const belowTrigger = storageBarsSnapshot({
+      goCache: 33 * GIB,
+      goCacheCleanupEligible: 23 * GIB,
+    });
+    const overview = await mockStorageAnalysisBarsOverview(testPage);
+    overview.setSnapshot(eligible);
+    overview.setRefreshDueAt(new Date(Date.now() + 15_000).toISOString());
+    const bodies: Array<Record<string, unknown>> = [];
+    await testPage.route("**/api/v1/system/storage/runs**", (route) =>
+      route.fulfill({ json: { runs: [] } }),
+    );
+    await testPage.route("**/api/v1/system/storage/run", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({ status: 202, json: { job_id: "storage-live-selection" } });
+    });
+    await testPage.route("**/api/v1/system/jobs/storage-live-selection", (route) =>
+      route.fulfill({
+        json: {
+          id: "storage-live-selection",
+          kind: "storage-cleanup",
+          state: "succeeded",
+          started_at: new Date().toISOString(),
+        },
+      }),
+    );
+
+    try {
+      await testPage.goto("/settings/system/storage");
+      await openStorageReview(testPage);
+      let dialog = testPage.getByTestId("storage-review-dialog");
+      let goOption = dialog.getByTestId("storage-review-option-go_cache");
+      await expect(goOption).toBeChecked();
+      overview.setSnapshot(belowTrigger);
+      overview.setRefreshDueAt(null);
+      const soleRefresh = overview.holdNextOverviewRefresh();
+      await soleRefresh.started;
+      soleRefresh.release();
+      await expect(goOption).toBeDisabled();
+      await expect(goOption).not.toBeChecked();
+      await expect(dialog.getByTestId("storage-review-confirm")).toBeDisabled();
+      await prCapture.screenshot("storage-review-live-sole-selection", {
+        caption: "A fresh below-trigger result clears the sole Go selection and disables cleanup",
+      });
+      expect(bodies).toEqual([]);
+
+      overview.setSnapshot(eligible);
+      overview.setRefreshDueAt(null);
+      await testPage
+        .getByTestId("storage-analyze")
+        .evaluate((element) => (element as HTMLButtonElement).click());
+      await expect(goOption).toBeEnabled();
+      await expect(goOption).not.toBeChecked();
+      await expect(dialog.getByTestId("storage-review-confirm")).toBeDisabled();
+      await dialog.getByTestId("storage-review-cancel").click();
+
+      const mixedEligible = storageBarsSnapshot({
+        goCache: 33 * GIB,
+        goCacheCleanupEligible: 33 * GIB,
+      });
+      overview.setSnapshot(mixedEligible);
+      overview.setRefreshDueAt(new Date(Date.now() + 15_000).toISOString());
+      await testPage.reload();
+      await openStorageReview(testPage);
+      dialog = testPage.getByTestId("storage-review-dialog");
+      goOption = dialog.getByTestId("storage-review-option-go_cache");
+      await expect(goOption).toBeChecked();
+      await dialog.getByTestId("storage-review-option-workspaces").click();
+      await expect(goOption).toBeChecked();
+      overview.setSnapshot(belowTrigger);
+      overview.setRefreshDueAt(null);
+      const mixedRefresh = overview.holdNextOverviewRefresh();
+      await mixedRefresh.started;
+      mixedRefresh.release();
+      await expect(goOption).toBeDisabled();
+      await expect(goOption).not.toBeChecked();
+      await expect(dialog.getByTestId("storage-review-option-workspaces")).toBeChecked();
+      await expect(dialog.getByTestId("storage-review-confirm")).toBeEnabled();
+      await prCapture.screenshot("storage-review-live-mixed-selection", {
+        caption: "A fresh below-trigger result removes Go and keeps the selected workspace scope",
+      });
+      await dialog.getByTestId("storage-review-confirm").click();
+      await expect(dialog).toBeHidden();
+      expect(bodies).toEqual([{ resources: ["workspaces"] }]);
+    } finally {
+      await restoreStorageMaintenanceSettings(apiClient, original);
+    }
+  });
+
+  // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3
+  test("review: scheduled refresh revokes busy force and restores focus after repeated busy", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await testPage.setViewportSize({ width: 1390, height: 900 });
+    const original = (await requestStorageMaintenanceSettings(apiClient, "GET")).settings;
+    await requestStorageMaintenanceSettings(apiClient, "PATCH", {
+      ...original,
+      go_cache: { ...original.go_cache, enabled: true, max_bytes: 23 * GIB },
+    });
+    const eligible = storageBarsSnapshot({ goCache: 33 * GIB, goCacheCleanupEligible: 33 * GIB });
+    const unowned = storageBarsSnapshot();
+    unowned.go_cache = { path: "/data/cache/go-build", owned: false, size_bytes: 33 * GIB };
+    const overview = await mockStorageAnalysisBarsOverview(testPage);
+    overview.setSnapshot(eligible);
+    overview.setRefreshDueAt(new Date(Date.now() + 15_000).toISOString());
+    const bodies: Array<Record<string, unknown>> = [];
+    await testPage.route("**/api/v1/system/storage/runs**", (route) =>
+      route.fulfill({ json: { runs: [] } }),
+    );
+    await testPage.route("**/api/v1/system/storage/run", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 409,
+        json: {
+          error: "busy",
+          busy_resources: [{ kind: "test_command", label: "A test command is running" }],
+          force_available: true,
+        },
+      });
+    });
+
+    try {
+      await testPage.goto("/settings/system/storage");
+      const invoker = testPage.getByTestId("storage-review-open");
+      await invoker.focus();
+      await openStorageReview(testPage);
+      const dialog = testPage.getByTestId("storage-review-dialog");
+      await dialog.getByTestId("storage-review-confirm").click();
+      await expect(dialog.getByTestId("storage-review-run-anyway")).toBeVisible();
+      overview.setSnapshot(unowned);
+      overview.setRefreshDueAt(null);
+      const refresh = overview.holdNextOverviewRefresh();
+      await refresh.started;
+      refresh.release();
+      await expect(dialog.getByTestId("storage-review-busy")).toHaveCount(0, { timeout: 15_000 });
+      await expect(dialog.getByTestId("storage-review-run-anyway")).toHaveCount(0);
+      await expect(dialog.getByTestId("storage-review-option-go_cache")).not.toBeChecked();
+      await expect(dialog.getByTestId("storage-review-confirm")).toBeDisabled();
+      expect(bodies).toEqual([{ resources: ["go_cache"] }]);
+      await prCapture.screenshot("storage-review-busy-denied", {
+        caption: "A fresh ownership denial removes the stale busy override and disables cleanup",
+      });
+
+      overview.setSnapshot(eligible);
+      overview.setRefreshDueAt(null);
+      await testPage
+        .getByTestId("storage-analyze")
+        .evaluate((element) => (element as HTMLButtonElement).click());
+      const goOption = dialog.getByTestId("storage-review-option-go_cache");
+      await expect(goOption).toBeEnabled();
+      await expect(goOption).not.toBeChecked();
+      await goOption.click();
+      await dialog.getByTestId("storage-review-confirm").click();
+      await expect(dialog.getByTestId("storage-review-run-anyway")).toBeVisible();
+      await prCapture.screenshot("storage-review-busy-recovered", {
+        caption: "Fresh ownership and eligibility allow a new explicit busy confirmation",
+      });
+      await dialog.getByTestId("storage-review-cancel").click();
+      await expect(dialog).toBeHidden();
+      await expect(invoker).toBeFocused();
+      expect(bodies).toEqual([{ resources: ["go_cache"] }, { resources: ["go_cache"] }]);
     } finally {
       await restoreStorageMaintenanceSettings(apiClient, original);
     }

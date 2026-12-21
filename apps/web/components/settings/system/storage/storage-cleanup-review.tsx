@@ -487,6 +487,40 @@ function ReviewDialog({
   );
 }
 
+function selectableSelectionCount(selected: string[], options: StorageReviewOption[]): number {
+  return selected.filter((resource) =>
+    options.some((option) => option.id === resource && !option.unavailableReason),
+  ).length;
+}
+
+function canForceReviewSelection({
+  selected,
+  options,
+  busy,
+  isAdmin,
+  pending,
+  outcome,
+  invalidated,
+}: {
+  selected: string[];
+  options: StorageReviewOption[];
+  busy: StorageBusyState | null;
+  isAdmin: boolean;
+  pending: boolean;
+  outcome: StorageReviewOutcome;
+  invalidated: boolean;
+}): boolean {
+  if (!busy?.forceAvailable || !isAdmin || pending || outcome || invalidated) return false;
+  if (selected.length === 0 || selectableSelectionCount(selected, options) !== selected.length) {
+    return false;
+  }
+  const busySelection = busy.resourceSelection ?? [];
+  return (
+    selected.length === busySelection.length &&
+    selected.every((resource) => busySelection.includes(resource))
+  );
+}
+
 export function StorageCleanupReview({
   open,
   onOpenChange,
@@ -510,19 +544,17 @@ export function StorageCleanupReview({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const selectedSet = new Set(selected);
   const locked = isReviewLocked({ pending, outcome, busy, isAdmin, invalidated });
-  const submitDisabled = locked || policyDirty || selected.length === 0;
-  const busySelection = busy?.resourceSelection ?? [];
-  const selectedMatchesBusy =
-    selected.length > 0 &&
-    selected.length === busySelection.length &&
-    selected.every((resource) => busySelection.includes(resource));
-  const canForce =
-    Boolean(busy?.forceAvailable) &&
-    isAdmin &&
-    !pending &&
-    !outcome &&
-    !invalidated &&
-    selectedMatchesBusy;
+  const selectableSelectedCount = selectableSelectionCount(selected, options);
+  const submitDisabled = locked || policyDirty || selectableSelectedCount === 0;
+  const canForce = canForceReviewSelection({
+    selected,
+    options,
+    busy,
+    isAdmin,
+    pending,
+    outcome,
+    invalidated,
+  });
   const blockedReason = reviewBlockedReason(t, {
     isAdmin,
     invalidated,

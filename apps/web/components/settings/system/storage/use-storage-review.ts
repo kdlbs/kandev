@@ -25,7 +25,6 @@ interface ReviewState {
   acceptedSelection: string[];
   snapshotSettings: string;
   snapshotCapabilities: string;
-  invoker: HTMLElement | null;
   invalidated: boolean;
   pending: boolean;
   outcome: StorageReviewOutcome;
@@ -38,7 +37,6 @@ const CLOSED_REVIEW: ReviewState = {
   acceptedSelection: [],
   snapshotSettings: "",
   snapshotCapabilities: "",
-  invoker: null,
   invalidated: false,
   pending: false,
   outcome: null,
@@ -53,6 +51,13 @@ function sameResourceSet(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false;
   const rightSet = new Set(right);
   return left.every((value) => rightSet.has(value));
+}
+
+function isSelectableReviewSelection(resources: string[], options: StorageReviewOption[]): boolean {
+  return (
+    resources.length > 0 &&
+    resources.every((id) => options.some((option) => option.id === id && !option.unavailableReason))
+  );
 }
 
 function initialReviewSelection(
@@ -87,6 +92,67 @@ function reviewInputsChanged(
   );
 }
 
+function useReviewLifecycle({
+  controller,
+  review,
+  setReview,
+  savedSettings,
+  capabilities,
+  reviewOptions,
+}: {
+  controller: StorageMaintenanceController;
+  review: ReviewState;
+  setReview: Dispatch<SetStateAction<ReviewState>>;
+  savedSettings: StorageMaintenanceSettings | null;
+  capabilities: StorageCapabilities | null;
+  reviewOptions: StorageReviewOption[];
+}) {
+  useEffect(() => {
+    if (!review.open || !savedSettings || !capabilities) return;
+    if (review.invalidated || !reviewInputsChanged(review, savedSettings, capabilities)) return;
+    if (!review.pending && controller.busy) controller.clearBusy?.();
+    setReview((current) =>
+      current.open
+        ? {
+            ...current,
+            invalidated: true,
+            selected: current.pending ? current.selected : [],
+          }
+        : current,
+    );
+  }, [controller.busy, controller.clearBusy, review, savedSettings, capabilities, setReview]);
+
+  useEffect(() => {
+    if (!review.open || review.pending) return;
+    const selectable = new Set(
+      reviewOptions.filter((option) => !option.unavailableReason).map((option) => option.id),
+    );
+    const selectionChanged = review.selected.some((id) => !selectable.has(id));
+    const busySelection = normalizeResources(controller.busy?.resourceSelection ?? []);
+    const staleBusyApproval =
+      Boolean(controller.busy) &&
+      (selectionChanged ||
+        busySelection.length === 0 ||
+        busySelection.some((id) => !selectable.has(id)));
+    if (selectionChanged) {
+      setReview((current) => {
+        if (!current.open || current.pending) return current;
+        const selected = current.selected.filter((id) => selectable.has(id));
+        return selected.length === current.selected.length ? current : { ...current, selected };
+      });
+    }
+    if (staleBusyApproval) controller.clearBusy?.();
+  }, [
+    controller.busy,
+    controller.clearBusy,
+    review.open,
+    review.pending,
+    review.selected,
+    reviewOptions,
+    setReview,
+  ]);
+}
+
 function useReviewPanel({
   controller,
   savedSettings,
@@ -106,20 +172,22 @@ function useReviewPanel({
 }) {
   const [review, setReview] = useState<ReviewState>(CLOSED_REVIEW);
   const submittingRef = useRef(false);
-  const wasReviewOpen = useRef(false);
   const reviewInvoker = useRef<HTMLElement | null>(null);
+  const reviewInvokerFocusId = useRef<string | null>(null);
 
   const openReview = (resources?: string[], invoker?: HTMLElement | null) => {
     if (!savedSettings || !capabilities || policyDirty || validationIssues.length > 0) return;
     if (!isAdmin || controller.pendingAction) return;
     submittingRef.current = false;
+    const reviewElement = invoker ?? activeElementOrNull();
+    reviewInvoker.current = reviewElement;
+    reviewInvokerFocusId.current = reviewElement?.getAttribute("data-storage-focus-id") ?? null;
     setReview({
       open: true,
       selected: initialReviewSelection(resources, reviewOptions),
       acceptedSelection: [],
       snapshotSettings: JSON.stringify(savedSettings),
       snapshotCapabilities: JSON.stringify(capabilities),
-      invoker: invoker ?? activeElementOrNull(),
       invalidated: false,
       pending: false,
       outcome: null,
@@ -128,37 +196,36 @@ function useReviewPanel({
   };
 
   const closeReview = (options?: { restoreFocus?: boolean }) => {
-    if (options?.restoreFocus === false) reviewInvoker.current = null;
+    const invoker = reviewInvoker.current;
+    const invokerFocusId = reviewInvokerFocusId.current;
+    reviewInvoker.current = null;
+    reviewInvokerFocusId.current = null;
+    let focusTarget = invoker?.isConnected ? invoker : null;
+    if (!focusTarget && invokerFocusId) {
+      focusTarget = document.querySelector<HTMLElement>(
+        `[data-storage-focus-id="${invokerFocusId}"]`,
+      );
+    }
+    if (options?.restoreFocus !== false && focusTarget?.isConnected) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (focusTarget.isConnected) focusTarget.focus({ preventScroll: true });
+        });
+      });
+    }
     controller.clearBusy?.();
     submittingRef.current = false;
     setReview(CLOSED_REVIEW);
   };
 
-  useEffect(() => {
-    if (wasReviewOpen.current && !review.open) {
-      const invoker = reviewInvoker.current;
-      reviewInvoker.current = null;
-      if (invoker?.isConnected) {
-        requestAnimationFrame(() => invoker.focus());
-      }
-    }
-    wasReviewOpen.current = review.open;
-    if (review.open && review.invoker) reviewInvoker.current = review.invoker;
-  }, [review.open, review.invoker]);
-
-  useEffect(() => {
-    if (!review.open || !savedSettings || !capabilities) return;
-    if (review.invalidated || !reviewInputsChanged(review, savedSettings, capabilities)) return;
-    setReview((current) =>
-      current.open
-        ? {
-            ...current,
-            invalidated: true,
-            selected: current.pending ? current.selected : [],
-          }
-        : current,
-    );
-  }, [review, savedSettings, capabilities]);
+  useReviewLifecycle({
+    controller,
+    review,
+    setReview,
+    savedSettings,
+    capabilities,
+    reviewOptions,
+  });
 
   return { review, setReview, submittingRef, openReview, closeReview };
 }
@@ -291,6 +358,23 @@ function canSubmitReview(params: {
   return Boolean(params.savedSettings && params.capabilities);
 }
 
+function markReviewPending(
+  selected: string[],
+  controller: StorageMaintenanceController,
+  setReview: Dispatch<SetStateAction<ReviewState>>,
+  submittingRef: MutableRefObject<boolean>,
+) {
+  submittingRef.current = true;
+  setReview((current) => ({
+    ...current,
+    selected,
+    acceptedSelection: selected,
+    pending: true,
+    outcome: null,
+    previousJobId: controller.cleanupJob?.id ?? null,
+  }));
+}
+
 function useReviewSubmit({
   controller,
   review,
@@ -314,11 +398,19 @@ function useReviewSubmit({
   isAdmin: boolean;
   reviewOptions: StorageReviewOption[];
 }) {
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+  const reviewOptionsRef = useRef(reviewOptions);
+  reviewOptionsRef.current = reviewOptions;
+
   const submitReview = async () => {
+    const currentReview = reviewRef.current;
     if (
       !canSubmitReview({
         submittingRef,
-        review,
+        review: currentReview,
         isAdmin,
         policyDirty,
         validationIssues,
@@ -329,25 +421,16 @@ function useReviewSubmit({
       return;
     }
     if (!savedSettings || !capabilities) return;
-    if (reviewInputsChanged(review, savedSettings, capabilities)) {
+    if (reviewInputsChanged(currentReview, savedSettings, capabilities)) {
       setReview((current) => ({ ...current, invalidated: true, selected: [] }));
       return;
     }
-    const selected = normalizeResources(review.selected).filter((id) =>
-      reviewOptions.some((option) => option.id === id && !option.unavailableReason),
-    );
-    if (selected.length === 0) return;
-    submittingRef.current = true;
-    setReview((current) => ({
-      ...current,
-      selected,
-      acceptedSelection: selected,
-      pending: true,
-      outcome: null,
-      previousJobId: controller.cleanupJob?.id ?? null,
-    }));
+    const selected = normalizeResources(currentReview.selected);
+    if (!isSelectableReviewSelection(selected, reviewOptionsRef.current)) return;
+    const currentController = controllerRef.current;
+    markReviewPending(selected, currentController, setReview, submittingRef);
     try {
-      await controller.runNow(selected);
+      await currentController.runNow(selected);
     } catch {
       submittingRef.current = false;
       setReview((current) => ({
@@ -360,22 +443,25 @@ function useReviewSubmit({
   };
 
   const submitForce = async () => {
-    if (submittingRef.current || !review.open || review.pending || review.outcome) return;
-    if (review.invalidated || !isAdmin || !controller.busy?.forceAvailable) return;
-    const selected = normalizeResources(review.selected);
-    const busySelection = normalizeResources(controller.busy.resourceSelection ?? []);
+    const currentReview = reviewRef.current;
+    const currentController = controllerRef.current;
+    const currentBusy = currentController.busy;
+    if (
+      submittingRef.current ||
+      !currentReview.open ||
+      currentReview.pending ||
+      currentReview.outcome
+    )
+      return;
+    if (currentReview.invalidated || !isAdmin || !currentBusy?.forceAvailable) return;
+    const selected = normalizeResources(currentReview.selected);
+    const busySelection = normalizeResources(currentBusy.resourceSelection ?? []);
+    if (!isSelectableReviewSelection(selected, reviewOptionsRef.current)) return;
+    if (!isSelectableReviewSelection(busySelection, reviewOptionsRef.current)) return;
     if (selected.length === 0 || !sameResourceSet(selected, busySelection)) return;
-    submittingRef.current = true;
-    setReview((current) => ({
-      ...current,
-      selected,
-      acceptedSelection: selected,
-      pending: true,
-      outcome: null,
-      previousJobId: controller.cleanupJob?.id ?? null,
-    }));
+    markReviewPending(selected, currentController, setReview, submittingRef);
     try {
-      await controller.runAnyway();
+      await currentController.runAnyway();
     } catch {
       submittingRef.current = false;
       setReview((current) => ({

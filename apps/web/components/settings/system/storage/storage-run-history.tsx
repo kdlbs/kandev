@@ -76,7 +76,6 @@ export function latestGoCacheRun(runs: StorageMaintenanceRun[]): StorageMaintena
 }
 
 function outcomeRemovedText(summary: StorageRunSummary): string | null {
-  if (summary.hasOtherProviders) return null;
   if (!summary.goCache || summary.goCache.reclaimedBytes <= 0) return null;
   return formatGigabytes(summary.goCache.reclaimedBytes);
 }
@@ -184,6 +183,7 @@ export function StorageCleanupOutcome({
         <span className="min-w-0 break-words">{label}</span>
         {removed && (
           <span className="text-xs text-muted-foreground">
+            {t("system:storageGoBuildCache")}:{" "}
             {t("system:storageOutcomeRemoved", { size: removed })}
           </span>
         )}

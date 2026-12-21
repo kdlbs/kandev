@@ -46,8 +46,8 @@ export function StorageSettingHelp({
       size="icon-sm"
       className={
         compact
-          ? "relative size-7 shrink-0 cursor-help text-muted-foreground after:absolute after:-inset-2 after:content-['']"
-          : "size-11 shrink-0 cursor-help text-muted-foreground sm:size-7"
+          ? "relative size-7 shrink-0 cursor-help text-muted-foreground after:absolute after:-inset-2 after:content-[''] [@media(pointer:coarse)]:size-11"
+          : "size-11 shrink-0 cursor-help text-muted-foreground sm:size-7 [@media(pointer:coarse)]:size-11"
       }
       data-testid={testId}
       aria-label={t("system:storageMoreInformationAbout", { label })}

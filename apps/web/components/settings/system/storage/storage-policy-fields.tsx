@@ -46,11 +46,13 @@ export function SettingRow({
   title,
   description,
   help,
+  helpTestId,
   control,
 }: {
   title: string;
   description: string;
   help: string;
+  helpTestId?: string;
   control: ReactNode;
 }) {
   return (
@@ -58,7 +60,9 @@ export function SettingRow({
       <div className="min-w-0">
         <div className="flex items-center gap-1">
           <SettingsFieldLabel className="text-sm">{title}</SettingsFieldLabel>
-          <StorageSettingHelp label={title}>{help}</StorageSettingHelp>
+          <StorageSettingHelp label={title} testId={helpTestId}>
+            {help}
+          </StorageSettingHelp>
         </div>
         <SettingsFieldDescription className="break-words [overflow-wrap:anywhere]">
           {description}
@@ -107,7 +111,9 @@ export function NumberField({
         className={compact ? "flex min-w-0 flex-1 items-center gap-1" : "flex items-center gap-1"}
       >
         <SettingsFieldLabel htmlFor={testId}>{label}</SettingsFieldLabel>
-        <StorageSettingHelp label={label}>{help}</StorageSettingHelp>
+        <StorageSettingHelp label={label} testId={`${testId}-help`}>
+          {help}
+        </StorageSettingHelp>
       </div>
       <Input
         id={testId}

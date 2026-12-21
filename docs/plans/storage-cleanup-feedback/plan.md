@@ -49,9 +49,10 @@ AC-SYSTEM-PAGE-STORAGE-CONTROLS-001.3 reports a resulting zero after refresh.
 
 ## Expanded rules
 
-Use the shared settings switch, wrap long paths, keep the Go warning with
-its switch and align numeric values at the trailing edge. Suppress invalid
-goals. Let users reveal the dependency directory list on demand.
+Use the shared settings switch, wrap long paths and localized rule summaries,
+keep the Go warning with its switch and align numeric values at the trailing
+edge. Suppress invalid goals. Let users reveal the dependency directory list
+on demand.
 
 ## ASCII UI preview
 

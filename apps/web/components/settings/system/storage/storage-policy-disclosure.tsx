@@ -120,7 +120,7 @@ export function RuleDisclosure({
             )}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground md:flex-1 md:justify-end">
-            <span className="shrink-0 whitespace-nowrap">{summary}</span>
+            <span className="min-w-0 break-words">{summary}</span>
             {size && <span className="shrink-0 tabular-nums">{size}</span>}
           </span>
         </span>

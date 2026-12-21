@@ -262,7 +262,7 @@ describe("StorageRunHistory result details", () => {
     expect(outcome.querySelector(".tabler-icon-check")).toBeNull();
   });
 
-  it("does not present Go bytes as the total for mixed cleanup", () => {
+  it("labels Go bytes instead of presenting them as the total for mixed cleanup", () => {
     renderOutcome([
       makeRun({
         state: "succeeded",
@@ -275,7 +275,8 @@ describe("StorageRunHistory result details", () => {
 
     const outcome = screen.getByTestId("storage-cleanup-outcome");
     expect(outcome.textContent).toContain("Last cleanup succeeded.");
-    expect(outcome.textContent).not.toContain("Removed: 4 GB");
+    expect(outcome.textContent).toContain("Go build cache: Removed 4 GB");
+    expect(outcome.textContent).not.toContain("Removed 6 GB");
     expect(outcome.textContent).not.toContain("Go cache freed 0 GB");
   });
 
