@@ -87,6 +87,8 @@ or while loading. Check phone safe areas and keyboard focus.
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/e2e-tests-workflow-contract_test.py",
+    "apps/web/e2e/scripts/kubernetes-pins.test.ts",
     "apps/backend/internal/system/database/stats_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/shell_snapshot_storage_test.go",
     "apps/web/hooks/use-file-rename-promotion.test.tsx",
@@ -262,6 +264,8 @@ if [ -d /nix/store ]; then
   done
 fi
 (cd "$plugin" && npm ci && make sdk-check check-format test vet audit && make verify-package KANDEV_TOOLING="$KANDEV_HOST_SOURCE/apps/backend")
+python3 .github/scripts/e2e-tests-workflow-contract_test.py
+(cd apps && pnpm --filter @kandev/web exec vitest run --retry=0 e2e/scripts/kubernetes- e2e/scripts/run-e2e.test.ts)
 make build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture
 (cd apps && pnpm --filter @kandev/web e2e:run --host --no-build --shards 1 --project chromium tests/plugins/file-viewer.spec.ts)
 (cd apps && pnpm --filter @kandev/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/plugins/mobile-file-viewer.spec.ts)
@@ -882,6 +886,155 @@ Preserve the old proof separately from the range checks.
       },
       "phone/invalid": {
         "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-invalid.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A single message identifies the malformed record.",
+        "visual": "The error fits the panel with clear space below the toolbar."
+      }
+    }
+  },
+  {
+    "id": "records",
+    "attempt": 5,
+    "revision": "fb24ceda286aa7d2be2adc3dc044eed1b5fa29f3",
+    "digest": "3833aa3a4a420dd7df5baa4140a067f468b77c1e9401ae4583475f53ba8b89a0",
+    "observed": "All seven plugin tests passed, including split UTF-8, escaped quotes, malformed data, backward paging and disposal. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/plugin.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/plugin.txt": "ebdc14a23331f66809b1610c4e08a0e8ddd1afa6dbbef177a2015464ddfbbeea"
+    },
+    "verdict": "pass",
+    "resolution": "Moved the E2E version assertion to the existing test that runs the backend build step. The viewer, package and rendered inputs are unchanged."
+  },
+  {
+    "id": "paging",
+    "attempt": 5,
+    "revision": "fb24ceda286aa7d2be2adc3dc044eed1b5fa29f3",
+    "digest": "3833aa3a4a420dd7df5baa4140a067f468b77c1e9401ae4583475f53ba8b89a0",
+    "observed": "Desktop and phone opened the first page with one 64 KiB window, reached page 440 and navigated beyond 64 MiB. Both legacy viewer tests passed. All 28 workflow tests and 68 web tests passed. The build received the expected version. The test rejected an incorrect version. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/smoke4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/legacy4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/kube-red.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/version-green.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/version-negative.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/pin-command.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/smoke4.txt": "090cd9679061163a6f3b95c2451dbd41553252490b4f57b0a3844fd70b2a7241",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/legacy4.txt": "bdd2a59f3bc974d06eec11b2f008fcdc8ee4ccb62e401e8e4536c40a21194b25",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/kube-red.txt": "bd952b82ad92ef08f76f6185abd2a2dc9518a6c753f04762ae2ac9e0fcdcc41c",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/version-green.txt": "826ac7eb6ef3497da45f6e99fce041f3517fe90908cc1f6ca6b8e1ce9331bf49",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/version-negative.txt": "938585a8b8c51f31a33bf988daad3b7c7b38d35be0d8330a48d7d06ec26b51f1",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/pin-command.txt": "425d43ed13fe89c610365abb3252be75b00449e810afbf2c0d93d877ae4f85b7",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-first.png": "9160e13ca4c19d07c1e04386a2fbe8a4eb43633d8bc4b430d9194bc619860073",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-first.png": "f831d624e97c235f5aeaf90576b2ba5340e2b28486fad3939981eec4d17202f7",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-last.png": "597189ecec6dc69c7a3a200be765170c151e2e62fdf0aed1f6d72bb5df8a474d",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-last.png": "60d257e1e0656790423be345edab1aec0a152acc3206ec8eae6951b04ce7d13c",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/narrow-controls.png": "80ab0562d28671846199200c50e64e88346e8cbac8de87b674ecdf49e742d7d6"
+    },
+    "verdict": "pass",
+    "resolution": "Moved the E2E version assertion to the existing test that runs the backend build step. The viewer, package and rendered inputs are unchanged.",
+    "review": {
+      "desktop/first": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-first.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows 25 rows without asking for an initial page or an exact count.",
+        "visual": "The row range is distinct from the jump field. Horizontal scrolling stays inside the table."
+      },
+      "phone/first": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-first.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows 25 rows without asking for an initial page or an exact count.",
+        "visual": "The row range is distinct from the jump field. Horizontal scrolling stays inside the table."
+      },
+      "desktop/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "phone/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "narrow/controls": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/narrow-controls.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The page input and Go stay together above the Previous and Next buttons.",
+        "visual": "At 390 pixels wide the footer wraps without clipping labels. The controls retain touch height."
+      }
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 5,
+    "revision": "fb24ceda286aa7d2be2adc3dc044eed1b5fa29f3",
+    "digest": "3833aa3a4a420dd7df5baa4140a067f468b77c1e9401ae4583475f53ba8b89a0",
+    "observed": "The browser tests verified cancellation before the first read, retry after a file change, invalid input, limits and interruption during a jump. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/smoke4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/legacy4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/smoke4.txt": "090cd9679061163a6f3b95c2451dbd41553252490b4f57b0a3844fd70b2a7241",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/legacy4.txt": "bdd2a59f3bc974d06eec11b2f008fcdc8ee4ccb62e401e8e4536c40a21194b25",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-retry.png": "2d8927dad9aa0e24f6c42fb086325283b0e94afdccf95a35b73f121545267962",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-retry.png": "da67c04fec222f34f387df09ebf7dee98cea139879cf2d7d6601b7fe680cc244",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-limit.png": "7334677408292dd1f8bbc533667ab79b1382856d39d738fb61b81ecfb69608f0",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-limit.png": "8680508dca0b6e3e91f84240f7d40ed1ffe3ce0fdeb5849b4e6e61aed62f021a",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-invalid.png": "7e780dcb37cdd1b59e7931cee3fb6eb1e4efec9f1e5a5e520e5304d1152e3641",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-invalid.png": "a019f87394a2cf848e93c45a6ad096448f6cb44799ca2bc08e885be4d972a3d3"
+    },
+    "verdict": "pass",
+    "resolution": "Moved the E2E version assertion to the existing test that runs the backend build step. The viewer, package and rendered inputs are unchanged.",
+    "review": {
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retry preview offers one way to select the changed file again.",
+        "visual": "The alert and retry action are visible together within the file panel."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retry preview offers one way to select the changed file again.",
+        "visual": "The alert and retry action are visible together within the file panel."
+      },
+      "desktop/limit": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-limit.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The message names the record size limit.",
+        "visual": "The 64 KiB limit is readable without horizontal scrolling."
+      },
+      "phone/limit": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-limit.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The message names the record size limit.",
+        "visual": "The 64 KiB limit is readable without horizontal scrolling."
+      },
+      "desktop/invalid": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/desktop-invalid.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A single message identifies the malformed record.",
+        "visual": "The error fits the panel with clear space below the toolbar."
+      },
+      "phone/invalid": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ci-pins/phone-invalid.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "A single message identifies the malformed record.",
