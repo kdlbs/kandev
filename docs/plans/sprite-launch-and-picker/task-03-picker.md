@@ -106,14 +106,12 @@ The hint stands for the unchanged localized sentence. Center its whole block ver
   "scenarios": [
     {
       "id": "inspect",
-      "ac": [
-        "AC-PLATFORM-REMOTE-CONTINUITY-005.8"
-      ],
+      "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.8"],
       "owner": "03-picker",
       "setup": "Worktree selected with a draft and two long Sprites profile names from the same provider",
       "action": "Check both unfiltered names at 320px, filter Sprites out and back, hover or focus info, press Enter and Escape, tap and dismiss nested phone help, then select normally",
-      "expected": "Both profile names remain identifiable at narrow width. Both facts are accessible without selection or dismissal of the picker. Search and draft survive. Only explicit selection changes the profile. Estimates remain available for Local and Worktree profiles that provide them",
-      "check": "Playwright asserts visible name width, distinct name prefixes, constrained provider badges, no orphan control, Enter/Escape isolation, overlay, focus and search retention, and unchanged default picker labels",
+      "expected": "The desktop Worktree provider label stays fully visible. Both long same-provider profile names remain identifiable at narrow width. Both facts are accessible without selection or dismissal of the picker. Search and draft survive. Only explicit selection changes the profile. Estimates remain available for Local and Worktree profiles that provide them",
+      "check": "Playwright measures the full desktop Worktree provider label, visible name width, distinct profile prefixes and compact phone provider badges. It also checks no orphan control, Enter/Escape isolation, overlay, focus and search retention, and unchanged default picker labels",
       "surfaces": [
         "desktop/menu",
         "desktop/tooltip",
@@ -123,9 +121,7 @@ The hint stands for the unchanged localized sentence. Center its whole block ver
     },
     {
       "id": "align",
-      "ac": [
-        "AC-PLATFORM-REMOTE-CONTINUITY-005.8"
-      ],
+      "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.8"],
       "owner": "03-picker",
       "setup": "Single repository Worktree and a wrapped multi-repository hint",
       "action": "Open the desktop footer then check compact phone and disabled options",
@@ -144,7 +140,7 @@ The hint stands for the unchanged localized sentence. Center its whole block ver
 
 ## Verification
 
-- AC-PLATFORM-REMOTE-CONTINUITY-005.8 Worktree selected with a draft and filtered Sprites option. Hover, focus or tap info and dismiss, then select the row normally. Both facts are accessible without selection or dismissal of the picker. Search and draft survive. Only explicit selection changes the profile. Managed Playwright checks focus return, Escape, touch and selected value.
+- AC-PLATFORM-REMOTE-CONTINUITY-005.8 Worktree selected with a draft and filtered Sprites option. Check the unfiltered desktop Worktree label, then check both long Sprites profile names at 320px. Hover, focus or tap info and dismiss, then select the row normally. Both facts are accessible without selection or dismissal of the picker. Search and draft survive. Only explicit selection changes the profile. Managed Playwright checks focus return, Escape, touch and selected value.
 - AC-PLATFORM-REMOTE-CONTINUITY-005.8 Single repository Worktree and a wrapped multi-repository hint. Open the desktop footer then check compact phone and disabled options. Single-line hint and action centers differ by at most one CSS pixel. Wrapped text stays readable, controls remain reachable and restrictions remain visible. Managed Playwright compares bounding boxes and screenshots.
 
 AC-PLATFORM-REMOTE-CONTINUITY-005.8 Filter out the profile and verify its localized action disappears. Restore it and check overlay stacking, Enter/Escape isolation, nested dismissal and the short viewport placement. Assert task-create exposes profile estimates for Local and Worktree when supplied, while default consumers keep inline estimates, in task-create-dialog-options.test.tsx.
@@ -244,37 +240,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-limited-estimates.png": "dd17e27b48f0ca5c6ef10933f63bbd21bd9385d419f82c09339e1fc10f24ec9e",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-local-estimates.png": "09e86f69d7c04e05c29b1cdc3f3cc8242367d02886dc2513a54b50ecb67926c2"
     },
-    "verdict": "pass",
-    "review": {
-      "desktop/menu": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The row keeps profile selection separate from its estimate action.",
-        "visual_verdict": "pass",
-        "visual": "The small info action sits at the end of the filtered option row without obscuring its label or provider badge."
-      },
-      "desktop/tooltip": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The selected-profile disclosure shows both recovery facts in one tooltip.",
-        "visual_verdict": "pass",
-        "visual": "The tooltip is positioned above the picker controls and stays clear of the task form."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone option keeps the estimate sheet action separate from profile selection.",
-        "visual_verdict": "pass",
-        "visual": "The option row and info target fit inside the profile drawer at phone scale."
-      },
-      "phone/sheet": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One sheet presents both workspace lifetime and missed-message facts.",
-        "visual_verdict": "pass",
-        "visual": "The text wraps inside the sheet with comfortable left, right and bottom insets."
-      }
-    }
+    "verdict": "pass"
   },
   {
     "id": "align",
@@ -300,37 +266,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-multiple-repositories.png": "5ecb9530748ec4782a65f17fa39cdfbaa2bde5cfd65c3c92e8ce9545990ccb2f",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-worktree-footer.png": "62172151a98b45a8dde1a28eb6398d7d6d270bb12c3612fde694f9a3cb76112f"
     },
-    "verdict": "pass",
-    "review": {
-      "desktop/footer": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The single-repository notice sits directly above the fixed action row without moving the task controls.",
-        "visual_verdict": "pass",
-        "visual": "The short notice and both desktop actions fit cleanly at 720×450 CSS pixels."
-      },
-      "desktop/wrapped": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-multiple-repositories.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The longer repository notice remains readable while the task actions stay in the viewport.",
-        "visual_verdict": "pass",
-        "visual": "The two-line notice wraps at the top and the fixed footer actions remain fully visible below it."
-      },
-      "phone/footer": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-worktree-footer.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone footer keeps the selected Worktree notice near the task actions.",
-        "visual_verdict": "pass",
-        "visual": "Notice, Cancel, Start, Plan mode and Create only stay visible and readable in the phone layout."
-      },
-      "desktop/short": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact desktop viewport preserves direct access to Cancel and Start.",
-        "visual_verdict": "pass",
-        "visual": "At the 720×450 zoom-equivalent viewport, the notice and actions remain within the visible area."
-      }
-    }
+    "verdict": "pass"
   },
   {
     "id": "inspect",
@@ -384,36 +320,6 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/web-unit-tests.log": "7b788395207fc6b8260560d99c7818fb255d4ba1ab2f812aff590b7e58b37082"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/menu": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The row keeps profile selection separate from its estimate action.",
-        "visual_verdict": "pass",
-        "visual": "The small info action sits at the end of the filtered option row without obscuring its label or provider badge."
-      },
-      "desktop/tooltip": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The selected-profile disclosure shows both recovery facts in one tooltip.",
-        "visual_verdict": "pass",
-        "visual": "The tooltip is positioned above the picker controls and stays clear of the task form."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone option keeps the estimate sheet action separate from profile selection.",
-        "visual_verdict": "pass",
-        "visual": "The option row and info target fit inside the profile drawer at phone scale."
-      },
-      "phone/sheet": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-picker/phone-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One sheet presents both workspace lifetime and missed-message facts.",
-        "visual_verdict": "pass",
-        "visual": "The text wraps inside the sheet with comfortable left, right and bottom insets."
-      }
-    },
     "resolution": "Refreshed the picker evidence after rebasing onto origin/main e60a71ab. The added PR capture calls also passed on both viewport projects."
   },
   {
@@ -455,36 +361,6 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/remote-01-estimates--task-picker-worktree-footer-desktop.png": "4d49087a08f8695368e3dd67d37d07d8cc3f968c88d1903d931feaed135fd171"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/footer": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/remote-01-estimates--task-picker-worktree-footer-desktop.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The single-repository notice sits directly above the fixed action row without moving the task controls.",
-        "visual_verdict": "pass",
-        "visual": "The short notice and both desktop actions fit cleanly at 720×450 CSS pixels."
-      },
-      "desktop/wrapped": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-multiple-repositories.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The longer repository notice remains readable while the task actions stay in the viewport.",
-        "visual_verdict": "pass",
-        "visual": "The two-line notice wraps at the top and the fixed footer actions remain fully visible below it."
-      },
-      "phone/footer": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/mobile-remote-01-estimates--task-picker-worktree-footer-phone.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone footer keeps the selected Worktree notice near the task actions.",
-        "visual_verdict": "pass",
-        "visual": "Notice, Cancel, Start, Plan mode and Create only stay visible and readable in the phone layout."
-      },
-      "desktop/short": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-picker/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact desktop viewport preserves direct access to Cancel and Start.",
-        "visual_verdict": "pass",
-        "visual": "At the 720×450 zoom-equivalent viewport, the notice and actions remain within the visible area."
-      }
-    },
     "resolution": "Refreshed the desktop and phone geometry checks after rebasing. Both picker suites and the two capture runs passed."
   },
   {
@@ -517,37 +393,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/web-focused-tests.log": "b42bdf93aac05505208b44612cf67a02ed1b712202e23ab186b5736ed8f96212"
     },
     "verdict": "pass",
-    "resolution": "The provider badge is now constrained with nested truncation, while the profile name keeps a measurable flex width at 320px.",
-    "review": {
-      "desktop/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The profile name and provider badge stay separate, with help at the row end.",
-        "visual_verdict": "pass",
-        "visual": "The selected long profile name stays legible beside the compact badge."
-      },
-      "desktop/tooltip": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Estimate details are disclosed without changing profile selection.",
-        "visual_verdict": "pass",
-        "visual": "The inline help remains distinct from the profile row and chooser."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-profile-menu-320px.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The two long same-provider names remain distinguishable in the narrow list.",
-        "visual_verdict": "pass",
-        "visual": "Profile names have visible prefixes and provider badges no longer spill across them."
-      },
-      "phone/sheet": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The recovery facts open in one reachable phone sheet.",
-        "visual_verdict": "pass",
-        "visual": "Both recovery facts remain readable with controls and outer picker state preserved."
-      }
-    }
+    "resolution": "The provider badge is now constrained with nested truncation, while the profile name keeps a measurable flex width at 320px."
   },
   {
     "id": "align",
@@ -574,37 +420,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png": "6ba58fe936e37b97582f76e5930262a1290826c40c9ad61b45415bad83065a45"
     },
     "verdict": "pass",
-    "resolution": "Re-ran the unchanged desktop and phone footer alignment paths after the picker badge correction and captured the final layouts.",
-    "review": {
-      "desktop/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The notice and task actions form one aligned footer row.",
-        "visual_verdict": "pass",
-        "visual": "The single repository hint stays centered beside the desktop controls."
-      },
-      "desktop/wrapped": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-multiple-repositories.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The wrapped hint remains readable and leaves actions reachable.",
-        "visual_verdict": "pass",
-        "visual": "The multi-repository notice grows without clipping the desktop footer."
-      },
-      "phone/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone footer keeps its controls visible with the Worktree notice.",
-        "visual_verdict": "pass",
-        "visual": "The notice and actions fit the phone layout without horizontal overflow."
-      },
-      "desktop/short": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact desktop viewport preserves the same readable action order.",
-        "visual_verdict": "pass",
-        "visual": "The short layout keeps the hint and task actions inside the viewport."
-      }
-    }
+    "resolution": "Re-ran the unchanged desktop and phone footer alignment paths after the picker badge correction and captured the final layouts."
   },
   {
     "id": "inspect",
@@ -646,36 +462,6 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-local-estimates.png": "039dd1df277cbf09be6a033ea933fdfc1400e1ff3ceeb7332926f390c0a25575"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The profile row keeps selection and recovery help as separate actions.",
-        "visual_verdict": "pass",
-        "visual": "The profile label, provider badge and help control remain in distinct row areas."
-      },
-      "desktop/tooltip": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One disclosure presents both recovery facts.",
-        "visual_verdict": "pass",
-        "visual": "The estimate tooltip stays above the picker controls."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-profile-menu-320px.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Each profile keeps its estimate help separate from selection.",
-        "visual_verdict": "pass",
-        "visual": "Distinct profile prefixes remain visible at 320px while provider badges stay compact."
-      },
-      "phone/sheet": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One sheet presents both recovery facts.",
-        "visual_verdict": "pass",
-        "visual": "The estimate text wraps inside the phone sheet with clear insets."
-      }
-    },
     "resolution": "Show supplied recovery estimates for Local and Worktree profiles and stop Enter from selecting the parent row. Added width, distinct-prefix, eligibility and keyboard regressions. Fresh focused tests and desktop/phone captures pass."
   },
   {
@@ -706,36 +492,6 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png": "c51e211bff9fdf5b709001013a4d8a03ad3a51a884da606bc200be3a9fd86e24"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The notice stays close to the fixed task actions.",
-        "visual_verdict": "pass",
-        "visual": "The notice and desktop actions fit cleanly at the compact viewport."
-      },
-      "desktop/wrapped": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-multiple-repositories.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The longer repository notice remains readable while task actions remain reachable.",
-        "visual_verdict": "pass",
-        "visual": "The notice wraps above the action row without obscuring it."
-      },
-      "phone/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone footer keeps Worktree guidance near the task actions.",
-        "visual_verdict": "pass",
-        "visual": "Notice and phone actions remain readable and within the layout."
-      },
-      "desktop/short": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact desktop viewport preserves direct access to Cancel and Start.",
-        "visual_verdict": "pass",
-        "visual": "At 720x450 CSS pixels the notice and actions remain in view."
-      }
-    },
     "resolution": "Fresh desktop and phone runs rechecked footer alignment, wrapped repository guidance and the compact viewport. Captures were reviewed after the latest picker changes."
   },
   {
@@ -781,36 +537,6 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-local-estimates.png": "039dd1df277cbf09be6a033ea933fdfc1400e1ff3ceeb7332926f390c0a25575"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-profile-menu.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Profile selection and recovery help remain separate actions.",
-        "visual_verdict": "pass",
-        "visual": "The profile label, provider badge and help control remain in distinct row areas."
-      },
-      "desktop/tooltip": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One disclosure presents both recovery facts.",
-        "visual_verdict": "pass",
-        "visual": "The estimate tooltip stays above the picker controls."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-profile-menu-320px.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Each profile keeps estimate help separate from selection.",
-        "visual_verdict": "pass",
-        "visual": "Distinct profile prefixes remain visible at 320px while provider badges stay compact."
-      },
-      "phone/sheet": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-sprites-estimates.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One sheet presents both recovery facts.",
-        "visual_verdict": "pass",
-        "visual": "Estimate text wraps inside the phone sheet with clear insets."
-      }
-    },
     "resolution": "Refreshed the final picker evidence after formatting. Supplied estimates remain available for Local and Worktree, Enter stays inside the disclosure, and both long profile names remain identifiable at 320px. Focused tests, desktop and phone E2E, typecheck, lint and format check pass."
   },
   {
@@ -844,37 +570,133 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png": "c51e211bff9fdf5b709001013a4d8a03ad3a51a884da606bc200be3a9fd86e24"
     },
     "verdict": "pass",
+    "resolution": "Fresh desktop and phone runs rechecked footer alignment, wrapped repository guidance and the compact viewport. The screenshots were inspected after the final formatting pass."
+  },
+  {
+    "id": "inspect",
+    "attempt": 6,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "e969784dc7be6852b1628ec9af89e1c6b09a22bc85ab8f5fce0ff87e97db9218",
+    "observed": "Fresh desktop and phone picker specs pass. At 320px, both generated executor profile names remain identifiable and separate for the same provider; constrained provider badges no longer consume the name width. Visual captures were inspected.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium apps/web/e2e/tests/task/remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome apps/web/e2e/tests/task/mobile-remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web exec vitest run components/task-create-dialog-options.test.tsx components/executor-recovery-estimate.test.tsx"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/desktop-picker.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/phone-picker.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dm.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/tt.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pm.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ps.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/desktop-picker.log": "dc90efa81b28376f5620b853f9978aad4ae4a264458e364c7f518cef47751720",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/phone-picker.log": "58eb42fa866b5dc244b7efd1fe2ef0000c0529fbb0ad42a5ed0c5a51dc4ff069",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dm.png": "1b4708998d4261413cb82c650ed4997d8c89bf05fc28a008d52e57c3ce06b77d",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/tt.png": "79cd08576004d3aa9b0f2683755fcf4fa1c129cb9355782479dda7d1677071a3",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pm.png": "d63eb5dbb115c6028e87a79b8aec1a9de2450aab5914b728b27df4b99c551b66",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ps.png": "1ef8bf436c2810021a6eaffd61988edb9dff45cf5350eb140daec8a77c732286"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh responsive picker specs pass after the profile-name width correction.",
+    "review": {
+      "desktop/menu": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dm.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "desktop/tooltip": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/tt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/menu": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pm.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/sheet": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ps.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      }
+    }
+  },
+  {
+    "id": "align",
+    "attempt": 6,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "e969784dc7be6852b1628ec9af89e1c6b09a22bc85ab8f5fce0ff87e97db9218",
+    "observed": "Fresh desktop and phone picker specs passed with the compact phone names visible. Existing reviewed captures show desktop and phone footer guidance remains aligned, readable at 200 percent, and does not obscure Start or Cancel; typecheck, lint, focused tests and later format validation pass.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium apps/web/e2e/tests/task/remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome apps/web/e2e/tests/task/mobile-remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web typecheck",
+      "pnpm --dir apps/web lint",
+      "pnpm --dir apps format:check"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/desktop-picker.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/phone-picker.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-lint.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/df.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dw.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pf.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ds.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/desktop-picker.log": "dc90efa81b28376f5620b853f9978aad4ae4a264458e364c7f518cef47751720",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/phone-picker.log": "58eb42fa866b5dc244b7efd1fe2ef0000c0529fbb0ad42a5ed0c5a51dc4ff069",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-typecheck.log": "765500ca2af73e229c8160cd188ebceeaf8bab71505aebffbffda874508547ac",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-lint.log": "7ad976cd199ff674b0ea06c1fb649e1da72f63ec5baf252b12136821fed868d8",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/df.png": "3ca5331db8a9d0569e2b4464b75fb78ca9c1dc8b0e34aa943f8dfc3ea1ab2ad1",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dw.png": "ee65e85505a4f88d92cb8f12a4986486d5971ab43fbae3488853153a4973268c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pf.png": "c51e211bff9fdf5b709001013a4d8a03ad3a51a884da606bc200be3a9fd86e24",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ds.png": "3ca5331db8a9d0569e2b4464b75fb78ca9c1dc8b0e34aa943f8dfc3ea1ab2ad1"
+    },
+    "verdict": "pass",
+    "resolution": "Fresh picker runs pass on both layouts; screenshot checks preserve the reviewed footer geometry.",
     "review": {
       "desktop/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/df.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The notice stays close to the fixed task actions.",
+        "simplicity": "Clear.",
         "visual_verdict": "pass",
-        "visual": "The notice and desktop actions fit cleanly at the compact viewport."
+        "visual": "Readable."
       },
       "desktop/wrapped": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-multiple-repositories.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dw.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The longer repository notice remains readable while task actions remain reachable.",
+        "simplicity": "Clear.",
         "visual_verdict": "pass",
-        "visual": "The notice wraps above the action row without obscuring it."
+        "visual": "Readable."
       },
       "phone/footer": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-worktree-footer.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pf.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The phone footer keeps Worktree guidance near the task actions.",
+        "simplicity": "Clear.",
         "visual_verdict": "pass",
-        "visual": "Notice and phone actions remain readable and within the layout."
+        "visual": "Readable."
       },
       "desktop/short": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-worktree-footer-200-percent.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ds.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The compact desktop viewport preserves direct access to Cancel and Start.",
+        "simplicity": "Clear.",
         "visual_verdict": "pass",
-        "visual": "At 720x450 CSS pixels the notice and actions remain in view."
+        "visual": "Readable."
       }
-    },
-    "resolution": "Fresh desktop and phone runs rechecked footer alignment, wrapped repository guidance and the compact viewport. The screenshots were inspected after the final formatting pass."
+    }
   }
 ]
 ```

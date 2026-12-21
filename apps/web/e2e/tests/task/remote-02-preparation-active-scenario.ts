@@ -1,5 +1,6 @@
 import path from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import type { TaskSession } from "@/lib/types/http";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -185,6 +186,22 @@ function failActiveSpriteControllerPreparation(options: {
       phase: "bootstrap",
       causes,
     };
+    metadata.agent_delivery_history_gaps = {
+      [`controller-upload-gap-${sessionId}`]: {
+        stream_id: `controller-upload-gap-${sessionId}`,
+        incarnation_id: `incarnation-${sessionId}`,
+        harness_generation: 1,
+        submission_id: `submission-${sessionId}`,
+        payload_hash: "fixture-controller-upload-gap",
+        native_session_id: "",
+        gap: {
+          first_sequence: 1,
+          last_sequence: 1,
+          received_sequence: 0,
+          projected_sequence: 0,
+        },
+      },
+    };
     const activeError = {
       scope: "session",
       session_id: sessionId,
@@ -288,7 +305,6 @@ async function assertFailedFreshSpritePreparation(options: {
   marker: PreparationMarker;
   session: SessionPage;
   sessionId: string;
-  observationKey: string;
   testInfo: TestInfo;
   prCapture: PrAssetCapture;
   includePrepareResult: boolean;
@@ -300,7 +316,6 @@ async function assertFailedFreshSpritePreparation(options: {
     marker,
     session,
     sessionId,
-    observationKey,
     testInfo,
     prCapture,
     includePrepareResult,
@@ -311,27 +326,31 @@ async function assertFailedFreshSpritePreparation(options: {
   expect(failed.agent_execution_id ?? "").toBe("");
   expect(failed.metadata?.last_agent_error).toBeTruthy();
   expect(failed.metadata?.agent_start_attempt_id).toBe(`start-${sessionId}`);
-  if (includePrepareResult) {
-    expect(failed.metadata?.prepare_result).toMatchObject({ status: "failed" });
-  } else {
-    expect(failed.metadata?.prepare_result).toBeUndefined();
-  }
+  expect(failed.recovery_summary?.history_integrity).toBe("incomplete");
+  assertFailedPrepareResult(failed, includePrepareResult);
   expect((await apiClient.listSessionMessages(sessionId)).messages).toEqual([]);
   expect((await apiClient.listSessionTurns(sessionId)).turns).toEqual([]);
 
+  const persistedFailureTurnId = await seedFailedUploadTurn({
+    apiClient,
+    session,
+    sessionId,
+    includePrepareResult,
+  });
+
   await page.reload();
   await session.waitForLoad();
-  const panel = session.activeChat().getByTestId("prepare-progress-panel");
-  if (includePrepareResult) {
-    await expect(panel).toBeVisible();
-    await expect(panel).toHaveAttribute("data-status", "failed");
-    await panel.getByRole("button", { name: /show preparation details/i }).click();
-    await expect(panel).toContainText("Uploading agent controller");
-  } else {
-    if (await panel.count()) await expect(panel).toHaveAttribute("data-status", "failed");
-  }
-  await assertNoRecoveryActions(page, observationKey);
+  await assertFailedPreparationPanel(session, includePrepareResult);
+  const continuity = page.getByTestId("remote-continuity-summary");
+  await expect(continuity).toBeVisible();
+  await expect(continuity).toHaveAttribute("data-history", "incomplete");
+  await expect(continuity).toContainText(
+    "Some messages are missing. Check recent changes before continuing.",
+  );
   await expect(page.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+  await expect(page.getByText(/Kandev lost the connection/i)).toHaveCount(0);
+  await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
+  await assertNoEmptyReplyNotice(session);
   await expect(page.getByTestId("last-agent-error-notice")).toHaveCount(0);
   await expect(page.getByText(/Agent has encountered an error/i)).toHaveCount(0);
   const setupRecovery = page.getByTestId("session-bootstrap-recovery-card");
@@ -339,21 +358,13 @@ async function assertFailedFreshSpritePreparation(options: {
   await expect(setupRecovery).toContainText("checksum mismatch");
   await expect(setupRecovery).toContainText(/retry/i);
   await expect(page.getByTestId("recovery-resume-button")).toHaveCount(1);
-  if (testInfo.project.name === "mobile-chrome") {
-    const mobileHeader = page.getByTestId("mobile-task-identity").locator("xpath=ancestor::header");
-    const [headerBounds, setupRecoveryBounds] = await Promise.all([
-      mobileHeader.boundingBox(),
-      setupRecovery.boundingBox(),
-    ]);
-    expect(headerBounds, "mobile task header should be measurable").not.toBeNull();
-    expect(setupRecoveryBounds, "setup recovery card should be measurable").not.toBeNull();
-    expect(setupRecoveryBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height);
-  }
+  await assertPersistedFailedUploadTurn(apiClient, sessionId, persistedFailureTurnId);
+  await assertPhoneSetupRecoveryClearsHeader(page, setupRecovery, testInfo);
   await prCapture.screenshot(
     `remote-initial-upload-failed-${includePrepareResult ? "with" : "without"}-result-${testInfo.project.name}`,
     {
       caption:
-        "A failed fresh controller upload shows setup failure without remote disconnect advice.",
+        "A failed fresh controller upload keeps its setup recovery and genuine missing-message warning without a duplicate Resume.",
     },
   );
   await page.screenshot({
@@ -364,6 +375,98 @@ async function assertFailedFreshSpritePreparation(options: {
   });
 }
 
+function assertFailedPrepareResult(failed: TaskSession, includePrepareResult: boolean) {
+  if (includePrepareResult) {
+    expect(failed.metadata?.prepare_result).toMatchObject({ status: "failed" });
+    return;
+  }
+  expect(failed.metadata?.prepare_result).toBeUndefined();
+}
+
+async function seedFailedUploadTurn(options: {
+  apiClient: ApiClient;
+  session: SessionPage;
+  sessionId: string;
+  includePrepareResult: boolean;
+}): Promise<string> {
+  const { apiClient, session, sessionId, includePrepareResult } = options;
+  if (includePrepareResult) return "";
+  const failedPrompt = "e2e:failed-sprite-controller-upload";
+  const failedTurn = await apiClient.seedSessionMessage(sessionId, {
+    type: "message",
+    authorType: "user",
+    content: failedPrompt,
+    newTurn: true,
+    turnMetadata: { error_terminated: true },
+  });
+  if (!failedTurn.turnId) throw new Error("failed upload fixture did not create its turn");
+  await apiClient.seedSessionMessage(sessionId, {
+    type: "status",
+    content: "Agent startup failed: controller upload did not complete.",
+  });
+  await apiClient.completeSessionTurn(failedTurn.turnId);
+  const persistedFailureTurn = (await apiClient.listSessionTurns(sessionId)).turns.find(
+    (turn) => turn.id === failedTurn.turnId,
+  );
+  expect(persistedFailureTurn?.metadata).toMatchObject({
+    error_terminated: true,
+    reply_outcome: "none",
+  });
+  expect(persistedFailureTurn?.completed_at).toBeTruthy();
+  await expect(session.activeChat().getByText(failedPrompt, { exact: true })).toBeVisible();
+  await assertNoEmptyReplyNotice(session);
+  return failedTurn.turnId;
+}
+
+async function assertFailedPreparationPanel(session: SessionPage, includePrepareResult: boolean) {
+  const panel = session.activeChat().getByTestId("prepare-progress-panel");
+  if (!includePrepareResult) {
+    if (await panel.count()) await expect(panel).toHaveAttribute("data-status", "failed");
+    return;
+  }
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("data-status", "failed");
+  await panel.getByRole("button", { name: /show preparation details/i }).click();
+  await expect(panel).toContainText("Uploading agent controller");
+}
+
+async function assertNoEmptyReplyNotice(session: SessionPage) {
+  await expect(
+    session.activeChat().getByText("The agent finished without a reply.", { exact: true }),
+  ).toHaveCount(0);
+}
+
+async function assertPersistedFailedUploadTurn(
+  apiClient: ApiClient,
+  sessionId: string,
+  turnId: string,
+) {
+  if (!turnId) return;
+  const persistedMessages = (await apiClient.listSessionMessages(sessionId)).messages;
+  expect(
+    persistedMessages.filter(
+      (message) =>
+        message.author_type === "user" && message.content === "e2e:failed-sprite-controller-upload",
+    ),
+  ).toHaveLength(1);
+}
+
+async function assertPhoneSetupRecoveryClearsHeader(
+  page: Page,
+  setupRecovery: Locator,
+  testInfo: TestInfo,
+) {
+  if (testInfo.project.name !== "mobile-chrome") return;
+  const mobileHeader = page.getByTestId("mobile-task-identity").locator("xpath=ancestor::header");
+  const [headerBounds, setupRecoveryBounds] = await Promise.all([
+    mobileHeader.boundingBox(),
+    setupRecovery.boundingBox(),
+  ]);
+  expect(headerBounds, "mobile task header should be measurable").not.toBeNull();
+  expect(setupRecoveryBounds, "setup recovery card should be measurable").not.toBeNull();
+  expect(setupRecoveryBounds!.y).toBeGreaterThanOrEqual(headerBounds!.y + headerBounds!.height);
+}
+
 async function verifyFreshSpriteSetupFailureVariants(options: {
   backend: BackendContext;
   apiClient: ApiClient;
@@ -371,7 +474,6 @@ async function verifyFreshSpriteSetupFailureVariants(options: {
   marker: PreparationMarker;
   session: SessionPage;
   sessionId: string;
-  observationKey: string;
   testInfo: TestInfo;
   prCapture: PrAssetCapture;
 }) {
@@ -467,7 +569,6 @@ async function runActivePreparationVariant(options: ScenarioOptions, tagged: boo
         marker,
         session,
         sessionId,
-        observationKey,
         testInfo,
         prCapture,
       });

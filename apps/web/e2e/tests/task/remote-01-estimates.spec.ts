@@ -43,10 +43,24 @@ test("recovery estimates follow the selected profile without moving task control
     await selector.click();
     const search = testPage.getByPlaceholder("Search profiles...");
     const spritesOption = testPage.getByRole("option").filter({ hasText: profiles.sprites.name });
+    const worktreeOption = testPage.getByRole("option").filter({ hasText: profiles.worktree.name });
+    const worktreeProviderLabel = worktreeOption
+      .getByTestId("executor-profile-option-provider")
+      .locator("span");
     const spritesInfo = testPage.getByRole("button", {
       name: `View recovery estimates for ${profiles.sprites.name}`,
     });
     await expect(spritesOption).toBeVisible();
+    await expect(worktreeOption).toBeVisible();
+    const providerLabelWidth = await worktreeProviderLabel.evaluate((element) => ({
+      visible: element.clientWidth,
+      content: element.scrollWidth,
+    }));
+    expect(providerLabelWidth.content).toBeLessThanOrEqual(providerLabelWidth.visible);
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("desktop-unfiltered-profile-menu.png"),
+    });
     await expect(spritesOption).not.toContainText("Files stay until the workspace is removed");
     await expect(spritesInfo).toBeVisible();
     await search.fill("profile that does not exist");

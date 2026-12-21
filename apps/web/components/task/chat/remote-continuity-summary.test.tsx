@@ -74,6 +74,8 @@ vi.mock("react-i18next", () => ({
         "task:sessionRecoveryFailedDetail": "The session could not be recovered.",
         "task:recoveryDetailsTitle": "Session details",
         "task:recoveryDetails": "Details",
+        "task:recoveryHistoryIncompleteAdvice":
+          "Some messages are missing. Check recent changes before continuing.",
         "common:cancel": "Cancel",
       })[key] ?? key,
   }),
@@ -187,15 +189,22 @@ describe("remote continuity recovery status", () => {
 });
 
 describe("Sprite controller setup failure continuity", () => {
-  it("hides disconnect advice after a confirmed fresh Sprite controller setup failure", () => {
+  const uploadFailureMessage = "The agent controller could not be uploaded to Sprites.";
+  const digestFailureDetail = "The agent controller checksum did not match after upload.";
+
+  it("hides unverified disconnect advice after a confirmed fresh Sprite controller setup failure", () => {
     const failed = {
       ...remoteSession("resume"),
+      recovery_summary: {
+        ...remoteSession("resume").recovery_summary!,
+        history_integrity: "unverified",
+      },
       execution_runtime: null,
-      error_message: "The agent controller could not be uploaded to Sprites.",
+      error_message: uploadFailureMessage,
       metadata: {
         prepare_result: {
           success: false,
-          error_message: "The agent controller could not be uploaded to Sprites.",
+          error_message: uploadFailureMessage,
         },
         last_agent_error: {
           message: "The agent could not start.",
@@ -204,7 +213,7 @@ describe("Sprite controller setup failure continuity", () => {
               operation: "start",
               code: "unknown",
               reason: "sprite_controller_digest_mismatch",
-              detail: "The agent controller checksum did not match after upload.",
+              detail: digestFailureDetail,
             },
           ],
         },
@@ -216,6 +225,39 @@ describe("Sprite controller setup failure continuity", () => {
     expect(screen.queryByTestId("remote-continuity-summary")).toBeNull();
     expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
     expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
+  it("keeps a genuine missing-message warning without a duplicate Resume after setup failure", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      execution_runtime: null,
+      error_message: uploadFailureMessage,
+      metadata: {
+        prepare_result: {
+          success: false,
+          error_message: uploadFailureMessage,
+        },
+        last_agent_error: {
+          message: "The agent could not start.",
+          causes: [
+            {
+              operation: "start",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+              detail: digestFailureDetail,
+            },
+          ],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId("remote-continuity-summary")).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Some messages are missing. Check recent changes before continuing.",
+    );
     expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
   });
 

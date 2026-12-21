@@ -62,9 +62,7 @@ Live customer retries, provider migration and changes to launch defaults.
   "scenarios": [
     {
       "id": "retry",
-      "ac": [
-        "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
-      ],
+      "ac": ["AC-EXECUTORS-SPRITE-RUNTIME-001.4"],
       "owner": "01-transfer",
       "setup": "Fake v1 filesystem and v2 streaming endpoints with one reset",
       "action": "Interrupt the first write then allow a clean retry",
@@ -74,9 +72,7 @@ Live customer retries, provider migration and changes to launch defaults.
     },
     {
       "id": "terminal",
-      "ac": [
-        "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
-      ],
+      "ac": ["AC-EXECUTORS-SPRITE-RUNTIME-001.4"],
       "owner": "01-transfer",
       "setup": "Both command adapters and fake cleanup",
       "action": "Inject gate 80 and 81, script exits 30 through 39, failed test -x, HTTP 403, unknown failure, cancellation, exhausted 503 and failed cleanup",
@@ -86,9 +82,7 @@ Live customer retries, provider migration and changes to launch defaults.
     },
     {
       "id": "budget",
-      "ac": [
-        "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
-      ],
+      "ac": ["AC-EXECUTORS-SPRITE-RUNTIME-001.4"],
       "owner": "01-transfer",
       "setup": "Pinned v1 PUT and v2 streaming clients with a delayed response, stalled request body, parent cancellation, full upload budget observation, and a held v2 command",
       "action": "Exercise response delay after request upload, cancel a stalled v1 body, verify the attempt budget covers the upload budget, and end a v2 stream at the parent deadline",
@@ -314,6 +308,63 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     },
     "verdict": "pass",
     "resolution": "Fake v1/v2 endpoints only; live disposable Sprite confirmation remains outstanding."
+  },
+  {
+    "id": "retry",
+    "attempt": 4,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "e7c0ea505f0af5ea87791bdbfa55c0685d421a781b4f5f9f45debbcb84437b54",
+    "observed": "The synthetic 54,390,946-byte transfer passed through both fake transports, verified final bytes and executable mode, cleaned temporary data, and retried the scripted reset without partial launch. This is simulated transport evidence, not live Sprite proof.",
+    "commands": [
+      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSpriteUploadAttemptBudgetCoversOverallUploadBudget|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log": "87fb19320166ffd912d086fd605ebf5e2772abb5770893086eed21aadb25c54e"
+    },
+    "verdict": "pass",
+    "resolution": "Fake v1/v2 endpoints only; live disposable Sprite confirmation remains outstanding."
+  },
+  {
+    "id": "terminal",
+    "attempt": 4,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "e7c0ea505f0af5ea87791bdbfa55c0685d421a781b4f5f9f45debbcb84437b54",
+    "observed": "Actual CreateInstance failure classification retained safe size (36), digest (37), probe, cleanup, and unknown reasons. Failed-step state, launch events, persisted prepare results, cleanup causes, retry exhaustion, and sentinel redaction passed the focused suite.",
+    "commands": [
+      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSpriteUploadAttemptBudgetCoversOverallUploadBudget|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1",
+      "bash scripts/lint-go-changed"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-changed-lint.status"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log": "87fb19320166ffd912d086fd605ebf5e2772abb5770893086eed21aadb25c54e",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-changed-lint.status": "0b86db9393f0479a356304265c4997465153c7acb037620ed17e7a7414319141"
+    },
+    "verdict": "pass",
+    "resolution": "The provider boundary remains covered by fake-controller tests; live provider confirmation is unavailable."
+  },
+  {
+    "id": "budget",
+    "attempt": 4,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "e7c0ea505f0af5ea87791bdbfa55c0685d421a781b4f5f9f45debbcb84437b54",
+    "observed": "The response-delay case drains the body first. Separate cases stall the v1 request body until parent cancellation and hold v2 streaming through the parent deadline; attempt budget, bounded retries, and cleanup were checked. No independent proof of a five-minute per-attempt timeout is claimed.",
+    "commands": [
+      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSpriteUploadAttemptBudgetCoversOverallUploadBudget|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log": "87fb19320166ffd912d086fd605ebf5e2772abb5770893086eed21aadb25c54e"
+    },
+    "verdict": "pass",
+    "resolution": "All transfer cases use local fake endpoints; live Sprite confirmation remains outstanding."
   }
 ]
 ```

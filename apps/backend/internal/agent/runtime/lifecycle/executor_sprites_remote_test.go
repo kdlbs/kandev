@@ -292,6 +292,19 @@ func TestSpritesCreateInstanceClassifiesControllerUploadFailure(t *testing.T) {
 			encoded, marshalErr := json.Marshal(completed[0])
 			require.NoError(t, marshalErr)
 			require.NotContains(t, string(encoded), "agentctl provider sentinel")
+
+			api.mu.Lock()
+			created := append([]string(nil), api.created...)
+			operations := append([]string(nil), api.operations...)
+			api.mu.Unlock()
+			require.Len(t, created, 1, "the failure scenario should create one disposable Sprite")
+			require.NotEmpty(t, operations)
+			require.Equal(
+				t,
+				"delete",
+				operations[len(operations)-1],
+				"failed provisioning must remove the disposable Sprite",
+			)
 		})
 	}
 }

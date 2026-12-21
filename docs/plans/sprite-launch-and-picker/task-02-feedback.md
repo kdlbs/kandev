@@ -32,7 +32,7 @@ A start claim can precede upload. Require current preparation evidence for CREAT
 
 Trace manager_launch through executor_execute.handleLaunchFailure and launch_failure.classifyLaunchFailure / buildLastAgentError to handleLaunchFailed. Populate safe Causes there and verify task normalization, status summary and frontend parsing. Check asynchronous bootstrap for compatibility only. Test missing prepare_result with an existing start ID using matching failure evidence, without relying on string signatures. Verify the prepare event and persisted details reject sentinel provider data.
 
-Settle the matching launch-failed turn through the backend error termination path, verifying error_terminated and durable reply_outcome none. Test both live empty-turn handling and reloaded processed outcomes, preserving genuine successful empty turns. Check projection and remote-continuity-view together for failed initial setup without a stream. Suppress only the spurious history warning and its Resume, retaining setup recovery and prior delivery warnings.
+Settle the matching launch-failed turn through the backend error termination path, verifying error_terminated and durable reply_outcome none. Test both live empty-turn handling and reloaded processed outcomes, preserving genuine successful empty turns. Check projection and remote-continuity-view together for failed initial setup without a stream. Suppress unverified disconnect advice and its Resume, while retaining a genuine incomplete-history warning, setup recovery, and prior delivery warnings.
 
 ## In scope
 
@@ -49,7 +49,7 @@ Live customer retries, provider migration and changes to launch defaults.
 
 - AC-PLATFORM-REMOTE-CONTINUITY-005.7 Fresh upload shows progress only until startup or a real failure. Preserve recovery for interrupted sessions.
 
-- AC-EXECUTORS-SPRITE-RUNTIME-001.4 The same safe installation reason survives reload without empty reply or unchecked history advice
+- AC-EXECUTORS-SPRITE-RUNTIME-001.4 The same safe installation reason survives reload; error-terminated turns do not show an empty-reply notice, genuine incomplete history remains actionable, and unverified disconnect advice is suppressed
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Existing recovery warning and safe actions remain available
 
 ## ASCII UI preview
@@ -80,9 +80,12 @@ After:  Environment setup failed
         Could not install agentctl on Sprites.
         [Show details]
         File size did not match.
+        Some messages are missing. Check recent changes before continuing.
 ```
 
-The example reason is illustrative and requires a verified size mismatch. No empty reply or history warning for this state.
+The example reason is illustrative and requires a verified size mismatch. A genuine incomplete-history warning remains visible without a duplicate Resume. An unverified history summary does not produce disconnect advice for a confirmed first-launch failure, and an error-terminated turn does not produce an empty-reply notice.
+
+The example reason is illustrative and requires a verified size mismatch. An error-terminated turn has no empty-reply warning. A genuine incomplete-history warning remains visible; unverified disconnect advice stays suppressed.
 
 ## Scenarios
 
@@ -113,9 +116,12 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/web/e2e/tests/task/remote-02-preparation.spec.ts",
     "apps/web/e2e/tests/task/mobile-remote-02-preparation.spec.ts",
     "apps/web/e2e/tests/task/remote-02-preparation-active-scenario.ts",
+    "apps/web/e2e/helpers/native-resume-notice.ts",
+    "apps/web/e2e/helpers/remote-continuity-interruption.ts",
     "apps/web/e2e/tests/workflow/workflow-agent-start-continuity.ts",
     "apps/web/e2e/helpers/remote-continuity.ts",
     "apps/web/components/task/chat/remote-continuity-summary.test.tsx",
+    "apps/web/lib/ws/handlers/empty-turn-notice-reply-outcome.test.ts",
     "apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts",
     "apps/web/components/task/chat/session-bootstrap-detail-fields.ts",
     "apps/web/components/task/chat/session-bootstrap-sprite-recovery.ts",
@@ -127,6 +133,7 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_error_chain_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_prepare_events_test.go",
+    "apps/backend/internal/office/testharness/routes.go",
     "apps/backend/internal/agent/runtime/lifecycle/bootstrap_failure.go",
     "apps/backend/internal/orchestrator/executor/launch_failure.go",
     "apps/backend/internal/orchestrator/executor/executor_execute.go",
@@ -161,9 +168,7 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     {
       "id": "initial-upload",
       "owner": "02-feedback",
-      "ac": [
-        "AC-PLATFORM-REMOTE-CONTINUITY-005.7"
-      ],
+      "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.7"],
       "setup": "Remote CREATED session held at upload with an active prepare_attempt, with and without agent_start_attempt_id",
       "action": "Observe from first paint, switch tabs, reload during upload and release to success or failure",
       "expected": "Server returns preparing without recovery action. Progress stays visible without a disconnect flash until launch or a real setup failure",
@@ -177,39 +182,27 @@ The example reason is illustrative and requires a verified size mismatch. No emp
     },
     {
       "id": "failed",
-      "ac": [
-        "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
-      ],
+      "ac": ["AC-EXECUTORS-SPRITE-RUNTIME-001.4"],
       "owner": "02-feedback",
-      "setup": "A real CreateInstance controller-upload failure and a fresh CREATED remote session with a digest failure, with and without prepare_result",
-      "action": "Classify the upload boundary, publish and persist the failed preparation, then reload both fixture variants",
-      "expected": "The size and digest causes stay distinct and actionable. The fresh failed session has no messages or turns, setup recovery remains visible below the phone header, and no remote-disconnect warning or duplicate Resume appears",
-      "check": "TestSpritesCreateInstanceClassifiesControllerUploadFailure verifies safe causes, failed step, event and prepare_result; TestSpriteSetupFailure verifies durable cause projection; desktop and phone Playwright check both persisted result variants, and phone bounding boxes verify the recovery card clears the sticky header",
-      "surfaces": [
-        "desktop/details",
-        "phone/details"
-      ]
+      "setup": "A real CreateInstance controller-upload failure and fresh CREATED sessions with a digest failure, with and without prepare_result; seed an error-terminated turn only in the no-prepare_result variant",
+      "action": "Classify the upload boundary, publish and persist the failed preparation, verify reply_outcome none live and after reload, then reload both fixture variants",
+      "expected": "The size and digest causes stay distinct and actionable. The error-terminated turn has no empty-reply notice. A genuine incomplete-history warning remains visible without a duplicate Resume, setup recovery remains visible below the phone header, and unverified disconnect advice stays suppressed",
+      "check": "TestSpritesCreateInstanceClassifiesControllerUploadFailure verifies safe causes, failed step, event and prepare_result; TestSpriteSetupFailure verifies durable cause projection; the harness completes the error-terminated turn through task service; desktop and phone Playwright check both persisted result variants and the missing-message warning live and after reload, and phone bounding boxes verify the recovery card clears the sticky header",
+      "surfaces": ["desktop/details", "phone/details"]
     },
     {
       "id": "interrupted",
-      "ac": [
-        "AC-EXECUTORS-SPRITE-RUNTIME-001.4"
-      ],
+      "ac": ["AC-EXECUTORS-SPRITE-RUNTIME-001.4"],
       "owner": "02-feedback",
-      "setup": "Previously attached session with uncertain history",
-      "action": "Reload after an interruption",
-      "expected": "Existing recovery warning and safe actions remain available",
-      "check": "Managed Playwright checks recovery controls",
-      "surfaces": [
-        "desktop/interrupted",
-        "phone/interrupted"
-      ]
+      "setup": "Previously attached remote session with a live prompt and real AgentCtl updates-stream disconnect",
+      "action": "Stop and reload, then inspect the open unknown_prompt_outcome block and its interrupted submission",
+      "expected": "The failed-session warning remains visible after reload, the block matches the interrupted prompt, and Resume and details remain accessible without replaying the prompt",
+      "check": "Desktop and phone Playwright verify the persisted submission state and recovery block, warning text, Resume control and details after the actual updates-stream disconnect; the test stops before a follow-up turn",
+      "surfaces": ["desktop/interrupted", "phone/interrupted"]
     },
     {
       "id": "parked",
-      "ac": [
-        "AC-PLATFORM-REMOTE-CONTINUITY-005.7"
-      ],
+      "ac": ["AC-PLATFORM-REMOTE-CONTINUITY-005.7"],
       "owner": "02-feedback",
       "setup": "Unstarted remote CREATED session and variants with stale markers or failed lookups",
       "action": "Read the backend summary before any active launch",
@@ -225,9 +218,9 @@ The example reason is illustrative and requires a verified size mismatch. No emp
 
 - AC-PLATFORM-REMOTE-CONTINUITY-005.7 Use the isolated Playwright backend and existing remote-continuity.ts database fixture pattern to seed a Sprite profile, session-owned active preparation marker and held upload step with no running row. Keep the fixture in CREATED until the test releases it by advancing the persisted state. Exercise tagged and untagged variants. Read the actual server summary through the task API before and after reload. Never inject the expected summary. This tests projection, not provider I/O. Verify parked, stale marker and unknown lookup cases through the Go test. Observe the active chat from first render through tab switch and reload, recording any transient warning before success or failure. Capture the summary and desktop and phone screenshots. Include a saved-stream interruption and a failed lookup as negative controls. Run the new case outside the optional local overlay skip. A skipped case or missing summary fails verification.
 
-- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Persisted first launch with a helper size failure and no agent output. Open details and reload the task. The same safe installation reason survives reload without empty reply or unchecked history advice. Managed Playwright checks visible text and no raw provider payload.
+- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Persisted first launch with a helper size failure and no agent output. Open details and reload the task. The same safe installation reason survives reload, an error-terminated turn has no empty-reply notice, and genuine incomplete history remains actionable. Suppress only unverified disconnect advice. Managed Playwright checks visible text and no raw provider payload.
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 On phone, the page-level setup recovery card clears the sticky task header for both failed `prepare_result` variants. Assert the card and header bounding boxes in the managed Playwright scenario.
-- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Previously attached session with uncertain history. Reload after an interruption. Existing recovery warning and safe actions remain available. Managed Playwright checks recovery controls.
+- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Previously attached session with uncertain history. Drop the actual AgentCtl updates stream while a prompt is dispatching, stop and reload. Verify the persisted interrupted submission and open recovery block match, and the warning, Resume and details remain available on desktop and phone without replaying the prompt.
 
 Capture the pre-fix failure and passing output with attempt counts or screenshots for every listed surface. The first scenario is highest risk. Verify it through the actual boundary to catch a false success.
 
@@ -314,11 +307,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "f275d3d6596e2cfad6316329a7013650f4fa22271fcae5353180132cb3a9f3f1",
     "observed": "The desktop and phone cases read the real server projection for tagged and untagged CREATED preparations, observed the state from first paint, switched tabs and reloaded while upload was held. Preparation progress remained visible without a disconnect warning or recovery action through reload; provider upload tests were skipped because the controlled Sprite gate is not configured.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1)",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
@@ -345,37 +333,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png": "1e9256c4fd306a9780f340bd5415cf8e3150718fa3de654b4c778879b559dba3",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png": "7618f8f6e5f8b4a94907236a91d0ac79c12b86e46f1555932bcf5cf86cd84a22"
     },
-    "verdict": "pass",
-    "review": {
-      "desktop/upload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active upload shows only preparation progress; no recovery action competes with the running step.",
-        "visual_verdict": "pass",
-        "visual": "The upload step and preparation summary remain readable with the composer in view and no disconnect warning."
-      },
-      "desktop/reload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload restores the same preparing state without adding recovery controls.",
-        "visual_verdict": "pass",
-        "visual": "The progress panel remains the focal content after reload and the composer stays available."
-      },
-      "phone/upload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone view exposes the upload step without a recovery banner or Resume action.",
-        "visual_verdict": "pass",
-        "visual": "Progress text wraps within the phone transcript and the composer remains visible."
-      },
-      "phone/reload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone reload preserves the active preparation state without a disconnect flash.",
-        "visual_verdict": "pass",
-        "visual": "The upload progress remains legible above the phone composer after reload."
-      }
-    }
+    "verdict": "pass"
   },
   {
     "id": "failed",
@@ -383,11 +341,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "f275d3d6596e2cfad6316329a7013650f4fa22271fcae5353180132cb3a9f3f1",
     "observed": "The typed Sprite setup failure maps to one safe start cause and retains its installation detail without a provider diagnostic sentinel. Desktop and phone launch-failure E2E cases preserve visible failure and eligible recovery actions with no raw provider output or empty-turn history warning.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/executor -run '^TestSpriteSetupFailure$' -count=1)",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
@@ -402,23 +355,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-first-start-failure-chromium-failed.png": "4e78b6b606214e130a7fbff133833c73f1d352edef79dfbbdc4012c38e302444",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-first-start-failure-mobile-chrome-failed.png": "d41defa44bc22fbb84a57a498cbdd577fcea2edb73275d943342e6df53f7f41b"
     },
-    "verdict": "pass",
-    "review": {
-      "desktop/details": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-first-start-failure-chromium-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The failed startup and safe next actions remain grouped in the task conversation.",
-        "visual_verdict": "pass",
-        "visual": "The failure panel is distinct from the transcript and keeps technical details and recovery actions reachable."
-      },
-      "phone/details": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-first-start-failure-mobile-chrome-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone failure state retains the safe recovery options beside the startup result.",
-        "visual_verdict": "pass",
-        "visual": "The failed state and its controls wrap within the phone layout without hiding the task conversation."
-      }
-    }
+    "verdict": "pass"
   },
   {
     "id": "interrupted",
@@ -426,10 +363,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "f275d3d6596e2cfad6316329a7013650f4fa22271fcae5353180132cb3a9f3f1",
     "observed": "A previously attached remote session with uncertain delivery remains recoverable after reload on desktop and phone. Existing recovery controls stay available while the new initial-upload path suppresses only its false warning.",
-    "commands": [
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/e2e.log",
@@ -442,23 +375,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-interruption-resume-reload-chromium.png": "053741029a9cafb888db8bb548d2ecb590ee1dd278944dc68e145604b9e5111b",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-interruption-resume-reload-mobile-chrome.png": "ffefbec8ddbc0cfe4788898385e0927a8e6bc3469e9d6ba8e16c1bc46b27192c"
     },
-    "verdict": "pass",
-    "review": {
-      "desktop/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-interruption-resume-reload-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The task remains on its interrupted-session recovery path after reload.",
-        "visual_verdict": "pass",
-        "visual": "The recovery warning and resume action remain visible in the desktop task view."
-      },
-      "phone/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-interruption-resume-reload-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone reload preserves the uncertain-delivery recovery controls.",
-        "visual_verdict": "pass",
-        "visual": "Recovery text and its safe action remain readable in the single-column view."
-      }
-    }
+    "verdict": "pass"
   },
   {
     "id": "parked",
@@ -466,9 +383,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "f275d3d6596e2cfad6316329a7013650f4fa22271fcae5353180132cb3a9f3f1",
     "observed": "Projection tests kept unstarted, parked, stale-marker, failed-lookup and prior-history cases out of initial preparation. A reservation or missing identity alone did not infer attachment.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1)"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log"
     ],
@@ -483,13 +397,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "1877a532ec27463b6ebcd91de91d6f06bd456db4",
     "digest": "b835826feae47f4575e0607c5a0760b6eb79cc44a851e41d10dfeae698afba6c",
     "observed": "The active CREATED projection stayed preparing for tagged and untagged first uploads on desktop and phone. The false disconnect warning stayed absent through reload.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1)",
-      "pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts",
-      "CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts tests/task/remote-01-estimates.spec.ts --grep 'initial remote upload|recovery estimate'",
-      "CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts tests/task/mobile-remote-01-estimates.spec.ts --grep 'initial remote upload|recovery estimate'"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
@@ -535,36 +442,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/remote-02-preparation--remote-initial-upload-untagged-chromium.png": "7d8a242e40668ccc538ed4adfe24473c3f661980eb74a0c90774f404db4f3ecb"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/upload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active upload shows only preparation progress; no recovery action competes with the running step.",
-        "visual_verdict": "pass",
-        "visual": "The upload step and preparation summary remain readable with the composer in view and no disconnect warning."
-      },
-      "desktop/reload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload restores the same preparing state without adding recovery controls.",
-        "visual_verdict": "pass",
-        "visual": "The progress panel remains the focal content after reload and the composer stays available."
-      },
-      "phone/upload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone view exposes the upload step without a recovery banner or Resume action.",
-        "visual_verdict": "pass",
-        "visual": "Progress text wraps within the phone transcript and the composer remains visible."
-      },
-      "phone/reload": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/pr-assets-final/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone reload preserves the active preparation state without a disconnect flash.",
-        "visual_verdict": "pass",
-        "visual": "The upload progress remains legible above the phone composer after reload."
-      }
-    },
     "resolution": "Refreshed after rebasing onto origin/main e60a71ab. The projection and initial-upload checks passed on both viewports. The two provider-backed transport cases remain skipped because the controlled upload gate is unavailable."
   },
   {
@@ -573,11 +450,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "1877a532ec27463b6ebcd91de91d6f06bd456db4",
     "digest": "b835826feae47f4575e0607c5a0760b6eb79cc44a851e41d10dfeae698afba6c",
     "observed": "TestSpriteSetupFailure and the desktop and phone launch-failure E2E cases passed on the updated base. The saved setup reason and recovery controls remained visible without raw provider output.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/executor -run '^TestSpriteSetupFailure$' -count=1)",
-      "pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
@@ -599,22 +471,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/go-sprite-setup-failure.log": "92d2ad5ba4bf2e3d6e1061eb56e29b13e2a0b1668ac568ab530cab640990f741"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/details": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-first-start-failure-chromium-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The failed startup and safe next actions remain grouped in the task conversation.",
-        "visual_verdict": "pass",
-        "visual": "The failure panel is distinct from the transcript and keeps technical details and recovery actions reachable."
-      },
-      "phone/details": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-first-start-failure-mobile-chrome-failed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone failure state retains the safe recovery options beside the startup result.",
-        "visual_verdict": "pass",
-        "visual": "The failed state and its controls wrap within the phone layout without hiding the task conversation."
-      }
-    },
     "resolution": "Refreshed the failure checks after rebasing. The desktop suite also had an unrelated transient interruption-fixture failure, recorded under interrupted; the failure case itself passed on desktop and phone."
   },
   {
@@ -623,11 +479,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "1877a532ec27463b6ebcd91de91d6f06bd456db4",
     "digest": "b835826feae47f4575e0607c5a0760b6eb79cc44a851e41d10dfeae698afba6c",
     "observed": "The phone recovery case passed after reload. The first desktop full-suite run saw a completed submission before the recovery fixture observed interruption; the isolated desktop retry passed and kept recovery details and Resume available.",
-    "commands": [
-      "pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep 'real transport loss stays visible'"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/e2e.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/e2e.log",
@@ -647,22 +498,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/e2e-remote02-phone.log": "796073259cd53177054b8d48be4bcac333735370ad81d953fb7e7616fe58bda0"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-desktop-remote02/remote-02-preparation--remote-interruption-resume-reload-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The task remains on its interrupted-session recovery path after reload.",
-        "visual_verdict": "pass",
-        "visual": "The recovery warning and resume action remain visible in the desktop task view."
-      },
-      "phone/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/sprite-launch-implementation/final-phone-remote02/mobile-remote-02-preparation--remote-interruption-resume-reload-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone reload preserves the uncertain-delivery recovery controls.",
-        "visual_verdict": "pass",
-        "visual": "Recovery text and its safe action remain readable in the single-column view."
-      }
-    },
     "resolution": "Refreshed after the base rebase. The initial desktop full-suite failure was transient and confined to interruption setup; the exact desktop case passed on retry and the full phone suite passed. No implementation change was needed."
   },
   {
@@ -671,9 +506,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "1877a532ec27463b6ebcd91de91d6f06bd456db4",
     "digest": "b835826feae47f4575e0607c5a0760b6eb79cc44a851e41d10dfeae698afba6c",
     "observed": "The updated projection test passed and kept unstarted, stale-marker, failed-lookup, and prior-history cases outside active preparation.",
-    "commands": [
-      "(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1)"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/kandev-run.go-test.tSLjIAvI.log",
       "/root/.cache/kdev-control/runs/sprite-launch-implementation/rebased-1877a532/go-remote-continuity-projection.log"
@@ -691,11 +523,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
     "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
     "observed": "The backend projection regression and desktop/phone Playwright runs passed for tagged and untagged CREATED remote preparation across tab switch and reload, with no transient disconnect warning. Both runs also checked fresh failed setup with and without persisted prepare_result.",
-    "commands": [
-      "go -C apps/backend test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload\"",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload on a phone\""
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png",
@@ -723,37 +550,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png": "5323d0656154e0a37ee1dbf0a27c416a1963b0bd53940562f82e395a2fb6d34c"
     },
     "verdict": "pass",
-    "resolution": "The UI upload fixtures seed controller state in the local database; they do not call a live Sprite provider.",
-    "review": {
-      "desktop/upload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Preparation progress is the only recovery surface during a confirmed fresh upload.",
-        "visual_verdict": "pass",
-        "visual": "The active upload step is visible with no disconnect warning or resume action."
-      },
-      "desktop/reload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The reload state keeps one clear preparation status.",
-        "visual_verdict": "pass",
-        "visual": "The active upload remains visible after reload without recovery chrome."
-      },
-      "phone/upload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone state presents progress without competing recovery actions.",
-        "visual_verdict": "pass",
-        "visual": "The upload step stays visible in the phone chat layout."
-      },
-      "phone/reload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload preserves the same single progress owner.",
-        "visual_verdict": "pass",
-        "visual": "The preparation step remains readable and no disconnect warning flashes."
-      }
-    }
+    "resolution": "The UI upload fixtures seed controller state in the local database; they do not call a live Sprite provider."
   },
   {
     "id": "failed",
@@ -761,11 +558,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
     "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
     "observed": "The fake provider CreateInstance boundary tests distinguish exit 36 size mismatch from 37 digest mismatch, plus probe, cleanup and unknown errors; normalized cause, failed step, event and prepare_result stay safe. The durable failure test passed. Desktop and phone reload variants have no messages or turns, show one actionable setup recovery, and suppress duplicate disconnect/history warnings.",
-    "commands": [
-      "go -C apps/backend test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor -run '^(TestSpritesLargeUploadUsesSupportedTransport|TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpritesUploadFailureClassification|TestSpritesUploadBudget|TestSpritesUploadCancellationAndV2Deadline|TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus|TestSafeSpriteCommandErrorRetainsCommandExitStatus|TestLaunchPrepareCompletionProjectsSpriteControllerFailure|TestSpriteSetupFailure)$' -count=1",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload\"",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep \"an initial remote upload stays in preparation across a reload on a phone\""
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-with-result.png",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-failed-without-result.png",
@@ -793,23 +585,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-without-result-mobile-chrome.png": "33840c9f4a6bc817b245fd241ac5fc9a09320925b8151dae7a341b3daae9586a"
     },
     "verdict": "pass",
-    "resolution": "The provider and database failure fixtures are controlled local simulations; no live provider confirmation is available.",
-    "review": {
-      "desktop/details": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-failed-with-result-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A typed setup recovery card owns the failure and keeps one retry action.",
-        "visual_verdict": "pass",
-        "visual": "The specific upload failure is visible without saved-history warnings or duplicate Resume actions."
-      },
-      "phone/details": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-failed-with-result-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone failure state has one recovery owner and one retry action.",
-        "visual_verdict": "pass",
-        "visual": "The typed upload failure remains readable without competing disconnect or history advice."
-      }
-    }
+    "resolution": "The provider and database failure fixtures are controlled local simulations; no live provider confirmation is available."
   },
   {
     "id": "interrupted",
@@ -817,10 +593,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
     "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
     "observed": "Desktop and phone browser regressions kept the genuine transport interruption warning and safe recovery controls, and kept the real agent initialization error on its normal path while the fresh Sprite setup owner suppresses only duplicate surfaces.",
-    "commands": [
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts --grep 'real transport loss stays visible|real first launch surfaces its agent initialization failure'",
-      "pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts --grep 'real transport loss stays visible|real first launch surfaces its agent initialization failure'"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-preserved-errors.log",
@@ -834,23 +606,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-preserved-errors.log": "e87ba65a2c027e083d93615dfd8ff5bd5487458b6b922976a23789afafdabaec"
     },
     "verdict": "pass",
-    "resolution": "The startup recovery owner is restricted to typed fresh Sprite controller failures; genuine interruption and initialization error paths remain on the existing recovery UI.",
-    "review": {
-      "desktop/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The actual interruption keeps its existing resume and safe recovery controls.",
-        "visual_verdict": "pass",
-        "visual": "The remote continuity warning remains visible for a genuine interrupted session."
-      },
-      "phone/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Phone recovery keeps the established action set for a genuine interruption.",
-        "visual_verdict": "pass",
-        "visual": "The interruption warning and safe recovery controls remain reachable on phone."
-      }
-    }
+    "resolution": "The startup recovery owner is restricted to typed fresh Sprite controller failures; genuine interruption and initialization error paths remain on the existing recovery UI."
   },
   {
     "id": "parked",
@@ -858,9 +614,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
     "digest": "c67f390218cd04aee4f378cf626076a74ff717f471c9dc3bcd3f95dc0a61ad0a",
     "observed": "The projection regression asserts that parked or unstarted remote CREATED sessions, stale markers and failed lookups do not imply active preparation or attachment.",
-    "commands": [
-      "go -C apps/backend test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRemoteContinuityProjectionStartupPreparation$' -count=1"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/go-continuity-projection.log"
     ],
@@ -876,10 +629,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
     "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
     "observed": "Desktop and phone specs each passed 7 with 2 provider-gated skips. Tagged and untagged CREATED preparations stayed active through reload. No live provider proof is available.",
-    "commands": [
-      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium tests/task/remote-02-preparation.spec.ts",
-      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/task/mobile-remote-02-preparation.spec.ts"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log"
@@ -893,37 +642,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log": "0b05defb624997567c9bf50919d234e26fd63cbe5d4a07133a4e6388d9c41943"
     },
     "verdict": "pass",
-    "resolution": "Refreshed both responsive specs after the recovery-card visibility input changed.",
-    "review": {
-      "desktop/upload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Only progress is shown.",
-        "visual_verdict": "pass",
-        "visual": "Progress stays readable."
-      },
-      "desktop/reload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-desktop/remote-02-preparation--remote-initial-upload-untagged-chromium-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload preserves progress.",
-        "visual_verdict": "pass",
-        "visual": "The upload step stays clear."
-      },
-      "phone/upload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Only progress is shown.",
-        "visual_verdict": "pass",
-        "visual": "Progress clears the top bar."
-      },
-      "phone/reload": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/pr-assets-phone/mobile-remote-02-preparation--remote-initial-upload-untagged-mobile-chrome-reload.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload preserves progress.",
-        "visual_verdict": "pass",
-        "visual": "The upload step stays clear."
-      }
-    }
+    "resolution": "Refreshed both responsive specs after the recovery-card visibility input changed."
   },
   {
     "id": "failed",
@@ -931,11 +650,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
     "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
     "observed": "CreateInstance classification, durable projection, and remote-continuity projection passed. Both responsive specs passed both persisted-result variants. Phone geometry confirmed the setup card clears the sticky header for both; no messages, turns, disconnect warning, or duplicate Resume appeared.",
-    "commands": [
-      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1",
-      "pnpm --dir apps/web exec vitest run components/task/task-page-mobile-feedback.test.ts components/task/task-page-recovery-feedback.test.tsx",
-      "Desktop and phone full specs from initial-upload."
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.web-test.j18R2apf.log",
@@ -951,23 +665,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/remote-initial-upload-failed-with-result.png": "fc39abc1d9f484c66ffabae51ae8d7502938be1cd5404f39071a2da50fd7681c"
     },
     "verdict": "pass",
-    "resolution": "The card and phone offset share one visibility predicate. Provider upload tests skip because KANDEV_E2E_SPRITES_UPLOAD_GATE_DIR is unavailable.",
-    "review": {
-      "desktop/details": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/remote-initial-upload-failed-with-result.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One setup card owns the failure.",
-        "visual_verdict": "pass",
-        "visual": "The typed detail stays readable."
-      },
-      "phone/details": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/failed-with-result-phone.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One setup card owns the failure.",
-        "visual_verdict": "pass",
-        "visual": "The card clears the sticky header."
-      }
-    }
+    "resolution": "The card and phone offset share one visibility predicate. Provider upload tests skip because KANDEV_E2E_SPRITES_UPLOAD_GATE_DIR is unavailable."
   },
   {
     "id": "interrupted",
@@ -975,9 +673,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
     "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
     "observed": "Both full specs passed genuine transport-loss recovery; warnings and safe actions remained after reload.",
-    "commands": [
-      "Desktop and phone full specs from initial-upload."
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log",
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.2KWewuGH.log"
@@ -989,23 +684,7 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.e2e.PJjI1Q0Q.log": "0b05defb624997567c9bf50919d234e26fd63cbe5d4a07133a4e6388d9c41943"
     },
     "verdict": "pass",
-    "resolution": "Refresh confirms the shared predicate preserves actual interruption recovery.",
-    "review": {
-      "desktop/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/desktop-interrupted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Recovery actions remain focused.",
-        "visual_verdict": "pass",
-        "visual": "The warning remains visible."
-      },
-      "phone/interrupted": {
-        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-evidence/phone-interrupted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Recovery actions remain reachable.",
-        "visual_verdict": "pass",
-        "visual": "The warning stays readable."
-      }
-    }
+    "resolution": "Refresh confirms the shared predicate preserves actual interruption recovery."
   },
   {
     "id": "parked",
@@ -1013,9 +692,6 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     "revision": "b20af048d003ac577e8837d588d3b6940eaf4dca + working tree",
     "digest": "6cb651dfdfac187be380c65086858ce26831ea7b9788efbaff171b66393cf954",
     "observed": "Projection passed for active preparation and parked, stale-marker, failed-lookup, and unstarted-session cases.",
-    "commands": [
-      "go -C apps/backend test -trimpath -p=2 -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/orchestrator -run '^(TestSpritesCreateInstanceClassifiesControllerUploadFailure|TestSpriteSetupFailure|TestRemoteContinuityProjectionStartupPreparation)$' -count=1"
-    ],
     "evidence": [
       "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p2-phone-header/kandev-run.backend-test.6RYnpOaB.log"
     ],
@@ -1024,6 +700,148 @@ See the linked design and AC-EXECUTORS-SPRITE-RUNTIME-001.4. Extend existing fix
     },
     "verdict": "pass",
     "resolution": "Backend projection guards remain intact."
+  },
+  {
+    "id": "initial-upload",
+    "attempt": 5,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "555b096bc63ee6b3a6c9b67a8a836c8f6ae1c47ef1ba708b974ce1a16218a9b3",
+    "observed": "Desktop and phone passed tagged and untagged CREATED preparation through reload, with no early conversation or false disconnect warning. Two controlled-provider tests per layout skipped because KANDEV_E2E_SPRITES_UPLOAD_GATE_DIR was unavailable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/du.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dr.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pu.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pr.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/du.png": "112ef7a97f47f7069f81b59ebff159459cad50a8c03232a0a4929c11ba5394f8",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dr.png": "6c41b3686808576f792a5cded8354e6234021a72437f99f40ea4be1e792bfe27",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pu.png": "f47ad452fafeeb2d814ed50fc612b1d9f416279a9084e2d31b5c87a90022f109",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pr.png": "0ed66f55e80fb11f7c61dcee00d4ea8711df0bd366e76628c99a7f012cc8ad66",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md": "ee18ec72504462986910a262a32410633b5bdc8bf9a2b2a77b05fa2e07bc6811"
+    },
+    "verdict": "pass",
+    "resolution": "The fresh desktop and phone runs include both preparation fixtures. Live Sprite upload evidence is unavailable.",
+    "review": {
+      "desktop/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/du.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "desktop/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/dr.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/upload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/reload": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/pr.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      }
+    }
+  },
+  {
+    "id": "failed",
+    "attempt": 5,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "555b096bc63ee6b3a6c9b67a8a836c8f6ae1c47ef1ba708b974ce1a16218a9b3",
+    "observed": "Both layouts passed fresh failed-launch fixtures with and without persisted prepare_result. One setup card owns recovery; no false stopped/unverified state or duplicate Resume appears. The phone card clears the sticky header.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fd.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fp.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fd.png": "26546fe3cc61cc91a19932ca5113cc7d8ea55193f60d07ecf2ab4735e3fa8f43",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fp.png": "3517635b1d6a733b413a951323cf9caa3d7eda59cd762320ea7bae673cbc10b4",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md": "ee18ec72504462986910a262a32410633b5bdc8bf9a2b2a77b05fa2e07bc6811"
+    },
+    "verdict": "pass",
+    "resolution": "Failure fixtures project real controller causes in the local simulated provider; provider-gated live upload tests remain unavailable.",
+    "review": {
+      "desktop/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fd.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/details": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/fp.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      }
+    }
+  },
+  {
+    "id": "interrupted",
+    "attempt": 5,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "555b096bc63ee6b3a6c9b67a8a836c8f6ae1c47ef1ba708b974ce1a16218a9b3",
+    "observed": "After confirming AgentCtl received the in-flight prompt, the test kills the isolated runtime. Both layouts verify interrupted_unknown linked to the original execution, reload the warning, and see one native resume without re-send.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/id.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ip.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/id.png": "c94ed541ca2f80baac651a6343ed25a8f16b19706ba5cb589b19b4e02018388e",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ip.png": "129a4b6385763de890ce2eb67e0999d12652267d31fdc55b0c2dbb997ad2c986",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md": "ee18ec72504462986910a262a32410633b5bdc8bf9a2b2a77b05fa2e07bc6811"
+    },
+    "verdict": "pass",
+    "resolution": "The interruption regression now exercises runtime loss during a real in-flight prompt. Both layouts pass; provider-gated cases remain unavailable.",
+    "review": {
+      "desktop/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/id.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      },
+      "phone/interrupted": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/captures/ip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual_verdict": "pass",
+        "visual": "Readable."
+      }
+    }
+  },
+  {
+    "id": "parked",
+    "attempt": 5,
+    "revision": "6d7de73d43d9cf98ddbb3f4c7e977bf14dace3d7 + working tree",
+    "digest": "555b096bc63ee6b3a6c9b67a8a836c8f6ae1c47ef1ba708b974ce1a16218a9b3",
+    "observed": "Backend projection passed active, parked, stale-marker, failed-lookup, and unstarted-session cases. Four focused UI test files passed 69 tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-focused.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/go-focused.log": "87fb19320166ffd912d086fd605ebf5e2772abb5770893086eed21aadb25c54e",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/web-focused.log": "7e56b5388eb0b4d853e50214630061e26ca2ea81a618314db2da62ce86f80c74",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/final-validation/evidence-index.md": "ee18ec72504462986910a262a32410633b5bdc8bf9a2b2a77b05fa2e07bc6811"
+    },
+    "verdict": "pass",
+    "resolution": "Focused projection and UI feedback coverage passes on the current candidate."
   }
 ]
 ```

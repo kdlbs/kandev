@@ -165,7 +165,7 @@ test("manual workflow promotion shows the real agent startup failure", async ({
   });
 });
 
-test("real transport loss stays visible through delayed native resume and reload", async ({
+test("real transport loss stays visible after reload with safe recovery", async ({
   testPage,
   apiClient,
   backend,

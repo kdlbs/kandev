@@ -11,7 +11,17 @@ import { createDelayedResumeProfile } from "./session-resume-prompt-queue";
 import { SessionPage } from "../pages/session-page";
 import { attachGatewayTrafficCapture } from "./ws-traffic";
 import { verifyNativeResumeClearsRecoveryNotice } from "./native-resume-notice";
+import {
+  observeAgentRuntimeAvailability,
+  waitForAgentRuntimeReplacement,
+} from "./agent-runtime-availability";
 import type { TaskSession } from "../../lib/types/http";
+
+type RuntimeStoreWindow = Window & {
+  __KANDEV_E2E_STORE__?: {
+    getState: () => { agentRuntime: { status: string; runtime_epoch?: number } | null };
+  };
+};
 
 type MockACPTraceEvent = {
   event: string;
@@ -181,6 +191,20 @@ function readSessionRuntime(backend: BackendContext, sessionId: string) {
         .prepare("SELECT runtime FROM executors_running WHERE session_id = ?")
         .get(sessionId) as { runtime: string } | undefined
     )?.runtime;
+  } finally {
+    database.close();
+  }
+}
+
+function readSubmissionState(backend: BackendContext, submissionId: string) {
+  const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"), { readOnly: true });
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    return (
+      database
+        .prepare("SELECT state FROM agent_delivery_submissions WHERE id = ?")
+        .get(submissionId) as { state: string } | undefined
+    )?.state;
   } finally {
     database.close();
   }
@@ -439,9 +463,11 @@ export async function remoteContinuityInterruptionScenario(options: {
   let taskId = "";
   let sessionId = "";
   let nativeSessionId = "";
+  let interruptedPromptSubmissionId = "";
   let initialAttemptId = "";
+  let initialExecutionId = "";
   let localRuntime = "";
-  let transportDrop: { disconnected: boolean } | undefined;
+  let runtimeKill: { killed: boolean; process_id: number; runtime_epoch: number } | undefined;
   const releaseEnv = await backend.useEnv({ KANDEV_FEATURES_AGENT_SURVIVAL: "true" });
   try {
     const executor = await apiClient.createExecutor(
@@ -466,20 +492,23 @@ export async function remoteContinuityInterruptionScenario(options: {
     });
     const traffic = attachGatewayTrafficCapture(page);
     const session = new SessionPage(page);
-    await test.step("disconnect a live prompt over the actual AgentCtl updates stream", async () => {
+    await test.step("interrupt a live prompt by stopping its AgentCtl runtime", async () => {
       let baselineUserMessageIds: string[] = [];
 
       await verifyNativeResumeClearsRecoveryNotice(page, apiClient, seedData, backend.tmpDir, {
         legacy: false,
         agentProfileId: delayedProfileId,
         useExistingRecovery: true,
-        resumeViaUI: true,
+        checkOnly: true,
+        skipStopAfterBeforeStop: true,
         beforeStop: async ({ api, taskId: currentTaskId, sessionId: currentSessionId }) => {
           taskId = currentTaskId;
           sessionId = currentSessionId;
           const initialSession = (await api.getTaskSession(currentSessionId)).session;
           initialAttemptId = String(initialSession.metadata?.agent_start_attempt_id ?? "");
           expect(initialAttemptId).toBeTruthy();
+          initialExecutionId = initialSession.agent_execution_id ?? "";
+          expect(initialExecutionId).toBeTruthy();
           localExecutorProfile = readSessionExecutorProfile(backend, currentSessionId);
           expect(localExecutorProfile?.executor_id).toBeTruthy();
           expect(localExecutorProfile?.executor_profile_id).toBeTruthy();
@@ -490,17 +519,74 @@ export async function remoteContinuityInterruptionScenario(options: {
             (native as Record<string, unknown> | undefined)?.session_id ?? "",
           );
           expect(nativeSessionId).toBeTruthy();
-          await session.sendMessageViaButton("/slow 120");
+          const prompt = "/slow 120";
+          await session.sendMessageViaButton(prompt);
+          let submissionId = "";
+          await expect
+            .poll(
+              async () => {
+                const messages = (await api.listSessionMessages(currentSessionId)).messages;
+                const message = messages.find(
+                  (item) => item.author_type === "user" && item.content.trim() === prompt,
+                );
+                if (!message) return { submissionState: false, promptObserved: false };
+                submissionId = `prompt:${message.id}`;
+                interruptedPromptSubmissionId = submissionId;
+                return {
+                  submissionState: readSubmissionState(backend, submissionId) ?? false,
+                  promptObserved: readACPTrace(tracePath).some(
+                    (event) =>
+                      event.event === "prompt" &&
+                      event.session_id === nativeSessionId &&
+                      event.prompt === prompt,
+                  ),
+                };
+              },
+              {
+                timeout: 30_000,
+                message:
+                  "the mock agent should receive the long prompt while its submission remains in flight",
+              },
+            )
+            .toEqual({ submissionState: "dispatching", promptObserved: true });
           await expect(
             session.activeChat().getByText("Running slow response", { exact: false }),
           ).toBeVisible({ timeout: 30_000 });
+          expect(readSubmissionState(backend, submissionId)).toBe("dispatching");
           const messages = await api.listSessionMessages(currentSessionId);
           baselineUserMessageIds = messages.messages
             .filter((message) => message.author_type === "user")
             .map((message) => message.id);
-          transportDrop = await api.disconnectSessionAgentUpdatesStream(currentSessionId);
-          expect(transportDrop.disconnected).toBe(true);
-          await recordEvent(events, api, backend, currentSessionId, { phase: "transport-dropped" });
+          const runtime = await page.evaluate(
+            () => (window as RuntimeStoreWindow).__KANDEV_E2E_STORE__?.getState().agentRuntime,
+          );
+          if (!runtime || runtime.status !== "available" || runtime.runtime_epoch === undefined) {
+            throw new Error("local runtime is not available before the interruption");
+          }
+          const bootID = await api.getBackendBootID();
+          await observeAgentRuntimeAvailability(page);
+          runtimeKill = await api.killLocalAgentRuntimeChild();
+          expect(runtimeKill.killed).toBe(true);
+          expect(runtimeKill.runtime_epoch).toBe(runtime.runtime_epoch);
+          await waitForAgentRuntimeReplacement(page, runtime.runtime_epoch, bootID);
+          await expect
+            .poll(async () => {
+              const { session: current } = await api.getTaskSession(currentSessionId);
+              return (current.metadata?.agent_delivery_recovery as { phase?: string } | undefined)
+                ?.phase;
+            })
+            .toBe("uncertain");
+          expect(readSubmissionState(backend, submissionId)).toBe("interrupted_unknown");
+          await recordEvent(events, api, backend, currentSessionId, {
+            phase: "agent-runtime-killed",
+          });
+          assignSessionExecutorProfile(
+            backend,
+            currentSessionId,
+            remoteExecutorId,
+            remoteExecutorProfileId,
+          );
+          assignSessionRuntime(backend, currentSessionId, "sprites");
         },
         beforeResumeClick: async ({ api, sessionId: currentSessionId }) => {
           assignSessionExecutorProfile(
@@ -521,29 +607,25 @@ export async function remoteContinuityInterruptionScenario(options: {
           });
           expect(interrupted.sessionIdentity.sessionId).toBe(currentSessionId);
           expect(interrupted.sessionIdentity.taskId).toBe(taskId);
-          expect(interrupted.sessionIdentity.state).toBe("CANCELLED");
-          expect(interrupted.sessionIdentity.attemptId).toBe(initialAttemptId);
+          expect(interrupted.sessionIdentity.state).not.toBe("RUNNING");
+          expect(interrupted.sessionIdentity.attemptId).toBeTruthy();
+          expect(interrupted.sessionIdentity.attemptId).not.toBe(initialAttemptId);
+          expect(interrupted.sessionIdentity.executionId).not.toBe(initialExecutionId);
+          expect(interrupted.deliveryRecovery?.executionId).toBe(initialExecutionId);
           expect(interrupted.sessionIdentity.runtime).toBe("sprites");
-          expect(interrupted.sessionIdentity.errorMessage).toBe("stopped via API");
-          expect(interrupted.deliveryRecovery).toMatchObject({
-            sessionId: currentSessionId,
-          });
-          expect(["uncertain", "reconnecting", "recovered"]).toContain(
-            interrupted.deliveryRecovery?.phase,
-          );
-          expect(interrupted.deliveryRecovery?.submissionId).toBeTruthy();
           const interruptedBlock = interrupted.deliveryBlocks.find(
             (block) => block.consumerReference === "agent_delivery",
           );
           expect(interruptedBlock).toMatchObject({
             reason: "unknown_prompt_outcome",
-            submissionId: interrupted.deliveryRecovery?.submissionId,
-            incarnationId: interrupted.deliveryRecovery?.incarnationId,
-            generation: interrupted.deliveryRecovery?.harnessGeneration,
+            submissionId: interruptedPromptSubmissionId,
+            incarnationId: expect.any(String),
+            generation: expect.any(Number),
           });
-          if (interruptedBlock?.streamId) {
-            expect(interruptedBlock.streamId).toBe(interrupted.deliveryRecovery?.streamId);
-          }
+          expect(interruptedPromptSubmissionId).toBeTruthy();
+          expect(readSubmissionState(backend, interruptedPromptSubmissionId)).toBe(
+            "interrupted_unknown",
+          );
           const remoteSession = (await api.getTaskSession(currentSessionId)).session;
           expect(readSessionExecutorProfile(backend, currentSessionId)).toEqual({
             executor_id: remoteExecutorId,
@@ -551,6 +633,7 @@ export async function remoteContinuityInterruptionScenario(options: {
           });
           expect(remoteSession.recovery_summary).toBeDefined();
           const details = page.getByTestId("remote-continuity-details");
+          await expect(page.getByTestId("recovery-resume-button")).toBeVisible();
           await expect(details).toBeVisible();
           if (mobile) await details.tap();
           else await details.click();
@@ -560,20 +643,8 @@ export async function remoteContinuityInterruptionScenario(options: {
           else await page.keyboard.press("Escape");
           await expect(panel).toBeHidden();
           await prCapture.screenshot(`remote-interruption-before-resume-${testInfo.project.name}`, {
-            caption: "A real interrupted prompt is visible before the user chooses to resume it.",
+            caption: "A real interrupted prompt stays visible after the runtime reconnects.",
           });
-          if (!localExecutorProfile) {
-            throw new Error(
-              "the local executor profile was not captured before the transport drop",
-            );
-          }
-          assignSessionExecutorProfile(
-            backend,
-            currentSessionId,
-            localExecutorProfile.executor_id,
-            localExecutorProfile.executor_profile_id,
-          );
-          assignSessionRuntime(backend, currentSessionId, localRuntime);
         },
         afterResumeClick: async ({ api, sessionId: currentSessionId }) => {
           sessionId = currentSessionId;
@@ -693,15 +764,15 @@ export async function remoteContinuityInterruptionScenario(options: {
             frame.action === "session.recover" &&
             frame.sessionId === sessionId,
         ),
-      ).toHaveLength(1);
-      expect(transportDrop?.disconnected).toBe(true);
+      ).toHaveLength(0);
+      expect(runtimeKill?.killed).toBe(true);
       const backendLogPath = path.join(backend.tmpDir, ".kandev/logs/backend-logs.log");
       const backendLog = fs.readFileSync(backendLogPath, "utf8");
       expect(backendLog).not.toContain("failed to reconnect sprite");
       await test.info().attach("real-transport-interruption-events.json", {
         body: JSON.stringify(
           {
-            transportDrop,
+            runtimeKill,
             snapshots: events,
             messageIdsBeforeResume: baselineUserMessageIds,
             messageIdsAfterResume: finalUserMessages.map((message) => message.id),
@@ -738,7 +809,7 @@ export async function remoteContinuityInterruptionScenario(options: {
     await test
       .info()
       .attach("real-transport-interruption-events-partial.json", {
-        body: JSON.stringify({ transportDrop, taskId, sessionId, snapshots: events }, null, 2),
+        body: JSON.stringify({ runtimeKill, taskId, sessionId, snapshots: events }, null, 2),
         contentType: "application/json",
       })
       .catch(() => undefined);

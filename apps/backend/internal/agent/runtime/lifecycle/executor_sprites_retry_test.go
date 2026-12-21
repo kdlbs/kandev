@@ -278,9 +278,15 @@ func TestSpritesUploadCancellationAndV2Deadline(t *testing.T) {
 		serverStopped := make(chan struct{})
 		var startedOnce sync.Once
 		var writes atomic.Int32
+		var requestBodyBytes atomic.Int64
+		var requestContentLength atomic.Int64
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if req.Method == http.MethodPut && strings.HasSuffix(req.URL.Path, "/fs/write") {
 				writes.Add(1)
+				requestContentLength.Store(req.ContentLength)
+				buffer := make([]byte, 1024)
+				count, _ := req.Body.Read(buffer)
+				requestBodyBytes.Add(int64(count))
 				startedOnce.Do(func() { close(bodyStarted) })
 				select {
 				case <-req.Context().Done():
@@ -307,16 +313,34 @@ func TestSpritesUploadCancellationAndV2Deadline(t *testing.T) {
 		executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
 		client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
 		ctx, cancel := context.WithCancel(t.Context())
+		payload := bytes.Repeat([]byte("x"), 8<<20)
 		finished := make(chan error, 1)
 		go func() {
 			finished <- executor.writeFileWithRetry(ctx, "fixture-token", client.Sprite("fixture"), spriteBackendV1,
-				"/usr/local/bin", "/usr/local/bin/agentctl", bytes.Repeat([]byte("x"), 8<<20), 0o755)
+				"/usr/local/bin", "/usr/local/bin/agentctl", payload, 0o755)
 		}()
 
 		<-bodyStarted
+		require.Less(
+			t,
+			requestBodyBytes.Load(),
+			requestContentLength.Load(),
+			"provider must leave the request body unread",
+		)
+		select {
+		case err := <-finished:
+			require.FailNow(t, "upload completed before the provider resumed reading the request body: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
 		cancel()
 		err := <-finished
 		require.ErrorIs(t, err, context.Canceled)
+		require.Less(
+			t,
+			requestBodyBytes.Load(),
+			requestContentLength.Load(),
+			"parent cancellation must end the stalled body transfer",
+		)
 		require.EqualValues(t, 1, writes.Load())
 	})
 

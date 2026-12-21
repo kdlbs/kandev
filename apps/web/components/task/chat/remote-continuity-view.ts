@@ -157,6 +157,26 @@ function isStaleLaunchSummary(
   );
 }
 
+function shouldRenderRecoverySummary(options: {
+  setupFailedBeforeAttachment: boolean;
+  summary: RecoverySummary | null;
+  deferToStartup: boolean;
+  staleSummary: boolean;
+  compact: boolean;
+  taskCloudAvailable: boolean;
+}): boolean {
+  const {
+    setupFailedBeforeAttachment,
+    summary,
+    deferToStartup,
+    staleSummary,
+    compact,
+    taskCloudAvailable,
+  } = options;
+  if (setupFailedBeforeAttachment && !hasPriorityRecoverySummary(summary)) return false;
+  return !deferToStartup && !staleSummary && !(compact && taskCloudAvailable);
+}
+
 export function summarizeRecoveryView(
   session: SessionRecoveryContext,
   summary: RecoverySummary | null,
@@ -170,20 +190,24 @@ export function summarizeRecoveryView(
   const staleSummary = isStaleLaunchSummary(session, summary, latestAttemptID);
   const deferToStartup = shouldDeferToStartup(attemptID, explicitRecovery, summary);
   const connectedFallback = compact && !taskCloudAvailable && !staleSummary;
-  const shouldRender =
-    !setupFailedBeforeAttachment &&
-    !deferToStartup &&
-    !staleSummary &&
-    !(compact && taskCloudAvailable);
+  const shouldRender = shouldRenderRecoverySummary({
+    setupFailedBeforeAttachment,
+    summary,
+    deferToStartup,
+    staleSummary,
+    compact,
+    taskCloudAvailable,
+  });
   const activeRecovery = Boolean(attemptID && hasActiveRecoveryEvidence(session));
+  const showRecoveryActions = !setupFailedBeforeAttachment && !staleSummary;
   return {
     shouldRender,
     compact,
     adviceKey: recoveryAdviceKey(shouldRender, activeRecovery, compact, summary),
     warning: shouldRender && (activeRecovery || connectionHasWarning(summary, compact)),
     showDetails: shouldRender,
-    showResume: shouldShowResume(attemptID, summary, session.state) && !staleSummary,
-    showStartFresh: shouldShowStartFresh(attemptID, summary) && !staleSummary,
+    showResume: showRecoveryActions && shouldShowResume(attemptID, summary, session.state),
+    showStartFresh: showRecoveryActions && shouldShowStartFresh(attemptID, summary),
     connectedFallback: shouldRender && connectedFallback,
   };
 }

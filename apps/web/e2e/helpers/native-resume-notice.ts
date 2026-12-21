@@ -30,6 +30,8 @@ type NativeResumeOptions = {
   agentProfileId?: string;
   useExistingRecovery?: boolean;
   resumeViaUI?: boolean;
+  checkOnly?: boolean;
+  skipStopAfterBeforeStop?: boolean;
   beforeStop?: (context: NativeResumeContext) => Promise<void>;
   beforeResumeClick?: (context: NativeResumeContext) => Promise<void>;
   afterResumeClick?: (context: NativeResumeContext) => Promise<void>;
@@ -409,6 +411,8 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     agentProfileId,
     useExistingRecovery = false,
     resumeViaUI = false,
+    checkOnly = false,
+    skipStopAfterBeforeStop = false,
     beforeStop,
     beforeResumeClick,
     afterResumeClick,
@@ -438,21 +442,23 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     session,
   });
   if (legacy === "readiness" || unproven) await session.fillMessage("/slow 1s");
-  // The active task view keeps renewing the durable owner and holds the journal
-  // lock needed by the interruption fixture. Leave it before stopping the owner.
-  await page.goto("/");
-  await api.stopSession({ session_id: active.id, force: true });
-  await expect
-    .poll(
-      async () =>
-        (
-          await api.wsRequest<{ is_agent_running: boolean }>("task.session.status", {
-            task_id: task.id,
-            session_id: active.id,
-          })
-        ).is_agent_running,
-    )
-    .toBe(false);
+  if (!skipStopAfterBeforeStop) {
+    // The active task view keeps renewing the durable owner and holds the journal
+    // lock needed by the interruption fixture. Leave it before stopping the owner.
+    await page.goto("/");
+    await api.stopSession({ session_id: active.id, force: true });
+    await expect
+      .poll(
+        async () =>
+          (
+            await api.wsRequest<{ is_agent_running: boolean }>("task.session.status", {
+              task_id: task.id,
+              session_id: active.id,
+            })
+          ).is_agent_running,
+      )
+      .toBe(false);
+  }
   const executionId = active.agent_execution_id;
   if (!executionId) throw new Error(`session ${active.id} has no active execution identity`);
   const recoveryFixture = await prepareNativeRecoveryFixture({
@@ -481,7 +487,8 @@ export async function verifyNativeResumeClearsRecoveryNotice(
       originalMessages.filter((item) => item.author_type === "user").map((item) => item.id),
     );
   }
-  await expect(page.getByTestId("failed-session-banner")).toContainText(
+  const failedSessionBanner = page.getByTestId("failed-session-banner");
+  await expect(failedSessionBanner).toContainText(
     "Kandev cannot confirm whether the agent processed your message.",
   );
   await beforeResumeClick({ page, api, taskId: task.id, sessionId: active.id, session });
@@ -492,6 +499,7 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     await expect(page.getByTestId("recovery-retry-connection-button")).toBeVisible();
     await expect(page.getByTestId("recovery-stop-button")).toBeVisible();
   }
+  if (checkOnly) return;
   await triggerNativeResume({
     page,
     api,
