@@ -9,12 +9,18 @@ import { transformPathsInText } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
 import { ShellOutputDisclosure } from "./shell-output-disclosure";
 import { normalizeToolCallStatus } from "./tool-status";
-import { hasProjectedShellOutput, type ToolCallMetadata } from "../types";
+import {
+  hasProjectedShellOutput,
+  type ShellExecOutputSummary,
+  type ToolCallMetadata,
+} from "../types";
 import { useTranslation } from "react-i18next";
 
 type ToolExecuteMessageProps = {
   comment: Message;
   worktreePath?: string;
+  activityOutcomeStatus?: string;
+  pairedExecutionMessage?: Message;
 };
 
 function ExecuteStatusIcon({
@@ -87,6 +93,155 @@ function ExitCodeLabel({ failed, exitCode }: { failed: boolean; exitCode: number
   );
 }
 
+function shellOutputDetailsDiffer(
+  first: ShellExecOutputSummary | undefined,
+  second: ShellExecOutputSummary | undefined,
+) {
+  return (
+    first?.exit_code !== second?.exit_code ||
+    first?.has_output !== second?.has_output ||
+    first?.stdout_bytes !== second?.stdout_bytes ||
+    first?.stderr_bytes !== second?.stderr_bytes ||
+    first?.truncated !== second?.truncated
+  );
+}
+
+function pairedExecutionStatusKey(status: string | undefined) {
+  if (status === "error") return "task:commandFailed";
+  if (status === "cancelled") return "task:statusCancelled";
+  if (status === "complete") return "task:commandSucceeded";
+  if (status === "running") return "task:commandRunning";
+  if (status === "pending") return "common:pending";
+  return undefined;
+}
+
+function pairedExecutionStatusDetail(
+  executionStatus: string | undefined,
+  outputStatus: string | undefined,
+) {
+  return executionStatus && executionStatus !== outputStatus
+    ? pairedExecutionStatusKey(executionStatus)
+    : undefined;
+}
+
+type PairedExecutionDetailState = {
+  statusKey?: string;
+  result?: string;
+  exitCode?: number;
+  failed: boolean;
+  output?: ShellExecOutputSummary;
+  status?: string;
+};
+
+function pairedExecutionResult(
+  executionMetadata: ToolCallMetadata | undefined,
+  outputMetadata: ToolCallMetadata | undefined,
+) {
+  const result = executionMetadata?.result?.trim();
+  return result && result !== outputMetadata?.result?.trim() ? result : undefined;
+}
+
+function pairedExecutionOutputDetails(
+  executionOutput: ShellExecOutputSummary | undefined,
+  output: ShellExecOutputSummary | undefined,
+) {
+  const hasDetails = Boolean(
+    executionOutput &&
+    (hasProjectedShellOutput(executionOutput) ||
+      typeof executionOutput.exit_code === "number" ||
+      executionOutput.truncated),
+  );
+  const differs = hasDetails && shellOutputDetailsDiffer(executionOutput, output);
+  const hasDisplayableOutput = Boolean(
+    differs &&
+    executionOutput &&
+    (hasProjectedShellOutput(executionOutput) || executionOutput.truncated),
+  );
+  return {
+    differs,
+    output: hasDisplayableOutput ? executionOutput : undefined,
+  };
+}
+
+function pairedExecutionExitCode(
+  executionOutput: ShellExecOutputSummary | undefined,
+  output: ShellExecOutputSummary | undefined,
+) {
+  return typeof executionOutput?.exit_code === "number" &&
+    executionOutput.exit_code !== output?.exit_code
+    ? executionOutput.exit_code
+    : undefined;
+}
+
+function pairedExecutionDetailState(
+  execution: Message,
+  outputOwner: Message,
+): PairedExecutionDetailState | null {
+  const executionMetadata = execution.metadata as ToolCallMetadata | undefined;
+  const outputMetadata = outputOwner.metadata as ToolCallMetadata | undefined;
+  const executionStatus = normalizeToolCallStatus(executionMetadata?.status);
+  const outputStatus = normalizeToolCallStatus(outputMetadata?.status);
+  const executionOutput = executionMetadata?.normalized?.shell_exec?.output;
+  const output = outputMetadata?.normalized?.shell_exec?.output;
+  const statusKey = pairedExecutionStatusDetail(executionStatus, outputStatus);
+  const result = pairedExecutionResult(executionMetadata, outputMetadata);
+  const outputDetails = pairedExecutionOutputDetails(executionOutput, output);
+  const exitCode = pairedExecutionExitCode(executionOutput, output);
+
+  if (!statusKey && !result && exitCode === undefined && !outputDetails.differs) return null;
+
+  return {
+    statusKey,
+    result,
+    exitCode,
+    failed: isFailedExecute(executionStatus, executionOutput?.exit_code),
+    output: outputDetails.output,
+    status: executionStatus,
+  };
+}
+
+function PairedExecutionDetails({
+  execution,
+  outputOwner,
+  worktreePath,
+}: {
+  execution: Message;
+  outputOwner: Message;
+  worktreePath?: string;
+}) {
+  const { t } = useTranslation();
+  const details = pairedExecutionDetailState(execution, outputOwner);
+  if (!details) return null;
+
+  return (
+    <details
+      className="min-w-0 text-xs text-muted-foreground"
+      data-testid="tool-execute-paired-details"
+    >
+      <summary className="cursor-pointer rounded text-xs">{t("task:technicalDetails")}</summary>
+      <div className="mt-1 space-y-1.5 border-l-2 border-border/30 pl-3">
+        {details.statusKey && <p>{t(details.statusKey)}</p>}
+        {details.result && (
+          <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+            {transformPathsInText(details.result, worktreePath)}
+          </pre>
+        )}
+        {typeof details.exitCode === "number" && (
+          <ExitCodeLabel failed={details.failed} exitCode={details.exitCode} />
+        )}
+        {details.output && (
+          <ShellOutputDisclosure
+            sessionId={execution.session_id}
+            messageId={execution.id}
+            messageStatus={details.status}
+            summary={details.output}
+          />
+        )}
+      </div>
+    </details>
+  );
+}
+
 function WorkDirectory({
   workDir,
   worktreePath,
@@ -133,8 +288,11 @@ function ExecutePayload({
 export const ToolExecuteMessage = memo(function ToolExecuteMessage({
   comment,
   worktreePath,
+  activityOutcomeStatus,
+  pairedExecutionMessage,
 }: ToolExecuteMessageProps) {
-  const { status, shellExec } = parseExecuteMetadata(comment);
+  const { status: messageStatus, shellExec } = parseExecuteMetadata(comment);
+  const status = activityOutcomeStatus ?? messageStatus;
   const command = shellExec?.command || comment.content;
   const displayCommand = transformPathsInText(command, worktreePath);
   const workDir = shellExec?.work_dir;
@@ -156,7 +314,14 @@ export const ToolExecuteMessage = memo(function ToolExecuteMessage({
         </div>
         <ExitCodeLabel failed={failed} exitCode={exitCode} />
         <WorkDirectory workDir={workDir} worktreePath={worktreePath} />
-        <ExecutePayload comment={comment} status={status} shellExec={shellExec} />
+        <ExecutePayload comment={comment} status={messageStatus} shellExec={shellExec} />
+        {pairedExecutionMessage && (
+          <PairedExecutionDetails
+            execution={pairedExecutionMessage}
+            outputOwner={comment}
+            worktreePath={worktreePath}
+          />
+        )}
       </div>
     </div>
   );

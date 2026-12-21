@@ -6,7 +6,13 @@ import { ActivityDisclosures } from "./activity-disclosure";
 import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 
 const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
+const ACTIVITY_COMMAND_TEST_ID = "activity-command";
+const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
+const ONE_TOOL_CALL_LABEL = "1 tool call";
+const EXIT_CODE_SEVEN = "7";
 const ARIA_EXPANDED_ATTRIBUTE = "aria-expanded";
+const PAIRED_COMMAND = "pnpm test";
+const NATIVE_SESSION_PREFIX = '"native-session":';
 
 afterEach(cleanup);
 
@@ -90,7 +96,7 @@ function renderCodexSubagentGroup(isTurnActive: boolean): string {
       }}
       sessionId="s1"
       permissionsByToolCallId={new Map()}
-      isLastGroup
+      isTranscriptTailGroup
       isTurnActive={isTurnActive}
     />,
   );
@@ -160,19 +166,19 @@ describe("TurnGroupMessage repeated tool compaction", () => {
 
 it("renders a verified execution pair once and exposes its retained exit code", () => {
   const execution = {
-    ...toolExecute("execution", {}, "pnpm test"),
+    ...toolExecute("execution", {}, PAIRED_COMMAND),
     metadata: {
-      tool_call_id: '"native-session":exec-7',
+      tool_call_id: `${NATIVE_SESSION_PREFIX}exec-7`,
       status: "complete",
-      normalized: { shell_exec: { command: "pnpm test", output: { exit_code: 0 } } },
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
     },
   };
   const terminal = {
-    ...toolExecute("terminal", { exit_code: 7 }, "pnpm test"),
+    ...toolExecute("terminal", { exit_code: 7 }, PAIRED_COMMAND),
     metadata: {
-      tool_call_id: '"native-session":terminal:exec-7',
+      tool_call_id: `${NATIVE_SESSION_PREFIX}terminal:exec-7`,
       status: "complete",
-      normalized: { shell_exec: { command: "pnpm test", output: { exit_code: 7 } } },
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 7 } } },
     },
   };
   const view = render(
@@ -190,17 +196,108 @@ it("renders a verified execution pair once and exposes its retained exit code", 
     </ActivityDisclosures>,
   );
 
-  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain("1 tool call");
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain(ONE_TOOL_CALL_LABEL);
   fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
 
   expect(view.container.querySelectorAll("[data-activity-entry]")).toHaveLength(1);
-  expect(view.getByTestId("tool-execute-command").textContent).toBe("pnpm test");
-  expect(view.getByTestId("tool-execute-exit-code").textContent).toContain("7");
+  expect(view.getByTestId("tool-execute-command").textContent).toBe(PAIRED_COMMAND);
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain(EXIT_CODE_SEVEN);
+});
+
+it("keeps paired execution failures visible beside terminal-owned output", () => {
+  const execution = {
+    ...toolExecute("execution-error", {}, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}exec-8`,
+      status: "error",
+      result: "Execution setup failed",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
+    },
+  };
+  const terminal = {
+    ...toolExecute("terminal-success", {}, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}terminal:exec-8`,
+      status: "complete",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
+    },
+  };
+  const messages = [execution, terminal];
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={messages}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-execution-error",
+          turnId: "turn-1",
+          messages,
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+
+  expect(view.getByLabelText("Command failed")).toBeTruthy();
+  expect(view.queryByLabelText("Command succeeded")).toBeNull();
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain("0");
+  const details = view.getByTestId("tool-execute-paired-details") as HTMLDetailsElement;
+  expect(details.open).toBe(false);
+  fireEvent.click(details.querySelector("summary")!);
+  expect(details.textContent).toContain("Execution setup failed");
+});
+
+it("preserves a manually closed failed command when its group remounts", () => {
+  const messages = [
+    toolExecute("successful", {}, "pnpm lint"),
+    toolExecute("failed", { exit_code: 3 }, PAIRED_COMMAND),
+  ];
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={messages}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-failed-command-choice",
+          turnId: "turn-1",
+          messages,
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  const failedCommand = view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1];
+  expect(failedCommand.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
+  fireEvent.click(failedCommand);
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  view.rerender(
+    <ActivityDisclosures sessionId="s1" messages={[...messages]}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-failed-command-choice",
+          turnId: "turn-1",
+          messages: [...messages],
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  expect(
+    view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1].getAttribute(ARIA_EXPANDED_ATTRIBUTE),
+  ).toBe("false");
 });
 
 it("opens failed command details on the first compact history expansion", () => {
   const successful = toolExecute("successful", {}, "pnpm lint");
-  const failed = toolExecute("failed", { exit_code: 3 }, "pnpm test");
+  const failed = toolExecute("failed", { exit_code: 3 }, PAIRED_COMMAND);
   const messages = [successful, failed];
   const view = render(
     <ActivityDisclosures sessionId="s1" messages={messages}>
@@ -219,18 +316,18 @@ it("opens failed command details on the first compact history expansion", () => 
 
   fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
 
-  expect(view.getByTestId("tool-execute-exit-code").textContent).toContain("3");
-  const failedCommand = view.getAllByTestId("activity-command")[1];
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain("3");
+  const failedCommand = view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1];
   expect(failedCommand.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
   fireEvent.click(failedCommand);
-  expect(view.getAllByTestId("activity-command")[1].getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe(
-    "false",
-  );
-  expect(view.queryByTestId("tool-execute-exit-code")).toBeNull();
+  expect(
+    view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1].getAttribute(ARIA_EXPANDED_ATTRIBUTE),
+  ).toBe("false");
+  expect(view.queryByTestId(EXECUTE_EXIT_CODE_TEST_ID)).toBeNull();
 });
 
 it("shows the newest thinking summary after completed calls without changing the count", () => {
-  const completed = toolExecute("completed", {}, "pnpm test");
+  const completed = toolExecute("completed", {}, PAIRED_COMMAND);
   const thought: Message = {
     ...completed,
     id: "thought",
@@ -247,7 +344,7 @@ it("shows the newest thinking summary after completed calls without changing the
       }}
       sessionId="s1"
       permissionsByToolCallId={new Map()}
-      isLastGroup
+      isTranscriptTailGroup
       isTurnActive
     />,
   );
@@ -264,23 +361,23 @@ it("summarizes completed calls without duplicating the Working status during a g
         type: "turn_group",
         id: "turn-group-gap",
         turnId: "turn-1",
-        messages: [toolExecute("completed", {}, "pnpm test")],
+        messages: [toolExecute("completed", {}, PAIRED_COMMAND)],
       }}
       sessionId="s1"
       permissionsByToolCallId={new Map()}
-      isLastGroup
+      isTranscriptTailGroup
       isTurnActive
     />,
   );
 
   const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
-  expect(header.textContent).toContain("1 tool call");
+  expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
   expect(header.textContent).not.toContain("Working...");
   expect(header.querySelector(".spinner-grid")).toBeNull();
 });
 
 it("uses the Thinking label when the latest summary has no meaningful text", () => {
-  const completed = toolExecute("completed", {}, "pnpm test");
+  const completed = toolExecute("completed", {}, PAIRED_COMMAND);
   const thought: Message = { ...completed, id: "thought", type: "thinking", content: "**" };
   const view = render(
     <TurnGroupMessage
@@ -292,12 +389,41 @@ it("uses the Thinking label when the latest summary has no meaningful text", () 
       }}
       sessionId="s1"
       permissionsByToolCallId={new Map()}
-      isLastGroup
+      isTranscriptTailGroup
       isTurnActive
     />,
   );
 
   expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain("Thinking");
+});
+
+it("settles a completed Thinking summary when a later transcript item exists", () => {
+  const completed = toolExecute("completed-before-prose", {}, PAIRED_COMMAND);
+  const thought: Message = {
+    ...completed,
+    id: "thought-before-prose",
+    type: "thinking",
+    content: "The tests passed.",
+  };
+  const view = render(
+    <TurnGroupMessage
+      group={{
+        type: "turn_group",
+        id: "turn-group-before-prose",
+        turnId: "turn-1",
+        messages: [completed, thought],
+      }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTranscriptTailGroup={false}
+      isTurnActive
+    />,
+  );
+
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
+  expect(header.textContent).not.toContain("The tests passed.");
+  expect(header.querySelector(".spinner-grid")).toBeNull();
 });
 
 describe("TurnGroupMessage Codex subagent activity", () => {
@@ -329,7 +455,7 @@ describe("TurnGroupMessage collapsed label", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
+        isTranscriptTailGroup
         isTurnActive={isTurnActive}
       />,
     );
@@ -338,7 +464,7 @@ describe("TurnGroupMessage collapsed label", () => {
   it("pluralizes with the count it displays", () => {
     expect(renderLabel(2)).toContain("2 tool calls");
     const single = renderLabel(1);
-    expect(single).toContain("1 tool call");
+    expect(single).toContain(ONE_TOOL_CALL_LABEL);
     expect(single).not.toContain("tool calls");
   });
 
@@ -368,7 +494,7 @@ it("keeps the active title and manual history choice across streamed updates", (
       sessionId="s1"
       permissionsByToolCallId={new Map()}
       isTurnActive={active}
-      isLastGroup
+      isTranscriptTailGroup
     />
   );
   const view = render(renderRun([call], true));
@@ -383,7 +509,7 @@ it("keeps the active title and manual history choice across streamed updates", (
   expect(document.activeElement === command).toBe(true);
   expect(view.getByTestId("tool-execute-command")).toBe(command);
   expect(header.textContent).toContain("Checking examples");
-  expect(view.getAllByTestId("activity-command")).toHaveLength(2);
+  expect(view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)).toHaveLength(2);
   view.rerender(renderRun([toolExecute("command"), done], false));
   expect(header.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
   expect(header.textContent).toContain("2 tool calls");

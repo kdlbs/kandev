@@ -48,7 +48,7 @@ describe("resolveActivityInspectionScrollTop", () => {
     ).toBe(140);
   });
 
-  it("holds the activated header and clamps after a collapse", () => {
+  it("holds the activated header at the nearest valid edge after a collapse", () => {
     expect(
       resolveActivityInspectionScrollTop({
         scrollTop: 400,
@@ -57,7 +57,31 @@ describe("resolveActivityInspectionScrollTop", () => {
         anchorTopAfter: 280,
         revealOverflow: 0,
       }),
+    ).toBe(400);
+  });
+
+  it("adds the header displacement needed to preserve its position", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 200,
+        maxScrollTop: 600,
+        anchorTopBefore: 180,
+        anchorTopAfter: 280,
+        revealOverflow: 0,
+      }),
     ).toBe(300);
+  });
+
+  it("subtracts scroll when the header moves up after a disclosure change", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 350,
+        maxScrollTop: 600,
+        anchorTopBefore: 280,
+        anchorTopAfter: 180,
+        revealOverflow: 0,
+      }),
+    ).toBe(250);
   });
 });
 

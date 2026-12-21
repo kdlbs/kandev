@@ -610,7 +610,7 @@ type MessageRowProps = {
   taskId?: string;
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
-  isLastGroup: boolean;
+  isTranscriptTailGroup: boolean;
   activeTurnId: string | null;
   streamingMessageId: string | null;
   onScrollToMessage: (messageId: string, options?: { align?: "start" | "center" }) => void;
@@ -644,7 +644,7 @@ function MessageRow({
   taskId,
   worktreePath,
   onOpenFile,
-  isLastGroup,
+  isTranscriptTailGroup,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -673,7 +673,7 @@ function MessageRow({
         taskId={taskId}
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
-        isLastGroup={isLastGroup}
+        isTranscriptTailGroup={isTranscriptTailGroup}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -1036,7 +1036,11 @@ function TranscriptMessageItems({
         taskId={taskId}
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
-        isLastGroup={item.type === "turn_group" && item.id === lastTurnGroupId}
+        isTranscriptTailGroup={
+          item.type === "turn_group" &&
+          item.id === lastTurnGroupId &&
+          itemIndex === items.length - 1
+        }
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}

@@ -52,6 +52,8 @@ type AdapterContext = {
   onScrollToMessage?: (messageId: string) => void;
   isTurnActive?: boolean;
   isContainingTurnActive?: boolean;
+  activityOutcomeStatus?: string;
+  pairedExecutionMessage?: Message;
 };
 
 /**
@@ -319,7 +321,12 @@ const adapters: MessageAdapter[] = [
   {
     matches: (comment) => comment.type === "tool_execute",
     render: (comment, ctx) => (
-      <ToolExecuteMessage comment={comment} worktreePath={ctx.worktreePath} />
+      <ToolExecuteMessage
+        comment={comment}
+        worktreePath={ctx.worktreePath}
+        activityOutcomeStatus={ctx.activityOutcomeStatus}
+        pairedExecutionMessage={ctx.pairedExecutionMessage}
+      />
     ),
   },
   {
@@ -534,6 +541,8 @@ type MessageRendererProps = {
   onScrollToMessage?: (messageId: string) => void;
   isTurnActive?: boolean;
   isContainingTurnActive?: boolean;
+  activityOutcomeStatus?: string;
+  pairedExecutionMessage?: Message;
 };
 
 export const MessageRenderer = memo(function MessageRenderer({
@@ -548,6 +557,8 @@ export const MessageRenderer = memo(function MessageRenderer({
   onScrollToMessage,
   isTurnActive = false,
   isContainingTurnActive = false,
+  activityOutcomeStatus,
+  pairedExecutionMessage,
 }: MessageRendererProps) {
   if (isDismissedGitPushErrorMessage(comment)) return null;
 
@@ -562,6 +573,8 @@ export const MessageRenderer = memo(function MessageRenderer({
     onScrollToMessage,
     isTurnActive,
     isContainingTurnActive,
+    activityOutcomeStatus,
+    pairedExecutionMessage,
   };
   const adapter =
     adapters.find((entry) => entry.matches(comment, ctx)) ?? adapters[adapters.length - 1];

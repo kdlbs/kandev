@@ -109,7 +109,7 @@ export function resolveActivityInspectionScrollTop(params: {
   const delta =
     params.revealOverflow > 0
       ? params.revealOverflow
-      : params.anchorTopBefore - params.anchorTopAfter;
+      : params.anchorTopAfter - params.anchorTopBefore;
   return Math.max(0, Math.min(params.maxScrollTop, params.scrollTop + delta));
 }
 

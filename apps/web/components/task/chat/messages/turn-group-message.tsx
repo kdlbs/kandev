@@ -34,8 +34,8 @@ type TurnGroupMessageProps = {
   taskId?: string;
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
-  /** Whether this is the last turn group in the current turn */
-  isLastGroup?: boolean;
+  /** Whether this group is the last rendered transcript item */
+  isTranscriptTailGroup?: boolean;
   /** Whether the turn is still active (agent is running) */
   isTurnActive?: boolean;
   streamingMessageId?: string | null;
@@ -128,6 +128,16 @@ export type TurnGroupContentProps = {
 };
 
 const MIN_REPEAT_TOOL_RUN = 4;
+
+function countFailedOperations(operations: ActivityOperation[]) {
+  return operations.filter((operation) => activityOperationStatus(operation) === "error").length;
+}
+
+function latestOperationIndex(messages: Message[], operations: ActivityOperation[]) {
+  return messages.findLastIndex((message) =>
+    operations.some((operation) => operation.messages.some((member) => member.id === message.id)),
+  );
+}
 
 type TurnGroupContentEntry =
   | { kind: "message"; message: Message }
@@ -281,6 +291,8 @@ function renderMessageEntry(
           operation?.action.id === props.streamingMessageId)
       }
       isContainingTurnActive={props.isTurnActive}
+      activityOutcomeStatus={operation ? activityOperationStatus(operation) : undefined}
+      pairedExecutionMessage={operation?.messages.length === 2 ? operation.action : undefined}
       onOpenFile={props.onOpenFile}
       onScrollToMessage={props.onScrollToMessage}
     />
@@ -435,7 +447,7 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   taskId,
   worktreePath,
   onOpenFile,
-  isLastGroup = false,
+  isTranscriptTailGroup = false,
   isTurnActive = false,
   streamingMessageId,
   onScrollToMessage,
@@ -443,18 +455,12 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   const { t } = useTranslation();
   const activity = describeActivity(group.messages);
   const { count, latest, running, cancelled } = activity;
-  const failedCount = activity.operations.filter(
-    (operation) => activityOperationStatus(operation) === "error",
-  ).length;
+  const failedCount = countFailedOperations(activity.operations);
   const latestThinkingIndex = group.messages.findLastIndex(
     (message) => message.type === "thinking",
   );
-  const latestOperationIndex = group.messages.findLastIndex((message) =>
-    activity.operations.some((operation) =>
-      operation.messages.some((member) => member.id === message.id),
-    ),
-  );
-  const hasLatestThinking = isLastGroup && latestThinkingIndex > latestOperationIndex;
+  const latestOperation = latestOperationIndex(group.messages, activity.operations);
+  const hasLatestThinking = isTranscriptTailGroup && latestThinkingIndex > latestOperation;
   const displayedMessage =
     !running && hasLatestThinking ? group.messages[latestThinkingIndex] : latest;
   const [isExpanded, handleToggle] = useActivityDisclosure("group", group.id, group.messages);

@@ -108,10 +108,9 @@ export function useActivityDisclosure(
     initiallyOpen,
   );
   useLayoutEffect(() => {
-    if (initiallyOpen) {
+    if (initiallyOpen && open) {
       for (const key of keys) {
-        open?.open.add(key);
-        open?.closed.delete(key);
+        if (!open.open.has(key) && !open.closed.has(key)) open.open.add(key);
       }
     }
   }, [open, keys, initiallyOpen]);

@@ -123,6 +123,42 @@ describe("ToolExecuteMessage command row", () => {
     expect(screen.getByTestId(COMMAND_TEST_ID).textContent).toBe("fallback message content");
   });
 
+  it("keeps lazy output on the terminal while exposing differing paired execution output", () => {
+    const terminal = {
+      ...executeMessage("complete", retainedOutputSummary({ exit_code: 0 }), "pnpm test"),
+      id: "terminal-owner",
+    };
+    const execution = {
+      ...executeMessage("error", retainedOutputSummary({ exit_code: 4 }), "pnpm test"),
+      id: "paired-execution",
+    };
+    render(
+      <ToolExecuteMessage
+        comment={terminal}
+        activityOutcomeStatus="error"
+        pairedExecutionMessage={execution}
+      />,
+    );
+
+    expect(screen.getByLabelText("Command failed")).toBeTruthy();
+    const outputDisclosures = screen.getAllByRole("button", { name: /show command output/i });
+    expect(outputDisclosures).toHaveLength(2);
+    fireEvent.click(outputDisclosures[0]);
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageId: "terminal-owner",
+        messageStatus: "complete",
+        isOpen: true,
+      }),
+    );
+
+    fireEvent.click(screen.getByText("Technical details"));
+    fireEvent.click(screen.getByRole("button", { name: /show command output/i }));
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: "paired-execution", isOpen: true }),
+    );
+  });
+
   it("renders loading and empty snapshot states only after opening", () => {
     useShellOutputMock.mockReturnValue(hookResult({ isLoading: true }));
     const outputSummary = retainedOutputSummary();
