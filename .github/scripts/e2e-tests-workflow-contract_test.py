@@ -201,6 +201,7 @@ target=$1
 if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
   if [[ "$target" == build-kandev ]]; then
     [[ "$GOMAXPROCS" == 2 ]] || exit 93
+    [[ "$VERSION" == "0.0.0-e2e.$GITHUB_SHA" ]] || exit 96
   else
     [[ "$RAYON_NUM_THREADS" == 2 ]] || exit 94
   fi
