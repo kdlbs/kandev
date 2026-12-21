@@ -125,6 +125,143 @@ func TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently(t *testing.T) {
 	}
 }
 
+func TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence(t *testing.T) {
+	cases := []struct {
+		name             string
+		initialHistory   string
+		initialState     string
+		initialRequests  int
+		newerRequests    int
+		lateRequests     int
+		wantReviewState  string
+		wantRequestCount int
+	}{
+		{
+			name:             "dismissal clears prior approval after newer zero",
+			initialHistory:   "APPROVED",
+			initialState:     computedReviewStateApproved,
+			initialRequests:  0,
+			newerRequests:    0,
+			lateRequests:     2,
+			wantReviewState:  "",
+			wantRequestCount: 0,
+		},
+		{
+			name:             "dismissal clears prior changes requested after newer zero",
+			initialHistory:   "CHANGES_REQUESTED",
+			initialState:     computedReviewStateChangesRequested,
+			initialRequests:  0,
+			newerRequests:    0,
+			lateRequests:     2,
+			wantReviewState:  "",
+			wantRequestCount: 0,
+		},
+		{
+			name:             "stale zero preserves newer positive request count",
+			initialHistory:   "DISMISSED",
+			initialState:     computedReviewStatePending,
+			initialRequests:  2,
+			newerRequests:    2,
+			lateRequests:     0,
+			wantReviewState:  computedReviewStatePending,
+			wantRequestCount: 2,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			service, store, _ := setupSyncTest(t)
+			ctx := context.Background()
+			at := time.Date(2026, time.December, 21, 12, 0, 0, 0, time.UTC)
+			row := reviewEvidenceTaskPR("decoded-review-evidence")
+			row.RequiredReviews = intPtr(0)
+			if err := store.CreateTaskPR(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+
+			put := func(minute int, requestedCount *int, reviewState string) *TaskPR {
+				t.Helper()
+				requests := "null"
+				if requestedCount != nil {
+					requests = fmt.Sprintf(`{"totalCount":%d}`, *requestedCount)
+				}
+				reviews := "null"
+				if reviewState != "" {
+					reviews = fmt.Sprintf(
+						`{"totalCount":1,"nodes":[{"state":%q,"author":{"login":"carol"},"submittedAt":"2026-01-01T10:00:00Z"}],"pageInfo":{"hasPreviousPage":false}}`,
+						reviewState,
+					)
+				}
+				data := fmt.Sprintf(
+					`{"state":"OPEN","headRefOid":"head","baseRefName":"main","baseRefOid":"base","mergeStateStatus":"BLOCKED","reviewRequests":%s,"reviews":%s,"reviewThreads":{"totalCount":0,"nodes":[],"pageInfo":{"hasNextPage":false}},"commits":{"nodes":[{"commit":{"oid":"head","statusCheckRollup":{"state":"SUCCESS"}}}]}}`,
+					requests,
+					reviews,
+				)
+				var raw batchedPRResult
+				if err := json.Unmarshal([]byte(data), &raw); err != nil {
+					t.Fatal(err)
+				}
+				raw.observedAt = at.Add(time.Duration(minute) * time.Minute)
+				status := convertBatchedPRResult(&raw, "acme", "widget", 42)
+				if status.ReviewCountsPopulated != (reviewState != "") {
+					t.Fatalf("decoded review history populated = %v for state %q",
+						status.ReviewCountsPopulated, reviewState)
+				}
+				if requestedCount == nil {
+					if status.PR.RequestedReviewCount != nil {
+						t.Fatalf("unknown request count decoded as %d", *status.PR.RequestedReviewCount)
+					}
+				} else if status.PR.RequestedReviewCount == nil || *status.PR.RequestedReviewCount != *requestedCount {
+					t.Fatalf("decoded request count = %v, want %d", status.PR.RequestedReviewCount, *requestedCount)
+				}
+				wantApprovals := 0
+				if reviewState == "APPROVED" {
+					wantApprovals = 1
+				}
+				if status.ReviewCount != wantApprovals {
+					t.Fatalf("decoded approval count = %d, want %d", status.ReviewCount, wantApprovals)
+				}
+				if err := service.SyncTaskPR(ctx, row.TaskID, status); err != nil {
+					t.Fatal(err)
+				}
+				stored, err := store.GetTaskPR(ctx, row.TaskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return stored
+			}
+
+			initialRequests := intPtr(tc.initialRequests)
+			initial := put(0, initialRequests, tc.initialHistory)
+			if initial.ReviewState != tc.initialState || initial.PendingReviewCount != tc.initialRequests {
+				t.Fatalf("initial state=%q requests=%d, want %q/%d",
+					initial.ReviewState, initial.PendingReviewCount, tc.initialState, tc.initialRequests)
+			}
+
+			newer := put(2, intPtr(tc.newerRequests), "")
+			if newer.ReviewState != tc.initialState || newer.PendingReviewCount != tc.newerRequests {
+				t.Fatalf("count-only update changed review state or request count: got %q/%d, want %q/%d",
+					newer.ReviewState, newer.PendingReviewCount, tc.initialState, tc.newerRequests)
+			}
+			late := put(1, intPtr(tc.lateRequests), "DISMISSED")
+			if late.ReviewState != tc.wantReviewState || late.PendingReviewCount != tc.wantRequestCount {
+				t.Fatalf("accepted history and request evidence = %q/%d, want %q/%d",
+					late.ReviewState, late.PendingReviewCount, tc.wantReviewState, tc.wantRequestCount)
+			}
+			if late.InboxEvidence == nil || late.InboxEvidence.ReviewHistory == nil ||
+				late.InboxEvidence.ReviewHistory.ObservedAt != at.Add(time.Minute) ||
+				late.InboxEvidence.ReviewHistory.ReviewState != "" {
+				t.Fatal("complete late dismissed history was not persisted")
+			}
+			if late.InboxEvidence.Reviews == nil || late.InboxEvidence.Reviews.RequestedReviewCount == nil ||
+				*late.InboxEvidence.Reviews.RequestedReviewCount != tc.wantRequestCount ||
+				late.InboxEvidence.Reviews.ObservedAt != at.Add(2*time.Minute) {
+				t.Fatal("stale request count replaced newer request evidence")
+			}
+		})
+	}
+}
+
 func TestTaskPRPendingIsDerivedFromRequestEvidence(t *testing.T) {
 	service, store, _ := setupSyncTest(t)
 	ctx := context.Background()

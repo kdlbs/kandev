@@ -85,7 +85,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Same head with two requests or only two commenters, plus approval and change-request controls",
       "action": "Alternate decoded GraphQL, PAT, gh and feedback writes in both orders",
       "expected": "Identical persisted review fields per fixture and no new automation eligibility",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -111,7 +111,7 @@ Browser presentation, polling changes and new provider requests.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestTaskPRReviewRequestsZeroRejectsLatePending|TestTaskPRReviewHistoryAndRequestEvidenceMergeIndependently|TestDecodedLateHistoryDecisionUsesAcceptedRequestEvidence|TestTaskPRPendingIsDerivedFromRequestEvidence|TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestRunBatchedPRQuery_PaginatesReviewHistory|TestRunBatchedBranchQuery_PaginatesReviewHistory|TestRunBatchedPRQuery_RejectsIncompleteReviewHistoryPage|TestRunBatchedPRQuery_DoesNotCompleteMalformedInitialReviewHistory|TestSyncTaskPRReviewThreadsRequireCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
 ```
 
 Save failing and passing test output including subtest names and stored-field assertions. Verify each named test actually ran. Nonvisual scope.
@@ -141,11 +141,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Complete review-thread connections require exact totalCount coverage across continuation pages. The new decision-order regression passes for prior approved and changes_requested states: complete late history clears the old decision, while count-only changes preserve it and the accepted request count remains authoritative. The exact isolated reviewer suite and focused backend suite pass.",
-  "files": "Review-state freshness reducer, a permanent decision/request ordering regression, and refreshed reader, automation, and summary evidence.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/decision-red.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/decision-green-focused.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/recheck-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/backend-review-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/go-lint-final.log",
-  "remaining": "The corrected candidate is local and unpushed. Direct reviewer approval for this revision and hosted checks on a published head remain pending.",
-  "next": "Send the exact revision and evidence to the original reviewer, then wait for a matching verdict before any PR update."
+  "progress": "The decoded late-history decision repro passes on the current reducer. A permanent GraphQL regression covers prior approval and changes-requested decisions, count-only preservation, stale request rejection and retained positive request counts. The scoped backend suite, compact projector tests, formatting and focused GitHub lint pass.",
+  "files": "A decoded review-history/request ordering regression and refreshed work-order checks and evidence.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/current-1d9-repro.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/focused-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/backend-scoped-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/status-summary-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/go-lint-focused-final.log",
+  "remaining": "The candidate remains local and unpublished. Direct reviewer approval for this exact revision is pending, and this local revision has no hosted CI results.",
+  "next": "Send the exact candidate SHA and implementation handoff identity to the original reviewer and wait for a matching verdict."
 }
 ```
 
@@ -446,6 +446,52 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     },
     "verdict": "pass",
     "resolution": "Keep request count freshness separate from complete submitted-review history and derive the visible state only from accepted facts."
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 8,
+    "revision": "1d9f7076b35b9b55613559ff8b724584e8bf4d4d+working-tree",
+    "digest": "e307b44988cbe65cd813313f985f30afa8158c9b7c7e112b8428f27db2726a35",
+    "observed": "The decoded GraphQL sequence now clears an older approved or changes_requested decision when complete dismissed history is accepted, while retaining the newer explicit zero request count. A count-only update preserves submitted decisions; a stale zero cannot replace a newer positive request count. The exact isolated reviewer probe, permanent decoded regression, complete scoped backend suite, compact projector tests and focused GitHub lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/current-1d9-repro.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/focused-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/backend-scoped-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/status-summary-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/go-lint-focused-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/current-1d9-repro.log": "29250bbb55f2f84df4d81a0328e34fbbeb7a69f456829646dc4d2e4d98632343",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/focused-final.log": "eaf19d0f867fdd0ade4dfa613d6f840554438cd46836f820345d35a73ca0de8a",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/backend-scoped-final.log": "961755238969952fd08a70ceba3760697b10a1eb9e973ec20865958c28909119",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/status-summary-final.log": "a2c11667aca5e2b8d2ab33ac55b657ba9c85292fed38b2a54750123ed7e2196f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/go-lint-focused-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Persist accepted submitted-review history and the freshest applicable request count independently; derive pending only from accepted requests and preserve decisions when review history is unavailable."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 8,
+    "revision": "1d9f7076b35b9b55613559ff8b724584e8bf4d4d+working-tree",
+    "digest": "e307b44988cbe65cd813313f985f30afa8158c9b7c7e112b8428f27db2726a35",
+    "observed": "The decoded sequence keeps submitted review history and request totals independent. Newer explicit zero clears only request-derived pending; late dismissed history clears prior decisions without restoring stale requests. The positive-count control preserves pending/2 through a stale zero. The permanent GraphQL regression, scoped backend suite, compact projector tests and focused GitHub lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/current-1d9-repro.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/focused-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/backend-scoped-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/status-summary-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/go-lint-focused-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/current-1d9-repro.log": "29250bbb55f2f84df4d81a0328e34fbbeb7a69f456829646dc4d2e4d98632343",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/focused-final.log": "eaf19d0f867fdd0ade4dfa613d6f840554438cd46836f820345d35a73ca0de8a",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/backend-scoped-final.log": "961755238969952fd08a70ceba3760697b10a1eb9e973ec20865958c28909119",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/status-summary-final.log": "a2c11667aca5e2b8d2ab33ac55b657ba9c85292fed38b2a54750123ed7e2196f",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-c69/go-lint-focused-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Persist accepted submitted-review history and the freshest applicable request count independently; derive pending only from accepted requests and preserve decisions when review history is unavailable."
   }
 ]
 ```
