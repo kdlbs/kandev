@@ -1,23 +1,23 @@
 ---
 title: "Workflow Sync"
-description: "Reconcile workspace workflows from version-controlled definitions in a GitHub or GitLab repository."
+description: "Reconcile workspace workflows from version-controlled definitions in a GitHub, GitLab, or Git repository."
 ---
 
 # Workflow Sync
 
-Workflow Sync makes a GitHub or GitLab directory the source of truth for selected workflows in one Kandev workspace. Each run reads portable workflow files, creates or reconciles sync-owned workflows, and safely removes definitions that no longer exist. Workflows created manually in the same workspace are left alone.
+Workflow Sync makes a GitHub, GitLab, or Git directory the source of truth for selected workflows in one Kandev workspace. Each run reads portable workflow files, creates or reconciles sync-owned workflows, and safely removes definitions that no longer exist. Workflows created manually in the same workspace are left alone.
 
 Saved prompts that step prompts reference by `@name` are synced separately with [Prompt Sync](prompt-sync.md); Workflow Sync warns when a synced step references a prompt that does not exist.
 
 Choose sync when workflow changes should be reviewed and versioned in Git. Choose [Workflow Import / Export](workflow-import-export.md) for a one-time copy that remains editable in Kandev.
 
-A workspace has at most one sync configuration, pointed at exactly one provider (GitHub or GitLab). Switching provider on an existing configuration replaces it on the next save; the following sync reconciles the workspace's workflows from scratch against the new provider's file set and applies the usual [deletion rules](#reconciliation-rules).
+A workspace has at most one sync configuration, pointed at exactly one provider (GitHub, GitLab, or Git). Switching provider on an existing configuration replaces it on the next save; the following sync reconciles the workspace's workflows from scratch against the new provider's file set and applies the usual [deletion rules](#reconciliation-rules).
 
 ## Quick path
 
-1. Put portable workflow YAML in a GitHub or GitLab repository.
-2. Grant the workspace connection read access.
-3. Pick the provider, then fill in the repository (or project path), branch, and directory in **Workflows > Sync**.
+1. Put portable workflow YAML in a GitHub, GitLab, or Git repository.
+2. Grant the source read access: the workspace connection for GitHub and GitLab, or a clone URL (plus an optional credential) for the generic Git provider.
+3. Pick the provider, then fill in the repository (project path or clone URL), branch, and directory in **Workflows > Sync**.
 4. Run a sync and review created, updated, skipped, and removed definitions.
 
 ![Workflow sync flow from repository files through fetch, per-file validation, safe reconciliation, and a result with counts and warnings.](../screenshots/workflow-sync.svg)
@@ -52,13 +52,19 @@ Without a usable workspace automation connection, sync fails. Existing migrated 
 
 Sync always uses the workspace's already-configured GitLab connection (Settings → Workspaces → select a workspace → Integrations → GitLab), using a personal access token or the `glab` CLI against whatever host that connection points at, including a self-managed instance. Workflow Sync itself has no separate host or credential field: the project path/link you enter is never used to derive a host, only a repository path. Pasting a full URL for a self-managed instance (any hostname) still works to fill in the project path; the host portion of that link is simply ignored.
 
+### Git
+
+The generic Git source reads any Git host reachable from the Kandev backend over HTTPS or SSH; no workspace connection is involved. Enter the repository's clone URL: `https://`, `ssh://`, or `git@host:path`. Plain `http://` URLs, other schemes, and URLs that embed credentials are rejected at save.
+
+For private HTTPS repositories, optionally enter a username and token. Kandev stores the pair privately for the workspace and never returns it: the dialog reports that a credential is saved instead of showing values, and saving with both fields empty removes a stored credential. SSH sources authenticate with the backend host's SSH keys, agent, and `known_hosts`; an unknown host key or a missing key fails the run with guidance instead of prompting.
+
 Grant only the repository access that this operation needs, protect the backend environment and secret store, and do not commit a token into a workflow file.
 
 ## Configure a workspace
 
-Open **Settings → Workspaces → select a workspace → Workflows → Workflow Sync**, then choose **GitHub** or **GitLab**.
+Open **Settings → Workspaces → select a workspace → Workflows → Workflow Sync**, then choose **GitHub**, **GitLab**, or **Git**.
 
-1. Enter the repository. For GitHub, paste a repository link on the workspace's connected host; the field accepts an HTTPS URL with or without a scheme, a `www.github.com` URL, a `.git` suffix, or an SSH form such as `git@github.com:OWNER/REPO.git`. For GitLab, enter the project path directly (e.g. `group/project`, or a nested `group/subgroup/project`) or paste a full project link (any host, including self-managed).
+1. Enter the repository. For GitHub, paste a repository link on the workspace's connected host; the field accepts an HTTPS URL with or without a scheme, a `www.github.com` URL, a `.git` suffix, or an SSH form such as `git@github.com:OWNER/REPO.git`. For GitLab, enter the project path directly (e.g. `group/project`, or a nested `group/subgroup/project`) or paste a full project link (any host, including self-managed). For Git, enter the clone URL of any host (`https://`, `ssh://`, or `git@host:path`).
 2. Set **Branch** and **Directory** directly; these are their own fields, not just derived text. Pasting a `/tree/BRANCH/DIRECTORY` (GitHub) or `/-/tree/BRANCH/DIRECTORY` (GitLab) link still convenience-fills both from the link, but you can always correct either field afterward. This matters because a branch name can itself contain a slash (a common convention, e.g. `features/TICKET-123`). No link parser can always tell where the branch ends and the directory begins, so a wrong guess from a pasted link is fixed directly in these fields rather than by reshaping the link.
 3. Enable **Auto-sync** if the background poller should run. Set an interval of at least 60 seconds; the default is 300 seconds.
 4. Save the configuration, then select **Sync now** for the first immediate reconciliation. Saving alone does not fetch definitions.
@@ -69,11 +75,14 @@ There is at most one sync configuration per workspace.
 
 | JSON field | Requirement and default |
 |------------|-------------------------|
-| `provider` | `"github"` or `"gitlab"`. Omitted means `"github"`. |
-| `github_host` | GitHub web authority, such as `git.company.example` or `acme.ghe.com`. Omitted means `github.com` for compatibility. Must match the workspace connection. Ignored for GitLab. |
+| `provider` | `"github"`, `"gitlab"`, or `"git"`. Omitted means `"github"`. |
+| `github_host` | GitHub web authority, such as `git.company.example` or `acme.ghe.com`. Omitted means `github.com` for compatibility. Must match the workspace connection. Ignored for GitLab and Git. |
 | `repo_owner` | GitHub only. Required after trimming; cannot contain a slash or space. |
 | `repo_name` | GitHub only. Required after trimming; cannot contain a slash or space. |
 | `project_path` | GitLab only. Required; a namespace path such as `group/project` or `group/subgroup/project` (at least two segments, no empty/`.`/`..` segments, no spaces). |
+| `repo_url` | Git only. Required; a credential-free clone URL (`https://`, `ssh://`, or `git@host:path`). Plain `http://`, other schemes, and embedded credentials are rejected. |
+| `git_username`, `git_token` | Git only. Write-only HTTPS credential: stored privately with the configuration and never returned by the API. Send both together, or omit both to remove the saved credential. |
+| `git_credential_configured` | Git only. Computed on read from the stored credential; never accepted in a request. `true` when the workspace has a stored HTTPS credential. |
 | `branch` | Defaults to `main`; must be a valid Git branch name. |
 | `path` | Leading and trailing slashes are removed. Empty defaults to `.kandev/workflows`; a `..` path segment is rejected. |
 | `interval_seconds` | `0` defaults to `300`; valid range is `60` through `2592000` (30 days). |
@@ -201,6 +210,24 @@ curl -fsS -X POST \
   -d '{
     "provider": "gitlab",
     "project_path": "acme/engineering",
+    "branch": "main",
+    "path": ".kandev/workflows",
+    "interval_seconds": 300,
+    "poll_enabled": true
+  }' \
+  'http://localhost:38429/api/v1/workflow-sync/config?workspace_id=WORKSPACE_ID'
+```
+
+Example (Git, private HTTPS repository):
+
+```bash
+curl -fsS -X POST \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "provider": "git",
+    "repo_url": "https://git.example.com/acme/engineering.git",
+    "git_username": "sync-bot",
+    "git_token": "GLPAT-OR-SIMILAR",
     "branch": "main",
     "path": ".kandev/workflows",
     "interval_seconds": 300,

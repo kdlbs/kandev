@@ -1,6 +1,6 @@
 ---
 title: "Prompt Sync"
-description: "Keep saved prompts as Markdown files in a GitHub or GitLab repository and sync them into Kandev."
+description: "Keep saved prompts as Markdown files in a GitHub, GitLab, or Git repository and sync them into Kandev."
 ---
 
 # Prompt Sync
@@ -11,9 +11,9 @@ Saved prompts are shared across the whole installation, so there is exactly one 
 
 ## Quick path
 
-1. Commit one `<name>.md` file per prompt to a directory such as `.kandev/prompts/` in a GitHub or GitLab repository. That directory can sit next to `.kandev/workflows/`.
+1. Commit one `<name>.md` file per prompt to a directory such as `.kandev/prompts/` in a GitHub, GitLab, or Git repository. That directory can sit next to `.kandev/workflows/`.
 2. Open **Settings → Prompts** and select **Prompt Sync** in the toolbar, next to **Export all**.
-3. Choose the provider and the **credential workspace**. Prompt Sync reads the repository through that workspace's existing GitHub or GitLab connection.
+3. Choose the provider and the **credential workspace**. GitHub and GitLab reads go through that workspace's existing connection. The generic **Git** source does not use a connection: enter the repository's clone URL (`https://`, `ssh://`, or `git@host:path`), and for a private HTTPS repository optionally a username and token. Kandev stores that credential privately for the workspace and never returns it; saving with both credential fields empty removes a stored credential. SSH sources authenticate with the backend host's SSH keys, agent, and `known_hosts`.
 4. Enter the repository, branch, and directory, then **Save**.
 5. If the repository has prompts with the same names as prompts you already have, choose which version to use for each (see [Name conflicts](#name-conflicts)).
 
@@ -105,7 +105,7 @@ With **Auto-sync** on, Kandev checks the configuration every 60 seconds (first c
 Failures use the same recovery policy as Workflow Sync:
 
 - Temporary failures back off exponentially, up to one hour, and never retry earlier than a provider's retry time.
-- A GitHub credential or access failure, or a missing repository, branch, or directory, suspends auto-sync. GitLab failures follow bounded circuit retries.
+- A GitHub credential or access failure, or a missing repository, branch, or directory, suspends auto-sync. GitLab failures follow bounded circuit retries. For the generic Git source, credential, host-key, and missing repository/branch/directory failures suspend auto-sync; an unreachable host or other transient failure backs off and retries.
 - A deleted credential workspace suspends auto-sync with an explicit reason.
 - Saving the configuration, **Sync now**, or a credential change resumes polling.
 - If a manual GitHub sync is already known to be blocked by quota, it returns before changing prompts. Settings shows retry guidance, and prompt version saves and sync removal remain available while quota is unavailable. Saving configuration still saves it if its first sync is blocked. Retry **Sync now** after the quota resets.
@@ -175,6 +175,8 @@ curl -fsS -X POST -H 'Content-Type: application/json' \
   'http://localhost:38429/api/v1/prompt-sync/config'
 ```
 
+For the generic Git source, send `"provider":"git"` with `repo_url` (a credential-free clone URL) and, for a private HTTPS repository, `git_username` and `git_token`. The credential is write-only: responses report `git_credential_configured` instead of any credential value, and omitting both credential fields removes the stored credential.
+
 A completed sync returns HTTP `200` even when the response contains `error`; inspect the JSON and `config.last_ok`.
 
 </details>
@@ -184,6 +186,7 @@ A completed sync returns HTTP `200` even when the response contains `error`; ins
 - **A prompt shows a Conflict badge:** a repository file has the same name. Select **Review conflicts** on the banner and choose a version.
 - **A removed prompt is still listed:** a workflow or another saved prompt still references it. The warning gives the number of referrers; remove the references and sync again.
 - **Suspended after deleting a workspace:** choose another credential workspace and save.
+- **Git sync fails on an SSH host:** the backend host does not trust the host key, or has no usable key or agent. Add the host key to the backend host's `known_hosts` or provide the key, then **Sync now**.
 - **Edits revert:** synced prompts are repository-owned. Change the file instead.
 
 Related guides: [Workflow Sync](workflow-sync.md), [Workflow Tips](workflow-tips.md), and [Integrations](integrations.md).
