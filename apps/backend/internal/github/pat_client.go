@@ -1347,9 +1347,8 @@ func (p *patPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	_, p.autoMergeObserved = fields["auto_merge"]
-	_, reviewersObserved := fields["requested_reviewers"]
-	_, teamsObserved := fields["requested_teams"]
-	p.requestedReviewsObserved = reviewersObserved && teamsObserved
+	p.requestedReviewsObserved = observedJSONArrayField(fields, "requested_reviewers") &&
+		observedJSONArrayField(fields, "requested_teams")
 	var nested struct {
 		Head struct {
 			Repo *patRepository `json:"repo"`

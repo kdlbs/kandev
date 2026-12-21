@@ -196,6 +196,10 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 		{name: "pending review", mutate: func(pr *github.TaskPR) { pr.PendingReviewCount = 1 }, want: false},
 		{name: "not enough approvals", mutate: func(pr *github.TaskPR) { pr.ReviewCount = 0 }, want: false},
 		{name: "unresolved threads", mutate: func(pr *github.TaskPR) { pr.UnresolvedReviewThreads = 1 }, want: false},
+		{name: "complete review removal with required approval", mutate: func(pr *github.TaskPR) {
+			pr.ReviewState = ""
+			pr.PendingReviewCount = 0
+		}, want: true},
 		{name: "workflow attention", mutate: func(pr *github.TaskPR) {
 			pr.WorkflowAttention = &github.WorkflowAttention{
 				State:   github.WorkflowAttentionApprovalRequired,

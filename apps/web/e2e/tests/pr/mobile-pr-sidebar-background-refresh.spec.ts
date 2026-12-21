@@ -90,7 +90,7 @@ test("keeps requested review status on the phone row through entry and reload", 
     expect(frames.syncRequestsFor(seed.targetTaskId)).toHaveLength(0);
     await capturePRSidebarRefreshScreenshot(testPage, testInfo, "mobile-review-picker-blue.png");
 
-    await targetRow.tap();
+    await targetRow.getByText(PR_SIDEBAR_REFRESH.targetTitle, { exact: true }).tap();
     await expect(testPage).toHaveURL(new RegExp(`/t/${seed.targetTaskId}`));
     const heldSync = await hold.waitForRequest();
     expect(heldSync.payload?.task_id).toBe(seed.targetTaskId);
@@ -151,7 +151,7 @@ test("keeps requested review status on the phone row through entry and reload", 
     await expect(returnedIcon).toHaveClass(/text-muted-foreground/);
     expect(frames.syncRequestsFor(seed.targetTaskId)).toHaveLength(0);
 
-    await returnedTargetRow.tap();
+    await returnedTargetRow.getByText(PR_SIDEBAR_REFRESH.targetTitle, { exact: true }).tap();
     await expect(testPage).toHaveURL(new RegExp(`/t/${seed.targetTaskId}`));
     await expect(session.prStatusChip()).toBeVisible({ timeout: 15_000 });
     await session.prStatusChip().tap();

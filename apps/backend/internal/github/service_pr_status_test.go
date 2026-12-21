@@ -358,7 +358,7 @@ func testPRReviewReaderStatuses(t *testing.T, requestCount int, reviews []PRRevi
 	if err != nil {
 		t.Fatal(err)
 	}
-	graphqlJSON := fmt.Sprintf(`{"state":"OPEN","url":"https://github.com/acme/widget/pull/42","headRefName":"feature","headRefOid":"head","baseRefName":"main","reviewRequests":{"totalCount":%d},"reviews":{"nodes":%s}}`, requestCount, nodesJSON)
+	graphqlJSON := fmt.Sprintf(`{"state":"OPEN","url":"https://github.com/acme/widget/pull/42","headRefName":"feature","headRefOid":"head","baseRefName":"main","reviewRequests":{"totalCount":%d},"reviews":{"nodes":%s,"pageInfo":{"hasPreviousPage":false}}}`, requestCount, nodesJSON)
 	var graphqlRaw batchedPRResult
 	if err := json.Unmarshal([]byte(graphqlJSON), &graphqlRaw); err != nil {
 		t.Fatalf("decode GraphQL PR: %v", err)

@@ -21,7 +21,8 @@ type InboxEvidence struct {
 	PreviousHead       *InboxPreviousHead  `json:"previous_head,omitempty"`
 	IdentityObservedAt time.Time           `json:"identity_observed_at"`
 	BaseSHA            string              `json:"base_sha"`
-	Reviews            *InboxEvidenceGroup `json:"reviews,omitempty"`
+	Reviews            *InboxEvidenceGroup `json:"reviews,omitempty"` // Requested-review totals.
+	ReviewHistory      *InboxEvidenceGroup `json:"review_history,omitempty"`
 	ReviewPolicy       *InboxEvidenceGroup `json:"review_policy,omitempty"`
 	Checks             *InboxEvidenceGroup `json:"checks,omitempty"`
 	Threads            *InboxEvidenceGroup `json:"threads,omitempty"`
@@ -41,6 +42,8 @@ type InboxEvidenceGroup struct {
 	Stale                          bool      `json:"stale"`
 	ReviewDecision                 *string   `json:"review_decision,omitempty"`
 	RequestedReviewCount           *int      `json:"requested_review_count,omitempty"`
+	ReviewCount                    *int      `json:"review_count,omitempty"`
+	ReviewState                    string    `json:"review_state,omitempty"`
 	ChecksState                    string    `json:"checks_state,omitempty"`
 	ChecksObservedNone             *bool     `json:"checks_observed_none,omitempty"`
 	UnresolvedReviewThreads        *int      `json:"unresolved_review_threads,omitempty"`
@@ -165,10 +168,19 @@ func populateInboxPRFacts(e *InboxEvidence, pr *PR, scope, fingerprint string) {
 
 func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string) {
 	pr := status.PR
-	if status.ReviewCountsPopulated && pr.RequestedReviewCount != nil {
+	if pr.RequestedReviewCount != nil {
 		if g := inboxGroup(pr, scope, fingerprint, pr.ObservedAt, false); g != nil {
-			g.RequestedReviewCount = pr.RequestedReviewCount
+			count := *pr.RequestedReviewCount
+			g.RequestedReviewCount = &count
 			replaceInboxGroup(&e.Reviews, g)
+		}
+	}
+	if status.ReviewCountsPopulated {
+		if g := inboxGroup(pr, scope, fingerprint, reviewHistoryObservedAt(status), false); g != nil {
+			count := status.ReviewCount
+			g.ReviewCount = &count
+			g.ReviewState = status.ReviewState
+			replaceInboxGroup(&e.ReviewHistory, g)
 		}
 	}
 	if status.ChecksPopulated || status.ChecksState != "" || status.ChecksObservedNone != nil {
@@ -191,6 +203,20 @@ func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerp
 			replaceInboxGroup(&e.Queue, g)
 		}
 	}
+}
+
+func reviewHistoryObservedAt(status *PRStatus) time.Time {
+	if status == nil {
+		return time.Time{}
+	}
+	if status.InboxEvidence != nil && status.InboxEvidence.ReviewHistory != nil &&
+		status.InboxEvidence.ReviewHistory.ReviewCount != nil {
+		return status.InboxEvidence.ReviewHistory.ObservedAt
+	}
+	if status.PR != nil && !status.PR.ObservedAt.IsZero() {
+		return status.PR.ObservedAt
+	}
+	return status.ObservedAt
 }
 
 func marshalInboxEvidence(e *InboxEvidence) string {
@@ -241,7 +267,7 @@ func inboxEvidenceSemanticEqual(a, b *InboxEvidence) bool {
 	left, right := cloneInboxEvidence(a), cloneInboxEvidence(b)
 	left.IdentityObservedAt, right.IdentityObservedAt = time.Time{}, time.Time{}
 	for _, e := range []*InboxEvidence{left, right} {
-		for _, g := range []*InboxEvidenceGroup{e.Reviews, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
+		for _, g := range []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
 			if g != nil {
 				g.ObservedAt = time.Time{}
 			}
@@ -278,7 +304,29 @@ func (raw *batchedPRResult) UnmarshalJSON(data []byte) error {
 	}
 	_, raw.autoMergeObserved = fields["autoMergeRequest"]
 	_, raw.reviewDecisionObserved = fields["reviewDecision"]
-	return populateBatchedInboxFieldPresence(raw, fields)
+	if err := populateBatchedInboxFieldPresence(raw, fields); err != nil {
+		return err
+	}
+	raw.reviewHistoryPopulated = graphQLReviewHistoryComplete(fields["reviews"])
+	return nil
+}
+
+func graphQLReviewHistoryComplete(value json.RawMessage) bool {
+	if len(value) == 0 || string(value) == jsonNullLiteral {
+		return false
+	}
+	var connection struct {
+		Nodes    json.RawMessage `json:"nodes"`
+		PageInfo struct {
+			HasPreviousPage *bool `json:"hasPreviousPage"`
+		} `json:"pageInfo"`
+	}
+	if err := json.Unmarshal(value, &connection); err != nil || len(connection.Nodes) == 0 ||
+		string(connection.Nodes) == jsonNullLiteral || connection.PageInfo.HasPreviousPage == nil || *connection.PageInfo.HasPreviousPage {
+		return false
+	}
+	var nodes []json.RawMessage
+	return json.Unmarshal(connection.Nodes, &nodes) == nil && nodes != nil
 }
 
 type inboxEvidenceFingerprintKey struct{}
@@ -388,7 +436,7 @@ func (raw *ghPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	_, raw.autoMergeObserved = fields["autoMergeRequest"]
-	_, raw.requestedReviewsObserved = fields["reviewRequests"]
+	raw.requestedReviewsObserved = observedJSONArrayField(fields, "reviewRequests")
 	_, raw.reviewDecisionObserved = fields["reviewDecision"]
 	return nil
 }
@@ -398,6 +446,15 @@ func observedRequestedReviewCount(count int, observed bool) *int {
 		return nil
 	}
 	return &count
+}
+
+func observedJSONArrayField(fields map[string]json.RawMessage, name string) bool {
+	value, exists := fields[name]
+	if !exists || len(value) == 0 {
+		return false
+	}
+	var items []json.RawMessage
+	return json.Unmarshal(value, &items) == nil && items != nil
 }
 
 func replaceInboxGroup(target **InboxEvidenceGroup, fresh *InboxEvidenceGroup) {
@@ -418,7 +475,7 @@ func (raw *batchedBranchPRNode) UnmarshalJSON(data []byte) error {
 }
 
 func invalidateInboxEvidence(next *InboxEvidence, head, baseBranch, scope string) {
-	for _, group := range []**InboxEvidenceGroup{&next.Reviews, &next.ReviewPolicy, &next.Checks, &next.Threads, &next.Mergeability, &next.Queue, &next.AutoMerge, &next.Workflow} {
+	for _, group := range []**InboxEvidenceGroup{&next.Reviews, &next.ReviewHistory, &next.ReviewPolicy, &next.Checks, &next.Threads, &next.Mergeability, &next.Queue, &next.AutoMerge, &next.Workflow} {
 		g := *group
 		if g == nil {
 			continue
@@ -431,7 +488,7 @@ func invalidateInboxEvidence(next *InboxEvidence, head, baseBranch, scope string
 }
 
 func markInboxGroupsStale(next *InboxEvidence, expectedHead, scope, fingerprint string, failedAt time.Time) {
-	for _, g := range []*InboxEvidenceGroup{next.Reviews, next.ReviewPolicy, next.Checks, next.Threads, next.Mergeability, next.Queue, next.AutoMerge, next.Workflow} {
+	for _, g := range []*InboxEvidenceGroup{next.Reviews, next.ReviewHistory, next.ReviewPolicy, next.Checks, next.Threads, next.Mergeability, next.Queue, next.AutoMerge, next.Workflow} {
 		if g != nil && g.HeadSHA == expectedHead && !g.ObservedAt.After(failedAt) && (scope == "" || g.Scope == scope) && (fingerprint == "" || g.ConnectionFingerprint == fingerprint) {
 			g.Stale = true
 		}
@@ -575,12 +632,13 @@ func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 		previous *InboxEvidenceGroup
 		target   **InboxEvidenceGroup
 	}{
-		{prior.Reviews, &next.InboxEvidence.Reviews}, {prior.ReviewPolicy, &next.InboxEvidence.ReviewPolicy},
+		{prior.Reviews, &next.InboxEvidence.Reviews}, {prior.ReviewHistory, &next.InboxEvidence.ReviewHistory},
+		{prior.ReviewPolicy, &next.InboxEvidence.ReviewPolicy},
 		{prior.Checks, &next.InboxEvidence.Checks}, {prior.Threads, &next.InboxEvidence.Threads},
 		{prior.Mergeability, &next.InboxEvidence.Mergeability}, {prior.Queue, &next.InboxEvidence.Queue},
 		{prior.AutoMerge, &next.InboxEvidence.AutoMerge}, {prior.Workflow, &next.InboxEvidence.Workflow},
 	}
-	candidates := []*InboxEvidenceGroup{incoming.Reviews, incoming.ReviewPolicy, incoming.Checks, incoming.Threads, incoming.Mergeability, incoming.Queue, incoming.AutoMerge, incoming.Workflow}
+	candidates := []*InboxEvidenceGroup{incoming.Reviews, incoming.ReviewHistory, incoming.ReviewPolicy, incoming.Checks, incoming.Threads, incoming.Mergeability, incoming.Queue, incoming.AutoMerge, incoming.Workflow}
 	for i, pair := range groups {
 		mergeLockedInboxGroup(ctx, next, pair.previous, pair.target, candidates[i], incoming.IdentityObservedAt)
 	}

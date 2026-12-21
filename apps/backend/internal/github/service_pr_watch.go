@@ -1330,7 +1330,7 @@ func (s *Service) applyPassiveFallbackSnapshot(ctx context.Context, watch *PRWat
 		_, _, err := s.applyPRWatchDiscoveryResult(ctx, watch, nil, time.Now().UTC())
 		return err
 	}
-	status := prStatusFromTaskPRSnapshot(snapshot)
+	status := prStatusFromTaskPRSnapshot(ctx, snapshot)
 	if watch.PRNumber == 0 {
 		applied, _, err := s.applyPRWatchDiscoveryResult(ctx, watch, status.PR, time.Now().UTC())
 		if err != nil || !applied {
@@ -1341,11 +1341,10 @@ func (s *Service) applyPassiveFallbackSnapshot(ctx context.Context, watch *PRWat
 	return err
 }
 
-func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
+func prStatusFromTaskPRSnapshot(ctx context.Context, snapshot *TaskPR) *PRStatus {
 	pr := &PR{
 		Number:                                snapshot.PRNumber,
 		Title:                                 snapshot.PRTitle,
-		RequestedReviewCount:                  &snapshot.PendingReviewCount,
 		URL:                                   snapshot.PRURL,
 		State:                                 snapshot.State,
 		HeadBranch:                            snapshot.HeadBranch,
@@ -1376,13 +1375,12 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 	}
 	pr.HasMergeConflicts = snapshot.HasMergeConflicts
 	pr.HasMergeConflictsObserved = true
-	return &PRStatus{
+	status := &PRStatus{
 		PR:                                    pr,
 		InboxEvidence:                         snapshot.InboxEvidence,
 		WorkflowAttention:                     snapshot.WorkflowAttention,
 		CheckSummary:                          cloneCheckSummary(snapshot.CheckSummary),
 		CheckDisplay:                          storedCheckDisplay(snapshot.CheckSummary, snapshot.HeadSHA),
-		ReviewState:                           snapshot.ReviewState,
 		ChecksState:                           snapshot.ChecksState,
 		MergeableState:                        snapshot.MergeableState,
 		MergeQueueState:                       snapshot.MergeQueueState,
@@ -1394,18 +1392,58 @@ func prStatusFromTaskPRSnapshot(snapshot *TaskPR) *PRStatus {
 		MergeQueueLastRemovedAt:               snapshot.MergeQueueLastRemovedAt,
 		MergeQueueLastRemovalReason:           snapshot.MergeQueueLastRemovalReason,
 		MergeQueueLastRemovalBeforeSHA:        snapshot.MergeQueueLastRemovalBeforeSHA,
-		ReviewCount:                           snapshot.ReviewCount,
-		PendingReviewCount:                    snapshot.PendingReviewCount,
 		RequiredReviews:                       snapshot.RequiredReviews,
 		ChecksTotal:                           snapshot.ChecksTotal,
 		ChecksPassing:                         snapshot.ChecksPassing,
 		ChecksPopulated:                       true,
-		ReviewCountsPopulated:                 true,
-		UnresolvedReviewThreads:               snapshot.UnresolvedReviewThreads,
-		UnresolvedReviewThreadsPopulated:      true,
 		OutcomeFieldsPopulated:                snapshot.IsDraft != nil || snapshot.ChangedFiles != nil || snapshot.MergedByLogin != nil,
 		WorkflowAttentionPopulated:            snapshot.WorkflowAttention != nil,
 	}
+	if group := taskPRSnapshotEvidence(ctx, snapshot, snapshotInboxReviews(snapshot)); group != nil && group.RequestedReviewCount != nil {
+		count := *group.RequestedReviewCount
+		pr.RequestedReviewCount = &count
+		pr.ObservedAt = group.ObservedAt
+	}
+	if group := taskPRSnapshotReviewHistory(ctx, snapshot); group != nil && group.ReviewCount != nil {
+		status.ReviewState = group.ReviewState
+		status.ReviewCount = *group.ReviewCount
+		status.ReviewCountsPopulated = true
+	}
+	if group := taskPRSnapshotThreads(ctx, snapshot); group != nil && group.UnresolvedReviewThreads != nil {
+		status.UnresolvedReviewThreads = *group.UnresolvedReviewThreads
+		status.UnresolvedReviewThreadsPopulated = true
+		status.ObservedAt = group.ObservedAt
+	}
+	return status
+}
+
+func snapshotInboxGroup(snapshot *TaskPR, selectGroup func(*InboxEvidence) *InboxEvidenceGroup) *InboxEvidenceGroup {
+	if snapshot == nil || snapshot.InboxEvidence == nil {
+		return nil
+	}
+	return selectGroup(snapshot.InboxEvidence)
+}
+
+func taskPRSnapshotEvidence(ctx context.Context, snapshot *TaskPR, group *InboxEvidenceGroup) *InboxEvidenceGroup {
+	if group == nil || group.Stale || !group.Applicable(snapshot, inboxEvidenceScope(ctx)) {
+		return nil
+	}
+	if fingerprint := inboxEvidenceFingerprint(ctx); fingerprint != "" && group.ConnectionFingerprint != fingerprint {
+		return nil
+	}
+	return group
+}
+
+func snapshotInboxReviews(snapshot *TaskPR) *InboxEvidenceGroup {
+	return snapshotInboxGroup(snapshot, func(e *InboxEvidence) *InboxEvidenceGroup { return e.Reviews })
+}
+
+func taskPRSnapshotReviewHistory(ctx context.Context, snapshot *TaskPR) *InboxEvidenceGroup {
+	return taskPRSnapshotEvidence(ctx, snapshot, snapshotInboxGroup(snapshot, func(e *InboxEvidence) *InboxEvidenceGroup { return e.ReviewHistory }))
+}
+
+func taskPRSnapshotThreads(ctx context.Context, snapshot *TaskPR) *InboxEvidenceGroup {
+	return taskPRSnapshotEvidence(ctx, snapshot, snapshotInboxGroup(snapshot, func(e *InboxEvidence) *InboxEvidenceGroup { return e.Threads }))
 }
 
 type passiveFallbackAdmission struct {
@@ -1686,23 +1724,21 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	// REST path doesn't fetch them, so blindly writing status.UnresolvedReviewThreads
 	// would clobber the non-zero value set by the GraphQL path on every poll.
 	nextUnresolved := tp.UnresolvedReviewThreads
-	if status.UnresolvedReviewThreadsPopulated {
+	threadObservationStale := taskPRThreadObservationIsStale(ctx, tp, status)
+	if status.UnresolvedReviewThreadsPopulated && !threadObservationStale {
 		nextUnresolved = status.UnresolvedReviewThreads
 	}
-	// Review history and request totals have separate presence. A reader can
-	// return review history while its requested-review field is unavailable.
+	// Review history and request totals keep separate presence and freshness.
 	reviewObservationStale := taskPRReviewObservationIsStale(ctx, tp, status)
+	reviewHistoryStale := taskPRReviewHistoryObservationIsStale(ctx, tp, status)
 	nextReviewCount, nextPendingReviewCount := tp.ReviewCount, tp.PendingReviewCount
-	if status.ReviewCountsPopulated && !reviewObservationStale {
+	if status.ReviewCountsPopulated && !reviewHistoryStale {
 		nextReviewCount = status.ReviewCount
 	}
 	if status.PR.RequestedReviewCount != nil && !reviewObservationStale {
 		nextPendingReviewCount = *status.PR.RequestedReviewCount
 	}
-	nextReviewState := tp.ReviewState
-	if !reviewObservationStale && (status.ReviewState != "" || status.PR.RequestedReviewCount != nil) {
-		nextReviewState = status.ReviewState
-	}
+	nextReviewState := resolveTaskPRReviewState(tp.ReviewState, status, reviewObservationStale, reviewHistoryStale)
 	// PRs can be retargeted to a different base branch; pick up the new
 	// branch from status.PR before resolving branch-protection so we don't
 	// indefinitely surface the wrong rule.
@@ -1760,12 +1796,105 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 }
 
 func taskPRReviewObservationIsStale(ctx context.Context, tp *TaskPR, status *PRStatus) bool {
-	if tp == nil || status == nil || status.PR == nil || status.PR.ObservedAt.IsZero() ||
-		status.PR.HeadSHA == "" || status.PR.HeadSHA != tp.HeadSHA || tp.InboxEvidence == nil {
+	return taskPRInboxEvidenceObservationIsStale(
+		ctx, tp, status, reviewRequestObservedAt(status), taskPRInboxReviews(tp),
+	)
+}
+
+func taskPRReviewHistoryObservationIsStale(ctx context.Context, tp *TaskPR, status *PRStatus) bool {
+	return taskPRInboxEvidenceObservationIsStale(
+		ctx, tp, status, reviewHistoryObservedAt(status), taskPRInboxReviewHistory(tp),
+	)
+}
+
+func taskPRThreadObservationIsStale(ctx context.Context, tp *TaskPR, status *PRStatus) bool {
+	return taskPRInboxEvidenceObservationIsStale(
+		ctx, tp, status, threadObservationAt(status), taskPRInboxThreads(tp),
+	)
+}
+
+func resolveTaskPRReviewState(previous string, status *PRStatus, requestsStale, historyStale bool) string {
+	if status.ReviewCountsPopulated && !historyStale {
+		return resolvePopulatedTaskPRReviewState(previous, status, requestsStale)
+	}
+	if status.PR.RequestedReviewCount != nil && !requestsStale {
+		if *status.PR.RequestedReviewCount > 0 && previous == "" {
+			return computedReviewStatePending
+		}
+		if *status.PR.RequestedReviewCount == 0 && previous == computedReviewStatePending {
+			return ""
+		}
+	}
+	return previous
+}
+
+func resolvePopulatedTaskPRReviewState(previous string, status *PRStatus, requestsStale bool) string {
+	if status.ReviewState != "" {
+		return status.ReviewState
+	}
+	if status.PR.RequestedReviewCount != nil && !requestsStale {
+		if *status.PR.RequestedReviewCount > 0 {
+			return computedReviewStatePending
+		}
+		return ""
+	}
+	if previous == computedReviewStatePending {
+		return previous
+	}
+	return ""
+}
+
+func taskPRInboxEvidenceObservationIsStale(
+	ctx context.Context, tp *TaskPR, status *PRStatus, observedAt time.Time, previous *InboxEvidenceGroup,
+) bool {
+	if tp == nil || status == nil || status.PR == nil || observedAt.IsZero() ||
+		status.PR.HeadSHA == "" || status.PR.HeadSHA != tp.HeadSHA {
 		return false
 	}
-	previous := tp.InboxEvidence.Reviews
-	return previous.Applicable(tp, inboxEvidenceScope(ctx)) && status.PR.ObservedAt.Before(previous.ObservedAt)
+	return previous.Applicable(tp, inboxEvidenceScope(ctx)) && observedAt.Before(previous.ObservedAt)
+}
+
+func taskPRInboxReviews(tp *TaskPR) *InboxEvidenceGroup {
+	if tp == nil || tp.InboxEvidence == nil {
+		return nil
+	}
+	return tp.InboxEvidence.Reviews
+}
+
+func taskPRInboxReviewHistory(tp *TaskPR) *InboxEvidenceGroup {
+	if tp == nil || tp.InboxEvidence == nil {
+		return nil
+	}
+	return tp.InboxEvidence.ReviewHistory
+}
+
+func taskPRInboxThreads(tp *TaskPR) *InboxEvidenceGroup {
+	if tp == nil || tp.InboxEvidence == nil {
+		return nil
+	}
+	return tp.InboxEvidence.Threads
+}
+
+func reviewRequestObservedAt(status *PRStatus) time.Time {
+	if status == nil || status.PR == nil {
+		return time.Time{}
+	}
+	if status.InboxEvidence != nil && status.InboxEvidence.Reviews != nil &&
+		status.InboxEvidence.Reviews.RequestedReviewCount != nil {
+		return status.InboxEvidence.Reviews.ObservedAt
+	}
+	return status.PR.ObservedAt
+}
+
+func threadObservationAt(status *PRStatus) time.Time {
+	if status != nil && status.InboxEvidence != nil && status.InboxEvidence.Threads != nil &&
+		status.InboxEvidence.Threads.UnresolvedReviewThreads != nil {
+		return status.InboxEvidence.Threads.ObservedAt
+	}
+	if status == nil {
+		return time.Time{}
+	}
+	return status.ObservedAt
 }
 
 func observedPRMergeConflict(previous *bool, mergeableState string) *bool {

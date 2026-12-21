@@ -52,10 +52,18 @@ Browser presentation, polling changes and new provider requests.
     "apps/backend/internal/github/service_test.go",
     "apps/backend/internal/github/graphql.go",
     "apps/backend/internal/github/service_pr_watch.go",
+    "apps/backend/internal/github/service_pr_watch_review_evidence_test.go",
+    "apps/backend/internal/github/pat_client_contents_test.go",
     "apps/backend/internal/github/models.go",
     "apps/backend/internal/github/mock_client.go",
     "apps/backend/internal/github/service_pr_feedback_sync.go",
     "apps/backend/internal/github/inbox_evidence.go",
+    "apps/backend/internal/github/inbox_review_regression_test.go",
+    "apps/backend/internal/github/inbox_previous_evidence.go",
+    "apps/backend/internal/github/inbox_attention.go",
+    "apps/backend/internal/github/controller_inbox_attention_test.go",
+    "apps/backend/internal/github/service_inbox_refresh_test.go",
+    "apps/backend/internal/github/service_pr_conflict_observation_test.go",
     "apps/backend/internal/github/gh_client.go",
     "apps/backend/internal/github/pat_client.go",
     "apps/backend/internal/github/poller_pr_continuation.go",
@@ -73,7 +81,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Same head with two requests or only two commenters, plus approval and change-request controls",
       "action": "Alternate decoded GraphQL, PAT, gh and feedback writes in both orders",
       "expected": "Identical persisted review fields per fixture and no new automation eligibility",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -87,7 +95,7 @@ Browser presentation, polling changes and new provider requests.
       "setup": "Persist two requests on one head",
       "action": "Omit requests, fail a refresh, then supply explicit zero",
       "expected": "Preserve two until zero, retain independent blockers and reject stale rollback",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -99,7 +107,7 @@ Browser presentation, polling changes and new provider requests.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/orchestrator -run 'TestPRReviewConsistency|TestCIAutomationReadyToMerge|TestSyncTaskPRReviewEvidence|TestSyncTaskPRRequestZero|TestPRStatusFromTaskPRSnapshot|TestReviewRequestReadersTreatNullAsUnknownAndEmptyAsZero|TestBatchedGraphQLPartialReviewHistoryPreservesChangesRequested|TestGraphQLReviewHistoryRequiresCompleteConnection|TestPATClient_GetPRStatus_LaterCommentFromAnApprover|TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount|TestPRMonitorContinuation_|TestPRSidebarDelivery_' -count=1 -timeout=5m)
 ```
 
 Save failing and passing test output including subtest names and stored-field assertions. Verify each named test actually ran. Nonvisual scope.
@@ -128,7 +136,13 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 ## Resume
 
 ```json
-{"progress":"Task 01 is complete. Shared review reduction and missing-versus-zero handling passed both reader-order, persistence, safeguard, and stale-response scenarios.","files":"apps/backend/internal/github review readers, persistence apply path, mock client, and review consistency tests.","evidence":"~/.cache/kdev-control/runs/github-pr-review-consistency/pre-fix-red.log; ~/.cache/kdev-control/runs/github-pr-review-consistency/backend-focused-final.log; ~/.cache/kdev-control/runs/github-pr-review-consistency/backend-focused-verbose.log","remaining":"None for Task 01. Task 02 owns inactive-row delivery and desktop/phone refresh checks.","next":"Complete Task 02 backend, Chromium, mobile-Chromium and capture review checks."}
+{
+  "progress": "The review correction passes focused reader, persistence, stale-response, partial-history, fallback and merge-safeguard regressions on the rebased candidate.",
+  "files": "GitHub GraphQL/PAT decoding, independent inbox evidence groups and freshness, PR watch fallback/sync state, and permanent GitHub/orchestrator regression tests.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log; /root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log",
+  "remaining": "Local Task 01 checks are complete. Draft PR re-review and hosted CI remain pending.",
+  "next": "Review the updated draft head and its CI."
+}
 ```
 
 ## Results
@@ -170,6 +184,40 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
       "/root/.cache/kdev-control/runs/github-pr-review-consistency/backend-focused-verbose.log": "aecfce0813020ccfd045389199789be09e2d3de1ecf2458344c7fc436e8f0f2a"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 2,
+    "revision": "3ad025d53832d7bf79023c058d6131b69acccb63+working-tree",
+    "digest": "ba2794221a8ad02dd340235e671714c0b0cb6706ce1fa762f282ceb59d45f85c",
+    "observed": "Both GitHub reader orders agree on requested reviewers, comments, and mixed review decisions. The same-head older zero thread/request/history response was rejected; a newer explicit zero cleared known review evidence. The otherwise clean passing PR remained blocked by an unresolved thread. gh and PAT null or omitted request arrays stayed unknown, explicit empty arrays recorded zero, partial GraphQL review history preserved changes_requested, and complete empty history removed the blocker.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log": "3dace0cc63d9afd02e231f8796df3db920d7cefc13b62f877404d16dbc6e8ad6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Added independent freshness for threads and submitted review history, evidence-aware fallback conversion, null-versus-empty reader handling, and complete-connection checks for GraphQL review history."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 2,
+    "revision": "3ad025d53832d7bf79023c058d6131b69acccb63+working-tree",
+    "digest": "ba2794221a8ad02dd340235e671714c0b0cb6706ce1fa762f282ceb59d45f85c",
+    "observed": "Fallback snapshots without scoped evidence no longer fabricate zero counts or overwrite sibling facts. Older fallback evidence preserved two requests, changes_requested, one approval, and one unresolved thread; newer explicit zero cleared the known review facts. The reader, partial-history, complete-removal, PAT, and CI-automation assertions all passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/backend-focused-final.log": "3dace0cc63d9afd02e231f8796df3db920d7cefc13b62f877404d16dbc6e8ad6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274/go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Separated request totals, submitted review history, and unresolved thread evidence; retained the prior decision until complete review history or an explicit request removal established the new state."
   }
 ]
 ```

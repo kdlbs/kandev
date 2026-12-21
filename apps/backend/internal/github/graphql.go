@@ -238,6 +238,7 @@ type batchedPRResult struct {
 	observedAt               time.Time
 	checksObservedNone       *bool
 	requestedReviewsObserved bool
+	reviewHistoryPopulated   bool
 	reviewDecisionObserved   bool
 	autoMergeObserved        bool
 	ReviewDecision           *string `json:"reviewDecision"`
@@ -552,7 +553,7 @@ func prFieldsBlock() string {
 		`author { login } mergedBy { login } autoMergeRequest { enabledAt } ` +
 		graphQLMergeQueueEntryFields +
 		`createdAt updatedAt mergedAt closedAt ` +
-		`reviews(last: 100) { nodes { state author { login } submittedAt } } ` +
+		`reviews(last: 100) { nodes { state author { login } submittedAt } pageInfo { hasPreviousPage } } ` +
 		`reviewRequests(first: 0) { totalCount } ` +
 		fmt.Sprintf(`reviewThreads(first: %d) { totalCount nodes { isResolved } pageInfo { hasNextPage endCursor } } `,
 			graphQLReviewThreadPageSize) +
@@ -660,7 +661,7 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		MergeableState:                        pr.MergeableState,
 		ReviewCount:                           countApprovedReviewerNodes(raw.Reviews.Nodes),
 		PendingReviewCount:                    pendingReviewCount,
-		ReviewCountsPopulated:                 true,
+		ReviewCountsPopulated:                 raw.reviewHistoryPopulated,
 		UnresolvedReviewThreads:               unresolved,
 		UnresolvedReviewThreadsPopulated:      true,
 		OutcomeFieldsPopulated:                true,
