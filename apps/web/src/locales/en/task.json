@@ -345,6 +345,8 @@
   "backgroundRunningTitle_other": "Running work ({{count}})",
   "backgroundStateCompleted": "Completed",
   "backgroundStateEnded": "Ended",
+  "activityFailureCount_one": "{{count}} failed",
+  "activityFailureCount_other": "{{count}} failed",
   "backgroundStateFailed": "Failed",
   "backgroundStateInterrupted": "Interrupted",
   "backgroundStateRunning": "Running",

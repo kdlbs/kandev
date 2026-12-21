@@ -312,6 +312,8 @@
   "backgroundTabHistory_other": "歷史記錄 ({{count}})",
   "backgroundStateCompleted": "已完成",
   "backgroundStateEnded": "已結束",
+  "activityFailureCount_one": "{{count}} 項失敗",
+  "activityFailureCount_other": "{{count}} 項失敗",
   "backgroundStateFailed": "失敗",
   "backgroundStateInterrupted": "已中斷",
   "backgroundStateRunning": "執行中",

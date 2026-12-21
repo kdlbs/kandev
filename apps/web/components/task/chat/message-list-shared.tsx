@@ -701,7 +701,7 @@ export const MessageItem = memo(function MessageItem({
   taskId,
   worktreePath,
   onOpenFile,
-  isLastGroup,
+  isTranscriptTailGroup,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -713,7 +713,7 @@ export const MessageItem = memo(function MessageItem({
   taskId?: string;
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
-  isLastGroup: boolean;
+  isTranscriptTailGroup: boolean;
   activeTurnId?: string | null;
   streamingMessageId?: string | null;
   onScrollToMessage: (id: string) => void;
@@ -751,7 +751,7 @@ export const MessageItem = memo(function MessageItem({
         taskId={taskId}
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
-        isLastGroup={isLastGroup}
+        isTranscriptTailGroup={isTranscriptTailGroup}
         isTurnActive={isContainingTurnActive}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}

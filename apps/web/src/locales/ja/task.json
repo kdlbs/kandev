@@ -321,6 +321,8 @@
   "backgroundTabHistory_other": "履歴 ({{count}})",
   "backgroundStateCompleted": "完了",
   "backgroundStateEnded": "終了",
+  "activityFailureCount_one": "{{count}} 件失敗",
+  "activityFailureCount_other": "{{count}} 件失敗",
   "backgroundStateFailed": "失敗",
   "backgroundStateInterrupted": "中断",
   "backgroundStateRunning": "実行中",

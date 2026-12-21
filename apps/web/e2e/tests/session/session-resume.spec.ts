@@ -235,7 +235,7 @@ test.describe("Session resume (ACP mode)", () => {
 
       // Drain earlier detail reads and hold later ones while the list refresh is tested.
       holdDetailReads = true;
-      await Promise.all([...pendingDetailReads]);
+      await Promise.all(pendingDetailReads);
       await waitForTaskSessionsSettled(testPage, task.id);
       await testPage.route(matchesSessions, holdSessionResponse);
       const refreshRequested = testPage.waitForRequest(
@@ -247,7 +247,9 @@ test.describe("Session resume (ACP mode)", () => {
       // Hold authoritative hydration while installing the missed-event projection.
       await seedActiveSessionForegroundActivity(testPage, "background", sessionId);
       await waitForActiveSessionForegroundActivity(testPage, "background", sessionId);
-      await expect(session.agentStatus()).toHaveAccessibleName("Background work is running");
+      await expect(session.backgroundWorkStatus()).toHaveAccessibleName(
+        "Background work is running",
+      );
       const refreshedSessions = testPage.waitForResponse(
         (response) =>
           response.request().method() === "GET" && matchesSessions(new URL(response.url())),

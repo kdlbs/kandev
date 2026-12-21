@@ -325,7 +325,7 @@ function row(onOpenFile: (p: string) => void) {
       taskId="t1"
       worktreePath="/wt"
       onOpenFile={onOpenFile}
-      isLastGroup={false}
+      isTranscriptTailGroup={false}
       activeTurnId={null}
       onScrollToMessage={noop}
     />
@@ -389,7 +389,7 @@ describe("MessageItem agent error notice", () => {
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
         taskId="t1"
-        isLastGroup={false}
+        isTranscriptTailGroup={false}
         activeTurnId={null}
         onScrollToMessage={noop}
       />,
@@ -461,7 +461,7 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup={false}
+        isTranscriptTailGroup={false}
         activeTurnId="turn-new"
         onScrollToMessage={noop}
       />,
@@ -485,7 +485,7 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup
+        isTranscriptTailGroup
         activeTurnId="turn-new"
         onScrollToMessage={noop}
       />,
@@ -498,12 +498,36 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup
+        isTranscriptTailGroup
         activeTurnId="turn-old"
         onScrollToMessage={noop}
       />,
     );
     expect(turnGroupSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isTurnActive: true }));
+  });
+
+  it("passes transcript tail state to the turn group", () => {
+    const currentGroup: RenderItem = {
+      type: "turn_group",
+      id: "group-current",
+      turnId: "turn-current",
+      messages: [],
+    };
+    render(
+      <MessageItem
+        item={currentGroup}
+        sessionId="s1"
+        permissionsByToolCallId={perm}
+        childrenByParentToolCallId={kids}
+        isTranscriptTailGroup={false}
+        activeTurnId="turn-current"
+        onScrollToMessage={noop}
+      />,
+    );
+
+    expect(turnGroupSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isTranscriptTailGroup: false }),
+    );
   });
 });
 

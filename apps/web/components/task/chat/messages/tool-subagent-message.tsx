@@ -191,7 +191,7 @@ type SubagentHeaderProps = {
   payloadStatus?: string;
   childCount: number;
   hasExpandableContent: boolean;
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 function SubagentStatusIcon({

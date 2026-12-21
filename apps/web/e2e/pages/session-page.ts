@@ -458,11 +458,18 @@ export class SessionPage {
       .filter({ has: this.page.getByTestId(testId) });
   }
 
-  /** Foreground or detached-background working status indicator. */
-  agentStatus(): Locator {
-    return this.page.getByRole("status", {
-      name: /Agent is (starting|running)|Background work is running/,
-    });
+  /** Active work indicator, shown on the current activity or during a quiet gap. */
+  agentStatus(scope: Page | Locator = this.page): Locator {
+    return scope
+      .getByRole("status", {
+        name: /Working|Agent is (starting|running)|Background work is running/,
+      })
+      .or(scope.getByTestId("activity-active-indicator"));
+  }
+
+  /** Status announcement for detached background work. */
+  backgroundWorkStatus(): Locator {
+    return this.page.getByRole("status", { name: "Background work is running" });
   }
 
   /** Divider that appears after the "New session started" status message is rendered. */
