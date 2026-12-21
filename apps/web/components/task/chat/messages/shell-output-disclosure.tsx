@@ -143,6 +143,7 @@ export function ShellOutputDisclosure({
           size="sm"
           className="-ml-2 h-7 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 max-w-full cursor-pointer gap-1 px-2 text-muted-foreground"
           aria-label={isOpen ? t("task:hideCommandOutput") : t("task:showCommandOutput")}
+          onClick={(event) => setIsOpen(event)}
         >
           {isOpen ? <IconChevronDown aria-hidden /> : <IconChevronRight aria-hidden />}
           <span className="truncate">{label}</span>

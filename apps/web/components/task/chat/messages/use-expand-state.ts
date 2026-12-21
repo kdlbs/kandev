@@ -31,10 +31,13 @@ export function useExpandState(status: string | undefined, autoExpanded: boolean
 
   const isExpanded = manualExpandState ?? (!compact && autoExpanded);
 
-  const handleToggle = useCallback(() => {
-    if (compact) inspect?.();
-    setManualExpandState(!isExpanded);
-  }, [compact, inspect, isExpanded]);
+  const handleToggle = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      if (compact) inspect?.({ anchor: event.currentTarget });
+      setManualExpandState(!isExpanded);
+    },
+    [compact, inspect, isExpanded],
+  );
 
   if (compact && entry) return { isExpanded: expanded, handleToggle: toggle };
   return { isExpanded, handleToggle };

@@ -15,7 +15,7 @@ type ExpandableRowProps = {
   /** Current expanded state */
   isExpanded: boolean;
   /** Callback when toggled */
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent<HTMLElement>) => void;
   /** Expanded content (rendered outside clickable area) */
   children?: ReactNode;
 };
@@ -29,13 +29,16 @@ export const ExpandableRow = memo(function ExpandableRow({
   children,
 }: ExpandableRowProps) {
   const { t } = useTranslation();
-  const handleClick = useCallback(() => {
-    if (hasExpandableContent) onToggle();
-  }, [hasExpandableContent, onToggle]);
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      if (hasExpandableContent) onToggle(event);
+    },
+    [hasExpandableContent, onToggle],
+  );
   const handleToggleButton = useCallback(
-    (event: React.MouseEvent) => {
+    (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
-      handleClick();
+      handleClick(event);
     },
     [handleClick],
   );

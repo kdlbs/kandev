@@ -301,6 +301,8 @@
   "backgroundTabHistory_other": "기록 ({{count}})",
   "backgroundStateCompleted": "완료됨",
   "backgroundStateEnded": "종료됨",
+  "activityFailureCount_one": "{{count}}개 실패",
+  "activityFailureCount_other": "{{count}}개 실패",
   "backgroundStateFailed": "실패함",
   "backgroundStateInterrupted": "중단됨",
   "backgroundStateRunning": "실행 중",

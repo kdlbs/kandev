@@ -4,11 +4,62 @@ import type { RenderItem } from "@/hooks/use-processed-messages";
 import {
   captureVisibleReadingAnchor,
   measureReadingAnchorCorrection,
+  resolveActivityInspectionScrollTop,
   resolveCompetingInitialScrollOwner,
   shouldPreserveFollowOnScroll,
 } from "./message-list-native-scroll";
 
 const noProgrammaticLock = () => false;
+
+describe("resolveActivityInspectionScrollTop", () => {
+  it("reveals only the clipped bottom of an older group", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 240,
+        maxScrollTop: 900,
+        anchorTopBefore: 380,
+        anchorTopAfter: 380,
+        revealOverflow: 52,
+      }),
+    ).toBe(292);
+  });
+
+  it("clamps the reveal to the available scroll range", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 140,
+        maxScrollTop: 160,
+        anchorTopBefore: 210,
+        anchorTopAfter: 210,
+        revealOverflow: 72,
+      }),
+    ).toBe(160);
+  });
+
+  it("keeps an anchored disclosure still when it already fits", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 140,
+        maxScrollTop: 600,
+        anchorTopBefore: 210,
+        anchorTopAfter: 210,
+        revealOverflow: 0,
+      }),
+    ).toBe(140);
+  });
+
+  it("holds the activated header and clamps after a collapse", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 400,
+        maxScrollTop: 400,
+        anchorTopBefore: 180,
+        anchorTopAfter: 280,
+        revealOverflow: 0,
+      }),
+    ).toBe(300);
+  });
+});
 
 describe("resolveCompetingInitialScrollOwner", () => {
   it("preserves layout and explicit message placement precedence", () => {

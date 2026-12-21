@@ -42,6 +42,13 @@ function ExecuteStatusIcon({
       </span>
     );
   }
+  if (status === "cancelled") {
+    return (
+      <span className="shrink-0" aria-label={t("task:statusCancelled")}>
+        <IconX aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+      </span>
+    );
+  }
   if (status === "running") {
     return (
       <span className="shrink-0" aria-label={t("task:commandRunning")}>
@@ -59,16 +66,80 @@ function parseExecuteMetadata(comment: Message) {
   return { status, shellExec };
 }
 
+function isFailedExecute(status: string | undefined, exitCode: number | undefined) {
+  return (
+    status === "error" || (status === "complete" && typeof exitCode === "number" && exitCode !== 0)
+  );
+}
+
+function ExitCodeLabel({ failed, exitCode }: { failed: boolean; exitCode: number | undefined }) {
+  const { t } = useTranslation();
+  if (!failed || typeof exitCode !== "number") return null;
+  const label = t("task:exitCodeShell", { exitCode });
+  return (
+    <span
+      className="inline-flex text-xs text-red-600 dark:text-red-400"
+      data-testid="tool-execute-exit-code"
+      aria-label={label}
+    >
+      {label}
+    </span>
+  );
+}
+
+function WorkDirectory({
+  workDir,
+  worktreePath,
+}: {
+  workDir: string | undefined;
+  worktreePath: string | undefined;
+}) {
+  const { t } = useTranslation();
+  if (!workDir) return null;
+  const displayWorkDir = transformPathsInText(workDir, worktreePath);
+  return (
+    <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-muted-foreground">
+      <span className="opacity-60">{t("task:cwd")}</span>{" "}
+      <span className="font-mono" title={workDir}>
+        {displayWorkDir}
+      </span>
+    </div>
+  );
+}
+
+function ExecutePayload({
+  comment,
+  status,
+  shellExec,
+}: {
+  comment: Message;
+  status: string | undefined;
+  shellExec: NonNullable<ToolCallMetadata["normalized"]>["shell_exec"] | undefined;
+}) {
+  if (payloadRetentionMarker(comment.metadata)) {
+    return <ToolPayloadRemovedNotice metadata={comment.metadata} />;
+  }
+  if (!hasProjectedShellOutput(shellExec?.output)) return null;
+  return (
+    <ShellOutputDisclosure
+      sessionId={comment.session_id}
+      messageId={comment.id}
+      messageStatus={status}
+      summary={shellExec?.output}
+    />
+  );
+}
+
 export const ToolExecuteMessage = memo(function ToolExecuteMessage({
   comment,
   worktreePath,
 }: ToolExecuteMessageProps) {
-  const { t } = useTranslation();
   const { status, shellExec } = parseExecuteMetadata(comment);
   const command = shellExec?.command || comment.content;
   const displayCommand = transformPathsInText(command, worktreePath);
   const workDir = shellExec?.work_dir;
-  const displayWorkDir = workDir ? transformPathsInText(workDir, worktreePath) : null;
+  const exitCode = shellExec?.output?.exit_code;
+  const failed = isFailedExecute(status, exitCode);
 
   return (
     <div className="flex w-full min-w-0 items-start gap-3 px-2 py-1 -mx-2">
@@ -83,26 +154,9 @@ export const ToolExecuteMessage = memo(function ToolExecuteMessage({
           </pre>
           <ExecuteStatusIcon status={status} exitCode={shellExec?.output?.exit_code} />
         </div>
-        {displayWorkDir && (
-          <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-muted-foreground">
-            <span className="opacity-60">{t("task:cwd")}</span>{" "}
-            <span className="font-mono" title={workDir}>
-              {displayWorkDir}
-            </span>
-          </div>
-        )}
-        {payloadRetentionMarker(comment.metadata) ? (
-          <ToolPayloadRemovedNotice metadata={comment.metadata} />
-        ) : (
-          hasProjectedShellOutput(shellExec?.output) && (
-            <ShellOutputDisclosure
-              sessionId={comment.session_id}
-              messageId={comment.id}
-              messageStatus={status}
-              summary={shellExec?.output}
-            />
-          )
-        )}
+        <ExitCodeLabel failed={failed} exitCode={exitCode} />
+        <WorkDirectory workDir={workDir} worktreePath={worktreePath} />
+        <ExecutePayload comment={comment} status={status} shellExec={shellExec} />
       </div>
     </div>
   );

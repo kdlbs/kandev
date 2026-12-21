@@ -29,6 +29,7 @@ import { hasPrepareProgressItem, type RenderItem } from "@/hooks/use-processed-m
 import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-messages";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
+import { ActivityDisplayContext } from "./messages/agent-status-mode";
 import {
   captureVisibleReadingAnchor,
   findMessageRow,
@@ -1126,7 +1127,11 @@ function NativeMessageListFooter(props: {
   launchErrorStamp?: string;
   launchErrorOccurredAt?: string;
 }) {
-  return <MessageListFooter {...props} />;
+  return (
+    <ActivityDisplayContext.Provider value>
+      <MessageListFooter {...props} />
+    </ActivityDisplayContext.Provider>
+  );
 }
 
 type TurnChangedFilesTranscriptProps = {

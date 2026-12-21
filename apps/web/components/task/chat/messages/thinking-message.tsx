@@ -36,7 +36,7 @@ function stripMarkdown(text: string): string {
   );
 }
 
-function firstMeaningfulLine(text: string): string {
+export function firstMeaningfulLine(text: string): string {
   for (const line of text.split(/\r?\n/)) {
     const plainText = stripMarkdown(line);
     if (plainText) return plainText;
@@ -96,8 +96,8 @@ export const ThinkingMessage = memo(function ThinkingMessage({
       }
       hasExpandableContent={!isShort && !!text}
       isExpanded={isExpanded}
-      onToggle={() => {
-        pauseForInspection?.();
+      onToggle={(event) => {
+        pauseForInspection?.({ anchor: event.currentTarget });
         setIsExpanded(!isExpanded);
       }}
     >

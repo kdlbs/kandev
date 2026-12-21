@@ -312,6 +312,8 @@
   "backgroundTabHistory_other": "Histórico ({{count}})",
   "backgroundStateCompleted": "Concluído",
   "backgroundStateEnded": "Terminado",
+  "activityFailureCount_one": "{{count}} falha",
+  "activityFailureCount_other": "{{count}} falhas",
   "backgroundStateFailed": "Falhou",
   "backgroundStateInterrupted": "Interrompido",
   "backgroundStateRunning": "Em execução",

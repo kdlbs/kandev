@@ -1,5 +1,6 @@
 "use client";
 
+import type { TFunction } from "i18next";
 import { useEffect, useMemo, useState } from "react";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 import type { Message, TaskSessionState } from "@/lib/types/http";
@@ -12,6 +13,7 @@ import { GridSpinner } from "@/components/grid-spinner";
 import { resolveAgentErrorLabelKey } from "./agent-error-label";
 import { useTranslation } from "react-i18next";
 import { useActivityDisplay } from "./agent-status-mode";
+import { describeActivity } from "@/hooks/chat-activity";
 
 type AgentStatusProps = {
   sessionState?: TaskSessionState;
@@ -238,7 +240,19 @@ function useAgentStatusData(
   const displayDuration = activityDisplay
     ? null
     : (lastTurnDuration?.formatted ?? fallbackDuration);
-  return { isTurnActive, runningDuration, elapsedSeconds, displayDuration };
+  const activeTurnMessages = activeTurn
+    ? messages.filter((message) => message.turn_id === activeTurn.id)
+    : [];
+  const latestTurnMessage = activeTurnMessages.at(-1);
+  const hasCurrentActivity =
+    describeActivity(activeTurnMessages).running || latestTurnMessage?.type === "thinking";
+  return {
+    isTurnActive,
+    runningDuration,
+    elapsedSeconds,
+    displayDuration,
+    hasCurrentActivity,
+  };
 }
 
 function renderActiveStatus(
@@ -278,6 +292,59 @@ function isCoarseRunning(state: TaskSessionState | undefined, config: StatusConf
   return state === "RUNNING" && config?.labelKey === RUNNING_LABEL_KEY;
 }
 
+function renderCoarseRunningStatus({
+  activityDisplay,
+  sessionState,
+  config,
+  sessionId,
+  runningData,
+  t,
+}: {
+  activityDisplay: boolean;
+  sessionState: TaskSessionState | undefined;
+  config: StatusConfig | null;
+  sessionId: string | null;
+  runningData: ReturnType<typeof useAgentStatusData>;
+  t: TFunction;
+}): React.ReactNode | undefined {
+  if (!activityDisplay || !isCoarseRunning(sessionState, config)) return undefined;
+  if (runningData.hasCurrentActivity) return null;
+  const label = t("task:working");
+  return renderActiveStatus({ label, labelKey: RUNNING_LABEL_KEY, icon: "spinner" }, sessionId, {
+    ...runningData,
+    elapsedSeconds: runningData.elapsedSeconds,
+    runningDuration: runningData.runningDuration,
+  });
+}
+
+function renderRegularStatus(
+  config: StatusConfig | null,
+  agentLabel: string | null,
+  sessionId: string | null,
+  runningData: ReturnType<typeof useAgentStatusData>,
+  t: TFunction,
+): React.ReactNode {
+  if (config?.icon) {
+    const label = agentLabel ? t("task:startingAgent", { agentLabel }) : t(config.labelKey);
+    return renderActiveStatus(
+      { label, labelKey: config.labelKey, icon: config.icon },
+      sessionId,
+      runningData,
+    );
+  }
+  const displayDuration = runningData.displayDuration;
+  if (!runningData.isTurnActive && displayDuration) {
+    return (
+      <div className="flex items-center gap-2 py-2">
+        <span className="inline-flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+          {displayDuration}
+        </span>
+      </div>
+    );
+  }
+  return null;
+}
+
 export function AgentStatus({
   sessionState,
   sessionId,
@@ -305,27 +372,14 @@ export function AgentStatus({
   const runningData = useAgentStatusData(sessionId, messages, isRunning, activityDisplay);
 
   if (config?.icon === "error" && recoveryOwned) return null;
-  // The activity status line owns the running state; the coarse RUNNING label is redundant.
-  if (activityDisplay && isCoarseRunning(sessionState, config)) return null;
-  if (config?.icon) {
-    const label = agentLabel ? t("task:startingAgent", { agentLabel }) : t(config.labelKey);
-    return renderActiveStatus(
-      { label, labelKey: config.labelKey, icon: config.icon },
-      sessionId,
-      runningData,
-    );
-  }
-
-  const displayDuration = runningData.displayDuration;
-  if (!runningData.isTurnActive && displayDuration) {
-    return (
-      <div className="flex items-center gap-2 py-2">
-        <span className="inline-flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-          {displayDuration}
-        </span>
-      </div>
-    );
-  }
-
-  return null;
+  const coarseStatus = renderCoarseRunningStatus({
+    activityDisplay,
+    sessionState,
+    config,
+    sessionId,
+    runningData,
+    t,
+  });
+  if (coarseStatus !== undefined) return coarseStatus;
+  return renderRegularStatus(config, agentLabel, sessionId, runningData, t);
 }

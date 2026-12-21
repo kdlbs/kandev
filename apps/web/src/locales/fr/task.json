@@ -333,6 +333,8 @@
   "backgroundRunningTitle_many": "Travaux en cours ({{count}})",
   "backgroundStateCompleted": "Terminé",
   "backgroundStateEnded": "Achevé",
+  "activityFailureCount_one": "{{count}} échec",
+  "activityFailureCount_other": "{{count}} échecs",
   "backgroundStateFailed": "Échec",
   "backgroundStateInterrupted": "Interrompu",
   "backgroundStateRunning": "En cours",

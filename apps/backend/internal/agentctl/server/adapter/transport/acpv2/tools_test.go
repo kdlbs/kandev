@@ -218,6 +218,57 @@ func TestFileToolSequence(t *testing.T) {
 	})
 }
 
+func TestTerminalExecutionIdentity(t *testing.T) {
+	for _, order := range []string{"tool-first", "terminal-first"} {
+		t.Run(order, func(t *testing.T) {
+			fixture := newWireFixture(t)
+			fixture.initialize()
+			fixture.newSession(fixtureSession)
+
+			var toolEvent, terminalEvent streams.AgentEvent
+			projectTool := func() {
+				fixture.update(fixtureSession, map[string]any{
+					"sessionUpdate": "tool_call_update", "toolCallId": "exec-7",
+					"name": "shell", "kind": "execute", "title": "Run tests", "status": "completed",
+					"rawInput": map[string]any{"command": "go test ./..."},
+					"content":  []any{map[string]any{"type": "terminal", "terminalId": "exec-7"}},
+				})
+				toolEvent = fixture.event(streams.EventTypeToolCall)
+			}
+			projectTerminal := func() {
+				fixture.update(fixtureSession, map[string]any{
+					"sessionUpdate": "terminal_update", "terminalId": "exec-7",
+					"command": "go test ./...", "cwd": "/workspace",
+					"output":     map[string]any{"data": encodeTerminalOutput("tests passed")},
+					"exitStatus": map[string]any{"exitCode": 7},
+				})
+				terminalEvent = fixture.event(streams.EventTypeToolCall)
+			}
+
+			if order == "tool-first" {
+				projectTool()
+				projectTerminal()
+			} else {
+				projectTerminal()
+				projectTool()
+			}
+			fixture.update(fixtureSession, map[string]any{
+				"sessionUpdate": "tool_call_update", "toolCallId": "exec-7", "status": "completed",
+			})
+			partial := fixture.event(streams.EventTypeToolUpdate)
+
+			require.Equal(t, entityID(fixtureSession, "exec-7"), toolEvent.ToolCallID)
+			require.Equal(t, toolEvent.ToolCallID, partial.ToolCallID)
+			require.Equal(t, entityID(fixtureSession, "terminal:exec-7"), terminalEvent.ToolCallID)
+			require.Equal(t, "go test ./...", toolEvent.NormalizedPayload.ShellExec().Command)
+			shell := terminalEvent.NormalizedPayload.ShellExec()
+			require.Equal(t, "go test ./...", shell.Command)
+			require.Equal(t, "tests passed", shell.Output.Stdout)
+			require.Equal(t, 7, *shell.Output.ExitCode)
+		})
+	}
+}
+
 func TestV2PatchSectionsMatchesExactPaths(t *testing.T) {
 	spaced := &v2DiffPatch{Format: "git_patch", Text: "diff --git a/a.ts b/a.ts\n" +
 		"--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-A\n+NEW_A\n" +

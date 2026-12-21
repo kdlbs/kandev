@@ -175,7 +175,7 @@ describe("ToolExecuteMessage output states", () => {
     expect(screen.getByText("standard output")).toBeTruthy();
     expect(screen.getByText("standard error")).toBeTruthy();
     expect(screen.getByText("Output truncated")).toBeTruthy();
-    expect(screen.getByText("Exit code 7").className).toContain("text-red");
+    expect(screen.getByTestId("tool-execute-exit-code").className).toContain("text-red");
   });
 
   it("renders unknown terminal exit neutrally and never reads a transcript body from summary metadata", () => {

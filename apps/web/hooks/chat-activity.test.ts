@@ -17,6 +17,32 @@ function call(id: string, background = false, status = "running"): Message {
 }
 const project = (messages: Message[]) =>
   buildGroupedRenderItems(messages, null, { compactActivity: true });
+
+function pairedShell(
+  id: string,
+  terminal: boolean,
+  options: {
+    session?: string;
+    turn?: string;
+    parent?: string;
+    command?: string;
+    exitCode?: number;
+  } = {},
+): Message {
+  const { session = "s", turn = "t", parent, command = "go test ./...", exitCode = 0 } = options;
+  return {
+    ...call(`${terminal ? "terminal:" : ""}${id}`, false, "complete"),
+    session_id: sessionId(session),
+    turn_id: turn,
+    metadata: {
+      tool_call_id: `${JSON.stringify(session)}:${terminal ? "terminal:" : ""}${id}`,
+      parent_tool_call_id: parent,
+      title: "Run tests",
+      status: "complete",
+      normalized: { shell_exec: { command, output: { exit_code: exitCode } } },
+    },
+  };
+}
 // @covers AC-UI-COMPACT-ACTIVITY-001.1 AC-UI-COMPACT-ACTIVITY-001.2
 it("projection keeps a stable first call and independent jobs in launch order", () => {
   const a = call("a"),
@@ -50,5 +76,90 @@ it("retains failure while another call runs and excludes thinking", () => {
       { ...call("thought"), type: "thinking" },
       call("done", false, "success"),
     ]),
-  ).toEqual({ count: 3, latest: active, running: true, failed: true, cancelled: false });
+  ).toMatchObject({ count: 3, latest: active, running: true, failed: true, cancelled: false });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-003.1
+it("counts a verified terminal and execution as one operation in either order", () => {
+  const execution = pairedShell("exec-001", false);
+  const terminal = pairedShell("exec-001", true);
+
+  for (const messages of [
+    [execution, terminal],
+    [terminal, execution],
+  ]) {
+    const projection = describeActivity(messages);
+    expect(projection).toMatchObject({
+      count: 1,
+      latest: execution,
+      running: false,
+      failed: false,
+      cancelled: false,
+    });
+    expect(projection.operations[0]).toEqual({
+      id: messages[0].id,
+      messages,
+      action: execution,
+      outputOwner: terminal,
+    });
+  }
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-003.1
+it("keeps independent, mismatched and ambiguous shell identities separate", () => {
+  const sameCommandA = pairedShell("exec-101", false);
+  const sameCommandB = pairedShell("exec-102", false);
+  const standaloneTerminal = pairedShell("terminal-only", true);
+  const mismatchedCommand = pairedShell("exec-103", true, { command: "go test ./other" });
+  const otherSession = pairedShell("exec-104", true, { session: "other" });
+  const otherTurn = pairedShell("exec-105", true, { turn: "other-turn" });
+  const otherParent = pairedShell("exec-106", true, { parent: "different-parent" });
+  const duplicateExecution = pairedShell("exec-107", false);
+
+  const operations = describeActivity([
+    sameCommandA,
+    sameCommandB,
+    standaloneTerminal,
+    pairedShell("exec-103", false),
+    mismatchedCommand,
+    pairedShell("exec-104", false),
+    otherSession,
+    pairedShell("exec-105", false),
+    otherTurn,
+    pairedShell("exec-106", false),
+    otherParent,
+    duplicateExecution,
+    { ...duplicateExecution, id: "duplicate-execution-row" },
+    pairedShell("exec-107", true),
+  ]);
+
+  expect(operations.count).toBe(14);
+  expect(operations.operations.every((operation) => operation.messages.length === 1)).toBe(true);
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-003.1
+it("keeps terminal exit failure when its paired execution reports success", () => {
+  const failedTerminal = pairedShell("exec-201", true, { exitCode: 7 });
+  const execution = pairedShell("exec-201", false);
+  const projection = describeActivity([execution, failedTerminal]);
+
+  expect(projection.count).toBe(1);
+  expect(projection.failed).toBe(true);
+  expect(projection.operations[0].outputOwner).toBe(failedTerminal);
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-003.1
+it("reconciles partial history replacements before pairing", () => {
+  const execution = pairedShell("exec-301", false);
+  const terminal = pairedShell("exec-301", true);
+  const replacement: Message = {
+    ...execution,
+    metadata: { ...execution.metadata, title: "Run tests again" },
+  };
+
+  const operations = describeActivity([execution, terminal, replacement]);
+
+  expect(operations.count).toBe(1);
+  expect(operations.operations[0].messages).toEqual([replacement, terminal]);
+  expect(operations.operations[0].action).toBe(replacement);
 });
