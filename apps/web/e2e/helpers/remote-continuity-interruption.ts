@@ -312,6 +312,8 @@ export async function remoteContinuityInterruptionScenario(options: {
         legacy: false,
         agentProfileId: delayedProfileId,
         useExistingRecovery: true,
+        // This scenario keeps the recovery block open for delayed automatic native restore.
+        // Explicit UI Resume and no-resend coverage runs in both undelivered-prompt specs.
         checkOnly: true,
         skipStopAfterBeforeStop: true,
         beforeStop: async ({ api, taskId: currentTaskId, sessionId: currentSessionId }) => {

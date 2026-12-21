@@ -94,6 +94,8 @@ The example reason is illustrative and requires a verified size mismatch. An err
   "version": 1,
   "inputs": [
     "apps/backend/internal/task/models/launch_errors.go",
+    "apps/backend/internal/task/models/launch_errors_test.go",
+    "apps/backend/internal/task/models/models.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/web/lib/ws/handlers/empty-turn-notice.ts",
     "apps/web/components/session/prepare-progress.tsx",
@@ -143,6 +145,11 @@ The example reason is illustrative and requires a verified size mismatch. An err
     "apps/backend/internal/orchestrator/executor/executor_launch_failure_classification_test.go",
     "apps/backend/internal/orchestrator/event_handlers_prepare.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
+    "apps/backend/internal/orchestrator/bootstrap_failure_turn.go",
+    "apps/backend/internal/orchestrator/dynamic_launch.go",
+    "apps/backend/internal/orchestrator/launch_failure_replay_test.go",
+    "apps/backend/internal/orchestrator/session_cleanup_failure.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/launch_failure_turn_settlement_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
@@ -211,9 +218,9 @@ The example reason is illustrative and requires a verified size mismatch. An err
       ],
       "owner": "02-feedback",
       "setup": "Previously attached remote session with a prompt confirmed in the mock ACP trace while its delivery submission is dispatching",
-      "action": "Stop the local AgentCtl runtime child while the prompt is in flight, then reload and exercise delayed native resume",
+      "action": "Stop the local AgentCtl runtime child while the prompt is in flight, reload through delayed automatic native resume, and separately exercise the explicit Resume button after reload",
       "expected": "The submission settles to interrupted_unknown and the open recovery block points to that prompt. The genuine warning, Resume and details survive reload and delayed native resume without resending the prompt",
-      "check": "Desktop and phone Playwright confirm the prompt is observed by mock ACP and remains dispatching before stopping the runtime, then verify the persisted submission, matching recovery block, warning and safe actions after reload; the test checks that prompt delivery is not repeated",
+      "check": "Desktop and phone Playwright confirm the prompt is observed by mock ACP and remains dispatching before stopping the runtime, then verify the persisted submission, matching recovery block, warning and safe actions after reload through delayed automatic restore. Separate desktop and phone tests click the real Resume button after reload, assert the request settles, reload again, and verify unchanged user-message IDs and no repeated prompt delivery",
       "surfaces": [
         "desktop/interrupted",
         "phone/interrupted"
@@ -241,7 +248,7 @@ The example reason is illustrative and requires a verified size mismatch. An err
 
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 Use the fake provider at the actual CreateInstance boundary to cover size, digest, probe, cleanup, and unknown upload failures. Then reload the separate no-turn failed-preparation variants and check the same safe reason. The real first-start initialization failure persists one bootstrap status on the user turn; verify completed_at, error_terminated, reply_outcome none, one setup recovery card, and no empty-reply notice live and after reload. Suppress only unverified disconnect advice. Managed Playwright checks visible text and no raw provider payload.
 - AC-EXECUTORS-SPRITE-RUNTIME-001.4 On phone, the page-level setup recovery card clears the sticky task header for both failed `prepare_result` variants. Assert the card and header bounding boxes in the managed Playwright scenario.
-- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Previously attached session with uncertain history. Wait until mock ACP has received the prompt and the persisted submission is dispatching, stop the AgentCtl runtime child, and reload. Verify the interrupted submission and recovery block match, and the warning, Resume and details remain available on desktop and phone without replaying the prompt, including through delayed native resume.
+- AC-EXECUTORS-SPRITE-RUNTIME-001.4 Previously attached session with uncertain history. Wait until mock ACP has received the prompt and the persisted submission is dispatching, stop the AgentCtl runtime child, and reload. Verify the interrupted submission and recovery block match, and the warning, Resume and details remain available on desktop and phone without replaying the prompt, including through delayed automatic native resume. In separate desktop and phone cases, click Resume after reload and verify the settled session after another reload without resending the prior prompt.
 
 Capture the pre-fix failure and passing output with attempt counts or screenshots for every listed surface. The first scenario is highest risk. Verify it through the actual boundary to catch a false success.
 

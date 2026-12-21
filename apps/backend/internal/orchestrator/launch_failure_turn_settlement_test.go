@@ -73,6 +73,7 @@ func TestHandleLaunchFailedCompletesActiveBootstrapTurnWithoutEmptyReply(t *test
 	}
 	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session1", models.SessionMetaKeyLastAgentError, lastError))
 
+	ctx = withBootstrapFailureTurnID(ctx, turnID)
 	svc.handleLaunchFailed(ctx, "task1", "session1", "execution1", errors.New("mock ACP initialization failed"))
 	assertFailedBootstrapTurnSettled(t, repo, "session1", turnID)
 }

@@ -111,7 +111,7 @@ The hint stands for the unchanged localized sentence. Center its whole block ver
       "setup": "Worktree selected with a draft and two long Sprites profile names from the same provider",
       "action": "Check both unfiltered names at 320px, filter Sprites out and back, hover or focus info, press Enter and Escape, tap and dismiss nested phone help, then select normally",
       "expected": "The desktop Worktree provider label stays fully visible. Both long same-provider profile names remain identifiable at narrow width. Both facts are accessible without selection or dismissal of the picker. Search and draft survive. Only explicit selection changes the profile. Estimates remain available for Local and Worktree profiles that provide them",
-      "check": "Playwright measures the full desktop Worktree provider label, visible name width, distinct profile prefixes and compact phone provider badges. It also checks no orphan control, Enter/Escape isolation, overlay, focus and search retention, and unchanged default picker labels",
+      "check": "Playwright measures desktop labels and selected trigger, checks provider-label scroll width at 639px and 640px, and checks distinct phone profile names at 320px. It also checks no orphan control, Enter/Escape isolation, overlay, focus and search retention, and unchanged default picker labels",
       "surfaces": [
         "desktop/menu",
         "desktop/tooltip",

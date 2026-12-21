@@ -652,6 +652,7 @@ func normalizeLastAgentError(value LastAgentError) LastAgentError {
 	value.TaskRepositoryID = truncateUTF8Bytes(value.TaskRepositoryID, maxTaskRepositoryIDBytes)
 	value.AgentExecutionID = truncateUTF8Bytes(value.AgentExecutionID, maxLaunchErrorIDBytes)
 	value.ExecutionID = truncateUTF8Bytes(value.ExecutionID, maxLaunchErrorIDBytes)
+	value.TurnID = truncateUTF8Bytes(value.TurnID, maxLaunchErrorIDBytes)
 	if value.ExecutionID == "" {
 		value.ExecutionID = value.AgentExecutionID
 	}

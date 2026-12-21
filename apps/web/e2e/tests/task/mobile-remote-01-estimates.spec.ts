@@ -53,6 +53,25 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
 
     const phoneViewport = testPage.viewportSize();
     expect(phoneViewport).not.toBeNull();
+    await testPage.setViewportSize({ width: 639, height: phoneViewport!.height });
+    await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(639);
+    for (const option of [spritesOption, spritesSecondOption]) {
+      await expect(option.getByTestId("executor-profile-option-provider")).toBeHidden();
+      await expect(option.getByTestId("executor-profile-option-name")).toBeVisible();
+    }
+    await testPage.setViewportSize({ width: 640, height: phoneViewport!.height });
+    await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(640);
+    for (const option of [spritesOption, spritesSecondOption]) {
+      const providerLabel = option.getByTestId("executor-profile-option-provider").locator("span");
+      await expect(providerLabel).toBeVisible();
+      const width = await providerLabel.evaluate((element) => ({
+        visible: element.clientWidth,
+        content: element.scrollWidth,
+      }));
+      expect(width.visible).toBeGreaterThan(0);
+      expect(width.content).toBeLessThanOrEqual(width.visible);
+      await expect(providerLabel).toHaveText("Sprites.dev");
+    }
     await testPage.setViewportSize({ width: 320, height: phoneViewport!.height });
     await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(320);
     const profileWidths = await Promise.all(
@@ -138,6 +157,13 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     expect(triggerNameWidth.visible).toBeGreaterThanOrEqual(140);
     expect(triggerNameWidth.content).toBeGreaterThan(triggerNameWidth.visible);
     await expect(triggerProvider).toBeHidden();
+    await expect(selector.getByTestId("executor-profile-option-name")).toHaveText(
+      /^Northstar Sprite Profile/,
+    );
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("phone-profile-trigger-320px.png"),
+    });
     await testPage.setViewportSize(phoneViewport!);
 
     await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
