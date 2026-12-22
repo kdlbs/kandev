@@ -34,11 +34,11 @@ In scripts/go-build-diagnostics.test.py use test_isolation for criterion 4, test
 
 ## Work orders
 
-- [x] [Task 01 · Measure and explain Go costs](task-01-measure.md)
+- [ ] [Task 01 · Measure and explain Go costs](task-01-measure.md)
 
 ## Verification results
 
-Implemented and verified on 2026-12-22 at `1ee69808a05c3072e8647aee4b598b28f2c19d71` with dirty implementation inputs. Isolation, synthetic attribution and the full serial baseline passed. The sanitized report is in `docs/plans/go-build-diagnostics/baseline.md`; raw traces and logs remain private. Sibling host load rose after admission, so package, fixture and development trials are labelled contaminated and queue wait is unknown with reasons; timing is descriptive only. No optimization, CI job or merge was added.
+Review correction pass implemented at `44141ea7b21`; focused regressions and local PR documentation coverage passed. Corrected full-baseline rerun was safely aborted at the first shared-host contention boundary (`20261222T172359Z-dd6af8d1c244`, no build launched) and remains blocked rather than fabricated; the earlier baseline is preserved with explicit historical limitations. Hosted checks for the correction push are pending. No optimization, CI job or merge was added.
 
 ## Risks
 

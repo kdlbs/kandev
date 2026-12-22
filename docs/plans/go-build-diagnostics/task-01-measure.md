@@ -2,7 +2,7 @@
 id: "01-measure"
 specification_version: 1
 title: "Measure and explain Go costs"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -82,7 +82,7 @@ set -eu
 python3 scripts/go-build-diagnostics.test.py -k isolation
 python3 scripts/go-build-diagnostics.test.py
 python3 scripts/verify.py select --json
-python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12
+python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output
 gh api repos/kdlbs/kandev/actions/jobs/156955097278
 gh api repos/kdlbs/kandev/actions/jobs/156996693546
 ```
@@ -114,9 +114,21 @@ sequential
 
 Use the paired protocol and existing evidence in plan.md. Preserve the measured tree identity separately from later report edits.
 
+## Resume
+
+```json
+{
+  "progress": "Implemented all seven review correction findings in commit 44141ea7b21: development timestamp success/output/trace requirements and warm same-timestamp repeat, boundary quiet rechecks, process-group exit and timing, output publication guards and sentinel unknown reporting, accurate fixture/race/edit/selector/cache/load reporting, warm output removal and dual-target link identity matching, and the requirement heading fix. Focused regressions and local PR documentation coverage pass.",
+  "files": "scripts/go-build-diagnostics.py, scripts/go-build-diagnostics.test.py, docs/specs/platform/requirements/go-build-diagnostics.md, docs/specs/platform/system-design/go-build-diagnostics.md, TOOLING-GUIDANCE.md, docs/plans/go-build-diagnostics/baseline.md, task/plan evidence.",
+  "evidence": "docs/plans/go-build-diagnostics/evidence/07-isolation-r2.txt, 08-attribution-r2.txt, 09-go-baseline-r2.txt, 10-docs-coverage-r2.txt, 11-validation-r2.txt; private run 20261222T172359Z-dd6af8d1c244.",
+  "remaining": "Corrected full-matrix baseline rerun is blocked by shared-host contention; historical baseline rows are preserved with explicit limitations and not relabelled. Hosted PR checks for the correction push are pending.",
+  "next": "When the shared host is quiet and disk headroom is proven, run the corrected baseline command with explicit output publication, then refresh baseline/proof and finish review validation; do not start a heavy rerun on a busy or low-disk host."
+}
+```
+
 ## Results
 
-Implemented and verified on 2026-12-22 at `1ee69808a05c3072e8647aee4b598b28f2c19d71` with dirty implementation inputs. The isolation checkpoint passed before the matrix. The serial driver completed one descriptive pass: all 20 package conditions passed, both fixtures built independently cold/warm and listed the intended tests, all six development binaries relinked and changed digest when only `BUILD_TIME` changed, consumer inventory was complete, and hosted static attempts/main writer checks were reconciled. Sibling host load rose after admission, so package, fixture and development trials are labelled contaminated and queue wait remains unknown with reasons; timing is descriptive only. Raw traces, logs, relative patches and partial observations remain private outside Git; only allowlisted metadata and hashes are published in `docs/plans/go-build-diagnostics/baseline.md`. Link-event grouping and development link attribution were re-derived from the retained raw observer traces without rerunning measurements and the measured tree identity is preserved separately.
+Original implementation attempt preserved below; review correction attempt 2 is appended. Correction pass at `44141ea7b21` with review correction inputs passed focused isolation/attribution regressions and local documentation coverage. A corrected full-baseline rerun was safely aborted at the first contention boundary (run `20261222T172359Z-dd6af8d1c244`, no build launched), so corrected full-matrix rows remain open as a blocker rather than fabricated or relabelled; the earlier run is preserved with an explicit historical limitation notice in `docs/plans/go-build-diagnostics/baseline.md`. Raw traces, logs, patches and partial observations remain private outside Git; only allowlisted metadata and hashes are published.
 
 ```json
 [
@@ -126,7 +138,9 @@ Implemented and verified on 2026-12-22 at `1ee69808a05c3072e8647aee4b598b28f2c19
     "revision": "1ee69808a05c3072e8647aee4b598b28f2c19d71 + dirty implementation inputs",
     "digest": "5d1ea076feeced6910eb1724cb1bd8822071d041091b39316b8366fa3622c574",
     "observed": "test_isolation passed: disposable snapshot excluded dirty checkout edits, rejected escaping links and missing generated inputs, preserved local replacements; occupied lock, low disk and peer activity refused admission without starting children; mid-build budget exhaustion and disk headroom stopped owned children, retained partial evidence outside scratch and removed only owned scratch; SIGINT cancelled safely; failed run stayed distinct from clean retry; original checkout and sentinels unchanged",
-    "evidence": ["docs/plans/go-build-diagnostics/evidence/01-isolation.txt"],
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/01-isolation.txt"
+    ],
     "sha256": {
       "docs/plans/go-build-diagnostics/evidence/01-isolation.txt": "fc3f74f9001f140b434fd9167d4b41ae602a1b8ffbcb604be3ec420c5eaff7f4"
     },
@@ -139,7 +153,9 @@ Implemented and verified on 2026-12-22 at `1ee69808a05c3072e8647aee4b598b28f2c19
     "revision": "1ee69808a05c3072e8647aee4b598b28f2c19d71 + dirty implementation inputs",
     "digest": "5d1ea076feeced6910eb1724cb1bd8822071d041091b39316b8366fa3622c574",
     "observed": "go-build-diagnostics.test.py passed test_intervals and test_matrix: overlapping compile intervals merged with separate link intervals and summed work; unrelated waiter ignored and host locks not timed; incomplete/missing traces unknown; absent/skipped tests failed; test-only edit kept separate from production fan-out; incomplete reverse graph unknown; retry did not establish cache benefit; synthetic 20-condition matrix, fixtures, timestamp control, CI ready delays and B2-B5 ranking with separate projections and gaps rendered without private paths",
-    "evidence": ["docs/plans/go-build-diagnostics/evidence/02-attribution.txt"],
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/02-attribution.txt"
+    ],
     "sha256": {
       "docs/plans/go-build-diagnostics/evidence/02-attribution.txt": "ccc0dc256c14acc198818327579758ee8572fbd7ad6a32e0ebf103e0f4bddf8d"
     },
@@ -166,6 +182,58 @@ Implemented and verified on 2026-12-22 at `1ee69808a05c3072e8647aee4b598b28f2c19
     },
     "verdict": "pass",
     "proof_kind": "local"
+  },
+  {
+    "id": "isolation",
+    "attempt": 2,
+    "revision": "44141ea7b21 + review correction inputs",
+    "digest": "58cde38368aa6cd6b8e338c16be1f532ee4c8d0156e1dccab98e73aefd5ea44e",
+    "observed": "Correction pass passed focused review regressions: output guards preserve dirty pre-existing edits and during-run changes, explicit existing output requires overwrite guard and alias rejection, absent sentinel reports unknown, boundary rechecks stop on peer/load/lock contention with partial evidence and scratch cleanup, process-group lifetime and exit timing are bounded, warm output removal/retention asserted, dual-target link identity matched or flagged unknown, fixture/race/edit reporting corrected, and development timestamp failures/missing outputs/missing traces fail without publishing or claiming zero links",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/07-isolation-r2.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/07-isolation-r2.txt": "173fa2ddda6d5baf4dd1e98d30acf6457c29b8f3261ebb80059b267c7b8c4f15"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Reopened for review corrections; focused isolation regressions added and passed."
+  },
+  {
+    "id": "attribution",
+    "attempt": 2,
+    "revision": "44141ea7b21 + review correction inputs",
+    "digest": "58cde38368aa6cd6b8e338c16be1f532ee4c8d0156e1dccab98e73aefd5ea44e",
+    "observed": "Correction pass full suite passed 9 tests including interval attribution, matrix rendering, dev timestamp failure/unknown handling with warm same-timestamp repeat, dual-target link matching, group lifetime/timing, output integrity/sentinels, boundary contention and accurate report fields; historical warm rows remain historical and are not relabelled",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/08-attribution-r2.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/08-attribution-r2.txt": "9956d1ef91ce8c2f1343f3db61615ffd58c0385f2fce28ca2efee0d22c10e756"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Reopened for review corrections; full suite passed with focused regressions."
+  },
+  {
+    "id": "go-baseline",
+    "attempt": 2,
+    "revision": "44141ea7b21 + review correction inputs",
+    "digest": "58cde38368aa6cd6b8e338c16be1f532ee4c8d0156e1dccab98e73aefd5ea44e",
+    "observed": "Correction pass verified reviewer probes in isolated HEAD archive and local PR documentation coverage passed (covered). Corrected full-baseline rerun was admitted only after quiet checks and stopped safely at the first boundary with shared-host contention (run 20261222T172359Z-dd6af8d1c244; no build launched, partial evidence retained, scratch removed, baseline not overwritten). Historical baseline 20261222T153743Z-95dea2fae6c3 is preserved with explicit limitations; corrected full-matrix rows remain open rather than fabricated or relabelled",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/09-go-baseline-r2.txt",
+      "docs/plans/go-build-diagnostics/evidence/10-docs-coverage-r2.txt",
+      "docs/plans/go-build-diagnostics/evidence/11-validation-r2.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/09-go-baseline-r2.txt": "95986ac647a68b99ce25b3c42a53f81b86f8f709a1e6b05331717d577d38dece",
+      "docs/plans/go-build-diagnostics/evidence/10-docs-coverage-r2.txt": "b57c64443752e3490418bc32f588232dd49db86501ab42a2841c62ab21e37629",
+      "docs/plans/go-build-diagnostics/evidence/11-validation-r2.txt": "2b6c7fb07a260d437740cd6c7c17d6cc78b31e4d259130b9d3a50d818bdd704a"
+    },
+    "verdict": "blocked",
+    "proof_kind": "local",
+    "resolution": "Corrected driver, tests, documentation heading and focused probes verified; corrected full-matrix rerun is blocked by shared-host contention and must not be started on a busy host. Historical baseline limitations are documented without relabelling."
   }
 ]
 ```
