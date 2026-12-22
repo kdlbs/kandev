@@ -135,10 +135,13 @@ func mistralVibeProbeEnvironment() []string {
 
 func (a *MistralVibeACP) Runtime() *RuntimeConfig {
 	return &RuntimeConfig{
-		Cmd:            Cmd(mistralVibeACPBin).Build(),
-		WorkingDir:     "{workspace}",
-		Env:            map[string]string{},
-		RequiredEnv:    []string{}, // Subscription login or optional MISTRAL_API_KEY override — not a launch prerequisite.
+		Cmd:        Cmd(mistralVibeACPBin).Build(),
+		WorkingDir: "{workspace}",
+		Env:        map[string]string{},
+		// MISTRAL_API_KEY is declared so a key held by the credential
+		// manager is injected into local launches; injection skips missing
+		// values, so subscription login still needs no key.
+		RequiredEnv:    []string{"MISTRAL_API_KEY"},
 		ResourceLimits: ResourceLimits{MemoryMB: 4096, CPUCores: 2.0, Timeout: time.Hour},
 		Protocol:       agent.ProtocolACP,
 		SessionConfig: SessionConfig{

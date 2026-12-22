@@ -2,10 +2,12 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -187,15 +189,38 @@ func (r *MistralVibeLoginResolver) resolveOIDC() (MistralVibeLogin, MistralVibeL
 }
 
 // DefaultMistralVibeLoginResolver wires the resolver to the real process
-// environment. The keyring seam uses secret-tool (libsecret); platforms
-// without it report the store as unsupported rather than silently skipping it.
+// environment. The keyring seam dispatches to the store Vibe itself uses on
+// each platform: the macOS Keychain via security(1) on darwin, SecretService
+// via secret-tool on linux. Platforms with no readable store report it as
+// unsupported rather than silently skipping it.
 func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 	return &MistralVibeLoginResolver{
 		Getenv:   os.Getenv,
-		Keyring:  mistralVibeSecretToolLookup,
+		Keyring:  mistralVibePlatformKeyringLookup,
 		ReadFile: os.ReadFile,
 		HomeDir:  os.UserHomeDir,
 		Now:      time.Now,
+	}
+}
+
+// mistralVibeKeyringLookupTimeout bounds every keyring command. Vibe bounds
+// its own Keychain calls the same way (SECURITY_TIMEOUT_SECONDS = 60 in
+// vibe/utils/keyring.py): an unanswered store or unlock prompt must not hold
+// the launch guard's session slot forever. A lookup that hits the deadline
+// maps to errMistralVibeKeyringUnconsultable.
+const mistralVibeKeyringLookupTimeout = 60 * time.Second
+
+// mistralVibePlatformKeyringLookup dispatches to the platform store Vibe
+// writes to (vibe/utils/keyring.py: darwin uses /usr/bin/security, other
+// platforms use the Python keyring library, which on linux is SecretService).
+func mistralVibePlatformKeyringLookup(service, account string) (string, error) {
+	switch runtime.GOOS {
+	case "darwin":
+		return mistralVibeSecurityLookup(service, account)
+	case "linux":
+		return mistralVibeSecretToolLookup(service, account)
+	default:
+		return "", errMistralVibeKeyringUnsupported
 	}
 }
 
@@ -203,9 +228,11 @@ func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 // A missing binary maps to errMistralVibeKeyringUnsupported; the exit status
 // is classified by classifySecretToolError.
 func mistralVibeSecretToolLookup(service, account string) (string, error) {
-	out, err := exec.Command("secret-tool", secretToolLookupArgs(service, account)...).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), mistralVibeKeyringLookupTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "secret-tool", secretToolLookupArgs(service, account)...).Output()
 	if err != nil {
-		return "", classifySecretToolError(err)
+		return "", classifySecretToolError(ctx, err)
 	}
 	v := strings.TrimSpace(string(out))
 	if v == "" {
@@ -224,14 +251,74 @@ func secretToolLookupArgs(service, account string) []string {
 }
 
 // classifySecretToolError maps a secret-tool failure to a keyring error. A
-// nonzero exit with no stderr message means the entry does not exist; a
-// nonzero exit that reports on stderr (locked collection, unreachable
-// SecretService) means the store itself could not be consulted; any other
-// failure (missing binary) means the platform has no SecretService support.
-func classifySecretToolError(err error) error {
+// deadline or cancellation means the store did not answer (unconsultable) —
+// checked first because a killed process exits silently, which the
+// silent-exit rule below would misread as not-found. A nonzero exit with no
+// stderr message means the entry does not exist; a nonzero exit that reports
+// on stderr (locked collection, unreachable SecretService) means the store
+// itself could not be consulted; any other failure (missing binary) means
+// the platform has no SecretService support.
+func classifySecretToolError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return errMistralVibeKeyringUnconsultable
+	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		if len(bytes.TrimSpace(exitErr.Stderr)) == 0 {
+			return errMistralVibeKeyringNotFound
+		}
+		return errMistralVibeKeyringUnconsultable
+	}
+	return errMistralVibeKeyringUnsupported
+}
+
+// mistralVibeSecurityNotFoundSubstring is the message security(1) prints
+// when the requested Keychain item does not exist (lowercased match, as
+// vibe/utils/keyring.py does).
+const mistralVibeSecurityNotFoundSubstring = "could not be found"
+
+// securityLookupArgs builds the security(1) argv mirroring Vibe's own
+// Keychain read (vibe/utils/keyring.py _get_password on darwin).
+func securityLookupArgs(service, account string) []string {
+	return []string{"find-generic-password", "-s", service, "-a", account, "-w"}
+}
+
+// mistralVibeSecurityLookup reads one macOS Keychain entry via security(1),
+// the store Vibe writes to on darwin. The deadline and failure
+// classification mirror the secret-tool lookup.
+func mistralVibeSecurityLookup(service, account string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), mistralVibeKeyringLookupTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/bin/security", securityLookupArgs(service, account)...).Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		combined := string(out)
+		if errors.As(err, &exitErr) {
+			combined += string(exitErr.Stderr)
+		}
+		return "", classifySecurityLookupError(ctx, combined, err)
+	}
+	v := strings.TrimSpace(string(out))
+	if v == "" {
+		return "", errMistralVibeKeyringNotFound
+	}
+	return v, nil
+}
+
+// classifySecurityLookupError maps a security(1) failure to a keyring error,
+// mirroring vibe/utils/keyring.py: the not-found substring in the combined
+// output means the entry does not exist, any other nonzero exit means the
+// Keychain could not be consulted (locked, user interaction not allowed),
+// and a missing binary means the platform has no Keychain support. A
+// deadline or cancellation is unconsultable, checked first for the same
+// reason as in classifySecretToolError.
+func classifySecurityLookupError(ctx context.Context, combinedOutput string, err error) error {
+	if ctx.Err() != nil {
+		return errMistralVibeKeyringUnconsultable
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if strings.Contains(strings.ToLower(combinedOutput), mistralVibeSecurityNotFoundSubstring) {
 			return errMistralVibeKeyringNotFound
 		}
 		return errMistralVibeKeyringUnconsultable

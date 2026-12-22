@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"strings"
@@ -207,23 +208,35 @@ func TestMistralVibeStoreUnavailable_DotEnvStillWorksWhenKeyringDown(t *testing.
 // --- RED: secret-tool failure classification -------------------------------------
 
 func TestClassifySecretToolError_SilentExitIsNotFound(t *testing.T) {
-	err := classifySecretToolError(&exec.ExitError{})
+	err := classifySecretToolError(context.Background(), &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringNotFound) {
 		t.Fatalf("err = %v, want keyring not found", err)
 	}
 }
 
 func TestClassifySecretToolError_StderrMessageIsUnconsultable(t *testing.T) {
-	err := classifySecretToolError(&exec.ExitError{Stderr: []byte("Cannot autolaunch D-Bus without X11 $DISPLAY")})
+	err := classifySecretToolError(context.Background(), &exec.ExitError{Stderr: []byte("Cannot autolaunch D-Bus without X11 $DISPLAY")})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
 }
 
 func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
-	err := classifySecretToolError(&exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
+	err := classifySecretToolError(context.Background(), &exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
 	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
 		t.Fatalf("err = %v, want keyring unsupported", err)
+	}
+}
+
+// A lookup that hits its deadline must read as an unconsultable store, not
+// as a missing entry: a killed secret-tool exits with no stderr, which the
+// silent-exit rule would otherwise misclassify as not-found.
+func TestClassifySecretToolError_DeadlineIsUnconsultable(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := classifySecretToolError(ctx, &exec.ExitError{})
+	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
+		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
 }
 
@@ -264,5 +277,54 @@ func TestSecretToolLookupArgsUsesUsernameAttribute(t *testing.T) {
 	want := []string{"lookup", "service", "ai.mistral.vibe", "username", "MISTRAL_API_KEY"}
 	if strings.Join(args, " ") != strings.Join(want, " ") {
 		t.Errorf("secretToolLookupArgs = %v, want %v", args, want)
+	}
+}
+
+// --- RED: macOS Keychain lookup (mirrors vibe/utils/keyring.py) ------------------
+
+// Vibe on darwin reads the Keychain through security(1) with these exact
+// arguments; the resolver must ask the same store the same way.
+func TestSecurityLookupArgsMirrorVibe(t *testing.T) {
+	args := securityLookupArgs("ai.mistral.vibe", "MISTRAL_API_KEY")
+	want := []string{"find-generic-password", "-s", "ai.mistral.vibe", "-a", "MISTRAL_API_KEY", "-w"}
+	if strings.Join(args, " ") != strings.Join(want, " ") {
+		t.Errorf("securityLookupArgs = %v, want %v", args, want)
+	}
+}
+
+func TestClassifySecurityLookupError_NotFoundSubstringIsNotFound(t *testing.T) {
+	err := classifySecurityLookupError(context.Background(),
+		"security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
+		&exec.ExitError{})
+	if !errors.Is(err, errMistralVibeKeyringNotFound) {
+		t.Fatalf("err = %v, want keyring not found", err)
+	}
+}
+
+func TestClassifySecurityLookupError_OtherExitIsUnconsultable(t *testing.T) {
+	err := classifySecurityLookupError(context.Background(),
+		"security: user interaction is not allowed",
+		&exec.ExitError{})
+	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
+		t.Fatalf("err = %v, want keyring unconsultable", err)
+	}
+}
+
+func TestClassifySecurityLookupError_MissingBinaryIsUnsupported(t *testing.T) {
+	err := classifySecurityLookupError(context.Background(), "",
+		&exec.Error{Name: "security", Err: exec.ErrNotFound})
+	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
+		t.Fatalf("err = %v, want keyring unsupported", err)
+	}
+}
+
+func TestClassifySecurityLookupError_DeadlineIsUnconsultable(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := classifySecurityLookupError(ctx,
+		"security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
+		&exec.ExitError{})
+	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
+		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
 }

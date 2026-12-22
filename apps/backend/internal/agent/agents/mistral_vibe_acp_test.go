@@ -48,10 +48,11 @@ func TestMistralVibeACPRuntimeConfig(t *testing.T) {
 	if rt.SessionConfig.SessionDirTemplate != "{home}/.vibe" {
 		t.Errorf("SessionDirTemplate = %q, want {home}/.vibe", rt.SessionConfig.SessionDirTemplate)
 	}
-	// Vibe signs in with a Mistral account (subscription) or an optional
-	// MISTRAL_API_KEY override, so no env var is a launch prerequisite.
-	if len(rt.RequiredEnv) != 0 {
-		t.Errorf("RequiredEnv = %#v, want empty (subscription login is valid without MISTRAL_API_KEY)", rt.RequiredEnv)
+	// MISTRAL_API_KEY is declared so a key held by the credential manager is
+	// injected into local launches; injection skips missing values, so
+	// subscription login still needs no key.
+	if len(rt.RequiredEnv) != 1 || rt.RequiredEnv[0] != "MISTRAL_API_KEY" {
+		t.Errorf("RequiredEnv = %#v, want [MISTRAL_API_KEY]", rt.RequiredEnv)
 	}
 }
 
