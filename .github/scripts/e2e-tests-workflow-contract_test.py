@@ -766,6 +766,162 @@ cat "${FAKE_DOCKER_MANIFEST}"
                 self.assertEqual(result.stdout, "")
                 self.assertIn("Could not resolve an immutable digest", result.stderr)
 
+    # @covers AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3
+    # @covers AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.4
+    def test_coverage_gates(self) -> None:
+        import yaml
+
+        workflow_text = E2E_WORKFLOW.read_text(encoding="utf-8")
+        workflow = yaml.safe_load(workflow_text)
+        for event in ("push", "pull_request", "merge_group", "workflow_dispatch"):
+            self.assertIn(event, workflow[True])
+
+        opt_in = "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}"
+        build = job_block(workflow_text, "build", "e2e")
+        self.assertIn(f"KANDEV_E2E_SOURCE_MAPS: {opt_in}", build)
+        self.assertIn("source_map_valid: ${{ steps.source_map.outputs.valid }}", build)
+        self.assertIn("source_map_digest: ${{ steps.source_map.outputs.digest }}", build)
+        self.assertIn("source_map_bytes: ${{ steps.source_map.outputs.bytes }}", build)
+        self.assertIn("build_attempt: ${{ steps.e2e_catalog.outputs.attempt }}", build)
+        self.assertIn(
+            'verify-source-map-lookup.mjs" --mode build',
+            build,
+        )
+        build_verify = build[build.index("name: Verify E2E source map lookup"):build.index("name: Package web build")]
+        self.assertNotIn("node <<'NODE'", build_verify)
+        self.assertLess(build.index("name: Verify E2E source map lookup"), build.index("name: Package web build"))
+        self.assertIn('tar -cf apps/web/web-dist.tar -C apps/web dist source-map-lookup.json', build)
+        self.assertIn('rm -f apps/web/source-map-lookup.json', build)
+
+        normal = job_block(workflow_text, "e2e", "playwright_image")
+        containers = job_block(workflow_text, "e2e-containers", "e2e-kubernetes-compatibility")
+        for name, block in (("e2e", normal), ("e2e-containers", containers)):
+            with self.subTest(job=name):
+                self.assertIn(f"E2E_SOURCE_COVERAGE: {opt_in}", block)
+                self.assertIn("KANDEV_E2E_SHARD_PRODUCER_ATTEMPT: ${{ github.run_attempt }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}", block)
+                self.assertIn("KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}", block)
+                extract = block.index("name: Extract web build")
+                verify = block.index("name: Verify extracted E2E source map lookup")
+                run_tests = block.index("name: Run planned")
+                self.assertLess(extract, verify)
+                self.assertLess(verify, run_tests)
+                verify_step = block[verify:run_tests].partition("\n      - name:")[0]
+                self.assertIn('verify-source-map-lookup.mjs" --mode shard', verify_step)
+                self.assertNotIn("node <<'NODE'", verify_step)
+                self.assertNotIn("exit 1", verify_step)
+
+        report = workflow_text.partition("  e2e-report:\n")[2]
+        self.assertIn("KANDEV_E2E_BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}", report)
+        self.assertIn("id: required_evidence", report)
+        self.assertIn("id: compare", report)
+        self.assertIn("name: Record report start time", report)
+        coverage = report.partition("      - name: Publish source coverage candidate\n")[2].partition("      - name:")[0]
+        self.assertIn("continue-on-error: true", coverage)
+        self.assertIn("id: source_coverage", coverage)
+        self.assertIn("timeout-minutes: 2", coverage)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", coverage)
+        self.assertIn("rm -f e2e/source-index.json", coverage)
+        self.assertIn("--input e2e/blob-reports", coverage)
+        self.assertIn('--catalog "$GITHUB_WORKSPACE/e2e-manifests/native-catalog.json"', coverage)
+        self.assertIn("--output e2e/source-index.json", coverage)
+        self.assertIn("REQUIRED_EVIDENCE_OUTCOME: ${{ steps.required_evidence.outcome }}", coverage)
+        self.assertIn("COMPARE_OUTCOME: ${{ steps.compare.outcome }}", coverage)
+        self.assertIn("E2E_CONTAINERS_RESULT: ${{ needs['e2e-containers'].result }}", coverage)
+        upload = report.partition("      - name: Upload source coverage candidate\n")[2].partition("      - name:")[0]
+        self.assertIn("continue-on-error: true", upload)
+        self.assertIn("steps.source_coverage.outcome == 'success'", upload)
+        self.assertIn("hashFiles('apps/web/e2e/source-index.json') != ''", upload)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", upload)
+        self.assertIn("name: e2e-source-coverage-index-${{ github.run_id }}-${{ github.run_attempt }}", upload)
+        self.assertIn("retention-days: 7", upload)
+        self.assertIn("if-no-files-found: ignore", upload)
+        self.assertIn("path: apps/web/e2e/source-index.json", upload)
+        self.assertLess(
+            report.index("name: Verify required jobs and evidence"),
+            report.index("name: Publish source coverage candidate"),
+        )
+        self.assertLess(
+            report.index("name: Compare proposed selection with full results"),
+            report.index("name: Publish source coverage candidate"),
+        )
+
+        permissions = workflow.get("permissions", {})
+        self.assertEqual(permissions, {"contents": "read", "actions": "read", "packages": "read"})
+
+        source_index = (REPO_ROOT / "apps/web/e2e/scripts/source-index.ts").read_text(encoding="utf-8")
+        for token in (
+            'env.GITHUB_REPOSITORY !== "kdlbs/kandev"',
+            'env.GITHUB_WORKFLOW !== "E2E Tests"',
+            'env.GITHUB_EVENT_NAME !== "push"',
+            'env.GITHUB_REF !== "refs/heads/main"',
+            'env.KANDEV_E2E_SELECTION !== ""',
+            'requiredResults.some((key) => env[key] !== "success")',
+            "options.buildAttempt !== options.reportAttempt",
+            "options.catalogAttempt !== options.reportAttempt",
+            'state: partial ? "partial" : "complete"',
+            "not published",
+            "REPORT_BUDGET_SECONDS = 480",
+            "nowMs / 1000 - startedSeconds",
+            "report-budget-exceeded",
+            "source-lineage-mismatch",
+            "partition-lineage-mismatch",
+        ):
+            self.assertIn(token, source_index)
+        verifier = (REPO_ROOT / ".github/scripts/verify-source-map-lookup.mjs").read_text(encoding="utf-8")
+        for token in (
+            "export function verifySourceMapLookup",
+            "EXPECTED_BUILD_JOB",
+            "lookup.producer?.runAttempt",
+            "Source coverage disabled for this shard",
+            "E2E_SOURCE_COVERAGE=",
+        ):
+            self.assertIn(token, verifier)
+
+        # Mandatory gate fixtures: only a successful, fully accounted run passes;
+        # failures, cancellations and observer faults cannot flip the gate.
+        report_block = workflow_text.partition("  e2e-report:\n")[2]
+        verify_step = report_block.partition("      - name: Verify required jobs and evidence\n")[2].partition("\n      - name: ")[0]
+        script = textwrap.dedent(verify_step.split("        run: |\n", 1)[1])
+        env = {key: "success" for key in re.findall(r"^          (\w+_RESULT):", verify_step, re.M)}
+        self.assertIn("REPORT_RESULT", env)
+        self.assertIn("BUILD_RESULT", env)
+        self.assertNotIn("source-index", script)
+        self.assertNotIn("E2E_SOURCE_COVERAGE", script)
+        for mode in ("full-main", "draft", "ready", "merge-group", "dispatch", "selected"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                working = dict(env)
+                working.update(RUN_REQUIRED="true", RUNNER_PLAN="{}", SKIP_REASON="irrelevant-paths")
+                working["GITHUB_STEP_SUMMARY"] = str(Path(directory) / "summary")
+                if mode == "selected":
+                    working["KANDEV_E2E_SELECTION"] = "storage"
+                    working["E2E_KUBERNETES_COMPATIBILITY_RESULT"] = "skipped"
+                for filename in ("apps/web/e2e/retry-summary.json", "apps/web/e2e/timing-profile.json", "apps/web/e2e/merged-report.json"):
+                    target = Path(directory) / filename
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("{}")
+                self.assertEqual(
+                    subprocess.run(["bash", "-c", script], env={**os.environ, **working}, cwd=directory, capture_output=True, text=True).returncode,
+                    0,
+                    mode,
+                )
+                for key in [item for item in working if item.endswith("_RESULT")]:
+                    if mode == "selected" and key == "E2E_KUBERNETES_COMPATIBILITY_RESULT":
+                        continue
+                    for outcome in ("failure", "cancelled", "skipped", ""):
+                        self.assertNotEqual(
+                            subprocess.run(["bash", "-c", script], env={**os.environ, **working, key: outcome}, cwd=directory, capture_output=True, text=True).returncode,
+                            0,
+                            (mode, key, outcome),
+                        )
+                observer = {**working, "PUBLISH_COVERAGE_OUTCOME": "failure"}
+                self.assertEqual(
+                    subprocess.run(["bash", "-c", script], env={**os.environ, **observer}, cwd=directory, capture_output=True, text=True).returncode,
+                    0,
+                    mode,
+                )
+
     def test_image_digest_resolver_fails_closed_after_bounded_retries(self) -> None:
         self.assertTrue(IMAGE_DIGEST_RESOLVER.exists())
 

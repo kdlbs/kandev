@@ -9,6 +9,7 @@ import {
 } from "../helpers/ssh";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import { hasSSHContainerSupport, buildE2ESSHImage, SSH_E2E_IMAGE_TAG } from "./ssh-image";
 import { ApiClient } from "../helpers/api-client";
 import { makeGitEnv } from "../helpers/git-helper";
@@ -46,7 +47,12 @@ export type SSHSeedData = {
  * without Docker can still run the chromium project.
  */
 export const sshTest = backendFixture.extend<
-  { testPage: Page; _sshRuntimeReset: void },
+  {
+    rawSSHTestPage: Page;
+    coveredSSHTestPage: void;
+    testPage: Page;
+    _sshRuntimeReset: void;
+  },
   { apiClient: ApiClient; seedData: SSHSeedData }
 >({
   apiClient: [
@@ -80,7 +86,30 @@ export const sshTest = backendFixture.extend<
     { scope: "worker", timeout: 180_000 },
   ],
 
-  testPage: async ({ browser, backend, apiClient, seedData }, use) => {
+  rawSSHTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredSSHTestPage: [
+    async ({ rawSSHTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawSSHTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawSSHTestPage, coveredSSHTestPage, backend, apiClient, seedData }, use) => {
+    void coveredSSHTestPage;
     await backend.ensureReady();
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -95,8 +124,7 @@ export const sshTest = backendFixture.extend<
         agent_profile_id: seedData.agentProfileId,
       },
     });
-    const context = await browser.newContext({ baseURL: backend.frontendUrl });
-    const page = await context.newPage();
+    const page = rawSSHTestPage;
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -107,7 +135,6 @@ export const sshTest = backendFixture.extend<
       },
     );
     await use(page);
-    await context.close();
   },
 
   _sshRuntimeReset: [
