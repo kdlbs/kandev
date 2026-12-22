@@ -2541,7 +2541,10 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.setMetadataValue("attachments", append([]MessageAttachment(nil), req.Attachments...))
 		execution.setMetadataValue("session_id", req.SessionID)
 		execution.setMetadataValue("prompt_turn_id", req.TurnID)
-		execution.setPromptTurnID(req.TurnID)
+		execution.promptLifecycleMu.Lock()
+		execution.promptTurnID = req.TurnID
+		execution.setOfficeRunIDsLocked(req.CausingRunID, req.CausingRunID)
+		execution.promptLifecycleMu.Unlock()
 		// Project MCP resolves from execution.AgentProfileID, so the selected
 		// profile must be in place before materialization. It is persisted only
 		// after the final agent-launch admission succeeds.
@@ -3830,6 +3833,31 @@ func (m *Manager) SetExecutionDescription(_ context.Context, executionID string,
 	}
 	execution.setMetadataValue("task_description", description)
 	return nil
+}
+
+// BindOfficeWake replaces the previous launch's prompt only after the session start claim.
+func (m *Manager) BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error {
+	if runID == "" || turnID == "" {
+		return errors.New("Office wake requires a run and turn")
+	}
+	var execution *AgentExecution
+	err := m.executionStore.WithPromptLifecycleLock(executionID, func(e *AgentExecution) {
+		execution = e
+		e.setOfficeRunIDsLocked(runID, runID)
+		e.promptTurnID = turnID
+		e.setMetadataValue("prompt_turn_id", turnID)
+		e.setMetadataValue("task_description", prompt)
+		e.deleteMetadataValues(initialDeliverySubmissionIDMetadataKey)
+		if e.isResumedSession && prompt != "" {
+			e.officeWakePrompt.Store(&prompt)
+		} else {
+			e.officeWakePrompt.Store(nil)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return m.persistExecutorRunningResult(ctx, execution)
 }
 
 // SetPromptTurnID binds the next prompt completion to a durable Kandev turn.

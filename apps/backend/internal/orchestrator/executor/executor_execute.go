@@ -2446,6 +2446,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if err != nil {
 			return nil, err
 		}
+		if startAgent && opts.CausingRunID != "" && opts.TurnID == "" {
+			return nil, errors.New("Office wake requires a bound turn")
+		}
 		req.CausingRunID = opts.CausingRunID
 		req.TaskScope, err = e.resolveTaskLaunchScope(ctx, task.ID)
 		if err != nil {
@@ -3809,28 +3812,6 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
-	// Update the task description in the existing execution so StartAgentProcess picks it up
-	if prompt != "" {
-		if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
-			e.logger.Warn("failed to set execution description for existing workspace",
-				zap.String("session_id", session.ID),
-				zap.String("agent_execution_id", executionID),
-				zap.Error(err))
-			// Non-fatal: agent may start without description
-		}
-	}
-	if request.InitialDeliverySubmissionID != "" {
-		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
-		if !ok {
-			return nil, errors.New("agent manager cannot bind the initial delivery submission")
-		}
-		if err := setter.SetInitialDeliverySubmissionID(
-			ctx, executionID, request.InitialDeliverySubmissionID,
-		); err != nil {
-			return nil, fmt.Errorf("bind initial delivery submission: %w", err)
-		}
-	}
-	e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3840,12 +3821,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		return nil, err
 	}
 
-	if request.BeforeAgentStart != nil {
-		if err := request.BeforeAgentStart(ctx, executionID, prompt); err != nil {
-			return nil, fmt.Errorf("admit initial prompt delivery: %w", err)
+	if request.CausingRunID == "" {
+		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
 		}
 	}
-
 	// Transition session to STARTING
 	expectedState := expectedStartState
 	now := time.Now().UTC()
@@ -3864,6 +3844,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 	if onStartAttemptClaimed != nil {
 		onStartAttemptClaimed(startAttemptID)
+	}
+	if request.CausingRunID != "" {
+		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
+		}
 	}
 	if prompt != "" || len(request.Attachments) > 0 {
 		if err := e.registerInitialPromptCallbacks(
@@ -3896,6 +3881,49 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		zap.String("agent_execution_id", executionID))
 
 	return execution, nil
+}
+
+func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.TaskSession, executionID, prompt string, request *LaunchAgentRequest, turnIDs []string) error {
+	// Only the winning start can replace a retained execution's Office prompt.
+	if request.CausingRunID != "" {
+		binder, ok := e.agentManager.(OfficeWakeBinder)
+		if !ok {
+			return errors.New("agent manager cannot bind Office wake")
+		}
+		if err := binder.BindOfficeWake(ctx, executionID, request.CausingRunID, request.TurnID, prompt); err != nil {
+			return fmt.Errorf("bind Office wake: %w", err)
+		}
+	} else {
+		// Update the task description in the existing execution so StartAgentProcess picks it up
+		if prompt != "" {
+			if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
+				e.logger.Warn("failed to set execution description for existing workspace",
+					zap.String("session_id", session.ID),
+					zap.String("agent_execution_id", executionID),
+					zap.Error(err))
+				// Non-fatal: agent may start without description
+			}
+		}
+		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+	}
+	if request.InitialDeliverySubmissionID != "" {
+		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
+		if !ok {
+			return errors.New("agent manager cannot bind the initial delivery submission")
+		}
+		if err := setter.SetInitialDeliverySubmissionID(
+			ctx, executionID, request.InitialDeliverySubmissionID,
+		); err != nil {
+			return fmt.Errorf("bind initial delivery submission: %w", err)
+		}
+	}
+	if request.BeforeAgentStart != nil {
+		if err := request.BeforeAgentStart(ctx, executionID, prompt); err != nil {
+			return fmt.Errorf("admit initial prompt delivery: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func executorRunningStatusMayOwnAgent(status string) bool {

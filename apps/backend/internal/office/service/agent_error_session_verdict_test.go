@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/service"
 	runmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/stretchr/testify/require"
 )
 
 type verdictFixture struct {
@@ -654,4 +655,44 @@ func newRestartedVerdictService(t *testing.T, f verdictFixture) restartedVerdict
 		t.Fatalf("register restarted subscribers: %v", err)
 	}
 	return restartedVerdictFixture{svc: restarted, eb: eb}
+}
+
+func TestOfficeWakeAdmissionFailureSettlement(t *testing.T) {
+	const reason = "persist initial durable submission: agent delivery submission conflict"
+	for _, state := range []string{"RUNNING", "FAILED"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := t.Context()
+			f := newVerdictFixture(t, state)
+			ensureTaskSessionMessagesTable(t, f.svc)
+			setTestTaskAssignee(t, f.svc, verdictTaskID, verdictAgentID)
+			f.svc.ExecSQL(t, `INSERT INTO task_session_messages (id, task_session_id, type, author_type, content, created_at)
+                VALUES ('prior', ?, 'message', 'agent', 'prior reply', CURRENT_TIMESTAMP)`, verdictSessionID)
+			failure := map[string]any{"task_id": verdictTaskID, "session_id": verdictSessionID, "agent_profile_id": verdictAgentID,
+				"causing_run_id": verdictRunID, "terminal_causing_run_id": verdictRunID, "error_message": reason}
+			f.publish(t, events.AgentFailed, failure)
+			if state == "RUNNING" {
+				require.Equal(t, runmodels.RunStatusClaimed, f.runStatus(t))
+				f.svc.ExecSQL(t, `UPDATE task_sessions SET state='FAILED',error_message=? WHERE id=?`, reason, verdictSessionID)
+				f.sessionState(t, state, "FAILED", reason)
+			}
+			run, err := f.svc.GetRun(ctx, verdictRunID)
+			require.NoError(t, err)
+			require.Equal(t, runmodels.RunStatusFailed, run.Status)
+			require.Contains(t, run.ErrorMessage, reason)
+			require.NoError(t, f.svc.MarkAgentRunFailedFixed(ctx, "user-1", verdictRunID))
+			retry, err := f.svc.ClaimNextRun(ctx)
+			require.NoError(t, err)
+			require.NotNil(t, retry)
+			require.NotEqual(t, verdictRunID, retry.ID)
+			require.Equal(t, verdictTaskID, taskIDFromPayload(t, retry.Payload))
+			f.svc.ExecSQL(t, `UPDATE runs SET session_id=? WHERE id=?`, verdictSessionID, retry.ID)
+			f.publish(t, events.AgentFailed, failure)
+			current, err := f.svc.GetRun(ctx, retry.ID)
+			require.NoError(t, err)
+			require.Equal(t, runmodels.RunStatusClaimed, current.Status)
+			history, err := f.svc.RepoForTest().GetFinalAgentMessage(ctx, verdictSessionID, time.Time{})
+			require.NoError(t, err)
+			require.Equal(t, "prior reply", history)
+		})
+	}
 }
