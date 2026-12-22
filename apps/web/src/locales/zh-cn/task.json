@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "待机中",
+  "spriteSleeping": "休眠中",
+  "spriteWaking": "正在唤醒工作区…",
   "views": "视图",
   "planUpdated": "计划已更新",
   "postMessageTool": "Kandev：已发布的消息",

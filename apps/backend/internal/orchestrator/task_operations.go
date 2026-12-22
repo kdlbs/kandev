@@ -4393,7 +4393,14 @@ func (s *Service) prepareResumeSessionAdmission(
 	if err != nil {
 		return nil, err
 	}
-	if candidate.options.RequireIdleSuspensionProvenance {
+	if candidate.options.FocusedSpriteExecutionID != "" {
+		if err := s.validateSpriteFocus(ctx, candidate); err != nil {
+			return nil, err
+		}
+		if existing, ok := s.executor.GetExecutionBySession(sessionID); ok && existing != nil {
+			return &resumeSessionAdmission{existingExecution: existing}, nil
+		}
+	} else if candidate.options.RequireIdleSuspensionProvenance {
 		shortcut, provenanceErr := s.idleSuspensionResumeShortcut(
 			ctx, taskID, sessionID, candidate.session, candidate.running,
 		)
@@ -5619,6 +5626,12 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	populateWorktreeInfo(session, &resp)
 	s.populateEnvironmentWorkspaceInfo(ctx, session, &resp)
 
+	// Inspecting a sleeping Sprite through its private proxy can wake it.
+	if running != nil && running.Runtime == "sprites" && running.IdleSuspensionState == models.ExecutorIdleSuspensionNone &&
+		(resp.RemoteState != "running" || resp.RemoteStatusErr != "") {
+		resp.NeedsResume = eligibleSpriteFocus(session, running)
+		return resp, nil
+	}
 	// 2. Check if this session's agent is running
 	if exec, ok := s.executor.GetExecutionBySession(sessionID); ok && exec != nil {
 		resp.IsAgentRunning = true

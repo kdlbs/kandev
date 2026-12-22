@@ -619,6 +619,43 @@ describe("useSessionResumption", () => {
     };
   });
 
+  it.each(["warm", "cold"])("wakes a %s Sprite only on visible focus", async (remote_state) => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const status = {
+      task_id: TASK_ID,
+      session_id: SESSION_ID,
+      state: "WAITING_FOR_INPUT",
+      is_agent_running: false,
+      needs_resume: true,
+      is_resumable: true,
+      executor_type: "sprites",
+      remote_state,
+      auto_resume_allowed: true,
+      remote_checked_at: LATER_AT,
+    };
+    mockRequest.mockImplementation(async (action: string) =>
+      action === STATUS_ACTION ? status : { success: true, agent_execution_id: "restored" },
+    );
+    try {
+      await act(async () => {
+        renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+      });
+      expect(mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION)).toHaveLength(0);
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      const calls = mockRequest.mock.calls.filter(([action]) => action === LAUNCH_ACTION);
+      expect(calls).toHaveLength(1);
+      expect(calls[0][1]).toMatchObject({ activation_source: "session_focus", intent: "resume" });
+    } finally {
+      visibility.mockRestore();
+      focus.mockRestore();
+    }
+  });
+
   it("prioritizes visible restart restoration before a pending startup status request settles", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     const status = Promise.withResolvers<unknown>();

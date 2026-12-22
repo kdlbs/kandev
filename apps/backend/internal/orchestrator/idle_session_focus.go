@@ -3,8 +3,10 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
@@ -23,6 +25,16 @@ func (s *Service) focusTaskSession(
 	if err != nil {
 		return nil, result.session, false, err
 	}
+	if result.spriteExecutionID != "" {
+		execution, err := s.ResumeTaskSessionWithOptions(ctx, taskID, sessionID, executor.ResumeOptions{
+			Origin: string(launchOriginAutomatic), RequireIdleSuspensionProvenance: true,
+			FocusedSpriteExecutionID: result.spriteExecutionID,
+		})
+		if errors.Is(err, ErrIdleSuspensionProvenanceRequired) {
+			return nil, result.session, false, nil
+		}
+		return execution, result.session, execution != nil, err
+	}
 	if result.resumeSuspended {
 		// Resume takes the route and lifecycle locks, which come before queue
 		// admission; it rechecks suspension provenance under those locks.
@@ -35,10 +47,11 @@ func (s *Service) focusTaskSession(
 }
 
 type focusTaskSessionResult struct {
-	execution       *executor.TaskExecution
-	session         *models.TaskSession
-	resumed         bool
-	resumeSuspended bool
+	execution         *executor.TaskExecution
+	session           *models.TaskSession
+	resumed           bool
+	resumeSuspended   bool
+	spriteExecutionID string
 }
 
 func (s *Service) focusTaskSessionAdmitted(
@@ -74,6 +87,16 @@ func (s *Service) focusTaskSessionAdmitted(
 	}
 	if running.IdleSuspensionState != models.ExecutorIdleSuspensionNone {
 		return result, nil
+	}
+	if eligibleSpriteFocus(current, running) {
+		status, err := s.agentManager.GetRemoteRuntimeStatusBySession(ctx, sessionID)
+		if err != nil || !spriteStatusAllowsFocus(status, running) {
+			return result, nil
+		}
+		if status.State != "running" || !s.agentManager.IsAgentRunningForSession(ctx, sessionID) {
+			result.spriteExecutionID = running.AgentExecutionID
+			return result, nil
+		}
 	}
 	s.refreshFocusedLiveSession(ctx, taskID, sessionID)
 	return result, nil
@@ -158,4 +181,38 @@ func persistedIdleParkingFocusAt(session *models.TaskSession, executionID string
 		return time.Time{}
 	}
 	return at
+}
+
+func eligibleSpriteFocus(session *models.TaskSession, row *models.ExecutorRunning) bool {
+	return row != nil && row.Runtime == agentruntime.RuntimeSprites && row.AgentExecutionID != "" &&
+		row.Resumable && strings.TrimSpace(row.ResumeToken) != "" && row.IdleSuspensionState == models.ExecutorIdleSuspensionNone &&
+		(row.Status == models.ExecutorRunningStatusRunning || row.Status == models.ExecutorRunningStatusReady) &&
+		session != nil && row.SessionID == session.ID && row.TaskID == session.TaskID &&
+		(session.State == models.TaskSessionStateWaitingForInput || session.State == models.TaskSessionStateIdle) &&
+		eligibleFocusedSession(session, row.TaskID) && !models.HasInterruptedRecoveryPending(session.Metadata)
+}
+
+func (s *Service) validateSpriteFocus(ctx context.Context, candidate *resumeSessionCandidate) error {
+	session, row := candidate.session, candidate.running
+	if !eligibleSpriteFocus(session, row) || row.AgentExecutionID != candidate.options.FocusedSpriteExecutionID {
+		return ErrIdleSuspensionProvenanceRequired
+	}
+	task, err := s.repo.GetTask(ctx, session.TaskID)
+	if err != nil || task == nil || task.ArchivedAt != nil {
+		return ErrIdleSuspensionProvenanceRequired
+	}
+	if allowed, _ := s.autoResumeEligibility(ctx, task, session); !allowed {
+		return ErrIdleSuspensionProvenanceRequired
+	}
+	status, err := s.agentManager.GetRemoteRuntimeStatusBySession(ctx, session.ID)
+	if err != nil || !spriteStatusAllowsFocus(status, row) {
+		return ErrIdleSuspensionProvenanceRequired
+	}
+	return s.checkSessionRecoveryBlock(ctx, session.ID)
+}
+
+func spriteStatusAllowsFocus(status *executor.RemoteRuntimeStatus, row *models.ExecutorRunning) bool {
+	return status != nil && status.RuntimeName == agentruntime.RuntimeSprites && status.ErrorMessage == "" &&
+		status.RemoteName != "" && status.RemoteName == models.StringFromAny(row.Metadata["sprite_name"]) &&
+		(status.State == "warm" || status.State == "cold" || status.State == "running")
 }

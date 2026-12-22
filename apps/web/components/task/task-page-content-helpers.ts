@@ -58,11 +58,13 @@ export function shouldReservePageLevelMobileFeedbackOffset(params: {
   hasComposerRecoveryOwner?: boolean;
   hasResumptionError: boolean;
   hasResumptionNotice: boolean;
+  hasSpriteFeedback?: boolean;
   hasStatusUnavailable: boolean;
 }): boolean {
   const hasPageRecoveryFeedback = params.hasBootstrapRecoveryError
     ? params.hasBootstrapRecoveryCard
-    : params.hasStatusUnavailable ||
+    : params.hasSpriteFeedback ||
+      params.hasStatusUnavailable ||
       (!params.hasComposerRecoveryOwner &&
         (params.hasResumptionError || params.hasResumptionNotice));
   return (

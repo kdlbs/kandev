@@ -10,11 +10,19 @@ import (
 
 const spriteResumeAction = "resume"
 
-// An explicit native Resume can settle an idle owner's startup guard only after
+type spriteFocusExecutionKey struct{}
+
+// WithSpriteFocusExecution pins the authorized focus attempt to one retained
+// execution. Ordinary background resume requests carry no focus grant.
+func WithSpriteFocusExecution(ctx context.Context, executionID string) context.Context {
+	return context.WithValue(ctx, spriteFocusExecutionKey{}, executionID)
+}
+
+// A verified native Resume can settle an idle owner's startup guard only after
 // independent controller and journal checks. Keep the saved runtime row for
 // normal reconnect admission; an absent listener is not a deleted workspace.
 func (m *Manager) settleIdleSpriteControllerLoss(ctx context.Context, req *LaunchRequest) bool {
-	if req.ExecutorType != string(agentruntime.RuntimeSprites) || !explicitNativeSpriteResume(ctx, req) || !m.HasPendingRemoteRecovery(req.SessionID, req.PreviousExecutionID) {
+	if req.ExecutorType != string(agentruntime.RuntimeSprites) || !authorizedNativeSpriteResume(ctx, req) || !m.HasPendingRemoteRecovery(req.SessionID, req.PreviousExecutionID) {
 		return false
 	}
 	entry := m.pendingRemoteRecoveryForSession(req.SessionID)
@@ -87,12 +95,15 @@ func sameStartingSpriteOwner(initial, current *RemoteRecoverySnapshot, record *m
 	return sameRemoteRecoveryOwner(&expected, current, record)
 }
 
-func explicitNativeSpriteResume(ctx context.Context, req *LaunchRequest) bool {
-	return req.RecoveryAction == spriteResumeAction && ResumeAttemptIDFromContext(ctx) != "" && req.StartAgent && req.ACPSessionID != "" && req.PreviousExecutionID != ""
+func authorizedNativeSpriteResume(ctx context.Context, req *LaunchRequest) bool {
+	focused, _ := ctx.Value(spriteFocusExecutionKey{}).(string)
+	authorized := req.RecoveryAction == spriteResumeAction || (req.RecoveryAction == "" && focused == req.PreviousExecutionID)
+	return authorized && ResumeAttemptIDFromContext(ctx) != "" && ctx.Err() == nil &&
+		req.StartAgent && req.ACPSessionID != "" && req.PreviousExecutionID != ""
 }
 
 func idleSpriteResumeMatches(ctx context.Context, req *LaunchRequest, record *models.ExecutorRunning, owner *RemoteRecoverySnapshot) bool {
-	return explicitNativeSpriteResume(ctx, req) &&
+	return authorizedNativeSpriteResume(ctx, req) &&
 		req.TaskID == record.TaskID && req.SessionID == record.SessionID && req.PreviousExecutionID == record.AgentExecutionID &&
 		record.Runtime == agentruntime.RuntimeSprites && req.TaskEnvironmentID == owner.TaskEnvironmentID &&
 		owner.SessionState == models.TaskSessionStateWaitingForInput && !owner.RecoverableDeliveryPending &&

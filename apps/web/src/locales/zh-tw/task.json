@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "待機中",
+  "spriteSleeping": "休眠中",
+  "spriteWaking": "正在喚醒工作區…",
   "views": "檢視",
   "planUpdated": "計劃已更新",
   "postMessageTool": "Kandev：已釋出的訊息",

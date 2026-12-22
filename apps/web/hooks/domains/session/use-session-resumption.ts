@@ -1,5 +1,7 @@
 /* eslint-disable max-lines -- session resumption coordinates one guarded lifecycle. */
 
+import { remoteExecutorStatusResource } from "./remote-executor-status-resource";
+import { spriteState } from "./sprite-status";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   isWebSocketRequestTimeoutError,
@@ -399,6 +401,32 @@ type ResumeActionParams = {
   canContinue: () => boolean;
 };
 
+function isSpriteSession(status: SessionStatus) {
+  return status.executor_type === "sprites" || status.runtime === "sprites";
+}
+
+function spriteFocusAllowed(status: SessionStatus, preventAutoStart: boolean) {
+  return (
+    !preventAutoStart &&
+    status.auto_resume_allowed !== false &&
+    document.visibilityState === "visible" &&
+    document.hasFocus() &&
+    (status.state === "WAITING_FOR_INPUT" || status.state === "IDLE") &&
+    status.is_resumable &&
+    status.needs_resume &&
+    ["standby", "sleeping", "running", "disconnected"].includes(spriteState(status))
+  );
+}
+
+function needsSpriteFocus(status: SessionStatus) {
+  return (
+    isSpriteSession(status) &&
+    !status.is_agent_running &&
+    !status.is_idle_suspended &&
+    (status.needs_resume || status.remote_state !== "running" || !!status.remote_status_error)
+  );
+}
+
 async function performResumeAction({
   status,
   taskId,
@@ -408,6 +436,18 @@ async function performResumeAction({
   preventAutoStart,
   canContinue,
 }: ResumeActionParams): Promise<boolean> {
+  if (needsSpriteFocus(status)) {
+    if (!spriteFocusAllowed(status, preventAutoStart)) {
+      if (preventAutoStart) recordResumeSkipIfStopped(setters, sessionId);
+      setters.setResumptionState("idle");
+      return false;
+    }
+    return resumeWithSilentFallback(taskId, sessionId, session, setters, {
+      canContinue,
+      activationSource: "session_focus",
+      allowWorkspaceFallback: false,
+    });
+  }
   if (status.is_idle_suspended && !status.is_agent_running) {
     if (preventAutoStart) {
       recordResumeSkipIfStopped(setters, sessionId);
@@ -497,6 +537,12 @@ function hasPersistedBootstrapFailure(session: SessionLike): boolean {
   return lastError?.scope === "session" && lastError.phase === "bootstrap";
 }
 
+async function resumeAndRefresh(params: RefreshSessionStatusParams & ResumeActionParams) {
+  if ((await processResumeStatus(params)) && params.canContinue()) {
+    await refreshSessionStatus(params);
+  }
+}
+
 // eslint-disable-next-line complexity -- status, restore, archive, and stale-request outcomes share one guarded transition.
 async function checkAndResume({
   taskId,
@@ -540,7 +586,8 @@ async function checkAndResume({
   if (applyStatusResponseOutcome(status, setters)) return;
   try {
     setSessionStatus(status);
-    const resumed = await processResumeStatus({
+    await resumeAndRefresh({
+      client,
       status,
       taskId,
       sessionId,
@@ -548,18 +595,8 @@ async function checkAndResume({
       setters,
       preventAutoStart,
       canContinue,
+      setSessionStatus,
     });
-    if (resumed && canContinue()) {
-      await refreshSessionStatus({
-        client,
-        taskId,
-        sessionId,
-        session,
-        setSessionStatus,
-        setters,
-        canContinue,
-      });
-    }
     if (
       !status.is_idle_suspended &&
       isSettledLiveSession(status) &&
@@ -652,11 +689,21 @@ function useSessionResetAndCheck({
   }>({ requestKey, status: null });
   const sessionStatus =
     sessionStatusState.requestKey === requestKey ? sessionStatusState.status : null;
+  useEffect(() => {
+    if (
+      taskId &&
+      sessionId &&
+      sessionStatus?.session_id === sessionId &&
+      isSpriteSession(sessionStatus)
+    ) {
+      remoteExecutorStatusResource.publishSpriteStatus(taskId, sessionId, sessionStatus);
+    }
+  }, [sessionStatus, sessionId, taskId]);
   const hasAttemptedResume = useRef(false);
   const remoteStatusRetryCount = useRef(0);
   const requestGenerationRef = useRef(0);
   const startupRecoveryInFlightRef = useRef(new Map<string, Promise<void>>());
-  const focusRequestInFlightRef = useRef(false);
+  const focusRequestInFlightRef = useRef<SessionRequestIdentity | null>(null);
   const restartPriorityRequestRef = useRef<string | null>(null);
   const lastFocusRequestAtRef = useRef(0);
   const [committedRequest, setCommittedRequest] = useState<SessionRequestIdentity>({
@@ -764,7 +811,7 @@ function useSessionResetAndCheck({
     const handleVisibleFocus = async () => {
       if (
         document.visibilityState !== "visible" ||
-        focusRequestInFlightRef.current ||
+        focusRequestInFlightRef.current === capturedRequest ||
         !canContinue()
       ) {
         return;
@@ -772,7 +819,7 @@ function useSessionResetAndCheck({
       const now = Date.now();
       if (now - lastFocusRequestAtRef.current < 500) return;
       lastFocusRequestAtRef.current = now;
-      focusRequestInFlightRef.current = true;
+      focusRequestInFlightRef.current = capturedRequest;
       try {
         const recoveryKey = JSON.stringify([capturedRequest.key, capturedRequest.generation]);
         prioritizeVisibleRestart({
@@ -798,9 +845,9 @@ function useSessionResetAndCheck({
         });
         if (!status || !canContinue() || applyStatusResponseOutcome(status, guardedSetters)) return;
         setSessionStatus({ requestKey: capturedRequest.key, status });
-        applyStatusToState(status, taskId, sessionId, session, guardedSetters);
-        if (status.is_idle_suspended) {
-          await performResumeAction({
+        if (status.is_idle_suspended || needsSpriteFocus(status)) {
+          await resumeAndRefresh({
+            client,
             status,
             taskId,
             sessionId,
@@ -808,15 +855,21 @@ function useSessionResetAndCheck({
             setters: guardedSetters,
             preventAutoStart,
             canContinue,
+            setSessionStatus: (next) => {
+              if (canContinue())
+                setSessionStatus({ requestKey: capturedRequest.key, status: next });
+            },
           });
           return;
         }
+        applyStatusToState(status, taskId, sessionId, session, guardedSetters);
         if (isSettledLiveSession(status)) sendSessionFocus(client, taskId, sessionId);
       } catch {
         // Browser focus is a best-effort recovery signal; explicit retry keeps
         // using the existing session recovery UI.
       } finally {
-        focusRequestInFlightRef.current = false;
+        if (focusRequestInFlightRef.current === capturedRequest)
+          focusRequestInFlightRef.current = null;
       }
     };
     const onWindowFocus = () => void handleVisibleFocus();
@@ -882,7 +935,8 @@ function useSessionResetAndCheck({
     return () => window.clearTimeout(timer);
   }, [taskId, sessionId, connectionStatus, sessionStatus, taskArchiveState, skipAutomaticRecovery]);
 
-  const retryStatus = useCallback(async () => {
+  const allowFocusRetry = !skipAutomaticRecovery && !preventAutoResume;
+  const refreshForRetry = useCallback(async () => {
     if (!taskId || !sessionId || connectionStatus !== "connected" || taskArchiveState !== false) {
       return;
     }
@@ -895,7 +949,7 @@ function useSessionResetAndCheck({
     guardedSetters.setRecoveryFailure?.(null);
     const client = getWebSocketClient();
     if (!client) return;
-    const status = await refreshSessionStatus({
+    const request: RefreshSessionStatusParams = {
       client,
       taskId,
       sessionId,
@@ -907,15 +961,43 @@ function useSessionResetAndCheck({
       },
       setters: guardedSetters,
       canContinue,
-    });
+    };
+    const status = await refreshSessionStatus(request);
     if (!status || !canContinue()) return;
+    if (
+      allowFocusRetry &&
+      needsSpriteFocus(status) &&
+      spriteFocusAllowed(status, preventAutoStart)
+    ) {
+      return resumeAndRefresh({ ...request, status, preventAutoStart });
+    }
     guardedSetters.setError(null);
     clearResumptionNotice(guardedSetters);
     guardedSetters.setRecoveryFailure?.(null);
     guardedSetters.setResumptionState(
       status.is_agent_running || status.state === "RUNNING" ? "running" : "idle",
     );
-  }, [connectionStatus, session, sessionId, setters, taskArchiveState, taskId]);
+  }, [
+    connectionStatus,
+    session,
+    sessionId,
+    setters,
+    taskArchiveState,
+    taskId,
+    preventAutoStart,
+    allowFocusRetry,
+  ]);
+
+  const retryStatus = useCallback(async () => {
+    const current = activeRequestRef.current;
+    if (focusRequestInFlightRef.current === current) return;
+    focusRequestInFlightRef.current = current;
+    try {
+      await refreshForRetry();
+    } finally {
+      if (focusRequestInFlightRef.current === current) focusRequestInFlightRef.current = null;
+    }
+  }, [refreshForRetry]);
 
   return {
     sessionStatus,

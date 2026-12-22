@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "Standby",
+  "spriteSleeping": "Sleeping",
+  "spriteWaking": "Waking up the workspace…",
   "views": "Views",
   "planUpdated": "Plan updated",
   "postMessageTool": "Kandev: posted message",

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { spriteState } from "@/hooks/domains/session/sprite-status";
+import { Button } from "@kandev/ui/button";
 import {
   getSessionRecoveryRetry,
   SessionRecoveryFeedback,
@@ -6,6 +9,68 @@ import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-boo
 import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
 import { shouldShowTaskPageBootstrapRecoveryCard } from "@/components/task/task-page-content-helpers";
+
+export function spriteFeedbackKind(
+  resumption: ReturnType<typeof useSessionResumption>,
+  sessionId: string | null,
+  bootstrapRecoveryError: TaskStatusSummaryActiveError | null,
+) {
+  const status = resumption.sessionStatus;
+  if (
+    bootstrapRecoveryError ||
+    status?.executor_type !== "sprites" ||
+    status.session_id !== sessionId ||
+    status.is_agent_running
+  )
+    return null;
+  const state = spriteState(status);
+  if (resumption.resumptionState === "resuming") {
+    return state === "sleeping" || state === "standby" ? "waking" : "reconnecting";
+  }
+  if (resumption.noticeKind === "sprite_pending" && resumption.notice) return "pending";
+  return state === "unknown" &&
+    status.needs_resume &&
+    !resumption.error &&
+    !resumption.recoveryFailure
+    ? "unknown"
+    : null;
+}
+
+function SpriteFeedback({
+  kind,
+  resumption,
+}: {
+  kind: NonNullable<ReturnType<typeof spriteFeedbackKind>>;
+  resumption: ReturnType<typeof useSessionResumption>;
+}) {
+  const { t } = useTranslation();
+  if (kind === "waking" || kind === "reconnecting") {
+    return (
+      <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
+        {kind === "waking"
+          ? t("task:spriteWaking")
+          : t("task:reconnectingToTheExistingEnvironment")}
+      </div>
+    );
+  }
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-2 px-3 text-sm text-muted-foreground"
+    >
+      {kind === "pending" ? resumption.notice : t("task:remoteExecutorStatusUnavailable")}
+      <Button
+        size="sm"
+        variant="outline"
+        className="pointer-coarse:min-h-11"
+        disabled={resumption.resumptionState === "checking"}
+        onClick={() => void resumption.retrySessionStatus()}
+      >
+        {t("task:retry")}
+      </Button>
+    </div>
+  );
+}
 
 export function TaskPageRecoveryFeedback({
   ownedByChat,
@@ -24,6 +89,8 @@ export function TaskPageRecoveryFeedback({
   workspaceId: string | null;
   isPassthrough: boolean;
 }) {
+  const feedback = spriteFeedbackKind(resumption, sessionId, bootstrapRecoveryError);
+  if (feedback) return <SpriteFeedback kind={feedback} resumption={resumption} />;
   if (
     bootstrapRecoveryError &&
     sessionId &&

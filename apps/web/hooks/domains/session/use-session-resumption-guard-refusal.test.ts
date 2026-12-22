@@ -38,6 +38,19 @@ describe("resumeWithSilentFallback recovery guard refusals", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  it("keeps a failed Sprite focus retry on the original workspace", async () => {
+    mockRequest.mockRejectedValueOnce(new Error("Connection interrupted"));
+    const { setters, calls } = createSetters();
+    const ok = await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters, {
+      activationSource: "session_focus",
+      allowWorkspaceFallback: false,
+    });
+    expect(ok).toBe(false);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(calls.resumptionStates.at(-1)).toBe("error");
+    expect(calls.errors.at(-1)).toBeTruthy();
+  });
+
   it("skips the restore_workspace fallback and shows the retryable guard message", async () => {
     mockRequest.mockRejectedValueOnce(
       new WebSocketRequestError("blocked", "CONFLICT", {

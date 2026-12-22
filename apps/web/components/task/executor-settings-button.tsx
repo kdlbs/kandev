@@ -18,6 +18,8 @@ import { getExecutorStatusIcon } from "@/lib/executor-icons";
 import { TaskResetEnvConfirmDialog } from "./task-reset-env-confirm-dialog";
 import type { StatusTone } from "./executor-environment-status";
 import { usePrepareSummary } from "@/hooks/domains/session/use-prepare-summary";
+import { useRemoteExecutorStatus } from "@/hooks/domains/session/use-remote-executor-status";
+import { spriteState, spriteLabels } from "@/hooks/domains/session/sprite-status";
 import { useTaskEnvironment } from "@/hooks/domains/session/use-task-environment";
 import { isPreparingPhase } from "@/lib/prepare/summarize";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -33,6 +35,22 @@ type ExecutorSettingsButtonProps = {
   disabled?: boolean;
   remoteExecutorType?: string | null;
 };
+
+function spriteTone(state: ReturnType<typeof spriteState>): StatusTone {
+  if (state === "running") return "running";
+  if (state === "stopped") return "stopped";
+  return state === "unknown" ? "neutral" : "warn";
+}
+
+function useSpriteStatus({ taskId, sessionId }: ExecutorSettingsButtonProps, enabled: boolean) {
+  const { t } = useTranslation();
+  const { status } = useRemoteExecutorStatus(
+    { executorType: "sprites", taskId: taskId ?? "", sessionId: sessionId ?? "" },
+    enabled,
+  );
+  const state = spriteState(status);
+  return enabled ? { label: t(spriteLabels[state]), tone: spriteTone(state) } : null;
+}
 
 export function ExecutorSettingsButton({
   taskId,
@@ -64,8 +82,10 @@ export function ExecutorSettingsButton({
     isResetting,
     reset,
     refresh,
-    status,
+    status: environmentStatus,
   } = useTaskEnvironment(taskId, sessionId, open || isPreparing);
+  const spriteStatus = useSpriteStatus({ taskId, sessionId }, env?.executor_type === "sprites");
+  const status = spriteStatus ?? environmentStatus;
   const hasWorktreePath = Boolean(env?.worktree_path);
 
   const handleReset = useCallback(
@@ -87,6 +107,7 @@ export function ExecutorSettingsButton({
     <>
       <PrepareStatusSection summary={prepare} />
       <ExecutorEnvironmentDisclosure
+        spriteStatus={spriteStatus}
         taskId={taskId}
         sessionId={sessionId}
         recoverySummary={recoverySummary}

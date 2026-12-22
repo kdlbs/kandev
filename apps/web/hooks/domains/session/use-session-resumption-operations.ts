@@ -69,7 +69,10 @@ export type SessionStatus = {
 };
 
 export type ResumptionState = "idle" | "checking" | "resuming" | "resumed" | "running" | "error";
-export type SessionRecoveryNoticeKind = "workspace_read_only" | "inspection_busy";
+export type SessionRecoveryNoticeKind =
+  | "workspace_read_only"
+  | "inspection_busy"
+  | "sprite_pending";
 
 export type SessionRecoveryFailure =
   | {
@@ -470,7 +473,21 @@ function finishGuardedResumeFailure(
   setters: ResumeStateSetter,
   details: SessionRecoveryGuardDetails,
   startingProjection: ResumeStartingProjection | null,
+  allowWorkspaceFallback: boolean,
 ): false {
+  if (
+    !allowWorkspaceFallback &&
+    details.kind === "session_recovery_in_progress" &&
+    details.retryable &&
+    !details.reason
+  ) {
+    startingProjection?.rollback();
+    setters.setResumptionState("idle");
+    setters.setError(null);
+    setters.setNotice?.(sessionRecoveryGuardMessage(details, t));
+    setters.setNoticeKind?.("sprite_pending");
+    return false;
+  }
   setters.setResumptionState("error");
   setters.setNotice?.(null);
   setters.setNoticeKind?.(null);
@@ -479,10 +496,22 @@ function finishGuardedResumeFailure(
   return false;
 }
 
+function finishFocusFailure(
+  setters: ResumeStateSetter,
+  error: FailedLaunchAttempt["error"],
+  startingProjection: ResumeStartingProjection | null,
+): false {
+  startingProjection?.rollback();
+  setters.setResumptionState("error");
+  setters.setError(resolveRequestErrorMessage(error, t));
+  return false;
+}
+
 async function finishSilentResume(
   context: ResumeLaunchContext,
   startingProjection: ResumeStartingProjection | null,
   resumeAttempt: LaunchAttempt,
+  allowWorkspaceFallback: boolean,
 ): Promise<boolean> {
   const { setters, canContinue } = context;
   if (!canContinue()) {
@@ -508,19 +537,30 @@ async function finishSilentResume(
   // "resume and restore both failed" combination.
   const resumeGuardDetails = sessionRecoveryGuardDetails(resumeAttempt.error);
   if (resumeGuardDetails)
-    return finishGuardedResumeFailure(setters, resumeGuardDetails, startingProjection);
+    return finishGuardedResumeFailure(
+      setters,
+      resumeGuardDetails,
+      startingProjection,
+      allowWorkspaceFallback,
+    );
+  if (!allowWorkspaceFallback)
+    return finishFocusFailure(setters, resumeAttempt.error, startingProjection);
   const restored = await restoreAfterResumeFailure(context, resumeAttempt);
   if (!restored) startingProjection?.rollback();
   return restored;
 }
 
-/** Attempt resume, silently falling back to restore_workspace on any failure. */
+/** Attempt resume, optionally falling back to restore_workspace after a failure. */
 export async function resumeWithSilentFallback(
   taskId: string,
   sessionId: string,
   session: SessionLike,
   setters: ResumeStateSetter,
-  options: { canContinue?: () => boolean; activationSource?: LaunchActivationSource } = {},
+  options: {
+    canContinue?: () => boolean;
+    activationSource?: LaunchActivationSource;
+    allowWorkspaceFallback?: boolean;
+  } = {},
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
@@ -534,7 +574,12 @@ export async function resumeWithSilentFallback(
     }).request,
     context,
   );
-  return finishSilentResume(context, startingProjection, resumeAttempt);
+  return finishSilentResume(
+    context,
+    startingProjection,
+    resumeAttempt,
+    options.allowWorkspaceFallback !== false,
+  );
 }
 
 /** Run a single launch attempt and retain its failure for the fallback notice. */

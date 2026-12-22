@@ -23,7 +23,7 @@ import { useEmbeddedVscodeSupport } from "@/components/task/task-page-editor-cap
 import { VcsDialogsProvider } from "@/components/vcs/vcs-dialogs";
 import { PortForwardingVisibilityProvider } from "@/components/task/port-forwarding-visibility-provider";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
-import { TaskPageRecoveryFeedback } from "@/components/task/task-page-feedback";
+import { TaskPageRecoveryFeedback, spriteFeedbackKind } from "@/components/task/task-page-feedback";
 import { TaskSharedError } from "@/components/task/task-shared-error";
 import {
   buildArchivedValue,
@@ -282,6 +282,9 @@ function useTaskPageRecoveryFeedback(
     hasComposerRecoveryOwner: automaticRecoveryOwnedByChat,
     hasResumptionError: Boolean(resumption.error),
     hasResumptionNotice: Boolean(resumption.notice),
+    hasSpriteFeedback: Boolean(
+      spriteFeedbackKind(resumption, effectiveSessionId, bootstrapRecoveryError),
+    ),
     hasStatusUnavailable: resumption.recoveryFailure?.outcome === "status_unavailable",
   });
   return {

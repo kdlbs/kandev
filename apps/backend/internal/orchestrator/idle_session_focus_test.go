@@ -169,3 +169,51 @@ func TestFocusTaskSessionResumesIdleSuspensionWithNewLSPLease(t *testing.T) {
 		t.Fatal("focused session should be eligible after the new idle interval")
 	}
 }
+
+func TestSpriteFocusGuards(t *testing.T) {
+	session := &models.TaskSession{ID: "s", TaskID: "task", State: models.TaskSessionStateWaitingForInput}
+	row := models.ExecutorRunning{TaskID: "task", SessionID: "s", Runtime: "sprites", Status: models.ExecutorRunningStatusReady, AgentExecutionID: "exec", ResumeToken: "saved", Resumable: true}
+	if !eligibleSpriteFocus(session, &row) {
+		t.Fatal("retained idle Sprite must be eligible")
+	}
+	for name, change := range map[string]func(*models.ExecutorRunning){
+		"manual stop":       func(r *models.ExecutorRunning) { r.Status = models.ExecutorRunningStatusStopped },
+		"other session":     func(r *models.ExecutorRunning) { r.SessionID = "other" },
+		"other provider":    func(r *models.ExecutorRunning) { r.Runtime = "ssh" },
+		"missing history":   func(r *models.ExecutorRunning) { r.ResumeToken = "" },
+		"missing execution": func(r *models.ExecutorRunning) { r.AgentExecutionID = "" },
+		"parked":            func(r *models.ExecutorRunning) { r.IdleSuspensionState = models.ExecutorIdleSuspensionSuspended },
+	} {
+		changed := row
+		change(&changed)
+		if eligibleSpriteFocus(session, &changed) {
+			t.Errorf("%s unexpectedly admitted", name)
+		}
+	}
+	for _, state := range []models.TaskSessionState{models.TaskSessionStateRunning, models.TaskSessionStateCancelled, models.TaskSessionStateCompleted, models.TaskSessionStateFailed} {
+		session.State = state
+		if eligibleSpriteFocus(session, &row) {
+			t.Errorf("%s unexpectedly admitted", state)
+		}
+	}
+}
+
+func TestSpriteFocusRequiresProviderIdentity(t *testing.T) {
+	row := &models.ExecutorRunning{Metadata: map[string]interface{}{"sprite_name": "saved"}}
+	for _, state := range []string{"running", "warm", "cold", "unknown", "stopped", ""} {
+		status := &executor.RemoteRuntimeStatus{RuntimeName: "sprites", RemoteName: "saved", State: state}
+		want := state == "running" || state == "warm" || state == "cold"
+		if spriteStatusAllowsFocus(status, row) != want {
+			t.Errorf("wrong focus decision for %q", state)
+		}
+		status.ErrorMessage = "unavailable"
+		if spriteStatusAllowsFocus(status, row) {
+			t.Fatal("failed provider check must not wake")
+		}
+		status.ErrorMessage = ""
+		status.RemoteName = "other"
+		if spriteStatusAllowsFocus(status, row) {
+			t.Fatal("different Sprite must not wake")
+		}
+	}
+}

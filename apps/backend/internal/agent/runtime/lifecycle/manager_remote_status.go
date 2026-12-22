@@ -174,6 +174,12 @@ func (m *Manager) GetRemoteStatusBySession(sessionID string) (*RemoteStatus, boo
 func (m *Manager) GetRemoteStatusBySessionID(ctx context.Context, sessionID string) (*RemoteStatus, bool) {
 	if execution, ok := m.executionStore.GetBySessionID(sessionID); ok && execution != nil {
 		m.pollOneRemoteStatus(ctx, execution)
+	} else if row, _, err := m.readRetainedInventory(ctx, sessionID); err == nil && row != nil && row.Runtime == agentruntime.RuntimeSprites && row.SessionID == sessionID {
+		// A retained Sprite can change state while no local execution is attached.
+		m.PollRemoteStatusForRecords(ctx, []RemoteStatusPollRecord{{
+			TaskID: row.TaskID, SessionID: sessionID, Runtime: row.Runtime,
+			AgentExecutionID: row.AgentExecutionID, ContainerID: row.ContainerID, Metadata: row.Metadata,
+		}})
 	}
 	return m.GetRemoteStatusBySession(sessionID)
 }
