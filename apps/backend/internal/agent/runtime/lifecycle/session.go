@@ -1079,7 +1079,7 @@ func (sm *SessionManager) applyProfileSessionLayers(
 	}
 	sanitizedOptions := verifiedStartupOptions(profileConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value, matched := startupOptionValue(optionCatalog, configID, sanitizedOptions[configID])
+		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
 		if matched {
 			profileConfigOptionsApplied[configID] = value
 			continue
@@ -1115,7 +1115,7 @@ func (sm *SessionManager) applyRuntimeSessionLayers(
 	}
 	sanitizedOptions := verifiedStartupOptions(runtimeConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value, matched := startupOptionValue(optionCatalog, configID, sanitizedOptions[configID])
+		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
 		if matched {
 			continue
 		}

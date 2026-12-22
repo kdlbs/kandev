@@ -114,16 +114,34 @@ After startup, a late catalog can reconcile saved options for future use.
 
 After `verifiedStartupOptions` filters each layer, use the unique advertised
 option ID and type for the effective model. For `boolean` only, map exact
-`on` and `off` to the canonical strings `true` and `false`. Leave select
-tokens and other input unchanged. The adapter retains strict validation.
+`on` and `off` to the canonical strings `true` and `false`. Preserve other inputs except for Codex speed replay below. The adapter retains strict validation.
 
-Skip the setter only for a canonical boolean matching verified current state.
+Skip a boolean setter only when the canonical value matches verified current state.
 Use the same comparison for profile and runtime settings. An intervening
 write to that option invalidates its initial value for later comparisons.
 Without fresh confirmation send the canonical value. Preserve profile baseline
 bookkeeping for matches and keep the last actual setter ID for settlement.
 Do not mutate shared snapshots or saved selections. Runtime failures flow
 through the existing startup warning. See the [replay plan](../../../plans/boolean-option-replay/plan.md).
+
+### Codex speed replay (AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.11)
+
+Pass the active execution's agent ID into `startupOptionValue` from both
+startup layers. For `acpcompat.CodexAgentID` and a single verified
+`fast-mode` option, use the following conversions after catalog filtering.
+
+- For a `speed` select with exactly one `off` and one `fast` choice and
+  no others, convert saved `false` to `off` and saved `true` or `on` to `fast`.
+  Compare the resulting valid token with the current choice, including
+  when the saved choice was already literal.
+- For a boolean, accept `fast` as `true` alongside the existing aliases.
+  Preserve normal boolean handling for all agents.
+- Leave unknown tokens, duplicate IDs and other selects on the existing
+  validation path. Never match an unknown current value.
+
+Use the same profile bookkeeping, invalidation and runtime failure path as
+boolean replay. Keep the ACP validator strict. The [speed replay plan](../../../plans/codex-speed-replay/plan.md)
+covers the provider transition in both directions.
 
 ### Persistence
 

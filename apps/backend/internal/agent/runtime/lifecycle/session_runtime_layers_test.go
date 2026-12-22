@@ -4,13 +4,13 @@ import (
 	"context"
 	"slices"
 	"sort"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -183,25 +183,46 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 	})
 }
 
+func codexSpeedOption(current string) streams.ConfigOption {
+	return streams.ConfigOption{ID: "fast-mode", Type: "select", Category: "speed", CurrentValue: current,
+		Options: []streams.ConfigOptionValue{{Value: "fast"}, {Value: "off"}}}
+}
+
 func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
+	boolean := func(id, current string) streams.ConfigOption {
+		return streams.ConfigOption{ID: id, Type: "boolean", CurrentValue: current}
+	}
+	const codex = acpcompat.CodexAgentID
 	for _, tc := range []struct {
-		name, id, current, profile, saved string
-		want                              []string
-		reject                            bool
+		name, agent                     string
+		option                          streams.ConfigOption
+		profile, saved, baseline, final string
+		want                            []string
+		reject                          bool
 	}{
-		{"disabled", "fast-mode", "false", "off", "off", nil, false},
-		{"enabled", "fast-mode", "true", "", "on", nil, false},
-		{"override", "other", "false", "on", "off", []string{"true", "false"}, false},
-		{"unknown", "other", "", "on", "off", []string{"true", "false"}, false},
-		{"rejected", "other", "true", "", "off", []string{"false"}, true},
-		{"retry", "other", "true", "", "off", []string{"false"}, false},
+		{"disabled", codex, boolean("fast-mode", "false"), "off", "off", "false", "false", nil, false},
+		{"enabled", codex, boolean("fast-mode", "true"), "", "on", "", "true", nil, false},
+		{"override", "generic-acp", boolean("other", "false"), "on", "off", "true", "false", []string{"true", "false"}, false},
+		{"unknown", "generic-acp", boolean("other", ""), "on", "off", "true", "false", []string{"true", "false"}, false},
+		{"rejected", "generic-acp", boolean("other", "true"), "", "off", "", "true", []string{"false"}, true},
+		{"retry", "generic-acp", boolean("other", "true"), "", "off", "", "false", []string{"false"}, false},
+		{"standard", codex, codexSpeedOption("off"), "false", "false", "off", "off", nil, false},
+		{"fast", codex, codexSpeedOption("fast"), "", "true", "", "fast", nil, false},
+		{"legacy on match", codex, codexSpeedOption("fast"), "", "on", "", "fast", nil, false},
+		{"legacy on write", codex, codexSpeedOption("off"), "", "on", "", "fast", []string{"fast"}, false},
+		{"fast boolean", codex, boolean("fast-mode", "true"), "", "fast", "", "true", nil, false},
+		{"boolean override", codex, boolean("fast-mode", "false"), "fast", "off", "true", "false", []string{"true", "false"}, false},
+		{"speed override", codex, codexSpeedOption("off"), "true", "false", "fast", "off", []string{"fast", "off"}, false},
+		{"unknown speed", codex, codexSpeedOption(""), "true", "false", "fast", "off", []string{"fast", "off"}, false},
+		{"speed rejected", codex, codexSpeedOption("off"), "", "true", "", "off", []string{"fast"}, true},
+		{"speed retry", codex, codexSpeedOption("off"), "", "true", "", "fast", []string{"fast"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newMockAgentServer(t)
 			t.Cleanup(mock.Close)
 			var mu sync.Mutex
 			var writes []string
-			current := tc.current
+			current := tc.option.CurrentValue
 			mock.handler = func(msg ws.Message) *ws.Message {
 				mu.Lock()
 				defer mu.Unlock()
@@ -211,7 +232,7 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 						"session_id": modelOptionsTestNativeID, "current_model_id": "sonnet",
 						"models":                  []streams.SessionModelInfo{{ModelID: "sonnet"}},
 						"config_options_complete": true, "session_settings_generation": 1,
-						"config_options": []streams.ConfigOption{{ID: tc.id, Type: "boolean", CurrentValue: current}},
+						"config_options": []streams.ConfigOption{tc.option},
 					}})
 					return resp
 				case "agent.session.set_config_option":
@@ -219,7 +240,7 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 						ID    string `json:"config_id"`
 						Value string `json:"value"`
 					}
-					if err := msg.ParsePayload(&body); err != nil || body.ID != tc.id {
+					if err := msg.ParsePayload(&body); err != nil || body.ID != tc.option.ID {
 						t.Errorf("unexpected setter: %+v, %v", body, err)
 					}
 					writes = append(writes, body.Value)
@@ -231,21 +252,21 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 				}
 				return mock.defaultHandler(msg)
 			}
-			original, failed := runStartupReplay(t, mock, "generic-acp", "", map[string]string{tc.id: tc.profile}, map[string]string{tc.id: tc.saved, "stale": "on"})
+			original, failed := runStartupReplay(t, mock, tc.agent, "", map[string]string{tc.option.ID: tc.profile}, map[string]string{tc.option.ID: tc.saved, "stale": "on"})
 			mu.Lock()
 			defer mu.Unlock()
 			if !slices.Equal(writes, tc.want) {
 				t.Errorf("writes = %q, want %q", writes, tc.want)
 			}
-			if tc.profile != "" && original[tc.id] != strconv.FormatBool(tc.profile == "on") {
+			if tc.profile != "" && original[tc.option.ID] != tc.baseline {
 				t.Errorf("original = %v", original)
 			}
+			var wantFailed []string
 			if tc.reject {
-				if !slices.Equal(failed, []string{tc.id}) || current != tc.current {
-					t.Errorf("failed = %v, current = %q", failed, current)
-				}
-			} else if len(failed) != 0 || current != strconv.FormatBool(tc.saved == "on") {
-				t.Errorf("failed = %v, current = %q", failed, current)
+				wantFailed = []string{tc.option.ID}
+			}
+			if !slices.Equal(failed, wantFailed) || current != tc.final {
+				t.Errorf("failed = %v, current = %q, want %v and %q", failed, current, wantFailed, tc.final)
 			}
 		})
 	}

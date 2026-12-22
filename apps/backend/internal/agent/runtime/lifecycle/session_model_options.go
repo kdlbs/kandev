@@ -6,6 +6,7 @@ import (
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 type startupModelSelection struct {
@@ -148,30 +149,56 @@ func verifiedStartupOptions(options map[string]string, state *CachedModelState) 
 	return sanitizeRuntimeConfigOptionsWithCatalog(options, state)
 }
 
-// startupOptionValue translates legacy select tokens only for an unambiguous
-// boolean option. Unknown values still go through provider validation.
-func startupOptionValue(catalog *CachedModelState, id, value string) (requested string, matched bool) {
-	var boolean *streams.ConfigOption
+// Only a unique advertised option can establish an equivalent saved value.
+func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (requested string, matched bool) {
+	var option *streams.ConfigOption
 	for i := range catalog.ConfigOptions {
-		option := &catalog.ConfigOptions[i]
-		if option.ID != id {
+		if catalog.ConfigOptions[i].ID != id {
 			continue
 		}
-		if boolean != nil || option.Type != "boolean" {
+		if option != nil {
 			return value, false
 		}
-		boolean = option
+		option = &catalog.ConfigOptions[i]
 	}
-	if boolean == nil {
+	if option == nil {
 		return value, false
 	}
+	codexSpeed := agentID == acpcompat.CodexAgentID && id == "fast-mode"
+	if option.Type == "boolean" {
+		if codexSpeed && value == codexFast {
+			value = boolStringTrue
+		}
+		return startupBooleanValue(value, option.CurrentValue)
+	}
+	if codexSpeed && isCodexSpeedSelect(option) {
+		switch value {
+		case "on", boolStringTrue, codexFast:
+			return codexFast, option.CurrentValue == codexFast
+		case boolStringFalse, boolStringOff:
+			return boolStringOff, option.CurrentValue == boolStringOff
+		}
+	}
+	return value, false
+}
+
+const codexFast = "fast"
+
+func isCodexSpeedSelect(option *streams.ConfigOption) bool {
+	if option.Type != "select" || option.Category != "speed" || len(option.Options) != 2 {
+		return false
+	}
+	first, second := option.Options[0].Value, option.Options[1].Value
+	return (first == boolStringOff && second == codexFast) || (first == codexFast && second == boolStringOff)
+}
+
+func startupBooleanValue(value, current string) (string, bool) {
 	switch value {
 	case "on", boolStringTrue:
-		value = boolStringTrue
+		return boolStringTrue, current == boolStringTrue
 	case boolStringOff, boolStringFalse:
-		value = boolStringFalse
+		return boolStringFalse, current == boolStringFalse
 	default:
 		return value, false
 	}
-	return value, boolean.CurrentValue == value
 }
