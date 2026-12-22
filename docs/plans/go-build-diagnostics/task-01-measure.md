@@ -118,17 +118,17 @@ Use the paired protocol and existing evidence in plan.md. Preserve the measured 
 
 ```json
 {
-  "progress": "Recorded the remote 16 GB Sprite pilot trial on dedicated Sprite kandev-go-diag-6095: host limits/settings verified, orchestrator pilot stopped safely at unsafe memory pressure before completion, partial evidence retained privately, dedicated Sprite destroyed. Updated baseline notice/task/plan and re-ran isolation, full 10-test suite and validation.",
-  "files": "docs/plans/go-build-diagnostics/baseline.md, task-01-measure.md, plan.md, evidence/21-24, PR #6095 body.",
-  "evidence": "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt, 22-isolation-r5.txt, 23-attribution-r5.txt, 24-validation-r5.txt; private raw evidence under /root/.cache/kandev/go-build-diagnostics/remote-sprite-6095/.",
-  "remaining": "Corrected full-matrix baseline remains unresolved: the 16 GB Sprite orchestrator pilot reached unsafe memory pressure during cold build before completion (MemAvailable 402 MiB, cgroup peak 6.84 GiB, max individual process RSS 6.83 GB, no OOM/swap; owned scratch removed). Full matrix was not started; historical baseline limitations remain preserved without relabelling; dedicated Sprite was released. Hosted checks for the correction push are pending.",
-  "next": "Report the memory-pressure blocker and request a memory-safe configuration or different authorized resource from parent/reviewer; do not retry blindly, bypass safeguards, or start heavy shared-host work. If authorized, run the corrected private-output command with appropriate settings, verify warm removal vs unchanged retention, fixture recipes/lists, actual variant invalidations vs consumers, and same vs changed timestamp link traces, then publish through the guarded output path and refresh evidence/handoff."
+  "progress": "Applied focused reporting correction: max individual process RSS is 6.52 GiB (6,839,052 KiB; monitor 6,834,520 KiB also 6.52 GiB), distinct from cgroup peak 6.84 GiB, in baseline/plan/task/PR body. Original evidence 21-24 and historical caveat preserved; fresh isolation, full 10-test suite and validation pass.",
+  "files": "docs/plans/go-build-diagnostics/baseline.md, task-01-measure.md, plan.md, evidence/25-27, PR #6095 body.",
+  "evidence": "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt through 27-validation-r6.txt; original private raw evidence under /root/.cache/kandev/go-build-diagnostics/remote-sprite-6095/.",
+  "remaining": "Corrected full-matrix baseline remains unresolved: the 16 GB Sprite orchestrator pilot stopped safely at unsafe memory pressure during cold build before completion (MemAvailable 402 MiB, cgroup peak 6.84 GiB, max individual process RSS 6.52 GiB / 6,839,052 KiB, no OOM/swap; owned scratch removed). Full matrix was not started; historical baseline limitations remain preserved without relabelling; dedicated Sprite was released. Hosted checks for the reporting-correction push are pending.",
+  "next": "Report the corrected reporting evidence and memory-pressure blocker to reviewer/parent; do not retry blindly, bypass safeguards, provision more resources, or start heavy shared-host work. If authorized with a memory-safe configuration or different resource, run the corrected private-output command and verify all required warm/fixture/variant/timestamp evidence before publication."
 }
 ```
 
 ## Results
 
-Original implementation attempt and review correction attempts are preserved below; correction pass 5 is appended. The parent-endorsed remote 16 GB Sprite trial ran on a dedicated isolated Sprite (`kandev-go-diag-6095`) and verified host limits, toolchain, clean head `372e921f74ec8586e2b2acf72a00fc0069d186bc`, subprocess flags/environment and module cache before timing. The orchestrator-only pilot stopped safely on unsafe memory pressure during the cold build (MemAvailable 402 MiB below the 512 MiB monitor threshold; cgroup peak 6.84 GiB; max individual process RSS 6.83 GB; no OOM events or swap; build elapsed 509.79s, exit 143), with owned scratch removed and partial evidence retained privately. The full matrix was not started, so corrected full-matrix rows remain open and no rows were fabricated or relabelled; the historical baseline limitations remain explicit and the constrained Sprite attempt is not directly comparable with historical local timings. The dedicated Sprite was destroyed after evidence pull. Fresh isolation and full 10-test suite pass; repository validation evidence is in `evidence/24-validation-r5.txt`.
+Original implementation attempt and review correction attempts are preserved below; correction pass 6 is appended. This focused reporting correction states the remote pilot max individual process RSS as 6.52 GiB (6,839,052 KiB; monitor 6,834,520 KiB also rounds to 6.52 GiB), distinct from the cgroup peak of 6.84 GiB, across baseline.md, plan.md, task Resume/Results and the live PR body. Original evidence files 21-24 and the historical timing caveat are preserved unchanged. The corrected full-matrix baseline remains blocked by the recorded remote Sprite unsafe-memory stop and requires a memory-safe configuration or different authorized resource; no blind retry or further provisioning was done. Fresh isolation and full 10-test suite pass; repository validation evidence is in `evidence/27-validation-r6.txt`.
 
 ```json
 [
@@ -372,7 +372,7 @@ Original implementation attempt and review correction attempts are preserved bel
     "attempt": 5,
     "revision": "review correction r5 + remote Sprite trial evidence inputs",
     "digest": "d51f5043cd807f1e4284dd473446c6a0efcb76b7818cfa9501a2eea12b02703c",
-    "observed": "Parent-endorsed remote 16 GB Sprite trial ran on dedicated Sprite kandev-go-diag-6095 (8 CPU, ~16 GB RAM, no swap, 99 GiB overlay scratch, Go 1.26.0 linux/amd64 CGO=1, clean head 372e921f74ec8586e2b2acf72a00fc0069d186bc) with effective GOFLAGS=-p=1 -trimpath -mod=readonly, GOMAXPROCS=2, GOMEMLIMIT=10GiB verified in actual subprocess environment. Orchestrator-only pilot (run 20261222T200304Z-8bf2826e9bd5) stopped safely at unsafe memory pressure during cold build: MemAvailable 402 MiB below 512 MiB monitor threshold, cgroup peak 6.84 GiB, max individual process RSS 6.83 GB, no OOM events, no swap, build elapsed 509.79s, exit 143, children_exited=true, owned scratch removed, partial evidence retained privately. Full matrix was not started; corrected full-matrix rows remain open and no relabelled rows produced. Dedicated Sprite destroyed after evidence pull; sanitized evidence and hashes recorded in evidence/21.",
+    "observed": "Parent-endorsed remote 16 GB Sprite trial ran on dedicated Sprite kandev-go-diag-6095 (8 CPU, ~16 GB RAM, no swap, 99 GiB overlay scratch, Go 1.26.0 linux/amd64 CGO=1, clean head 372e921f74ec8586e2b2acf72a00fc0069d186bc) with effective GOFLAGS=-p=1 -trimpath -mod=readonly, GOMAXPROCS=2, GOMEMLIMIT=10GiB verified in actual subprocess environment. Orchestrator-only pilot (run 20261222T200304Z-8bf2826e9bd5) stopped safely at unsafe memory pressure during cold build: MemAvailable 402 MiB below 512 MiB monitor threshold, cgroup peak 6.84 GiB, max individual process RSS 6.52 GiB (6,839,052 KiB, distinct from cgroup peak), no OOM events, no swap, build elapsed 509.79s, exit 143, children_exited=true, owned scratch removed, partial evidence retained privately. Full matrix was not started; corrected full-matrix rows remain open and no relabelled rows produced. Dedicated Sprite destroyed after evidence pull; sanitized evidence and hashes recorded in evidence/21.",
     "evidence": [
       "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt"
     ],
@@ -382,6 +382,54 @@ Original implementation attempt and review correction attempts are preserved bel
     "verdict": "blocked",
     "proof_kind": "local",
     "resolution": "Remote 16 GB Sprite pilot stopped safely on unsafe memory pressure before completion; corrected full matrix remains unresolved and requires a memory-safe configuration or different authorized resource, not a blind retry or bypass."
+  },
+  {
+    "id": "isolation",
+    "attempt": 6,
+    "revision": "review correction r6 + reporting correction inputs",
+    "digest": "f000d22d9b5e67b01dc3238eb87905a0711a0ed4b6acf949a4dc7f32a60909eb",
+    "observed": "Correction pass 6 passed focused isolation test after correcting the remote pilot max individual process RSS reporting to 6.52 GiB (6,839,052 KiB; monitor 6,834,520 KiB also 6.52 GiB), distinct from cgroup peak 6.84 GiB, while preserving original evidence 21-24 and historical caveat.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/25-isolation-r6.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/25-isolation-r6.txt": "9148d5da13b7b8510dff3343d016f00192dc9ef6e6fc96dea41c7d15a5e05897"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran isolation proof after reporting correction; isolation test passed."
+  },
+  {
+    "id": "attribution",
+    "attempt": 6,
+    "revision": "review correction r6 + reporting correction inputs",
+    "digest": "f000d22d9b5e67b01dc3238eb87905a0711a0ed4b6acf949a4dc7f32a60909eb",
+    "observed": "Correction pass 6 full suite passed 10 tests on the updated inputs including remaining-budget boundary, attribution, dual-target, group-lifetime, output-integrity, boundary and timestamp regressions; original evidence 21-24 and historical limitations preserved.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/26-attribution-r6.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/26-attribution-r6.txt": "979d4d16704fa9405b3100210e1f64012cfc3ad1c85132095584fac097345621"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran full suite after reporting correction; 10 tests passed."
+  },
+  {
+    "id": "go-baseline",
+    "attempt": 6,
+    "revision": "review correction r6 + reporting correction inputs",
+    "digest": "f000d22d9b5e67b01dc3238eb87905a0711a0ed4b6acf949a4dc7f32a60909eb",
+    "observed": "Reporting correction applied in baseline.md, plan.md, task Resume/Results and live PR body: max individual process RSS is 6.52 GiB (6,839,052 KiB; monitor 6,834,520 KiB also rounds to 6.52 GiB), distinct from cgroup peak 6.84 GiB. Original evidence 21-24, historical timing caveat and no-blind-retry blocker remain preserved; corrected full baseline remains unresolved.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt": "164289bb8fb6687c8a944dfe6b69b6f2d90627b4b465e717be5eb37011cf709a"
+    },
+    "verdict": "blocked",
+    "proof_kind": "local",
+    "resolution": "Corrected the memory reporting label without altering original evidence; corrected full matrix remains blocked pending a memory-safe configuration or different authorized resource."
   }
 ]
 ```
