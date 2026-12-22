@@ -314,7 +314,11 @@ it("opens failed command details on the first compact history expansion", () => 
     </ActivityDisclosures>,
   );
 
-  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  expect(header.textContent).not.toContain("1 failed");
+  expect(view.queryByTestId(EXECUTE_EXIT_CODE_TEST_ID)).toBeNull();
+  fireEvent.click(header);
+  expect(header.textContent).not.toContain("1 failed");
 
   expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain("3");
   const failedCommand = view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1];

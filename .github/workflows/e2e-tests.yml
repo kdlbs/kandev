@@ -238,6 +238,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: 9.15.9
           run_install: false
 
@@ -830,6 +831,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: "9.15.9"
 
       - name: Set up Node.js
@@ -1218,6 +1220,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: "9.15.9"
 
       - name: Set up Node.js
@@ -1466,6 +1469,7 @@ jobs:
         if: needs.changes.outputs.run == 'true'
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: 9.15.9
           run_install: false
 

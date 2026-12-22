@@ -122,7 +122,8 @@ test.describe.serial("Mobile cancel turn availability", () => {
     );
     await session.sendMessageViaButton("/slow 30s");
     const stop = session.activeChat().getByTestId("cancel-agent-button");
-    await expect(stop).toBeVisible();
+    await expect(stop).toBeVisible({ timeout: 20_000 });
+    await expect(stop).toBeEnabled({ timeout: 20_000 });
     await stop.tap();
     await expect.poll(() => rejected).toBe(true);
     await expect(stop).toBeEnabled();

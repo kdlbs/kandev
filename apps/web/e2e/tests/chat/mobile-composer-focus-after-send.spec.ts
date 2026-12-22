@@ -12,7 +12,7 @@ import {
 } from "./composer-focus-after-send-helpers";
 import { openConversationUsageTask } from "./conversation-usage-helpers";
 import { setContextWindowFixture } from "./context-window-source-helpers";
-import { stabilizeTranscriptLayout } from "./reading-stability-helpers";
+import { stabilizeTranscriptLayout, waitForTranscriptEnd } from "./reading-stability-helpers";
 
 type TestWindow = Window & {
   __originalVisualViewportProperties?: {
@@ -969,6 +969,7 @@ test.describe("Mobile composer focus after send", () => {
     await editor.fill(draft);
     await editor.tap();
     await expect(editor).toBeFocused();
+    await waitForTranscriptEnd(transcript);
     let visualViewportSimulated = false;
     try {
       await setSimulatedVisualViewport(testPage, 0, 415);

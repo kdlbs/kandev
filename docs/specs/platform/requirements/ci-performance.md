@@ -176,6 +176,7 @@ The existing external-runner contract retains ownership of fleet selection and t
 - **AC-PLATFORM-CI-PERFORMANCE-013.3:** A verified narrow selection shall use fewer partitions when work fits, retain each selected case once per intended project and preserve platform, device, isolation and manual burst policies. Estimates shall never decide relevance.
 - **AC-PLATFORM-CI-PERFORMANCE-013.4:** Reuse shall apply only to compatible successful work with verified origin and unchanged inputs. A base change, missing proof or incompatible environment shall invalidate affected reuse. Contributors shall distinguish fresh results from reuse.
 - **AC-PLATFORM-CI-PERFORMANCE-013.5:** Every required gate shall reject missing, duplicate, stale, failed or cancelled mandatory evidence. Only reviewed independent exclusions may reduce PR coverage beyond the existing test-only rule. Full rollback shall preserve gate names and integration coverage.
+- **AC-PLATFORM-CI-PERFORMANCE-013.6:** E2E jobs that install pnpm shall use a job-local installation directory so concurrent runner slots on the same host can initialize independently.
 
 ## Out of scope
 
