@@ -355,6 +355,71 @@ func TestQueuedSourceOnlyWorkspaceFrameRechecksDestinationExclusion(t *testing.T
 	}
 }
 
+func TestBroadcastToWorkspaceOwnerFallbackRechecksCurrentOwner(t *testing.T) {
+	hub := newTestHub(t)
+	hub.dispatchCtx = context.Background()
+	var mu sync.Mutex
+	owner := "review-owner"
+	hub.setAuthPolicy(AuthPolicy{
+		Enforced: func() bool { return true },
+		WorkspaceReaders: func(context.Context, string) ([]string, error) {
+			return nil, errors.New("shared reader lookup unavailable")
+		},
+		WorkspaceOwner: func(context.Context, string) (string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return owner, nil
+		},
+	})
+	ownerClient := newTestClient("review-owner")
+	ownerClient.hub = hub
+	ownerClient.identity = authn.Identity{UserID: "review-owner", Role: authn.RoleMember}
+	other := newTestClient("review-unrelated")
+	other.hub = hub
+	other.identity = authn.Identity{UserID: "review-unrelated", Role: authn.RoleMember}
+	hub.mu.Lock()
+	hub.clients[ownerClient] = true
+	hub.clients[other] = true
+	hub.mu.Unlock()
+	msg, err := ws.NewNotification(ws.ActionWorkspaceUpdated, map[string]string{"workspace_id": "review-owned"})
+	if err != nil {
+		t.Fatalf("workspace notification: %v", err)
+	}
+	hub.BroadcastToWorkspace("review-owned", msg)
+	var frame outboundNotification
+	select {
+	case frame = <-ownerClient.send:
+	default:
+		t.Fatal("owner fallback did not queue a frame for the known owner")
+	}
+	select {
+	case <-other.send:
+		t.Fatal("owner fallback queued a frame for an unrelated recipient")
+	default:
+	}
+	if frame.workspaceScope == nil || !frame.workspaceScope.ownerOnly {
+		t.Fatal("owner fallback frame did not retain its owner-only scope")
+	}
+	if err := hub.authorizeWorkspaceDelivery(
+		authn.WithIdentity(t.Context(), ownerClient.identity), *frame.workspaceScope,
+	); err != nil {
+		t.Fatalf("known owner fallback denied the current owner: %v", err)
+	}
+	if err := hub.authorizeWorkspaceDelivery(
+		authn.WithIdentity(t.Context(), other.identity), *frame.workspaceScope,
+	); !errors.Is(err, errDeliveryDenied) {
+		t.Fatalf("owner-only fallback admitted an unrelated recipient: %v", err)
+	}
+	mu.Lock()
+	owner = "new-owner"
+	mu.Unlock()
+	if err := hub.authorizeWorkspaceDelivery(
+		authn.WithIdentity(t.Context(), ownerClient.identity), *frame.workspaceScope,
+	); !errors.Is(err, errDeliveryDenied) {
+		t.Fatalf("owner-only fallback did not recheck current ownership at delivery: %v", err)
+	}
+}
+
 func TestQueuedWorkspaceFrameFailsClosedWhenScopeResolutionFails(t *testing.T) {
 	hub := newTestHub(t)
 	hub.dispatchCtx = context.Background()

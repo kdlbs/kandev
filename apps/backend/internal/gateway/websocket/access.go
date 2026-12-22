@@ -259,15 +259,19 @@ func (h *Hub) executorAuthorizer(executorID, profileID string) func(context.Cont
 }
 
 // authorizeWorkspaceDelivery rechecks current workspace rights at actual send
-// for frames carrying workspace scope. Eligible authenticated connections are
-// denied when the source scope is no longer readable or when a source-only
-// frame can now read the excluded destination. Synthetic and identity-less
-// connections keep the auth-disabled global behavior. Resolution failures for
-// an authenticated connection fail closed.
+// for frames carrying workspace scope. Reader-scoped frames deny when the
+// source scope is no longer readable or when a source-only frame can now read
+// the excluded destination; unresolved reader scopes fail closed. Explicit
+// owner-only fallback frames re-establish current owner authority through the
+// owner resolver. Synthetic and identity-less connections keep the
+// auth-disabled global behavior.
 func (h *Hub) authorizeWorkspaceDelivery(ctx context.Context, scope workspaceDeliveryScope) error {
 	identity, ok := authn.IdentityFromContext(ctx)
 	if !ok || identity.Synthetic || identity.UserID == "" {
 		return nil
+	}
+	if scope.ownerOnly {
+		return h.authorizeWorkspaceOwnerDelivery(ctx, scope.workspaceID, identity.UserID)
 	}
 	allowed, err := h.workspaceReadableBy(ctx, scope.workspaceID, identity.UserID)
 	if err != nil || !allowed {
@@ -278,6 +282,21 @@ func (h *Hub) authorizeWorkspaceDelivery(ctx context.Context, scope workspaceDel
 		if err != nil || excluded {
 			return errDeliveryDenied
 		}
+	}
+	return nil
+}
+
+func (h *Hub) authorizeWorkspaceOwnerDelivery(ctx context.Context, workspaceID, userID string) error {
+	if workspaceID == "" || userID == "" {
+		return errDeliveryDenied
+	}
+	resolver := h.authPolicy.WorkspaceOwner
+	if resolver == nil {
+		return errDeliveryDenied
+	}
+	owner, err := resolver(ctx, workspaceID)
+	if err != nil || owner == "" || owner != userID {
+		return errDeliveryDenied
 	}
 	return nil
 }

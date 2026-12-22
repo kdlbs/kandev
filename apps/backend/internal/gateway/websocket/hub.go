@@ -515,7 +515,7 @@ func (h *Hub) broadcastToOwner(owner, workspaceID string, msg *ws.Message) {
 	}
 	h.mu.RUnlock()
 	h.sendFrameToClients(newOutboundNotification(data, msg.Action).withWorkspaceScope(
-		workspaceDeliveryScope{workspaceID: workspaceID}), recipients)
+		workspaceDeliveryScope{workspaceID: workspaceID, ownerOnly: true}), recipients)
 }
 
 // workspaceScopeEnforced reports whether per-user auth is currently on.

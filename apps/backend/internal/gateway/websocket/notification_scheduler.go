@@ -24,6 +24,7 @@ const (
 type workspaceDeliveryScope struct {
 	workspaceID         string
 	excludedWorkspaceID string
+	ownerOnly           bool
 }
 
 type outboundNotification struct {
