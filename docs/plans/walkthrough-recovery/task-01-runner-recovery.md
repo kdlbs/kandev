@@ -97,12 +97,14 @@ Record passing cases and sanitized API request counts, target IDs and skip reaso
 
 Focused methods: `test_recovers_incident_interruption_with_one_job_rerun`,
 `test_resolves_missing_run_association_from_exact_head_commit`,
+`test_recovers_fork_when_commit_association_is_empty`,
 `test_bounds_large_run_history_after_reaching_source_run`,
 `test_large_run_history_reaches_source_on_later_page` (recover, AC-CI-WALKTHROUGH-RECOVERY-001.1);
 `test_skips_denied_source_states_and_signatures`,
 `test_rejects_old_generation_signature_without_live_eligibility_step`,
 `test_rejects_live_eligibility_step_that_ran_on_first_attempt`,
 `test_skips_ambiguous_or_mismatched_commit_associations`,
+`test_rejects_unverified_fork_lookup_results`,
 `test_live_approval_matches_labels_and_allowlist_case_insensitively`,
 `test_refreshes_authorization_immediately_before_dispatch`,
 `test_refreshes_attempt_state_immediately_before_dispatch`,
@@ -150,6 +152,11 @@ Sequential delivery avoids overlapping workflow contract test edits.
 [design](../../specs/ci/system-design/walkthrough-recovery.md) for REQ-CI-WALKTHROUGH-RECOVERY-001. Reuse the walkthrough workflow contract fixtures.
 
 ## Results
+
+The fork lookup covers a GitHub response where the run and its commit list
+contain no pull request association. The mocked recovery dispatches once for
+the verified fork PR and refreshes the lookup before dispatch. It rejects
+results with a different base repository, head ref, or commit SHA.
 
 ```json
 [
