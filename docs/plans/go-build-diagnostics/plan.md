@@ -38,7 +38,7 @@ In scripts/go-build-diagnostics.test.py use test_isolation for criterion 4, test
 
 ## Verification results
 
-Review correction pass 3 repaired remaining-budget boundary accounting and EOF whitespace; 10 focused tests and local PR documentation coverage pass. Corrected full-baseline rerun remains blocked by host quiet/disk prerequisites and is not bypassed or fabricated; historical baseline limitations remain documented. Hosted checks for the repair push are pending.
+Review correction pass 4 corrected the PR validation handoff (current code head `6238743`, 10 passing tests, historical timing limitations, unresolved corrected baseline, reproducible private-output command) and updated the baseline notice/task verification. Fresh isolation, 10-test suite and repository validation pass; validation evidence is in `evidence/19-validation-r4.txt`. Corrected full-baseline attempts `20261222T175841Z-93de798cdd05`, `20261222T180609Z-1fa8075c4c68` and `20261222T180925Z-589f8615000d` all stopped safely before cold-test with owned scratch removed; disk was adequate and shared load/locks blocked admission, so corrected full-matrix rows remain open as a blocker. Historical baseline limitations remain documented without relabelling; implementation handoff remains blocked. Hosted checks for the correction push are pending; no merge.
 
 ## Risks
 

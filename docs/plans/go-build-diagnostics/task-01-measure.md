@@ -82,12 +82,12 @@ set -eu
 python3 scripts/go-build-diagnostics.test.py -k isolation
 python3 scripts/go-build-diagnostics.test.py
 python3 scripts/verify.py select --json
-python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output
+python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12
 gh api repos/kdlbs/kandev/actions/jobs/156955097278
 gh api repos/kdlbs/kandev/actions/jobs/156996693546
 ```
 
-Run the driver only after checking headroom and peer activity. One complete pass is descriptive. Repeat matched warm and edit trials with distinct edits when resources permit. Record counts and spread. Add selected package source and test paths to inputs before recording proof. Verify TestDeliveryRecordRecoveryFixture and TestSendNowNotDeliveredFixture via binary -test.list. Check the original checkout and cache sentinels after cleanup. Keep failures visible and mandatory missing trials open. For unavailable telemetry record the attempted method and reason.
+Run the driver only after checking headroom and peer activity. The driver command writes to an owned private output file inside its private run directory; after verifying the report, traces and cleanup, publish it through the explicit guarded `--output docs/plans/go-build-diagnostics/baseline.md --overwrite-output` path. One complete pass is descriptive. Repeat matched warm and edit trials with distinct edits when resources permit. Record counts and spread. Add selected package source and test paths to inputs before recording proof. Verify TestDeliveryRecordRecoveryFixture and TestSendNowNotDeliveredFixture via binary -test.list. Check the original checkout and cache sentinels after cleanup. Keep failures visible and mandatory missing trials open. For unavailable telemetry record the attempted method and reason.
 
 Inspect both jobs' logs via gh api repos/kdlbs/kandev/actions/jobs/JOB_ID/logs with each numeric ID, privately. Match the attempt, revision and prerequisites before calculating ready delay. Check restore prefixes and eligible preceding main saves. Record missing logs separately. Retain the report, commands, run IDs and private evidence hashes. No new hosted runs or browser checks.
 
@@ -118,17 +118,17 @@ Use the paired protocol and existing evidence in plan.md. Preserve the measured 
 
 ```json
 {
-  "progress": "Repaired remaining-budget boundary accounting against the actual scratch filesystem while keeping reserve/load/lock gates and removed trailing blank EOF lines. Full 10-test suite and local PR documentation coverage pass.",
-  "files": "scripts/go-build-diagnostics.py, scripts/go-build-diagnostics.test.py, docs/specs/platform/system-design/go-build-diagnostics.md, TOOLING-GUIDANCE.md, docs/plans/go-build-diagnostics/baseline.md, task/plan evidence 12-15.",
-  "evidence": "docs/plans/go-build-diagnostics/evidence/12-isolation-r3.txt, 13-attribution-r3.txt, 14-go-baseline-r3.txt, 15-validation-r3.txt; previous safe abort 20261222T172359Z-dd6af8d1c244.",
-  "remaining": "Corrected full-matrix baseline rerun is blocked because the host is not genuinely quiet with sufficient free disk for the configured budget plus reserve. Historical baseline rows are preserved with explicit limitations and not relabelled. Hosted PR checks for the repair push are pending.",
-  "next": "When genuinely quiet with sufficient free disk, run the corrected baseline with explicit output publication, refresh baseline/proof, and finish review validation; do not clear shared space or bypass checks."
+  "progress": "Corrected PR validation handoff on head 6238743 and updated baseline historical notice/task private-output command. Fresh isolation test, full 10-test suite and repository validation pass on the updated inputs; recorded three current-head corrected-baseline attempts that all stopped safely before cold-test with scratch removed.",
+  "files": "docs/plans/go-build-diagnostics/baseline.md, task-01-measure.md, plan.md, evidence/16-20, PR #6095 body.",
+  "evidence": "docs/plans/go-build-diagnostics/evidence/16-go-baseline-r4.txt, 17-isolation-r4.txt, 18-attribution-r4.txt, 19-validation-r4.txt, 20-pr-handoff-r4.txt; private run evidence under /root/.cache/kandev/go-build-diagnostics/run-20261222T175841Z-93de798cdd05, run-20261222T180609Z-1fa8075c4c68 and run-20261222T180925Z-589f8615000d.",
+  "remaining": "Corrected full-matrix baseline remains unresolved because shared Go locks, peer build activity and host load above the quiet threshold block admission/boundaries; disk is adequate (~96 GiB on the scratch mount, /tmp is not the scratch mount). Historical baseline rows are preserved with explicit limitations and not relabelled. No retry should run under current contention. Hosted checks for the correction push are pending.",
+  "next": "Coordinate a genuinely quiet window, then run python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 from the repository root (owned private output), verify report/traces/cleanup, and publish only through the explicit guarded --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output path; refresh evidence and implementation handoff. Do not bypass checks, clear shared space or overlap another owner."
 }
 ```
 
 ## Results
 
-Original implementation attempt and review correction attempts are preserved below; correction pass 3 is appended. Remaining-budget boundary accounting and EOF whitespace were repaired at working-tree inputs, with 10 focused tests and local documentation coverage passing. A corrected full-baseline rerun remains blocked because the host is not genuinely quiet with sufficient free disk for the configured budget plus reserve; shared space was not cleared or checks bypassed. The earlier run is preserved with an explicit historical limitation notice in `docs/plans/go-build-diagnostics/baseline.md`; no corrected rows are fabricated or relabelled.
+Original implementation attempt and review correction attempts are preserved below; correction pass 4 is appended. The PR validation handoff was corrected on head `6238743` via GitHub REST PATCH, preserving user edits and all walkthrough/cubic/preview markers: it now records the current head, ten passing tests, explicit historical timing limitations, the unresolved corrected baseline and reproducible private-output command. The baseline historical notice and task verification command were corrected to match: disk is adequate (~96 GiB on the scratch mount; `/tmp` is not the scratch mount), and shared Go locks, peer activity and load above the quiet threshold blocked the three current-head attempts (`20261222T175841Z-93de798cdd05`, `20261222T180609Z-1fa8075c4c68`, `20261222T180925Z-589f8615000d`), all safely stopped before the cold test with partial evidence retained privately and owned scratch removed. Corrected full-matrix rows remain open rather than fabricated or relabelled; no retry was started under current contention. Raw traces, logs and partial observations remain private outside Git.
 
 ```json
 [
@@ -284,6 +284,56 @@ Original implementation attempt and review correction attempts are preserved bel
     "verdict": "blocked",
     "proof_kind": "local",
     "resolution": "Boundary and whitespace repairs verified; corrected full-baseline rerun remains blocked by host quiet/disk prerequisites and must not bypass checks."
+  },
+  {
+    "id": "isolation",
+    "attempt": 4,
+    "revision": "review correction r4 + working tree inputs",
+    "digest": "48fb6ec61deaf9e0ec8c74c29b24685a9ccd65c627b5e95af9101d5eb564f7c5",
+    "observed": "Correction pass 4 passed focused isolation test after updating the baseline historical notice and task private-output verification command; full 10-test suite and repository validation passed on the updated inputs.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/17-isolation-r4.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/17-isolation-r4.txt": "6200aefbef0b3b0a86eb49cea0fa669992461e31400da703c7822b24d3b62bda"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran isolation proof after baseline/task documentation correction; isolation test passed."
+  },
+  {
+    "id": "attribution",
+    "attempt": 4,
+    "revision": "review correction r4 + working tree inputs",
+    "digest": "48fb6ec61deaf9e0ec8c74c29b24685a9ccd65c627b5e95af9101d5eb564f7c5",
+    "observed": "Correction pass 4 full suite passed 10 tests on the updated inputs including remaining-budget boundary, attribution, dual-target, group-lifetime, output-integrity, boundary and timestamp regressions.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/18-attribution-r4.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/18-attribution-r4.txt": "bcf788541452199c46d9c948a07cdf4ab7640ac027639aa2cc9b3acbd6dbd465"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran full suite after documentation correction; 10 tests passed."
+  },
+  {
+    "id": "go-baseline",
+    "attempt": 4,
+    "revision": "review correction r4 + working tree inputs",
+    "digest": "48fb6ec61deaf9e0ec8c74c29b24685a9ccd65c627b5e95af9101d5eb564f7c5",
+    "observed": "PR validation handoff corrected via GitHub REST PATCH on head 6238743 preserving user edits and all walkthrough/cubic/preview markers: removed stale 3-test and passing full-matrix claims, added current head, 10 passing tests, historical timing limitations, unresolved corrected baseline, three current-head safe contention stops (175841, 180609, 180925) with scratch removed, adequate disk and load/lock blocker, and reproducible private-output command. Baseline notice and task verification updated to private output. Corrected full-matrix rerun remains open; no retry was started under current contention and the bounded waiter was terminated.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/16-go-baseline-r4.txt",
+      "docs/plans/go-build-diagnostics/evidence/20-pr-handoff-r4.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/16-go-baseline-r4.txt": "d6937a0e4609ab556a55b136cff76e7424f96c6de3166e5d8059b55a12a34235",
+      "docs/plans/go-build-diagnostics/evidence/20-pr-handoff-r4.txt": "63196a8a7c486bcce0899793b40f3fe6153d7c18718d0fb1e58c53787d8e83d6"
+    },
+    "verdict": "blocked",
+    "proof_kind": "local",
+    "resolution": "Corrected PR validation handoff and baseline/task documentation verified; corrected full-matrix baseline remains open because shared Go locks, peer activity and host load block admission/boundaries despite adequate disk. Coordinate a genuinely quiet window without bypass or overlap."
   }
 ]
 ```
