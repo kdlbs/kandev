@@ -49,7 +49,7 @@ compiler settings, and record resource and timing evidence.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".github/workflows/backend-tests.yml",".github/workflows/lint-action-pinning.yml",".github/scripts/backend-tests-workflow-contract_test.py",".github/scripts/ci-windows-vet-sample.ps1",".github/scripts/ci-go-action-timings.py",".github/scripts/ci-go-action-timings_test.py"],"scenarios":[{"id":"vet-contract","ac":["AC-PLATFORM-WINDOWS-VET-001.1","AC-PLATFORM-WINDOWS-VET-001.3","AC-PLATFORM-WINDOWS-VET-003.3"],"owner":"01-complete-bounded-vet","setup":"fake go and failing diagnostics","action":"run the extracted step for success, vet error, list error, and no packages","expected":"one whole-module vet call, original exit status, unchanged job and step names","check":"python3 .github/scripts/backend-tests-workflow-contract_test.py","surfaces":[]},{"id":"cached-findings","ac":["AC-PLATFORM-WINDOWS-VET-001.2"],"owner":"01-complete-bounded-vet","risk":"high","cadence":"early","setup":"two-package module with a printf error in the dependency and a cache filled by vetting the dependent","action":"run the step's vet flags over the whole module","expected":"the dependency finding is reported","check":"isolated GOCACHE reproduction recorded in Results","surfaces":[]},{"id":"timing-summary","ac":["AC-PLATFORM-WINDOWS-VET-003.2"],"owner":"01-complete-bounded-vet","setup":"sample action graph, including a truncated and a missing file","action":"run the summary script","expected":"slowest packages, an analyzed count only after success, or a warning with exit zero","check":"python3 .github/scripts/ci-go-action-timings_test.py","surfaces":[]},{"id":"hosted-windows-vet","ac":["AC-PLATFORM-WINDOWS-VET-002.2","AC-PLATFORM-WINDOWS-VET-003.1"],"owner":"01-complete-bounded-vet","verification_kind":"hosted","prerequisites":["open pull request with a Backend Tests run"],"setup":"PR head with this change","action":"inspect the Windows compile job","expected":"Vet passes within 30 minutes, samples and summary are present, analyzed count equals selected count","check":"gh run view of the compile job log","surfaces":[]}]}
+{"version":1,"inputs":[".github/workflows/backend-tests.yml",".github/workflows/lint-action-pinning.yml",".github/scripts/backend-tests-workflow-contract_test.py",".github/scripts/ci-windows-vet-sample.ps1",".github/scripts/ci-go-action-timings.py",".github/scripts/ci-go-action-timings_test.py","docs/plans/windows-vet-runtime/evidence.md","docs/plans/windows-vet-runtime/proof/cached-findings.txt","docs/plans/windows-vet-runtime/proof/hosted-shards.txt","docs/plans/windows-vet-runtime/proof/hosted-vet.txt","docs/plans/windows-vet-runtime/proof/orchestrator-package.txt","docs/plans/windows-vet-runtime/proof/repo-double.txt","docs/plans/windows-vet-runtime/proof/timing-summary.txt","docs/plans/windows-vet-runtime/proof/vet-contract.txt"],"scenarios":[{"id":"vet-contract","ac":["AC-PLATFORM-WINDOWS-VET-001.1","AC-PLATFORM-WINDOWS-VET-001.3","AC-PLATFORM-WINDOWS-VET-003.3"],"owner":"01-complete-bounded-vet","setup":"fake go and failing diagnostics","action":"run the extracted step for success, vet error, list error, and no packages","expected":"one whole-module vet call, original exit status, unchanged job and step names","check":"python3 .github/scripts/backend-tests-workflow-contract_test.py","surfaces":[]},{"id":"cached-findings","ac":["AC-PLATFORM-WINDOWS-VET-001.2"],"owner":"01-complete-bounded-vet","risk":"high","cadence":"early","setup":"two-package module with a printf error in the dependency and a cache filled by vetting the dependent","action":"run the step's vet flags over the whole module","expected":"the dependency finding is reported","check":"isolated GOCACHE reproduction recorded in Results","surfaces":[]},{"id":"timing-summary","ac":["AC-PLATFORM-WINDOWS-VET-003.2"],"owner":"01-complete-bounded-vet","setup":"sample action graph, including a truncated and a missing file","action":"run the summary script","expected":"slowest packages, an analyzed count only after success, or a warning with exit zero","check":"python3 .github/scripts/ci-go-action-timings_test.py","surfaces":[]},{"id":"hosted-windows-vet","ac":["AC-PLATFORM-WINDOWS-VET-002.2","AC-PLATFORM-WINDOWS-VET-003.1"],"owner":"01-complete-bounded-vet","verification_kind":"hosted","prerequisites":["open pull request with a Backend Tests run"],"setup":"PR head with this change","action":"inspect the Windows compile job","expected":"Vet passes within 30 minutes, samples and summary are present, analyzed count equals selected count","check":"gh run view of the compile job log","surfaces":[]}]}
 ```
 
 ## Verification
@@ -167,7 +167,7 @@ name the base revision, but ran on the then uncommitted tree committed as
     "attempt": 2,
     "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
     "observed": "34 workflow contract tests passed.",
-    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "digest": "07cfe4790a568425e33f7e1e2414aa13ce143d1bbc877c25eb6f374e96ef03df",
     "verdict": "pass",
     "evidence": [
       "docs/plans/windows-vet-runtime/proof/vet-contract.txt"
@@ -182,7 +182,7 @@ name the base revision, but ran on the then uncommitted tree committed as
     "attempt": 2,
     "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
     "observed": "The previous flags missed a cached dependency finding; the step flags reported it.",
-    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "digest": "07cfe4790a568425e33f7e1e2414aa13ce143d1bbc877c25eb6f374e96ef03df",
     "verdict": "pass",
     "evidence": [
       "docs/plans/windows-vet-runtime/proof/cached-findings.txt"
@@ -197,7 +197,7 @@ name the base revision, but ran on the then uncommitted tree committed as
     "attempt": 2,
     "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
     "observed": "4 summary tests passed, including no analyzed count after a failed Vet.",
-    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "digest": "07cfe4790a568425e33f7e1e2414aa13ce143d1bbc877c25eb6f374e96ef03df",
     "verdict": "pass",
     "evidence": [
       "docs/plans/windows-vet-runtime/proof/timing-summary.txt"
@@ -212,7 +212,7 @@ name the base revision, but ran on the then uncommitted tree committed as
     "attempt": 1,
     "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
     "observed": "Vet passed in 166 s (331 s without a compile cache), analyzed 476 of 476 packages, and logged samples with page file size.",
-    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "digest": "07cfe4790a568425e33f7e1e2414aa13ce143d1bbc877c25eb6f374e96ef03df",
     "verdict": "pass",
     "evidence": [
       "docs/plans/windows-vet-runtime/proof/hosted-vet.txt"
