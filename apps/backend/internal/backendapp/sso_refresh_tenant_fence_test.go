@@ -187,7 +187,7 @@ func testSSORefreshTenantDeleteFence(t *testing.T, engine string) {
 			t.Fatal("blocking recorder reported deletion")
 		}
 		var markers int
-		if err := f.db.Get(&markers, `SELECT COUNT(*) FROM org_deletions WHERE org_id = ?`, f.orgA.ID); err != nil || markers != 1 {
+		if err := f.db.Get(&markers, f.db.Rebind(`SELECT COUNT(*) FROM org_deletions WHERE org_id = ?`), f.orgA.ID); err != nil || markers != 1 {
 			t.Fatalf("deletion marker after interruption = %d err=%v, want 1", markers, err)
 		}
 		// The durable marker fences new references and counts orgA as deleting

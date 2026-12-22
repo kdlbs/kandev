@@ -356,3 +356,34 @@ func assertSSOOrder04OrgunitCommitted(t *testing.T, target *ssoUpgradeTarget) {
 	require.NotContains(t, snapshot.Tables, "auth_sso_retired_subjects")
 	require.NotContains(t, snapshot.Tables, "org_deletions")
 }
+
+func TestSSOCandidateSchemaAdditionsClassifyOrder04Tables(t *testing.T) {
+	order02Rollback := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"auth_sso_schema_version":   {},
+		"auth_sso_user_watermarks":  {},
+		"auth_sso_retired_subjects": {},
+	}}
+	tables, columns := ssoCandidateSchemaAdditions(order02Rollback)
+	require.True(t, tables["auth_sso_schema_version"])
+	require.True(t, tables["auth_sso_user_watermarks"])
+	require.True(t, tables["auth_sso_retired_subjects"])
+	require.False(t, tables["sso_unit_rule_targets"])
+	require.Contains(t, columns, "auth_sso_bindings")
+	require.True(t, columns["auth_sso_bindings"]["suspended"].HasDefault)
+	require.NotContains(t, columns, "sso_unit_link_authority")
+
+	full := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"auth_sso_schema_version":       {},
+		"auth_sso_user_watermarks":      {},
+		"auth_sso_retired_subjects":     {},
+		"sso_unit_grant_schema_version": {},
+		"sso_unit_rule_targets":         {},
+		"org_deletions":                 {},
+	}}
+	tables, columns = ssoCandidateSchemaAdditions(full)
+	for _, name := range []string{"auth_sso_user_watermarks", "sso_unit_rule_targets", "org_deletions"} {
+		require.True(t, tables[name], name)
+	}
+	require.Contains(t, columns, "sso_unit_link_authority")
+	require.True(t, columns["sso_unit_link_authority"]["mapped_org_admin"].HasDefault)
+}

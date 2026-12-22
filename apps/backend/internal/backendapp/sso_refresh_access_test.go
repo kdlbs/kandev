@@ -472,8 +472,17 @@ func testSSORefreshDeadline(t *testing.T, engine string) {
 		queued := newRefreshSocket(t, f, ssoIdentity)
 		queued.queueEvent(t, "sso.deadline.queued")
 		f.now = baseline.Add(8 * time.Hour)
-		go queued.client.WritePump()
+		queuedDone := make(chan struct{})
+		go func() {
+			queued.client.WritePump()
+			close(queuedDone)
+		}()
 		queued.assertNoDelivery(t)
+		select {
+		case <-queuedDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("queued socket writer did not stop")
+		}
 
 		// An idle SSO socket closes at its real managed deadline without a
 		// message or notification.
@@ -501,8 +510,17 @@ func testSSORefreshDeadline(t *testing.T, engine string) {
 			t.Fatalf("resolve idle deadline: %+v %v %v", idleIdentity, ok, err)
 		}
 		idle := newRefreshSocket(t, f, idleIdentity)
-		go idle.client.WritePump()
+		idleDone := make(chan struct{})
+		go func() {
+			idle.client.WritePump()
+			close(idleDone)
+		}()
 		idle.assertNoDelivery(t)
+		select {
+		case <-idleDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("idle socket writer did not stop")
+		}
 	})
 }
 

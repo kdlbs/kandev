@@ -287,7 +287,7 @@ func assertSSOTablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 		if target.engine == "sqlite" {
 			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table))
 		} else {
-			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ?`, table))
+			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`, table))
 		}
 		if exists > 0 {
 			var rows int
