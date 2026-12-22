@@ -200,21 +200,21 @@ func TestMistralVibeStoreUnavailable_DotEnvStillWorksWhenKeyringDown(t *testing.
 }
 
 func TestClassifySecretToolError_SilentExitIsNotFound(t *testing.T) {
-	err := classifySecretToolError(context.Background(), "", &exec.ExitError{})
+	err := classifySecretToolError(context.Background(), "", "", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringNotFound) {
 		t.Fatalf("err = %v, want keyring not found", err)
 	}
 }
 
 func TestClassifySecretToolError_StderrMessageIsUnconsultable(t *testing.T) {
-	err := classifySecretToolError(context.Background(), "Cannot autolaunch D-Bus without X11 $DISPLAY", &exec.ExitError{})
+	err := classifySecretToolError(context.Background(), "", "Cannot autolaunch D-Bus without X11 $DISPLAY", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
 }
 
 func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
-	err := classifySecretToolError(context.Background(), "", &exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
+	err := classifySecretToolError(context.Background(), "", "", &exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
 	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
 		t.Fatalf("err = %v, want keyring unsupported", err)
 	}
@@ -226,7 +226,7 @@ func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
 func TestClassifySecretToolError_DeadlineIsUnconsultable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := classifySecretToolError(ctx, "", &exec.ExitError{})
+	err := classifySecretToolError(ctx, "", "", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
@@ -277,7 +277,7 @@ func TestSecurityLookupArgsMirrorVibe(t *testing.T) {
 }
 
 func TestClassifySecurityLookupError_NotFoundSubstringIsNotFound(t *testing.T) {
-	err := classifySecurityLookupError(context.Background(),
+	err := classifySecurityLookupError(context.Background(), "",
 		"security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
 		&exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringNotFound) {
@@ -286,7 +286,7 @@ func TestClassifySecurityLookupError_NotFoundSubstringIsNotFound(t *testing.T) {
 }
 
 func TestClassifySecurityLookupError_OtherExitIsUnconsultable(t *testing.T) {
-	err := classifySecurityLookupError(context.Background(),
+	err := classifySecurityLookupError(context.Background(), "",
 		"security: user interaction is not allowed",
 		&exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
@@ -295,7 +295,7 @@ func TestClassifySecurityLookupError_OtherExitIsUnconsultable(t *testing.T) {
 }
 
 func TestClassifySecurityLookupError_MissingBinaryIsUnsupported(t *testing.T) {
-	err := classifySecurityLookupError(context.Background(), "",
+	err := classifySecurityLookupError(context.Background(), "", "",
 		&exec.Error{Name: "security", Err: exec.ErrNotFound})
 	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
 		t.Fatalf("err = %v, want keyring unsupported", err)
@@ -305,7 +305,7 @@ func TestClassifySecurityLookupError_MissingBinaryIsUnsupported(t *testing.T) {
 func TestClassifySecurityLookupError_DeadlineIsUnconsultable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := classifySecurityLookupError(ctx,
+	err := classifySecurityLookupError(ctx, "",
 		"security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.",
 		&exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {

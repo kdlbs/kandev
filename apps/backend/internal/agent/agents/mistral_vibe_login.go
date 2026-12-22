@@ -1,7 +1,6 @@
 package agents
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -228,19 +227,19 @@ func mistralVibePlatformKeyringLookup(service, account string) (string, error) {
 
 // mistralVibeKeyringCommand runs one keyring lookup command under the lookup
 // deadline and classifies the outcome. classify maps a failure, given the
-// command's combined output, to a keyring error; a successful empty output
+// command's stdout and stderr, to a keyring error; a successful empty output
 // means the entry does not exist.
-func mistralVibeKeyringCommand(name string, args []string, classify func(ctx context.Context, combinedOutput string, err error) error) (string, error) {
+func mistralVibeKeyringCommand(name string, args []string, classify func(ctx context.Context, stdout, stderr string, err error) error) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), mistralVibeKeyringLookupTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, name, args...).Output()
 	if err != nil {
 		var exitErr *exec.ExitError
-		combined := string(out)
+		stderr := ""
 		if errors.As(err, &exitErr) {
-			combined += string(exitErr.Stderr)
+			stderr = string(exitErr.Stderr)
 		}
-		return "", classify(ctx, combined, err)
+		return "", classify(ctx, string(out), stderr, err)
 	}
 	v := strings.TrimSpace(string(out))
 	if v == "" {
@@ -263,17 +262,17 @@ func secretToolLookupArgs(service, account string) []string {
 
 // classifySecretToolError maps a secret-tool failure to a keyring error. A
 // deadline or cancellation maps to unconsultable. A nonzero exit with no
-// output means the entry does not exist; a nonzero exit that reports on
-// stderr (locked collection, unreachable SecretService) means the store
+// stderr output means the entry does not exist; a nonzero exit that reports
+// on stderr (locked collection, unreachable SecretService) means the store
 // itself could not be consulted; any other failure (missing binary) means
 // the platform has no SecretService support.
-func classifySecretToolError(ctx context.Context, combinedOutput string, err error) error {
+func classifySecretToolError(ctx context.Context, stdout, stderr string, err error) error {
 	if ctx.Err() != nil {
 		return errMistralVibeKeyringUnconsultable
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		if len(bytes.TrimSpace([]byte(combinedOutput))) == 0 {
+		if strings.TrimSpace(stderr) == "" {
 			return errMistralVibeKeyringNotFound
 		}
 		return errMistralVibeKeyringUnconsultable
@@ -300,17 +299,17 @@ func mistralVibeSecurityLookup(service, account string) (string, error) {
 
 // classifySecurityLookupError maps a security(1) failure to a keyring error,
 // mirroring vibe/utils/keyring.py: the not-found substring in the combined
-// output means the entry does not exist, any other nonzero exit means the
-// Keychain could not be consulted (locked, user interaction not allowed),
-// and a missing binary means the platform has no Keychain support. A
-// deadline or cancellation maps to unconsultable.
-func classifySecurityLookupError(ctx context.Context, combinedOutput string, err error) error {
+// stdout and stderr means the entry does not exist, any other nonzero exit
+// means the Keychain could not be consulted (locked, user interaction not
+// allowed), and a missing binary means the platform has no Keychain support.
+// A deadline or cancellation maps to unconsultable.
+func classifySecurityLookupError(ctx context.Context, stdout, stderr string, err error) error {
 	if ctx.Err() != nil {
 		return errMistralVibeKeyringUnconsultable
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		if strings.Contains(strings.ToLower(combinedOutput), mistralVibeSecurityNotFoundSubstring) {
+		if strings.Contains(strings.ToLower(stdout+stderr), mistralVibeSecurityNotFoundSubstring) {
 			return errMistralVibeKeyringNotFound
 		}
 		return errMistralVibeKeyringUnconsultable

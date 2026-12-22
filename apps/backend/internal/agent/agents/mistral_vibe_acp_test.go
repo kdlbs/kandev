@@ -136,7 +136,6 @@ func TestMistralVibeACPNativeRuntimeVersionProbe(t *testing.T) {
 	}
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "vibe-acp")
-	// Verified against vibe-acp 3.1.4: `vibe-acp --version` prints "vibe-acp 3.1.4".
 	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf 'vibe-acp 3.1.4\\n'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
