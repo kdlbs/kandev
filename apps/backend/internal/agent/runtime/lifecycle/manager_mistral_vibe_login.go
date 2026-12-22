@@ -10,7 +10,7 @@ import (
 
 // ErrMistralVibeReauthRequired is the sentinel for launches of the built-in
 // Mistral Vibe agent refused because the read-only login resolver reports no
-// usable Vibe login (AC-AGENTS-MISTRAL-VIBE-002.5).
+// usable Vibe login.
 var ErrMistralVibeReauthRequired = errors.New("mistral vibe: re-authentication required")
 
 // MistralVibeLoginRequiredError reports the login state that blocked a Vibe

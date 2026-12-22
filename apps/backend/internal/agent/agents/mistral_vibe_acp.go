@@ -15,6 +15,11 @@ import (
 	"github.com/kandev/kandev/pkg/agent"
 )
 
+// The mistral-vibe PyPI distribution provides the vibe, vibe-acp, and
+// vibe-app-server binaries. Vibe is not published on npm: the ACP
+// implementation name "@mistralai/mistral-vibe" reported during initialize
+// is an identifier string, not a package name, so the npm managed-runtime
+// catalogue does not apply to this agent.
 const mistralVibeACPBin = "vibe-acp"
 
 // mistralVibeBin is the interactive TUI entry point from the same PyPI
@@ -22,13 +27,6 @@ const mistralVibeACPBin = "vibe-acp"
 // binary; vibe-acp speaks ACP over stdin/stdout and cannot take terminal
 // input.
 const mistralVibeBin = "vibe"
-
-// The mistral-vibe PyPI distribution provides the vibe, vibe-acp, and
-// vibe-app-server binaries (verified against the [project.scripts] table of
-// mistralai/mistral-vibe pyproject.toml on 2026-12-20). Vibe is not published
-// on npm: the ACP implementation name "@mistralai/mistral-vibe" reported
-// during initialize is an identifier string, not a package name, so the npm
-// managed-runtime catalogue does not apply to this agent.
 
 var (
 	_ Agent                     = (*MistralVibeACP)(nil)
@@ -92,9 +90,9 @@ func (a *MistralVibeACP) BuildCommand(opts CommandOptions) Command {
 	return Cmd(mistralVibeACPBin).Build()
 }
 
-// ProbeNativeRuntimeVersion reports the exact vibe-acp binary version. The
-// command is credential-free and reads no user profile. Verified against
-// vibe-acp 3.1.4: `vibe-acp --version` prints "vibe-acp 3.1.4".
+// ProbeNativeRuntimeVersion reports the exact vibe-acp binary version from
+// its --version output. The command is credential-free and reads no user
+// profile.
 func (a *MistralVibeACP) ProbeNativeRuntimeVersion(ctx context.Context) (string, error) {
 	cmd := exec.CommandContext(ctx, mistralVibeACPBin, "--version")
 	cmd.Env = mistralVibeProbeEnvironment()

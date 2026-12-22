@@ -50,8 +50,6 @@ const vibeLoginTestToken = "sk-vibe-test-token"
 
 func vibeKeyringKey(service, account string) string { return service + "\x00" + account }
 
-// --- RED 1: precedence ---------------------------------------------------------
-
 func TestMistralVibeLoginPrecedence_EnvBeatsAll(t *testing.T) {
 	f := &fakeVibeLoginSources{
 		env:     map[string]string{"MISTRAL_API_KEY": vibeLoginTestToken},
@@ -126,8 +124,6 @@ func TestMistralVibeLoginPrecedence_OIDCLastResort(t *testing.T) {
 	}
 }
 
-// --- RED 3: expired OIDC ---------------------------------------------------------
-
 func TestMistralVibeReadOnly_ExpiredOIDCRequiresReauth(t *testing.T) {
 	f := &fakeVibeLoginSources{
 		keyring: map[string]string{
@@ -175,8 +171,6 @@ func TestMistralVibeReadOnly_NothingFoundIsSetup(t *testing.T) {
 	}
 }
 
-// --- RED: store unavailable --------------------------------------------------------
-
 func TestMistralVibeStoreUnavailable_UnsupportedKeyring(t *testing.T) {
 	f := &fakeVibeLoginSources{
 		keyringErr: errMistralVibeKeyringUnsupported,
@@ -205,24 +199,22 @@ func TestMistralVibeStoreUnavailable_DotEnvStillWorksWhenKeyringDown(t *testing.
 	}
 }
 
-// --- RED: secret-tool failure classification -------------------------------------
-
 func TestClassifySecretToolError_SilentExitIsNotFound(t *testing.T) {
-	err := classifySecretToolError(context.Background(), &exec.ExitError{})
+	err := classifySecretToolError(context.Background(), "", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringNotFound) {
 		t.Fatalf("err = %v, want keyring not found", err)
 	}
 }
 
 func TestClassifySecretToolError_StderrMessageIsUnconsultable(t *testing.T) {
-	err := classifySecretToolError(context.Background(), &exec.ExitError{Stderr: []byte("Cannot autolaunch D-Bus without X11 $DISPLAY")})
+	err := classifySecretToolError(context.Background(), "Cannot autolaunch D-Bus without X11 $DISPLAY", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
 }
 
 func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
-	err := classifySecretToolError(context.Background(), &exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
+	err := classifySecretToolError(context.Background(), "", &exec.Error{Name: "secret-tool", Err: exec.ErrNotFound})
 	if !errors.Is(err, errMistralVibeKeyringUnsupported) {
 		t.Fatalf("err = %v, want keyring unsupported", err)
 	}
@@ -234,7 +226,7 @@ func TestClassifySecretToolError_MissingBinaryIsUnsupported(t *testing.T) {
 func TestClassifySecretToolError_DeadlineIsUnconsultable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := classifySecretToolError(ctx, &exec.ExitError{})
+	err := classifySecretToolError(ctx, "", &exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
 	}
@@ -252,8 +244,6 @@ func TestMistralVibeStoreUnavailable_UnconsultableKeyring(t *testing.T) {
 	}
 }
 
-// --- RED: unparseable OIDC expiry --------------------------------------------------
-
 func TestMistralVibeReadOnly_UnparseableOIDCExpiryRequiresReauth(t *testing.T) {
 	f := &fakeVibeLoginSources{
 		keyring: map[string]string{
@@ -268,10 +258,6 @@ func TestMistralVibeReadOnly_UnparseableOIDCExpiryRequiresReauth(t *testing.T) {
 	}
 }
 
-// Python keyring's SecretService backend stores the account name under the
-// "username" attribute (keyring backend.py default scheme), which is what
-// `vibe login` writes on Linux. Looking up the "account" attribute never
-// matches those items, so keyring-only logins were missed.
 func TestSecretToolLookupArgsUsesUsernameAttribute(t *testing.T) {
 	args := secretToolLookupArgs("ai.mistral.vibe", "MISTRAL_API_KEY")
 	want := []string{"lookup", "service", "ai.mistral.vibe", "username", "MISTRAL_API_KEY"}
@@ -279,8 +265,6 @@ func TestSecretToolLookupArgsUsesUsernameAttribute(t *testing.T) {
 		t.Errorf("secretToolLookupArgs = %v, want %v", args, want)
 	}
 }
-
-// --- RED: macOS Keychain lookup (mirrors vibe/utils/keyring.py) ------------------
 
 // Vibe on darwin reads the Keychain through security(1) with these exact
 // arguments; the resolver must ask the same store the same way.
@@ -326,5 +310,21 @@ func TestClassifySecurityLookupError_DeadlineIsUnconsultable(t *testing.T) {
 		&exec.ExitError{})
 	if !errors.Is(err, errMistralVibeKeyringUnconsultable) {
 		t.Fatalf("err = %v, want keyring unconsultable", err)
+	}
+}
+
+// An OIDC entry that exists but cannot be parsed is an unreadable login,
+// not an absent one: the state is unavailable, not setup_required.
+func TestMistralVibeReadOnly_CorruptOIDCEntryIsUnavailable(t *testing.T) {
+	f := &fakeVibeLoginSources{
+		keyring: map[string]string{
+			vibeKeyringKey("ai.mistral.vibe.oidc", "cli-oidc:v1:tokens"): `not-json`,
+		},
+		home: "/home/u",
+		now:  vibeLoginTestNow,
+	}
+	login := f.resolver().Resolve()
+	if login.State != MistralVibeLoginUnavailable {
+		t.Fatalf("state = %q, want unavailable", login.State)
 	}
 }

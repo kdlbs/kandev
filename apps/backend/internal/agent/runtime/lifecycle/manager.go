@@ -147,9 +147,9 @@ type Manager struct {
 	sessionExecCheck  func(ctx context.Context, sessionID string) error
 	executorAdmission func(context.Context, string, string, string) (context.Context, error)
 
-	// mistralVibeLogin resolves the read-only Vibe login for the launch guard
-	// (AC-AGENTS-MISTRAL-VIBE-002.5). Wired to the process-environment
-	// resolver in NewManager; tests replace it with a fake per login state.
+	// mistralVibeLogin resolves the read-only Vibe login for the launch
+	// guard. Wired to the process-environment resolver in NewManager; tests
+	// replace it with a fake per login state.
 	mistralVibeLogin func() agents.MistralVibeLogin
 
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
