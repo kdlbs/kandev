@@ -173,7 +173,7 @@ func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (r
 	}
 	if codexSpeed && isCodexSpeedSelect(option) {
 		switch value {
-		case boolStringTrue, codexFast:
+		case "on", boolStringTrue, codexFast:
 			return codexFast, option.CurrentValue == codexFast
 		case boolStringFalse, boolStringOff:
 			return boolStringOff, option.CurrentValue == boolStringOff

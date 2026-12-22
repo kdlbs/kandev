@@ -208,6 +208,8 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 		{"retry", "generic-acp", boolean("other", "true"), "", "off", "", "false", []string{"false"}, false},
 		{"standard", codex, codexSpeedOption("off"), "false", "false", "off", "off", nil, false},
 		{"fast", codex, codexSpeedOption("fast"), "", "true", "", "fast", nil, false},
+		{"legacy on match", codex, codexSpeedOption("fast"), "", "on", "", "fast", nil, false},
+		{"legacy on write", codex, codexSpeedOption("off"), "", "on", "", "fast", []string{"fast"}, false},
 		{"fast boolean", codex, boolean("fast-mode", "true"), "", "fast", "", "true", nil, false},
 		{"boolean override", codex, boolean("fast-mode", "false"), "fast", "off", "true", "false", []string{"true", "false"}, false},
 		{"speed override", codex, codexSpeedOption("off"), "true", "false", "fast", "off", []string{"fast", "off"}, false},

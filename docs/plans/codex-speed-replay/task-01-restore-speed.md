@@ -60,9 +60,9 @@ No migration, live edits, adapter changes or warning suppression in the client.
         "AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.10",
         "AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.11"
       ],
-      "setup": "Codex advertises off or fast in a speed select. Save false or true respectively. Also pair boolean false with off and true with fast.",
+      "setup": "Codex advertises off or fast in a speed select. Save false or true respectively. Also restore saved on with each choice active. Also pair boolean false with off and true with fast.",
       "action": "Resume each session and issue a prompt.",
-      "expected": "No speed setter or startup failure. Profile baseline uses the advertised value and prompting succeeds.",
+      "expected": "Matching values send no speed setter. Saved on with Standard active sends fast. No startup failure occurs, the profile baseline uses the advertised value, and prompting succeeds.",
       "check": "TestInitializeAndPromptWithLayersBooleanReplay records WebSocket requests, baseline and failure events.",
       "surfaces": []
     },
@@ -149,6 +149,10 @@ and passed after the change. The first compile used the wrong compatibility
 package, corrected before the regression run. Formatting and diff checks passed.
 The rejected and accepted cases use separate mock sessions with the same initial speed.
 No live session was modified.
+
+PR #6087 review found that a saved legacy `on` token still reached the Speed
+selector unchanged. Both regression cases reproduced the literal write before
+the fix. The focused command above passed after mapping `on` to `fast`.
 
 ```json
 [
@@ -252,6 +256,66 @@ No live session was modified.
       "/root/.cache/kdev-control/runs/codex-speed-X5hNlV/green.txt": "f537cf09d13aa1493a47773dce9d36ed639aee4b3bb18ce7dc56db842dc8cedc"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "matched",
+    "attempt": 3,
+    "revision": "46d0f1da41 + legacy on fixup and regression tests",
+    "digest": "59fe0263f635382e3240bb8b964cc722519aeda19388cb959be4f00e5525ddbb",
+    "observed": "Saved on made no write with Fast active and wrote fast with Standard active. Existing matches also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt": "5ab509dc972276680259843ab4918ecf108c3efadcd434302851ee0919e3651b"
+    },
+    "verdict": "pass",
+    "resolution": "Add the legacy on alias to the verified Codex speed selector and rerun neighboring resume cases."
+  },
+  {
+    "id": "override",
+    "attempt": 3,
+    "revision": "46d0f1da41 + legacy on fixup and regression tests",
+    "digest": "59fe0263f635382e3240bb8b964cc722519aeda19388cb959be4f00e5525ddbb",
+    "observed": "Ordered writes were fast then off and true then false on boolean. Final speed was Standard even from an unknown value.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt": "5ab509dc972276680259843ab4918ecf108c3efadcd434302851ee0919e3651b"
+    },
+    "verdict": "pass",
+    "resolution": "Add the legacy on alias to the verified Codex speed selector and rerun neighboring resume cases."
+  },
+  {
+    "id": "reject",
+    "attempt": 3,
+    "revision": "46d0f1da41 + legacy on fixup and regression tests",
+    "digest": "59fe0263f635382e3240bb8b964cc722519aeda19388cb959be4f00e5525ddbb",
+    "observed": "The rejected fast write reported only fast-mode. The accepting retry case finished at fast without a failure.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt": "5ab509dc972276680259843ab4918ecf108c3efadcd434302851ee0919e3651b"
+    },
+    "verdict": "pass",
+    "resolution": "Add the legacy on alias to the verified Codex speed selector and rerun neighboring resume cases."
+  },
+  {
+    "id": "isolation",
+    "attempt": 2,
+    "revision": "46d0f1da41 + legacy on fixup and regression tests",
+    "digest": "59fe0263f635382e3240bb8b964cc722519aeda19388cb959be4f00e5525ddbb",
+    "observed": "Other agents, IDs, categories, ambiguous choices and unknown tokens retained their literal inputs and validation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-speed-pr6087/green.txt": "5ab509dc972276680259843ab4918ecf108c3efadcd434302851ee0919e3651b"
+    },
+    "verdict": "pass",
+    "resolution": "Add the legacy on alias to the verified Codex speed selector and rerun neighboring resume cases."
   }
 ]
 ```

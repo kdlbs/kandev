@@ -47,7 +47,7 @@ Desktop and phone share that event and have no rendering changes.
 
 ## Verification results
 
-The [focused tests](task-01-restore-speed.md#verification) reproduced the incompatible writes before the fix. All four scenarios passed after the change. Formatting and diff checks passed.
+The [focused tests](task-01-restore-speed.md#verification) reproduced the incompatible writes before the fix. All four scenarios passed after the change. Formatting and diff checks passed. The PR fixup added coverage for legacy `on` with both speed choices active and reran the focused tests.
 
 ## Risks
 

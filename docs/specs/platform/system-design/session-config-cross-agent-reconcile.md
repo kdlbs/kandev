@@ -131,7 +131,7 @@ startup layers. For `acpcompat.CodexAgentID` and a single verified
 `fast-mode` option, use the following conversions after catalog filtering.
 
 - For a `speed` select with exactly one `off` and one `fast` choice and
-  no others, convert saved `false` to `off` and `true` to `fast`.
+  no others, convert saved `false` to `off` and saved `true` or `on` to `fast`.
   Compare the resulting valid token with the current choice, including
   when the saved choice was already literal.
 - For a boolean, accept `fast` as `true` alongside the existing aliases.
