@@ -209,6 +209,17 @@ process and its session children absent; otherwise the resume fails and keeps
 the metadata. A conflicting receipt reaches neither a forwarder, an
 authenticated adoption, nor a numeric stop.
 
+### Restart recovery
+
+After a backend restart, a persisted SSH owner holds the session recovery guard
+until recovery attaches to its controller or proves it gone. An `absent` verify
+response for the recorded receipt is reported as `recorded_resource_absent`.
+That outcome settles the guard, marks the runtime row stopped, and keeps the
+resume token, so the next message can start a fresh controller.
+
+The legacy PID and pidfile check reports `no_matching_instance`. It cannot show
+that session children exited, so it does not settle the guard.
+
 ### Managed credential-broker resume
 
 `resetManagedBrokerResume` and `resetTrackedManagedBrokerResume` replace the
@@ -353,3 +364,4 @@ container E2E fixture. Fake SSH tests separately exercise exact command failures
 - [Fail-closed cleanup](../../../decisions/0009-fail-closed-gc-semantics.md)
 - [Fix package](../../../plans/ssh-controller-directory-loss/plan.md)
 - [Broker-backed resume fix package](../../../plans/ssh-broker-absent-controller-resume/plan.md)
+- [Restart recovery fix package](../../../plans/ssh-restart-recovery-absence/plan.md)

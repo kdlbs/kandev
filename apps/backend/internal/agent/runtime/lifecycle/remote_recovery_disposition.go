@@ -132,15 +132,20 @@ func remoteRecoveryOutcomeProvesAbsence(runtime agentruntime.Runtime, outcome Re
 	if runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
 		return true
 	}
-	return runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent
+	return outcome == RecoveryOutcomeRecordedResourceAbsent &&
+		(runtime == agentruntime.RuntimeRemoteDocker || runtime == agentruntime.RuntimeSSH)
 }
 
 // remoteRecoveryOutcomeProvesStopped reports whether outcome proves that no
 // agent process for runtime can still be running: either the runtime's
-// no-match result already proves it, or a plugin provider reported the
+// no-match result already proves it, the SSH launch receipt proved the
+// controller and its session children gone, or a plugin provider reported the
 // recorded resource parked or stopped.
 func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
 	if remoteRecoveryNoMatchProvesStopped(runtime) {
+		return true
+	}
+	if runtime == agentruntime.RuntimeSSH && outcome == RecoveryOutcomeRecordedResourceAbsent {
 		return true
 	}
 	return runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped
