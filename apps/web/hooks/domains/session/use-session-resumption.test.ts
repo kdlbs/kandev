@@ -511,6 +511,43 @@ describe("resumeWithSilentFallback", () => {
     expect(setAgentctlReady).not.toHaveBeenCalled();
   });
 
+  it("does not restore read-only workspace when another owner resumed the session", async () => {
+    mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(LAUNCH_ACTION));
+    const { setters, calls } = createSetters();
+    setters.getLiveSession = () => ({
+      state: "RUNNING",
+      started_at: STARTED_AT,
+      updated_at: LATER_AT,
+    });
+    const beginRestore = vi.fn();
+    setters.workspaceRestoration = {
+      begin: beginRestore,
+      complete: vi.fn(() => true),
+      fail: vi.fn(() => true),
+      clear: vi.fn(() => true),
+    };
+
+    const resumed = await resumeWithSilentFallback(
+      TASK_ID,
+      SESSION_ID,
+      { state: "STARTING", started_at: STARTED_AT, updated_at: LATER_AT },
+      setters,
+    );
+
+    expect(resumed).toBe(true);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(mockRequest).toHaveBeenCalledWith(
+      LAUNCH_ACTION,
+      expect.objectContaining({ intent: "resume" }),
+      expect.any(Number),
+    );
+    expect(beginRestore).not.toHaveBeenCalled();
+    expect(calls.resumptionStates.at(-1)).toBe("running");
+    expect(calls.errors.at(-1)).toBeNull();
+    expect(calls.notices.at(-1)).toBeNull();
+    expect(calls.recoveryFailures.at(-1)).toBeNull();
+  });
+
   it("keeps workspace-only restore failures out of global recovery feedback", async () => {
     mockRequest.mockResolvedValueOnce({
       success: false,

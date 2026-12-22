@@ -1,0 +1,2 @@
+All specification files passed.
+Validated 519 decisions and 2411 specifications.

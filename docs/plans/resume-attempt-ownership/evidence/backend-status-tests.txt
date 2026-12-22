@@ -1,0 +1,14 @@
+=== RUN   TestGetTaskSessionStatus_NoAutoResumeOnErrorRecovery
+--- PASS: TestGetTaskSessionStatus_NoAutoResumeOnErrorRecovery (0.46s)
+=== RUN   TestGetTaskSessionStatus_AutoResumesNormalWaitingSession
+--- PASS: TestGetTaskSessionStatus_AutoResumesNormalWaitingSession (0.01s)
+=== RUN   TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt
+--- PASS: TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt (0.02s)
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming/wait_while_launch_is_within_grace
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming/recover_after_launch_grace_expires
+--- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming (0.05s)
+    --- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming/wait_while_launch_is_within_grace (0.02s)
+    --- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming/recover_after_launch_grace_expires (0.03s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	2.854s

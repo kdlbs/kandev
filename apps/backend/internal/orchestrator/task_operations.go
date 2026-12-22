@@ -130,6 +130,10 @@ const resumeReasonInterruptedSessionResumable = "interrupted_session_resumable"
 // failure so archived history never enters recovery UI.
 const resumeReasonTaskArchived = "task_archived"
 
+// resumeReasonLaunchInProgress tells passive callers that an authorized
+// resume attempt already owns startup for the session.
+const resumeReasonLaunchInProgress = "launch_in_progress"
+
 var ErrAgentPromptInProgress = errors.New("agent is currently processing a prompt")
 var ErrAgentNotReadyForPrompt = errors.New("agent not ready for prompt")
 var ErrSessionResetInProgress = errors.New("session reset in progress")
@@ -5624,6 +5628,13 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.IsAgentRunning = true
 		resp.IsIdleSuspended = false
 		resp.NeedsResume = false
+		return resp, nil
+	}
+	if attempt, active := s.resumeAttemptStore().current(sessionID); active &&
+		attempt != nil && attempt.context().Err() == nil {
+		resp.IsIdleSuspended = false
+		resp.NeedsResume = false
+		resp.ResumeReason = resumeReasonLaunchInProgress
 		return resp, nil
 	}
 	if session.State == models.TaskSessionStateStarting && running != nil &&

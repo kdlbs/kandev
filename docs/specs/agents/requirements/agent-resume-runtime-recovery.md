@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-07-27
-updated: 2026-12-15
+updated: 2026-12-22
 owners:
   - Kandev
 ---
@@ -33,6 +33,7 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.9:** When a resumed session re-enters workspace preparation, Kandev shall publish a terminal preparation result after preparation finishes. A session that has returned to `WAITING_FOR_INPUT` without detached activity shall not remain visibly preparing or appear to have background work.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.10:** Automatic resume on task open shall not fail because workspace views register an execution concurrently; identity is judged once it settles.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11** When a lookup overlaps a change to a live execution's native conversation, it shall return one complete identifier held by that execution during the lookup, or report no identifier if it was unbound. Once the replacement is published, subsequent lookups shall return it until the next change. A temporary gap during restart shall not clear the stored resume token.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12:** While an authorized resume attempt owns startup for a session, `task.session.status` shall not report that the session is idle-suspended or needs another passive resume. It shall keep resumability metadata and identify startup as in progress without claiming the agent is already running. After the attempt settles, status shall reflect the live execution or return to normal resume eligibility.
 
 ### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002: Visible resume failure feedback
 
@@ -62,6 +63,7 @@ in [Resume cleanup failure feedback](../../../plans/resume-cleanup-failure-feedb
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.11:** A failed cleanup shall retain runtime ownership records, workspace resources, credentials, and the saved conversation identity needed for a later retry. Unreachable transport alone shall not authorize deletion or establish that the runtime is dead.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.12:** Manual and automatic Resume shall show a short localized cleanup-failure explanation near the existing recovery controls, with guidance to check executor connectivity before retrying. They shall not claim successful recovery or prove a node is dead. The explanation and safe cause shall survive reload; independent workspace-restoration failures shall remain separately identifiable.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.13:** Desktop and phone shall expose the same explanation, eligible retry, pending feedback, and initially collapsed safe details. Visible and copied details shall exclude raw Kubernetes responses, connection addresses, credentials, paths, and private identifiers. A later owned successful retry shall retire only its matching active failure and retain history.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.14:** If a session reaches `RUNNING` under another owner before an automatic resume attempt settles, the late attempt failure shall not start read-only workspace restoration, show the read-only notice, or leave workspace restoration pending. A genuinely failed automatic resume without a running owner retains the existing read-only fallback and its notice.
 
 ### Recovery across task archive transitions
 

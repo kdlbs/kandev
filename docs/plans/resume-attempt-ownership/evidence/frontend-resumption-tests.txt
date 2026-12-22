@@ -1,0 +1,13 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+(node:29986) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.11 /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
+
+ ✓ |browser| hooks/domains/session/use-workspace-restoration.test.ts (6 tests) 49ms
+ ✓ |browser| hooks/domains/session/use-session-resumption.test.ts (61 tests) 1318ms
+
+ Test Files  2 passed (2)
+      Tests  67 passed (67)
+   Start at  23:48:31
+   Duration  6.96s (transform 4.18s, setup 2.05s, import 4.05s, tests 1.37s, environment 1.13s)
