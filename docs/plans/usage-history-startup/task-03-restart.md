@@ -99,7 +99,8 @@ Keep attribution rejection explicit. Never show a placeholder zero.
     "apps/web/e2e/helpers/usage-history-startup.ts",
     "apps/web/e2e/tests/layout/usage-history-startup.spec.ts",
     "apps/web/e2e/tests/layout/mobile-usage-history-startup.spec.ts",
-    "docs/public/usage-history.md"
+    "docs/public/usage-history.md",
+    ".changelog/pr-6076.json"
   ],
   "scenarios": [
     {
@@ -205,7 +206,7 @@ sequential
     "attempt": 1,
     "revision": "core 3907ce20af09 + plugin 5a575f8 + implement checkouts (source hashes in revision.txt)",
     "observed": "Desktop chromium spec (2 passed: native + plugin) and phone mobile-chrome spec (2 passed: native + plugin) passed. Real Settings toggles off/on with backend restarts produced accepted 150-token conversation usage and Stats token usage while enabled; off preserved native conversation usage, returned 404 for the Stats API and hid the Token Usage tab, then restored totals. Captures reviewed for all eight desktop/phone native surfaces and retained-result states. Feedback-contract test passed (13 tests); package and source hashes in revision.txt.",
-    "digest": "41e184137470511af28ec8a09a63d6e39c35de4764c7f32602e6ac754845cba4",
+    "digest": "e690f18717aa3fceb278cbb81351e644dcd8235ef2691e6de43f3f2cc4a89194",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -342,7 +343,7 @@ sequential
     "attempt": 1,
     "revision": "core 3907ce20af09 + plugin 5a575f8 + implement checkouts (source hashes in revision.txt)",
     "observed": "Desktop and phone Session Cost specs passed with verified candidate package f1736...; unchanged 5a575f8 package baseline also passed desktop and phone checks for off live source and eventual canonical saved read. Candidate exercised off Live estimate, preparing estimate distinct from saved, held rebuild retaining last saved, failure with Retry, finite timeout with accessible Retry, and recovery to ready saved total; request traces and bounded single-target behavior are covered by plugin tests. All fourteen desktop/phone surfaces plus recovered and baseline captures reviewed; phone host sheet stays open through refresh/retry and retry recovers to ready saved data without duplicate or placeholder zero.",
-    "digest": "41e184137470511af28ec8a09a63d6e39c35de4764c7f32602e6ac754845cba4",
+    "digest": "e690f18717aa3fceb278cbb81351e644dcd8235ef2691e6de43f3f2cc4a89194",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [

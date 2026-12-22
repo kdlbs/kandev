@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Restarting Kandev with Usage history enabled now recovers eligible saved usage once, and Session Cost shows a clearly labeled live estimate while saved usage is still preparing."
+}

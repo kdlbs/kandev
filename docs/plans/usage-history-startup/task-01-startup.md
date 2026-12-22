@@ -60,7 +60,8 @@ No live data, real provider homes, workflow analytics, release, merge or unrelat
     "apps/backend/internal/analytics/service/usage_history_worker.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_migration.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_native_accounting_state_test.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage_test.go"
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_stage_test.go",
+    ".changelog/pr-6076.json"
   ],
   "scenarios": [
     {
@@ -154,7 +155,7 @@ parallel-safe
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
     "observed": "TestUsageHistoryStartupChoice passed on SQLite (11.51s) and PostgreSQL (62.58s) across production, development and E2E profiles and configured true/false with conflicting explicit environment. Effective Settings source, environment lock, runtime value, restart indicator, single worker and both stores agreed in both directions. Runtime package suites (runtimeflags, common/config, profiles) passed; analytics/plugin usage suites passed; go lint 0 issues and git diff --check clean.",
-    "digest": "d857cb7a5a4a129d649bcb69ceaef99377e923f42fb7dd1ab9335016e025b2af",
+    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -177,7 +178,7 @@ parallel-safe
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
     "observed": "TestUsageHistoryStartupReplay passed on SQLite (7.43s) and PostgreSQL (20.60s), including interruption during adoption and between committed pages, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. Existing projection/toggle tests and focused analytics, ownership and live-source suites passed; go lint and git diff --check clean.",
-    "digest": "d857cb7a5a4a129d649bcb69ceaef99377e923f42fb7dd1ab9335016e025b2af",
+    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -200,7 +201,7 @@ parallel-safe
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
     "observed": "TestUsageHistoryStartupShutdown passed all ten cases: flag-read, reconciliation, validation and cancellation failures clean up and reopen or prevent startup; missing analytics toggle/reconciliation/projection capability fails startup; restore joins the worker before pool close and permanently closes it while paused. Full backendapp usage startup/toggle/projection command passed on SQLite and PostgreSQL; lint and diff checks clean.",
-    "digest": "d857cb7a5a4a129d649bcb69ceaef99377e923f42fb7dd1ab9335016e025b2af",
+    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
