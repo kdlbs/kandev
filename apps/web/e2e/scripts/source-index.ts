@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_INDEX_BYTES, MAX_SHARD_BYTES, isSafeSourcePath } from "./source-map";
+import {
+  createRepoSourcePathResolver,
+  MAX_INDEX_BYTES,
+  MAX_SHARD_BYTES,
+  type SourcePathResolver,
+} from "./source-map";
 import {
   parseBlobReportJsonl,
   readBlobReportJsonl,
@@ -19,21 +24,28 @@ import {
   type ShardManifest,
 } from "./plan-shards";
 import {
-  COVERAGE_REASONS,
   COVERAGE_VERSION,
   SourceIndexError,
   compactCoverageMetadata,
+  decodeCompactRecordSources,
   decodeCoverageSources,
+  decodeVarints,
+  encodeVarints,
+  expandShardEnvelope,
   normalizeSourceReasons,
   parseCoverageEnvelope,
+  parseCoverageShardMetadata,
   type BuildIdentity,
+  type CompactCoverageRecord,
   type CoverageAttemptRecord,
   type CoverageCounts,
   type CoverageEnvelope,
   type CoverageProducer,
   type CoverageReason,
+  type CoverageShardEnvelope,
   type CoverageShardMetadata,
   type CoverageStatus,
+  type DecodedCoverageSource,
 } from "./source-coverage-format";
 
 export * from "./source-coverage-format";
@@ -61,9 +73,8 @@ export type IndexCase = {
 };
 export type IndexSource = {
   path: string;
-  startup: number[];
-  postLoad: number[];
-  loaded: number[];
+  startup: string;
+  postLoad: string;
   loadedCount: number;
 };
 export type IndexShared = {
@@ -78,6 +89,9 @@ export type IndexShared = {
 export type IndexOverlap = {
   project: string;
   distinctJourneys: number;
+  comparedJourneys: number;
+  comparedPairs: number;
+  sampled: boolean;
   commonStartupPaths: number;
   loadedIntersection: number;
   loadedDifference: number;
@@ -127,8 +141,14 @@ export type SourceIndex = {
   };
 };
 
+export const REPORT_BUDGET_SECONDS = 480;
+export const REPORT_MIN_REMAINING_SECONDS = 60;
+export const REPORT_STEP_TIMEOUT_MINUTES = 2;
+const REPORT_OPTIONAL_CAP_MS = (REPORT_STEP_TIMEOUT_MINUTES * 60 - 10) * 1000;
 const UBIQUITOUS_THRESHOLD = 0.8;
-const ZERO_COUNTS: CoverageCounts = {
+const MAX_OVERLAP_JOURNEYS = 24;
+const MAX_DECODED_CASE_INDEXES = 1_000_000;
+const EMPTY_COUNTS: CoverageCounts = {
   mapped: 0,
   unmapped: 0,
   excluded: 0,
@@ -143,6 +163,111 @@ type ParsedMetadata = {
   bytes: number;
 };
 
+type CoverageRecordSummary = Omit<CoverageAttemptRecord, "sources">;
+type CoverageEvidence = { record: CoverageRecordSummary; producer: IndexProducer };
+type ObservationEntry = { observation: TimingObservation; producer: IndexProducer };
+
+type ScannedZip = {
+  cohort: Cohort;
+  shard: number;
+  partition: number;
+  file: string;
+  digest: string;
+};
+
+function comparePaths(left: string, right: string): number {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+}
+
+function encodeRunValues(indexes: readonly number[]): string {
+  const values: number[] = [];
+  let previousEnd = -1;
+  let index = 0;
+  while (index < indexes.length) {
+    const start = indexes[index]!;
+    if (
+      !Number.isSafeInteger(start) ||
+      start < 0 ||
+      start <= previousEnd ||
+      (index > 0 && indexes[index - 1]! >= start)
+    ) {
+      throw new SourceIndexError("invalid-posting");
+    }
+    let end = start;
+    while (index + 1 < indexes.length && indexes[index + 1] === end + 1) {
+      index += 1;
+      end += 1;
+    }
+    values.push(start - (previousEnd + 1), end - start + 1);
+    previousEnd = end;
+    index += 1;
+  }
+  return encodeVarints(values);
+}
+
+export function encodeCaseIndexes(indexes: readonly number[]): string {
+  return `r${encodeRunValues(indexes)}`;
+}
+
+function decodeRunValues(encoded: string, caseCount?: number): number[] {
+  const values = decodeVarints(encoded);
+  if (!values || values.length % 2 !== 0) throw new SourceIndexError("invalid-posting");
+  const indexes: number[] = [];
+  let cursor = 0;
+  for (let index = 0; index < values.length; index += 2) {
+    const gap = values[index]!;
+    const length = values[index + 1]!;
+    if (!Number.isSafeInteger(gap) || gap < 0 || !Number.isSafeInteger(length) || length < 1) {
+      throw new SourceIndexError("invalid-posting");
+    }
+    const start = cursor + gap;
+    const end = start + length - 1;
+    if (!Number.isSafeInteger(start) || start < 0) throw new SourceIndexError("invalid-posting");
+    if (caseCount !== undefined && end >= caseCount) throw new SourceIndexError("invalid-posting");
+    if (indexes.length + length > MAX_DECODED_CASE_INDEXES) {
+      throw new SourceIndexError("invalid-posting");
+    }
+    for (let value = start; value <= end; value += 1) indexes.push(value);
+    cursor = end + 1;
+  }
+  return indexes;
+}
+
+function decodeBitSetValues(encoded: string, caseCount?: number): number[] {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new SourceIndexError("invalid-posting");
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.toString("base64") !== encoded) throw new SourceIndexError("invalid-posting");
+  const bitCount = caseCount ?? bytes.length * 8;
+  const expectedBytes = Math.ceil(bitCount / 8);
+  if (bytes.length !== expectedBytes || bitCount > MAX_DECODED_CASE_INDEXES) {
+    throw new SourceIndexError("invalid-posting");
+  }
+  if (bitCount % 8 !== 0) {
+    const unusedMask = 0xff << (bitCount % 8);
+    if ((bytes.at(-1)! & unusedMask) !== 0) throw new SourceIndexError("invalid-posting");
+  }
+  const indexes: number[] = [];
+  for (let byteIndex = 0; byteIndex < bytes.length; byteIndex += 1) {
+    const byte = bytes[byteIndex]!;
+    for (let bit = 0; bit < 8; bit += 1) {
+      if ((byte & (1 << bit)) !== 0) {
+        const index = byteIndex * 8 + bit;
+        if (index < bitCount) indexes.push(index);
+      }
+    }
+  }
+  return indexes;
+}
+
+export function decodeCaseIndexes(encoded: string, caseCount?: number): number[] {
+  if (encoded === "") return [];
+  if (encoded.startsWith("b")) return decodeBitSetValues(encoded.slice(1), caseCount);
+  if (encoded.startsWith("r")) return decodeRunValues(encoded.slice(1), caseCount);
+  return decodeRunValues(encoded, caseCount);
+}
 function parsePositiveInt(value: string | undefined, code: string): number {
   if (!value || !/^[1-9][0-9]*$/.test(value)) throw new SourceIndexError(code);
   const parsed = Number(value);
@@ -150,69 +275,6 @@ function parsePositiveInt(value: string | undefined, code: string): number {
   return parsed;
 }
 
-function validShardMetadataHeader(data: Record<string, unknown>): boolean {
-  const keys = Object.keys(data).sort().join(",");
-  if (
-    keys !==
-    "attempt,build,cohort,collectionMs,complete,envelopes,partitions,reasons,shard,shardCount,version"
-  ) {
-    return false;
-  }
-  return (
-    data.version === COVERAGE_VERSION &&
-    typeof data.cohort === "string" &&
-    typeof data.shard === "number" &&
-    typeof data.shardCount === "number" &&
-    typeof data.attempt === "number" &&
-    typeof data.collectionMs === "number" &&
-    typeof data.complete === "boolean" &&
-    Array.isArray(data.partitions) &&
-    Array.isArray(data.envelopes) &&
-    Array.isArray(data.reasons)
-  );
-}
-
-function parseShardMetadataReasons(value: unknown): CoverageReason[] {
-  const reasons = normalizeSourceReasons(value as CoverageReason[]);
-  if (reasons.some((reason) => !(COVERAGE_REASONS as readonly string[]).includes(reason))) {
-    throw new SourceIndexError("invalid-shard-metadata");
-  }
-  return reasons;
-}
-
-function parseCoverageShardMetadata(
-  raw: string,
-  maxBytes = MAX_SHARD_BYTES,
-): CoverageShardMetadata {
-  if (Buffer.byteLength(raw, "utf8") > maxBytes) throw new SourceIndexError("shard-overflow");
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    throw new SourceIndexError("invalid-shard-metadata");
-  }
-  if (!value || typeof value !== "object") throw new SourceIndexError("invalid-shard-metadata");
-  const data = value as Record<string, unknown>;
-  if (!validShardMetadataHeader(data)) throw new SourceIndexError("invalid-shard-metadata");
-  const reasons = parseShardMetadataReasons(data.reasons);
-  if (data.complete !== true || reasons.length > 0)
-    throw new SourceIndexError("untrusted-shard-metadata");
-  return {
-    version: COVERAGE_VERSION,
-    cohort: data.cohort as string,
-    shard: data.shard as number,
-    shardCount: data.shardCount as number,
-    attempt: data.attempt as number,
-    build: data.build as BuildIdentity,
-    complete: true,
-    reasons: [],
-    partitions: data.partitions as CoverageShardMetadata["partitions"],
-    envelopes: (data.envelopes as unknown[]).map((item) =>
-      parseCoverageEnvelope(JSON.stringify(item), MAX_SHARD_BYTES),
-    ),
-    collectionMs: data.collectionMs as number,
-  };
-}
 function readCoverageMetadata(filePath: string): ParsedMetadata {
   let raw: string;
   try {
@@ -318,16 +380,6 @@ function ownerForCase(catalog: CatalogCase[], project: string, testId: string): 
   return matches.length === 1 ? matches[0]! : null;
 }
 
-type ObservationEntry = { observation: TimingObservation; producer: IndexProducer };
-
-type ScannedZip = {
-  cohort: Cohort;
-  shard: number;
-  partition: number;
-  file: string;
-  digest: string;
-};
-
 function scanZipFiles(inputDir: string): {
   zips: ScannedZip[];
   partitionsByShard: Map<string, number[]>;
@@ -427,7 +479,7 @@ function validPartitionSet(expected: number[], recorded: number[]): boolean {
   return sortedExpected.every((part, index) => part === index + 1);
 }
 
-function validEnvelopeBuild(envelope: CoverageEnvelope, build: BuildIdentity): boolean {
+function validEnvelopeBuild(envelope: CoverageShardEnvelope, build: BuildIdentity): boolean {
   return (
     envelope.build.repository === build.repository &&
     envelope.build.revision === build.revision &&
@@ -436,287 +488,309 @@ function validEnvelopeBuild(envelope: CoverageEnvelope, build: BuildIdentity): b
   );
 }
 
-function collectShardEnvelopeCoverage(context: {
+function compactRecordSummary(record: CompactCoverageRecord): CoverageRecordSummary {
+  const { postings: _postings, ...summary } = record;
+  return summary;
+}
+
+function caseKey(project: string, file: string, testId: string): string {
+  return `${project}::${file}::${testId}`;
+}
+
+function coverageAttemptKey(
+  project: string,
+  file: string,
+  testId: string,
+  repeat: number,
+  retry: number,
+): string {
+  return `${caseKey(project, file, testId)}::${repeat}::${retry}`;
+}
+
+function groupObservations(
+  catalog: CatalogCase[],
+  observations: ObservationEntry[],
+): Map<string, ObservationEntry[]> {
+  const grouped = new Map<string, ObservationEntry[]>();
+  for (const entry of observations) {
+    const owner = ownerForCase(catalog, entry.observation.project, entry.observation.testId ?? "");
+    if (!owner) throw new SourceIndexError("unknown-observation-case");
+    const key = caseKey(owner.project, owner.file, owner.testId);
+    grouped.set(key, [...(grouped.get(key) ?? []), entry]);
+  }
+  return grouped;
+}
+
+function isExpectedSkip(observation: TimingObservation): boolean {
+  return observation.status === "skipped" && (observation.expectedStatus ?? "passed") === "skipped";
+}
+
+function validCoverageEnvelopeLineage(context: {
   metadata: CoverageShardMetadata;
-  envelope: CoverageEnvelope;
-  options: {
-    catalog: CatalogCase[];
-    partitionsByShard: Map<string, number[]>;
-    zipDigests: Map<string, string>;
-    reportAttempt: number;
-  };
-  cohort: Cohort;
-  shard: ShardManifest["shards"][number];
-  recordsByPartition: Map<number, number>;
-  coverages: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>;
+  envelope: CoverageShardEnvelope;
+  reportAttempt: number;
+  partition: CoverageShardMetadata["partitions"][number] | undefined;
 }): void {
-  const { metadata, envelope, options, cohort, shard, recordsByPartition, coverages } = context;
-  const partition = metadata.partitions.find(
-    (part) => part.partition === envelope.producer.partition,
-  );
-  if (!partition || partition.attempt !== options.reportAttempt) {
+  const { metadata, envelope, reportAttempt, partition } = context;
+  if (
+    !partition ||
+    partition.attempt !== reportAttempt ||
+    envelope.producer.cohort !== metadata.cohort ||
+    envelope.producer.shard !== metadata.shard ||
+    envelope.producer.partition !== partition.partition ||
+    envelope.producer.attempt !== reportAttempt
+  ) {
     throw new SourceIndexError("partition-lineage-mismatch");
   }
-  if (!validEnvelopeBuild(envelope, metadata.build))
+  if (!validEnvelopeBuild(envelope, metadata.build)) {
     throw new SourceIndexError("build-lineage-mismatch");
-  recordsByPartition.set(
-    envelope.producer.partition,
-    (recordsByPartition.get(envelope.producer.partition) ?? 0) + 1,
-  );
-  const resolved = ownerForCase(options.catalog, envelope.record.project, envelope.record.testId);
+  }
+  if (envelope.record.repeat !== 0) throw new SourceIndexError("unsupported-repeat");
+}
+
+function resolveEnvelopeOwner(context: {
+  envelope: CoverageShardEnvelope;
+  catalog: CatalogCase[];
+  shard: ShardManifest["shards"][number];
+}): CatalogCase {
+  const { envelope, catalog, shard } = context;
+  const resolved = ownerForCase(catalog, envelope.record.project, envelope.record.testId);
   if (!resolved) throw new SourceIndexError("unknown-coverage-case");
   if (!shard.units.some((unit) => unit.id === `${resolved.project}::${resolved.file}`)) {
     throw new SourceIndexError("assignment-mismatch");
   }
-  const coverageKey = `${envelope.record.project}::${resolved.file}::${envelope.record.testId}::${envelope.record.repeat}::${envelope.record.retry}`;
-  if (coverages.has(coverageKey)) throw new SourceIndexError("duplicate-coverage");
-  const blobDigest = options.zipDigests.get(
-    `${cohort}:${shard.index}:${envelope.producer.partition}`,
+  return resolved;
+}
+
+function recordPotentialPrimary(
+  entries: ObservationEntry[] | undefined,
+  record: CoverageRecordSummary,
+): boolean {
+  if (!entries || entries.length !== 1) return false;
+  const observation = entries[0]!.observation;
+  return (
+    (observation.retry ?? 0) === 0 &&
+    (observation.expectedStatus ?? "passed") === "passed" &&
+    observation.status === "passed" &&
+    record.retry === 0 &&
+    record.repeat === 0 &&
+    record.complete &&
+    record.reasons.length === 0 &&
+    record.status === "passed" &&
+    (record.expectedStatus ?? "passed") === "passed"
   );
-  if (!blobDigest) throw new SourceIndexError("partition-lineage-mismatch");
-  coverages.set(coverageKey, { envelope, producer: { ...envelope.producer, blobDigest } });
 }
 
-function readShardCoverage(
-  options: {
-    inputDir: string;
-    catalog: CatalogCase[];
-    manifests: Record<Cohort, ShardManifest>;
-    partitionsByShard: Map<string, number[]>;
-    zipDigests: Map<string, string>;
-    reportAttempt: number;
-  },
-  cohort: Cohort,
-  shard: ShardManifest["shards"][number],
-  coverages: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>,
-): ParsedMetadata {
-  const parsed = readCoverageMetadata(
-    path.join(options.inputDir, `coverage-${cohort}-${shard.index}-metadata.json`),
-  );
-  const manifest = options.manifests[cohort];
-  const metadata = parsed.metadata;
-  if (
-    !validCoverageMetadataLineage(
-      metadata,
-      cohort,
-      shard.index,
-      manifest.shardCount,
-      options.reportAttempt,
-    )
-  ) {
-    throw new SourceIndexError("shard-lineage-mismatch");
-  }
-  const recorded = metadata.partitions.map((part) => part.partition).sort((a, b) => a - b);
-  if (
-    !validPartitionSet(options.partitionsByShard.get(`${cohort}:${shard.index}`) ?? [], recorded)
-  ) {
-    throw new SourceIndexError("partition-lineage-mismatch");
-  }
-  const recordsByPartition = new Map<number, number>();
-  for (const envelope of metadata.envelopes) {
-    collectShardEnvelopeCoverage({
-      metadata,
-      envelope,
-      options,
-      cohort,
-      shard,
-      recordsByPartition,
-      coverages,
-    });
-  }
-  for (const part of metadata.partitions) {
-    if ((recordsByPartition.get(part.partition) ?? 0) !== part.records) {
-      throw new SourceIndexError("partition-record-count-mismatch");
-    }
-  }
-  return parsed;
+type SourceBuilder = {
+  startupBits: Uint8Array | null;
+  postLoadBits: Uint8Array | null;
+  loadedCount: number;
+};
+type ProjectPathCount = { startup: number; postLoad: number };
+type JourneySets = { startup: Set<string>; postLoad: Set<string>; loaded: Set<string> };
+type JourneySample = { caseIndex: number; sets: JourneySets };
+
+function setBit(bits: Uint8Array, index: number): void {
+  bits[index >> 3] = bits[index >> 3]! | (1 << (index & 7));
 }
 
-function readShardCoverages(options: {
-  inputDir: string;
-  catalog: CatalogCase[];
-  manifests: Record<Cohort, ShardManifest>;
-  partitionsByShard: Map<string, number[]>;
-  zipDigests: Map<string, string>;
-  reportAttempt: number;
-}): {
-  coverages: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>;
-  metadata: CoverageShardMetadata[];
-  shardBytes: number;
-} {
-  const coverages = new Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>();
-  const metadataList: CoverageShardMetadata[] = [];
-  let shardBytes = 0;
-  for (const cohort of ["normal", "containers"] as const) {
-    for (const shard of options.manifests[cohort].shards) {
-      if (shard.files.length === 0) continue;
-      const parsed = readShardCoverage(options, cohort, shard, coverages);
-      shardBytes += parsed.bytes;
-      metadataList.push(parsed.metadata);
-    }
-  }
-  return { coverages, metadata: metadataList, shardBytes };
-}
-function readZipObservations(
-  options: {
-    catalog: CatalogCase[];
-    manifests: Record<Cohort, ShardManifest>;
-    reportAttempt: number;
-  },
-  zips: ScannedZip[],
-): ObservationEntry[] {
-  const observations: ObservationEntry[] = [];
-  for (const zip of zips) {
-    const manifest = options.manifests[zip.cohort];
-    const shard = manifest.shards.find((item) => item.index === zip.shard);
-    if (!shard) throw new SourceIndexError("unknown-partition-zip");
-    const producer: IndexProducer = {
-      cohort: zip.cohort,
-      shard: zip.shard,
-      partition: zip.partition,
-      attempt: options.reportAttempt,
-      blobDigest: zip.digest,
-    };
-    let parsedObservations: TimingObservation[];
-    try {
-      parsedObservations = parseBlobReportJsonl(readBlobReportJsonl(zip.file));
-    } catch {
-      throw new SourceIndexError("invalid-zip");
-    }
-    if (parsedObservations.length === 0) throw new SourceIndexError("empty-zip");
-    for (const observation of parsedObservations) {
-      const owner = ownerForCase(options.catalog, observation.project, observation.testId ?? "");
-      if (!owner) throw new SourceIndexError("unknown-observation-case");
-      if (!shard.units.some((unit) => unit.id === `${owner.project}::${owner.file}`)) {
-        throw new SourceIndexError("assignment-mismatch");
-      }
-      observations.push({ observation: { ...observation, file: owner.file }, producer });
-    }
-  }
-  return observations;
+function hasBit(bits: Uint8Array, index: number): boolean {
+  return (bits[index >> 3]! & (1 << (index & 7))) !== 0;
 }
 
-function collectObservations(options: {
-  inputDir: string;
-  catalog: CatalogCase[];
-  manifests: Record<Cohort, ShardManifest>;
-  reportAttempt: number;
-}): {
-  observations: ObservationEntry[];
-  coverages: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>;
-  metadata: CoverageShardMetadata[];
-  shardBytes: number;
-} {
-  const scanned = scanZipFiles(options.inputDir);
-  const zipDigests = new Map<string, string>();
-  for (const zip of scanned.zips) {
-    zipDigests.set(`${zip.cohort}:${zip.shard}:${zip.partition}`, zip.digest);
+function encodeBitSetRuns(bits: Uint8Array, caseCount: number): string {
+  const values: number[] = [];
+  let previousEnd = -1;
+  let runStart = -1;
+  for (let index = 0; index < caseCount; index += 1) {
+    if (hasBit(bits, index)) {
+      if (runStart < 0) runStart = index;
+      continue;
+    }
+    if (runStart >= 0) {
+      values.push(runStart - (previousEnd + 1), index - runStart);
+      previousEnd = index - 1;
+      runStart = -1;
+    }
   }
-  validateShardMetadata(options);
-  const coverage = readShardCoverages({
-    inputDir: options.inputDir,
-    catalog: options.catalog,
-    manifests: options.manifests,
-    partitionsByShard: scanned.partitionsByShard,
-    zipDigests,
-    reportAttempt: options.reportAttempt,
-  });
-  const observations = readZipObservations(options, scanned.zips);
-  try {
-    assertCatalogCoverage(
-      options.catalog,
-      observations.map(({ observation }) => observation),
-    );
-  } catch {
-    throw new SourceIndexError("native-coverage-mismatch");
-  }
-  return { observations, ...coverage };
-}
-function caseReasons(
-  attempts: IndexAttempt[],
-  primary: boolean,
-  statuses: CoverageStatus[],
-): CoverageReason[] {
-  if (primary) return [];
-  const reasons = new Set<CoverageReason>();
-  for (const attempt of attempts) {
-    attempt.reasons.forEach((reason) => reasons.add(reason));
-    if (!attempt.complete) reasons.add("incomplete-coverage");
-  }
-  if (attempts.length > 1 && statuses.at(-1) === "passed") reasons.add("passed-after-retry");
-  if (statuses.length === 1 && statuses[0] === "skipped") reasons.add("skipped");
-  if (statuses.at(-1) === "failed") reasons.add("failed");
-  if (statuses.at(-1) === "timedOut") reasons.add("timed-out");
-  if (statuses.at(-1) === "interrupted") reasons.add("interrupted");
-  return normalizeSourceReasons(reasons);
+  if (runStart >= 0) values.push(runStart - (previousEnd + 1), caseCount - runStart);
+  return encodeVarints(values);
 }
 
-function aggregateCounts(
-  records: Array<CoverageAttemptRecord | undefined>,
-): SourceIndex["metrics"]["counts"] {
-  const totals = { mapped: 0, unmapped: 0, excluded: 0, total: 0 };
-  for (const record of records) {
-    if (!record) continue;
-    totals.mapped += record.counts.mapped;
-    totals.unmapped += record.counts.unmapped;
-    totals.excluded += record.counts.excluded;
-    totals.total += record.counts.total;
-  }
+function encodeCaseIndexSet(bits: Uint8Array | null, caseCount: number): string {
+  if (!bits) return "";
+  const runs = `r${encodeBitSetRuns(bits, caseCount)}`;
+  const bitSet = `b${Buffer.from(bits).toString("base64")}`;
+  return bitSet.length <= runs.length ? bitSet : runs;
+}
+
+function journeySets(sources: DecodedCoverageSource[]): JourneySets {
   return {
-    ...totals,
-    mappedFraction: totals.total === 0 ? null : Number((totals.mapped / totals.total).toFixed(6)),
+    startup: new Set(sources.filter((item) => item.startup > 0).map((item) => item.path)),
+    postLoad: new Set(sources.filter((item) => item.postLoad > 0).map((item) => item.path)),
+    loaded: new Set(sources.filter((item) => item.loaded > 0).map((item) => item.path)),
   };
 }
 
-function sharedMetrics(
-  cases: IndexCase[],
-  primarySources: Map<number, CoverageAttemptRecord>,
-): { shared: IndexShared[]; ubiquitous: Record<string, string[]> } {
-  const projects = new Map<
-    string,
-    { total: number; paths: Map<string, { startup: number; postLoad: number }> }
-  >();
-  for (const [caseIndex, record] of primarySources) {
-    const project = cases[caseIndex]!.project;
-    const entry = projects.get(project) ?? { total: 0, paths: new Map() };
-    entry.total += 1;
-    for (const source of decodeCoverageSources(record.sources)) {
-      const counts = entry.paths.get(source.path) ?? { startup: 0, postLoad: 0 };
-      if (source.startup > 0) counts.startup += 1;
-      if (source.postLoad > 0) counts.postLoad += 1;
-      entry.paths.set(source.path, counts);
+class PrimaryCoverageAccumulator {
+  private readonly sourceBuilders = new Map<string, SourceBuilder>();
+  private readonly projectPaths = new Map<string, Map<string, ProjectPathCount>>();
+  private readonly projectTotals = new Map<string, number>();
+  private readonly samples = new Map<string, JourneySample[]>();
+  private readonly validatedPaths = new Set<string>();
+  readonly primaryCases = new Set<number>();
+
+  constructor(
+    private readonly resolver: SourcePathResolver,
+    private readonly caseIndexes: Map<string, number>,
+    private readonly caseCount: number,
+  ) {}
+
+  validateSources(sources: DecodedCoverageSource[]): void {
+    for (const source of sources) {
+      if (!source.path || source.loaded <= 0) {
+        throw new SourceIndexError("source-lineage-mismatch");
+      }
+      if (this.validatedPaths.has(source.path)) continue;
+      const classified = this.resolver.classify(source.path, "", "");
+      if (classified.kind !== "source" || classified.path !== source.path) {
+        throw new SourceIndexError("source-lineage-mismatch");
+      }
+      this.validatedPaths.add(source.path);
     }
-    projects.set(project, entry);
   }
-  const shared: IndexShared[] = [];
-  const ubiquitous: Record<string, string[]> = {};
-  for (const project of [...projects.keys()].sort()) {
-    const entry = projects.get(project)!;
-    ubiquitous[project] = [];
-    for (const sourcePath of [...entry.paths.keys()].sort()) {
-      const counts = entry.paths.get(sourcePath)!;
-      const frequency = entry.total === 0 ? 0 : counts.postLoad / entry.total;
-      const isUbiquitous = entry.total >= 2 && frequency >= UBIQUITOUS_THRESHOLD;
-      shared.push({
-        project,
-        path: sourcePath,
-        eligibleCases: entry.total,
-        startupCases: counts.startup,
-        postLoadCases: counts.postLoad,
-        frequency: Number(frequency.toFixed(6)),
-        ubiquitous: isUbiquitous,
+
+  private sampleForProject(project: string, caseIndex: number, sets: JourneySets): void {
+    const list = this.samples.get(project) ?? [];
+    this.samples.set(project, list);
+    if (list.length < MAX_OVERLAP_JOURNEYS) {
+      list.push({ caseIndex, sets });
+      return;
+    }
+    const largest = list.reduce(
+      (current, item) => (item.caseIndex > current.caseIndex ? item : current),
+      list[0]!,
+    );
+    if (caseIndex >= largest.caseIndex) return;
+    const replacement = list.indexOf(largest);
+    list[replacement] = { caseIndex, sets };
+  }
+
+  private addSource(
+    project: string,
+    pathCounts: Map<string, ProjectPathCount>,
+    caseIndex: number,
+    source: DecodedCoverageSource,
+  ): void {
+    const bitsetBytes = Math.ceil(this.caseCount / 8);
+    const builder =
+      this.sourceBuilders.get(source.path) ??
+      ({ startupBits: null, postLoadBits: null, loadedCount: 0 } satisfies SourceBuilder);
+    if (source.startup > 0) {
+      builder.startupBits ??= new Uint8Array(bitsetBytes);
+      setBit(builder.startupBits, caseIndex);
+    }
+    if (source.postLoad > 0) {
+      builder.postLoadBits ??= new Uint8Array(bitsetBytes);
+      setBit(builder.postLoadBits, caseIndex);
+    }
+    if (source.loaded > 0) builder.loadedCount += 1;
+    this.sourceBuilders.set(source.path, builder);
+    const counts = pathCounts.get(source.path) ?? { startup: 0, postLoad: 0 };
+    if (source.startup > 0) counts.startup += 1;
+    if (source.postLoad > 0) counts.postLoad += 1;
+    pathCounts.set(source.path, counts);
+  }
+
+  addPrimary(
+    catalogCase: CatalogCase,
+    record: CoverageRecordSummary,
+    sources: DecodedCoverageSource[],
+  ): void {
+    const caseIndex = this.caseIndexes.get(
+      caseKey(catalogCase.project, catalogCase.file, catalogCase.testId),
+    );
+    if (caseIndex === undefined || this.primaryCases.has(caseIndex)) {
+      throw new SourceIndexError("duplicate-coverage");
+    }
+    this.primaryCases.add(caseIndex);
+    const project = catalogCase.project;
+    this.projectTotals.set(project, (this.projectTotals.get(project) ?? 0) + 1);
+    const pathCounts = this.projectPaths.get(project) ?? new Map<string, ProjectPathCount>();
+    this.projectPaths.set(project, pathCounts);
+    this.validateSources(sources);
+    for (const source of sources) {
+      this.addSource(project, pathCounts, caseIndex, source);
+    }
+    if (
+      record.counts.mapped !== sources.reduce((sum, item) => sum + item.startup + item.postLoad, 0)
+    ) {
+      throw new SourceIndexError("count-mismatch");
+    }
+    const list = this.samples.get(project) ?? [];
+    const canSample =
+      list.length < MAX_OVERLAP_JOURNEYS ||
+      caseIndex < Math.max(...list.map((item) => item.caseIndex), -1);
+    if (canSample) this.sampleForProject(project, caseIndex, journeySets(sources));
+  }
+
+  finalize(): {
+    sources: IndexSource[];
+    shared: IndexShared[];
+    ubiquitous: Record<string, string[]>;
+    overlap: IndexOverlap[];
+  } {
+    const sources: IndexSource[] = [...this.sourceBuilders.keys()]
+      .sort(comparePaths)
+      .map((sourcePath) => {
+        const builder = this.sourceBuilders.get(sourcePath)!;
+        return {
+          path: sourcePath,
+          startup: encodeCaseIndexSet(builder.startupBits, this.caseCount),
+          postLoad: encodeCaseIndexSet(builder.postLoadBits, this.caseCount),
+          loadedCount: builder.loadedCount,
+        };
       });
-      if (isUbiquitous) ubiquitous[project]!.push(sourcePath);
+    const shared: IndexShared[] = [];
+    const ubiquitous: Record<string, string[]> = {};
+    const commonStartup = new Map<string, Set<string>>();
+    for (const project of [...this.projectPaths.keys()].sort()) {
+      const total = this.projectTotals.get(project) ?? 0;
+      ubiquitous[project] = [];
+      const common = new Set<string>();
+      const paths = this.projectPaths.get(project)!;
+      for (const sourcePath of [...paths.keys()].sort(comparePaths)) {
+        const counts = paths.get(sourcePath)!;
+        const frequency = total === 0 ? 0 : counts.postLoad / total;
+        const isUbiquitous = total >= 2 && frequency >= UBIQUITOUS_THRESHOLD;
+        shared.push({
+          project,
+          path: sourcePath,
+          eligibleCases: total,
+          startupCases: counts.startup,
+          postLoadCases: counts.postLoad,
+          frequency: Number(frequency.toFixed(6)),
+          ubiquitous: isUbiquitous,
+        });
+        if (isUbiquitous) ubiquitous[project].push(sourcePath);
+        if (total > 0 && counts.startup === total) common.add(sourcePath);
+      }
+      commonStartup.set(project, common);
     }
+    return {
+      sources,
+      shared,
+      ubiquitous,
+      overlap: overlapMetricsFromSamples(this.projectTotals, this.samples, commonStartup),
+    };
   }
-  return { shared, ubiquitous };
 }
 
-function average(values: number[]): number {
-  return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
-}
+type ReducedJourney = { postLoad: Set<string>; loaded: Set<string> };
 
-type JourneySets = { startup: Set<string>; postLoad: Set<string>; loaded: Set<string> };
+function filterOutCommon(values: Set<string>, common: Set<string>): Set<string> {
+  return new Set([...values].filter((item) => !common.has(item)));
+}
 
 function setIntersection(left: Set<string>, right: Set<string>): number {
   return [...left].filter((item) => right.has(item)).length;
@@ -727,77 +801,84 @@ function setDifference(left: Set<string>, right: Set<string>): number {
     .length;
 }
 
-function setJaccard(left: Set<string>, right: Set<string>, intersection: number): number {
+function setJaccard(left: Set<string>, right: Set<string>, intersection: number): number | null {
   const union = left.size + right.size - intersection;
-  return union === 0 ? 0 : intersection / union;
+  return union === 0 ? null : intersection / union;
 }
 
-function pairJourneyOverlap(a: JourneySets, b: JourneySets, commonStartup: Set<string>) {
+function pairJourneyOverlap(a: ReducedJourney, b: ReducedJourney) {
   const loadedIntersection = setIntersection(a.loaded, b.loaded);
-  const postA = new Set([...a.postLoad].filter((item) => !commonStartup.has(item)));
-  const postB = new Set([...b.postLoad].filter((item) => !commonStartup.has(item)));
-  const postIntersection = setIntersection(postA, postB);
+  const postLoadIntersection = setIntersection(a.postLoad, b.postLoad);
   return {
     loadedIntersection,
     loadedDifference: setDifference(a.loaded, b.loaded),
     loadedJaccard: setJaccard(a.loaded, b.loaded, loadedIntersection),
-    postIntersection,
-    postDifference: setDifference(postA, postB),
-    postJaccard: setJaccard(postA, postB, postIntersection),
+    postLoadIntersection,
+    postLoadDifference: setDifference(a.postLoad, b.postLoad),
+    postLoadJaccard: setJaccard(a.postLoad, b.postLoad, postLoadIntersection),
   };
 }
 
-function overlapMetricForProject(project: string, journeys: JourneySets[]): IndexOverlap {
-  const commonStartup = new Set<string>();
-  for (const sourcePath of journeys[0]?.startup ?? []) {
-    if (journeys.every((journey) => journey.startup.has(sourcePath))) commonStartup.add(sourcePath);
-  }
+function average(values: number[]): number {
+  return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function averageNullable(values: Array<number | null>): number | null {
+  if (values.length === 0 || values.some((value) => value === null)) return null;
+  return average(values as number[]);
+}
+
+function overlapMetricForProject(
+  project: string,
+  distinctJourneys: number,
+  sampled: JourneySample[],
+  commonStartup: Set<string>,
+): IndexOverlap {
+  const reduced = sampled.map((item) => ({
+    postLoad: filterOutCommon(item.sets.postLoad, commonStartup),
+    loaded: filterOutCommon(item.sets.loaded, commonStartup),
+  }));
   const pairs = [];
-  for (let left = 0; left < journeys.length; left += 1) {
-    for (let right = left + 1; right < journeys.length; right += 1) {
-      pairs.push(pairJourneyOverlap(journeys[left]!, journeys[right]!, commonStartup));
+  for (let left = 0; left < reduced.length; left += 1) {
+    for (let right = left + 1; right < reduced.length; right += 1) {
+      pairs.push(pairJourneyOverlap(reduced[left]!, reduced[right]!));
     }
   }
-  const distinct = journeys.length;
-  const postJaccard = distinct < 2 ? null : average(pairs.map((pair) => pair.postJaccard));
+  const postLoadJaccard = averageNullable(pairs.map((pair) => pair.postLoadJaccard));
   return {
     project,
-    distinctJourneys: distinct,
+    distinctJourneys,
+    comparedJourneys: sampled.length,
+    comparedPairs: pairs.length,
+    sampled: sampled.length < distinctJourneys,
     commonStartupPaths: commonStartup.size,
     loadedIntersection: average(pairs.map((pair) => pair.loadedIntersection)),
     loadedDifference: average(pairs.map((pair) => pair.loadedDifference)),
-    loadedJaccard: distinct < 2 ? null : average(pairs.map((pair) => pair.loadedJaccard)),
-    postLoadIntersection: average(pairs.map((pair) => pair.postIntersection)),
-    postLoadDifference: average(pairs.map((pair) => pair.postDifference)),
-    postLoadJaccard: postJaccard,
-    weakSeparation: postJaccard === null || postJaccard >= 0.5,
+    loadedJaccard: averageNullable(pairs.map((pair) => pair.loadedJaccard)),
+    postLoadIntersection: average(pairs.map((pair) => pair.postLoadIntersection)),
+    postLoadDifference: average(pairs.map((pair) => pair.postLoadDifference)),
+    postLoadJaccard,
+    weakSeparation: postLoadJaccard === null || postLoadJaccard >= 0.5,
   };
 }
 
-function journeySets(sources: ReturnType<typeof decodeCoverageSources>): JourneySets {
-  return {
-    startup: new Set(sources.filter((item) => item.startup > 0).map((item) => item.path)),
-    postLoad: new Set(sources.filter((item) => item.postLoad > 0).map((item) => item.path)),
-    loaded: new Set(sources.filter((item) => item.loaded > 0).map((item) => item.path)),
-  };
-}
-
-function overlapMetrics(
-  cases: IndexCase[],
-  primarySources: Map<number, CoverageAttemptRecord>,
+function overlapMetricsFromSamples(
+  totals: Map<string, number>,
+  samples: Map<string, JourneySample[]>,
+  commonStartup: Map<string, Set<string>>,
 ): IndexOverlap[] {
-  const byProject = new Map<string, JourneySets[]>();
-  for (const [caseIndex, record] of primarySources) {
-    const project = cases[caseIndex]!.project;
-    byProject.set(project, [
-      ...(byProject.get(project) ?? []),
-      journeySets(decodeCoverageSources(record.sources)),
-    ]);
-  }
-  return [...byProject.keys()]
+  return [...totals.keys()]
     .sort()
-    .map((project) => overlapMetricForProject(project, byProject.get(project)!));
+    .map((project) =>
+      overlapMetricForProject(
+        project,
+        totals.get(project) ?? 0,
+        samples.get(project) ?? [],
+        commonStartup.get(project) ?? new Set<string>(),
+      ),
+    );
 }
+
 function encodeIndex(index: SourceIndex): { json: string; bytes: number } {
   let bytes = 0;
   let json = "";
@@ -872,16 +953,20 @@ function resolveSourceContext(options: {
   return { source, catalog, catalogDigest, manifests };
 }
 
+type MetadataSummary = { build: BuildIdentity; collectionMs: number };
+
 function validateCollectedLineage(
-  metadataList: CoverageShardMetadata[],
+  metadataList: MetadataSummary[],
   options: { buildDigest: string; lookupBytes?: number | null },
   source: SourceContext["source"],
 ): void {
   for (const metadata of metadataList) {
-    if (metadata.build.revision !== source.sha)
+    if (metadata.build.revision !== source.sha) {
       throw new SourceIndexError("revision-lineage-mismatch");
-    if (metadata.build.digest !== options.buildDigest)
+    }
+    if (metadata.build.digest !== options.buildDigest) {
       throw new SourceIndexError("build-lineage-mismatch");
+    }
     if (
       options.lookupBytes !== undefined &&
       options.lookupBytes !== null &&
@@ -893,34 +978,22 @@ function validateCollectedLineage(
   }
 }
 
-function groupObservations(
-  catalog: CatalogCase[],
-  observations: ObservationEntry[],
-): Map<string, ObservationEntry[]> {
-  const grouped = new Map<string, ObservationEntry[]>();
-  for (const entry of observations) {
-    const owner = ownerForCase(catalog, entry.observation.project, entry.observation.testId ?? "");
-    if (!owner) throw new SourceIndexError("unknown-observation-case");
-    const key = `${owner.project}::${owner.file}::${owner.testId}`;
-    grouped.set(key, [...(grouped.get(key) ?? []), entry]);
-  }
-  return grouped;
-}
-
 function validateCoverageMatch(
   observation: TimingObservation,
-  coverage: { envelope: CoverageEnvelope },
+  coverage: CoverageEvidence,
   producer: IndexProducer,
 ): void {
-  const record = coverage.envelope.record;
+  const record = coverage.record;
   const expected = observation.expectedStatus ?? "passed";
   const recordExpected = record.expectedStatus ?? "passed";
   if (
     record.status !== observation.status ||
     recordExpected !== expected ||
-    coverage.envelope.producer.cohort !== producer.cohort ||
-    coverage.envelope.producer.shard !== producer.shard ||
-    coverage.envelope.producer.partition !== producer.partition
+    coverage.producer.cohort !== producer.cohort ||
+    coverage.producer.shard !== producer.shard ||
+    coverage.producer.partition !== producer.partition ||
+    coverage.producer.attempt !== producer.attempt ||
+    coverage.producer.blobDigest !== producer.blobDigest
   ) {
     throw new SourceIndexError("attempt-conflict");
   }
@@ -930,21 +1003,35 @@ function buildCaseAttempt(context: {
   entry: ObservationEntry;
   catalogCase: CatalogCase;
   producer: IndexProducer;
-  coverageByKey: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>;
+  coverageByKey: Map<string, CoverageEvidence>;
   consumed: Set<string>;
   reasonCounts: Record<string, number>;
-}): { attempt: IndexAttempt; record?: CoverageAttemptRecord; gap: boolean } {
+}): {
+  attempt: IndexAttempt;
+  record?: CoverageRecordSummary;
+  gap: boolean;
+} {
   const { entry, catalogCase, producer, coverageByKey, consumed, reasonCounts } = context;
   const observation = entry.observation;
   const retry = observation.retry ?? 0;
-  const coverageKey = `${catalogCase.project}::${catalogCase.file}::${catalogCase.testId}::0::${retry}`;
+  const coverageKey = coverageAttemptKey(
+    catalogCase.project,
+    catalogCase.file,
+    catalogCase.testId,
+    0,
+    retry,
+  );
   const coverage = coverageByKey.get(coverageKey);
   if (coverage) {
     consumed.add(coverageKey);
     validateCoverageMatch(observation, coverage, producer);
   }
-  const record = coverage?.envelope.record;
-  const reasons = record ? record.reasons : (["missing-record"] as CoverageReason[]);
+  const expectedSkip = isExpectedSkip(observation);
+  const record = coverage?.record;
+  let reasons: CoverageReason[];
+  if (record) reasons = [...record.reasons];
+  else if (expectedSkip) reasons = [];
+  else reasons = ["missing-record"];
   for (const reason of reasons) reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
   return {
     attempt: {
@@ -952,21 +1039,22 @@ function buildCaseAttempt(context: {
       repeat: 0,
       status: observation.status,
       expectedStatus: observation.expectedStatus ?? null,
-      complete: record?.complete ?? false,
+      complete: record?.complete ?? expectedSkip,
       reasons,
-      counts: record?.counts ?? { ...ZERO_COUNTS },
+      counts: record ? { ...record.counts } : { ...EMPTY_COUNTS },
     },
     record,
-    gap: !record || !record.complete,
+    gap: record ? !record.complete : !expectedSkip,
   };
 }
+
 function buildIndexCase(
   catalogCase: CatalogCase,
   entries: ObservationEntry[],
-  coverageByKey: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>,
+  coverageByKey: Map<string, CoverageEvidence>,
   consumed: Set<string>,
   reasonCounts: Record<string, number>,
-): { item: IndexCase; record?: CoverageAttemptRecord; gap: boolean } {
+): { item: IndexCase; record?: CoverageRecordSummary; gap: boolean } {
   const sorted = [...entries].sort(
     (left, right) => (left.observation.retry ?? 0) - (right.observation.retry ?? 0),
   );
@@ -976,7 +1064,7 @@ function buildIndexCase(
   }
   const attempts: IndexAttempt[] = [];
   let gap = false;
-  let primaryRecord: CoverageAttemptRecord | undefined;
+  let primaryRecord: CoverageRecordSummary | undefined;
   for (const entry of sorted) {
     const built = buildCaseAttempt({
       entry,
@@ -1017,39 +1105,37 @@ function buildIndexCase(
   };
 }
 
-function addSourcePosting(
-  postings: Map<string, { startup: number[]; postLoad: number[]; loaded: number[] }>,
-  sourceEntry: { path: string; startup: number; postLoad: number; loaded: number },
-  caseIndex: number,
-): void {
-  const posting = postings.get(sourceEntry.path) ?? { startup: [], postLoad: [], loaded: [] };
-  if (sourceEntry.startup > 0) posting.startup.push(caseIndex);
-  if (sourceEntry.postLoad > 0) posting.postLoad.push(caseIndex);
-  if (sourceEntry.loaded > 0) posting.loaded.push(caseIndex);
-  postings.set(sourceEntry.path, posting);
+function caseReasons(
+  attempts: IndexAttempt[],
+  primary: boolean,
+  statuses: CoverageStatus[],
+): CoverageReason[] {
+  if (primary) return [];
+  const reasons = new Set<CoverageReason>();
+  for (const attempt of attempts) {
+    attempt.reasons.forEach((reason) => reasons.add(reason));
+    if (!attempt.complete) reasons.add("incomplete-coverage");
+  }
+  if (attempts.length > 1 && statuses.at(-1) === "passed") reasons.add("passed-after-retry");
+  if (statuses.length === 1 && statuses[0] === "skipped") reasons.add("skipped");
+  if (statuses.at(-1) === "failed") reasons.add("failed");
+  if (statuses.at(-1) === "timedOut") reasons.add("timed-out");
+  if (statuses.at(-1) === "interrupted") reasons.add("interrupted");
+  return normalizeSourceReasons(reasons);
 }
 
-function buildIndexSources(primaryRecords: Map<number, CoverageAttemptRecord>): IndexSource[] {
-  const postings = new Map<string, { startup: number[]; postLoad: number[]; loaded: number[] }>();
-  for (const [caseIndex, record] of primaryRecords) {
-    for (const sourceEntry of decodeCoverageSources(record.sources)) {
-      addSourcePosting(postings, sourceEntry, caseIndex);
-    }
+function aggregateCounts(records: CoverageRecordSummary[]): SourceIndex["metrics"]["counts"] {
+  const totals = { mapped: 0, unmapped: 0, excluded: 0, total: 0 };
+  for (const record of records) {
+    totals.mapped += record.counts.mapped;
+    totals.unmapped += record.counts.unmapped;
+    totals.excluded += record.counts.excluded;
+    totals.total += record.counts.total;
   }
-  return [...postings.keys()]
-    .filter((sourcePath) => isSafeSourcePath(sourcePath))
-    .sort()
-    .map((sourcePath) => {
-      const posting = postings.get(sourcePath)!;
-      const loaded = [...new Set(posting.loaded)].sort((a, b) => a - b);
-      return {
-        path: sourcePath,
-        startup: [...new Set(posting.startup)].sort((a, b) => a - b),
-        postLoad: [...new Set(posting.postLoad)].sort((a, b) => a - b),
-        loaded,
-        loadedCount: loaded.length,
-      };
-    });
+  return {
+    ...totals,
+    mappedFraction: totals.total === 0 ? null : Number((totals.mapped / totals.total).toFixed(6)),
+  };
 }
 
 function buildProducers(observations: ObservationEntry[]): IndexProducer[] {
@@ -1077,20 +1163,20 @@ function sortCatalogCases(catalog: CatalogCase[]): CatalogCase[] {
 function collectIndexCases(
   catalog: CatalogCase[],
   observationsByCase: Map<string, ObservationEntry[]>,
-  coverages: Map<string, { envelope: CoverageEnvelope; producer: IndexProducer }>,
+  coverages: Map<string, CoverageEvidence>,
 ): {
   cases: IndexCase[];
-  primaryRecords: Map<number, CoverageAttemptRecord>;
+  primaryRecords: Map<number, CoverageRecordSummary>;
   reasonCounts: Record<string, number>;
   partial: boolean;
 } {
   const consumed = new Set<string>();
   const reasonCounts: Record<string, number> = {};
   const cases: IndexCase[] = [];
-  const primaryRecords = new Map<number, CoverageAttemptRecord>();
+  const primaryRecords = new Map<number, CoverageRecordSummary>();
   let partial = false;
   for (const catalogCase of sortCatalogCases(catalog)) {
-    const key = `${catalogCase.project}::${catalogCase.file}::${catalogCase.testId}`;
+    const key = caseKey(catalogCase.project, catalogCase.file, catalogCase.testId);
     const entries = observationsByCase.get(key) ?? [];
     if (entries.length === 0) throw new SourceIndexError("missing-observation");
     const built = buildIndexCase(catalogCase, entries, coverages, consumed, reasonCounts);
@@ -1103,6 +1189,242 @@ function collectIndexCases(
   return { cases, primaryRecords, reasonCounts, partial };
 }
 
+type CollectOptions = {
+  inputDir: string;
+  catalog: CatalogCase[];
+  manifests: Record<Cohort, ShardManifest>;
+  partitionsByShard: Map<string, number[]>;
+  zipDigests: Map<string, string>;
+  reportAttempt: number;
+  entriesByCase: Map<string, ObservationEntry[]>;
+  accumulator: PrimaryCoverageAccumulator;
+  deadlineMs?: number;
+};
+
+function assertDeadline(deadlineMs?: number): void {
+  if (deadlineMs !== undefined && Date.now() > deadlineMs) {
+    throw new SourceIndexError("report-budget-exceeded");
+  }
+}
+
+function collectShardEnvelopeCoverage(context: {
+  metadata: CoverageShardMetadata;
+  envelope: CoverageShardEnvelope;
+  options: CollectOptions;
+  cohort: Cohort;
+  shard: ShardManifest["shards"][number];
+  recordsByPartition: Map<number, number>;
+  coverages: Map<string, CoverageEvidence>;
+}): void {
+  const { metadata, envelope, options, cohort, shard, recordsByPartition, coverages } = context;
+  const partition = metadata.partitions.find(
+    (part) => part.partition === envelope.producer.partition,
+  );
+  validCoverageEnvelopeLineage({
+    metadata,
+    envelope,
+    reportAttempt: options.reportAttempt,
+    partition,
+  });
+  const blobDigest = partition!.blobDigest;
+  if (!blobDigest) throw new SourceIndexError("partition-lineage-mismatch");
+  recordsByPartition.set(
+    envelope.producer.partition,
+    (recordsByPartition.get(envelope.producer.partition) ?? 0) + 1,
+  );
+  const resolved = resolveEnvelopeOwner({ envelope, catalog: options.catalog, shard });
+  const coverageKey = coverageAttemptKey(
+    resolved.project,
+    resolved.file,
+    resolved.testId,
+    envelope.record.repeat,
+    envelope.record.retry,
+  );
+  if (coverages.has(coverageKey)) throw new SourceIndexError("duplicate-coverage");
+  const producer: IndexProducer = {
+    cohort,
+    shard: shard.index,
+    partition: envelope.producer.partition,
+    attempt: options.reportAttempt,
+    blobDigest,
+  };
+  const summary = compactRecordSummary(envelope.record);
+  coverages.set(coverageKey, { record: summary, producer });
+  const sources = decodeCompactRecordSources(metadata.paths, envelope.record);
+  options.accumulator.validateSources(sources);
+  const entries = options.entriesByCase.get(
+    caseKey(resolved.project, resolved.file, resolved.testId),
+  );
+  if (recordPotentialPrimary(entries, summary)) {
+    options.accumulator.addPrimary(resolved, summary, sources);
+  }
+}
+
+function readShardCoverage(
+  options: CollectOptions,
+  cohort: Cohort,
+  shard: ShardManifest["shards"][number],
+  coverages: Map<string, CoverageEvidence>,
+): { metadata: MetadataSummary; bytes: number } {
+  const parsed = readCoverageMetadata(
+    path.join(options.inputDir, `coverage-${cohort}-${shard.index}-metadata.json`),
+  );
+  const metadata = parsed.metadata;
+  const manifest = options.manifests[cohort];
+  if (
+    !validCoverageMetadataLineage(
+      metadata,
+      cohort,
+      shard.index,
+      manifest.shardCount,
+      options.reportAttempt,
+    )
+  ) {
+    throw new SourceIndexError("shard-lineage-mismatch");
+  }
+  const recorded = metadata.partitions.map((part) => part.partition).sort((a, b) => a - b);
+  if (
+    !validPartitionSet(options.partitionsByShard.get(`${cohort}:${shard.index}`) ?? [], recorded)
+  ) {
+    throw new SourceIndexError("partition-lineage-mismatch");
+  }
+  for (const part of metadata.partitions) {
+    const zipDigest = options.zipDigests.get(`${cohort}:${shard.index}:${part.partition}`);
+    if (part.attempt !== options.reportAttempt || !zipDigest || part.blobDigest !== zipDigest) {
+      throw new SourceIndexError("partition-lineage-mismatch");
+    }
+  }
+  const recordsByPartition = new Map<number, number>();
+  for (const envelope of metadata.envelopes) {
+    assertDeadline(options.deadlineMs);
+    collectShardEnvelopeCoverage({
+      metadata,
+      envelope,
+      options,
+      cohort,
+      shard,
+      recordsByPartition,
+      coverages,
+    });
+  }
+  for (const part of metadata.partitions) {
+    if ((recordsByPartition.get(part.partition) ?? 0) !== part.records) {
+      throw new SourceIndexError("partition-record-count-mismatch");
+    }
+  }
+  return {
+    metadata: { build: metadata.build, collectionMs: metadata.collectionMs },
+    bytes: parsed.bytes,
+  };
+}
+
+function readShardCoverages(options: CollectOptions): {
+  coverages: Map<string, CoverageEvidence>;
+  metadata: MetadataSummary[];
+  shardBytes: number;
+} {
+  const coverages = new Map<string, CoverageEvidence>();
+  const metadata: MetadataSummary[] = [];
+  let shardBytes = 0;
+  for (const cohort of ["normal", "containers"] as const) {
+    for (const shard of options.manifests[cohort].shards) {
+      if (shard.files.length === 0) continue;
+      assertDeadline(options.deadlineMs);
+      const parsed = readShardCoverage(options, cohort, shard, coverages);
+      shardBytes += parsed.bytes;
+      metadata.push(parsed.metadata);
+    }
+  }
+  return { coverages, metadata, shardBytes };
+}
+
+function readZipObservations(
+  options: {
+    catalog: CatalogCase[];
+    manifests: Record<Cohort, ShardManifest>;
+    reportAttempt: number;
+    deadlineMs?: number;
+  },
+  zips: ScannedZip[],
+): ObservationEntry[] {
+  const observations: ObservationEntry[] = [];
+  for (const zip of zips) {
+    assertDeadline(options.deadlineMs);
+    const manifest = options.manifests[zip.cohort];
+    const shard = manifest.shards.find((item) => item.index === zip.shard);
+    if (!shard) throw new SourceIndexError("unknown-partition-zip");
+    const producer: IndexProducer = {
+      cohort: zip.cohort,
+      shard: zip.shard,
+      partition: zip.partition,
+      attempt: options.reportAttempt,
+      blobDigest: zip.digest,
+    };
+    let parsedObservations: TimingObservation[];
+    try {
+      parsedObservations = parseBlobReportJsonl(readBlobReportJsonl(zip.file));
+    } catch {
+      throw new SourceIndexError("invalid-zip");
+    }
+    if (parsedObservations.length === 0) throw new SourceIndexError("empty-zip");
+    for (const observation of parsedObservations) {
+      const owner = ownerForCase(options.catalog, observation.project, observation.testId ?? "");
+      if (!owner) throw new SourceIndexError("unknown-observation-case");
+      if (!shard.units.some((unit) => unit.id === `${owner.project}::${owner.file}`)) {
+        throw new SourceIndexError("assignment-mismatch");
+      }
+      observations.push({ observation: { ...observation, file: owner.file }, producer });
+    }
+  }
+  return observations;
+}
+
+function collectObservations(options: {
+  inputDir: string;
+  catalog: CatalogCase[];
+  manifests: Record<Cohort, ShardManifest>;
+  reportAttempt: number;
+  webRoot: string;
+  deadlineMs?: number;
+}): {
+  observations: ObservationEntry[];
+  coverages: Map<string, CoverageEvidence>;
+  metadata: MetadataSummary[];
+  shardBytes: number;
+  accumulator: PrimaryCoverageAccumulator;
+} {
+  const scanned = scanZipFiles(options.inputDir);
+  const zipDigests = new Map<string, string>();
+  for (const zip of scanned.zips) {
+    zipDigests.set(`${zip.cohort}:${zip.shard}:${zip.partition}`, zip.digest);
+  }
+  validateShardMetadata(options);
+  const observations = readZipObservations(options, scanned.zips);
+  try {
+    assertCatalogCoverage(
+      options.catalog,
+      observations.map(({ observation }) => observation),
+    );
+  } catch {
+    throw new SourceIndexError("native-coverage-mismatch");
+  }
+  const entriesByCase = groupObservations(options.catalog, observations);
+  const resolver = createRepoSourcePathResolver(path.resolve(options.webRoot, "../.."));
+  const sortedCatalog = sortCatalogCases(options.catalog);
+  const caseIndexes = new Map(
+    sortedCatalog.map((item, index) => [caseKey(item.project, item.file, item.testId), index]),
+  );
+  const accumulator = new PrimaryCoverageAccumulator(resolver, caseIndexes, sortedCatalog.length);
+  const coverage = readShardCoverages({
+    ...options,
+    partitionsByShard: scanned.partitionsByShard,
+    zipDigests,
+    entriesByCase,
+    accumulator,
+  });
+  return { observations, ...coverage, accumulator };
+}
+
 export function buildSourceIndex(options: {
   webRoot: string;
   inputDir: string;
@@ -1112,8 +1434,10 @@ export function buildSourceIndex(options: {
   lookupBytes?: number | null;
   env?: NodeJS.ProcessEnv;
   mergeMs?: number;
+  deadlineMs?: number;
 }): SourceIndex {
   const started = Date.now();
+  assertDeadline(options.deadlineMs);
   const env = options.env ?? process.env;
   const context = resolveSourceContext({ ...options, env });
   let collected: ReturnType<typeof collectObservations>;
@@ -1123,6 +1447,8 @@ export function buildSourceIndex(options: {
       catalog: context.catalog,
       manifests: context.manifests,
       reportAttempt: context.source.reportAttempt,
+      webRoot: options.webRoot,
+      deadlineMs: options.deadlineMs,
     });
   } catch (error) {
     if (error instanceof SourceIndexError) throw error;
@@ -1135,8 +1461,13 @@ export function buildSourceIndex(options: {
     observationsByCase,
     collected.coverages,
   );
-  const sources = buildIndexSources(primaryRecords);
-  const { shared, ubiquitous } = sharedMetrics(cases, primaryRecords);
+  const indexedPrimary = [...primaryRecords.keys()].sort((a, b) => a - b);
+  const collectedPrimary = [...collected.accumulator.primaryCases].sort((a, b) => a - b);
+  if (indexedPrimary.join(",") !== collectedPrimary.join(",")) {
+    throw new SourceIndexError("invalid-record");
+  }
+  assertDeadline(options.deadlineMs);
+  const accumulated = collected.accumulator.finalize();
   const sortedReasons = Object.fromEntries(
     Object.entries(reasonCounts).sort(([left], [right]) => left.localeCompare(right)),
   );
@@ -1160,7 +1491,7 @@ export function buildSourceIndex(options: {
     },
     producers: buildProducers(collected.observations),
     cases,
-    sources,
+    sources: accumulated.sources,
     metrics: {
       expectedCases: context.catalog.length,
       eligibleCases: primaryRecords.size,
@@ -1181,14 +1512,16 @@ export function buildSourceIndex(options: {
         collectionMs: metadataCollectionMs,
         mergeMs: options.mergeMs ?? Math.max(0, Date.now() - started),
       },
-      shared,
-      ubiquitous,
-      overlap: overlapMetrics(cases, primaryRecords),
+      shared: accumulated.shared,
+      ubiquitous: accumulated.ubiquitous,
+      overlap: accumulated.overlap,
     },
   };
+  assertDeadline(options.deadlineMs);
   encodeIndex(index);
   return index;
 }
+
 export function serializeSourceIndex(index: SourceIndex): string {
   return encodeIndex(index).json;
 }
@@ -1203,7 +1536,7 @@ function localIdentity(attemptsPath: string, rawNames: string[]): CoverageEnvelo
   const firstFile = rawNames.find((name) => /^attempt-[a-f0-9]{40}\.json$/.test(name));
   if (!firstFile) return null;
   try {
-    return parseCoverageEnvelope(fs.readFileSync(path.join(attemptsPath, firstFile)));
+    return parseCoverageEnvelope(path.join(attemptsPath, firstFile));
   } catch {
     return null;
   }
@@ -1261,6 +1594,7 @@ function localSummary(
       mappedFraction: total === 0 ? null : Number((mapped / total).toFixed(6)),
       collectedMs: cases.reduce((sum, item) => sum + item.collectionMs, 0),
       profilerMs: cases.reduce((sum, item) => sum + item.profilerMs, 0),
+      pages: cases.reduce((sum, item) => sum + item.counts.pages, 0),
     },
     bytes: {
       lookup: metadata.build.lookupBytes,
@@ -1270,31 +1604,93 @@ function localSummary(
   };
 }
 
-function localComparisons(sets: Map<string, CoverageAttemptRecord[]>): Record<string, unknown> {
-  const comparison: Record<string, unknown> = {};
-  const names = [...sets.keys()].sort();
-  for (let left = 0; left < names.length; left += 1) {
-    for (let right = left + 1; right < names.length; right += 1) {
-      const aPaths = new Set(
-        sets
-          .get(names[left]!)!
-          .flatMap((record) => decodeCoverageSources(record.sources).map((source) => source.path)),
-      );
-      const bPaths = new Set(
-        sets
-          .get(names[right]!)!
-          .flatMap((record) => decodeCoverageSources(record.sources).map((source) => source.path)),
-      );
-      const intersection = setIntersection(aPaths, bPaths);
-      const union = new Set([...aPaths, ...bPaths]).size;
-      comparison[`${names[left]}~${names[right]}`] = {
-        intersection,
-        difference: union - intersection,
-        jaccard: union === 0 ? null : Number((intersection / union).toFixed(6)),
-      };
-    }
+type LocalPair = {
+  left: string;
+  right: string;
+  loadedIntersection: number;
+  loadedDifference: number;
+  loadedJaccard: number | null;
+  postLoadIntersection: number;
+  postLoadDifference: number;
+  postLoadJaccard: number | null;
+};
+
+function localCaseLabel(record: CoverageAttemptRecord): string {
+  return `${record.project} ${record.declaredFile ?? "unknown"} ${record.testId} retry=${record.retry}`;
+}
+
+function localProjectOverlaps(
+  records: CoverageAttemptRecord[],
+): Record<string, IndexOverlap & { journeys: unknown[]; pairs: LocalPair[] }> {
+  const byProject = new Map<string, CoverageAttemptRecord[]>();
+  for (const record of records) {
+    byProject.set(record.project, [...(byProject.get(record.project) ?? []), record]);
   }
-  return comparison;
+  const result: Record<string, IndexOverlap & { journeys: unknown[]; pairs: LocalPair[] }> = {};
+  for (const project of [...byProject.keys()].sort()) {
+    const sorted = [...byProject.get(project)!].sort(
+      (left, right) =>
+        (left.declaredFile ?? "").localeCompare(right.declaredFile ?? "") ||
+        left.testId.localeCompare(right.testId) ||
+        left.retry - right.retry,
+    );
+    const selected = sorted.slice(0, MAX_OVERLAP_JOURNEYS);
+    const decoded = selected.map((record) => decodeCoverageSources(record.sources));
+    const commonStartup = new Set<string>();
+    const firstStartup = journeySets(decoded[0] ?? []).startup;
+    for (const sourcePath of firstStartup) {
+      if (decoded.every((sources) => journeySets(sources).startup.has(sourcePath))) {
+        commonStartup.add(sourcePath);
+      }
+    }
+    const samples: JourneySample[] = decoded.map((sources, index) => ({
+      caseIndex: index,
+      sets: journeySets(sources),
+    }));
+    const overlap = overlapMetricForProject(project, sorted.length, samples, commonStartup);
+    const reduced = samples.map((sample) => ({
+      postLoad: filterOutCommon(sample.sets.postLoad, commonStartup),
+      loaded: filterOutCommon(sample.sets.loaded, commonStartup),
+    }));
+    const pairs: LocalPair[] = [];
+    for (let left = 0; left < selected.length; left += 1) {
+      for (let right = left + 1; right < selected.length; right += 1) {
+        const pair = pairJourneyOverlap(reduced[left]!, reduced[right]!);
+        pairs.push({
+          left: localCaseLabel(selected[left]!),
+          right: localCaseLabel(selected[right]!),
+          loadedIntersection: pair.loadedIntersection,
+          loadedDifference: pair.loadedDifference,
+          loadedJaccard: pair.loadedJaccard,
+          postLoadIntersection: pair.postLoadIntersection,
+          postLoadDifference: pair.postLoadDifference,
+          postLoadJaccard: pair.postLoadJaccard,
+        });
+      }
+    }
+    const journeys = selected.map((record, index) => {
+      const sets = samples[index]!.sets;
+      return {
+        label: localCaseLabel(record),
+        startup: sets.startup.size,
+        postLoad: sets.postLoad.size,
+        loaded: sets.loaded.size,
+      };
+    });
+    result[project] = { ...overlap, journeys, pairs };
+  }
+  return result;
+}
+
+function localComparisons(sets: Map<string, CoverageAttemptRecord[]>): Record<string, unknown> {
+  const bySample: Record<string, unknown> = {};
+  const all: CoverageAttemptRecord[] = [];
+  for (const name of [...sets.keys()].sort()) {
+    const records = sets.get(name)!;
+    bySample[name] = localProjectOverlaps(records);
+    all.push(...records);
+  }
+  return { bySample, combined: localProjectOverlaps(all) };
 }
 
 export function localReadback(sampleDir: string): Record<string, unknown> {
@@ -1324,7 +1720,7 @@ export function localReadback(sampleDir: string): Record<string, unknown> {
       collectionMs: 0,
     });
     const envelopes = metadata.complete ? metadata.envelopes : [];
-    const records = envelopes.map((item) => item.record);
+    const records = envelopes.map((item) => expandShardEnvelope(metadata, item));
     const attemptBytes = rawNames.reduce((sum, name) => {
       try {
         return sum + fs.lstatSync(path.join(attemptsPath, name)).size;
@@ -1343,6 +1739,7 @@ export function localReadback(sampleDir: string): Record<string, unknown> {
     comparison: localComparisons(sampleSets),
   };
 }
+
 function parseArguments(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -1360,21 +1757,39 @@ function parseArguments(argv: string[]): Record<string, string> {
   return args;
 }
 
-function runCli(): void {
-  const args = parseArguments(process.argv.slice(2));
-  if (args.local) {
-    process.stdout.write(`${JSON.stringify(localReadback(path.resolve(args.local)), null, 2)}\n`);
-    return;
-  }
-  if (!args.input || !args.output || !args["manifest-dir"] || !args.catalog) {
+export function remainingReportBudgetSeconds(
+  env: NodeJS.ProcessEnv,
+  nowMs = Date.now(),
+): number | null {
+  const raw = env.KANDEV_E2E_REPORT_STARTED_AT;
+  if (raw === undefined || raw === "") return REPORT_BUDGET_SECONDS;
+  if (!/^[0-9]+$/.test(raw)) return null;
+  const startedSeconds = Number(raw);
+  if (!Number.isSafeInteger(startedSeconds) || startedSeconds <= 0) return null;
+  const elapsedSeconds = Math.max(0, nowMs / 1000 - startedSeconds);
+  return Math.floor(REPORT_BUDGET_SECONDS - elapsedSeconds);
+}
+
+function optionalDeadlineMs(remainingSeconds: number, nowMs: number): number {
+  const fromReport = Math.max(1, remainingSeconds - 2) * 1000;
+  return nowMs + Math.min(REPORT_OPTIONAL_CAP_MS, fromReport);
+}
+
+function reportOutputPath(args: Record<string, string>): string | null {
+  return args.output ? path.resolve(args.output) : null;
+}
+
+function runReportCli(args: Record<string, string>): void {
+  const outputPath = reportOutputPath(args);
+  if (outputPath) fs.rmSync(outputPath, { force: true });
+  if (!args.input || !outputPath || !args["manifest-dir"] || !args.catalog) {
     throw new Error(
       "Usage: source-index.ts --input <blob-dir> --manifest-dir <dir> --catalog <file> --output <file> --build-digest <sha256>",
     );
   }
-  const remaining = process.env.KANDEV_E2E_REPORT_STARTED_AT
-    ? 480 - Math.floor((Date.now() - Number(process.env.KANDEV_E2E_REPORT_STARTED_AT)) / 1000)
-    : 480;
-  if (!Number.isFinite(remaining) || remaining < 60) {
+  const now = Date.now();
+  const remaining = remainingReportBudgetSeconds(process.env, now);
+  if (remaining === null || remaining < REPORT_MIN_REMAINING_SECONDS) {
     console.log("source coverage index: skipped (low remaining report budget)");
     return;
   }
@@ -1389,19 +1804,30 @@ function runCli(): void {
       catalogPath: path.resolve(args.catalog),
       buildDigest: args["build-digest"] ?? process.env.KANDEV_E2E_SOURCE_LOOKUP_DIGEST ?? "",
       lookupBytes,
+      deadlineMs: optionalDeadlineMs(remaining, now),
     });
     const json = serializeSourceIndex(index);
-    fs.mkdirSync(path.dirname(path.resolve(args.output)), { recursive: true });
-    const temporary = `${path.resolve(args.output)}.${process.pid}.tmp`;
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    const temporary = `${outputPath}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, `${json}\n`);
-    fs.renameSync(temporary, path.resolve(args.output));
+    fs.renameSync(temporary, outputPath);
     console.log(
       `source coverage index: state=${index.state} eligible=${index.metrics.eligibleCases}/${index.metrics.expectedCases}`,
     );
   } catch (error) {
     const code = error instanceof SourceIndexError ? error.code : "invalid";
     console.log(`source coverage index: not published (${code})`);
+    process.exitCode = 1;
   }
+}
+
+function runCli(): void {
+  const args = parseArguments(process.argv.slice(2));
+  if (args.local) {
+    process.stdout.write(`${JSON.stringify(localReadback(path.resolve(args.local)), null, 2)}\n`);
+    return;
+  }
+  runReportCli(args);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

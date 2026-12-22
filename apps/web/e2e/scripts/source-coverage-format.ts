@@ -138,6 +138,22 @@ export type CoverageEnvelope = {
   build: BuildIdentity;
   record: CoverageAttemptRecord;
 };
+export type CoverageShardPosting = { startup: string; postLoad: string; loaded: string };
+export type CompactCoverageRecord = Omit<CoverageAttemptRecord, "sources"> & {
+  postings: CoverageShardPosting;
+};
+export type CoverageShardEnvelope = {
+  version: 1;
+  producer: CoverageProducer;
+  build: BuildIdentity;
+  record: CompactCoverageRecord;
+};
+export type CoverageShardPartition = {
+  partition: number;
+  attempt: number;
+  records: number;
+  blobDigest: string | null;
+};
 export type CoverageShardMetadata = {
   version: 1;
   cohort: string;
@@ -147,10 +163,128 @@ export type CoverageShardMetadata = {
   build: BuildIdentity;
   complete: boolean;
   reasons: CoverageReason[];
-  partitions: Array<{ partition: number; attempt: number; records: number }>;
-  envelopes: CoverageEnvelope[];
+  partitions: CoverageShardPartition[];
+  paths: string[];
+  envelopes: CoverageShardEnvelope[];
   collectionMs: number;
 };
+
+function comparePaths(left: string, right: string): number {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+}
+
+export function encodeVarints(values: number[]): string {
+  const bytes: number[] = [];
+  for (const value of values) {
+    let remaining = value;
+    do {
+      let byte = remaining % 128;
+      remaining = Math.floor(remaining / 128);
+      if (remaining > 0) byte |= 128;
+      bytes.push(byte);
+    } while (remaining > 0);
+  }
+  return Buffer.from(bytes).toString("base64");
+}
+
+export function decodeVarints(encoded: string): number[] | null {
+  if (typeof encoded !== "string" || encoded.length > 4 * 1024 * 1024) return null;
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    return null;
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.toString("base64") !== encoded) return null;
+  const values: number[] = [];
+  let current = 0;
+  let shift = 0;
+  for (const byte of bytes) {
+    current += (byte & 127) * 2 ** shift;
+    if (!Number.isSafeInteger(current)) return null;
+    shift += 7;
+    if (shift > 49) return null;
+    if ((byte & 128) === 0) {
+      values.push(current);
+      current = 0;
+      shift = 0;
+    }
+  }
+  if (shift !== 0) return null;
+  return values;
+}
+
+export function encodeCoveragePosting(entries: Array<[id: number, units: number]>): string {
+  const values: number[] = [];
+  let previous = 0;
+  for (const [id, units] of [...entries].sort((left, right) => left[0] - right[0])) {
+    if (!isInt(id) || id < 0 || !isInt(units, 1, Number.MAX_SAFE_INTEGER)) {
+      throw new SourceIndexError("invalid-posting");
+    }
+    values.push(id - previous, units);
+    previous = id;
+  }
+  return encodeVarints(values);
+}
+
+export function decodeCoveragePosting(
+  encoded: string,
+  pathCount: number,
+): Array<[id: number, units: number]> {
+  const values = decodeVarints(encoded);
+  if (!values || values.length % 2 !== 0) throw new SourceIndexError("invalid-posting");
+  const entries: Array<[id: number, units: number]> = [];
+  let previous = 0;
+  for (let index = 0; index < values.length; index += 2) {
+    const delta = values[index]!;
+    const units = values[index + 1]!;
+    if (
+      !isInt(delta) ||
+      (index > 0 && delta < 1) ||
+      (index === 0 && delta < 0) ||
+      !isInt(units, 1, Number.MAX_SAFE_INTEGER)
+    ) {
+      throw new SourceIndexError("invalid-posting");
+    }
+    const id = previous + delta;
+    if (!isInt(id, 0, pathCount - 1)) throw new SourceIndexError("invalid-posting");
+    entries.push([id, units]);
+    previous = id;
+  }
+  return entries;
+}
+
+export function decodeCompactRecordSources(
+  paths: string[],
+  record: CompactCoverageRecord,
+): DecodedCoverageSource[] {
+  const byId = new Map<number, DecodedCoverageSource>();
+  const add = (posting: Array<[number, number]>, field: "startup" | "postLoad" | "loaded") => {
+    for (const [id, units] of posting) {
+      const sourcePath = paths[id];
+      if (sourcePath === undefined) throw new SourceIndexError("invalid-posting");
+      const existing =
+        byId.get(id) ??
+        ({ path: sourcePath, startup: 0, postLoad: 0, loaded: 0 } satisfies DecodedCoverageSource);
+      existing[field] = units;
+      byId.set(id, existing);
+    }
+  };
+  add(decodeCoveragePosting(record.postings.startup, paths.length), "startup");
+  add(decodeCoveragePosting(record.postings.postLoad, paths.length), "postLoad");
+  add(decodeCoveragePosting(record.postings.loaded, paths.length), "loaded");
+  return [...byId.values()].sort((left, right) => comparePaths(left.path, right.path));
+}
+
+export function expandShardEnvelope(
+  metadata: CoverageShardMetadata,
+  envelope: CoverageShardEnvelope,
+): CoverageAttemptRecord {
+  const { postings: _postings, ...record } = envelope.record;
+  return {
+    ...record,
+    sources: encodeCoverageSources(decodeCompactRecordSources(metadata.paths, envelope.record)),
+  };
+}
 
 export class SourceIndexError extends Error {
   readonly code: string;
@@ -237,7 +371,8 @@ function validCounts(value: unknown): value is CoverageCounts {
   return (
     fields.every((field) => isInt(field, 0, Number.MAX_SAFE_INTEGER)) &&
     (counts.mapped as number) + (counts.unmapped as number) + (counts.excluded as number) ===
-      counts.total
+      counts.total &&
+    (counts.evaluation as number) + (counts.activity as number) === counts.mapped
   );
 }
 
@@ -282,6 +417,17 @@ function validRecordHeader(record: Record<string, unknown>): boolean {
   );
 }
 
+function isSafeRelativeSourceForRecord(value: string): boolean {
+  return !/[\u0000-\u001f\u007f\\]/.test(value);
+}
+
+function validRecordSourceCounts(startup: unknown, postLoad: unknown, loaded: unknown): boolean {
+  if (!isInt(startup, 0, Number.MAX_SAFE_INTEGER)) return false;
+  if (!isInt(postLoad, 0, Number.MAX_SAFE_INTEGER)) return false;
+  if (!isInt(loaded, 1, Number.MAX_SAFE_INTEGER)) return false;
+  return startup + postLoad <= Number.MAX_SAFE_INTEGER;
+}
+
 function validRecordSource(rawSource: unknown, previous: string): string | null {
   if (!Array.isArray(rawSource) || rawSource.length !== 5) return null;
   const [prefixLength, suffix, startup, postLoad, loaded] = rawSource;
@@ -289,34 +435,37 @@ function validRecordSource(rawSource: unknown, previous: string): string | null 
     !isInt(prefixLength, 0, previous.length) ||
     typeof suffix !== "string" ||
     !suffix ||
-    !isSafeRelativeSourceForRecord(suffix)
+    !isSafeRelativeSourceForRecord(suffix) ||
+    !validRecordSourceCounts(startup, postLoad, loaded)
   ) {
     return null;
-  }
-  for (const value of [startup, postLoad, loaded]) {
-    if (!isInt(value, 0, Number.MAX_SAFE_INTEGER)) return null;
   }
   const sourcePath = previous.slice(0, prefixLength) + suffix;
   if (!isSafeSourcePath(sourcePath) || sourcePath <= previous) return null;
   return sourcePath;
 }
 
-function isSafeRelativeSourceForRecord(value: string): boolean {
-  return !/[\u0000-\u001f\u007f\\]/.test(value);
-}
-
 function validRecord(value: unknown): value is CoverageAttemptRecord {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   if (!validRecordHeader(record)) return false;
-  sortedUniqueReasons(record.reasons);
+  if (!Array.isArray(record.sources)) return false;
+  try {
+    sortedUniqueReasons(record.reasons);
+  } catch {
+    return false;
+  }
   let previous = "";
-  for (const rawSource of record.sources as unknown[]) {
+  let executedUnits = 0;
+  for (const rawSource of record.sources) {
     const current = validRecordSource(rawSource, previous);
     if (current === null) return false;
     previous = current;
+    const source = rawSource as CoverageSource;
+    executedUnits += source[2] + source[3];
+    if (!Number.isSafeInteger(executedUnits)) return false;
   }
-  return true;
+  return executedUnits === (record.counts as CoverageCounts).mapped;
 }
 
 function validEnvelope(value: unknown): value is CoverageEnvelope {
@@ -426,26 +575,187 @@ export function writeCoverageEnvelope(directory: string, envelope: CoverageEnvel
   atomicWriteJson(path.join(directory, fileName), json);
 }
 
-function sortedEnvelopes(values: CoverageEnvelope[]): CoverageEnvelope[] {
-  return values.sort(
-    (left, right) =>
-      left.record.project.localeCompare(right.record.project) ||
-      left.record.testId.localeCompare(right.record.testId) ||
-      left.record.repeat - right.record.repeat ||
-      left.record.retry - right.record.retry ||
-      left.producer.partition - right.producer.partition,
+function validCompactPostingFields(value: unknown): value is CoverageShardPosting {
+  if (!value || typeof value !== "object") return false;
+  const posting = value as Record<string, unknown>;
+  return (
+    Object.keys(posting).sort().join(",") === "loaded,postLoad,startup" &&
+    typeof posting.startup === "string" &&
+    typeof posting.postLoad === "string" &&
+    typeof posting.loaded === "string"
   );
+}
+
+function validCompactRecordHeader(record: Record<string, unknown>): boolean {
+  if (
+    Object.keys(record).sort().join(",") !==
+    "collectionMs,complete,counts,declaredFile,expectedStatus,postings,profilerMs,project,reasons,repeat,retry,status,testId,version"
+  ) {
+    return false;
+  }
+  return (
+    validRecordIdentity(record) &&
+    validStatus(record.status) &&
+    (record.expectedStatus === null || validStatus(record.expectedStatus)) &&
+    typeof record.complete === "boolean" &&
+    isInt(record.collectionMs, 0, 86_400_000) &&
+    isInt(record.profilerMs, 0, 86_400_000) &&
+    validCounts(record.counts) &&
+    validCompactPostingFields(record.postings)
+  );
+}
+
+function validCompactPostings(
+  postings: CoverageShardPosting,
+  pathCount: number,
+  mapped: number,
+): boolean {
+  const startup = decodeCoveragePosting(postings.startup, pathCount);
+  const postLoad = decodeCoveragePosting(postings.postLoad, pathCount);
+  const loaded = decodeCoveragePosting(postings.loaded, pathCount);
+  const loadedIds = new Set(loaded.map(([id]) => id));
+  let executedUnits = 0;
+  for (const [id, units] of startup) {
+    if (!loadedIds.has(id)) return false;
+    executedUnits += units;
+  }
+  for (const [id, units] of postLoad) {
+    if (!loadedIds.has(id)) return false;
+    executedUnits += units;
+  }
+  return executedUnits === mapped;
+}
+
+function validCompactRecord(value: unknown, pathCount: number): value is CompactCoverageRecord {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  if (!validCompactRecordHeader(record)) return false;
+  try {
+    sortedUniqueReasons(record.reasons);
+    return validCompactPostings(
+      record.postings as CoverageShardPosting,
+      pathCount,
+      (record.counts as CoverageCounts).mapped,
+    );
+  } catch {
+    return false;
+  }
+}
+
+function validShardEnvelope(value: unknown, pathCount: number): value is CoverageShardEnvelope {
+  if (!value || typeof value !== "object") return false;
+  const envelope = value as Record<string, unknown>;
+  return (
+    Object.keys(envelope).sort().join(",") === "build,producer,record,version" &&
+    envelope.version === 1 &&
+    validProducer(envelope.producer) &&
+    validBuild(envelope.build) &&
+    validCompactRecord(envelope.record, pathCount)
+  );
+}
+
+function validShardPaths(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length > 200_000) return false;
+  let previous = "";
+  for (const item of value) {
+    if (typeof item !== "string" || !isSafeSourcePath(item) || item <= previous) return false;
+    previous = item;
+  }
+  return true;
+}
+
+function validShardPartition(value: unknown): value is CoverageShardPartition {
+  if (!value || typeof value !== "object") return false;
+  const part = value as Record<string, unknown>;
+  return (
+    Object.keys(part).sort().join(",") === "attempt,blobDigest,partition,records" &&
+    isInt(part.partition, 1, 1000) &&
+    isInt(part.attempt, 1, 1_000_000) &&
+    isInt(part.records, 0, 50_000) &&
+    (part.blobDigest === null || isHex64(part.blobDigest))
+  );
+}
+
+function validShardMetadataHeader(data: Record<string, unknown>): boolean {
+  const keys = Object.keys(data).sort().join(",");
+  if (
+    keys !==
+    "attempt,build,cohort,collectionMs,complete,envelopes,partitions,paths,reasons,shard,shardCount,version"
+  ) {
+    return false;
+  }
+  return (
+    data.version === COVERAGE_VERSION &&
+    typeof data.cohort === "string" &&
+    isInt(data.shard, 1, 100_000) &&
+    isInt(data.shardCount, 1, 100_000) &&
+    isInt(data.attempt, 1, 1_000_000) &&
+    isInt(data.collectionMs, 0, 86_400_000) &&
+    typeof data.complete === "boolean" &&
+    validBuild(data.build) &&
+    validShardPaths(data.paths) &&
+    Array.isArray(data.partitions) &&
+    Array.isArray(data.envelopes) &&
+    Array.isArray(data.reasons)
+  );
+}
+
+function parseShardMetadataReasons(value: unknown): CoverageReason[] {
+  const reasons = normalizeSourceReasons(value as CoverageReason[]);
+  if (reasons.some((reason) => !(COVERAGE_REASONS as readonly string[]).includes(reason))) {
+    throw new SourceIndexError("invalid-shard-metadata");
+  }
+  return reasons;
+}
+
+export function parseCoverageShardMetadata(
+  raw: string,
+  maxBytes = MAX_SHARD_BYTES,
+): CoverageShardMetadata {
+  if (Buffer.byteLength(raw, "utf8") > maxBytes) throw new SourceIndexError("shard-overflow");
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new SourceIndexError("invalid-shard-metadata");
+  }
+  if (!value || typeof value !== "object") throw new SourceIndexError("invalid-shard-metadata");
+  const data = value as Record<string, unknown>;
+  if (!validShardMetadataHeader(data)) throw new SourceIndexError("invalid-shard-metadata");
+  const reasons = parseShardMetadataReasons(data.reasons);
+  if (data.complete !== true || reasons.length > 0) {
+    throw new SourceIndexError("untrusted-shard-metadata");
+  }
+  const paths = data.paths as string[];
+  if (
+    !(data.partitions as unknown[]).every(validShardPartition) ||
+    !(data.envelopes as unknown[]).every((item) => validShardEnvelope(item, paths.length))
+  ) {
+    throw new SourceIndexError("invalid-shard-metadata");
+  }
+  return {
+    version: COVERAGE_VERSION,
+    cohort: data.cohort as string,
+    shard: data.shard as number,
+    shardCount: data.shardCount as number,
+    attempt: data.attempt as number,
+    build: data.build as BuildIdentity,
+    complete: true,
+    reasons: [],
+    partitions: data.partitions as CoverageShardPartition[],
+    paths,
+    envelopes: data.envelopes as CoverageShardEnvelope[],
+    collectionMs: data.collectionMs as number,
+  };
 }
 
 function readPartitionEnvelopes(directory: string): {
   envelopes: CoverageEnvelope[];
   invalid: CoverageReason[];
-  bytes: number;
 } {
-  if (!fs.existsSync(directory)) return { envelopes: [], invalid: [], bytes: 0 };
+  if (!fs.existsSync(directory)) return { envelopes: [], invalid: [] };
   const envelopes: CoverageEnvelope[] = [];
   const invalid = new Set<CoverageReason>();
-  let bytes = 0;
   for (const name of fs.readdirSync(directory).sort()) {
     if (!/^attempt-[a-f0-9]{40}\.json$/.test(name)) {
       invalid.add("invalid-record");
@@ -457,9 +767,8 @@ function readPartitionEnvelopes(directory: string): {
       invalid.add("invalid-record");
       continue;
     }
-    bytes += stat.size;
-    if (stat.size > MAX_ATTEMPT_BYTES || bytes > MAX_SHARD_BYTES) {
-      invalid.add("shard-overflow");
+    if (stat.size > MAX_ATTEMPT_BYTES) {
+      invalid.add("record-overflow");
       continue;
     }
     try {
@@ -472,47 +781,122 @@ function readPartitionEnvelopes(directory: string): {
       );
     }
   }
-  return { envelopes, invalid: [...invalid], bytes };
+  return { envelopes, invalid: [...invalid] };
 }
 
-export function compactCoverageMetadata(options: {
+function sortedEnvelopes(
+  values: Array<{ record: { project: string; testId: string; repeat: number; retry: number } }>,
+): typeof values {
+  return values.sort(
+    (left, right) =>
+      left.record.project.localeCompare(right.record.project) ||
+      left.record.testId.localeCompare(right.record.testId) ||
+      left.record.repeat - right.record.repeat ||
+      left.record.retry - right.record.retry,
+  );
+}
+
+type ShardMetadataBase = Omit<
+  CoverageShardMetadata,
+  "complete" | "reasons" | "paths" | "envelopes"
+>;
+
+function unknownShardMetadata(
+  base: ShardMetadataBase,
+  reasons: CoverageReason[],
+): CoverageShardMetadata {
+  return {
+    ...base,
+    complete: false,
+    reasons: normalizeSourceReasons(reasons),
+    paths: [],
+    envelopes: [],
+  };
+}
+
+function compactShardEnvelope(
+  envelope: CoverageEnvelope,
+  pathIds: Map<string, number>,
+): CoverageShardEnvelope {
+  const { sources, ...record } = envelope.record;
+  const startup: Array<[number, number]> = [];
+  const postLoad: Array<[number, number]> = [];
+  const loaded: Array<[number, number]> = [];
+  for (const source of decodeCoverageSources(sources)) {
+    const id = pathIds.get(source.path);
+    if (id === undefined) throw new SourceIndexError("invalid-record");
+    if (source.startup > 0) startup.push([id, source.startup]);
+    if (source.postLoad > 0) postLoad.push([id, source.postLoad]);
+    if (source.loaded > 0) loaded.push([id, source.loaded]);
+  }
+  return {
+    version: 1,
+    producer: envelope.producer,
+    build: envelope.build,
+    record: {
+      ...record,
+      postings: {
+        startup: encodeCoveragePosting(startup),
+        postLoad: encodeCoveragePosting(postLoad),
+        loaded: encodeCoveragePosting(loaded),
+      },
+    },
+  };
+}
+
+function shardEnvelopeKey(envelope: CoverageEnvelope): string {
+  return JSON.stringify([
+    envelope.record.project,
+    envelope.record.testId,
+    envelope.record.repeat,
+    envelope.record.retry,
+  ]);
+}
+
+function validPartitionEnvelope(
+  envelope: CoverageEnvelope,
+  options: {
+    cohort: string;
+    shard: number;
+    partition: number;
+    attempt: number;
+  },
+): boolean {
+  return (
+    envelope.producer.cohort === options.cohort &&
+    envelope.producer.shard === options.shard &&
+    envelope.producer.partition === options.partition &&
+    envelope.producer.attempt === options.attempt
+  );
+}
+
+function collectPartitionRecords(options: {
   cohort: string;
   shard: number;
-  shardCount: number;
-  partitions: Array<{ partition: number; directory: string }>;
   attempt: number;
-  build: BuildIdentity;
-  collectionMs: number;
-  lookupBytes?: number | null;
-}): CoverageShardMetadata {
+  partitions: Array<{ partition: number; directory: string; blobDigest?: string | null }>;
+}): {
+  all: CoverageEnvelope[];
+  partitions: CoverageShardPartition[];
+  invalid: Set<CoverageReason>;
+} {
   const all: CoverageEnvelope[] = [];
-  const partitions: CoverageShardMetadata["partitions"] = [];
+  const partitions: CoverageShardPartition[] = [];
   const invalid = new Set<CoverageReason>();
   const seen = new Set<string>();
-  let totalBytes = 0;
   for (const part of options.partitions) {
     const result = readPartitionEnvelopes(part.directory);
-    totalBytes += result.bytes;
     result.invalid.forEach((reason) => invalid.add(reason));
     let records = 0;
     for (const envelope of result.envelopes) {
-      const { producer } = envelope;
-      if (
-        producer.cohort !== options.cohort ||
-        producer.shard !== options.shard ||
-        producer.partition !== part.partition ||
-        producer.attempt !== options.attempt
-      ) {
-        invalid.add("invalid-record");
-        continue;
-      }
-      const key = JSON.stringify([
-        envelope.record.project,
-        envelope.record.testId,
-        envelope.record.repeat,
-        envelope.record.retry,
-      ]);
-      if (seen.has(key)) {
+      const matches = validPartitionEnvelope(envelope, {
+        cohort: options.cohort,
+        shard: options.shard,
+        partition: part.partition,
+        attempt: options.attempt,
+      });
+      const key = shardEnvelopeKey(envelope);
+      if (!matches || seen.has(key)) {
         invalid.add("invalid-record");
         continue;
       }
@@ -520,64 +904,99 @@ export function compactCoverageMetadata(options: {
       all.push(envelope);
       records += 1;
     }
-    partitions.push({
-      partition: part.partition,
-      attempt: options.attempt,
-      records,
-    });
+    let blobDigest: string | null = null;
+    if (part.blobDigest === null) {
+      invalid.add("invalid-record");
+    } else if (part.blobDigest !== undefined) {
+      if (isHex64(part.blobDigest)) blobDigest = part.blobDigest;
+      else invalid.add("invalid-record");
+    }
+    partitions.push({ partition: part.partition, attempt: options.attempt, records, blobDigest });
   }
-  const build = all[0]?.build ?? options.build;
-  const consistent = all.every(
+  return { all, partitions, invalid };
+}
+
+function consistentBuild(all: CoverageEnvelope[], fallback: BuildIdentity): boolean {
+  const build = all[0]?.build ?? fallback;
+  return all.every(
     (envelope) =>
       envelope.build.repository === build.repository &&
       envelope.build.revision === build.revision &&
       envelope.build.digest === build.digest &&
       envelope.build.lookupBytes === build.lookupBytes,
   );
-  if (!consistent) invalid.add("invalid-record");
-  const reasons = normalizeSourceReasons(invalid);
-  const complete = reasons.length === 0 && totalBytes <= MAX_SHARD_BYTES;
-  if (!complete) {
-    const metadata: CoverageShardMetadata = {
-      version: COVERAGE_VERSION,
-      cohort: options.cohort,
-      shard: options.shard,
-      shardCount: options.shardCount,
-      attempt: options.attempt,
-      build,
-      complete: false,
-      reasons: normalizeSourceReasons([
-        ...reasons,
-        ...(totalBytes > MAX_SHARD_BYTES ? ["shard-overflow" as const] : []),
-      ]),
-      partitions,
-      envelopes: [],
-      collectionMs: options.collectionMs,
-    };
-    return metadata;
+}
+
+function compactAllEnvelopes(all: CoverageEnvelope[]): {
+  paths: string[];
+  envelopes: CoverageShardEnvelope[];
+} {
+  const pathSet = new Set<string>();
+  for (const envelope of all) {
+    for (const source of decodeCoverageSources(envelope.record.sources)) pathSet.add(source.path);
   }
-  const metadata: CoverageShardMetadata = {
+  const paths = [...pathSet].sort(comparePaths);
+  if (paths.length > 200_000) throw new SourceIndexError("shard-overflow");
+  const pathIds = new Map(paths.map((sourcePath, index) => [sourcePath, index]));
+  return {
+    paths,
+    envelopes: sortedEnvelopes(all.map((envelope) => compactShardEnvelope(envelope, pathIds))),
+  };
+}
+
+export function compactCoverageMetadata(options: {
+  cohort: string;
+  shard: number;
+  shardCount: number;
+  partitions: Array<{ partition: number; directory: string; blobDigest?: string | null }>;
+  attempt: number;
+  build: BuildIdentity;
+  collectionMs: number;
+  lookupBytes?: number | null;
+}): CoverageShardMetadata {
+  const collected = collectPartitionRecords(options);
+  if (!consistentBuild(collected.all, options.build)) {
+    collected.invalid.add("invalid-record");
+  }
+  const base: ShardMetadataBase = {
     version: COVERAGE_VERSION,
     cohort: options.cohort,
     shard: options.shard,
     shardCount: options.shardCount,
     attempt: options.attempt,
-    build,
-    complete: true,
-    reasons: [],
-    partitions,
-    envelopes: sortedEnvelopes(all),
+    build: collected.all[0]?.build ?? options.build,
+    partitions: collected.partitions,
     collectionMs: options.collectionMs,
   };
-  encodeJson(metadata, MAX_SHARD_BYTES, "shard-overflow");
-  return metadata;
+  if (collected.invalid.size > 0) {
+    return unknownShardMetadata(base, [...collected.invalid]);
+  }
+  try {
+    const compacted = compactAllEnvelopes(collected.all);
+    const metadata: CoverageShardMetadata = {
+      ...base,
+      complete: true,
+      reasons: [],
+      paths: compacted.paths,
+      envelopes: compacted.envelopes,
+    };
+    if (Buffer.byteLength(JSON.stringify(metadata), "utf8") > MAX_SHARD_BYTES) {
+      return unknownShardMetadata(base, ["shard-overflow"]);
+    }
+    return metadata;
+  } catch (error) {
+    if (error instanceof SourceIndexError && error.code === "shard-overflow") {
+      return unknownShardMetadata(base, ["shard-overflow"]);
+    }
+    throw error;
+  }
 }
 
 export function compactCoverageDirectory(options: {
   cohort: string;
   shard: number;
   shardCount: number;
-  partitions: Array<{ partition: number; directory: string }>;
+  partitions: Array<{ partition: number; directory: string; blobDigest?: string | null }>;
   attempt: number;
   build: BuildIdentity;
   collectionMs: number;
@@ -585,8 +1004,19 @@ export function compactCoverageDirectory(options: {
   let metadata = compactCoverageMetadata(options);
   let json = JSON.stringify(metadata);
   if (Buffer.byteLength(json, "utf8") > MAX_SHARD_BYTES) {
-    metadata = { ...metadata, complete: false, reasons: ["shard-overflow"], envelopes: [] };
-    metadata.partitions = metadata.partitions.map((part) => ({ ...part, records: 0 }));
+    metadata = unknownShardMetadata(
+      {
+        version: COVERAGE_VERSION,
+        cohort: options.cohort,
+        shard: options.shard,
+        shardCount: options.shardCount,
+        attempt: options.attempt,
+        build: metadata.build,
+        partitions: metadata.partitions.map((part) => ({ ...part, records: 0 })),
+        collectionMs: options.collectionMs,
+      },
+      ["shard-overflow"],
+    );
     json = JSON.stringify(metadata);
   }
   return { metadata, json, bytes: Buffer.byteLength(json, "utf8") };

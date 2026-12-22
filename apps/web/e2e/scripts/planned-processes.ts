@@ -1,4 +1,5 @@
 import { spawn as spawnProcess, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -69,32 +70,51 @@ type ExecutionOptions = {
   extraArgs?: string[];
 };
 
+type CoverageSpawnOptions = {
+  scratch?: string;
+  disableCoverage?: boolean;
+};
+
+function partitionCoverageEnv(
+  coverage: CoverageSpawnOptions,
+  parentShard: Shard,
+  part: Shard,
+  cohort: string,
+): Record<string, string> {
+  if (!coverage.scratch) {
+    return coverage.disableCoverage ? { E2E_SOURCE_COVERAGE: "0" } : {};
+  }
+  try {
+    const scratch = path.join(coverage.scratch, String(part.index));
+    fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
+    return {
+      E2E_SOURCE_COHORT: cohort,
+      E2E_SOURCE_SHARD: String(parentShard.index),
+      E2E_SOURCE_PARTITION: String(part.index),
+      E2E_SOURCE_SCRATCH: scratch,
+      E2E_SOURCE_ATTEMPT: process.env.KANDEV_E2E_SHARD_PRODUCER_ATTEMPT ?? "1",
+    };
+  } catch {
+    // Coverage scratch allocation is optional observation infrastructure.
+    return { E2E_SOURCE_COVERAGE: "0" };
+  }
+}
+
 function startPartition(
   manifest: ShardManifest,
   parent: Shard,
   part: Shard,
   options: Required<ExecutionOptions> & {
     cacheRoot: string;
-    coverageScratch?: string;
+    coverage: CoverageSpawnOptions;
   },
   children: ChildProcess[],
 ): Promise<number> {
-  const { spawn, outputDir, extraArgs, coverageScratch } = options;
+  const { spawn, outputDir, extraArgs, coverage } = options;
   return new Promise((resolve) => {
     const name = `${manifest.cohort}-${parent.index}-${part.index}`;
     try {
-      const coverageEnv = coverageScratch
-        ? {
-            E2E_SOURCE_COHORT: manifest.cohort,
-            E2E_SOURCE_SHARD: String(parent.index),
-            E2E_SOURCE_PARTITION: String(part.index),
-            E2E_SOURCE_SCRATCH: path.join(coverageScratch, String(part.index)),
-            E2E_SOURCE_ATTEMPT: process.env.KANDEV_E2E_SHARD_PRODUCER_ATTEMPT ?? "1",
-          }
-        : {};
-      if (coverageEnv.E2E_SOURCE_SCRATCH) {
-        fs.mkdirSync(coverageEnv.E2E_SOURCE_SCRATCH, { recursive: true, mode: 0o700 });
-      }
+      const coverageEnv = partitionCoverageEnv(coverage, parent, part, manifest.cohort);
       const child = spawn(
         "pnpm",
         [
@@ -162,6 +182,23 @@ function collectReports(
   return complete;
 }
 
+function partitionZipDigest(
+  manifest: ShardManifest,
+  parent: Shard,
+  part: Shard,
+  outputDir: string,
+): string | null {
+  const zipPath = path.join(
+    outputDir,
+    `report-${manifest.cohort}-${parent.index}-${part.index}-0.zip`,
+  );
+  try {
+    return createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
 function writeCoverageSidecar(context: {
   manifest: ShardManifest;
   shard: Shard;
@@ -179,6 +216,7 @@ function writeCoverageSidecar(context: {
       partitions: parts.map((part) => ({
         partition: part.index,
         directory: path.join(coverageScratch, String(part.index)),
+        blobDigest: partitionZipDigest(manifest, shard, part, outputDir),
       })),
       attempt: Number(process.env.KANDEV_E2E_SHARD_PRODUCER_ATTEMPT ?? "1") || 1,
       build: {
@@ -201,6 +239,17 @@ function writeCoverageSidecar(context: {
   }
 }
 
+function prepareCoverageSpawn(): { coverageScratch?: string; coverage: CoverageSpawnOptions } {
+  const requested = process.env.E2E_SOURCE_COVERAGE === "1";
+  if (!requested) return { coverage: {} };
+  try {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-coverage-"));
+    return { coverageScratch: scratch, coverage: { scratch } };
+  } catch {
+    return { coverage: { disableCoverage: true } };
+  }
+}
+
 export async function executeSubshards(
   manifest: ShardManifest,
   shard: Shard,
@@ -219,10 +268,7 @@ export async function executeSubshards(
   fs.mkdirSync(outputDir, { recursive: true });
   // Playwright's transform cache permits only one runner invocation per directory.
   const cacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-transform-"));
-  const coverageEnabled = process.env.E2E_SOURCE_COVERAGE === "1";
-  const coverageScratch = coverageEnabled
-    ? fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-coverage-"))
-    : undefined;
+  const { coverageScratch, coverage } = prepareCoverageSpawn();
   const coverageStartedAt = Date.now();
   const children: ChildProcess[] = [];
   const cleanup: Promise<void>[] = [];
@@ -244,13 +290,7 @@ export async function executeSubshards(
       exits.push(
         ...(await Promise.all(
           batch.map((part) =>
-            startPartition(
-              manifest,
-              shard,
-              part,
-              { ...execution, cacheRoot, coverageScratch },
-              children,
-            ),
+            startPartition(manifest, shard, part, { ...execution, cacheRoot, coverage }, children),
           ),
         )),
       );
@@ -277,6 +317,12 @@ export async function executeSubshards(
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", interrupt);
     fs.rmSync(cacheRoot, { recursive: true, force: true });
-    if (coverageScratch) fs.rmSync(coverageScratch, { recursive: true, force: true });
+    if (coverageScratch) {
+      try {
+        fs.rmSync(coverageScratch, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup must not change the shard outcome.
+      }
+    }
   }
 }

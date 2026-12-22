@@ -1,5 +1,6 @@
 import { type Page, test as base } from "@playwright/test";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import { hasDocker } from "./docker-probe";
 import {
   buildKubernetesWorkerImages,
@@ -101,7 +102,12 @@ export async function seedKubernetesBackend(
 }
 
 export const kubernetesTest = backendFixture.extend<
-  { testPage: Page; kubernetesCleanup: void },
+  {
+    rawKubernetesTestPage: Page;
+    coveredKubernetesTestPage: void;
+    testPage: Page;
+    kubernetesCleanup: void;
+  },
   {
     apiClient: ApiClient;
     cluster: KubernetesCluster;
@@ -208,12 +214,30 @@ export const kubernetesTest = backendFixture.extend<
     { auto: true, timeout: 180_000 },
   ],
 
-  testPage: async ({ browser, backend, sourceCoverage }, use) => {
-    await sourceCoverage.bindBrowser(browser);
+  rawKubernetesTestPage: [
+    async ({ browser, backend }, use) => {
+      const context = await browser.newContext({ baseURL: backend.frontendUrl });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredKubernetesTestPage: [
+    async ({ rawKubernetesTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawKubernetesTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawKubernetesTestPage, coveredKubernetesTestPage, backend }, use) => {
+    void coveredKubernetesTestPage;
     await backend.ensureReady();
-    const context = await browser.newContext({ baseURL: backend.frontendUrl });
-    const page = await context.newPage();
-    await sourceCoverage.armPage(page);
+    const page = rawKubernetesTestPage;
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -221,15 +245,7 @@ export const kubernetesTest = backendFixture.extend<
       },
       { backendPort: String((backend as BackendContext).port) },
     );
-    try {
-      await use(page);
-    } finally {
-      try {
-        await sourceCoverage.flushPage(page);
-      } finally {
-        await context.close();
-      }
-    }
+    await use(page);
   },
 });
 

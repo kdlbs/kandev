@@ -19,6 +19,7 @@ function build(env) {
 const env = { ...process.env };
 if (env.KANDEV_E2E_SOURCE_MAPS !== "1") {
   fs.rmSync(failureMarker, { force: true });
+  fs.rmSync(lookupPath, { force: true });
   const result = build(env);
   process.exit(result.status ?? 1);
 }

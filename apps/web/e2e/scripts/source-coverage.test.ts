@@ -3,10 +3,11 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CoverageAttemptState,
   PageCoverageRecorder,
+  SourceCoverageController,
   executedSpansForFunctions,
   type CoverageEntry,
   type CoveragePageLike,
@@ -15,6 +16,7 @@ import {
 import type { SourceMapLookup } from "./source-map";
 import {
   decodeCoverageSources,
+  encodeCoverageSources,
   parseCoverageEnvelope,
   writeCoverageEnvelope,
   type CoverageEnvelope,
@@ -111,6 +113,10 @@ const build = {
 };
 const producer = { cohort: "normal", shard: 1, partition: 1, attempt: 1 };
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 function attemptState(timeouts?: { setupMs?: number; teardownMs?: number }) {
   return new CoverageAttemptState({
     lookup,
@@ -119,6 +125,10 @@ function attemptState(timeouts?: { setupMs?: number; teardownMs?: number }) {
     producer,
     timeouts,
   });
+}
+
+function sourceRecordForTest() {
+  return { path: "apps/web/src/a.ts", startup: 1, postLoad: 0, loaded: 10 };
 }
 
 function sessionFor(entries: Record<string, string>) {
@@ -138,6 +148,42 @@ function rootAndFunctions(
       count: range.count,
     })),
   }));
+}
+
+class ControllerFakePage extends FakePage {
+  contextRef: ControllerFakeContext | null = null;
+  async close(): Promise<void> {
+    this.events.emit("close");
+  }
+  context(): ControllerFakeContext {
+    return this.contextRef!;
+  }
+  setContext(context: ControllerFakeContext): void {
+    this.contextRef = context;
+  }
+}
+
+class ControllerFakeContext extends EventEmitter {
+  readonly pagesList: ControllerFakePage[] = [];
+  readonly sessions = new Map<ControllerFakePage, FakeSession>();
+  async newPage(): Promise<ControllerFakePage> {
+    const page = new ControllerFakePage();
+    page.setContext(this);
+    this.pagesList.push(page);
+    this.emit("page", page);
+    return page;
+  }
+  pages(): ControllerFakePage[] {
+    return this.pagesList;
+  }
+  browser(): { browserType: () => { name: () => string } } {
+    return { browserType: () => ({ name: () => "chromium" }) };
+  }
+  async newCDPSession(page: ControllerFakePage): Promise<FakeSession> {
+    const session = sessionFor({});
+    this.sessions.set(page, session);
+    return session;
+  }
 }
 
 describe("mapped page lifecycle", () => {
@@ -473,5 +519,193 @@ describe("mapped page lifecycle", () => {
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe("coverage controller and reload validation", () => {
+  it("arms the explicit helper page and wrapped context pages before use", async () => {
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-controller-"));
+    try {
+      vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+      vi.stubEnv("E2E_SOURCE_OUTPUT", output);
+      vi.stubEnv("E2E_SOURCE_LOOKUP", path.join(output, "missing-lookup.json"));
+      const controller = new SourceCoverageController({
+        backendFrontendUrl: "http://localhost:3000",
+        webRoot: output,
+      });
+      await controller.bindBrowser({
+        browserType: () => ({ name: () => "chromium" }),
+        contexts: () => [],
+      } as never);
+      const context = new ControllerFakeContext();
+      const first = await controller.newPage(context as never);
+      const second = await context.newPage();
+      const firstSession = context.sessions.get(first as unknown as ControllerFakePage)!;
+      const secondSession = context.sessions.get(second)!;
+      expect(
+        firstSession.calls.some((call) => call.method === "Profiler.startPreciseCoverage"),
+      ).toBe(true);
+      expect(
+        secondSession.calls.some((call) => call.method === "Profiler.startPreciseCoverage"),
+      ).toBe(true);
+      await controller.flushContext(context as never);
+      expect(firstSession.detached).toBe(true);
+      expect(secondSession.detached).toBe(true);
+      await controller.finalize({
+        file: "",
+        status: "passed",
+        expectedStatus: "passed",
+        project: { name: "chromium" },
+        testId: "controller-case",
+        repeatEachIndex: 0,
+        retry: 0,
+      } as never);
+      const attempts = path.join(output, "attempts");
+      const files = fs.readdirSync(attempts);
+      expect(files).toHaveLength(1);
+      const envelope = parseCoverageEnvelope(fs.readFileSync(path.join(attempts, files[0]!)));
+      expect(envelope.record.counts.pages).toBe(2);
+    } finally {
+      fs.rmSync(output, { recursive: true, force: true });
+    }
+  });
+
+  it("revalidates script bytes for every parsed script after reload", async () => {
+    const attempt = attemptState({ setupMs: 500, teardownMs: 500 });
+    const page = new FakePage();
+    const session = sessionFor({ "1": codeA, "2": "tampered source bytes" });
+    const recorder = new PageCoverageRecorder({ page, session, attempt, pageIndex: 1 });
+    await recorder.arm();
+    session.emit("Debugger.scriptParsed", {
+      scriptId: "1",
+      url: "http://localhost:3000/assets/a.js",
+    });
+    session.emit("Debugger.scriptParsed", {
+      scriptId: "2",
+      url: "http://localhost:3000/assets/a.js",
+    });
+    session.snapshots.push(
+      { result: [] },
+      {
+        result: [
+          {
+            scriptId: "2",
+            url: "http://localhost:3000/assets/a.js",
+            functions: rootAndFunctions([
+              { name: "reload", ranges: [{ start: 0, end: 20, count: 1 }] },
+            ]),
+          },
+        ],
+      },
+    );
+    page.emit("load");
+    await recorder.flush();
+    const record = attempt.finalize(
+      {
+        project: "chromium",
+        testId: "reload-mismatch",
+        repeat: 0,
+        retry: 0,
+        declaredFile: "tests/example.spec.ts",
+      },
+      "passed",
+      "passed",
+    );
+    expect(record.complete).toBe(false);
+    expect(record.reasons).toContain("script-bytes-mismatch");
+    expect(record.sources).toEqual([]);
+    const fetched = session.calls
+      .filter((call) => call.method === "Debugger.getScriptSource")
+      .map((call) => call.params?.scriptId);
+    expect(fetched).toContain("2");
+  });
+
+  it("bounds a hanging CDP detach during teardown", async () => {
+    const attempt = attemptState({ setupMs: 200, teardownMs: 40 });
+    const page = new FakePage();
+    const session = sessionFor({ "1": codeA });
+    session.detach = () => new Promise<void>(() => {});
+    const recorder = new PageCoverageRecorder({ page, session, attempt, pageIndex: 1 });
+    await recorder.arm();
+    page.emit("load");
+    const started = Date.now();
+    await recorder.flush();
+    expect(Date.now() - started).toBeLessThan(1500);
+    const record = attempt.finalize(
+      {
+        project: "chromium",
+        testId: "detach-timeout",
+        repeat: 0,
+        retry: 0,
+        declaredFile: "tests/example.spec.ts",
+      },
+
+      "passed",
+      "passed",
+    );
+    expect(record.complete).toBe(false);
+    expect(record.reasons).toContain("profiler-timeout");
+  });
+  it("rejects inconsistent mapped counts and source execution sums", () => {
+    const attempt = attemptState();
+    const record = attempt.finalize(
+      {
+        project: "chromium",
+        testId: "counts",
+        repeat: 0,
+        retry: 0,
+        declaredFile: "tests/example.spec.ts",
+      },
+      "passed",
+      "passed",
+    );
+    const envelope: CoverageEnvelope = {
+      version: 1,
+      producer,
+      build,
+      record: { ...record, counts: { ...record.counts, mapped: 0, evaluation: 0, activity: 0 } },
+    };
+    const parsed = parseCoverageEnvelope(JSON.stringify(envelope));
+    expect(parsed.record.counts.mapped).toBe(0);
+    const evalMismatch: CoverageEnvelope = {
+      ...envelope,
+      record: {
+        ...envelope.record,
+        counts: {
+          ...envelope.record.counts,
+          mapped: 1,
+          evaluation: 2,
+          activity: 0,
+          unmapped: 0,
+          excluded: 0,
+          total: 1,
+        },
+      },
+    };
+    expect(() => parseCoverageEnvelope(JSON.stringify(evalMismatch))).toThrowError(
+      expect.objectContaining({ code: "invalid-record" }),
+    );
+    const source = sourceRecordForTest();
+    const sumMismatch: CoverageEnvelope = {
+      version: 1,
+      producer,
+      build,
+      record: {
+        ...record,
+        counts: {
+          mapped: 2,
+          unmapped: 0,
+          excluded: 0,
+          total: 2,
+          evaluation: 1,
+          activity: 1,
+          pages: 1,
+        },
+        sources: encodeCoverageSources([source]),
+      },
+    };
+    expect(() => parseCoverageEnvelope(JSON.stringify(sumMismatch))).toThrowError(
+      expect.objectContaining({ code: "invalid-record" }),
+    );
   });
 });

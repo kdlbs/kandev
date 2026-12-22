@@ -8,7 +8,7 @@ import { prepareCompactRuntimeFixture, type CompactRuntimeFixture } from "./comp
 import { E2E_DOCKER_SCOPE } from "./docker-probe";
 import { dwell } from "../helpers/causal-waits";
 import { killProcessGroup } from "./process-group";
-import { SourceCoverageController } from "./source-coverage";
+import { SOURCE_COVERAGE_TIMEOUT_MS, SourceCoverageController } from "./source-coverage";
 import { writeGitShimLauncher } from "./git-shim-launcher";
 import { backendPorts } from "../helpers/backend-ports";
 
@@ -397,7 +397,7 @@ export const backendFixture = base.extend<
         await controller.finalize(testInfo);
       }
     },
-    { auto: true },
+    { auto: true, timeout: SOURCE_COVERAGE_TIMEOUT_MS },
   ],
   backend: [
     async ({ browserName: _browserName }, use, workerInfo) => {

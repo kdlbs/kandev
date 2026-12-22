@@ -2,6 +2,7 @@ import { type Page, test as base } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   buildE2EImage,
   E2E_IMAGE_TAG,
@@ -36,7 +37,12 @@ export type DockerSeedData = {
  * and pre-seeds a local_docker executor profile pointing at it.
  */
 export const dockerTest = backendFixture.extend<
-  { testPage: Page; dockerCleanup: void },
+  {
+    rawDockerTestPage: Page;
+    coveredDockerTestPage: void;
+    testPage: Page;
+    dockerCleanup: void;
+  },
   { apiClient: ApiClient; seedData: DockerSeedData }
 >({
   apiClient: [
@@ -173,8 +179,31 @@ export const dockerTest = backendFixture.extend<
     { scope: "worker", timeout: 120_000 },
   ],
 
-  testPage: async ({ browser, backend, apiClient, seedData, sourceCoverage }, use) => {
-    await sourceCoverage.bindBrowser(browser);
+  rawDockerTestPage: [
+    async ({ browser, backend }, use) => {
+      const context = await browser.newContext({ baseURL: backend.frontendUrl });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredDockerTestPage: [
+    async ({ rawDockerTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawDockerTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async (
+    { rawDockerTestPage, coveredDockerTestPage, backend, apiClient, seedData },
+    use,
+  ) => {
+    void coveredDockerTestPage;
     await backend.ensureReady();
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -189,9 +218,7 @@ export const dockerTest = backendFixture.extend<
         agent_profile_id: seedData.agentProfileId,
       },
     });
-    const context = await browser.newContext({ baseURL: backend.frontendUrl });
-    const page = await context.newPage();
-    await sourceCoverage.armPage(page);
+    const page = rawDockerTestPage;
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -201,15 +228,7 @@ export const dockerTest = backendFixture.extend<
         backendPort: String((backend as BackendContext).port),
       },
     );
-    try {
-      await use(page);
-    } finally {
-      try {
-        await sourceCoverage.flushPage(page);
-      } finally {
-        await context.close();
-      }
-    }
+    await use(page);
   },
 });
 

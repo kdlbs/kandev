@@ -337,6 +337,25 @@ function decodeSegments(
   return segments;
 }
 
+function isVirtualModuleId(id: string): boolean {
+  return (
+    id.startsWith("\0") ||
+    id.startsWith("vite/") ||
+    id.startsWith("rolldown/") ||
+    id.includes("commonjsHelpers") ||
+    id.includes("@vite/client")
+  );
+}
+
+export function isProvenGeneratedChunk(
+  modules: Record<string, { renderedLength?: unknown } | undefined>,
+): boolean {
+  const entries = Object.entries(modules);
+  if (entries.length === 0) return false;
+  if (entries.every(([, module]) => module?.renderedLength === 0)) return true;
+  return entries.every(([id]) => isVirtualModuleId(id));
+}
+
 function generatedAsset(assetPath: string, code: string): DecodedAsset {
   const bytes = Buffer.from(code, "utf8");
   return {
@@ -354,12 +373,14 @@ function generatedAsset(assetPath: string, code: string): DecodedAsset {
 export function decodeSourceMapAsset(input: {
   assetPath: string;
   code: string;
-  map: unknown;
+  map?: unknown;
+  generated?: boolean;
   mapDir: string;
   resolver: SourcePathResolver;
 }): DecodedAsset {
   const { assetPath, code, mapDir, resolver } = input;
-  if (input.map === null) return generatedAsset(assetPath, code);
+  if (input.generated === true) return generatedAsset(assetPath, code);
+  if (input.map === null || input.map === undefined) throw new SourceMapError("map-missing");
   const map = parseMap(input.map);
   const sanitized: RawSourceMap = {
     version: 3,
@@ -403,7 +424,13 @@ function remapSegment(
 export function buildSourceMapLookup(input: {
   source: SourceMapLookup["source"];
   producer: SourceMapLookup["producer"];
-  assets: Array<{ assetPath: string; code: string; map: unknown; mapDir: string }>;
+  assets: Array<{
+    assetPath: string;
+    code: string;
+    map?: unknown;
+    generated?: boolean;
+    mapDir: string;
+  }>;
   resolver: SourcePathResolver;
 }): { lookup: SourceMapLookup; json: string; digest: string; bytes: number } {
   const decoded = input.assets.map((asset) =>

@@ -161,8 +161,8 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
     "@babel/core": "^7.29.6",
-    "@jridgewell/trace-mapping": "^0.3.31",
     "@eslint/js": "^9.39.2",
+    "@jridgewell/trace-mapping": "^0.3.31",
     "@playwright/test": "^1.61.1",
     "@tailwindcss/postcss": "^4",
     "@tanstack/eslint-plugin-query": "^5.104.0",

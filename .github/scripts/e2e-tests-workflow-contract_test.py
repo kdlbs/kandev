@@ -783,6 +783,12 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn("source_map_digest: ${{ steps.source_map.outputs.digest }}", build)
         self.assertIn("source_map_bytes: ${{ steps.source_map.outputs.bytes }}", build)
         self.assertIn("build_attempt: ${{ steps.e2e_catalog.outputs.attempt }}", build)
+        self.assertIn(
+            'verify-source-map-lookup.mjs" --mode build',
+            build,
+        )
+        build_verify = build[build.index("name: Verify E2E source map lookup"):build.index("name: Package web build")]
+        self.assertNotIn("node <<'NODE'", build_verify)
         self.assertLess(build.index("name: Verify E2E source map lookup"), build.index("name: Package web build"))
         self.assertIn('tar -cf apps/web/web-dist.tar -C apps/web dist source-map-lookup.json', build)
         self.assertIn('rm -f apps/web/source-map-lookup.json', build)
@@ -801,11 +807,10 @@ cat "${FAKE_DOCKER_MANIFEST}"
                 run_tests = block.index("name: Run planned")
                 self.assertLess(extract, verify)
                 self.assertLess(verify, run_tests)
-                verify_step = block[verify:run_tests]
-                self.assertIn("E2E_SOURCE_COVERAGE=", verify_step)
-                self.assertIn("::warning::", verify_step)
+                verify_step = block[verify:run_tests].partition("\n      - name:")[0]
+                self.assertIn('verify-source-map-lookup.mjs" --mode shard', verify_step)
+                self.assertNotIn("node <<'NODE'", verify_step)
                 self.assertNotIn("exit 1", verify_step)
-                self.assertIn("sourceMappingURL", verify_step)
 
         report = workflow_text.partition("  e2e-report:\n")[2]
         self.assertIn("KANDEV_E2E_BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}", report)
@@ -814,6 +819,10 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn("name: Record report start time", report)
         coverage = report.partition("      - name: Publish source coverage candidate\n")[2].partition("      - name:")[0]
         self.assertIn("continue-on-error: true", coverage)
+        self.assertIn("id: source_coverage", coverage)
+        self.assertIn("timeout-minutes: 2", coverage)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", coverage)
+        self.assertIn("rm -f e2e/source-index.json", coverage)
         self.assertIn("--input e2e/blob-reports", coverage)
         self.assertIn('--catalog "$GITHUB_WORKSPACE/e2e-manifests/native-catalog.json"', coverage)
         self.assertIn("--output e2e/source-index.json", coverage)
@@ -821,6 +830,10 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn("COMPARE_OUTCOME: ${{ steps.compare.outcome }}", coverage)
         self.assertIn("E2E_CONTAINERS_RESULT: ${{ needs['e2e-containers'].result }}", coverage)
         upload = report.partition("      - name: Upload source coverage candidate\n")[2].partition("      - name:")[0]
+        self.assertIn("continue-on-error: true", upload)
+        self.assertIn("steps.source_coverage.outcome == 'success'", upload)
+        self.assertIn("hashFiles('apps/web/e2e/source-index.json') != ''", upload)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", upload)
         self.assertIn("name: e2e-source-coverage-index-${{ github.run_id }}-${{ github.run_attempt }}", upload)
         self.assertIn("retention-days: 7", upload)
         self.assertIn("if-no-files-found: ignore", upload)
@@ -849,8 +862,22 @@ cat "${FAKE_DOCKER_MANIFEST}"
             "options.catalogAttempt !== options.reportAttempt",
             'state: partial ? "partial" : "complete"',
             "not published",
+            "REPORT_BUDGET_SECONDS = 480",
+            "nowMs / 1000 - startedSeconds",
+            "report-budget-exceeded",
+            "source-lineage-mismatch",
+            "partition-lineage-mismatch",
         ):
             self.assertIn(token, source_index)
+        verifier = (REPO_ROOT / ".github/scripts/verify-source-map-lookup.mjs").read_text(encoding="utf-8")
+        for token in (
+            "export function verifySourceMapLookup",
+            "EXPECTED_BUILD_JOB",
+            "lookup.producer?.runAttempt",
+            "Source coverage disabled for this shard",
+            "E2E_SOURCE_COVERAGE=",
+        ):
+            self.assertIn(token, verifier)
 
         # Mandatory gate fixtures: only a successful, fully accounted run passes;
         # failures, cancellations and observer faults cannot flip the gate.

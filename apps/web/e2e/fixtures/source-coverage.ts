@@ -403,7 +403,7 @@ export class CoverageAttemptState {
   }
 }
 
-type ScriptInfo = Promise<boolean>;
+type ScriptInfo = { assetPath: string; promise: Promise<boolean> };
 
 export class PageCoverageRecorder {
   private readonly page: CoveragePageLike;
@@ -411,7 +411,8 @@ export class PageCoverageRecorder {
   private readonly attempt: CoverageAttemptState;
   private readonly pageIndex: number;
   private readonly listeners: Array<() => void> = [];
-  private readonly assetInfos = new Map<string, ScriptInfo>();
+  private readonly scriptInfos = new Map<string, ScriptInfo>();
+  private readonly pendingScripts = new Set<Promise<boolean>>();
   private queue: Promise<void> = Promise.resolve();
   private flushPromise?: Promise<void>;
   private armed = false;
@@ -475,11 +476,9 @@ export class PageCoverageRecorder {
     return { kind: "asset", assetPath };
   }
 
-  private fetchScriptInfo(scriptId: string, assetPath: string): ScriptInfo {
-    const existing = this.assetInfos.get(assetPath);
-    if (existing) return existing;
+  private validateScript(scriptId: string, assetPath: string): Promise<boolean> {
     const asset = this.attempt.asset(assetPath);
-    const info = (async () => {
+    const promise = (async () => {
       if (!asset) return false;
       try {
         const response = (await this.session.send("Debugger.getScriptSource", {
@@ -505,8 +504,10 @@ export class PageCoverageRecorder {
         return false;
       }
     })();
-    this.assetInfos.set(assetPath, info);
-    return info;
+    this.scriptInfos.set(scriptId, { assetPath, promise });
+    this.pendingScripts.add(promise);
+    void promise.finally(() => this.pendingScripts.delete(promise));
+    return promise;
   }
 
   private handleScriptParsed(rawParams: unknown): void {
@@ -519,10 +520,11 @@ export class PageCoverageRecorder {
       return;
     }
     if (classified.kind === "asset" && classified.assetPath) {
-      void this.fetchScriptInfo(params.scriptId, classified.assetPath);
+      // Each scriptParsed event belongs to a new document. Revalidate its
+      // bytes even when the URL or script ID was seen before a reload.
+      void this.validateScript(params.scriptId, classified.assetPath);
     }
   }
-
   private handleFrameStartedLoading(): void {
     if (this.failed || this.flushPromise) return;
     this.enqueue("pre-navigation");
@@ -579,7 +581,11 @@ export class PageCoverageRecorder {
       this.failed = true;
       this.attempt.addReason(errorReason(error, "profiler-setup-failed"));
       this.cleanup();
-      await this.detach();
+      try {
+        await withTimeout(this.detach(), this.attempt.timeouts.setupMs, "profiler-timeout");
+      } catch {
+        this.attempt.addReason("profiler-timeout");
+      }
     } finally {
       this.setupMs = Math.max(0, this.attempt.now() - started);
       this.attempt.addProfilerMs(this.setupMs);
@@ -620,8 +626,11 @@ export class PageCoverageRecorder {
     const assetPath = classified.assetPath!;
     const asset = this.attempt.asset(assetPath);
     if (!asset || typeof entry.scriptId !== "string") return;
-    const info = this.assetInfos.get(assetPath) ?? this.fetchScriptInfo(entry.scriptId, assetPath);
-    this.assetInfos.set(assetPath, info);
+    const existing = this.scriptInfos.get(entry.scriptId);
+    const info =
+      existing && existing.assetPath === assetPath
+        ? existing.promise
+        : this.validateScript(entry.scriptId, assetPath);
     if (!(await info)) return;
     this.attempt.markLoaded(assetPath);
     const functions = Array.isArray(entry.functions) ? entry.functions : null;
@@ -667,8 +676,17 @@ export class PageCoverageRecorder {
     if (this.detached) return;
     this.detached = true;
     try {
-      if (this.session.detach) await this.session.detach();
-    } catch {
+      if (this.session.detach) {
+        await withTimeout(
+          this.session.detach(),
+          this.attempt.timeouts.teardownMs,
+          "profiler-timeout",
+        );
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "profiler-timeout") {
+        this.attempt.addReason("profiler-timeout");
+      }
       // Detaching a vanished target is already accounted for by lifecycle reasons.
     }
   }
@@ -682,7 +700,11 @@ export class PageCoverageRecorder {
   private async doFlush(): Promise<void> {
     if (!this.armed && this.failed) {
       this.cleanup();
-      await this.detach();
+      try {
+        await withTimeout(this.detach(), this.attempt.timeouts.teardownMs, "profiler-timeout");
+      } catch {
+        this.attempt.addReason("profiler-timeout");
+      }
       return;
     }
     if (!this.armed) return;
@@ -691,12 +713,13 @@ export class PageCoverageRecorder {
     if (this.crashed) this.attempt.addReason("page-crash");
     if (this.detached) this.attempt.addReason("target-lost");
     this.enqueue("teardown");
-    const deadline = this.attempt.timeouts.teardownMs;
+    const deadlineAt = Date.now() + this.attempt.timeouts.teardownMs;
+    const remaining = () => Math.max(1, deadlineAt - Date.now());
     try {
-      await withTimeout(this.queue, deadline, "profiler-timeout");
+      await withTimeout(this.queue, remaining(), "profiler-timeout");
       await withTimeout(
-        Promise.allSettled([...this.assetInfos.values()]).then(() => undefined),
-        deadline,
+        Promise.allSettled([...this.pendingScripts]).then(() => undefined),
+        remaining(),
         "profiler-timeout",
       );
     } catch (error) {
@@ -708,14 +731,18 @@ export class PageCoverageRecorder {
         try {
           await withTimeout(
             this.session.send("Profiler.stopPreciseCoverage"),
-            deadline,
+            remaining(),
             "profiler-timeout",
           );
         } catch {
           this.attempt.addReason("profiler-timeout");
         }
       }
-      await this.detach();
+      try {
+        await withTimeout(this.detach(), remaining(), "profiler-timeout");
+      } catch {
+        this.attempt.addReason("profiler-timeout");
+      }
       this.flushing = false;
     }
   }
@@ -866,6 +893,24 @@ function auditBypassingSources(
   );
 }
 
+export const SOURCE_COVERAGE_TIMEOUT_MS = 20_000;
+
+export async function withObservedPage(
+  rawPage: { page: Page },
+  sourceCoverage: SourceCoverageController,
+  browser: Browser,
+  use: (page: Page) => Promise<void>,
+): Promise<void> {
+  const page = rawPage.page;
+  await sourceCoverage.bindBrowser(browser);
+  await sourceCoverage.armPage(page);
+  try {
+    await use(page);
+  } finally {
+    await sourceCoverage.flushContext(page.context());
+  }
+}
+
 export class SourceCoverageController {
   readonly enabled: boolean;
   readonly attempt: CoverageAttemptState | null;
@@ -911,7 +956,7 @@ export class SourceCoverageController {
   }
 
   private trackContext(context: BrowserContext): void {
-    if (!this.enabled || this.trackedContexts.has(context)) return;
+    if (!this.enabled || !this.attempt || this.trackedContexts.has(context)) return;
     this.trackedContexts.add(context);
     const navigator = context as unknown as {
       newPage: (...args: never[]) => Promise<Page>;
@@ -923,7 +968,7 @@ export class SourceCoverageController {
       return page;
     }) as typeof navigator.newPage;
     context.on("page", (page) => {
-      if (this.trackedPages.has(page)) return;
+      if (this.trackedPages.has(page) || this.pageRecorders.has(page)) return;
       const pending = this.armPage(page).then(() => undefined);
       this.pendingPages.add(pending);
       void pending.finally(() => this.pendingPages.delete(pending));
@@ -943,9 +988,8 @@ export class SourceCoverageController {
 
   private async startPage(page: Page): Promise<PageCoverageRecorder | null> {
     const attempt = this.attempt!;
-    this.trackedContexts.add(page.context());
-    this.trackedPages.add(page);
     this.trackContext(page.context());
+    this.trackedPages.add(page);
     const browserName = page.context().browser()?.browserType().name();
     if (!attempt.noteBrowser(browserName ?? "chromium")) {
       attempt.addPageCount();
@@ -979,7 +1023,10 @@ export class SourceCoverageController {
   }
 
   async newPage(context: BrowserContext): Promise<Page> {
-    return context.newPage();
+    this.trackContext(context);
+    const page = await context.newPage();
+    await this.armPage(page);
+    return page;
   }
 
   async flushPage(page: Page): Promise<void> {
@@ -987,6 +1034,12 @@ export class SourceCoverageController {
     if (!recorder) return;
     const resolved = await recorder;
     await resolved?.flush();
+  }
+
+  async flushContext(context: BrowserContext): Promise<void> {
+    await Promise.allSettled([...this.pendingPages]);
+    const pages = typeof context.pages === "function" ? context.pages() : [];
+    await Promise.all(pages.map((page) => this.flushPage(page)));
   }
 
   async finalize(testInfo: TestInfo): Promise<void> {

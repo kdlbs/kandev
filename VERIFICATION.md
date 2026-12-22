@@ -127,13 +127,17 @@ unopted run writes no output.
 
 Local reproduction and index interpretation are documented in
 [apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
-Use `source-index.ts --local <sample>` for untrusted local readback and compare
-collection disabled and enabled on the same build bytes. Hosted transfer cost,
-wall time and whole-catalog completeness remain unmeasured locally. Only a
-successfully completed full `main` run can publish the attempt-qualified
-candidate artifact
+Use `source-index.ts --local <sample>` for untrusted local readback; it reports
+per-project and per-journey loaded/post-load overlap after removing common
+startup, with `null` for zero denominators. Compare collection disabled and
+enabled on the same build bytes. Hosted transfer cost, wall time and
+whole-catalog completeness remain unmeasured locally. Only a successfully
+completed full `main` run can publish the attempt-qualified candidate artifact
 `e2e-source-coverage-index-{run_id}-{attempt}` for seven days; PR, dispatch,
-merge-group, selected and local runs never publish. Consumers must
-independently confirm exact workflow, run, attempt, revision, build digest and
-complete state before use, and reject expired, partial, mismatched or unknown
-indexes. Partial reruns retain identities for diagnostics only.
+merge-group, selected and local runs never publish. The optional publish step
+uses the seconds-form report start with a hard internal deadline and step
+timeout, removes stale output, and gates its non-fatal upload on a fresh
+successful artifact. Consumers must independently confirm exact workflow, run,
+attempt, revision, build digest and complete state before use, and reject
+expired, partial, mismatched or unknown indexes. Partial reruns retain
+identities for diagnostics only.

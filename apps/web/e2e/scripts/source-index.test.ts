@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,8 +10,12 @@ import {
   SourceIndexError,
   buildSourceIndex,
   compactCoverageDirectory,
+  decodeCaseIndexes,
+  encodeCaseIndexes,
   encodeCoverageSources,
+  localReadback,
   parseCoverageEnvelope,
+  remainingReportBudgetSeconds,
   serializeSourceIndex,
   writeCoverageEnvelope,
   type BuildIdentity,
@@ -90,11 +95,15 @@ type AttemptFixture = {
   record?: CoverageAttemptRecord;
 };
 
-function fixture() {
+function fixture(options: { primaryPath?: string } = {}) {
+  const primaryPath = options.primaryPath ?? "apps/web/src/alpha.ts";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-index-"));
   directories.push(root);
   const webRoot = path.join(root, "apps/web");
   for (const file of [
+    "src/alpha.ts",
+    "src/beta.ts",
+    "src/gamma.ts",
     "e2e/playwright.config.ts",
     "e2e/tests/example.spec.ts",
     "e2e/tests/mobile.spec.ts",
@@ -182,7 +191,7 @@ function fixture() {
       retry: 0,
       status: "passed",
       expectedStatus: "passed",
-      record: sourceRecord(0, "apps/web/src/alpha.ts", 30),
+      record: sourceRecord(0, primaryPath, 30),
     },
     {
       caseIndex: 1,
@@ -315,8 +324,10 @@ function fixture() {
         };
         writeCoverageEnvelope(directory, envelope);
       }
-      results.push({ partition, directory });
       writeZip(cohort, partition, entries);
+      const zipPath = path.join(inputDir, `report-${cohort}-1-${partition}-0.zip`);
+      const blobDigest = createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
+      results.push({ partition, directory, blobDigest });
     }
     const metadata = compactCoverageDirectory({
       cohort,
@@ -352,7 +363,7 @@ function fixture() {
     COMPARE_OUTCOME: "success",
   };
   const buildIndex = (
-    overrides: { env?: NodeJS.ProcessEnv; inputDir?: string } = {},
+    overrides: { env?: NodeJS.ProcessEnv; inputDir?: string; deadlineMs?: number } = {},
   ): SourceIndex =>
     buildSourceIndex({
       webRoot,
@@ -363,6 +374,7 @@ function fixture() {
       lookupBytes: 1234,
       env: overrides.env ?? env,
       mergeMs: 0,
+      deadlineMs: overrides.deadlineMs,
     });
   const rewriteCoverage = (cohort: Cohort, mutate: (metadata: Record<string, unknown>) => void) => {
     const file = path.join(inputDir, `coverage-${cohort}-1-metadata.json`);
@@ -426,15 +438,14 @@ describe("source index lineage", () => {
     expect(index.cases[1]!.reasons).toContain("passed-after-retry");
     expect(index.cases[2]).toMatchObject({ eligible: false, primary: false, unknown: true });
     expect(index.cases[2]!.reasons).toContain("skipped");
-    expect(index.sources).toEqual([
-      {
-        path: "apps/web/src/alpha.ts",
-        startup: [0],
-        postLoad: [0],
-        loaded: [0],
-        loadedCount: 1,
-      },
-    ]);
+    expect(index.sources).toHaveLength(1);
+    expect(index.sources[0]).toMatchObject({
+      path: "apps/web/src/alpha.ts",
+      loadedCount: 1,
+    });
+    expect(decodeCaseIndexes(index.sources[0]!.startup, 3)).toEqual([0]);
+    expect(decodeCaseIndexes(index.sources[0]!.postLoad, 3)).toEqual([0]);
+    expect(decodeCaseIndexes(encodeCaseIndexes([0, 2]), 3)).toEqual([0, 2]);
     expect(index.metrics).toMatchObject({
       expectedCases: 3,
       eligibleCases: 1,
@@ -456,6 +467,11 @@ describe("source index lineage", () => {
     expect(index.metrics.overlap[0]).toMatchObject({
       project: "chromium",
       distinctJourneys: 1,
+      comparedJourneys: 1,
+      comparedPairs: 0,
+      sampled: false,
+      loadedJaccard: null,
+      postLoadJaccard: null,
       weakSeparation: true,
     });
 
@@ -625,5 +641,312 @@ describe("source index lineage", () => {
     });
     expect(invalid.metadata.complete).toBe(false);
     expect(invalid.metadata.envelopes).toEqual([]);
+  });
+
+  it("records expected skips without a coverage envelope as complete unknowns", () => {
+    const current = fixture();
+    current.rewriteCoverage("normal", (metadata) => {
+      const envelopes = metadata.envelopes as Array<{ record: { testId: string } }>;
+      metadata.envelopes = envelopes.filter((envelope) => envelope.record.testId !== "phone-id");
+      const partitions = metadata.partitions as Array<{ partition: number; records: number }>;
+      for (const partition of partitions) {
+        if (partition.partition === 2) partition.records = 0;
+      }
+    });
+    const index = current.buildIndex();
+    expect(index.state).toBe("complete");
+    expect(index.metrics.missingObservationCases).toBe(0);
+    expect(index.metrics.skippedCases).toBe(1);
+    const skipped = index.cases.find((item) => item.testId === "phone-id")!;
+    expect(skipped).toMatchObject({
+      eligible: false,
+      primary: false,
+      unknown: true,
+      reasons: ["skipped"],
+    });
+    expect(skipped.attempts[0]).toMatchObject({
+      retry: 0,
+      status: "skipped",
+      complete: true,
+      reasons: [],
+    });
+  });
+
+  it("rejects untracked sources, swapped attempts, ZIP digest swaps and inconsistent counts", () => {
+    const invented = fixture({ primaryPath: "apps/web/never-existed.ts" });
+    expect(() => invented.buildIndex()).toThrowError(
+      expect.objectContaining({ code: "source-lineage-mismatch" }),
+    );
+
+    const attemptSwap = fixture();
+    attemptSwap.rewriteCoverage("normal", (metadata) => {
+      const envelopes = metadata.envelopes as Array<{ producer: { attempt: number } }>;
+      envelopes[0]!.producer.attempt = 9;
+    });
+    expect(() => attemptSwap.buildIndex()).toThrowError(
+      expect.objectContaining({ code: "partition-lineage-mismatch" }),
+    );
+
+    const digestSwap = fixture();
+    digestSwap.rewriteCoverage("normal", (metadata) => {
+      const partitions = metadata.partitions as Array<{ blobDigest: string }>;
+      partitions[0]!.blobDigest = "e".repeat(64);
+    });
+    expect(() => digestSwap.buildIndex()).toThrowError(
+      expect.objectContaining({ code: "partition-lineage-mismatch" }),
+    );
+
+    const countSwap = fixture();
+    countSwap.rewriteCoverage("normal", (metadata) => {
+      const envelopes = metadata.envelopes as Array<{
+        record: { counts: { mapped: number; evaluation: number; total: number } };
+      }>;
+      envelopes[0]!.record.counts.mapped += 1;
+      envelopes[0]!.record.counts.evaluation += 1;
+      envelopes[0]!.record.counts.total += 1;
+    });
+    expect(() => countSwap.buildIndex()).toThrowError(
+      expect.objectContaining({ code: "invalid-shard-metadata" }),
+    );
+  });
+
+  it("uses workflow seconds for the report budget and publishes only fresh eligible output", () => {
+    const now = Date.UTC(2026, 11, 22, 0, 0, 0);
+    expect(
+      remainingReportBudgetSeconds({ KANDEV_E2E_REPORT_STARTED_AT: String(now / 1000) }, now),
+    ).toBe(480);
+    expect(
+      remainingReportBudgetSeconds({ KANDEV_E2E_REPORT_STARTED_AT: String(now / 1000 - 5) }, now),
+    ).toBe(475);
+    expect(
+      remainingReportBudgetSeconds({ KANDEV_E2E_REPORT_STARTED_AT: "invalid" }, now),
+    ).toBeNull();
+
+    const current = fixture();
+    expect(() => current.buildIndex({ deadlineMs: Date.now() - 1 })).toThrowError(
+      expect.objectContaining({ code: "report-budget-exceeded" }),
+    );
+    const output = path.join(current.root, "published-index.json");
+    const tsx = path.resolve("node_modules/.bin/tsx");
+    const script = path.resolve("e2e/scripts/source-index.ts");
+    const args = [
+      script,
+      "--input",
+      current.inputDir,
+      "--manifest-dir",
+      current.manifestDir,
+      "--catalog",
+      current.catalogPath,
+      "--output",
+      output,
+      "--build-digest",
+      buildDigest,
+      "--lookup-bytes",
+      "1234",
+    ];
+    const started = String(Math.floor(Date.now() / 1000) - 2);
+    const published = spawnSync(tsx, args, {
+      cwd: current.webRoot,
+      env: { ...process.env, ...current.env, KANDEV_E2E_REPORT_STARTED_AT: started },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(published.status, published.stderr || published.stdout).toBe(0);
+    expect(published.stdout).toContain("state=complete");
+    expect(fs.existsSync(output)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(output, "utf8")).state).toBe("complete");
+
+    fs.writeFileSync(output, "stale");
+    const rejected = spawnSync(tsx, args, {
+      cwd: current.webRoot,
+      env: {
+        ...process.env,
+        ...current.env,
+        GITHUB_EVENT_NAME: "pull_request",
+        KANDEV_E2E_REPORT_STARTED_AT: started,
+      },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(rejected.status).toBe(1);
+    expect(rejected.stdout).toContain("not published (not-eligible)");
+    expect(fs.existsSync(output)).toBe(false);
+
+    fs.writeFileSync(output, "stale");
+    const skipped = spawnSync(tsx, args, {
+      cwd: current.webRoot,
+      env: {
+        ...process.env,
+        ...current.env,
+        KANDEV_E2E_REPORT_STARTED_AT: String(Math.floor(Date.now() / 1000) - 500),
+      },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(skipped.status).toBe(0);
+    expect(skipped.stdout).toContain("skipped (low remaining report budget)");
+    expect(fs.existsSync(output)).toBe(false);
+  }, 60_000);
+
+  it("deduplicates 202 full-size attempts into shard metadata under the byte bound", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-scale-"));
+    directories.push(directory);
+    const producer: CoverageProducer = { cohort: "normal", shard: 1, partition: 1, attempt: 1 };
+    const build: BuildIdentity = {
+      repository: "kdlbs/kandev",
+      revision: "a".repeat(40),
+      digest: buildDigest,
+      lookupBytes: 1,
+    };
+    const paths = Array.from(
+      { length: 1000 },
+      (_, index) =>
+        `apps/web/src/features/domain-${String(index % 17).padStart(2, "0")}/component-${String(index).padStart(4, "0")}-${"segment/".repeat(3)}module.ts`,
+    ).sort();
+    for (let index = 0; index < 202; index += 1) {
+      const sources = paths.slice(0, 800).map((pathName, offset) => ({
+        path: pathName,
+        startup: offset % 5 === 0 ? 10 + (index % 3) : 0,
+        postLoad: offset % 5 === 0 ? 0 : 4 + (index % 4),
+        loaded: 50 + (offset % 7),
+      }));
+      const mapped = sources.reduce((sum, item) => sum + item.startup + item.postLoad, 0);
+      const record: CoverageAttemptRecord = {
+        ...sourceRecord(0, paths[0]!, mapped),
+        testId: `scale-${String(index).padStart(3, "0")}`,
+        counts: {
+          mapped,
+          unmapped: 0,
+          excluded: 0,
+          total: mapped,
+          evaluation: Math.floor(mapped / 2),
+          activity: mapped - Math.floor(mapped / 2),
+          pages: 2,
+        },
+        sources: encodeCoverageSources(sources),
+      };
+      writeCoverageEnvelope(directory, {
+        version: COVERAGE_VERSION,
+        producer,
+        build,
+        record,
+      });
+    }
+    const before = fs
+      .readdirSync(directory)
+      .reduce((sum, name) => sum + fs.statSync(path.join(directory, name)).size, 0);
+    expect(before).toBeGreaterThan(8 * 1024 * 1024);
+    const started = Date.now();
+    const compacted = compactCoverageDirectory({
+      cohort: "normal",
+      shard: 1,
+      shardCount: 28,
+      partitions: [{ partition: 1, directory }],
+      attempt: 1,
+      build,
+      collectionMs: 1,
+    });
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(compacted.metadata.complete).toBe(true);
+    expect(compacted.metadata.reasons).toEqual([]);
+    expect(compacted.metadata.envelopes).toHaveLength(202);
+    expect(compacted.bytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+    expect(compacted.metadata.paths.length).toBeLessThanOrEqual(1000);
+  }, 60_000);
+
+  it("reports local readback overlap per project with unknown empty unions and numeric disjoint pairs", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-local-readback-"));
+    directories.push(root);
+    const producer: CoverageProducer = { cohort: "local", shard: 1, partition: 1, attempt: 1 };
+    const build: BuildIdentity = {
+      repository: "local",
+      revision: "local",
+      digest: null,
+      lookupBytes: null,
+    };
+    const writeAttempts = (
+      sample: string,
+      records: Array<{ testId: string; sources: Array<[string, number, number, number]> }>,
+    ) => {
+      const directory = path.join(root, sample, "attempts");
+      records.forEach((entry, index) => {
+        const sources = entry.sources.map(([pathName, startup, postLoad, loaded]) => ({
+          path: pathName,
+          startup,
+          postLoad,
+          loaded,
+        }));
+        const mapped = sources.reduce((sum, item) => sum + item.startup + item.postLoad, 0);
+        const record: CoverageAttemptRecord = {
+          ...sourceRecord(0, "apps/web/src/alpha.ts", mapped),
+          testId: entry.testId,
+          declaredFile: "tests/example.spec.ts",
+          counts: {
+            mapped,
+            unmapped: 0,
+            excluded: 0,
+            total: mapped,
+            evaluation: Math.ceil(mapped / 2),
+            activity: Math.floor(mapped / 2),
+            pages: 1,
+          },
+          sources: encodeCoverageSources(sources),
+        };
+        writeCoverageEnvelope(directory, {
+          version: COVERAGE_VERSION,
+          producer,
+          build,
+          record: { ...record, project: "chromium", testId: `${entry.testId}-${index}` },
+        });
+      });
+    };
+    writeAttempts("empty", [
+      { testId: "empty-a", sources: [["apps/web/src/shared.ts", 10, 0, 10]] },
+      { testId: "empty-b", sources: [["apps/web/src/shared.ts", 10, 0, 10]] },
+    ]);
+    writeAttempts("disjoint", [
+      {
+        testId: "disjoint-a",
+        sources: [
+          ["apps/web/src/a.ts", 0, 5, 5],
+          ["apps/web/src/shared.ts", 10, 0, 10],
+        ],
+      },
+      {
+        testId: "disjoint-b",
+        sources: [
+          ["apps/web/src/b.ts", 0, 5, 5],
+          ["apps/web/src/shared.ts", 10, 0, 10],
+        ],
+      },
+    ]);
+    const readback = localReadback(root) as {
+      comparison: {
+        bySample: Record<
+          string,
+          Record<
+            string,
+            {
+              commonStartupPaths: number;
+              loadedJaccard: number | null;
+              postLoadJaccard: number | null;
+              weakSeparation: boolean;
+              pairs: Array<{ postLoadJaccard: number | null; loadedJaccard: number | null }>;
+            }
+          >
+        >;
+      };
+    };
+    const empty = readback.comparison.bySample.empty!.chromium!;
+    expect(empty.commonStartupPaths).toBe(1);
+    expect(empty.loadedJaccard).toBeNull();
+    expect(empty.postLoadJaccard).toBeNull();
+    expect(empty.weakSeparation).toBe(true);
+    expect(empty.pairs[0]).toMatchObject({ loadedJaccard: null, postLoadJaccard: null });
+    const disjoint = readback.comparison.bySample.disjoint!.chromium!;
+    expect(disjoint.commonStartupPaths).toBe(1);
+    expect(disjoint.loadedJaccard).toBe(0);
+    expect(disjoint.postLoadJaccard).toBe(0);
+    expect(disjoint.weakSeparation).toBe(false);
   });
 });

@@ -145,11 +145,12 @@ record commands, revision, dirty inputs, first failures and sanitized proof.
 
 ## Results
 
-Implemented and verified on 2026-12-21.
+Implemented and verified on 2026-12-21; review correction pass verified on 2026-12-22.
 
+- Review correction pass: missing maps are accepted only for proven empty facade or virtual chunks, while unproven chunks and `decodeSourceMapAsset` with a null map fail closed; contexts register before arming so explicit second pages are awaited, all pages flush before close, script bytes are revalidated per script ID on reload, CDP detach is bounded, fixture slots have independent 20-second budgets and scratch failures remain outside test outcomes; the mapped build still produces 0 raw maps and the ordinary rebuild removes stale lookups before recording its receipt.
 - `source-map.test.ts` (`ranges`): verified exact executed path attribution with nested zero counts, non-BMP UTF-16 offsets, unmapped segment boundaries, excluded vendor/virtual/generated/rejected classes, untrusted path rejection and no source sentinel leakage. Swapped JS, raw map presence, source-map reference presence, malformed maps and oversized lookups fail closed with fixed reason codes.
 - `source-coverage.test.ts` (`pages`): verified initial, reload and second-page hits stay in one complete attempt with two pages; nested zero counts exclude uncalled ranges; early close, unsupported engine and teardown timeout yield unknown with fixed reasons; a fresh retry starts empty; atomic bounded records contain no raw URLs or source bytes.
-- Command checks: `cd apps/web && pnpm exec vitest run e2e/scripts/source-map.test.ts e2e/scripts/source-coverage.test.ts` (6 tests passed); `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e` exited 0 with no `*.map` files in `apps/web/dist` and wrote `apps/web/source-map-lookup.json` (620 assets, 4917 paths, 527492 bytes, 0 raw maps); final byte verification passed against dist; `pnpm exec tsrs --noEmit --fast` and targeted Oxlint passed.
+- Command checks: `cd apps/web && pnpm exec vitest run e2e/scripts/source-map.test.ts e2e/scripts/source-coverage.test.ts` (11 tests passed); `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e` exited 0 with no `*.map` files in `apps/web/dist` and wrote `apps/web/source-map-lookup.json` (620 assets, 4917 paths, 527492 bytes, 0 raw maps); final byte verification passed against dist; ordinary rebuild removed the stale lookup and `host-build.py` receipt verified; `pnpm exec tsrs --noEmit --fast` and targeted Oxlint passed.
 - Instrumentation failure path was exercised during development: incomplete output was discarded and the ordinary build ran with observation disabled; ordinary build failures remain fatal.
 - Private evidence logs remain outside Git under `/tmp`.
 
@@ -159,39 +160,49 @@ Implemented and verified on 2026-12-21.
   {
     "id": "ranges",
     "attempt": 1,
-    "observed": "source-map.test.ts ranges passed; mapped build had 620 assets and 0 raw maps in dist",
+    "observed": "source-map.test.ts ranges passed with proven-generated chunk exemptions and null-map rejection; mapped build 620 assets/4917 paths/527492 bytes and shared verifier valid",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "67b2f8c98109b1b2ea41c7907a8f4bae0578b71e376754786f159658b04ab58c",
+    "digest": "f7dbb0837cac7850fcf05bb2ad0ae81beaf43ff1257f49e59e15fc76b2788e3a",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
       "apps/web/e2e/scripts/source-map.test.ts",
       "apps/web/e2e/scripts/source-map.ts",
-      "apps/web/source-map-lookup.json"
+      "apps/web/vite.config.ts",
+      "apps/web/source-map-lookup.json",
+      ".github/scripts/verify-source-map-lookup.mjs"
     ],
     "sha256": {
-      "apps/web/e2e/scripts/source-map.test.ts": "4bf86a5fd3828d132d664458b8b764db875257c6b4dfc7a69032aabf0fa297a9",
-      "apps/web/e2e/scripts/source-map.ts": "9a141c5414ebbe787c87789de11a6e1b25ef1d542776bf8dde3042351573b7f5",
-      "apps/web/source-map-lookup.json": "85b1e537ddc7766fcd4af1716e8b5f0b2b81164042fb2aa282ee0500210a30d0"
+      "apps/web/e2e/scripts/source-map.test.ts": "275493a2e75f4f5b89c6f5d5779f9503e4a5e78d34bb55e8cd92ebe25e81e7a8",
+      "apps/web/e2e/scripts/source-map.ts": "f01794728b9e162ca07436849bc472e362e43ec5b26741b9aef2d1ce9759a416",
+      "apps/web/vite.config.ts": "ed0819ebbc16245a0171522d3fba59c5f754d72539e4aa0356c4dba6de32c19a",
+      "apps/web/source-map-lookup.json": "63a670d4dbb858a627c01ac762e992fbf2bfcec528e3e463fdf9aa6e6ebc51ae",
+      ".github/scripts/verify-source-map-lookup.mjs": "4ea7e79048d0ebea6ecbe9e6fbb1a3b4843ca3090fc690a1b82190828ca7bc8f"
     }
   },
   {
     "id": "pages",
     "attempt": 1,
-    "observed": "source-coverage.test.ts pages passed; paired enabled runs produced complete attempts for desktop and mobile",
+    "observed": "source-coverage.test.ts pages passed; real Chromium two-page and pre-reload hit survival probes passed with complete attempts; paired desktop/mobile runs complete",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "67b2f8c98109b1b2ea41c7907a8f4bae0578b71e376754786f159658b04ab58c",
+    "digest": "f7dbb0837cac7850fcf05bb2ad0ae81beaf43ff1257f49e59e15fc76b2788e3a",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
       "apps/web/e2e/scripts/source-coverage.test.ts",
       "apps/web/e2e/fixtures/source-coverage.ts",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/evidence-summary.md"
+      "apps/web/e2e/fixtures/test-base.ts",
+      "apps/web/e2e/fixtures/backend.ts",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json"
     ],
     "sha256": {
-      "apps/web/e2e/scripts/source-coverage.test.ts": "2689f80303bd094fa0f779ab4b6f4f646cbb86c42a4820eea4e17d74d5a667cf",
-      "apps/web/e2e/fixtures/source-coverage.ts": "05a831c8fd7fa20c6f49060d780acf4fb62e466ad8473054b7d9156b8afa2fb6",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/evidence-summary.md": "2b8b013033fb8891e165c41d69dcf43d0116764ed90aec762a6ec6ca1d75c61c"
+      "apps/web/e2e/scripts/source-coverage.test.ts": "b1af77b652b03d8381e20eaa16fe7ae8548cc81bb786b7677ab6f3400a8ead6a",
+      "apps/web/e2e/fixtures/source-coverage.ts": "a6e91bd9c19ab774d98f9f2adce213ca3163c7d45b9267e84f28fa555751ee61",
+      "apps/web/e2e/fixtures/test-base.ts": "bd30f5c06ed8b3d63b261615e6bc878af297943d943ed3085e8206b4ba7261a8",
+      "apps/web/e2e/fixtures/backend.ts": "0e231e146861087b3fe73839a0eaaf058db716c6792e870006e1aec3eb1472d8",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md": "ce844e37b33934d44bd758d6aba8cb38297f34286a064021ed84ceb943513b4d",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json": "8f49547d8aecbf67e7910a25453b77c2a63270e67b61cbf4fd74c460ad3da1b4"
     }
   }
 ]

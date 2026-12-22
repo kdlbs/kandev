@@ -7,7 +7,9 @@ import {
   SourceMapError,
   buildSourceMapLookup,
   createRepoSourcePathResolver,
+  decodeSourceMapAsset,
   encodeLookup,
+  isProvenGeneratedChunk,
   loadedSourceUnits,
   mapExecutedSpans,
   parseLookup,
@@ -293,7 +295,43 @@ describe("source map ranges", () => {
         assets: [{ assetPath: "assets/x.js", code: "x", map: undefined, mapDir: fixture.mapDir }],
         resolver: fixture.resolver,
       }),
-    ).toThrowError(expect.objectContaining({ code: "map-invalid" }));
+    ).toThrowError(expect.objectContaining({ code: "map-missing" }));
+    expect(() =>
+      buildSourceMapLookup({
+        source: fixture.lookup.source,
+        producer: fixture.lookup.producer,
+        assets: [{ assetPath: "assets/x.js", code: "x", map: null, mapDir: fixture.mapDir }],
+        resolver: fixture.resolver,
+      }),
+    ).toThrowError(expect.objectContaining({ code: "map-missing" }));
+    const generated = decodeSourceMapAsset({
+      assetPath: "assets/facade.js",
+      code: "export {};",
+      map: null,
+      generated: true,
+      mapDir: fixture.mapDir,
+      resolver: fixture.resolver,
+    });
+    expect(generated.paths).toEqual([]);
+    expect(generated.asset.segments).toEqual([[0, "export {};".length, -3]]);
+    const mappedGenerated = mapExecutedSpans(
+      { ...fixture.lookup, assets: [generated.asset], paths: generated.paths },
+      generated.asset.path,
+      [
+        {
+          start: 0,
+          end: generated.asset.length,
+          phase: "postLoad",
+          kind: "activity",
+        },
+      ],
+    );
+    expect(mappedGenerated.counts).toMatchObject({
+      mapped: 0,
+      unmapped: 0,
+      excluded: generated.asset.length,
+    });
+    expect([...mappedGenerated.sources.keys()]).toEqual([]);
     expect(() =>
       mapExecutedSpans(fixture.lookup, "assets/other.js", [
         { start: 0, end: 50, phase: "startup", kind: "activity" },
@@ -302,5 +340,27 @@ describe("source map ranges", () => {
     const error = new SourceMapError("lookup-invalid");
     expect(JSON.stringify({ message: error.message, code: error.code })).not.toContain("SENTINEL");
     expect(() => encodeLookup(parseLookup(fixture.json))).not.toThrow();
+  });
+});
+
+describe("generated chunk provenance", () => {
+  it("exempts only facade or virtual chunks from missing-map failure", () => {
+    expect(isProvenGeneratedChunk({})).toBe(false);
+    expect(isProvenGeneratedChunk({ "../../src/app.ts": { renderedLength: 10 } })).toBe(false);
+    expect(
+      isProvenGeneratedChunk({
+        "../../src/a.ts": { renderedLength: 0 },
+        "../../src/b.ts": { renderedLength: 0 },
+      }),
+    ).toBe(true);
+    expect(isProvenGeneratedChunk({ "\0vite/preload-helper.js": { renderedLength: 20 } })).toBe(
+      true,
+    );
+    expect(
+      isProvenGeneratedChunk({
+        "\0commonjsHelpers.js": { renderedLength: 10 },
+        "../../src/app.ts": { renderedLength: 5 },
+      }),
+    ).toBe(false);
   });
 });

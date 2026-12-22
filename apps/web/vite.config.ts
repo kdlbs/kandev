@@ -9,6 +9,7 @@ import {
   SourceMapError,
   buildSourceMapLookup,
   createRepoSourcePathResolver,
+  isProvenGeneratedChunk,
   verifyLookupFiles,
   type SourceMapLookup,
 } from "./e2e/scripts/source-map";
@@ -139,6 +140,7 @@ type MutableBundleItem = {
   code?: string;
   source?: unknown;
   map?: unknown;
+  modules?: Record<string, { renderedLength?: unknown } | undefined>;
   sourcemapFileName?: string | null;
 };
 
@@ -159,15 +161,51 @@ function stripAssetReferences(bundle: Record<string, MutableBundleItem>): void {
   }
 }
 
+function chunkLookupAsset(
+  fileName: string,
+  output: MutableBundleItem,
+  rawMap: unknown,
+  code: string,
+  distDir: string,
+): { assetPath: string; code: string; map?: unknown; generated?: boolean; mapDir: string } {
+  const generated =
+    !rawMap &&
+    isProvenGeneratedChunk(
+      (output.modules ?? {}) as Record<string, { renderedLength?: unknown } | undefined>,
+    );
+  if (!rawMap && !generated) throw new SourceMapError("map-missing");
+  const assetPath = fileName.split(path.sep).join("/");
+  return {
+    assetPath,
+    code,
+    // Only proven generated/facade chunks may omit maps; application code
+    // without a map fails instrumentation instead of becoming excluded.
+    ...(rawMap ? { map: rawMap } : { generated: true }),
+    mapDir: path.dirname(path.join(distDir, assetPath)),
+  };
+}
+
 function collectLookupAssets(
   bundle: Record<string, MutableBundleItem>,
   distDir: string,
 ): {
-  assets: Array<{ assetPath: string; code: string; map: unknown; mapDir: string }>;
+  assets: Array<{
+    assetPath: string;
+    code: string;
+    map?: unknown;
+    generated?: boolean;
+    mapDir: string;
+  }>;
   mapAssets: string[];
   mappedChunks: number;
 } {
-  const assets: Array<{ assetPath: string; code: string; map: unknown; mapDir: string }> = [];
+  const assets: Array<{
+    assetPath: string;
+    code: string;
+    map?: unknown;
+    generated?: boolean;
+    mapDir: string;
+  }> = [];
   const mapAssets: string[] = [];
   let mappedChunks = 0;
   for (const [fileName, output] of Object.entries(bundle)) {
@@ -181,17 +219,10 @@ function collectLookupAssets(
     const code = stripSourceMapReferences(output.code ?? "");
     output.code = code;
     output.map = null;
+    const asset = chunkLookupAsset(fileName, output, rawMap, code, distDir);
     if (rawMap) mappedChunks += 1;
     if (mapKey) mapAssets.push(mapKey);
-    const assetPath = fileName.split(path.sep).join("/");
-    assets.push({
-      assetPath,
-      code,
-      // Rolldown omits maps for facade/re-export chunks; account their bytes
-      // as generated code without inventing original sources.
-      map: rawMap ?? null,
-      mapDir: path.dirname(path.join(distDir, assetPath)),
-    });
+    assets.push(asset);
   }
   assets.sort((left, right) => comparePaths(left.assetPath, right.assetPath));
   return { assets, mapAssets, mappedChunks };

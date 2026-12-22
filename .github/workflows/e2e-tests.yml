@@ -530,65 +530,7 @@ jobs:
       - name: Verify E2E source map lookup
         id: source_map
         working-directory: apps/web
-        run: |
-          node <<'NODE'
-          const { createHash } = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-          const write = (lines) => fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
-          const fail = (message) => {
-            console.log("::warning::" + message);
-            try { fs.rmSync("source-map-lookup.json", { force: true }); } catch {}
-            write([["valid", "false"], ["digest", ""], ["bytes", ""]]);
-            process.exit(0);
-          };
-          try {
-            if (process.env.KANDEV_E2E_SOURCE_MAPS !== "1") fail("E2E source map observation is disabled for this event.");
-            else {
-              const lookupPath = path.resolve("source-map-lookup.json");
-              const dist = path.resolve("dist");
-              const raw = fs.readFileSync(lookupPath);
-              if (raw.length > 64 * 1024 * 1024) fail("E2E source map lookup exceeds its bound.");
-              const lookup = JSON.parse(raw.toString("utf8"));
-              if (
-                lookup.version !== 1 ||
-                lookup.source?.repository !== "kdlbs/kandev" ||
-                lookup.source?.revision !== process.env.GITHUB_SHA ||
-                lookup.producer?.runId !== process.env.GITHUB_RUN_ID ||
-                lookup.producer?.runAttempt !== Number(process.env.GITHUB_RUN_ATTEMPT) ||
-                !Array.isArray(lookup.assets) ||
-                !Array.isArray(lookup.paths)
-              ) fail("E2E source map lookup does not match this build.");
-              else {
-                for (const asset of lookup.assets) {
-                  const file = path.resolve(dist, asset.path);
-                  if (!file.startsWith(dist + path.sep)) fail("E2E source map lookup asset escapes dist.");
-                  const bytes = fs.readFileSync(file);
-                  if (bytes.length !== asset.bytes || createHash("sha256").update(bytes).digest("hex") !== asset.sha256 || bytes.toString("utf8").length !== asset.length) {
-                    fail("E2E source map lookup does not match dist bytes.");
-                  }
-                  if (/\/\/[#@]\s*sourceMappingURL=|\/\*[#@]\s*sourceMappingURL=/.test(bytes.toString("utf8"))) {
-                    fail("E2E source map reference remains in dist.");
-                  }
-                }
-                const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-                  const child = path.join(dir, entry.name);
-                  if (entry.isDirectory()) return walk(child);
-                  if (entry.name.endsWith(".map")) fail("Raw source map remains in dist.");
-                  return [child];
-                });
-                walk(dist);
-                write([
-                  ["valid", "true"],
-                  ["digest", createHash("sha256").update(raw).digest("hex")],
-                  ["bytes", String(raw.length)],
-                ]);
-              }
-            }
-          } catch {
-            fail("E2E source map lookup verification failed.");
-          }
-          NODE
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode build
 
       # Tar the Vite dist directory so shards can reuse the same static web build.
       - name: Package web build
@@ -718,52 +660,8 @@ jobs:
       - name: Verify extracted E2E source map lookup
         if: needs.build.outputs.source_map_valid == 'true' && needs.build.outputs.source_map_digest != ''
         working-directory: apps/web
-        run: |
-          node <<'NODE'
-          const { createHash } = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-          const disable = (message) => {
-            console.log("::warning::" + message + " Source coverage disabled for this shard.");
-            try { fs.rmSync("source-map-lookup.json", { force: true }); } catch {}
-            fs.appendFileSync(process.env.GITHUB_ENV, "E2E_SOURCE_COVERAGE=\n");
-            process.exit(0);
-          };
-          try {
-            const lookupPath = path.resolve("source-map-lookup.json");
-            const dist = path.resolve("dist");
-            const expectedDigest = process.env.KANDEV_E2E_SOURCE_LOOKUP_DIGEST ?? "";
-            const expectedBytes = process.env.KANDEV_E2E_SOURCE_LOOKUP_BYTES ?? "";
-            const raw = fs.readFileSync(lookupPath);
-            if (!expectedDigest || !expectedBytes || raw.length !== Number(expectedBytes) || createHash("sha256").update(raw).digest("hex") !== expectedDigest) {
-              disable("Extracted E2E source map lookup digest mismatch.");
-            }
-            const lookup = JSON.parse(raw.toString("utf8"));
-            if (lookup.version !== 1 || lookup.source?.repository !== "kdlbs/kandev" || lookup.source?.revision !== process.env.GITHUB_SHA) {
-              disable("Extracted E2E source map lookup provenance mismatch.");
-            }
-            for (const asset of lookup.assets ?? []) {
-              const file = path.resolve(dist, asset.path);
-              if (!file.startsWith(dist + path.sep)) disable("E2E source map lookup asset escapes dist.");
-              const bytes = fs.readFileSync(file);
-              if (bytes.length !== asset.bytes || createHash("sha256").update(bytes).digest("hex") !== asset.sha256 || bytes.toString("utf8").length !== asset.length) {
-                disable("Extracted E2E source map lookup does not match dist bytes.");
-              }
-              if (/\/\/[#@]\s*sourceMappingURL=|\/\*[#@]\s*sourceMappingURL=/.test(bytes.toString("utf8"))) {
-                disable("E2E source map reference remains in dist.");
-              }
-            }
-            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-              const child = path.join(dir, entry.name);
-              if (entry.isDirectory()) return walk(child);
-              if (entry.name.endsWith(".map")) disable("Raw source map remains in dist.");
-              return [child];
-            });
-            walk(dist);
-          } catch {
-            disable("Extracted E2E source map lookup is unreadable.");
-          }
-          NODE
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode shard
+
 
 
       - name: Download E2E shard manifests
@@ -1166,52 +1064,8 @@ jobs:
       - name: Verify extracted E2E source map lookup
         if: needs.build.outputs.source_map_valid == 'true' && needs.build.outputs.source_map_digest != ''
         working-directory: apps/web
-        run: |
-          node <<'NODE'
-          const { createHash } = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-          const disable = (message) => {
-            console.log("::warning::" + message + " Source coverage disabled for this shard.");
-            try { fs.rmSync("source-map-lookup.json", { force: true }); } catch {}
-            fs.appendFileSync(process.env.GITHUB_ENV, "E2E_SOURCE_COVERAGE=\n");
-            process.exit(0);
-          };
-          try {
-            const lookupPath = path.resolve("source-map-lookup.json");
-            const dist = path.resolve("dist");
-            const expectedDigest = process.env.KANDEV_E2E_SOURCE_LOOKUP_DIGEST ?? "";
-            const expectedBytes = process.env.KANDEV_E2E_SOURCE_LOOKUP_BYTES ?? "";
-            const raw = fs.readFileSync(lookupPath);
-            if (!expectedDigest || !expectedBytes || raw.length !== Number(expectedBytes) || createHash("sha256").update(raw).digest("hex") !== expectedDigest) {
-              disable("Extracted E2E source map lookup digest mismatch.");
-            }
-            const lookup = JSON.parse(raw.toString("utf8"));
-            if (lookup.version !== 1 || lookup.source?.repository !== "kdlbs/kandev" || lookup.source?.revision !== process.env.GITHUB_SHA) {
-              disable("Extracted E2E source map lookup provenance mismatch.");
-            }
-            for (const asset of lookup.assets ?? []) {
-              const file = path.resolve(dist, asset.path);
-              if (!file.startsWith(dist + path.sep)) disable("E2E source map lookup asset escapes dist.");
-              const bytes = fs.readFileSync(file);
-              if (bytes.length !== asset.bytes || createHash("sha256").update(bytes).digest("hex") !== asset.sha256 || bytes.toString("utf8").length !== asset.length) {
-                disable("Extracted E2E source map lookup does not match dist bytes.");
-              }
-              if (/\/\/[#@]\s*sourceMappingURL=|\/\*[#@]\s*sourceMappingURL=/.test(bytes.toString("utf8"))) {
-                disable("E2E source map reference remains in dist.");
-              }
-            }
-            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-              const child = path.join(dir, entry.name);
-              if (entry.isDirectory()) return walk(child);
-              if (entry.name.endsWith(".map")) disable("Raw source map remains in dist.");
-              return [child];
-            });
-            walk(dist);
-          } catch {
-            disable("Extracted E2E source map lookup is unreadable.");
-          }
-          NODE
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode shard
+
 
 
       - name: Download E2E shard manifests
@@ -2006,7 +1860,9 @@ jobs:
       # Optional observation only: failures and missing permission never alter
       # the required gate above. Runs after evidence and comparison checks.
       - name: Publish source coverage candidate
-        if: always() && needs.changes.outputs.run == 'true'
+        id: source_coverage
+        if: always() && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        timeout-minutes: 2
         continue-on-error: true
         working-directory: apps/web
         env:
@@ -2021,6 +1877,7 @@ jobs:
           REQUIRED_EVIDENCE_OUTCOME: ${{ steps.required_evidence.outcome }}
           COMPARE_OUTCOME: ${{ steps.compare.outcome }}
         run: |
+          rm -f e2e/source-index.json
           pnpm exec tsx e2e/scripts/source-index.ts \
             --input e2e/blob-reports \
             --manifest-dir "$GITHUB_WORKSPACE/e2e-manifests" \
@@ -2030,7 +1887,8 @@ jobs:
             --lookup-bytes "${KANDEV_E2E_SOURCE_LOOKUP_BYTES:-}"
 
       - name: Upload source coverage candidate
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
+        continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: e2e-source-coverage-index-${{ github.run_id }}-${{ github.run_attempt }}
