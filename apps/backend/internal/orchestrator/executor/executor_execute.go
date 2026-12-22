@@ -3812,6 +3812,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
+	if request.CausingRunID == "" {
+		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
+		}
+	}
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3822,7 +3827,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 
 	if request.CausingRunID == "" {
-		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
 			return nil, err
 		}
 	}
@@ -3847,6 +3852,9 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 	if request.CausingRunID != "" {
 		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
+		}
+		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
 			return nil, err
 		}
 	}
@@ -3917,6 +3925,10 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 			return fmt.Errorf("bind initial delivery submission: %w", err)
 		}
 	}
+	return nil
+}
+
+func admitPreparedWorkspacePrompt(ctx context.Context, executionID, prompt string, request *LaunchAgentRequest) error {
 	if request.BeforeAgentStart != nil {
 		if err := request.BeforeAgentStart(ctx, executionID, prompt); err != nil {
 			return fmt.Errorf("admit initial prompt delivery: %w", err)

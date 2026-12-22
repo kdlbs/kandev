@@ -136,7 +136,7 @@ separately verifies delivery through the agentctl transport. Duplicate the stale
 and direct UI entry do not change scheduler eligibility in this fix.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/office/service ./internal/backendapp -run '^(TestOfficeWake.*|TestReuseExistingAdoptsWithoutInitialize|TestInitialPromptDeliverySubmissionID.*|TestExistingWorkspaceStart_.*|TestOfficeWakeAdmissionFailureSettlement|TestAgentErrorSessionVerdict_.*|TestResumedOfficeWake.*|TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile|TestLifecycleAdapterExposesInitialDeliverySubmissionBinding|Test.*CausingRun.*|TestAutomationRunIDForLaunch|TestLaunchPreparedSession_ExistingWorkspace_.*|TestInitialPromptFailure.*)$')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/office/service ./internal/backendapp -run '^(TestOfficeWake.*|TestReuseExistingAdoptsWithoutInitialize|TestInitialPromptDeliverySubmissionID.*|TestExistingWorkspaceStart_.*|TestOfficeWakeAdmissionFailureSettlement|TestAgentErrorSessionVerdict_.*|TestResumedOfficeWake.*|TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile|TestLifecycleAdapterExposesInitialDeliverySubmissionBinding|Test.*CausingRun.*|TestAutomationRunIDForLaunch|TestLaunchPreparedSession_(ExistingWorkspace_.*|Success|CommandlessExistingWorkspace_PromotesBeforeStart)|TestInitialPromptFailure.*)$')
 git diff --check
 ```
 
@@ -314,6 +314,36 @@ Reuse the existing Office verdict and lifecycle dispatch fixtures.
       "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/final-local.txt": "03f5de56a55a30319c66323aec6a289142f81d20f764a3f469ae03b5af433872"
     },
     "resolution": "Ran the scheduler with an executor fixture and asserted the emitted launch instruction."
+  },
+  {
+    "id": "retained",
+    "attempt": 6,
+    "revision": "34524ca69590110ea68bac36af4bfb97764316c4+working-tree",
+    "digest": "e7108c99f115dccf9e1e3c0054c92f3c527ca5a734ac4ecd2474beeb0dfb8234",
+    "observed": "The focused suite passed, including the two original CI failures. Cold Office launch forwarded a bound turn and commandless workspace promotion received the prepared description before full launch. Stale dispatch and reattachment regressions passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-e7108c99f115/focused-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-e7108c99f115/focused-suite.txt": "a84cdd61ad6e6e512e05c450ee10819ae7e9ad83c43e87428c4dbca7a4d56649"
+    },
+    "resolution": "Restored the original non-Office preparation order and supplied a bound turn to the cold Office launch fixture."
+  },
+  {
+    "id": "settlement",
+    "attempt": 5,
+    "revision": "34524ca69590110ea68bac36af4bfb97764316c4+working-tree",
+    "digest": "e7108c99f115dccf9e1e3c0054c92f3c527ca5a734ac4ecd2474beeb0dfb8234",
+    "observed": "The focused suite passed after restoring workspace promotion ordering. Both failure event orders and scheduler retry passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-e7108c99f115/focused-suite.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-e7108c99f115/focused-suite.txt": "a84cdd61ad6e6e512e05c450ee10819ae7e9ad83c43e87428c4dbca7a4d56649"
+    },
+    "resolution": "Restored the original non-Office preparation order and supplied a bound turn to the cold Office launch fixture."
   }
 ]
 ```
