@@ -15,18 +15,20 @@ import (
 // MCP task-listing handlers. The cmd wiring adapts *github.Service.TaskPR into
 // this shape so this package does not depend on internal/github.
 type TaskPRInfo struct {
-	RepositoryID string
-	Number       int
-	URL          string
-	Title        string
-	State        string // open, closed, merged
-	Draft        *bool
-	BaseRef      string
-	BaseSHA      string
-	HeadRef      string
-	HeadSHA      string
-	MergedAt     *time.Time
-	ClosedAt     *time.Time
+	CandidateID        string
+	RepositoryID       string
+	Number             int
+	URL                string
+	Title              string
+	State              string // open, closed, merged
+	Draft              *bool
+	BaseRef            string
+	BaseSHA            string
+	HeadRef            string
+	HeadSHA            string
+	WorkflowWaitCursor string
+	MergedAt           *time.Time
+	ClosedAt           *time.Time
 }
 
 // TaskMRInfo is the decoupled view of a GitLab task<->MR association consumed

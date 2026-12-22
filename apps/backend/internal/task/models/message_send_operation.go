@@ -70,10 +70,11 @@ type TaskMessageSendOperation struct {
 	TargetTaskID    string
 	TargetSessionID string
 
-	RequestedPrompt       string
-	RequestedDeliveryMode string
-	RequestedSessionID    string
-	RequestedQuestionID   string
+	RequestedPrompt          string
+	RequestedDeliveryMode    string
+	RequestedSessionID       string
+	RequestedQuestionID      string
+	RequestedWorkflowMessage string
 
 	State          string
 	DeliveryStatus string
@@ -97,12 +98,13 @@ func (o *TaskMessageSendOperation) RetrySafe() bool {
 // MatchesRequest reports whether a replayed send carries exactly the
 // delivery-determining fields this operation was claimed with. It is a plain
 // field-by-field equality check against the stored values.
-func (o *TaskMessageSendOperation) MatchesRequest(targetTaskID, prompt, deliveryMode, requestedSessionID, requestedQuestionID string) bool {
+func (o *TaskMessageSendOperation) MatchesRequest(targetTaskID, prompt, deliveryMode, requestedSessionID, requestedQuestionID, requestedWorkflowMessage string) bool {
 	if o == nil {
 		return false
 	}
 	return o.TargetTaskID == targetTaskID && o.RequestedPrompt == prompt &&
 		o.RequestedDeliveryMode == deliveryMode &&
 		o.RequestedSessionID == requestedSessionID &&
-		o.RequestedQuestionID == requestedQuestionID
+		o.RequestedQuestionID == requestedQuestionID &&
+		o.RequestedWorkflowMessage == requestedWorkflowMessage
 }

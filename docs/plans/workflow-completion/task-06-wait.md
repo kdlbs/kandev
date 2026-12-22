@@ -1,0 +1,270 @@
+---
+id: "06-wait"
+specification_version: 1
+title: "Resume durable subscriptions"
+status: done
+wave: 2
+depends_on:
+  - 01-owner
+finishes_after:
+  - 04-commit
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-006
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-006.1
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-completion-continuity.md
+---
+
+# Task 06 — Resume durable subscriptions
+
+## Summary
+
+Add typed wait admission, durable subscriptions, bounded reconciliation and a receipt-backed queue relay. Include basic cancel, invalidation and question checks before any adapter is enabled.
+
+## In scope
+
+Register wait_for_event_kandev and teach the system prompt to yield. Mirror base schema and migration. Exercise registration versus turn close for both values of auto_advance_requires_signal, including settlement before return and restart before callback. Verify the 04 status shape before finishing.
+
+Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-006. Exercise SQLite and isolated PostgreSQL with two connections, migration replay and restart. Require KANDEV_TEST_POSTGRES_DSN and report skips as gaps.
+
+## Out of scope
+
+Raw shell supervision and policy decisions.
+
+## Acceptance
+
+- No inference during unchanged waits. Resume the intended session once with compact evidence or timeout. Never complete the step.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go",
+    "apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go",
+    "apps/backend/internal/orchestrator/queue_idle_drain.go",
+    "apps/backend/internal/orchestrator/restart_restore_queue.go",
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
+    "apps/backend/internal/github/poller.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/core_registration.go",
+    "apps/backend/internal/task/repository/sqlite/base_schema.go",
+    "apps/backend/internal/sysprompt/sysprompt.go",
+    "apps/backend/internal/task/statussummary/model.go",
+    "apps/backend/internal/task/statussummary/projector.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/event_handlers_agent.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
+    "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/tool_argument_validation.go",
+    "apps/backend/internal/mcp/handlers/task_change_request.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/github/rate_coordinator.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/config/prompts/kandev-context.md",
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/github/workflow_wait.go",
+    "apps/backend/internal/github/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/task_pr_enrich.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_clarification.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/persistence/requiredstores/catalog.go",
+    "apps/backend/internal/persistence/storeconformance/adapters.go",
+    "apps/backend/internal/persistence/storeconformance/suite_test.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/persistence/storeconformance/testdata/upgrades/v0.93.0/manifest.json",
+    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go"
+  ],
+  "scenarios": [
+    {
+      "id": "wait-1",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-006.1"
+      ],
+      "owner": "06-wait",
+      "setup": "Idle and busy sessions with CI, reviewer response or authenticated external subscriptions",
+      "action": "Yield, disconnect, restart around event and enqueue, replay and expire a silent source",
+      "expected": "No inference during unchanged waits. Resume the intended session once with compact evidence or timeout. Never complete the step",
+      "check": "Go race test TestWorkflowWait/wait-1. Inspect independent readback and side-effect counts with the Verification command. Use discover and returned handles only. Test stale scope, retry and rediscovery. Run the 75-minute CI schedule with duplicates and restart from the continuity design. Assert zero interim turns, one eventual wake and at most 32 evaluations or 1024 HTTP calls. Exercise expiry separately.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Use TestWorkflowWait with the scenario IDs as subtests in each listed package for its boundary. Verify every package reports the named test and applicable subcases. Zero matches or skips are evidence gaps.
+
+Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait_test.go`. Lost notification between registration and yield. Inject async bus delivery before subscribe, crash before and after queue acceptance, cancel one of two shared readers and inspect the other. Retain the failing and passing output, observed effects and exact input hashes under the [evidence rules](plan.md#evidence-and-resume). This order verifies a nonvisual service boundary.
+
+```bash
+set -e
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowWait(Budget)?$')
+```
+
+## Files likely touched
+
+- `apps/backend/internal/mcp/server/server.go`
+- `apps/backend/internal/mcp/server/handlers.go`
+- `apps/backend/internal/mcp/handlers/handlers.go`
+- `apps/backend/internal/orchestrator/messagequeue/service.go`
+- `apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go`
+- `apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go`
+- `apps/backend/internal/orchestrator/queue_idle_drain.go`
+- `apps/backend/internal/orchestrator/restart_restore_queue.go`
+- `apps/backend/internal/orchestrator/workflow_wait.go`
+- `apps/backend/internal/task/repository/sqlite/base_migrations.go`
+- `apps/backend/internal/task/repository/sqlite/workflow_wait.go`
+- `apps/backend/internal/github/poller.go`
+- `apps/backend/internal/orchestrator/workflow_wait_test.go`
+
+- `apps/backend/internal/task/repository/sqlite/base_schema.go`
+- `apps/backend/internal/sysprompt/sysprompt.go`
+- `apps/backend/internal/task/statussummary/model.go`
+- `apps/backend/internal/task/statussummary/projector.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+- `apps/backend/internal/orchestrator/event_handlers_agent.go`
+- `apps/backend/internal/mcp/server/workflow_wait.go`
+- `apps/backend/internal/mcp/server/workflow_wait_test.go`
+
+Additional source, fixture and verification inputs
+
+- `apps/backend/internal/mcp/server/tool_argument_validation.go`
+- `apps/backend/internal/mcp/handlers/task_change_request.go`
+- `apps/backend/internal/orchestrator/completion_verification.go`
+- `apps/backend/internal/github/rate_coordinator.go`
+- `apps/backend/internal/orchestrator/workflow_wait_budget_test.go`
+- `apps/backend/config/prompts/kandev-context.md`
+- `apps/backend/internal/backendapp/helpers.go`
+- `apps/backend/internal/github/workflow_wait.go`
+- `apps/backend/internal/github/workflow_wait_test.go`
+- `apps/backend/internal/mcp/handlers/task_pr_enrich.go`
+- `apps/backend/internal/mcp/handlers/workflow_wait.go`
+- `apps/backend/internal/mcp/handlers/workflow_wait_test.go`
+- `apps/backend/internal/orchestrator/event_handlers_clarification.go`
+- `apps/backend/internal/orchestrator/service.go`
+- `apps/backend/internal/persistence/requiredstores/catalog.go`
+- `apps/backend/internal/persistence/storeconformance/adapters.go`
+- `apps/backend/internal/persistence/storeconformance/suite_test.go`
+- `apps/backend/internal/persistence/storeconformance/upgrade_test.go`
+- `apps/backend/internal/persistence/storeconformance/testdata/upgrades/v0.93.0/manifest.json`
+- `apps/backend/internal/task/repository/sqlite/session.go`
+- `apps/backend/internal/task/repository/sqlite/step_completion_entry.go`
+- `apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go`
+- `apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go`
+- `apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go`
+
+## Dependencies
+
+Start after 01-owner. Finish after 04-commit supplies the shared workflow_completion projection.
+
+## Risks
+
+Lost notification between registration and yield. Inject async bus delivery before subscribe, crash before and after queue acceptance, cancel one of two shared readers and inspect the other.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
+
+## Results
+
+
+
+### Attempts — 2026-12-22
+
+- The first focused regression run exposed two defects: expired source rediscovery could return no rotated handle, and an unavailable queue admission left a dispatch lease stuck. Log: `/root/.cache/kdev-control/runs/workflow-completion/wait-implementation-attempt4.log`, SHA-256 `ddbb2d01fd700ffd99f2f58781a96e6bd92cb5921a4ba5177b8afc9b27b622c6`.
+- The first store-conformance run failed because the historical v0.93.0 fixture manifest omitted the workflow wait tables. Added both tables to the fixture manifest, then reran the focused migration and full suite. Failed log: `/root/.cache/kdev-control/runs/workflow-completion/storeconformance-attempt2-20261222.json`, SHA-256 `0557268031cb968a98c19e5d09bced4bdcdd747f638ffbae099ac3fb71c7b977`.
+- After implementation, lint-driven refactors and refreshed predecessor inputs, the exact wait race selector and boundary selector passed. The full persistence conformance suite passed 642 cases with 0 failures and 0 skips. SQL guard passed. Changed-package lint passed in three groups, each with 0 issues; together they cover all 12 changed packages. Task06 has no rendered surface.
+
+```json
+[
+  {
+    "id": "wait-1",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; digest binds declared order 06 inputs",
+    "digest": "d9a934dab029c5e7469db0f8d218ac4adc05987cc502e58f2ab3e0eac7516f1d",
+    "command": "KANDEV_TEST_POSTGRES_DSN=<isolated PostgreSQL DSN> go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowWait(Budget)?$'",
+    "observed": "The orchestrator wait and budget tests passed across legacy and engine auto-advance, explicit-signal, settled-before-callback and relay-registration cases. The boundary selector passed across MCP handlers, GitHub polling, SQLite and PostgreSQL. Full store conformance passed 642 tests, 0 failures and 0 skips. SQL guard and all three changed-package lint groups passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-focused-20261222-attempt4.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-boundaries-20261222-attempt4.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/storeconformance-final-20261222-attempt2.json",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-sqlguard-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-support-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-focused-20261222-attempt4.log": "c790105e3677fae65674bc88e81f2c88d94630707ca9224d5a51e48e324abd60",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-boundaries-20261222-attempt4.log": "72d8127a1bdd67a61101724aa1f5c2bfa6c5b28089e6e84e5ed088175b2a769e",
+      "/root/.cache/kdev-control/runs/workflow-completion/storeconformance-final-20261222-attempt2.json": "3296118c97ed8796c51a84a08ddfdef38cb5c5d948a2839227a05cbc5bcb1e89",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-sqlguard-20261222-attempt1.log": "f27347b95bc0d6ec27d671993850e9b88f4ca0ca960253b63717e6413904aaff",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-support-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Rotated expired source references through the repository upsert result, released dispatch leases after failed admission, honored retry timestamps, and repaired historical schema fixture expectations. Refreshed orders 01, 02 and 04 after shared wait changes."
+  },
+  {
+    "id": "wait-1",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "9bdf5ebaac76b3d8945d09a3caff42037ba1fc08ec6d081d538b1cbbf952cb20",
+    "command": "PostgreSQL-enabled orchestrator and MCP server TestWorkflowWait/TestWorkflowWaitBudget race selector from Verification",
+    "observed": "The orchestrator and MCP server packages reported TestWorkflowWait/wait-1 and TestWorkflowWaitBudget/wait-1 passing under race with PostgreSQL enabled, including 75-minute budget, registration, settled-callback and invocation cases.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order06-wait-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order06-wait-final.log": "5036c7c195bbf5cf45f9dab8d6a06270f07272a09178985c1d4508d88b4fd10c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed current evidence after shared workflow changes and expanded declared inputs; reran the exact selectors and UI capture/review suites against the current digest."
+  },
+  {
+    "id": "wait-1",
+    "attempt": 3,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "f0bf087a718fe7350fea25d6ffaeee57e18bc1fdb6fbf3865bfa90692a96338b",
+    "command": "PostgreSQL-enabled orchestrator and MCP server TestWorkflowWait/TestWorkflowWaitBudget race selector from Verification",
+    "observed": "After the lint-only refactor of shared workflow code, the exact PostgreSQL-enabled orchestrator and MCP server TestWorkflowWait/TestWorkflowWaitBudget race selector passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order06-wait.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order06-wait.log": "b714cc3e7ec78257a70c88380de88d5d41b5f9782028476473b9b581c481258c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  }
+]
+```

@@ -122,6 +122,48 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"task_session_turns.usage_binding_id", `ALTER TABLE task_session_turns ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.usage_execution_binding_id", `ALTER TABLE task_sessions ADD COLUMN usage_execution_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_usage_events.usage_binding_id", `ALTER TABLE task_usage_events ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
+		{"task_workflow_completions.selected_candidate_id", `ALTER TABLE task_workflow_completions ADD COLUMN selected_candidate_id TEXT NOT NULL DEFAULT ''`},
+		{"task_workflow_completions.owner_turn_id", `ALTER TABLE task_workflow_completions ADD COLUMN owner_turn_id TEXT NOT NULL DEFAULT ''`},
+		{"task_workflow_completions.cause", `ALTER TABLE task_workflow_completions ADD COLUMN cause TEXT NOT NULL DEFAULT ''`},
+		{"workflow_waits.table", workflowWaitSchemaDDL},
+		{"workflow_waits.source_label", `ALTER TABLE workflow_waits ADD COLUMN source_label TEXT NOT NULL DEFAULT ''`},
+		{"workflow_waits.source_generation", `ALTER TABLE workflow_waits ADD COLUMN source_generation TEXT NOT NULL DEFAULT ''`},
+		{"workflow_waits.last_event_at", `ALTER TABLE workflow_waits ADD COLUMN last_event_at TIMESTAMP`},
+		{"workflow_review_candidates.table", `CREATE TABLE IF NOT EXISTS workflow_review_candidates (
+			candidate_ref TEXT PRIMARY KEY,
+			task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			workspace_id TEXT NOT NULL,
+			workflow_id TEXT NOT NULL DEFAULT '',
+			source_step_id TEXT NOT NULL,
+			destination_step_id TEXT NOT NULL DEFAULT '',
+			source_entry_id BIGINT NOT NULL DEFAULT 0,
+			source_session_id TEXT NOT NULL DEFAULT '',
+			reviewer_session_id TEXT NOT NULL DEFAULT '',
+			request_id TEXT NOT NULL,
+			lineage_id TEXT NOT NULL,
+			source_signal_id TEXT NOT NULL DEFAULT '',
+			generation BIGINT NOT NULL DEFAULT 1,
+			evidence_version BIGINT NOT NULL DEFAULT 1,
+			review_state TEXT NOT NULL,
+			disposition TEXT NOT NULL DEFAULT '',
+			input_digest TEXT NOT NULL DEFAULT '',
+			created_at TIMESTAMP NOT NULL,
+			updated_at TIMESTAMP NOT NULL
+		)`},
+		{"workflow_review_candidates.task", `CREATE INDEX IF NOT EXISTS idx_workflow_review_candidates_task ON workflow_review_candidates(task_id, created_at)`},
+		{"workflow_review_candidates.reviewer", `CREATE INDEX IF NOT EXISTS idx_workflow_review_candidates_reviewer ON workflow_review_candidates(task_id, reviewer_session_id, updated_at)`},
+		{"workflow_review_findings.table", `CREATE TABLE IF NOT EXISTS workflow_review_findings (
+			finding_id TEXT PRIMARY KEY,
+			task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			lineage_id TEXT NOT NULL,
+			candidate_ref TEXT NOT NULL,
+			request_id TEXT NOT NULL,
+			author_session_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			created_at TIMESTAMP NOT NULL,
+			updated_at TIMESTAMP NOT NULL
+		)`},
+		{"workflow_review_findings.lineage", `CREATE INDEX IF NOT EXISTS idx_workflow_review_findings_lineage ON workflow_review_findings(task_id, lineage_id, status)`},
 	} {
 		if err := r.migrate.Apply(migration.name, migration.query); err != nil {
 			return fmt.Errorf("apply migration %q: %w", migration.name, err)
@@ -518,6 +560,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("workflow_steps.auto_advance_requires_signal", `ALTER TABLE workflow_steps ADD COLUMN auto_advance_requires_signal INTEGER NOT NULL DEFAULT 0`)
 	r.migrate.Apply("workflow_steps.cancel_triggers_turn_complete", `ALTER TABLE workflow_steps ADD COLUMN cancel_triggers_turn_complete INTEGER NOT NULL DEFAULT 0`)
 	_ = r.migrate.Apply("workflow_steps.complete_task_on_enter", `ALTER TABLE workflow_steps ADD COLUMN complete_task_on_enter INTEGER NOT NULL DEFAULT 0`)
+	if err := r.migrate.Apply("workflow_steps.completion_conditions", `ALTER TABLE workflow_steps ADD COLUMN completion_conditions TEXT`); err != nil {
+		return fmt.Errorf("migrate workflow_steps.completion_conditions: %w", err)
+	}
 	r.migrate.Apply("workflow_steps.profile_session_start_policy", `ALTER TABLE workflow_steps ADD COLUMN profile_session_start_policy TEXT NOT NULL DEFAULT 'reuse'`)
 	_ = r.migrate.Apply("workflow_steps.profile_session_end_policy", `ALTER TABLE workflow_steps ADD COLUMN profile_session_end_policy TEXT NOT NULL DEFAULT 'park'`)
 	_ = r.migrate.Apply("workflow_steps.disable_unclassified_fallback", `ALTER TABLE workflow_steps ADD COLUMN disable_unclassified_fallback INTEGER NOT NULL DEFAULT 0`)
@@ -803,6 +848,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 			requested_delivery_mode TEXT NOT NULL DEFAULT '',
 			requested_session_id TEXT NOT NULL DEFAULT '',
 			requested_question_id TEXT NOT NULL DEFAULT '',
+			requested_workflow_message TEXT NOT NULL DEFAULT '',
 			state TEXT NOT NULL CHECK (state IN ('pending', 'committed', 'failed')),
 			delivery_status TEXT NOT NULL DEFAULT '',
 			message_id TEXT NOT NULL DEFAULT '',
@@ -830,6 +876,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 			CREATE UNIQUE INDEX IF NOT EXISTS uniq_task_message_send_operations_identity
 				ON task_message_send_operations(sender_task_id, sender_session_id, operation_id COLLATE BINARY)`)
 	}
+	_ = r.migrate.Apply("task_message_send_operations.requested_workflow_message", `ALTER TABLE task_message_send_operations ADD COLUMN requested_workflow_message TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("task_message_send_operations.retention", `
 		CREATE INDEX IF NOT EXISTS idx_task_message_send_operations_retention
 			ON task_message_send_operations(created_at)`)

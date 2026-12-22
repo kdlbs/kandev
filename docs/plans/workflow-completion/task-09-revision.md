@@ -1,0 +1,223 @@
+---
+id: "09-revision"
+specification_version: 1
+title: "Renew review on changed inputs"
+status: done
+wave: 3
+depends_on:
+  - 04-commit
+finishes_after:
+  - 06-wait
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-009
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-009.1
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-completion-continuity.md
+---
+
+# Task 09 — Renew review on changed inputs
+
+## Summary
+
+Carry structured reviewer identity, versioned findings and scenario input references through existing evidence handoffs. Bind renewal to the reviewer and current candidate. Make proof updates conditional on expected generation.
+
+## In scope
+
+Extend message_task_kandev and its operation digest. Persist candidate and finding records in both schema paths. Carry references through step_handoff_carry.go and event_handlers_workflow.go. Test pending receipt refusal, skipped-review neutrality, plain legacy prompts, forged metadata and stale dispositions.
+
+Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-009. Exercise SQLite and isolated PostgreSQL with two connections, migration replay and restart. Require KANDEV_TEST_POSTGRES_DSN and report skips as gaps.
+
+## Out of scope
+
+Universal PASS gates and reviewer replacement by the implementer.
+
+## Acceptance
+
+- Carry findings, invalidate affected proof and return to the original reviewer. Keep unrelated proof and distinguish human, agent and CI decisions.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/workflow_review_notice.go",
+    "apps/backend/internal/orchestrator/step_completion_receipt.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/task/models/step_completion_outcomes.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/orchestrator/workflow_revision_test.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/message_operation.go",
+    "apps/backend/internal/mcp/handlers/message_task_operation.go",
+    "apps/backend/internal/orchestrator/step_handoff_carry.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/task/repository/sqlite/base_schema.go",
+    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/mcp/server/workflow_revision_test.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
+    "apps/backend/internal/mcp/server/tool_argument_validation.go",
+    "apps/backend/internal/mcp/handlers/step_completion_entry.go",
+    "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
+    "apps/backend/internal/github/workflow_wait.go",
+    "apps/backend/internal/github/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_handlers.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_handler_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
+    "apps/backend/internal/orchestrator/step_completion_entry.go",
+    "apps/backend/internal/orchestrator/workflow_revision.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/task/handlers/workflow_completion.go",
+    "apps/backend/internal/task/models/message_send_operation.go",
+    "apps/backend/internal/task/models/models.go",
+    "apps/backend/internal/task/models/step_completion_entry.go",
+    "apps/backend/internal/task/models/workflow_completion.go",
+    "apps/backend/internal/task/models/workflow_review.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate_test.go",
+    "apps/backend/internal/task/repository/sqlite/task_message_send_operation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
+    "apps/backend/internal/task/service/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/workflow_completion.go",
+    "apps/backend/internal/workflow/models/models.go"
+  ],
+  "scenarios": [
+    {
+      "id": "revision-1",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-009.1"
+      ],
+      "owner": "09-revision",
+      "setup": "Independent review on A with unresolved findings and CI pending",
+      "action": "Replace head, force push, drift base, edit dirty input or append only delivery evidence while approval arrives",
+      "expected": "Carry findings, invalidate affected proof and return to the original reviewer. Keep unrelated proof and distinguish human, agent and CI decisions",
+      "check": "Go race test TestWorkflowRevision/revision-1. Inspect independent readback and side-effect counts with the Verification command. Offer review via public step completion, bind the actual independent destination and obtain candidate_ref from discovery. Deliver revised proof, expire a stale handle and renew after A to B to A. Assert a verdict cannot move the task.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Use TestWorkflowRevision with the scenario IDs as subtests in each listed package for its boundary. Verify every package reports the named test and applicable subcases. Zero matches or skips are evidence gaps.
+
+Start with the failing case in `apps/backend/internal/orchestrator/workflow_revision_test.go`. Delivery-only receipt changes could restart review or a late verdict could close a new finding. Interleave both with a head rewrite and revoke the reviewer session. Retain the failing and passing output, observed effects and exact input hashes under the [evidence rules](plan.md#evidence-and-resume). This order verifies a nonvisual service boundary.
+
+```bash
+set -e
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowRevision$')
+```
+
+## Files likely touched
+
+- `apps/backend/internal/orchestrator/step_completion_receipt.go`
+- `apps/backend/internal/orchestrator/completion_verification.go`
+- `apps/backend/internal/task/models/step_completion_outcomes.go`
+- `apps/backend/internal/task/repository/sqlite/review_candidate.go`
+- `apps/backend/internal/orchestrator/task_operations.go`
+- `apps/backend/internal/mcp/handlers/handlers.go`
+- `apps/backend/internal/orchestrator/workflow_revision_test.go`
+
+- `apps/backend/internal/mcp/server/server.go`
+- `apps/backend/internal/mcp/server/handlers.go`
+- `apps/backend/internal/mcp/server/message_operation.go`
+- `apps/backend/internal/mcp/handlers/message_task_operation.go`
+- `apps/backend/internal/orchestrator/step_handoff_carry.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+- `apps/backend/internal/task/repository/sqlite/base_schema.go`
+- `apps/backend/internal/task/repository/sqlite/base_migrations.go`
+- `apps/backend/internal/mcp/server/workflow_revision_test.go`
+
+Additional source, fixture and verification inputs
+
+- `apps/backend/internal/mcp/server/workflow_wait.go`
+- `apps/backend/internal/mcp/server/tool_argument_validation.go`
+- `apps/backend/internal/mcp/handlers/step_completion_entry.go`
+- `apps/backend/internal/task/repository/sqlite/step_completion_entry.go`
+
+## Dependencies
+
+Start after 04-commit. Finish after 06-wait provides public discovery.
+
+## Risks
+
+Delivery-only receipt changes could restart review or a late verdict could close a new finding. Interleave both with a head rewrite and revoke the reviewer session.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
+
+## Results
+
+
+
+Pending.
+
+```json
+[
+  {
+    "id": "revision-1",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "e853fdf2080f2cffaa91d87203f4451469b1056315b197782a74c14a831ffd57",
+    "command": "PostgreSQL-enabled orchestrator and MCP server TestWorkflowRevision race selector; MCP handler revision tests",
+    "observed": "TestWorkflowRevision/revision-1 passed under race in orchestrator and MCP server, including public offer, independent reviewer binding, carry reference, neutral skipped/plain review, actor/version/stale validation, renewal A-to-B-to-A and isolated PostgreSQL two-connection restart. MCP handler revision tests also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order09-revision-final.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/order09-handlers-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order09-revision-final.log": "d7b516f920ecb5111750a47f9027afe38d58e0fb9510f229cfdf8f19f29e988c",
+      "/root/.cache/kdev-control/runs/workflow-completion/order09-handlers-final.log": "6276342ee6d4cc040f4a345ccd04dea31510ced28332b196d7de7b0a7a4c73c2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "revision-1",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "529db09692e3cb1da34eab215c5141e4d31addcbfb1d2e659f5ab1c517d1ab33",
+    "command": "PostgreSQL-enabled orchestrator and MCP server TestWorkflowRevision race selector; MCP handler revision and acknowledgment tests",
+    "observed": "After the lint-only refactor of shared workflow code, the PostgreSQL-enabled orchestrator and MCP server TestWorkflowRevision race selector and the MCP handler revision/acknowledgment tests passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order09-handlers.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order09-revision.log": "98d433bf03835a050c5db6bdef3d71eef3e860474a929ed62762fe7af5c7fb23",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order09-handlers.log": "c9767e6ea378011cfa39077f1360ddd577b9e4062a03fb8b7ead38905efeda36"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  }
+]
+```

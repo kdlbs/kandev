@@ -634,9 +634,11 @@ func TestWorkflowRouteRetryRecoversAfterLegacyCommitMetadataFailure(t *testing.T
 	}
 	require.NoError(t, fixture.repo.CreateTaskSession(ctx, destination))
 	target := &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1")
 	route := models.WorkflowSessionRoute{
-		OperationID:       workflowSessionRouteID("t1", "step-review", "entry:00000000000000000013", target, models.WorkflowProfileSessionStartPolicyReuse),
+		OperationID:       workflowSessionRouteID("t1", "step-review", entryIdentity, target, models.WorkflowProfileSessionStartPolicyReuse),
 		DestinationStepID: "step-review",
+		EntryIdentity:     entryIdentity,
 		TargetKind:        string(target.Kind),
 		AgentProfileID:    "profile-a",
 		DestinationID:     destination.ID,

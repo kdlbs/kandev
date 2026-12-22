@@ -59,9 +59,12 @@ func fullStep() *models.WorkflowStep {
 		AutoAdvanceRequiresSignal:  true,
 		CancelTriggersTurnComplete: true,
 		CompleteTaskOnEnter:        true,
-		OrderRevision:              7,
-		CreatedAt:                  created,
-		UpdatedAt:                  updated,
+		CompletionConditions: &models.CompletionConditions{
+			Version: models.CompletionConditionsVersion, State: models.CompletionRequestStateReady, RequiredCI: true,
+		},
+		OrderRevision: 7,
+		CreatedAt:     created,
+		UpdatedAt:     updated,
 	}
 }
 
@@ -110,6 +113,7 @@ func TestPublishCarriesEveryStepField(t *testing.T) {
 		"auto_advance_requires_signal":  step.AutoAdvanceRequiresSignal,
 		"cancel_triggers_turn_complete": step.CancelTriggersTurnComplete,
 		"complete_task_on_enter":        step.CompleteTaskOnEnter,
+		"completion_conditions":         models.CloneCompletionConditions(step.CompletionConditions),
 		"order_revision":                step.OrderRevision,
 		"created_at":                    step.CreatedAt,
 		"updated_at":                    step.UpdatedAt,
@@ -129,9 +133,8 @@ func TestPayloadCoversEveryModelField(t *testing.T) {
 	exported := 0
 	for i := range stepType.NumField() {
 		field := stepType.Field(i)
-		// Only exported fields reach the wire, so unexported ones (a cached
-		// value, a mutex) must not count toward the expected key total.
-		if !field.IsExported() {
+		// Internal-only fields have no JSON key and must not reach the wire.
+		if !field.IsExported() || strings.Split(field.Tag.Get("json"), ",")[0] == "-" {
 			continue
 		}
 		exported++
@@ -147,6 +150,25 @@ func TestPayloadCoversEveryModelField(t *testing.T) {
 		t.Errorf("payload has %d keys, model has %d exported fields — payload carries a key with no model field",
 			len(got), exported)
 	}
+}
+
+func TestWorkflowConditions(t *testing.T) {
+	t.Run("conditions-1", func(t *testing.T) {
+		policy := &models.CompletionConditions{
+			Version: models.CompletionConditionsVersion, State: models.CompletionRequestStateDraft,
+			RequiredCI: true, HumanApproval: true,
+		}
+		step := &models.WorkflowStep{ID: "review", CompletionConditions: policy}
+		_, got := publishOne(t, "test-source", step)
+		conditions, ok := got["completion_conditions"].(*models.CompletionConditions)
+		if !ok || conditions == nil || *conditions != *policy {
+			t.Fatalf("event completion conditions = %#v, want %+v", got["completion_conditions"], policy)
+		}
+		*conditions = models.CompletionConditions{}
+		if *step.CompletionConditions != *policy {
+			t.Fatalf("event payload shares stored completion conditions: %+v", step.CompletionConditions)
+		}
+	})
 }
 
 func TestPublishUsesCallerSource(t *testing.T) {

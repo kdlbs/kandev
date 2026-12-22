@@ -14,7 +14,7 @@ test("saves both PR event selectors and opens their help by touch", async ({
   const settings = new WorkflowSettingsPage(testPage);
   await settings.goto(seedData.workspaceId);
   const card = await settings.findWorkflowCard(workflow.name);
-  await settings.selectStep(card, "Acceptance", true);
+  await settings.openStepSettingsGroup(card, "Acceptance", "Completion & cancellation", true);
 
   for (const [event, helpText] of [
     ["pr-merged", "Runs once when every pull request linked to the task is merged."],
@@ -48,7 +48,7 @@ test("saves both PR event selectors and opens their help by touch", async ({
   });
   await settings.goto(seedData.workspaceId);
   const reloaded = await settings.findWorkflowCard(workflow.name);
-  await settings.selectStep(reloaded, "Acceptance", true);
+  await settings.openStepSettingsGroup(reloaded, "Acceptance", "Completion & cancellation", true);
   await expect(reloaded.getByTestId(`${accept.id}-pr-merged-step-select`)).toContainText("Shipped");
   await expect(reloaded.getByTestId(`${accept.id}-pr-closed-transition-select`)).toContainText(
     "Move to previous step",

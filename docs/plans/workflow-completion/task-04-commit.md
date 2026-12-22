@@ -1,0 +1,389 @@
+---
+id: "04-commit"
+specification_version: 1
+title: "Guard automatic movement with fresh proof"
+status: done
+wave: 2
+depends_on:
+  - 01-owner
+  - 02-conditions
+  - 03-provider
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-004
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-004.1
+  - AC-TASKS-STEP-AUTHORITY-004.2
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-completion-continuity.md
+---
+
+# Task 04 — Guard automatic movement with fresh proof
+
+## Summary
+
+Persist pending evaluation and candidate snapshot, route every eligible automatic exit through fresh proof and lock-checked admission. Project blocked status and support explicit link selection and retry. Activate the policy API only after readers upgrade.
+
+## In scope
+
+Exercise legacy reply delivery, explicit ID acknowledgment, lost replies and ambiguous multiple corrections before typed verdict support. Implement GET workflow-completion and POST retry and selection under the task routes. Verify authorization, operation replay, stale versions, rate limits, cross-workspace refusal, projection byte caps, semantic equality and boot/WS convergence. Include the agent event caller and capacity promotion.
+
+Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-004. Exercise SQLite and isolated PostgreSQL with two connections, migration replay and restart. Require KANDEV_TEST_POSTGRES_DSN and report skips as gaps.
+
+## Out of scope
+
+Editor layout and generalized agent subscriptions.
+
+## Acceptance
+
+- Neither move nor queue stale work. One unchanged retry commits once with proof.
+- Hold automation with actionable feedback. Preserve human control and require no extra signal for valid automatic retries.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/mcp/handlers/step_completion_entry.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/step_completion_entry.go",
+    "apps/backend/internal/orchestrator/event_handlers_step_completion.go",
+    "apps/backend/internal/orchestrator/event_handlers_github_pr_workflow.go",
+    "apps/backend/internal/orchestrator/workflow_store.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_queue.go",
+    "apps/backend/internal/orchestrator/step_completion_receipt.go",
+    "apps/backend/internal/workflow/engine/engine.go",
+    "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
+    "apps/backend/internal/task/repository/sqlite/task_queue_promotion_claim.go",
+    "apps/backend/internal/orchestrator/event_handlers_step_completion_test.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/task/statussummary/model.go",
+    "apps/backend/internal/task/statussummary/projector.go",
+    "apps/backend/internal/orchestrator/workflow_commit_test.go",
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/github/completion_evidence.go",
+    "apps/backend/internal/backendapp/task_change_request_read.go",
+    "apps/backend/internal/task/repository/sqlite/completion_admission.go",
+    "apps/backend/internal/task/repository/sqlite/completion_step_entry_test.go",
+    "apps/backend/internal/task/repository/sqlite/completion_gates.go",
+    "apps/backend/internal/orchestrator/event_handlers_agent.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
+    "apps/backend/internal/task/handlers/task_handlers.go",
+    "apps/backend/internal/task/handlers/workflow_completion.go",
+    "apps/backend/internal/task/models/workflow_completion.go",
+    "apps/backend/internal/task/repository/interface.go",
+    "apps/backend/internal/task/repository/repoerrors/errors.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_admission_test.go",
+    "apps/backend/internal/task/service/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/rebuild.go",
+    "apps/backend/internal/task/statussummary/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/workflow_completion_test.go",
+    "apps/backend/internal/events/types.go",
+    "apps/backend/internal/task/handlers/workflow_commit_test.go",
+    "apps/backend/internal/task/statussummary/workflow_commit_test.go",
+    "apps/backend/internal/workflow/stepevents/stepevents.go",
+    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/base_schema.go",
+    "apps/backend/internal/workflow/repository/sqlite.go",
+    "apps/backend/internal/github/workflow_trigger_evidence.go",
+    "apps/backend/internal/orchestrator/executor/executor.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/workflow_entry_before_advance_test.go",
+    "apps/backend/internal/task/models/step_completion_outcomes_test.go",
+    "apps/backend/internal/task/models/workflow_step_transition_guard.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "commit-1",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-004.1"
+      ],
+      "owner": "04-commit",
+      "setup": "Pending owner intent on A with valid checks",
+      "action": "Pause after verification and change head, base, policy, task entry, link, owner or correction before admission. Replay after restart",
+      "expected": "Neither move nor queue stale work. One unchanged retry commits once with proof",
+      "check": "Go race test TestWorkflowCommit/commit-1 and TestPostgresWorkflowCommit/commit-1. Inspect independent readback and side-effect counts with the Verification command. Pause at final write on both engines. Return head A through B to A and edit then revert policy. Persist each mutation before releasing the barrier. Reject prior approval, reservation and deferred replay despite equal final digests.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "commit-2",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-004.2"
+      ],
+      "owner": "04-commit",
+      "setup": "Ready policy and failed checks on eligible turn-completion exits, plus policy-free event controls",
+      "action": "Exercise engine, legacy, late, watchdog, cancellation and deferred paths then recover or explicitly move",
+      "expected": "Hold automation with actionable feedback. Preserve human control and require no extra signal for valid automatic retries",
+      "check": "Go race test TestWorkflowCommit/commit-2. Inspect independent readback and side-effect counts with the Verification command. Reject incompatible PR event and turn-start configurations before activation. Preserve existing ungated events. Race the final required ready run against another promotion. Exercise standalone exhaustion at 12 evaluations or 30 minutes and one actionable status.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Use TestWorkflowCommit with the scenario IDs as subtests in each listed package for its boundary, plus the isolated-PostgreSQL TestPostgresWorkflowCommit/commit-1 race. Verify every package reports the named test and applicable subcases. Zero matches or skips are evidence gaps.
+
+Start with the failing case in `apps/backend/internal/orchestrator/workflow_commit_test.go`. An intervening correction could queue after verification. Hold the last provider read, enqueue steering from a second connection and inspect both reservation and transition tables. Also exhaust retries with fake time. Retain the failing and passing output, observed effects and exact input hashes under the [evidence rules](plan.md#evidence-and-resume). This order verifies a nonvisual service boundary.
+
+```bash
+set -e
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$')
+```
+
+## Files likely touched
+
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+- `apps/backend/internal/orchestrator/step_completion_entry.go`
+- `apps/backend/internal/orchestrator/event_handlers_step_completion.go`
+- `apps/backend/internal/orchestrator/event_handlers_github_pr_workflow.go`
+- `apps/backend/internal/orchestrator/workflow_store.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow_queue.go`
+- `apps/backend/internal/orchestrator/step_completion_receipt.go`
+- `apps/backend/internal/workflow/engine/engine.go`
+- `apps/backend/internal/task/repository/sqlite/step_completion_entry.go`
+- `apps/backend/internal/task/repository/sqlite/task_queue_promotion_claim.go`
+- `apps/backend/internal/orchestrator/event_handlers_step_completion_test.go`
+- `apps/backend/internal/orchestrator/completion_verification.go`
+- `apps/backend/internal/task/statussummary/model.go`
+- `apps/backend/internal/task/statussummary/projector.go`
+- `apps/backend/internal/orchestrator/workflow_commit_test.go`
+
+The focused test consumes the persisted model and the real provider adapter from 02 and 03. Confirm existing task completion criteria still veto terminal entry independently.
+
+- `apps/backend/internal/orchestrator/event_handlers_agent.go`
+- `apps/backend/internal/task/handlers/task_handlers.go`
+- `apps/backend/internal/task/handlers/workflow_completion.go`
+- `apps/backend/internal/task/statussummary/rebuild.go`
+- `apps/backend/internal/events/types.go`
+- `apps/backend/internal/task/handlers/workflow_commit_test.go`
+- `apps/backend/internal/task/statussummary/workflow_commit_test.go`
+
+Additional source, fixture and verification inputs
+
+- `apps/backend/internal/workflow/stepevents/stepevents.go`
+- `apps/backend/internal/task/repository/sqlite/base_migrations.go`
+- `apps/backend/internal/task/repository/sqlite/base_schema.go`
+- `apps/backend/internal/workflow/repository/sqlite.go`
+- `apps/backend/internal/github/workflow_trigger_evidence.go`
+
+## Dependencies
+
+01-owner, 02-conditions, 03-provider
+
+## Risks
+
+An intervening correction could queue after verification. Hold the last provider read, enqueue steering from a second connection and inspect both reservation and transition tables. Also exhaust retries with fake time.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
+
+## Results
+
+
+
+### Attempts — 2026-12-21
+
+- The exact isolated-PostgreSQL race selector passed after the final formatting and lint-driven refactors. Both orchestrator commit scenarios passed, as did handler recovery, status projection, SQLite proof admission, and PostgreSQL correction/admission cases. Log: `/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log`, SHA-256 `a96458c9e5714388de24149c53ad044c2dab187e7b85468dc5d9dd6b408ba962`.
+- The 18-package changed-code lint was terminated by the runner with exit 143 after about 7½ minutes, before producing diagnostics. Its empty log is `/root/.cache/kdev-control/runs/workflow-completion/lint-order04-direct-final-20261221.log`, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. A narrower lint over `internal/orchestrator`, `internal/task/repository/sqlite`, `internal/task/service` and `internal/task/statussummary` passed with 0 issues. Log: `/root/.cache/kdev-control/runs/workflow-completion/lint-order04-four-packages-20261221.log`, SHA-256 `e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47`. The order 01 and 02 changed-package lint reruns also passed with 0 issues.
+- On 2026-12-22, the exact four-package race selector passed with isolated PostgreSQL configured against the refreshed commit and wait inputs. The changed wait/schema files also passed changed-file lint in the order 01 refresh.
+
+```json
+[
+  {
+    "id": "commit-1",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; scenario digest binds all order 04 inputs",
+    "digest": "1e95dda0a553d0c973eedbb094e33ca5fff955000b9411fa31c2a913bb534f36",
+    "observed": "The orchestrator proof barrier and SQLite/PostgreSQL admission matrix passed. Head, base, policy, link and correction changes were rejected without admission; the PostgreSQL correction race preserved the reservation and transition invariants.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log": "a96458c9e5714388de24149c53ad044c2dab187e7b85468dc5d9dd6b408ba962"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; scenario digest binds all order 04 inputs",
+    "digest": "1e95dda0a553d0c973eedbb094e33ca5fff955000b9411fa31c2a913bb534f36",
+    "observed": "Fresh proof committed once. Exhaustion remained actionable with a retry after the 12-evaluation budget, and task recovery requests rejected malformed or forbidden actions while the status projection remained visible.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log": "a96458c9e5714388de24149c53ad044c2dab187e7b85468dc5d9dd6b408ba962"
+    }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; digest binds declared order 04 inputs",
+    "digest": "4df159e967d93475e5946b2586808ffed2ca3f3ded9f4a74389e1725ac616eb8",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$'",
+    "observed": "The orchestrator commit-1 barrier and PostgreSQL proof/admission cases passed. The two-connection correction and reservation races preserved their transition invariants; no package skipped the selected test.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-test.nDxH2h5T.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-lint.FgNN3Xvg.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-test.nDxH2h5T.log": "e08deae7d467345b6bc27054c5e0dc04371a79cf034107593c593bc879f79796",
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-lint.FgNN3Xvg.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Refreshed commit-1 after the shared event handler, base schema and workflow-wait inputs were reconciled."
+  },
+  {
+    "id": "commit-2",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; digest binds declared order 04 inputs",
+    "digest": "4df159e967d93475e5946b2586808ffed2ca3f3ded9f4a74389e1725ac616eb8",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$'",
+    "observed": "The orchestrator commit-2 recovery and exhaustion cases passed. Handler recovery, status projection, SQLite proof admission and PostgreSQL admission/correction cases all passed with no selected-package skips.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-test.nDxH2h5T.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-lint.FgNN3Xvg.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-test.nDxH2h5T.log": "e08deae7d467345b6bc27054c5e0dc04371a79cf034107593c593bc879f79796",
+      "/root/.cache/kdev-control/runs/workflow-completion/kandev-run.backend-lint.FgNN3Xvg.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Refreshed commit-2 after the shared event handler, base schema and workflow-wait inputs were reconciled."
+  },
+  {
+    "id": "commit-1",
+    "attempt": 3,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; digest binds current declared commit inputs",
+    "digest": "dc88da288f9edafb79e5e13328590424db051e742e4148d0d0b79eb31c870c71",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$'",
+    "observed": "The four-package race selector passed the commit-1 barrier and PostgreSQL proof/admission cases. Correction and reservation races preserved their transition invariants; no package skipped the selected test.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-current-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-current-20261222-attempt1.log": "1428c3638ca17b4ab1d3d41f72bdeb4797bcd8cc7c0327b125fb865c35b91c51",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Reran the exact commit race selector after the wait admission and persistence refactors."
+  },
+  {
+    "id": "commit-2",
+    "attempt": 3,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree; digest binds current declared commit inputs",
+    "digest": "dc88da288f9edafb79e5e13328590424db051e742e4148d0d0b79eb31c870c71",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$'",
+    "observed": "The four-package race selector passed commit-2 recovery and exhaustion plus handler recovery, status projection, SQLite proof admission and PostgreSQL correction/admission cases. No selected package skipped the test.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-current-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/commit-current-20261222-attempt1.log": "1428c3638ca17b4ab1d3d41f72bdeb4797bcd8cc7c0327b125fb865c35b91c51",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-focused-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/workflow-completion/task06-go-lint-infra-20261222-attempt1.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Reran the exact commit race selector after the wait admission and persistence refactors."
+  },
+  {
+    "id": "commit-1",
+    "attempt": 4,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "c398c1b9fb695d90963ec1083242bcfc9b2b2a4e5c039830fe448b0f33309210",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit race selector from Verification",
+    "observed": "The orchestrator, task handlers, statussummary and SQLite packages passed commit-1/commit-2 and isolated PostgreSQL TestPostgresWorkflowCommit/commit-1 proof-admission and correction-race cases with no skips.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order04-commit-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order04-commit-final.log": "d7ac0e62edcad8f547c4e3887c1c64ab054063f720da728a3d9484a34b770eca"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed current evidence after shared workflow changes and expanded declared inputs; reran the exact selectors and UI capture/review suites against the current digest."
+  },
+  {
+    "id": "commit-2",
+    "attempt": 4,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "c398c1b9fb695d90963ec1083242bcfc9b2b2a4e5c039830fe448b0f33309210",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit race selector from Verification",
+    "observed": "The orchestrator, task handlers, statussummary and SQLite packages passed commit-1/commit-2 and isolated PostgreSQL TestPostgresWorkflowCommit/commit-1 proof-admission and correction-race cases with no skips.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order04-commit-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order04-commit-final.log": "d7ac0e62edcad8f547c4e3887c1c64ab054063f720da728a3d9484a34b770eca"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed current evidence after shared workflow changes and expanded declared inputs; reran the exact selectors and UI capture/review suites against the current digest."
+  },
+  {
+    "id": "commit-1",
+    "attempt": 5,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "319d51d47acc05d26ba248b2cd712e724b10b8f5df872ba1218f94e89f04978b",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit race selector from Verification",
+    "observed": "After the lint-only refactor of shared workflow code, the exact four-package PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit race selector passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order04-commit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order04-commit.log": "49f7c7a86cf899fbee9bb716ade2aca5a5ef38ad3a6eca3ec30a74836f545f29"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "commit-2",
+    "attempt": 5,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "319d51d47acc05d26ba248b2cd712e724b10b8f5df872ba1218f94e89f04978b",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit race selector from Verification",
+    "observed": "After the lint-only refactor of shared workflow code, the exact four-package PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit race selector passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order04-commit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order04-commit.log": "49f7c7a86cf899fbee9bb716ade2aca5a5ef38ad3a6eca3ec30a74836f545f29"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  }
+]
+```

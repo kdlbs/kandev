@@ -3932,7 +3932,9 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 		}
 	} else {
 		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
-		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+		if err := e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs); err != nil {
+			return nil, err
+		}
 	}
 	if request.InitialDeliverySubmissionID != "" {
 		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
@@ -4086,22 +4088,33 @@ func mergeExistingWorkspaceProfileEnv(profileEnv, requestEnv map[string]string) 
 	return merged, nil
 }
 
-func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) {
+func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) error {
 	if len(turnIDs) == 0 || turnIDs[0] == "" {
-		return
+		return nil
 	}
 	setter, ok := e.agentManager.(PromptTurnIDSetter)
 	if !ok {
-		return
+		return nil
 	}
 	turnID := turnIDs[0]
 	if err := setter.SetPromptTurnID(ctx, executionID, turnID); err != nil {
-		e.logger.Warn("failed to bind prompt turn for existing workspace",
-			zap.String("session_id", sessionID),
-			zap.String("agent_execution_id", executionID),
-			zap.String("turn_id", turnID),
-			zap.Error(err))
+		return fmt.Errorf("bind prompt turn for existing workspace: %w", err)
 	}
+	turn, err := e.repo.GetTurn(ctx, turnID)
+	if err != nil {
+		return fmt.Errorf("load prompt turn for existing workspace: %w", err)
+	}
+	if turn == nil || models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart]) == "" {
+		return nil
+	}
+	binder, ok := e.agentManager.(WorkflowInvocationSetter)
+	if !ok {
+		return errors.New("agent manager cannot bind workflow invocation endpoints")
+	}
+	if err := binder.SetWorkflowInvocationID(ctx, executionID, turnID); err != nil {
+		return fmt.Errorf("bind workflow invocation for existing workspace: %w", err)
+	}
+	return nil
 }
 
 // captureBaseCommit retrieves the merge-base commit from agentctl and stores it

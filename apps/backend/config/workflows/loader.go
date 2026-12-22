@@ -41,6 +41,7 @@ type stepDefYAML struct {
 	AutoAdvanceRequiresSignal  bool                                         `yaml:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete bool                                         `yaml:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter        bool                                         `yaml:"complete_task_on_enter,omitempty"`
+	CompletionConditions       *models.CompletionConditions                 `yaml:"completion_conditions,omitempty"`
 	Events                     stepEventsYAML                               `yaml:"events,omitempty"`
 }
 
@@ -202,6 +203,7 @@ func convertStep(s stepDefYAML) (models.StepDefinition, error) {
 		AutoAdvanceRequiresSignal:  s.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete: s.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:        s.CompleteTaskOnEnter,
+		CompletionConditions:       models.CloneCompletionConditions(s.CompletionConditions),
 		StageType:                  stage,
 	}, nil
 }

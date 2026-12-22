@@ -15,6 +15,8 @@ func TestKandevContext_UsesConditionalMCPDiscoveryGuidance(t *testing.T) {
 	assert.Contains(t, context, "These instructions list selected Kandev tools, not the complete MCP catalog.")
 	assert.Contains(t, context, "native tool search or discovery")
 	assert.Contains(t, context, "An omitted entry here does not mean that the tool is unavailable.")
+	assert.Contains(t, context, "After registration, end this turn promptly without calling step_complete_kandev.")
+	assert.Contains(t, context, "a wake never completes the step")
 }
 
 func TestFormatKandevContext_CanvasGuidanceFollowsCapability(t *testing.T) {

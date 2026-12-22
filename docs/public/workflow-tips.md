@@ -152,12 +152,34 @@ Workflow-level settings include the name and default agent profile. Each step ca
 | Auto-archive | Archives eligible tasks after the configured number of hours. `0` disables it; the background sweep runs every five minutes and uses task `updated_at`, so timing is approximate. |
 | Wait for agent completion signal | With an `on_turn_complete` transition, waits for the agent to call `step_complete_kandev`. A halt without the signal leaves the task on the current step; retry or reconnect the agent, or move the task through the normal workflow UI. The tool result separates signal acceptance from the committed move: a `pending` outcome is not proof that the next step's reviewer received the handoff, and a later turn in the same step can replace an unconsumed signal. Without this setting, a normal turn end counts as completion. Default is off. |
 | Run completion actions when a turn is cancelled | Also runs the step's `on_turn_complete` actions after an explicit user cancellation settles. A pending clarification, silent interruption, parent/task stop, provider failure, crash, or runtime teardown does not qualify. If the destination has `on_enter: auto_start_agent`, another agent turn can begin immediately. Default is off for custom steps; the built-in Kanban workflow enables it on Backlog and In Progress for newly created workflows; existing workflows are not backfilled. |
+| Completion condition | On an eligible non-final step, waits for a linked GitHub pull request to meet the selected state, required-check, thread-resolution, and approval conditions before an automatic turn-complete move. |
 | Complete task on entry | On the final step only, marks the task complete when it enters that step. The setting is saved per step, so moving a step changes which saved value is active. A value on a non-final step is retained but inactive. Default is off. |
 | WIP limit | Maximum admitted active, non-archived, non-ephemeral tasks in the step. `0` means unlimited; visible overflow is queued. A manual move into a full target succeeds and queues in that target. |
 | Pull from | Optional one-hop feeder step. When capacity opens, Kandev promotes queued destination work first, then feeder work. Direct moves and automatic transitions queue in the destination without using the feeder. A full feeder rejects new overflow creation. |
 
 Use the information button beside **Pull from** to read queue and feeder guidance.
 On a phone, it opens a drawer that stays open while you read.
+
+### Gate step completion with pull request evidence
+
+The **When … move to …** rule can require pull-request evidence before it
+automatically moves a task. With no condition, the step keeps its existing
+completion behavior and does not read a provider. A pull-request condition is
+available on a non-final step only when it has at least one automatic move on
+turn completion and no other automatic move trigger.
+
+Choose an open pull request in either state, or require it to be a draft or
+ready for review. In **Custom**, independently require successful checks,
+resolved review threads, or human approval. Each selected requirement must
+pass for the automatic move to proceed. Manual moves remain available through
+the normal workflow controls.
+
+If the linked pull request is missing, ambiguous, or cannot provide complete
+evidence, the task stays on its current step. The task status explains the
+expected and observed result, shows an available pull-request link, and offers
+a safe recovery action. If several authorized task links match, choose which
+linked pull request to check from the task status; that choice does not add or
+change task links. GitHub pull requests are supported for these checks.
 
 ### Recover from a context reset failure
 

@@ -32,6 +32,7 @@ func configureReviewDestination(t *testing.T, fixture *profileSwitchFixture, rev
 			Type: wfmodels.OnEnterAutoStartAgent,
 		}}},
 	}
+	persistTestWorkflowSteps(t, fixture.repo, fixture.stepGetter.steps["step-a"], fixture.stepGetter.steps[reviewStepID])
 	now := time.Now().UTC()
 	require.NoError(t, fixture.repo.CreateTaskSession(context.Background(), &models.TaskSession{
 		ID: "session-review", TaskID: "t1", AgentProfileID: "profile-b",
@@ -241,6 +242,7 @@ func TestStepCompletionOutcome_RequestChangesIterateReviewIgnoresStaleEvent(t *t
 			Type: wfmodels.OnTurnCompleteMoveToStep, Config: map[string]interface{}{"step_id": "step-review"},
 		}}},
 	}
+	persistTestWorkflowSteps(t, fixture.repo, fixture.stepGetter.steps["step-iterate"])
 	fixture.svc.initWorkflowEngine()
 
 	first := claimReviewHandoff(t, fixture, "", "build done", "first review handoff")

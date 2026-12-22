@@ -4,9 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
+)
+
+var (
+	// ErrProcessNotFound means the exact process handle is not retained.
+	ErrProcessNotFound = errors.New("process not found")
+	// ErrProcessIdentityRejected means the server rejected this client's
+	// instance identity for a process observation read.
+	ErrProcessIdentityRejected = errors.New("process identity rejected")
 )
 
 // StartProcessRequest contains the parameters for starting a process.
@@ -31,6 +41,8 @@ type ProcessOutputChunk struct {
 type ProcessInfo struct {
 	ID         string               `json:"id"`
 	SessionID  string               `json:"session_id"`
+	InstanceID string               `json:"instance_id,omitempty"`
+	LogRef     string               `json:"log_ref,omitempty"`
 	Kind       ProcessKind          `json:"kind"`
 	ScriptName string               `json:"script_name,omitempty"`
 	Command    string               `json:"command"`
@@ -129,12 +141,30 @@ func (c *Client) StopProcess(ctx context.Context, processID string) error {
 	return nil
 }
 
-// ListProcesses lists processes, optionally filtered by session ID
+// ListProcesses lists active processes, optionally filtered by session ID.
 func (c *Client) ListProcesses(ctx context.Context, sessionID string) ([]ProcessInfo, error) {
-	reqURL := c.baseURL + "/api/v1/processes"
-	if sessionID != "" {
-		reqURL = reqURL + "?session_id=" + sessionID
+	return c.listProcesses(ctx, sessionID, false)
+}
+
+// ListProcessObservations lists active and retained terminal processes for a
+// session. Callers must first negotiate ProcessObservationCapability.
+func (c *Client) ListProcessObservations(ctx context.Context, sessionID string) ([]ProcessInfo, error) {
+	return c.listProcesses(ctx, sessionID, true)
+}
+
+func (c *Client) listProcesses(ctx context.Context, sessionID string, includeRetained bool) ([]ProcessInfo, error) {
+	query := ""
+	if sessionID != "" || includeRetained {
+		values := make([]string, 0, 2)
+		if sessionID != "" {
+			values = append(values, "session_id="+sessionID)
+		}
+		if includeRetained {
+			values = append(values, "include_retained=true")
+		}
+		query = "?" + strings.Join(values, "&")
 	}
+	reqURL := c.baseURL + "/api/v1/processes" + query
 	httpReq, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
 		return nil, err
@@ -147,6 +177,9 @@ func (c *Client) ListProcesses(ctx context.Context, sessionID string) ([]Process
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: list processes failed with status %d", ErrProcessIdentityRejected, resp.StatusCode)
+		}
 		return nil, fmt.Errorf("list processes failed with status %d", resp.StatusCode)
 	}
 	var result []ProcessInfo
@@ -156,7 +189,7 @@ func (c *Client) ListProcesses(ctx context.Context, sessionID string) ([]Process
 	return result, nil
 }
 
-// GetProcess retrieves a specific process by ID
+// GetProcess retrieves an active or retained terminal process by ID.
 func (c *Client) GetProcess(ctx context.Context, id string, includeOutput bool) (*ProcessInfo, error) {
 	reqURL := c.baseURL + "/api/v1/processes/" + id
 	if includeOutput {
@@ -174,6 +207,14 @@ func (c *Client) GetProcess(ctx context.Context, id string, includeOutput bool) 
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := readResponseBody(resp)
+		if resp.StatusCode == http.StatusForbidden ||
+			(resp.StatusCode == http.StatusNotFound && strings.Contains(string(body), "recycled_port")) {
+			return nil, fmt.Errorf("%w: get process failed with status %d", ErrProcessIdentityRejected, resp.StatusCode)
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: %s", ErrProcessNotFound, id)
+		}
 		return nil, fmt.Errorf("get process failed with status %d", resp.StatusCode)
 	}
 	var result ProcessInfo

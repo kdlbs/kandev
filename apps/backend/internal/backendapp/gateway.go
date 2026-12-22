@@ -392,6 +392,13 @@ func provideGateway(
 				}
 				return statussummary.CompletionGateSummaryFromSnapshot(gate), nil
 			},
+			LoadWorkflowCompletion: func(ctx context.Context, taskID string) (*statussummary.WorkflowCompletionSummary, error) {
+				evaluation, err := taskRepo.GetWorkflowCompletionEvaluation(ctx, taskID)
+				if err != nil {
+					return nil, err
+				}
+				return statussummary.WorkflowCompletionSummaryFromEvaluation(evaluation), nil
+			},
 			LoadQuotaWait: func(ctx context.Context, taskID string) (*statussummary.QuotaWaitSummary, error) {
 				return loadTaskQuotaWait(ctx, taskRepo, taskID)
 			},

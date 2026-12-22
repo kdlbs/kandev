@@ -96,7 +96,7 @@ test.describe("Workflow PR lifecycle events", () => {
 
     const card = await page.findWorkflowCard("PR Event Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Acceptance").click();
+    await page.openStepSettingsGroup(card, "Acceptance", "Completion & cancellation");
 
     await card.getByTestId(`${acceptStep.id}-pr-merged-help`).hover();
     await expect(
@@ -127,7 +127,7 @@ test.describe("Workflow PR lifecycle events", () => {
 
     await page.goto(seedData.workspaceId);
     const reloadedCard = await page.findWorkflowCard("PR Event Settings");
-    await page.selectStep(reloadedCard, "Acceptance");
+    await page.openStepSettingsGroup(reloadedCard, "Acceptance", "Completion & cancellation");
     await expect(reloadedCard.getByTestId(`${acceptStep.id}-pr-merged-step-select`)).toContainText(
       "Shipped",
     );

@@ -399,7 +399,15 @@ func stepMatchesDefinition(existing, desired *models.WorkflowStep) bool {
 		existing.AutoAdvanceRequiresSignal == desired.AutoAdvanceRequiresSignal &&
 		existing.CancelTriggersTurnComplete == desired.CancelTriggersTurnComplete &&
 		existing.CompleteTaskOnEnter == desired.CompleteTaskOnEnter &&
+		completionConditionsEqual(existing.CompletionConditions, desired.CompletionConditions) &&
 		eventsEqual(existing.Events, desired.Events)
+}
+
+func completionConditionsEqual(a, b *models.CompletionConditions) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func eventsEqual(a, b models.StepEvents) bool {

@@ -1235,7 +1235,7 @@ func TestAgentStreamWS_MalformedMessage(t *testing.T) {
 func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 	srv := newTestServer(t)
 
-	got, err := srv.injectKandevMcpServers(nil)
+	got, err := srv.injectKandevMcpServers(nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1257,7 +1257,7 @@ func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 		{Name: "other", Type: "stdio", Command: "x"},
 		{Name: kandevMcpServerName, Type: mcpTransportSSE, URL: "http://stale/sse"},
 	}
-	got, err = srv.injectKandevMcpServers(upstream)
+	got, err = srv.injectKandevMcpServers(upstream, "")
 	if err != nil {
 		t.Fatal(err)
 	}

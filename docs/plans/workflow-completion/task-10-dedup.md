@@ -1,0 +1,201 @@
+---
+id: "10-dedup"
+specification_version: 1
+title: "Coalesce repeated requests and measure recovery"
+status: done
+wave: 4
+depends_on:
+  - 08-interrupt
+  - 09-revision
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-010
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-010.1
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-completion-continuity.md
+---
+
+# Task 10 — Coalesce repeated requests and measure recovery
+
+## Summary
+
+Apply stable event keys, outstanding request versions, tombstones and low-cardinality counters across provider, peer and queue ingress. Compare the same scripted run with replay enabled and disabled.
+
+## In scope
+
+Include message operation replay and steptelemetry counters. Check bounded label sets, no high-cardinality data and a histogram of correction latency with fake time. Test duplicate client operations with conflicting metadata.
+
+Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-010. Exercise SQLite and isolated PostgreSQL with two connections, migration replay and restart. Require KANDEV_TEST_POSTGRES_DSN and report skips as gaps.
+
+## Out of scope
+
+Quota accounting and fuzzy message matching.
+
+## Acceptance
+
+- Coalesce the same request once, retain unresolved work and all distinct instructions, ignore obsolete success and expose privacy-safe counts.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate.go",
+    "apps/backend/internal/github/poller.go",
+    "apps/backend/internal/orchestrator/workflow_dedup_test.go",
+    "apps/backend/internal/steptelemetry/metrics.go",
+    "apps/backend/internal/steptelemetry/metrics_vars.go",
+    "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/handlers/message_task_operation.go",
+    "apps/backend/internal/orchestrator/step_handoff_carry.go",
+    "apps/backend/internal/steptelemetry/workflow_dedup_test.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/agentctl/server/api/workflow_process_test.go",
+    "apps/backend/internal/github/workflow_wait.go",
+    "apps/backend/internal/github/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
+    "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_agent.go",
+    "apps/backend/internal/orchestrator/workflow_interrupt.go",
+    "apps/backend/internal/orchestrator/workflow_interrupt_test.go",
+    "apps/backend/internal/orchestrator/workflow_process.go",
+    "apps/backend/internal/orchestrator/workflow_process_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/steptelemetry/workflow_metrics.go",
+    "apps/backend/internal/task/handlers/workflow_process_test.go",
+    "apps/backend/internal/task/models/workflow_process.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/message.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "dedup-1",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-010.1"
+      ],
+      "owner": "10-dedup",
+      "setup": "Outstanding correction on A followed by revision B",
+      "action": "Repeat at 07:23 after restart alongside distinct findings, revised proof, human instructions and late green A",
+      "expected": "Coalesce the same request once, retain unresolved work and all distinct instructions, ignore obsolete success and expose privacy-safe counts",
+      "check": "Go race test TestWorkflowDedup/dedup-1. Inspect independent readback and side-effect counts with the Verification command. Replay a plain legacy correction through peer response and explicit fresh owner decision. Prove an undelivered reply blocks. Race duplicate CI and peer notifications against the same wait and check the queue receipt and wake counts.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Use TestWorkflowDedup with the scenario IDs as subtests in each listed package for its boundary. Verify every package reports the named test and applicable subcases. Zero matches or skips are evidence gaps.
+
+Start with the failing case in `apps/backend/internal/orchestrator/workflow_dedup_test.go`. Text similarity could suppress real findings. Send identical human text with separate IDs and a reused request with changed evidence. Inspect replay cost and exported labels. Retain the failing and passing output, observed effects and exact input hashes under the [evidence rules](plan.md#evidence-and-resume). This order verifies a nonvisual service boundary.
+
+```bash
+set -e
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/steptelemetry -run '^TestWorkflowDedup$')
+```
+
+## Files likely touched
+
+- `apps/backend/internal/orchestrator/task_operations.go`
+- `apps/backend/internal/orchestrator/workflow_wait.go`
+- `apps/backend/internal/orchestrator/messagequeue/service.go`
+- `apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go`
+- `apps/backend/internal/task/repository/sqlite/review_candidate.go`
+- `apps/backend/internal/github/poller.go`
+- `apps/backend/internal/orchestrator/workflow_dedup_test.go`
+
+- `apps/backend/internal/steptelemetry/metrics.go`
+- `apps/backend/internal/steptelemetry/metrics_vars.go`
+- `apps/backend/internal/mcp/server/handlers.go`
+- `apps/backend/internal/mcp/server/server.go`
+- `apps/backend/internal/mcp/handlers/message_task_operation.go`
+- `apps/backend/internal/orchestrator/step_handoff_carry.go`
+- `apps/backend/internal/steptelemetry/workflow_dedup_test.go`
+
+Additional source, fixture and verification inputs
+
+- `apps/backend/internal/orchestrator/completion_verification.go`
+- `apps/backend/internal/orchestrator/workflow_wait_budget_test.go`
+
+## Dependencies
+
+08-interrupt, 09-revision
+
+## Risks
+
+Text similarity could suppress real findings. Send identical human text with separate IDs and a reused request with changed evidence. Inspect replay cost and exported labels.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
+
+## Results
+
+
+
+Pending.
+
+```json
+[
+  {
+    "id": "dedup-1",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "993d3fba00139e88dab879f12e14cb88824ca639bb6eec6aa23b2f9664813b2c",
+    "command": "PostgreSQL-enabled orchestrator and steptelemetry TestWorkflowDedup race selector from Verification",
+    "observed": "TestWorkflowDedup/dedup-1 passed under race in orchestrator and steptelemetry, covering duplicate provider/peer coalescing, retained findings and distinct instructions across revision, isolated PostgreSQL two-connection receipt replay/restart, bounded counters and fixed correction-latency buckets.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order10-dedup-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order10-dedup-final.log": "8805676b450d0e7dc6978b6398ab0dc89a2479b10dd34f80278362ce99cca372"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "212fb63e6a7324ad7e7a5e7bd372e6c89fe6239fe10dad6764cdb971c584c650",
+    "command": "PostgreSQL-enabled orchestrator and steptelemetry TestWorkflowDedup race selector from Verification",
+    "observed": "After the lint-only refactor of shared workflow code, the PostgreSQL-enabled orchestrator and steptelemetry TestWorkflowDedup race selector passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order10-dedup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order10-dedup.log": "66ea52e9e0b00233b5cb40052f8c22e3cd678a078d2322c92b8267eb9d31749a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  }
+]
+```

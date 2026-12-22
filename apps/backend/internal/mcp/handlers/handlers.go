@@ -364,8 +364,9 @@ type Handlers struct {
 
 	// Optional PR lister (set via SetTaskPRLister) used to enrich
 	// task-listing responses with associated pull requests.
-	taskPRLister TaskPRLister
-	taskMRLister TaskMRLister
+	taskPRLister            TaskPRLister
+	taskMRLister            TaskMRLister
+	workflowProcessObserver WorkflowProcessObserver
 	// Native code review (optional, set via SetReviewService /
 	// SetReviewRunner). Without them the review actions are simply not
 	// registered — see registerReviewHandlers.
@@ -669,6 +670,7 @@ func (h *Handlers) registerTaskMutationHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPAddWorkspaceSources, h.handleAddWorkspaceSources)
 	d.RegisterFunc(ws.ActionMCPUpdateRepositoryBaseBranch, h.handleUpdateRepositoryBaseBranch)
 	d.RegisterFunc(ws.ActionMCPStepComplete, h.handleStepComplete)
+	d.RegisterFunc(ws.ActionMCPWaitForEvent, h.handleWorkflowWait)
 	d.RegisterFunc(ws.ActionMCPMessageTask, h.handleMessageTask)
 	d.RegisterFunc(ws.ActionMCPStopTask, h.handleStopTask)
 	d.RegisterFunc(ws.ActionMCPSendTaskMessage, h.handleExternalSendTaskMessage)
@@ -2894,11 +2896,14 @@ func classifyAddBranchError(err error) string {
 // orchestrator treats the first signal as authoritative.
 func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		TaskID    string `json:"task_id"`
-		SessionID string `json:"session_id"`
-		Summary   string `json:"summary"`
-		Handoff   string `json:"handoff"`
-		Blockers  string `json:"blockers"`
+		TaskID               string   `json:"task_id"`
+		SessionID            string   `json:"session_id"`
+		WorkflowInvocationID string   `json:"workflow_invocation_id"`
+		Summary              string   `json:"summary"`
+		Handoff              string   `json:"handoff"`
+		Blockers             string   `json:"blockers"`
+		ReviewRequest        bool     `json:"review_request"`
+		AcknowledgedMessages []string `json:"acknowledged_message_ids"`
 	}
 	if err := json.Unmarshal(msg.Payload, &req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
@@ -2915,7 +2920,7 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 		return errMsg, err
 	}
 
-	launch, err := h.stepCompletionLaunchStep(ctx, req.SessionID, task.WorkflowStepID)
+	launch, err := h.stepCompletionLaunchStep(ctx, req.SessionID, task.WorkflowStepID, req.WorkflowInvocationID)
 	if err != nil {
 		if isTerminalStepCompleteSession(session.State) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation,
@@ -2928,11 +2933,15 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to resolve calling turn", nil)
 	}
 	launchStepID := launch.StepID
+	ownerMessage := h.stepCompletionOwnerMessage(ctx, task, req.SessionID, launch)
 	// An exact retained receipt is a read-only duplicate. Check it before the
 	// stale-step and terminal-session rejections so a retry after the source
 	// entry was consumed, the destination began entry, or the backend restarted
 	// still receives the outcome instead of a new transition or a dead end.
 	if receipt, ok := h.exactStepCompletionReceipt(ctx, task, session, launch); ok {
+		if ownerMessage != "" {
+			return h.handleHistoricalStepCompletionReceipt(ctx, msg, req.TaskID, req.SessionID, *receipt)
+		}
 		return h.handleDuplicateStepComplete(ctx, msg, req.TaskID, req.SessionID, launchStepID, session, models.SignalFromReceipt(*receipt))
 	}
 	// A terminal session cannot accept a new signal; no future turn-end can
@@ -2950,18 +2959,28 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 				"Do not move the task solely to bypass this error.",
 			launchStepID, task.WorkflowStepID), nil)
 	}
+	if ownerMessage != "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, ownerMessage, nil)
+	}
+	if reviewResponse, reviewErr := h.enforceWorkflowCompletionReview(
+		ctx, msg, task, session, req.AcknowledgedMessages,
+	); reviewResponse != nil || reviewErr != nil {
+		return reviewResponse, reviewErr
+	}
 
 	boundedHandoff, handoffTruncated := boundStepCompletionSignalField(strings.TrimSpace(req.Handoff))
 	boundedBlockers, blockersTruncated := boundStepCompletionSignalField(strings.TrimSpace(req.Blockers))
 	signal := models.PendingStepCompletionSignal{
-		SourceTurnID:             launch.TurnID,
-		WorkflowStepTransitionID: launch.Entry,
-		StepID:                   launchStepID,
-		Source:                   models.StepCompletionSourceAgent,
-		Summary:                  strings.TrimSpace(req.Summary),
-		Handoff:                  boundedHandoff,
-		Blockers:                 boundedBlockers,
-		SignaledAt:               time.Now().UTC(),
+		SourceTurnID:              launch.TurnID,
+		WorkflowSessionOwnerEpoch: launch.OwnerEpoch,
+		WorkflowStepTransitionID:  launch.Entry,
+		StepID:                    launchStepID,
+		Source:                    models.StepCompletionSourceAgent,
+		Summary:                   strings.TrimSpace(req.Summary),
+		Handoff:                   boundedHandoff,
+		Blockers:                  boundedBlockers,
+		SignaledAt:                time.Now().UTC(),
+		ReviewRequest:             req.ReviewRequest,
 	}
 	signal, stored, err := h.claimStepCompletionSignal(ctx, req.TaskID, req.SessionID, launchStepID, signal)
 	if err != nil {
@@ -2971,6 +2990,16 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 			zap.Error(err))
 		if errors.Is(err, taskrepo.ErrStepCompletionStale) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "workflow entry changed before signal was recorded. No signal was recorded. Retrying in this turn cannot recover. End this turn and ask the user to resume this session for the current step. Do not move the task solely to bypass this error.", nil)
+		}
+		if errors.Is(err, taskrepo.ErrStepCompletionWaitConflict) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation,
+				"this turn already yielded to a workflow wait and cannot also signal step completion", nil)
+		}
+		if errors.Is(err, taskrepo.ErrStepCompletionOwnerRequired) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, stepCompletionOwnerRequiredMessage, nil)
+		}
+		if errors.Is(err, taskrepo.ErrStepCompletionOwnerUnavailable) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, stepCompletionOwnerUnavailableMessage, nil)
 		}
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to record signal", nil)
 	}
@@ -3172,14 +3201,15 @@ func (h *Handlers) publishStepCompletionEvent(
 // when session_id names a distinct sibling session.
 func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		TaskID            string `json:"task_id"`
-		SessionID         string `json:"session_id"`
-		Prompt            string `json:"prompt"`
-		SenderTaskID      string `json:"sender_task_id"`
-		SenderSessionID   string `json:"sender_session_id"`
-		DeliveryMode      string `json:"delivery_mode"`
-		ReplyToQuestionID string `json:"reply_to_question_id"`
-		OperationID       string `json:"operation_id"`
+		TaskID            string          `json:"task_id"`
+		SessionID         string          `json:"session_id"`
+		Prompt            string          `json:"prompt"`
+		SenderTaskID      string          `json:"sender_task_id"`
+		SenderSessionID   string          `json:"sender_session_id"`
+		DeliveryMode      string          `json:"delivery_mode"`
+		ReplyToQuestionID string          `json:"reply_to_question_id"`
+		OperationID       string          `json:"operation_id"`
+		WorkflowMessage   json.RawMessage `json:"workflow_message"`
 	}
 	if err := json.Unmarshal(msg.Payload, &req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
@@ -3189,6 +3219,10 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 	}
 	if req.Prompt == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "prompt is required", nil)
+	}
+	reviewMessage, workflowMessageCanonical := parseMessageWorkflowMessage(msg, req.WorkflowMessage, req.DeliveryMode)
+	if reviewMessage == nil && workflowMessageCanonical != "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, workflowMessageCanonical, nil)
 	}
 	if req.DeliveryMode == "report" {
 		// A status report appends without a send operation; accepting an
@@ -3234,6 +3268,7 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 		TargetTaskID: req.TaskID, RequestedSession: req.SessionID,
 		RequestedQuestion: req.ReplyToQuestionID, Prompt: req.Prompt,
 		DeliveryMode: req.DeliveryMode, OperationID: req.OperationID,
+		WorkflowMessage: workflowMessageCanonical,
 	}
 	if response := h.readExistingSendOperation(ctx, msg, operationRequest); response != nil {
 		return response, nil
@@ -3314,6 +3349,12 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 		claim.operation.TargetSessionID = session.ID
 		senderMeta[models.MetaKeySendOperationID] = claim.operation.OperationID
 	}
+	reviewResult, reviewResponse := h.recordMessageWorkflowReviewBeforeDispatch(
+		ctx, msg, claim.operation, req.TaskID, req.SenderSessionID, reviewMessage, senderMeta,
+	)
+	if reviewResponse != nil {
+		return reviewResponse, nil
+	}
 	if parentReply != nil {
 		// Claim the durable question before dispatch. A failed status update after
 		// delivery would make a retry send the same answer a second time.
@@ -3360,6 +3401,9 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 	h.settleSendOperation(ctx, claim.operation, result, nil)
 	payload := map[string]interface{}{"task_id": req.TaskID, "session_id": result.sessionID, stopTaskStatusKey: result.status}
 	decorateSendOperationReceipt(payload, claim.operation, result)
+	if reviewResult != nil {
+		payload["workflow_message"] = workflowReviewMessageResultPayload(reviewResult)
+	}
 	return ws.NewResponse(msg.ID, msg.Action, payload)
 }
 

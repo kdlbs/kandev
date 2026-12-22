@@ -53,19 +53,14 @@ function targetStepFor(step: WorkflowStep, steps: WorkflowStep[]): WorkflowStep 
 function targetLabel(
   step: WorkflowStep,
   steps: WorkflowStep[],
-  profiles: ReturnType<typeof useHealthyAgentProfiles>,
   translate: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   const target = step.session_target;
-  if (!target) return translate("workflows:noProfileOverride");
-  if (target.kind === "initial") return translate("workflows:initialAgentSession");
+  if (!target) return translate("workflows:stepRuleDefaultAgent");
+  if (target.kind === "initial") return translate("workflows:stepRuleInitialConversation");
   const source = targetStepFor(step, steps);
-  const profile = source
-    ? profiles.find((candidate) => candidate.id === source.agent_profile_id)
-    : undefined;
-  return translate("workflows:sessionTargetStepLabel", {
+  return translate("workflows:stepRuleConversationFromStep", {
     stepName: source?.name ?? translate("workflows:sessionTargetMissing"),
-    profileName: profile?.label ?? translate("workflows:profileUnavailable"),
   });
 }
 
@@ -424,8 +419,8 @@ function SelectorContent({
   };
 
   const selectionLabel = step.session_target
-    ? targetLabel(step, steps, profiles, t)
-    : (selectedProfile?.label ?? t("workflows:noProfileOverride"));
+    ? targetLabel(step, steps, t)
+    : (selectedProfile?.label ?? t("workflows:stepRuleDefaultAgent"));
   const summary = lifecycleSummary(step, t);
 
   return (

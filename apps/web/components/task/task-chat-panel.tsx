@@ -87,6 +87,7 @@ import { TaskMarkdownFileLinkProvider } from "@/components/shared/task-markdown-
 import { statusSummaryTaskError } from "@/lib/task-status-summary";
 import { LaunchQueueStatus } from "./launch-queue-status";
 import { WipQueueStatus } from "./wip-queue-status";
+import { WorkflowCompletionStatus } from "./workflow-completion-status";
 import { useLateClarificationMessage } from "@/hooks/use-late-clarification-message";
 import { JumpToLatestButton } from "./chat/jump-to-latest-button";
 import { ConversationUsageDisplay } from "./chat/conversation-usage-display";
@@ -1908,6 +1909,12 @@ function SessionChatPanel({
           onMouseDown={handlePanelMouseDown}
           className="outline-none"
         >
+          {!hideLaunchQueueStatus && (
+            <WorkflowCompletionStatus
+              taskId={summaryTaskId}
+              summary={launchStatusSummary?.workflow_completion}
+            />
+          )}
           <div ref={launchQueueStatusRef} className="shrink-0">
             {!hideLaunchQueueStatus && (
               <LaunchQueueStatus queue={launchStatusSummary?.launch_queue} />

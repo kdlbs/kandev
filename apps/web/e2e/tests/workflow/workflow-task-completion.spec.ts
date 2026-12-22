@@ -30,11 +30,11 @@ test.describe("Workflow task completion", () => {
     const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
     await expect(card).toBeVisible();
 
-    await settings.selectStep(card, "Review");
+    await settings.openStepSettingsGroup(card, "Review", "Completion & cancellation");
     await expect(settings.completeTaskOnEnterCheckbox(card, middle.id)).toHaveCount(0);
     await expect(settings.completeTaskOnEnterHelp(card, middle.id)).toHaveCount(0);
 
-    await settings.selectStep(card, "Done");
+    await settings.openStepSettingsGroup(card, "Done", "Completion & cancellation");
     const checkbox = settings.completeTaskOnEnterCheckbox(card, done.id);
     const help = settings.completeTaskOnEnterHelp(card, done.id);
     await expect(checkbox).toBeChecked();
@@ -61,21 +61,35 @@ test.describe("Workflow task completion", () => {
     await testPage.reload();
     await settings.goto(seedData.workspaceId);
     const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.selectStep(reloadedCard, "Done");
+    await settings.openStepSettingsGroup(reloadedCard, "Done", "Completion & cancellation");
     await expect(settings.completeTaskOnEnterCheckbox(reloadedCard, done.id)).not.toBeChecked();
 
     // Move the saved step away from the end and back. Its persisted value stays
     // attached to the step, while the control follows final position.
-    await settings.reorderStep(reloadedCard, "Done", "Review");
-    await settings.selectStep(reloadedCard, "Done");
-    await expect(settings.completeTaskOnEnterCheckbox(reloadedCard, done.id)).toHaveCount(0);
-    await settings.reorderStep(reloadedCard, "Done", "Review");
-    await settings.selectStep(reloadedCard, "Done");
-    await expect(settings.completeTaskOnEnterCheckbox(reloadedCard, done.id)).toBeVisible();
-    await expect(settings.completeTaskOnEnterCheckbox(reloadedCard, done.id)).not.toBeChecked();
-    if (await settings.floatingSave.isVisible().catch(() => false)) {
-      await settings.saveChanges();
-    }
+    const reorderResponse = await apiClient.rawRequest(
+      "PUT",
+      `/api/v1/workflows/${workflow.id}/workflow/steps/reorder`,
+      { step_ids: [start.id, done.id, middle.id] },
+    );
+    expect(reorderResponse.ok).toBe(true);
+    await testPage.reload();
+    await settings.goto(seedData.workspaceId);
+    const movedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
+    await settings.openStepSettingsGroup(movedCard, "Done", "Completion & cancellation");
+    await expect(settings.completeTaskOnEnterCheckbox(movedCard, done.id)).toHaveCount(0);
+
+    const restoreResponse = await apiClient.rawRequest(
+      "PUT",
+      `/api/v1/workflows/${workflow.id}/workflow/steps/reorder`,
+      { step_ids: [start.id, middle.id, done.id] },
+    );
+    expect(restoreResponse.ok).toBe(true);
+    await testPage.reload();
+    await settings.goto(seedData.workspaceId);
+    const restoredCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
+    await settings.openStepSettingsGroup(restoredCard, "Done", "Completion & cancellation");
+    await expect(settings.completeTaskOnEnterCheckbox(restoredCard, done.id)).toBeVisible();
+    await expect(settings.completeTaskOnEnterCheckbox(restoredCard, done.id)).not.toBeChecked();
 
     const { steps } = await apiClient.listWorkflowSteps(workflow.id);
     expect(steps.find((step) => step.id === start.id)?.position).toBe(0);

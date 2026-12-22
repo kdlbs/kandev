@@ -153,6 +153,7 @@ export type StepDefinition = {
   route_reason?: string;
   downstream_acp_session_id?: string;
   complete_task_on_enter?: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
   wip_limit?: number;
@@ -178,6 +179,7 @@ export type WorkflowStep = {
   disable_unclassified_fallback?: boolean;
   session_target?: WorkflowSessionTarget | null;
   complete_task_on_enter?: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   wip_limit?: number;
   pull_from_step_id?: string | null;
   /**
@@ -200,6 +202,14 @@ export type WorkflowStep = {
   cancel_triggers_turn_complete?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type WorkflowCompletionConditions = {
+  version: number;
+  state: "open" | "draft" | "ready";
+  required_ci: boolean;
+  resolved_threads: boolean;
+  human_approval: boolean;
 };
 
 // Session Step History - audit trail
@@ -621,6 +631,7 @@ export type WorkflowStepDTO = {
   wip_limit?: number;
   pull_from_step_id?: string | null;
   complete_task_on_enter: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   /**
@@ -1476,6 +1487,7 @@ export type StepPortable = {
   disable_unclassified_fallback?: boolean;
   session_target?: { kind: "initial" } | { kind: "step"; step_position: number } | null;
   complete_task_on_enter: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   wip_limit?: number;

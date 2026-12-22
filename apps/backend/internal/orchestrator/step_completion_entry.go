@@ -3,11 +3,99 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"go.uber.org/zap"
 )
+
+func (s *Service) withWorkflowSessionOwnerGuardForCompletion(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+) (context.Context, bool) {
+	if task == nil || session == nil || step == nil || task.WorkflowStepID != step.ID {
+		return ctx, false
+	}
+	if task.Metadata == nil {
+		return ctx, true
+	}
+	if _, exists := task.Metadata[models.MetaKeyWorkflowSessionRoute]; !exists {
+		return ctx, true
+	}
+	route, valid := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !valid {
+		return ctx, false
+	}
+	if route.DestinationStepID != step.ID {
+		return ctx, true
+	}
+	return s.withCommittedWorkflowSessionOwnerGuard(ctx, task, session, step, route)
+}
+
+func (s *Service) withCommittedWorkflowSessionOwnerGuard(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+	route models.WorkflowSessionRoute,
+) (context.Context, bool) {
+	if route.Phase != workflowSessionRouteCommitted || route.OwnerEpoch == 0 ||
+		!route.OwnerEntryIDSet || route.DestinationID == "" || route.DestinationID != session.ID {
+		return ctx, false
+	}
+	entryID, valid := s.currentWorkflowOwnerEntry(ctx, task.ID, step.ID, route)
+	if !valid {
+		return ctx, false
+	}
+	turnID := strings.TrimSpace(models.WorkflowCompletionTurnIDFromContext(ctx, task.ID, session.ID))
+	if step.AutoAdvanceRequiresSignal {
+		signalTurnID, validSignal := workflowSessionOwnerSignalTurn(session, step.ID, entryID, route.OwnerEpoch)
+		if !validSignal {
+			return ctx, false
+		}
+		turnID = signalTurnID
+	}
+	if turnID == "" {
+		return ctx, false
+	}
+	if expected, guarded := models.WorkflowStepTransitionGuardFromContext(ctx, task.ID, step.ID); guarded {
+		if expected != entryID {
+			return ctx, false
+		}
+	} else {
+		ctx = models.WithWorkflowStepTransitionGuard(ctx, task.ID, step.ID, entryID)
+	}
+	ctx = models.WithWorkflowSessionOwnerGuard(ctx, task.ID, step.ID, models.WorkflowSessionOwnerGuard{
+		EntryID: entryID, OwnerEpoch: route.OwnerEpoch, SessionID: session.ID, TurnID: turnID,
+	})
+	return ctx, true
+}
+
+func (s *Service) currentWorkflowOwnerEntry(ctx context.Context, taskID, stepID string, route models.WorkflowSessionRoute) (int64, bool) {
+	entryReader, ok := s.repo.(workflowTaskStepEntryReader)
+	if !ok {
+		return 0, false
+	}
+	_, currentStepID, entryID, err := entryReader.GetTaskWorkflowStepEntry(ctx, taskID)
+	return entryID, err == nil && currentStepID == stepID && entryID == route.OwnerEntryID
+}
+
+func workflowSessionOwnerSignalTurn(
+	session *models.TaskSession,
+	stepID string,
+	entryID int64,
+	ownerEpoch uint64,
+) (string, bool) {
+	signal, hasSignal := models.LoadPendingStepSignal(session.Metadata)
+	if !hasSignal || !signal.MatchesWorkflowEntry(stepID, entryID) ||
+		signal.WorkflowSessionOwnerEpoch != ownerEpoch || signal.SourceTurnID == "" {
+		return "", false
+	}
+	return signal.SourceTurnID, true
+}
 
 func (s *Service) matchingStepCompletionSignal(ctx context.Context, taskID, stepID string, session *models.TaskSession) (*models.PendingStepCompletionSignal, bool) {
 	return matchingWorkflowSignal(ctx, s.repo, taskID, stepID, session)

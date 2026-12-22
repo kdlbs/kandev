@@ -466,6 +466,15 @@ func (s *workflowStore) applyTransitionWithResult(
 	if !applied {
 		return 0, workflowTransitionCommitResult{}, nil
 	}
+	if canceller, ok := s.repo.(interface {
+		CancelWorkflowWaitsForDepartedStep(context.Context, string, string, string, time.Time) (int64, error)
+	}); ok {
+		if _, cancelErr := canceller.CancelWorkflowWaitsForDepartedStep(ctx, taskID, fromStepID,
+			"moved", time.Now().UTC()); cancelErr != nil && s.logger != nil {
+			s.logger.Warn("failed to clear workflow waits for departed step",
+				zap.String("task_id", taskID), zap.String("step_id", fromStepID), zap.Error(cancelErr))
+		}
+	}
 
 	// Pass the pre-move workflow ID through so cross-workflow transitions
 	// carry old_workflow_id on the task.updated payload — the frontend uses

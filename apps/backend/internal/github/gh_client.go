@@ -286,6 +286,7 @@ type ghPR struct {
 	HeadRepository      ghRepository          `json:"headRepository"`
 	HeadRepositoryOwner ghRepositoryOwner     `json:"headRepositoryOwner"`
 	Author              struct {
+		ID    string `json:"id"`
 		Login string `json:"login"`
 	} `json:"author"`
 	// MergedBy decodes to a zero-value Login on gh's `null` for an unmerged
@@ -820,24 +821,35 @@ type ghReview struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	User struct {
+		NodeID    string `json:"node_id"`
 		Login     string `json:"login"`
 		AvatarURL string `json:"avatar_url"`
+		Type      string `json:"type"`
 	} `json:"user"`
-	State       string    `json:"state"`
-	Body        string    `json:"body"`
-	SubmittedAt time.Time `json:"submitted_at"`
+	AuthorAssociation string    `json:"author_association"`
+	State             string    `json:"state"`
+	Body              string    `json:"body"`
+	SubmittedAt       time.Time `json:"submitted_at"`
+	CommitID          string    `json:"commit_id"`
 }
 
 func (c *GHClient) ListPRReviews(ctx context.Context, owner, repo string, number int) ([]PRReview, error) {
-	out, err := c.run(ctx, "api",
-		fmt.Sprintf("repos/%s/%s/pulls/%d/reviews", owner, repo, number),
-		"--paginate")
-	if err != nil {
-		return nil, fmt.Errorf("list PR reviews: %w", err)
-	}
+	endpoint := fmt.Sprintf("repos/%s/%s/pulls/%d/reviews", owner, repo, number)
 	var raw []ghReview
-	if err := json.Unmarshal([]byte(out), &raw); err != nil {
-		return nil, fmt.Errorf("parse reviews: %w", err)
+	if workflowCompletionReadBudgetActive(ctx) {
+		var err error
+		raw, err = runGHAPIPages[ghReview](c, ctx, endpoint, "")
+		if err != nil {
+			return nil, fmt.Errorf("list PR reviews: %w", err)
+		}
+	} else {
+		out, err := c.run(ctx, "api", endpoint, "--paginate")
+		if err != nil {
+			return nil, fmt.Errorf("list PR reviews: %w", err)
+		}
+		if err := json.Unmarshal([]byte(out), &raw); err != nil {
+			return nil, fmt.Errorf("parse reviews: %w", err)
+		}
 	}
 	reviews := make([]PRReview, len(raw))
 	for i, r := range raw {
@@ -848,12 +860,16 @@ func (c *GHClient) ListPRReviews(ctx context.Context, owner, repo string, number
 			avatar = r.User.AvatarURL
 		}
 		reviews[i] = PRReview{
-			ID:           r.ID,
-			Author:       author,
-			AuthorAvatar: avatar,
-			State:        r.State,
-			Body:         r.Body,
-			CreatedAt:    r.SubmittedAt,
+			ID:                r.ID,
+			AuthorID:          r.User.NodeID,
+			Author:            author,
+			AuthorAvatar:      avatar,
+			AuthorAssociation: r.AuthorAssociation,
+			State:             r.State,
+			HeadSHA:           r.CommitID,
+			AuthorIsBot:       isGitHubBot(r.User.Type),
+			Body:              r.Body,
+			CreatedAt:         r.SubmittedAt,
 		}
 	}
 	return reviews, nil
@@ -922,16 +938,20 @@ type ghCheckRun struct {
 }
 
 func (c *GHClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) ([]CheckRun, error) {
-	checkRunsOut, err := c.run(ctx, "api",
-		"--paginate",
-		fmt.Sprintf("repos/%s/%s/commits/%s/check-runs?per_page=100", owner, repo, ref),
-		"--jq", ".check_runs[]")
+	checkEndpoint := fmt.Sprintf("repos/%s/%s/commits/%s/check-runs?per_page=100", owner, repo, ref)
+	var checkRunsRaw []ghCheckRun
+	var err error
+	if workflowCompletionReadBudgetActive(ctx) {
+		checkRunsRaw, err = runGHAPIPages[ghCheckRun](c, ctx, checkEndpoint, "check_runs")
+	} else {
+		checkRunsOut, runErr := c.run(ctx, "api", "--paginate", checkEndpoint, "--jq", ".check_runs[]")
+		if runErr != nil {
+			return nil, fmt.Errorf("list check runs: %w", runErr)
+		}
+		checkRunsRaw, err = decodeGHCheckRuns(checkRunsOut)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("list check runs: %w", err)
-	}
-	checkRunsRaw, err := decodeGHCheckRuns(checkRunsOut)
-	if err != nil {
-		return nil, fmt.Errorf("parse check runs: %w", err)
 	}
 	statusOut, err := c.run(ctx, "api",
 		fmt.Sprintf("repos/%s/%s/commits/%s/status", owner, repo, ref),
@@ -943,19 +963,27 @@ func (c *GHClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) (
 	if err := json.Unmarshal([]byte(statusOut), &statusRaw); err != nil {
 		return nil, fmt.Errorf("parse status contexts: %w", err)
 	}
-	return mergeChecks(convertRawCheckRuns(checkRunsRaw), convertRawStatusContexts(statusRaw)), nil
+	return mergeChecks(convertRawCheckRuns(checkRunsRaw), convertRawStatusContexts(statusRaw, ref)), nil
 }
 
 func (c *GHClient) ListWorkflowRuns(ctx context.Context, owner, repo, headSHA string) ([]WorkflowRun, error) {
-	runsOut, err := c.run(ctx, "api", "--paginate",
-		fmt.Sprintf("repos/%s/%s/actions/runs?head_sha=%s&per_page=100", owner, repo, url.QueryEscape(headSHA)),
-		"--jq", ".workflow_runs[]")
-	if err != nil {
-		return nil, fmt.Errorf("list workflow runs: %w", err)
-	}
-	runsRaw, err := decodeGHWorkflowRuns(runsOut)
-	if err != nil {
-		return nil, fmt.Errorf("parse workflow runs: %w", err)
+	endpoint := fmt.Sprintf("repos/%s/%s/actions/runs?head_sha=%s&per_page=100", owner, repo, url.QueryEscape(headSHA))
+	var runsRaw []ghWorkflowRun
+	if workflowCompletionReadBudgetActive(ctx) {
+		var err error
+		runsRaw, err = runGHAPIPages[ghWorkflowRun](c, ctx, endpoint, "workflow_runs")
+		if err != nil {
+			return nil, fmt.Errorf("list workflow runs: %w", err)
+		}
+	} else {
+		runsOut, err := c.run(ctx, "api", "--paginate", endpoint, "--jq", ".workflow_runs[]")
+		if err != nil {
+			return nil, fmt.Errorf("list workflow runs: %w", err)
+		}
+		runsRaw, err = decodeGHWorkflowRuns(runsOut)
+		if err != nil {
+			return nil, fmt.Errorf("parse workflow runs: %w", err)
+		}
 	}
 	runs := make([]WorkflowRun, 0, len(runsRaw))
 	for _, raw := range runsRaw {
@@ -988,13 +1016,23 @@ func (c *GHClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, 
 	if attempt > 0 {
 		endpoint = fmt.Sprintf("repos/%s/%s/actions/runs/%d/attempts/%d/jobs?per_page=100", owner, repo, runID, attempt)
 	}
-	jobsOut, err := c.run(ctx, "api", "--paginate", endpoint, "--jq", ".jobs[]")
-	if err != nil {
-		return nil, fmt.Errorf("list workflow jobs: %w", err)
-	}
-	jobsRaw, err := decodeGHWorkflowJobs(jobsOut)
-	if err != nil {
-		return nil, fmt.Errorf("parse workflow jobs: %w", err)
+	var jobsRaw []ghWorkflowJob
+	if workflowCompletionReadBudgetActive(ctx) {
+		var err error
+		jobsRaw, err = runGHAPIPages[ghWorkflowJob](c, ctx, endpoint, "jobs")
+		if err != nil {
+			return nil, fmt.Errorf("list workflow jobs: %w", err)
+		}
+	} else {
+		jobsOut, err := c.run(ctx, "api", "--paginate", endpoint, "--jq", ".jobs[]")
+		if err != nil {
+			return nil, fmt.Errorf("list workflow jobs: %w", err)
+		}
+		var decodeErr error
+		jobsRaw, decodeErr = decodeGHWorkflowJobs(jobsOut)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("parse workflow jobs: %w", decodeErr)
+		}
 	}
 	return convertRawWorkflowJobs(jobsRaw), nil
 }
@@ -1078,21 +1116,11 @@ func (c *GHClient) FetchBranchProtection(ctx context.Context, owner, repo, branc
 		}
 		return BranchProtection{}, err
 	}
-	var raw struct {
-		RequiredPullRequestReviews *struct {
-			RequiredApprovingReviewCount int `json:"required_approving_review_count"`
-		} `json:"required_pull_request_reviews"`
-	}
+	var raw rawBranchProtectionResponse
 	if err := json.Unmarshal([]byte(out), &raw); err != nil {
 		return BranchProtection{}, fmt.Errorf("decode branch protection: %w", err)
 	}
-	if raw.RequiredPullRequestReviews == nil {
-		return BranchProtection{HasRule: true}, nil
-	}
-	return BranchProtection{
-		HasRule:                      true,
-		RequiredApprovingReviewCount: raw.RequiredPullRequestReviews.RequiredApprovingReviewCount,
-	}, nil
+	return branchProtectionFromResponse(raw), nil
 }
 
 // isNotFoundErr matches the formats the `gh` CLI uses to report a 404 across
@@ -1591,6 +1619,67 @@ func (c *GHClient) run(ctx context.Context, args ...string) (string, error) {
 	return c.runGH(ctx, nil, args...)
 }
 
+func runGHAPIPages[T any](c *GHClient, ctx context.Context, endpoint, collection string) ([]T, error) {
+	if !workflowCompletionReadBudgetActive(ctx) {
+		return nil, errors.New("bounded GitHub pagination requires a workflow completion read budget")
+	}
+	items := make([]T, 0)
+	for page := 1; page <= workflowCompletionReadRequestLimit; page++ {
+		pageEndpoint := workflowCompletionGHPageEndpoint(endpoint, page)
+		out, err := c.run(ctx, "api", pageEndpoint, "--jq", ".")
+		if err != nil {
+			return nil, err
+		}
+		pageItems, err := decodeGHAPIPage[T](out, collection)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, pageItems...)
+		if len(pageItems) < 100 {
+			return items, nil
+		}
+	}
+	return nil, ErrWorkflowCompletionReadBudgetExceeded
+}
+
+func decodeGHAPIPage[T any](out, collection string) ([]T, error) {
+	var pageItemsRaw json.RawMessage
+	if collection == "" {
+		pageItemsRaw = json.RawMessage(out)
+	} else {
+		var envelope map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(out), &envelope); err != nil {
+			return nil, fmt.Errorf("decode GitHub API page: %w", err)
+		}
+		pageItems, ok := envelope[collection]
+		if !ok {
+			return nil, fmt.Errorf("GitHub API page omitted %s", collection)
+		}
+		pageItemsRaw = pageItems
+	}
+	pageName := "GitHub API page"
+	if collection != "" {
+		pageName += " " + collection
+	}
+	var pageItems []T
+	if err := json.Unmarshal(pageItemsRaw, &pageItems); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", pageName, err)
+	}
+	return pageItems, nil
+}
+
+func workflowCompletionGHPageEndpoint(endpoint string, page int) string {
+	separator := "?"
+	if strings.Contains(endpoint, "?") {
+		separator = "&"
+	}
+	query := fmt.Sprintf("page=%d", page)
+	if !strings.Contains(endpoint, "per_page=") {
+		query += "&per_page=100"
+	}
+	return endpoint + separator + query
+}
+
 // runWithStdin is like run but pipes stdin into the gh CLI process.
 // Useful for `gh api --input -` calls where the body comes from JSON.
 func (c *GHClient) runWithStdin(ctx context.Context, stdin []byte, args ...string) (string, error) {
@@ -1602,6 +1691,12 @@ func (c *GHClient) runWithStdin(ctx context.Context, stdin []byte, args ...strin
 // inspection, and the same error wrap. The only delta is whether stdin
 // is wired (`stdin != nil`).
 func (c *GHClient) runGH(ctx context.Context, stdin []byte, args ...string) (string, error) {
+	if err := consumeWorkflowCompletionRead(ctx); err != nil {
+		return "", err
+	}
+	requestCtx, cancel := workflowCompletionRequestContext(ctx)
+	defer cancel()
+	ctx = requestCtx
 	if c.rateAdmission != nil {
 		release, err := c.rateAdmission.acquire(ctx, resourceForGHArgs(args))
 		if err != nil {
@@ -1774,6 +1869,7 @@ func convertGHPR(raw *ghPR, owner, repo string) *PR {
 		HeadSHA:                raw.HeadRefOid,
 		BaseBranch:             raw.BaseRefName,
 		AuthorLogin:            raw.Author.Login,
+		AuthorID:               raw.Author.ID,
 		RepoOwner:              owner,
 		RepoName:               repo,
 		MaintainerCanModify:    raw.MaintainerCanModify,

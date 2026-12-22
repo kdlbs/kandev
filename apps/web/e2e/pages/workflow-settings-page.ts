@@ -157,28 +157,76 @@ export class WorkflowSettingsPage {
 
   /** Select a step and return its configuration panel. */
   async selectStep(card: Locator, stepName: string, touch = false): Promise<Locator> {
-    const currentName = card.getByPlaceholder("Step name");
-    const alreadySelected =
-      (await currentName.isVisible().catch(() => false)) &&
-      (await currentName.inputValue().catch(() => "")) === stepName;
-    if (!alreadySelected) {
-      await this.activate(this.stepNodeByName(card, stepName), touch);
+    const node = this.stepNodeByName(card, stepName);
+    const nodeTestId = await node.getAttribute("data-testid");
+    if (!nodeTestId?.startsWith("workflow-step-node-")) {
+      throw new Error(`Cannot identify workflow step ${stepName}`);
     }
-    await expect(currentName).toHaveValue(stepName);
-    return currentName.locator(
-      "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' rounded-lg ')][1]",
+    const panel = card.getByTestId(
+      `workflow-step-panel-${nodeTestId.slice("workflow-step-node-".length)}`,
     );
+    if (!(await panel.isVisible().catch(() => false))) await this.activate(node, touch);
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+
+  /** Rename the selected step through its inline title editor. */
+  async renameStep(card: Locator, stepName: string, nextName: string, touch = false) {
+    const panel = await this.selectStep(card, stepName, touch);
+    await this.activate(panel.getByTestId("workflow-step-rename"), touch);
+    const input = panel.getByPlaceholder("Step name");
+    await expect(input).toBeFocused();
+    await input.fill(nextName);
+    await input.press("Enter");
+    await expect(panel.getByText(nextName, { exact: true })).toBeVisible();
+    await expect(panel.getByTestId("workflow-step-rename")).toBeFocused();
+  }
+
+  /** Expand the requested Step settings section while preserving the other collapsed sections. */
+  async openStepSettingsGroup(
+    card: Locator,
+    stepName: string,
+    groupName: string,
+    touch = false,
+  ): Promise<Locator> {
+    const panel = await this.selectStep(card, stepName, touch);
+    const settings = panel.getByTestId("workflow-step-settings");
+    const settingsToggle = settings.getByRole("button", { name: /^Step settings/ });
+    await settingsToggle.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    if ((await settingsToggle.getAttribute("aria-expanded")) !== "true") {
+      await this.activate(settingsToggle, touch);
+      if ((await settingsToggle.getAttribute("aria-expanded")) !== "true") {
+        await settingsToggle.click();
+      }
+    }
+    await expect(settingsToggle).toHaveAttribute("aria-expanded", "true");
+    const groupToggle = settings.getByRole("button", { name: groupName, exact: false });
+    await expect(groupToggle).toBeVisible();
+    await groupToggle.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    if ((await groupToggle.getAttribute("aria-expanded")) !== "true") {
+      await this.activate(groupToggle, touch);
+      if ((await groupToggle.getAttribute("aria-expanded")) !== "true") {
+        await groupToggle.click();
+      }
+    }
+    await expect(groupToggle).toHaveAttribute("aria-expanded", "true");
+    return panel;
   }
 
   /** Toggle auto-start for a step through the visible configuration panel. */
   async setAutoStart(card: Locator, stepName: string, enabled: boolean, touch = false) {
     const panel = await this.selectStep(card, stepName, touch);
-    const checkbox = panel.getByRole("checkbox", { name: "Auto-start agent" });
-    if ((await checkbox.isChecked()) !== enabled) {
-      await this.activate(checkbox, touch);
+    const control = panel.getByRole("combobox", { name: "Start mode" });
+    const expected = enabled ? "automatically" : "manually";
+    if ((await control.textContent())?.trim() !== expected) {
+      await this.activate(control, touch);
+      await this.activate(this.page.getByRole("option", { name: expected, exact: true }), touch);
     }
-    if (enabled) await expect(checkbox).toBeChecked();
-    else await expect(checkbox).not.toBeChecked();
+    await expect(control).toContainText(expected);
   }
 
   /** Set the On Turn Complete transition in a step's configuration panel. */
@@ -188,7 +236,12 @@ export class WorkflowSettingsPage {
     optionName: string,
     touch = false,
   ) {
-    const panel = await this.selectStep(card, stepName, touch);
+    const panel = await this.openStepSettingsGroup(
+      card,
+      stepName,
+      "Completion & cancellation",
+      touch,
+    );
     const transitionSection = panel
       .getByText("On Turn Complete", { exact: true })
       .locator("xpath=../..");
@@ -203,7 +256,12 @@ export class WorkflowSettingsPage {
     enabled: boolean,
     touch = false,
   ) {
-    const panel = await this.selectStep(card, stepName, touch);
+    const panel = await this.openStepSettingsGroup(
+      card,
+      stepName,
+      "Completion & cancellation",
+      touch,
+    );
     const checkbox = panel.getByRole("checkbox", {
       name: "Run completion actions when a turn is cancelled",
     });

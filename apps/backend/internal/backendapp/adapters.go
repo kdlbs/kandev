@@ -709,6 +709,10 @@ func (a *lifecycleAdapter) SetPromptTurnID(ctx context.Context, agentExecutionID
 	return a.mgr.SetPromptTurnID(ctx, agentExecutionID, turnID)
 }
 
+func (a *lifecycleAdapter) SetWorkflowInvocationID(ctx context.Context, agentExecutionID, turnID string) error {
+	return a.mgr.SetWorkflowInvocationID(ctx, agentExecutionID, turnID)
+}
+
 func (a *lifecycleAdapter) SetInitialDeliverySubmissionID(ctx context.Context, agentExecutionID, submissionID string) error {
 	return a.mgr.SetInitialDeliverySubmissionID(ctx, agentExecutionID, submissionID)
 }

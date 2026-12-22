@@ -1,0 +1,195 @@
+---
+id: "08-interrupt"
+specification_version: 1
+title: "Prioritize corrections during waits"
+status: done
+wave: 3
+depends_on:
+  - 06-wait
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-008
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-008.1
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-completion-continuity.md
+---
+
+# Task 08 — Prioritize corrections during waits
+
+## Summary
+
+Serialize correction admission with wait settlement and dequeue. Use existing peer message admission with safe boundary checks. Preserve queue provenance and explicit human cancellation semantics.
+
+## In scope
+
+Verify clearing workflow_completion on supersession and on cancellation. Confirm reconnect shows the correction even if a stale wait callback arrives later.
+
+Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-008. Use deterministic fakes at external boundaries and the real consuming service.
+
+## Out of scope
+
+Interrupting active mutations or bypassing questions.
+
+## Acceptance
+
+- Settle once, preserve all messages and barriers, deliver at first safe opportunity without terminating work.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/messagequeue/admission.go",
+    "apps/backend/internal/orchestrator/queued_dispatch.go",
+    "apps/backend/internal/orchestrator/peer_message_clarification_delivery_test.go",
+    "apps/backend/internal/orchestrator/queue_send_now.go",
+    "apps/backend/internal/orchestrator/peer_message_initial_launch.go",
+    "apps/backend/internal/orchestrator/workflow_interrupt_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/task/statussummary/projector.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/github/workflow_wait.go",
+    "apps/backend/internal/github/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
+    "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/workflow_interrupt.go",
+    "apps/backend/internal/orchestrator/workflow_store.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/task/handlers/workflow_completion.go",
+    "apps/backend/internal/task/models/workflow_completion.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/message.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
+    "apps/backend/internal/task/service/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/model.go",
+    "apps/backend/internal/task/statussummary/projector_derive.go",
+    "apps/backend/internal/task/statussummary/projector_events.go",
+    "apps/backend/internal/task/statussummary/rebuild.go",
+    "apps/backend/internal/task/statussummary/workflow_commit_test.go",
+    "apps/backend/internal/task/statussummary/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/workflow_completion_test.go",
+    "apps/backend/internal/workflow/service/service.go"
+  ],
+  "scenarios": [
+    {
+      "id": "interrupt-1",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-008.1"
+      ],
+      "owner": "08-interrupt",
+      "setup": "06:31 correction during active wait with pending question or unsafe write",
+      "action": "Race success, steering, cancellation and delayed callbacks on both sides of dispatch",
+      "expected": "Settle once, preserve all messages and barriers, deliver at first safe opportunity without terminating work",
+      "check": "Go race test TestWorkflowInterrupt/interrupt-1. Inspect independent readback and side-effect counts with the Verification command. At minute 45 of the long CI run enqueue a correction with a matching notification while a refresh is in flight. One dispatch at the safe boundary, no second wake at minute 75 or timeout. Repeat with automatic move winning and expect zero wakes.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Start with the failing case in `apps/backend/internal/orchestrator/workflow_interrupt_test.go`. A ready callback could overtake the correction. Barrier-test both orders, hold the question open across restart and inspect transcript, active run count and job liveness. Retain the failing and passing output, observed effects and exact input hashes under the [evidence rules](plan.md#evidence-and-resume). This order verifies a nonvisual service boundary.
+
+```bash
+set -e
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator -run '^TestWorkflowInterrupt$')
+```
+
+## Files likely touched
+
+- `apps/backend/internal/orchestrator/workflow_wait.go`
+- `apps/backend/internal/orchestrator/task_operations.go`
+- `apps/backend/internal/orchestrator/messagequeue/admission.go`
+- `apps/backend/internal/orchestrator/queued_dispatch.go`
+- `apps/backend/internal/orchestrator/peer_message_clarification_delivery_test.go`
+- `apps/backend/internal/orchestrator/queue_send_now.go`
+- `apps/backend/internal/orchestrator/peer_message_initial_launch.go`
+- `apps/backend/internal/orchestrator/workflow_interrupt_test.go`
+
+- `apps/backend/internal/task/statussummary/projector.go`
+- `apps/backend/internal/orchestrator/event_handlers_workflow.go`
+
+Additional source, fixture and verification inputs
+
+- `apps/backend/internal/orchestrator/completion_verification.go`
+- `apps/backend/internal/orchestrator/workflow_wait_budget_test.go`
+
+## Dependencies
+
+06-wait
+
+## Risks
+
+A ready callback could overtake the correction. Barrier-test both orders, hold the question open across restart and inspect transcript, active run count and job liveness.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
+
+## Results
+
+
+
+Pending.
+
+```json
+[
+  {
+    "id": "interrupt-1",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+    "digest": "b3655e7d9ec21615b6de8e0eae749a4b34a7b3130db08f882c0660f61f15ac1f",
+    "command": "Orchestrator TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt/interrupt-1 passed under race for refresh races, supersession before dispatch, pending question barriers, cancellation proof clearing, automatic move departure and queue input admission notification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/order08-interrupt-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/order08-interrupt-final.log": "11dd82f3b9d6fe560693eb51424ccc2f416e7b4370d048c3880c6bee77e12a06"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; lint-only refactor inputs",
+    "digest": "5888b04ca079f377089b4818ba3cd86f1fc397973a5ef42a72e461edbd4119ee",
+    "command": "Orchestrator TestWorkflowInterrupt race selector from Verification",
+    "observed": "After the lint-only refactor of shared workflow code, the exact orchestrator TestWorkflowInterrupt race selector passed against the current declared inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order08-interrupt.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order08-interrupt.log": "6d57ffcd63cd944a2d5ff6e8e955f16c71e3527687eb83debeb8596b867edf02"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  }
+]
+```

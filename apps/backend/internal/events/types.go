@@ -76,6 +76,11 @@ const (
 	WorkflowCreated = "workflow.created"
 	WorkflowUpdated = "workflow.updated"
 	WorkflowDeleted = "workflow.deleted"
+	// WorkflowCompletionUpdated invalidates the bounded task projection after a
+	// durable provider-backed automatic-exit evaluation changes.
+	WorkflowCompletionUpdated = "workflow.completion_updated"
+	// WorkflowCompletionRetryRequested queues one explicit, authorized recheck.
+	WorkflowCompletionRetryRequested = "workflow.completion_retry_requested"
 )
 
 // Event types for workflow steps

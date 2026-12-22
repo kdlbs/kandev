@@ -3978,6 +3978,29 @@ func (m *Manager) SetPromptTurnID(_ context.Context, executionID, turnID string)
 	return nil
 }
 
+// SetWorkflowInvocationID binds the current MCP endpoint to a persisted
+// workflow-stamped turn. Existing conversations are reattached before the
+// prompt so a retained endpoint keeps its original source identity.
+func (m *Manager) SetWorkflowInvocationID(ctx context.Context, executionID, turnID string) error {
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found", executionID)
+	}
+	previous := execution.workflowInvocationIDValue()
+	if execution.workflowInvocationAttachedID() == turnID {
+		return nil
+	}
+	execution.setWorkflowInvocationID(turnID)
+	if turnID == "" || !execution.isSessionInitialized() || execution.ACPSessionID() == "" || execution.Status != v1.AgentStatusReady {
+		return nil
+	}
+	if err := m.rebindWorkflowInvocation(ctx, execution, turnID); err != nil {
+		execution.setWorkflowInvocationID(previous)
+		return err
+	}
+	return nil
+}
+
 // SetInitialDeliverySubmissionID preserves a persisted first-message identity
 // on a workspace-only execution before StartAgentProcess initializes its ACP
 // session and sends the prompt.

@@ -183,6 +183,56 @@ func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl
 	return "", errors.New("agent does not support session resume or load")
 }
 
+func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *AgentExecution, turnID string) error {
+	operationRelease, err := execution.acquireContextResetOperation(ctx)
+	if err != nil {
+		return err
+	}
+	defer operationRelease()
+	if err := execution.promptLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.promptLifecycleMu.Unlock()
+	if current, ok := m.executionStore.Get(execution.ID); !ok || current != execution {
+		return errors.New("agent execution changed before workflow invocation binding")
+	}
+	if execution.Status != v1.AgentStatusReady {
+		return errors.New("agent session is not ready for workflow invocation binding")
+	}
+	if execution.IsPassthrough {
+		return errors.New("workflow invocation binding is unavailable for passthrough sessions")
+	}
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	defer releaseClient()
+	acpSessionID := execution.ACPSessionID()
+	if client == nil || acpSessionID == "" {
+		return errors.New("agent session is unavailable for workflow invocation binding")
+	}
+	if !client.SupportsSessionResume() && !client.SupportsSessionLoad() {
+		return errors.New("agent does not support workflow invocation reattachment")
+	}
+	agentConfig, err := m.getAgentConfigForExecution(execution)
+	if err != nil {
+		return err
+	}
+	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
+	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
+	if err != nil {
+		return err
+	}
+	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
+	attemptID, err := m.applySessionMCPWithAgent(attachCtx, client, execution, acpSessionID, operation.servers)
+	if err != nil {
+		return fmt.Errorf("reattach workflow completion endpoint: %w", err)
+	}
+	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
+		return err
+	}
+	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, attemptID)
+	execution.markWorkflowInvocationAttached(turnID)
+	return nil
+}
+
 func (m *Manager) savePendingSessionMCP(ctx context.Context, sessionID string) error {
 	return m.updateSessionMCPState(ctx, sessionID, func(state *mcpconfig.SessionMCPSelectionState) {
 		if state.AppliedRevision >= state.DesiredRevision {
