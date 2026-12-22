@@ -25,23 +25,28 @@ Register Mistral Vibe as a built-in agent on the native-binary ACP pattern
 (the scaffold `omp_acp.go` and `goose_acp.go` use): a new adapter launching
 the `vibe-acp` binary provided by the `mistral-vibe` PyPI package, a
 `LoadDefaults` registry entry, native version probing with read-only PyPI
-release metadata, a `uv tool install` install script, and canonical routing
-for `mistral-vibe-acp`.
+release metadata, and canonical routing for `mistral-vibe-acp`.
 
 Mechanism note (verified 2026-12-20): Vibe is not published on npm —
 `@mistralai/mistral-vibe` is the ACP implementation-name string, not a
 package — so the npm managed-runtime catalogue does not apply. The agent
 registers in the manual update-capability class; runtime updates remain
-externally owned. The requirements, system design, and ADR were updated to
-match before implementation.
+externally owned. Open deviation: AC-AGENTS-MISTRAL-VIBE-002.2 and the
+system design still mandate an `InstallScript` using `uv tool install`,
+but the implementation returns an empty script — an externally owned
+runtime must not be auto-provisioned by the executor (the operator installs
+Vibe themselves; guidance stays available through
+`RuntimeReleaseSource.GuidanceURL`). The spec texts are unamended;
+amending them or implementing the script is a maintainer decision.
 
 ## In scope
 
 - New `apps/backend/internal/agent/agents/mistral_vibe_acp.go` adapter:
   `vibe-acp` launch command, PATH detection, `ProbeNativeRuntimeVersion`
   (`vibe-acp --version`, credential-free probe environment), read-only
-  `RuntimeReleaseSource` (PyPI/GitHub), `uv tool install --python 3.14
-  mistral-vibe` install script, `MISTRAL_API_KEY` remote-auth env method,
+  `RuntimeReleaseSource` (PyPI/GitHub), empty `InstallScript` (externally
+  owned runtime; see the deviation note above), `MISTRAL_API_KEY` remote-auth
+  env method,
   `{home}/.vibe` session directory, empty `RequiredEnv` (subscription login
   needs no API key).
 - `LoadDefaults` registration in `registry.go`.
@@ -68,9 +73,10 @@ match before implementation.
 - The registry exposes a Mistral Vibe agent that launches `vibe-acp` over
   ACP; the existing Vibe HTTP MCP compatibility rule keeps applying because
   `vibe-acp` reports the same `@mistralai/mistral-vibe` implementation name.
-- The installed `vibe-acp` version is probeable, release metadata is
-  read-only PyPI/GitHub data, and the install script uses `uv tool install`;
-  no version pinning or rollback is claimed.
+- The installed `vibe-acp` version is probeable and release metadata is
+  read-only PyPI/GitHub data; `InstallScript` returns empty because the
+  runtime is externally owned (open deviation from AC-002.2's install-script
+  clause, see the mechanism note); no version pinning or rollback is claimed.
 - Office routing accepts `mistral-vibe-acp`; remote launches resolve
   `MISTRAL_API_KEY` through the credential manager's env method without the
   value appearing in profiles, logs, or UI responses.
@@ -104,8 +110,8 @@ match before implementation.
       "id": "version-probe",
       "ac": ["AC-AGENTS-MISTRAL-VIBE-002.2"],
       "setup": "vibe-acp binary on PATH reporting `vibe-acp 3.1.4` (verified against the real binary in the kandev image)",
-      "action": "Probe the native runtime version, inspect release metadata and the install script",
-      "expected": "ProbeNativeRuntimeVersion returns the exact semver with a credential-free environment; malformed and prerelease outputs are rejected; release metadata is read-only PyPI/GitHub data; the install script uses uv tool install; the agent registers in the manual update-capability class.",
+      "action": "Probe the native runtime version, inspect release metadata and the install-script behavior",
+      "expected": "ProbeNativeRuntimeVersion returns the exact semver with a credential-free environment; malformed and prerelease outputs are rejected; release metadata is read-only PyPI/GitHub data; InstallScript returns empty (externally owned runtime; open deviation from AC-002.2); the agent registers in the manual update-capability class.",
       "check": "go test ./internal/agent/agents/ -run 'TestMistralVibeACP' -count=1 (13 tests pass, including malformed/prerelease/credential-strip fixtures) and the registry coverage matrix test",
       "surfaces": [],
       "risk": "high",
@@ -165,10 +171,10 @@ CGO-equipped environment.
 
 ```json
 {
-  "progress": "Agent adapter, registry entry, routing entry, version probe, release metadata, install script, remote-auth env method, and capability-matrix entry are implemented and tested (agents, registry, office/routing suites green; vet and gofmt clean). Design docs (requirements AC-002.1/002.2, system design, ADR, this plan) were updated to the native-binary mechanism before implementation.",
+  "progress": "Agent adapter, registry entry, routing entry, version probe, release metadata, remote-auth env method, and capability-matrix entry are implemented and tested (agents, registry, office/routing suites green; vet and gofmt clean). InstallScript deliberately returns empty (externally owned runtime; TestMistralVibeACPInstallScriptDisabledForExternallyManagedRuntime pins this), an open deviation from AC-002.2's uv tool install clause; the requirements and system-design texts are unamended and the reconcile direction is a maintainer decision.",
   "files": "apps/backend/internal/agent/agents/mistral_vibe_acp.go, apps/backend/internal/agent/agents/mistral_vibe_acp_test.go, apps/backend/internal/agent/registry/registry.go, apps/backend/internal/agent/registry/mistral_vibe_acp_test.go, apps/backend/internal/agent/registry/canonical_routing_providers.go, apps/backend/internal/agent/registry/runtime_update_coverage_test.go, docs/specs/agents/requirements/mistral-vibe-managed.md, docs/specs/agents/system-design/mistral-vibe-managed.md, docs/decisions/2026-12-20-mistral-vibe-managed-integration.md, docs/plans/mistral-vibe-managed/plan.md, docs/plans/mistral-vibe-managed/task-01-managed-runtime.md",
   "evidence": "go test ./internal/agent/agents/ ./internal/agent/registry/ ./internal/office/routing/ -count=1 all ok (2026-12-20); go vet clean; gofmt clean; RED failures recorded in TDD evidence above; real-binary fact base: vibe-acp --version prints 'vibe-acp 3.1.4' in the kandev image, PyPI mistral-vibe 3.2.7 provides vibe/vibe-acp/vibe-app-server per pyproject.toml [project.scripts]",
-  "remaining": "Live verification of the Vibe HTTP MCP handshake compatibility rule with a running built-in session (needs a deployed image containing these changes — see the bespoke-stack track); full ./internal/agent/... suite in a CGO-equipped environment or CI; logo asset (currently nil, interface-permitted). AC-002.5 (re-auth launch guard) moved to Task 02 because an honest login check needs the Task 02 resolver.",
+  "remaining": "Live verification of the Vibe HTTP MCP handshake compatibility rule with a running built-in session (needs a deployed image containing these changes — see the bespoke-stack track); full ./internal/agent/... suite in a CGO-equipped environment or CI; logo asset (currently nil, interface-permitted); maintainer decision on the AC-002.2 install-script deviation (amend the spec texts or implement the script). AC-002.5 (re-auth launch guard) moved to Task 02 because an honest login check needs the Task 02 resolver.",
   "next": "Deploy a bespoke stack with an image built from these changes to unblock the live handshake check and the Task 02 identity checkpoint; then implement the Task 02 resolver and the AC-002.5 launch guard on top of it"
 }
 ```

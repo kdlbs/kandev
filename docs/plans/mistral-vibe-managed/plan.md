@@ -66,9 +66,12 @@ identity and login contracts but not core code.
 ## Implementation progress (2026-12-20)
 
 Task 01 is in progress: the native-binary adapter, registry entry, routing
-entry, version probe, read-only release metadata, install script, remote-auth
-env method, and capability-matrix entry are implemented with TDD evidence
-(RED failures recorded, then green). `go test` passes for
+entry, version probe, read-only release metadata, remote-auth env method, and
+capability-matrix entry are implemented with TDD evidence (RED failures
+recorded, then green). Open deviation: `InstallScript` returns empty
+(externally owned runtime) while AC-002.2 and the system design still mandate
+a `uv tool install` script; the spec texts are unamended and the reconcile
+direction is a maintainer decision (see the task-01 mechanism note). `go test` passes for
 `internal/agent/agents`, `internal/agent/registry`, and
 `internal/office/routing`; vet and gofmt are clean. AC-002.5 (re-auth launch
 guard) is scoped to Task 02 because an honest login check needs the Task 02
