@@ -109,6 +109,9 @@ Run the ceiling regression before and after the edit. For both .5 scenarios reco
 (cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/chat-input-area-docked-layout.test.ts components/task/chat/chat-input-body-classes.test.ts components/task/chat/clarification-custom-input.test.tsx components/task/chat/clarification-panel-section.test.tsx)
 CAPTURE_PR_ASSETS=1 GOMAXPROCS=2 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification.spec.ts tests/chat/mobile-composer-focus-after-send.spec.ts
 python3 scripts/verification_format.py apps/web/components/task/chat/chat-input-area-docked-layout.ts apps/web/components/task/chat/chat-input-area-docked-layout.test.ts apps/web/components/task/chat/chat-input-body-classes.ts apps/web/components/task/chat/chat-input-body-classes.test.ts apps/web/components/task/chat/clarification-overlay-parts.tsx apps/web/hooks/use-resizable-input.ts apps/web/e2e/tests/chat/mobile-clarification.spec.ts apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts
+(cd apps/web && pnpm exec oxlint components/task/chat/{chat-input-area-docked-layout.test.ts,chat-input-area-docked-layout.ts,chat-input-body-classes.test.ts,chat-input-body-classes.ts,clarification-overlay-parts.tsx} e2e/tests/chat/mobile-{clarification,composer-focus-after-send}.spec.ts hooks/use-resizable-input.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
@@ -142,6 +145,8 @@ sequential
 ## Results
 
 The first unit run returned a fixed 320px height. The first mobile run showed the focused answer below the scroller and a previously oversized response fitting at 340px. That run terminated before the last cases. Added focused row scrolling and moved the oversized fixture check to 330px, requiring full visibility at 340px. Reran the Verification block with simulated visual viewports. The runner stopped after ten passes (exit 143). The remaining nine passed using the same inputs and a grep filter on the remaining titles. Frozen install, 68 unit tests, 19 mobile Chrome tests, changed-file lint, formatting, specification validation and diff checks passed.
+
+PR #6079 follow-up checked enlarged controls with a 20px root font and focus on a partly clipped answer row while the keyboard was already open. The dock uses its default height as a minimum, and the answer row is revealed on focus as well as resize. All 68 focused unit tests and the four affected mobile Chrome cases passed. The mobile browser rerun used the Verification command with `--grep 'submits the multiline answer|Mobile composer focus after send'`. Changed-file lint and formatting, catalog validation, specification lint, and the diff check passed.
 
 ```json
 [
@@ -196,6 +201,60 @@ The first unit run returned a fixed 320px height. The first mobile run showed th
     "review": {
       "phone": {
         "capture": "/root/.cache/kdev-control/runs/compact-dock/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The draft and toolbar fit above the simulated keyboard. Dismissing it restores space to the transcript."
+      }
+    }
+  },
+  {
+    "id": "question",
+    "attempt": 2,
+    "resolution": "Reran affected browser journeys after the review fixes.",
+    "revision": "fc7925e3d939ba065a90c57ef85bccfeb0b69bc3 (working tree)",
+    "digest": "008562b824c63239c24d4df0c1ab63313d06b8e7f72911653ad682efbefbad73",
+    "observed": "The answer and Send stayed visible at both keyboard heights. Tapping the partially clipped answer row revealed it, and the multiline answer submitted.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/mobile-clarification--mobile-question-compact-dock-470.png": "948dc2df1a72a0621c68411e5a96cc01174dfcd6559c2a2fabdbd858893e6deb",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/suite.log": "3322b29707609067f11c8c74a5bd6005166288a23257daf6301dfb685e504246",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/unit.log": "a0944e01be48591761fe3f530ea12fac59199d98f1da9eaf41abdcc70d693cc9"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/fixup/mobile-clarification--mobile-question-compact-dock-470.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can type and send directly without manually scrolling back to the answer.",
+        "visual_verdict": "pass",
+        "visual": "The answer row clears the status controls and the compact queue input. More options fit when the keyboard takes less space."
+      }
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 2,
+    "resolution": "Reran affected browser journeys after the review fixes.",
+    "revision": "fc7925e3d939ba065a90c57ef85bccfeb0b69bc3 (working tree)",
+    "digest": "008562b824c63239c24d4df0c1ab63313d06b8e7f72911653ad682efbefbad73",
+    "observed": "The dock remained compact at default text size, fit the editor and toolbar at 20px root text, and preserved the draft through panning and dismissal.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png": "399b3cf86b6f5e24444e72896b5f2c0fcd6e6ac00e656a23af98dce1f8b8157f",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/suite.log": "3322b29707609067f11c8c74a5bd6005166288a23257daf6301dfb685e504246",
+      "/root/.cache/kdev-control/runs/compact-dock/fixup/unit.log": "a0944e01be48591761fe3f530ea12fac59199d98f1da9eaf41abdcc70d693cc9"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/fixup/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
         "visual_verdict": "pass",

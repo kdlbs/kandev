@@ -415,14 +415,19 @@ function usePhoneAnswerVisibility(isMobile: boolean) {
     const region = row?.closest<HTMLElement>('[data-testid="clarification-scroll-region"]');
     if (!isMobile || !row || !region) return;
     // The keyboard can shrink the question panel after the browser has scrolled to focus.
-    const observer = new ResizeObserver(() => {
+    const revealFocusedAnswer = () => {
       if (!row.contains(document.activeElement)) return;
       const overflow = row.getBoundingClientRect().bottom - region.getBoundingClientRect().bottom;
       if (overflow > 0) region.scrollTop += Math.ceil(overflow);
-    });
+    };
+    const observer = new ResizeObserver(revealFocusedAnswer);
     observer.observe(region);
     observer.observe(row);
-    return () => observer.disconnect();
+    row.addEventListener("focusin", revealFocusedAnswer);
+    return () => {
+      observer.disconnect();
+      row.removeEventListener("focusin", revealFocusedAnswer);
+    };
   }, [isMobile]);
   return rowRef;
 }

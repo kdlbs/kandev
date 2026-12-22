@@ -989,6 +989,16 @@ test.describe("Mobile composer focus after send", () => {
         "keyboard-before-pan",
       );
 
+      await testPage.evaluate(() => {
+        document.documentElement.style.fontSize = "20px";
+      });
+      const shell = session.activeChat().getByTestId("chat-input-editor-shell");
+      await expect.poll(async () => (await shell.boundingBox())?.height).toBeGreaterThan(110);
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-enlarged-text", true);
+      await testPage.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+
       await testPage.setViewportSize({ width: 393, height: 727 });
       const context = {
         session,

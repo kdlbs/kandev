@@ -208,6 +208,19 @@ test.describe("Mobile clarification multiline answer", () => {
         caption: "The custom answer stays above the compact queue input with the keyboard open.",
       });
     }
+    const answerRow = session.clarificationCustomInput();
+    await input.blur();
+    await answerRow.evaluate((row) => {
+      const region = row.closest<HTMLElement>('[data-testid="clarification-scroll-region"]')!;
+      region.scrollTop -= Math.ceil(
+        region.getBoundingClientRect().bottom - row.getBoundingClientRect().top - 16,
+      );
+    });
+    await expect(answerRow).not.toBeInViewport({ ratio: 0.99 });
+    const answerBounds = (await answerRow.boundingBox())!;
+    await testPage.touchscreen.tap(answerBounds.x + 4, answerBounds.y + 4);
+    await expect(input).toBeFocused();
+    await expect(answerRow).toBeInViewport({ ratio: 0.99 });
     await input.pressSequentially("first line");
     // On touch, Enter inserts a newline rather than submitting.
     await input.press("Enter");

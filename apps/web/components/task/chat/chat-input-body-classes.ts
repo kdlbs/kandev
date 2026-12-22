@@ -52,7 +52,7 @@ export function getChatInputEditorShellStyle(args: {
   compact: boolean;
   keyboardDocked: boolean;
 }): CSSProperties {
-  if (args.keyboardDocked) return { height: DEFAULT_CHAT_INPUT_HEIGHT };
+  if (args.keyboardDocked) return { minHeight: DEFAULT_CHAT_INPUT_HEIGHT };
   if (args.compact) return { minHeight: args.height };
   return { height: args.height };
 }

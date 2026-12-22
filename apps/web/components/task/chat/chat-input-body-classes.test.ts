@@ -14,9 +14,9 @@ describe("getChatInputEditorShellStyle", () => {
     ).toEqual({ minHeight: "12rem" });
   });
 
-  it("uses the standard height instead of a saved size while docked", () => {
+  it("uses the standard minimum and allows room for larger controls while docked", () => {
     expect(
       getChatInputEditorShellStyle({ height: "12rem", compact: true, keyboardDocked: true }),
-    ).toEqual({ height: 110 });
+    ).toEqual({ minHeight: 110 });
   });
 });
