@@ -3,11 +3,11 @@ package codexappserver
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
 )
@@ -106,10 +106,30 @@ func TestProviderReplacementSupportRequiresProvenNativeVersion(t *testing.T) {
 	a := NewAdapter(&shared.Config{}, logger.Default())
 	support, ok := any(a).(interface{ ProviderMCPReplacementSupported() bool })
 	require.True(t, ok, "support must be separate from current activity")
-	for _, version := range []string{"codex/0.162.1", "codex/0.166.0", "codex/0.167.0", "codex/0.169.0", "codex/0.169.1", "codex/0.172.0", "codex/0.174.0", "codex/0.174.1", ""} {
+	for version, qualified := range map[string]bool{
+		"codex/0.162.1": false,
+		"codex/0.166.0": true,
+		"codex/0.167.0": false,
+		"codex/0.169.0": true,
+		"codex/0.169.1": false,
+		"codex/0.172.0": true,
+		"codex/0.174.0": true,
+		"codex/0.174.1": false,
+		"codex/0.179.0": true,
+		"codex/0.179.1": false,
+		"":              false,
+	} {
 		a.mu.Lock()
 		a.providerVersion = version
 		a.mu.Unlock()
-		require.Equal(t, (version == "codex/0.166.0" || version == "codex/0.169.0" || version == "codex/0.172.0" || version == "codex/0.174.0") && shared.ProviderWorkloadProbeSupported(), support.ProviderMCPReplacementSupported())
+		require.Equal(t, qualified && shared.ProviderWorkloadProbeSupported(), support.ProviderMCPReplacementSupported(), "version %q", version)
 	}
+}
+
+func TestManagedCodexDefaultSupportsProviderReplacement(t *testing.T) {
+	if !shared.ProviderWorkloadProbeSupported() {
+		t.Skip("provider replacement requires the native workload probe")
+	}
+	version := agents.MustDefaultManagedNPMRuntimeVersion("@openai/codex")
+	require.True(t, supportedReplacementProvider("codex/"+version), "managed Codex %s requires native replacement qualification", version)
 }
