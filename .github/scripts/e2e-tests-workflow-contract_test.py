@@ -803,11 +803,20 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn('tar -cf apps/web/web-dist.tar -C apps/web dist source-map-lookup.json', build)
         self.assertIn('rm -f apps/web/source-map-lookup.json', build)
 
+        flag = "E2E_SOURCE_COVERAGE"
+        with self.subTest(scope="workflow"):
+            self.assertEqual(workflow["env"].get(flag), "0")
+        for job_name in ("e2e", "e2e-containers", "e2e-report"):
+            job = workflow["jobs"][job_name]
+            with self.subTest(job=job_name):
+                self.assertNotIn(flag, job.get("env", {}))
+                for step in job["steps"]:
+                    self.assertNotIn(flag, step.get("env", {}))
+
         normal = job_block(workflow_text, "e2e", "playwright_image")
         containers = job_block(workflow_text, "e2e-containers", "e2e-kubernetes-compatibility")
         for name, block in (("e2e", normal), ("e2e-containers", containers)):
             with self.subTest(job=name):
-                self.assertIn(f"E2E_SOURCE_COVERAGE: {opt_in}", block)
                 self.assertIn("KANDEV_E2E_SHARD_PRODUCER_ATTEMPT: ${{ github.run_attempt }}", block)
                 self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}", block)
                 self.assertIn("KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}", block)
@@ -840,6 +849,9 @@ cat "${FAKE_DOCKER_MANIFEST}"
         self.assertIn("COMPARE_OUTCOME: ${{ steps.compare.outcome }}", coverage)
         self.assertIn("E2E_CONTAINERS_RESULT: ${{ needs['e2e-containers'].result }}", coverage)
         upload = report.partition("      - name: Upload source coverage candidate\n")[2].partition("      - name:")[0]
+        for name, block in (("generate", coverage), ("upload", upload)):
+            with self.subTest(candidate=name):
+                self.assertIn("if: always() && env.E2E_SOURCE_COVERAGE == '1' && ", block)
         self.assertIn("continue-on-error: true", upload)
         self.assertIn("steps.source_coverage.outcome == 'success'", upload)
         self.assertIn("hashFiles('apps/web/e2e/source-index.json') != ''", upload)

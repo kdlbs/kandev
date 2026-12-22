@@ -24,16 +24,16 @@ to all browsers before evaluating [change impact](ci-performance.md).
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.1:** Given matching Chromium execution
+- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.1:** Given opted-in Chromium execution
   and build evidence, maintainers shall see normalized original repository
   TS and TSX paths for executed ranges. Loaded-only code, startup and broadly
   shared execution shall remain distinguishable from journey-specific execution.
-- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.2:** Observations shall begin before
+- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.2:** Enabled observations shall begin before
   application navigation, retain execution across reloads and participating
   pages, and isolate projects, cases and retries. Missed lifecycles, unsupported
   browsers, missing or mismatched maps and collection errors shall produce
   explicit unknowns. A subsequent healthy attempt shall collect independently.
-- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3:** Only a trusted successful full
+- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3:** Only a profiled, trusted, successful full
   main run with verified source, build, catalog, shard and attempt lineage
   shall supply a versioned source-to-journey index. Missing, stale, duplicate,
   conflicting or partial evidence shall remain unknown at the affected scope.
@@ -46,6 +46,12 @@ to all browsers before evaluating [change impact](ci-performance.md).
   reproduce a comparison with collection disabled and enabled, inspect overhead,
   artifact bytes, mapping completeness and feature overlap, and distinguish
   local measurements, unknowns and hosted results.
+- **AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.6:** Ordinary CI shall leave runtime
+  profiling off in normal and container shards, including full main pushes.
+  Unprofiled runs shall skip coverage compaction, index computation and upload,
+  even with valid build maps or stale output. Full main builds shall retain
+  private lookup generation and verification. Explicit local collection shall
+  remain available on the same build without changing mandatory results.
 
 ## Out of scope
 

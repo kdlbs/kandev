@@ -12,9 +12,25 @@ Keep the [selection boundary](../../../decisions/2026-12-21-change-aware-ci.md)
 and [main timing profile](../../../decisions/2026-08-10-duration-aware-e2e-sharding.md)
 independent. The sections below map to REQ-PLATFORM-PLAYWRIGHT-COVERAGE-001.
 
+## Paused automatic collection (criteria 3 to 6)
+
+Keep one fixed workflow environment value of `E2E_SOURCE_COVERAGE: "0"`
+in e2e-tests.yml. Remove both job-level main-push overrides. Neither a valid
+lookup nor a successful run enables profiling. The fixture and planned child
+processes already require the literal string `1`. Without it they bypass
+recording, scratch allocation and coverage compaction. Preserve shard metadata
+and the existing lookup checks. A failed shard lookup may still clear the flag.
+
+Require `env.E2E_SOURCE_COVERAGE == '1'` on both candidate generation and
+upload, before inspecting any candidate file. Keep all existing event,
+lineage, outcome and budget checks. No CI input, repository variable or new
+job enables collection. Leave required evidence, comparison, timing and retry
+reporting independent. The transport and publication rules below apply only
+when profiling is enabled. Explicit local opt-in remains untrusted.
+
 ## Matching web assets (criteria 1, 2 and 4)
 
-Opt in only for local measurement and full main pushes in e2e-tests.yml.
+Generate maps only for local measurement and full main pushes in e2e-tests.yml.
 Use the existing pseudo-locale build. In apps/web/vite.config.ts request hidden
 maps with source content excluded for this E2E build only. In the output hook
 consume the maps before writing dist. Emit a private lookup outside dist keyed
@@ -139,5 +155,5 @@ forward older edges or update any planner input.
   paired timings separate from hosted wall time and transfer costs.
 
 Observation failures never alter mandatory step exits, shard plans, retries,
-worker limits or branch policy. Disable collection by removing the opt-in from
-the existing jobs. No timing, retry or selection reader depends on this index.
+worker limits or branch policy. Keep runtime opt-in independent of
+map generation. No timing, retry or selection reader depends on this index.

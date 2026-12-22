@@ -1,7 +1,7 @@
 ---
 id: "02-index"
 specification_version: 1
-title: "Publish and measure the observational index"
+title: "Pause automatic profiling and index publication"
 status: done
 wave: 2
 depends_on: ["01-collect"]
@@ -15,19 +15,20 @@ acceptance_criteria:
   - AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3
   - AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.4
   - AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.5
+  - AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.6
 system_design:
   - ../../specs/platform/system-design/playwright-source-coverage.md
 ---
 
-# Publish and measure the observational index
+# Pause automatic profiling and index publication
 
 ## Summary
 
-Merge existing normal and container shard evidence in the report job. Document local reproduction and index interpretation.
+Pause automatic runtime profiling and source-index work on every CI event. Keep local profiling available.
 
 ## In scope
 
-Transport v1 records, verify eligibility, bound optional work and publish an attempt-specific candidate. Add local diagnostic readback that never grants trust. Document in VERIFICATION.md and the E2E README.
+Update test_coverage_gates first and confirm failure against the current workflow. Apply the shared off value and guard both optional steps as designed. Retain trust checks and existing lookup handling. Document the pause and local opt-in in VERIFICATION.md and the E2E README.
 
 ## Out of scope
 
@@ -35,7 +36,7 @@ No selection, promotion, new jobs, altered matrices or backend coverage. No prod
 
 ## Acceptance
 
-- Reconcile native and shard identities before emitting deterministic postings.
+- Neither cohort profiles or compacts coverage. Even successful full main skips index processing and upload.
 - Reject invalid lineage and preserve every mandatory outcome even on observation failure.
 - Measure the paired journeys and explain gaps and hosted unknowns.
 
@@ -114,12 +115,13 @@ No selection, promotion, new jobs, altered matrices or backend coverage. No prod
       "id": "gates",
       "ac": [
         "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.3",
-        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.4"
+        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.4",
+        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.6"
       ],
       "owner": "02-index",
       "setup": "Full main, draft, ready, merge group, dispatch and selected workflow fixtures",
-      "action": "Exercise eligibility with successful jobs, failed mandatory evidence, failed collection and cancellation",
-      "expected": "Only trusted full success can publish a candidate. Required failures persist and observer faults do not change gate results",
+      "action": "Check effective workflow, job and step values for both cohorts. Exercise successful main with a valid lookup and stale candidate, failed mandatory evidence and cancellation",
+      "expected": "Maps remain main-only. No profiler, scratch, coverage sidecar, index command or upload. Required outcomes, including failures, are unchanged",
       "check": "test_coverage_gates and existing workflow, downloader and CI gate contracts",
       "surfaces": []
     },
@@ -128,7 +130,8 @@ No selection, promotion, new jobs, altered matrices or backend coverage. No prod
       "ac": [
         "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.1",
         "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.2",
-        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.5"
+        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.5",
+        "AC-PLATFORM-PLAYWRIGHT-COVERAGE-001.6"
       ],
       "owner": "02-index",
       "setup": "One mapped host build and empty private output per invocation",
@@ -144,7 +147,7 @@ No selection, promotion, new jobs, altered matrices or backend coverage. No prod
 
 ## Verification
 
-A stale shard can look complete after retry grouping. Substitute a prior attempt with matching test counts and require rejection before publication. Retain exact expected versus actual postings and negative verdicts. Include
+A valid lookup can be mistaken for runtime opt-in. Assert both report guards independently, including with stale output. Substitute a prior attempt with matching test counts and require rejection before publication. Retain exact expected versus actual postings and negative verdicts. Include
 a case with repeated JSONL beside the ZIP. Inspect workflow conditions and
 unchanged job names, deadlines, permissions, workers and retries.
 
@@ -152,6 +155,7 @@ unchanged job names, deadlines, permissions, workers and retries.
 set -e
 python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/e2e-tests.yml"))'
 python3 .github/scripts/e2e-tests-workflow-contract_test.py
+node --test .github/scripts/verify-source-map-lookup.test.mjs
 python3 .github/scripts/download-e2e-blobs_test.py
 python3 .github/scripts/ci-gates_test.py
 (cd apps/web && pnpm exec vitest run e2e/scripts/{source-index,planned-processes,native-catalog,plan-shards,retry-summary}.test.ts)
@@ -214,7 +218,7 @@ output is absent. Preserve sanitized reports and label missing hosted values.
 
 ## Risks
 
-A stale shard can look complete after retry grouping. Substitute a prior attempt with matching test counts and require rejection before publication.
+A valid lookup can be mistaken for runtime opt-in. Assert both report guards independently, including with stale output. Substitute a prior attempt with matching test counts and require rejection before publication.
 
 ## Parallelism
 
@@ -227,6 +231,8 @@ actual paths before collecting evidence. Keep private logs outside Git and
 record commands, revision, dirty inputs, first failures and sanitized proof.
 
 ## Results
+
+Correction verified locally on 2026-12-22. The original delivery evidence below is historical.
 
 Implemented and verified on 2026-12-21; review correction pass verified on 2026-12-22.
 
@@ -321,6 +327,54 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json": "1449375f37daef44fefa2e1fb42cc46d32a1f6dca6aceaa1f4d1fba563919420",
       "apps/web/e2e/README.md": "9e83251bbd0841598e77e0eda55d925f2ea5293250eca6326f133856e71be2e6",
       "VERIFICATION.md": "83de2a4224e52fe3345b840505bba8ff0934ae314ffa23124c0d4a4dfb3d3a8c"
+    }
+  },
+  {
+    "id": "lineage",
+    "attempt": 2,
+    "observed": "Source index and catalog validation passed alongside shard planning and retry checks. The untrusted local sample remained outside the publication path.",
+    "revision": "ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a + working tree",
+    "digest": "3625535d6212cacd390439910734502068323f2b0750b77b2337ca500b76e08b",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/ci-pause.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/ci-pause.txt": "5881c4c8624129cf7749dec28909682d71214a2517705ee941476d16ba64666e"
+    }
+  },
+  {
+    "id": "gates",
+    "attempt": 2,
+    "observed": "Five red workflow assertions turned green. Both cohorts inherit zero. Both candidate steps require explicit enablement and failed shards retain their original exit code and reports.",
+    "revision": "ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a + working tree",
+    "digest": "3625535d6212cacd390439910734502068323f2b0750b77b2337ca500b76e08b",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/ci-pause.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/ci-pause.txt": "5881c4c8624129cf7749dec28909682d71214a2517705ee941476d16ba64666e"
+    }
+  },
+  {
+    "id": "paired",
+    "attempt": 2,
+    "observed": "Identical lookup across desktop off/on and mobile on. Disabled output absent, seven complete enabled records, positive mapped hits and weak mobile discrimination.",
+    "revision": "ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a + working tree",
+    "digest": "3625535d6212cacd390439910734502068323f2b0750b77b2337ca500b76e08b",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/paired-refresh.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/paired-refresh.txt": "7d886a05e1b98f411e0c9cc7d40594d827d2bed78f67ac05a99b24fbc42ff963"
     }
   }
 ]
