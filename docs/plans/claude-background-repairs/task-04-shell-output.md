@@ -40,6 +40,7 @@ AC-AGENTS-BACKGROUND-WORK-010.10 — The job advertises stream and emits file by
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agentctl/server/process/workspace_git_status_progressive_test.go",
     ".changelog/pr-6078.json",
     "apps/backend/internal/agentctl/types/streams/tool_payload.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
@@ -73,6 +74,7 @@ cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeShellT
 ```
 
 ## Files likely touched
+- `apps/backend/internal/agentctl/server/process/workspace_git_status_progressive_test.go` for the CI fixture repair
 - `apps/backend/internal/agentctl/types/streams/tool_payload.go`
 
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go`
@@ -155,6 +157,23 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch.txt": "1666aa79965bb22ababdf9649f439e0357178d2dadab70f2046e151b70390020"
+    },
+    "verdict": "pass"
+  },
+  {
+    "resolution": "Repeated after the CI fixture fix.",
+    "id": "shell-output",
+    "attempt": 5,
+    "revision": "c9a73169cf + CI fixture fix",
+    "digest": "1745cefc509677ad9550fe7eb3b457e95f6bec12f6d50a282878c1c16aa7cd7e",
+    "observed": "The terminal-output replay still streams live and final bytes after the adapter emission changes. The Git-status fixture passed ten runs under the race detector.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch-refresh.txt",
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/ambient-fixture-race.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch-refresh.txt": "f42d82d370e75b4f9fc39749453a8359acef1a72fc80878f89c459d37e0ac1b6",
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/ambient-fixture-race.txt": "990ee0a79bb50eb2435ba543f31736b4a4c4b9c27b3cf8d0270db03a1150f1bb"
     },
     "verdict": "pass"
   }

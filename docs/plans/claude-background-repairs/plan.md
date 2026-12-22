@@ -66,6 +66,8 @@ The adapter changes are nonvisual. Existing projection coverage under `apps/web/
 
 Temporary adapter replays at 9cc105459b reproduced all four failures. The same Bash banner streamed through rawOutput only. A direct prompt settled while a follow-up had no reader. The accepted version pair parsed normal completion but rejected expiry. All four focused regressions and the combined Claude adapter checks passed.
 
+The ambient integration environment CI job exposed a fixture callback that can run more than once. The test now signals its first invocation once, captures that enrichment job before unblocking it, and stops its tracker before repository cleanup. Verify with `go test -trimpath -race -count=10 -run "^TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission$" ./internal/agentctl/server/process` from `apps/backend` with the CI GitLab host variables.
+
 ## Risks
 
 Incorrect attribution can close another watch or expose another job’s output. Require mixed-session and sibling controls before publishing.
