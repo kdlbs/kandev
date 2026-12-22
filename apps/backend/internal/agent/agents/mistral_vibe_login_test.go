@@ -254,3 +254,15 @@ func TestMistralVibeReadOnly_UnparseableOIDCExpiryRequiresReauth(t *testing.T) {
 		t.Fatalf("state = %q, want reauth_required", login.State)
 	}
 }
+
+// Python keyring's SecretService backend stores the account name under the
+// "username" attribute (keyring backend.py default scheme), which is what
+// `vibe login` writes on Linux. Looking up the "account" attribute never
+// matches those items, so keyring-only logins were missed.
+func TestSecretToolLookupArgsUsesUsernameAttribute(t *testing.T) {
+	args := secretToolLookupArgs("ai.mistral.vibe", "MISTRAL_API_KEY")
+	want := []string{"lookup", "service", "ai.mistral.vibe", "username", "MISTRAL_API_KEY"}
+	if strings.Join(args, " ") != strings.Join(want, " ") {
+		t.Errorf("secretToolLookupArgs = %v, want %v", args, want)
+	}
+}

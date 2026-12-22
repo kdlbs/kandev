@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // ErrMistralVibeReauthRequired is the sentinel for launches of the built-in
@@ -36,8 +37,18 @@ const mistralVibeAgentType = "mistral-vibe-acp"
 // workspace mutation, runtime allocation, or agent command building. Other
 // agent types and an unconfigured resolver pass through. Active sessions are
 // untouched — recovery and interaction paths never call this guard.
-func (m *Manager) validateMistralVibeLoginAdmission(agentTypeName string) error {
+//
+// The controller login is only authoritative for host-local executors, which
+// share the controller's environment. Remote and containerized executors
+// resolve their credentials later through the auth-mode and environment
+// machinery, so the guard skips them: consulting the controller resolver
+// there would block launches whose executor holds valid credentials and wave
+// through launches whose destination cannot use the controller's login.
+func (m *Manager) validateMistralVibeLoginAdmission(agentTypeName, executorType string) error {
 	if m.mistralVibeLogin == nil || agentTypeName != mistralVibeAgentType {
+		return nil
+	}
+	if models.IsRemoteExecutorType(models.ExecutorType(executorType)) {
 		return nil
 	}
 	login := m.mistralVibeLogin()

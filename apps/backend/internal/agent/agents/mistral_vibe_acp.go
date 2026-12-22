@@ -17,14 +17,18 @@ import (
 
 const mistralVibeACPBin = "vibe-acp"
 
-// mistralVibePyPIPackage is the PyPI distribution that provides the vibe,
-// vibe-acp, and vibe-app-server binaries (verified against the
-// [project.scripts] table of mistralai/mistral-vibe pyproject.toml on
-// 2026-12-20). Vibe is not published on npm: the ACP implementation name
-// "@mistralai/mistral-vibe" reported during initialize is an identifier
-// string, not a package name, so the npm managed-runtime catalogue does not
-// apply to this agent.
-const mistralVibePyPIPackage = "mistral-vibe"
+// mistralVibeBin is the interactive TUI entry point from the same PyPI
+// package. Passthrough mode shows a terminal directly, so it launches this
+// binary; vibe-acp speaks ACP over stdin/stdout and cannot take terminal
+// input.
+const mistralVibeBin = "vibe"
+
+// The mistral-vibe PyPI distribution provides the vibe, vibe-acp, and
+// vibe-app-server binaries (verified against the [project.scripts] table of
+// mistralai/mistral-vibe pyproject.toml on 2026-12-20). Vibe is not published
+// on npm: the ACP implementation name "@mistralai/mistral-vibe" reported
+// during initialize is an identifier string, not a package name, so the npm
+// managed-runtime catalogue does not apply to this agent.
 
 var (
 	_ Agent                     = (*MistralVibeACP)(nil)
@@ -50,7 +54,7 @@ func NewMistralVibeACP() *MistralVibeACP {
 				Supported:      true,
 				Label:          "CLI Passthrough",
 				Description:    "Show terminal directly instead of chat interface",
-				PassthroughCmd: NewCommand(mistralVibeACPBin),
+				PassthroughCmd: NewCommand(mistralVibeBin),
 				IdleTimeout:    3 * time.Second,
 				BufferMaxBytes: DefaultBufferMaxBytes,
 			},
@@ -166,8 +170,12 @@ func (a *MistralVibeACP) RuntimeReleaseSource() RuntimeReleaseSource {
 	}
 }
 
+// InstallScript returns empty: the runtime is externally owned (manual
+// update-capability class), so executor provisioning must not auto-run an
+// installer. Operators install or update Vibe themselves; manual guidance
+// stays available through RuntimeReleaseSource.GuidanceURL.
 func (a *MistralVibeACP) InstallScript() string {
-	return "uv tool install --python 3.14 " + mistralVibePyPIPackage
+	return ""
 }
 
 func (a *MistralVibeACP) PermissionSettings() map[string]PermissionSetting {

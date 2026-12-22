@@ -55,10 +55,30 @@ func TestMistralVibeACPRuntimeConfig(t *testing.T) {
 	}
 }
 
-func TestMistralVibeACPInstallScriptUsesUVToolInstall(t *testing.T) {
-	script := NewMistralVibeACP().InstallScript()
-	if !strings.Contains(script, "uv tool install") || !strings.Contains(script, "mistral-vibe") {
-		t.Errorf("InstallScript() = %q, want a uv tool install of the mistral-vibe PyPI package", script)
+// The runtime is externally owned (manual update-capability class): Kandev
+// must not auto-run an installer during executor provisioning. Manual
+// guidance stays available through RuntimeReleaseSource.
+func TestMistralVibeACPInstallScriptDisabledForExternallyManagedRuntime(t *testing.T) {
+	a := NewMistralVibeACP()
+	if script := a.InstallScript(); script != "" {
+		t.Errorf("InstallScript() = %q, want empty (externally owned runtime must not be auto-provisioned)", script)
+	}
+	if src := a.RuntimeReleaseSource(); src.GuidanceURL == "" {
+		t.Error("RuntimeReleaseSource().GuidanceURL is empty, want manual install guidance to remain available")
+	}
+}
+
+// Passthrough mode shows a terminal directly, so it must launch the
+// interactive `vibe` TUI. `vibe-acp` speaks ACP over stdin/stdout and cannot
+// accept terminal input.
+func TestMistralVibeACPPassthroughUsesInteractiveVibe(t *testing.T) {
+	cfg := NewMistralVibeACP().PassthroughConfig()
+	if !cfg.Supported {
+		t.Fatal("passthrough is not supported, want supported")
+	}
+	args := cfg.PassthroughCmd.Args()
+	if len(args) != 1 || args[0] != "vibe" {
+		t.Errorf("PassthroughCmd args = %v, want [vibe] (interactive TUI, not the ACP server binary)", args)
 	}
 }
 

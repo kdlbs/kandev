@@ -87,7 +87,7 @@ func TestMistralVibeLaunchGuardPassesReadyLogin(t *testing.T) {
 			return agents.MistralVibeLogin{Kind: agents.MistralVibeLoginEnv, State: agents.MistralVibeLoginReady, Token: "super-secret-token"}
 		},
 	}
-	if err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp"); err != nil {
+	if err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp", string(models.ExecutorTypeLocal)); err != nil {
 		t.Fatalf("ready login blocked the launch: %v", err)
 	}
 }
@@ -98,15 +98,64 @@ func TestMistralVibeLaunchGuardIgnoresOtherAgents(t *testing.T) {
 			return agents.MistralVibeLogin{State: agents.MistralVibeLoginSetup}
 		},
 	}
-	if err := mgr.validateMistralVibeLoginAdmission("auggie"); err != nil {
+	if err := mgr.validateMistralVibeLoginAdmission("auggie", string(models.ExecutorTypeLocal)); err != nil {
 		t.Fatalf("non-Vibe agent blocked by Vibe login state: %v", err)
 	}
 }
 
 func TestMistralVibeLaunchGuardPassesWhenResolverUnconfigured(t *testing.T) {
 	mgr := &Manager{}
-	if err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp"); err != nil {
+	if err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp", string(models.ExecutorTypeLocal)); err != nil {
 		t.Fatalf("unconfigured resolver blocked the launch: %v", err)
+	}
+}
+
+// Remote and containerized executors do not share the controller's login:
+// their credentials come from the executor auth-mode resolution and env
+// preparation that run later in the launch path. The controller-login guard
+// must not block (or wave through) those launches based on controller-only
+// state.
+func TestMistralVibeLaunchGuardSkipsRemoteExecutors(t *testing.T) {
+	for _, executorType := range []models.ExecutorType{
+		models.ExecutorTypeSSH,
+		models.ExecutorTypeKubernetes,
+		models.ExecutorTypeLocalDocker,
+		models.ExecutorTypeRemoteDocker,
+		models.ExecutorTypeSprites,
+	} {
+		t.Run(string(executorType), func(t *testing.T) {
+			mgr := &Manager{
+				mistralVibeLogin: func() agents.MistralVibeLogin {
+					return agents.MistralVibeLogin{State: agents.MistralVibeLoginSetup}
+				},
+			}
+			if err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp", string(executorType)); err != nil {
+				t.Fatalf("remote executor blocked by controller-only login state: %v", err)
+			}
+		})
+	}
+}
+
+// Host-local executors share the controller's environment and login, so the
+// guard keeps blocking them when no usable login exists.
+func TestMistralVibeLaunchGuardKeepsBlockingHostLocalExecutors(t *testing.T) {
+	for _, executorType := range []models.ExecutorType{
+		models.ExecutorTypeLocal,
+		models.ExecutorTypeLocalPC,
+		models.ExecutorTypeWorktree,
+	} {
+		t.Run(string(executorType), func(t *testing.T) {
+			mgr := &Manager{
+				mistralVibeLogin: func() agents.MistralVibeLogin {
+					return agents.MistralVibeLogin{State: agents.MistralVibeLoginSetup}
+				},
+			}
+			err := mgr.validateMistralVibeLoginAdmission("mistral-vibe-acp", string(executorType))
+			var loginErr *MistralVibeLoginRequiredError
+			if !errors.As(err, &loginErr) {
+				t.Fatalf("expected MistralVibeLoginRequiredError, got %v", err)
+			}
+		})
 	}
 }
 

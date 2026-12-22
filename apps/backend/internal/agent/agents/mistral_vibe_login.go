@@ -203,7 +203,7 @@ func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 // A missing binary maps to errMistralVibeKeyringUnsupported; the exit status
 // is classified by classifySecretToolError.
 func mistralVibeSecretToolLookup(service, account string) (string, error) {
-	out, err := exec.Command("secret-tool", "lookup", "service", service, "account", account).Output()
+	out, err := exec.Command("secret-tool", secretToolLookupArgs(service, account)...).Output()
 	if err != nil {
 		return "", classifySecretToolError(err)
 	}
@@ -212,6 +212,15 @@ func mistralVibeSecretToolLookup(service, account string) (string, error) {
 		return "", errMistralVibeKeyringNotFound
 	}
 	return v, nil
+}
+
+// secretToolLookupArgs builds the secret-tool lookup argv. Python keyring's
+// SecretService backend stores the account name under the "username"
+// attribute (the default scheme in keyring's backend.py), which is what
+// `vibe login` writes on Linux; looking up "account" never matches those
+// items.
+func secretToolLookupArgs(service, account string) []string {
+	return []string{"lookup", "service", service, "username", account}
 }
 
 // classifySecretToolError maps a secret-tool failure to a keyring error. A
