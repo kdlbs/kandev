@@ -23,14 +23,15 @@ system_design:
 
 Prevent passive status from advertising a duplicate auto-resume while an
 authorized attempt is already starting the session, and prevent a late failed
-resume from invoking read-only workspace restoration after another owner has
-made the session `RUNNING`.
+resume from invoking read-only workspace restoration after the live session
+newly reaches `RUNNING` from a non-running baseline.
 
 ## In scope
 
 - Expose active resume ownership through the existing session-status response.
-- Skip read-only fallback and clear feedback when the live session is already
-  `RUNNING`.
+- Skip read-only fallback and clear feedback only when the live session newly
+  reaches `RUNNING` from a non-running baseline during the attempt; keep the
+  fallback for a persisted stale `RUNNING` state.
 - Add focused backend and frontend regressions and update the governing
   requirements and system design.
 
@@ -150,7 +151,7 @@ workspace restoration and notice.
     "sha256": {
       "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt": "e0614c3ae6f1d5d4f72cd127d4d0d9c5e171ab41e6dc7a43db742981c975cd9f"
     },
-    "digest": "d87517611941cf7aed09da2c9b883fb1eb5d459a1a1448f5fc6b136f0920c823",
+    "digest": "e1b4543d099c80f41ee9b5aaf150f90f455a2df469dfd9f31937258ed912349f",
     "verdict": "pass",
     "revision": "3e59dca7c dirty worktree inputs"
   },
@@ -164,7 +165,7 @@ workspace restoration and notice.
     "sha256": {
       "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt": "3c5998f02fd20635551f8c567623c835854bc9185cf2f00f4a5916f4d79dfd80"
     },
-    "digest": "d87517611941cf7aed09da2c9b883fb1eb5d459a1a1448f5fc6b136f0920c823",
+    "digest": "e1b4543d099c80f41ee9b5aaf150f90f455a2df469dfd9f31937258ed912349f",
     "verdict": "pass",
     "revision": "3e59dca7c dirty worktree inputs"
   }

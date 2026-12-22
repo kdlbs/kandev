@@ -70,6 +70,13 @@ row still falls back; a late attempt cannot downgrade the authoritative state.
   verifies that a persisted `RUNNING` state without a live owner still restores
   the workspace in read-only mode.
 
+## E2E tests
+
+No new Playwright journey is added. This nonvisual fix changes existing
+session-status and resumption hooks without altering a route, control, or
+component tree. The backend status test and the frontend hook tests exercise
+both race boundaries; the rendered recovery surfaces are unchanged.
+
 ## Work orders
 
 - [x] [Task 01: Keep active resume ownership across status and fallback](task-01-resume-attempt-ownership.md)
