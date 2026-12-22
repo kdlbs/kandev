@@ -59,7 +59,9 @@ describe("task environment client", () => {
     await expect(requestTaskEnvironmentPreview(client, SESSION_ID)).resolves.toEqual(response);
     expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: SESSION_ID });
   });
+});
 
+describe("task environment pending client", () => {
   it("requests pending launch keys", async () => {
     const { client, request } = clientReturning({
       environment: true,
@@ -86,6 +88,23 @@ describe("task environment client", () => {
     });
   });
 
+  it("reports a session whose environment was removed", async () => {
+    const { client } = clientReturning({
+      environment: false,
+      recorded: false,
+      keys: [],
+      environment_removed: true,
+    });
+    await expect(requestTaskEnvironmentPending(client, SESSION_ID)).resolves.toEqual({
+      environment: false,
+      recorded: false,
+      keys: [],
+      environment_removed: true,
+    });
+  });
+});
+
+describe("task environment reload client", () => {
   it("reports a reload as succeeded only after the backend answers", async () => {
     const { client, request } = clientReturning({ session_id: SESSION_ID, state: "succeeded" });
     await expect(requestEnvironmentReload(client, SESSION_ID, EXECUTION_ID)).resolves.toEqual({

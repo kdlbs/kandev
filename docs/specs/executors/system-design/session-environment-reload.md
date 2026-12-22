@@ -4,6 +4,7 @@ system: executors
 requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-003
 created: 2026-12-19
 owners:
   - kandev
@@ -232,6 +233,30 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
 `not_running`, `passthrough`, `unsupported_executor`, `cannot_restore`, `mcp_applied`, `conflict`,
 `secret_unavailable`, `auth_changed`, `agentctl_upgrade_required`, `restart_failed`,
 `restore_failed`, `record_failed`, and `reload_failed`.
+
+## Reset from the warning
+
+`REQ-EXECUTORS-SESSION-ENV-RELOAD-003` is served by the shared reset path.
+
+- **Stop before teardown (AC-003.1).** `ResetTaskEnvironment` gathers the task's executions from
+  `executors_running` after the cleanup barrier, registers an explicit stop owner for each, and
+  runs a waited stop before `teardownEnvironmentResources`. The orchestrator ignores an
+  owner-stopped `agent.stopped`, so the session stays `WAITING_FOR_INPUT`. A failed stop releases
+  the barrier as failed and keeps the environment row.
+- **Removed environment (AC-003.3).** A session's environment is removed when
+  `task_sessions.task_environment_id` names a row that no longer exists. The task service and the
+  orchestrator check that row directly, not the task's current environment, because a later
+  session may already have created a new one. `task.environment.pending` returns
+  `environment_removed: true` without a key comparison, and the web freshness store keeps that
+  flag while the same session identity is rechecked. `task.session.status` reports
+  `auto_resume_allowed: false` with `auto_resume_blocked_reason: environment_removed` and no
+  workspace restore, so session open stays idle. The chat replaces the composer with the removed
+  notice, which opens the existing new-session dialog. A lookup failure blocks automatic resume
+  with `ownership_unavailable`.
+- **Reset confirmation (AC-003.2).** The confirmation receives a git summary from the session's
+  existing git status: the number of files the Changes panel lists, and whether any repository has
+  commits to push (`remote_ahead` with an upstream, otherwise `ahead`). Status still loading,
+  incomplete, or without details counts as unknown and keeps the previous copy and push option.
 
 ## Security and observability
 

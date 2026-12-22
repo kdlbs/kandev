@@ -49,6 +49,8 @@ export type TaskEnvironmentPending = {
   keys: TaskEnvironmentKeyChange[];
   /** Present when the backend checked the session's current environment. */
   reload?: TaskEnvironmentReloadEligibility;
+  /** The environment the session is bound to was deleted, such as by a reset; it cannot continue. */
+  environment_removed?: boolean;
 };
 
 /** Progress and outcome of one in-place environment reload. */

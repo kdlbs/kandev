@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/components/state-provider";
 import { useSessionRestart } from "@/hooks/domains/session/use-session-restart";
 import { useEnvironmentReset } from "@/hooks/domains/session/use-task-environment";
+import { useResetGitSummary } from "@/hooks/domains/session/use-reset-git-summary";
 import { TaskResetEnvConfirmDialog } from "@/components/task/task-reset-env-confirm-dialog";
 
 type ReloadFix = "restart" | "reset";
@@ -59,6 +60,7 @@ function ResetEnvironmentButton({ sessionId, testId }: { sessionId: string; test
   const [open, setOpen] = useState(false);
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
   const { reset, isResetting } = useEnvironmentReset(session?.task_id);
+  const gitSummary = useResetGitSummary(sessionId, open);
   const confirm = useCallback(
     async (opts: { pushBranch: boolean }) => {
       if (await reset(opts)) setOpen(false);
@@ -83,6 +85,7 @@ function ResetEnvironmentButton({ sessionId, testId }: { sessionId: string; test
         open={open}
         onOpenChange={setOpen}
         hasWorktreePath={Boolean(session?.worktree_path)}
+        gitSummary={gitSummary}
         isResetting={isResetting}
         onConfirm={(opts) => void confirm(opts)}
       />

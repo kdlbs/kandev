@@ -19,7 +19,7 @@ import {
 } from "./task-environment-reload-helpers";
 
 test.describe("Mobile task environment reload", () => {
-  test("offers touch-sized reload, retries a refusal, and offers a fix for ineligible sessions", async ({
+  test("offers touch-sized reload, retries a refusal, and resets an ineligible session", async ({
     testPage,
     apiClient,
     seedData,
@@ -91,8 +91,19 @@ test.describe("Mobile task environment reload", () => {
       const resetDialog = testPage.getByRole("alertdialog");
       await expect(resetDialog).toContainText("Reset environment?");
       await expectNoHorizontalOverflow(testPage);
-      await resetDialog.getByRole("button", { name: "Cancel" }).tap();
-      await expect(resetDialog).toBeHidden();
+      await resetDialog.getByRole("checkbox", { name: /I understand/i }).tap();
+      await resetDialog.getByTestId("reset-env-confirm").tap();
+      await expect(resetDialog).toBeHidden({ timeout: 60_000 });
+      await switchMobileTaskView(testPage, "Chat");
+      const banner = testPage.getByTestId("environment-removed-banner");
+      await expect(banner).toBeVisible({ timeout: 30_000 });
+      await expectTouchAction(banner.getByTestId("environment-removed-new-session"), banner);
+      await expectNoHorizontalOverflow(testPage);
+      await captureReloadSurface(
+        testPage,
+        "phone/reset-session",
+        "Start a new session after reset.",
+      );
     } finally {
       await cleanupReloadFixture(apiClient, seedData, fixture);
     }

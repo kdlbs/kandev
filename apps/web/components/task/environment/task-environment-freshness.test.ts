@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chatFreshnessNoticeMode, pendingPanelStatus } from "./environment-pending";
+import {
+  chatFreshnessNoticeMode,
+  isSessionEnvironmentRemoved,
+  pendingPanelStatus,
+} from "./environment-pending";
 import { createAppStore } from "@/lib/state/store";
 import {
   currentAgentExecutionId,
@@ -317,6 +321,38 @@ describe("task environment freshness observer lifecycle", () => {
       chatFreshnessNoticeMode(store.getState().environmentFreshnessBySession["s-1"]!, false),
     ).toBe("none");
     stopDisconnected();
+    stop();
+  });
+});
+
+describe("task environment freshness after a reset", () => {
+  it("keeps a removed session environment through a failed recheck", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        environment: false,
+        recorded: false,
+        keys: [],
+        environment_removed: true,
+      })
+      .mockRejectedValueOnce(new Error("unavailable"));
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() => {
+      expect(
+        isSessionEnvironmentRemoved(store.getState().environmentFreshnessBySession["s-1"]),
+      ).toBe(true);
+    });
+    await retryTaskEnvironmentFreshness(store, "s-1");
+
+    expect(store.getState().environmentFreshnessBySession["s-1"]?.status).toBe("unavailable");
+    expect(isSessionEnvironmentRemoved(store.getState().environmentFreshnessBySession["s-1"])).toBe(
+      true,
+    );
+    expect(isSessionEnvironmentRemoved(undefined)).toBe(false);
     stop();
   });
 });

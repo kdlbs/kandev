@@ -16,6 +16,8 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { EnvironmentRemovedBanner } from "./environment-removed-banner";
+import { isSessionEnvironmentRemoved } from "@/components/task/environment/environment-pending";
 import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
@@ -368,6 +370,11 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       props;
     const p = normalizeChatInputProps(props);
     const escapeCancelsAgent = useAppStore((state) => state.userSettings.escapeCancelsAgent);
+    const environmentRemoved = useAppStore((state) =>
+      sessionId
+        ? isSessionEnvironmentRemoved(state.environmentFreshnessBySession[sessionId])
+        : false,
+    );
     const mcpSelection = useTaskSessionMCPSelection({
       taskId,
       sessionId,
@@ -429,6 +436,10 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       taskTitle,
       taskDescription,
     });
+
+    if (environmentRemoved && taskId && !props.isRestarting) {
+      return <EnvironmentRemovedBanner taskId={taskId} workspaceId={props.workspaceId} />;
+    }
 
     if (
       !props.isRestarting &&

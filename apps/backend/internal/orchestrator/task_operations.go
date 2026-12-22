@@ -35,6 +35,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/queue"
 	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
@@ -5662,6 +5663,14 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.ResumeReason = resumeReasonTaskArchived
 		return resp, nil
 	}
+	if removed, err := s.sessionEnvironmentRemoved(ctx, session); err != nil {
+		resp.AutoResumeAllowed = false
+		resp.AutoResumeBlockedReason = autoResumeBlockedOwnershipUnavailable
+	} else if removed {
+		resp.AutoResumeAllowed = false
+		resp.AutoResumeBlockedReason = autoResumeBlockedEnvironmentRemoved
+		return resp, nil
+	}
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
 	session, err = s.reconcileAcceptedLaunchAfterRestart(ctx, taskID, session, running, runErr)
 	if err != nil {
@@ -5817,6 +5826,7 @@ const (
 	// (docs/specs/coordinator/system-design/copilot.md#attended-only): the
 	// session may only be resumed by a manager's message.add turn start.
 	autoResumeBlockedCoordinatorMessageOnly = "coordinator_message_only"
+	autoResumeBlockedEnvironmentRemoved     = "environment_removed"
 )
 
 func (s *Service) sessionOpenRecoveryBlockReason(
@@ -5843,7 +5853,22 @@ func (s *Service) sessionOpenRecoveryBlockReason(
 // to that exact session. A malformed deferred record blocks recovery instead of
 // falling back to a fresh launch.
 //
+// sessionEnvironmentRemoved reports whether the environment the session is
+// bound to was deleted, such as by a reset. Such a session cannot resume or
+// restore its workspace; a new session launches into a new environment.
+//
 //nolint:cyclop // Passive recovery checks each ownership source independently.
+func (s *Service) sessionEnvironmentRemoved(ctx context.Context, session *models.TaskSession) (bool, error) {
+	if session.TaskEnvironmentID == "" {
+		return false, nil
+	}
+	_, err := s.repo.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if errors.Is(err, taskrepo.ErrTaskEnvironmentNotFound) {
+		return true, nil
+	}
+	return false, err
+}
+
 func (s *Service) autoResumeEligibility(
 	ctx context.Context, task *models.Task, session *models.TaskSession,
 ) (bool, string) {

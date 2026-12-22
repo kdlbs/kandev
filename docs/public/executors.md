@@ -258,7 +258,7 @@ On **Local** and **Worktree** sessions, the chat warning and the panel's change 
 When reload is unavailable, the chat warning and the panel state why and offer the action that applies the new values:
 
 - **MCP changes were applied to the running agent:** **Restart agent** restarts the agent and resumes the same conversation with the new values. Like reload, it keeps files, open terminals, and running workspace processes; open terminals keep their previous values.
-- **Passthrough agent, an agent that cannot restore its conversation, or another executor:** **Reset environment…** opens the reset confirmation.
+- **Passthrough agent, an agent that cannot restore its conversation, or another executor:** **Reset environment…** opens the reset confirmation. Reset deletes the workspace, so the confirmation states how many uncommitted files it would delete; commit them first, or ask the agent to. It offers to push the branch only when the branch has commits to push. Reset stops the session's idle agent, and that session cannot continue: its message box is replaced by **Start new session**, and the new session uses the new values.
 - **Agent not running:** start or resume the agent from the composer.
 
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.

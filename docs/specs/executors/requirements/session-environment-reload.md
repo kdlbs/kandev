@@ -128,6 +128,34 @@ and repository bindings remain owned by
   progress, result, and errors. Phone controls shall have touch targets of at least 44px without
   horizontal overflow. All copy shall be localized in every supported locale.
 
+### REQ-EXECUTORS-SESSION-ENV-RELOAD-003: Reset from the reload warning
+
+**Intent:** When reload is unavailable and the operator resets the environment instead, keep their
+work safe and show plainly that the session cannot continue.
+
+These criteria apply to every **Reset environment**, because the warning's fix opens the shared
+reset confirmation.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-003.1:** Before a reset tears down the environment, Kandev
+  shall stop every idle agent of the task and wait for it to exit, so no agent keeps running in a
+  deleted workspace. The stopped session shall keep its idle state. When an agent does not stop,
+  the reset shall fail and keep the environment.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-003.2:** When the session's git status is known, the reset
+  confirmation shall state how many uncommitted files the reset deletes and suggest committing
+  them first or asking the agent to, and shall omit the general loss warning when there are none.
+  It shall offer to push the branch only when the branch has commits its upstream lacks, or has
+  commits and was never pushed. While git status is unknown, it shall keep the general warning and
+  the push option.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-003.3:** A session whose environment was deleted by a reset
+  shall replace its message box with a notice that the environment was reset and the session
+  cannot continue, and a **Start new session** action that opens the new-session dialog. Opening
+  that session shall not try to resume the agent or restore the workspace.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-003.4:** Desktop and phone shall show the same confirmation
+  and notice. The phone action shall be full width with a touch target of at least 44px. All copy
+  shall be localized in every supported locale.
+
 ## Exclusions
 
 - Reload on Docker, Remote Docker, SSH, Sprites, Kubernetes, and remote-plugin executors. Each needs
@@ -144,6 +172,10 @@ and repository bindings remain owned by
 - Changing the environment of a running process or an open terminal, including typing commands
   into open shells.
 - A per-terminal marker for terminals opened before a reload.
+- Continuing the same session after a reset. Its next message would need resume to create a new
+  environment; [kdlbs/kandev#6102](https://github.com/kdlbs/kandev/issues/6102) tracks it.
+- Detecting a repository without a remote. Git status cannot tell, so a branch with unpushed
+  commits keeps the push option there.
 
 ## References
 

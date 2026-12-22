@@ -4,6 +4,7 @@ status: implemented
 requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-003
 system_design:
   - ../../specs/executors/system-design/session-environment-reload.md
 legacy_specs: []
@@ -41,6 +42,8 @@ projection, reload queue, new-conversation mode, agent tool, or remote-executor 
 - Reload action, progress, result, and failure in the chat warning and the Environment panel on
   desktop and phone.
 - Public docs for the action.
+- Reset from the warning: stop idle agents before teardown, a git-aware reset confirmation, and a
+  removed-environment notice that replaces the composer.
 
 ### Out of scope
 
@@ -176,23 +179,38 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 | AC-001.9 | `orchestrator/environment_reload_logging_test.go` |
 | AC-002.1 to AC-002.3 | `composer-status-notices.test.tsx`, `environment-apply-notice.test.tsx`, `environment-reload-fix.test.tsx`, `environment-reload.test.ts` |
 | AC-002.2 restart follow-up | `task-environment-freshness.test.ts` / restarted execution, `environment-live-refresh.test.ts` / agent restart |
+| AC-003.1 | `task/service/service_task_environment_reset_stop_test.go` |
+| AC-003.2 | `reset-env-git-summary.test.ts`, `task-reset-env-confirm-dialog.test.tsx` |
+| AC-003.3 | `task/service/service_task_environment_reset_stop_test.go` / `TestSessionEnvironmentRemovedOnlyWhenTheBoundRowIsGone`, `agent/handlers/task_environment_handlers_test.go` / removed environment, `orchestrator/task_session_environment_removed_status_test.go`, `task-environment-freshness.test.ts` / after a reset, `lib/ws/task-environment.test.ts` |
 
 ## E2E tests
 
 | Flow | Criteria | Playwright |
 | --- | --- | --- |
 | Rotate and remove a binding, reload from chat, check the agent and a new terminal, the dirty worktree, and the conversation | AC-001.1, AC-001.2, AC-002.1, AC-002.3 | `apps/web/e2e/tests/task/task-environment-reload.spec.ts`, project `chromium` |
-| Same from the phone panel, plus an ineligible session's reason and its Reset environment fix | AC-002.2, AC-002.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
+| Same from the phone panel, plus an ineligible session's reason, its Reset environment fix, and the removed-environment notice | AC-002.2, AC-002.4, AC-003.3, AC-003.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
+| Reset an ineligible session with an uncommitted file from the chat warning; the confirmation names it and offers no push; the composer becomes the removed notice | AC-003.2, AC-003.3 | `apps/web/e2e/tests/task/task-environment-reset-session.spec.ts`, project `chromium` |
 
 ## Work orders
 
 - [x] [Task 01: Reload the agent in place with the current environment](task-01-lifecycle-reload.md)
 - [x] [Task 02: Admit one safe reload per session](task-02-admission.md)
 - [x] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
+- [x] [Task 04: Reset from the warning without stranding the session](task-04-reset-session.md)
 
 ## Verification results
 
 Pending.
+
+## Decisions
+
+- **2026-12-22, Reset from the warning (user, during Test).** Testing showed that after the
+  warning's Reset the old session's message box still looked usable, a message failed with
+  "Message send status unknown" because the idle agent kept running in the deleted worktree, the
+  confirmation hid uncommitted work, and its push option failed on a repository without a remote.
+  The user chose to make the old session honest in this PR (AC-003.1 to AC-003.4, task 04) and to
+  leave continuing the same session to kdlbs/kandev#6102. AC-002.2 now states that a new session
+  follows the reset. Repeat the task 04 checks and both reload E2E specs.
 
 ## Risks
 

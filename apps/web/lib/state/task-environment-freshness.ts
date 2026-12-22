@@ -119,6 +119,14 @@ function hasPendingWarning(
   );
 }
 
+/** A removed environment stays removed while the same session identity is rechecked. */
+function retainedRemoval(
+  previous: TaskEnvironmentPendingView | undefined,
+  sameIdentity: boolean,
+): { environment_removed?: true } {
+  return sameIdentity && previous?.environment_removed ? { environment_removed: true } : {};
+}
+
 function setLoading(owner: FreshnessOwner, identity: string): void {
   const state = owner.store.getState();
   const previous = state.environmentFreshnessBySession[owner.sessionId];
@@ -129,6 +137,7 @@ function setLoading(owner: FreshnessOwner, identity: string): void {
     environment: sameIdentity ? previous.environment : true,
     recorded: sameIdentity && previous.recorded,
     keys: sameIdentity ? previous.keys : [],
+    ...retainedRemoval(previous, sameIdentity),
     identity,
     lastKnownPending,
   });
@@ -143,6 +152,7 @@ function setUnavailable(owner: FreshnessOwner, identity: string): void {
     environment: sameIdentity ? previous.environment : true,
     recorded: false,
     keys: [],
+    ...retainedRemoval(previous, sameIdentity),
     identity,
     lastKnownPending: sameIdentity && hasPendingWarning(previous, identity),
   });

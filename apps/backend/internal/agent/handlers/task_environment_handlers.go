@@ -29,6 +29,9 @@ type TaskEnvironmentReader interface {
 	// GetSessionTaskEnvironment returns the environment the session runs in,
 	// including one inherited from another task, or nil when it has none.
 	GetSessionTaskEnvironment(ctx context.Context, session *models.TaskSession) (*models.TaskEnvironment, error)
+	// SessionEnvironmentRemoved reports whether the environment the session is
+	// bound to was deleted, such as by a reset.
+	SessionEnvironmentRemoved(ctx context.Context, session *models.TaskSession) (bool, error)
 }
 
 // TaskEnvironmentHandlers serves the task environment conflict and pending checks.
@@ -215,6 +218,10 @@ type taskEnvironmentPendingResponse struct {
 	Keys        []taskEnvironmentPendingKey `json:"keys"`
 	// Reload is present when the session's current environment was checked.
 	Reload *taskEnvironmentReload `json:"reload,omitempty"`
+	// EnvironmentRemoved is true when the environment the session is bound to
+	// was deleted, such as by a reset. The session cannot continue; a new
+	// session launches into a new environment.
+	EnvironmentRemoved bool `json:"environment_removed,omitempty"`
 }
 
 type taskEnvironmentReload struct {
@@ -245,6 +252,16 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 	envReq, session, errMsg := h.sessionEnvironmentRequest(ctx, msg, req.SessionID)
 	if errMsg != nil {
 		return errMsg, nil
+	}
+	removed, err := h.reader.SessionEnvironmentRemoved(ctx, session)
+	if err != nil {
+		h.logger.Warn("session environment lookup failed", zap.String("session_id", req.SessionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
+	}
+	if removed {
+		return ws.NewResponse(msg.ID, msg.Action, taskEnvironmentPendingResponse{
+			Keys: []taskEnvironmentPendingKey{}, EnvironmentRemoved: true,
+		})
 	}
 	environment, err := h.reader.GetSessionTaskEnvironment(ctx, session)
 	if err != nil {

@@ -48,3 +48,8 @@ export function markedPendingKeys(state: PendingState): Set<string> {
   if (!hasRecord(state)) return new Set();
   return new Set(state.keys.filter((key) => key.change !== "removed").map((key) => key.key));
 }
+
+/** The session's environment was deleted, such as by a reset; the session cannot continue. */
+export function isSessionEnvironmentRemoved(state: PendingState | undefined): boolean {
+  return state?.environment_removed === true;
+}

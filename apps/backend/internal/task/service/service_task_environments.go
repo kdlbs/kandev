@@ -394,6 +394,20 @@ func (s *Service) GetSessionTaskEnvironment(ctx context.Context, session *models
 	return env, err
 }
 
+// SessionEnvironmentRemoved reports whether the environment the session is
+// bound to no longer exists. A reset deletes that row; the session cannot
+// continue and a new session launches into a new environment.
+func (s *Service) SessionEnvironmentRemoved(ctx context.Context, session *models.TaskSession) (bool, error) {
+	if session.TaskEnvironmentID == "" {
+		return false, nil
+	}
+	_, err := s.taskEnvironments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
+		return true, nil
+	}
+	return false, err
+}
+
 // claimTaskEnvironmentReset takes the task cleanup barrier for a reset, then
 // checks session activity again. A session that started between the first
 // check and the claim, such as an environment reload, wins and the claim is
@@ -521,6 +535,10 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
 		return nil
 	}
+	if err := s.stopEnvironmentExecutions(cleanupCtx, taskID); err != nil {
+		releaseReset(models.TaskResourceCleanupStateFailed, err)
+		return err
+	}
 	if err := s.teardownEnvironmentResources(cleanupCtx, env); err != nil {
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err
@@ -534,6 +552,26 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 	s.logger.Info("task environment reset complete",
 		zap.String("task_id", taskID),
 		zap.String("env_id", env.ID))
+	return nil
+}
+
+const environmentResetStopReason = "task environment reset"
+
+// stopEnvironmentExecutions ends every idle agent execution on the task and
+// waits for it before the environment is torn down, so no agent keeps running
+// in a deleted workspace. Each stop is explicitly owned: the session is not
+// marked failed, and it reports its environment as removed.
+func (s *Service) stopEnvironmentExecutions(ctx context.Context, taskID string) error {
+	targets, err := s.refreshTaskRuntimeStopTargets(ctx, taskID, nil)
+	if err != nil {
+		return fmt.Errorf("list agent executions before reset: %w", err)
+	}
+	s.registerTaskRuntimeStopOwners(targets, true)
+	outcome := s.stopTaskRuntimeTargetsWithTaskDeleted(ctx, taskID, targets, environmentResetStopReason,
+		"failed to stop agent execution before environment reset", false, true)
+	if len(outcome.failed) > 0 {
+		return fmt.Errorf("stop %d agent execution(s) before environment reset", len(outcome.failed))
+	}
 	return nil
 }
 

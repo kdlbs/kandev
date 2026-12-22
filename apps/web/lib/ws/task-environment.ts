@@ -45,6 +45,7 @@ export async function requestTaskEnvironmentPending(
     environment: response?.environment !== false,
     recorded: Boolean(response?.recorded),
     keys: response?.keys ?? [],
+    ...(response?.environment_removed === true ? { environment_removed: true } : {}),
     ...(reload
       ? { reload: { available: reload.available === true, reason: reload.reason || undefined } }
       : {}),

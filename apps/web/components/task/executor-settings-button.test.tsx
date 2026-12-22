@@ -128,6 +128,10 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => mockTouchDrawer,
 }));
 
+vi.mock("@/hooks/domains/session/use-reset-git-summary", () => ({
+  useResetGitSummary: () => ({ uncommittedFiles: null, hasCommitsToPush: null }),
+}));
+
 vi.mock("./task-reset-env-confirm-dialog", () => ({
   TaskResetEnvConfirmDialog: () => null,
 }));
