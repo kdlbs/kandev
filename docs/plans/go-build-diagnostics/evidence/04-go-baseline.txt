@@ -1,0 +1,15 @@
+$ python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12
+exit=0
+stdout: {"baseline": "/root/.kandev/tasks/benchmark-go-build-a_joia561v/kdlbs-kandev/docs/plans/go-build-diagnostics/baseline.md", "mandatory_failures": [], "private_run": "/root/.cache/kandev/go-build-diagnostics/run-20261222T153743Z-95dea2fae6c3", "run_id": "20261222T153743Z-95dea2fae6c3", "status": "pass"}
+run_id: 20261222T153743Z-95dea2fae6c3
+baseline_sha256: 1c15c6c0bd3693aa3121bb1ad9f6d60c96e86cd4c870149220aad5dbd535ba3c
+baseline_bytes: 87204
+measured_revision: 1ee69808a05c3072e8647aee4b598b28f2c19d71
+measured_tree: 4dc2f164ed6902b23c52c79b4301437101d566c1
+measured_driver_sha256: d4713eb91311499a9b7d43de1487044171ec5973f9f0ba567dc0c52b25a8a796
+report_reanalysis_driver_sha256: f9f71fa69537b440f8954dd193399c58dda889481497d03146678ee9f4a54184
+
+Observed: 20 package conditions complete (all PASS), 4 fixture conditions complete with intended -test.list names, 6/6 development binaries relinked on BUILD_TIME change, 12 hosted backend shard/static timings reconciled, consumer inventory complete.
+Gaps/contamination: sibling host load rose after admission; package, fixture and development trials are labelled contaminated in baseline.md and report.json. Queue wait remains unknown because no attributable wrapper events were available. Attempt 2 prerequisite was reused before attempt; direct ready-delay formula is labelled. Raw traces, logs, patches and partial observations remain private outside Git; only hashes appear in baseline.md.
+Reanalysis: link events grouped by temporary output and package import identity; development timestamp link attribution re-derived from retained raw observer traces without rerunning measurements.
+Original checkout before/after unchanged; shared cache sentinel hash unchanged; owned scratch removed.

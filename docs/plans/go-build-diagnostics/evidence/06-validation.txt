@@ -1,0 +1,12 @@
+$ python3 scripts/lint-spec-files.py --all
+All specification files passed.
+exit=0
+$ python3 scripts/list-docs.py validate
+Validated 518 decisions and 2403 specifications.
+exit=0
+$ python3 .github/scripts/lint-harness-files.py TOOLING-GUIDANCE.md scripts/go-build-diagnostics.py scripts/go-build-diagnostics.test.py docs/plans/go-build-diagnostics/plan.md docs/plans/go-build-diagnostics/task-01-measure.md docs/plans/go-build-diagnostics/ci-evidence.json docs/specs/platform/system-design/go-build-diagnostics.md
+All 0 harness file(s) passed.
+exit=0
+$ python3 scripts/verification_format.py TOOLING-GUIDANCE.md scripts/go-build-diagnostics.py scripts/go-build-diagnostics.test.py docs/plans/go-build-diagnostics/plan.md docs/plans/go-build-diagnostics/task-01-measure.md docs/plans/go-build-diagnostics/ci-evidence.json docs/specs/platform/system-design/go-build-diagnostics.md
+Checked 0 hook-selected files
+exit=0
