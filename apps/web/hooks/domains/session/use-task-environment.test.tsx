@@ -30,6 +30,8 @@ vi.mock("@/lib/toast/sonner", () => ({
 
 import { createElement, type ReactNode } from "react";
 import { StateProvider } from "@/components/state-provider";
+import { ApiError } from "@/lib/api/client";
+import { toast } from "@/lib/toast/sonner";
 import { useEnvironmentReset, useTaskEnvironment } from "./use-task-environment";
 import { useExecutorEnvironmentAvailability } from "./use-executor-environment-availability";
 
@@ -318,5 +320,16 @@ describe("useEnvironmentReset", () => {
     await act(() => failing.result.current.reset({ pushBranch: false }));
 
     expect(mocks.retryTaskEnvironmentFreshness).not.toHaveBeenCalled();
+  });
+
+  it("says a failed push left the environment untouched", async () => {
+    mocks.resetTaskEnvironment.mockRejectedValue(
+      new ApiError("branch push failed", 409, { error_code: "branch_push_failed" }),
+    );
+    const { result } = renderReset(TASK_ONE);
+
+    await act(() => result.current.reset({ pushBranch: true }));
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("so nothing was reset"));
   });
 });

@@ -166,6 +166,10 @@ var ErrSessionRunning = errors.New("active session is running on this task; stop
 // ErrNoEnvironment is returned when the task has no TaskEnvironment to reset.
 var ErrNoEnvironment = errors.New("no environment exists for this task")
 
+// ErrBranchPushFailed is returned when the push requested before a reset fails.
+// The reset stops before teardown, so the environment is unchanged.
+var ErrBranchPushFailed = errors.New("branch push failed; the environment was not reset")
+
 // SetEnvironmentDestroyer wires the runtime-resource destroyer used by ResetTaskEnvironment.
 func (s *Service) SetEnvironmentDestroyer(d EnvironmentDestroyer) {
 	s.envDestroyer = d
@@ -521,7 +525,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		}
 		if err := s.envDestroyer.PushEnvironmentBranch(ctx, env); err != nil {
 			releaseReset(models.TaskResourceCleanupStateFailed, err)
-			return fmt.Errorf("push branch before reset: %w", err)
+			return fmt.Errorf("%w: %w", ErrBranchPushFailed, err)
 		}
 	}
 	cleanupCtx := ctx

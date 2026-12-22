@@ -147,7 +147,8 @@ reset confirmation.
   them first or asking the agent to, and shall omit the general loss warning when there are none.
   It shall offer to push the branch only when the branch has commits its upstream lacks, or has
   commits and was never pushed. While git status is unknown, it shall keep the general warning and
-  the push option.
+  the push option. When the requested push fails, nothing shall be reset, and the user shall be told
+  that the push failed and the environment is unchanged.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-003.3:** A session whose environment was deleted by a reset
   shall replace its message box with a notice that the environment was reset and the session
   cannot continue, and a **Start new session** action that opens the new-session dialog. Opening

@@ -491,8 +491,8 @@ func TestResetTaskEnvironment_PushBranchFailureAbortsResetBeforeTeardown(t *test
 	svc.SetEnvironmentDestroyer(destroyer)
 
 	err := svc.ResetTaskEnvironment(context.Background(), "task-1", ResetOptions{PushBranch: true})
-	if err == nil {
-		t.Fatal("expected error when push fails")
+	if !errors.Is(err, ErrBranchPushFailed) {
+		t.Fatalf("expected ErrBranchPushFailed when push fails, got %v", err)
 	}
 	if destroyer.pushCalls != 1 {
 		t.Errorf("expected push to be attempted once, got %d", destroyer.pushCalls)

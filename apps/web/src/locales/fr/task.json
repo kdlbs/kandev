@@ -810,6 +810,7 @@
   "environmentPreparedWithWarnings": "Environnement préparé avec des avertissements",
   "environmentReset": "Environnement réinitialisé",
   "environmentResetFailed": "Échec de la réinitialisation : {{error}}",
+  "environmentResetPushFailed": "La branche n'a pas pu être poussée, donc rien n'a été réinitialisé. Vérifiez que le dépôt a un dépôt distant où vous pouvez pousser, puis réessayez.",
   "environmentSetupFailed": "Échec de la configuration de l'environnement",
   "environmentSetupFinishedWithErrors": "Configuration de l'environnement terminée avec des erreurs",
   "environmentStateCurrent": "État actuel : {{state}}",

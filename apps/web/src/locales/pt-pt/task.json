@@ -742,6 +742,7 @@
   "environmentPreparedWithWarnings": "Ambiente preparado com avisos",
   "environmentReset": "Ambiente reposto",
   "environmentResetFailed": "A reposição falhou: {{error}}",
+  "environmentResetPushFailed": "Não foi possível enviar o ramo, por isso nada foi reposto. Verifique se o repositório tem um remoto para onde possa enviar e tente novamente.",
   "environmentSetupFailed": "A configuração do ambiente falhou",
   "environmentSetupFinishedWithErrors": "A configuração do ambiente terminou com erros",
   "environmentStateCurrent": "Estado atual: {{state}}",

@@ -767,6 +767,7 @@
   "environmentPreparedWithWarnings": "警告ありで環境準備完了",
   "environmentReset": "環境リセット完了",
   "environmentResetFailed": "リセット失敗: {{error}}",
+  "environmentResetPushFailed": "ブランチをプッシュできなかったため、何もリセットされていません。プッシュできるリモートがリポジトリにあることを確認してから、もう一度お試しください。",
   "environmentSetupFailed": "環境セットアップ失敗",
   "environmentSetupFinishedWithErrors": "環境セットアップ完了、エラーあり",
   "environmentStateCurrent": "現在の状態: {{state}}",

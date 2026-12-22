@@ -8,6 +8,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { toast } from "@/lib/toast/sonner";
+import { ApiError } from "@/lib/api/client";
 import { t } from "@/lib/i18n";
 import { useOptionalAppStoreApi } from "@/components/state-provider";
 import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
@@ -383,6 +384,14 @@ function refreshActiveSessionFreshness(
   }
 }
 
+function resetFailureMessage(err: unknown): string {
+  if (err instanceof ApiError && err.errorCode === "branch_push_failed") {
+    return t("task:environmentResetPushFailed");
+  }
+  const msg = err instanceof Error ? err.message : t("task:unknownError");
+  return t("task:environmentResetFailed", { error: msg });
+}
+
 export function useEnvironmentReset(taskId: string | null | undefined, clear?: () => void) {
   const [isResetting, setIsResetting] = useState(false);
   const store = useOptionalAppStoreApi();
@@ -398,8 +407,7 @@ export function useEnvironmentReset(taskId: string | null | undefined, clear?: (
         if (store) refreshActiveSessionFreshness(store, taskId);
         return true;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : t("task:unknownError");
-        toast.error(t("task:environmentResetFailed", { error: msg }));
+        toast.error(resetFailureMessage(err));
         return false;
       } finally {
         setIsResetting(false);

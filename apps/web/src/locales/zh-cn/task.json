@@ -742,6 +742,7 @@
   "environmentPreparedWithWarnings": "环境已准备（有警告）",
   "environmentReset": "环境已重置",
   "environmentResetFailed": "重置失败：{{error}}",
+  "environmentResetPushFailed": "无法推送分支，因此未重置任何内容。请确认仓库有可推送的远程仓库，然后重试。",
   "environmentSetupFailed": "环境设置失败",
   "environmentSetupFinishedWithErrors": "环境设置完成但有错误",
   "environmentStateCurrent": "当前状态：{{state}}",

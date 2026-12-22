@@ -747,6 +747,7 @@
   "environmentPreparedWithWarnings": "경고와 함께 환경 준비됨",
   "environmentReset": "환경 재설정됨",
   "environmentResetFailed": "재설정 실패: {{error}}",
+  "environmentResetPushFailed": "브랜치를 푸시할 수 없어 아무것도 재설정되지 않았습니다. 저장소에 푸시할 수 있는 원격이 있는지 확인한 다음 다시 시도하세요.",
   "environmentSetupFailed": "환경 설정 실패",
   "environmentSetupFinishedWithErrors": "환경 설정이 오류와 함께 완료됨",
   "environmentStateCurrent": "현재 상태: {{state}}",

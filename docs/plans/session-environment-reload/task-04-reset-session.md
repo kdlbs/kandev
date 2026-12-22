@@ -34,6 +34,7 @@ notice that starts a new session. See [Decisions](plan.md#decisions).
   `task.environment.pending`; `environment_removed` auto-resume block on `task.session.status`.
 - Freshness store retention of the removed flag; composer replacement and new-session action.
 - Git summary for the reset confirmation from the session's git status, in both reset entry points.
+- A distinct `branch_push_failed` reset error and its localized toast.
 - Localized copy in every locale.
 
 ## Out of scope
@@ -128,9 +129,9 @@ Structure is required; copy and spacing are illustrative.
       ],
       "owner": "04-reset-session",
       "setup": "Task service with an idle execution and a worktree environment; sessions bound to a present, deleted, or unknown environment row; a status request for a resumable session whose row is deleted",
-      "action": "Reset with a stop that succeeds and one that fails; check removal, the pending response, and session status",
-      "expected": "Stop before teardown; failed stop keeps the row and fails the reset; removal only for a deleted bound row; pending reports environment_removed without a key check; status blocks auto resume and workspace restore",
-      "check": "go test -tags fts5 ./internal/task/service ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus'",
+      "action": "Reset with a stop that succeeds, a stop that fails, and a push that fails; map reset errors to responses; check removal, the pending response, and session status",
+      "expected": "Stop before teardown; failed stop keeps the row and fails the reset; failed push returns ErrBranchPushFailed before teardown and maps to 409 branch_push_failed without git output; removal only for a deleted bound row; pending reports environment_removed without a key check; status blocks auto resume and workspace restore",
+      "check": "go test -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus'",
       "surfaces": []
     },
     {
@@ -141,9 +142,9 @@ Structure is required; copy and spacing are illustrative.
       ],
       "owner": "04-reset-session",
       "setup": "Git statuses across repositories, with and without upstreams, loading or incomplete; pending responses with environment_removed and a failed recheck",
-      "action": "Summarize, render the confirmation, and observe freshness",
-      "expected": "Counts the Changes panel files; push only for commits to push; unknown keeps the old copy; removal survives a failed recheck",
-      "check": "vitest reset-env-git-summary.test.ts, task-reset-env-confirm-dialog.test.tsx, task-environment-freshness.test.ts, task-environment.test.ts",
+      "action": "Summarize, render the confirmation, fail a reset on its push, and observe freshness",
+      "expected": "Counts the Changes panel files; push only for commits to push; unknown keeps the old copy; a branch_push_failed reset shows the push-failed toast; removal survives a failed recheck",
+      "check": "vitest reset-env-git-summary.test.ts, task-reset-env-confirm-dialog.test.tsx, use-task-environment.test.tsx, task-environment-freshness.test.ts, task-environment.test.ts",
       "surfaces": []
     },
     {
@@ -168,8 +169,8 @@ Structure is required; copy and spacing are illustrative.
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/service ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus' -count=1)
-(cd apps/web && pnpm exec vitest run components/task/reset-env-git-summary.test.ts components/task/task-reset-env-confirm-dialog.test.tsx components/task/environment lib/ws/task-environment.test.ts components/task/executor-settings-button.test.tsx)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus' -count=1)
+(cd apps/web && pnpm exec vitest run components/task/reset-env-git-summary.test.ts components/task/task-reset-env-confirm-dialog.test.tsx components/task/environment lib/ws/task-environment.test.ts components/task/executor-settings-button.test.tsx hooks/domains/session/use-task-environment.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run tests/task/task-environment-reset-session.spec.ts)
 (cd apps/web && pnpm e2e:run --project=mobile-chrome tests/task/mobile-task-environment-reload.spec.ts)
@@ -180,6 +181,8 @@ git diff --check
 
 - `apps/backend/internal/task/service/service_task_environments.go`
 - `apps/backend/internal/agent/handlers/task_environment_handlers.go`
+- `apps/backend/internal/task/handlers/task_environment_handlers.go`
+- `apps/web/hooks/domains/session/use-task-environment.ts`
 - `apps/backend/internal/orchestrator/task_operations.go`
 - `apps/web/components/task/chat/chat-input-container.tsx`, `environment-removed-banner.tsx` (new)
 - `apps/web/components/task/task-reset-env-confirm-dialog.tsx`, `reset-env-git-summary.ts` (new)
@@ -194,7 +197,8 @@ Task 03.
 ## Risks
 
 - The confirmation changes every Reset, including the executor settings entry point.
-- A repository without a remote still offers a push when the branch has commits.
+- A repository without a remote still offers a push when the branch has commits. That push
+  fails before teardown, and the toast says nothing was reset.
 
 ## Parallelism
 
@@ -212,37 +216,37 @@ Task 03.
   {
     "id": "reset-session-backend",
     "attempt": 1,
-    "revision": "53bf0c1251+worktree",
-    "observed": "go test -tags fts5 passed for internal/task/service, agenthistory, agent/handlers, and every internal/orchestrator package (10 ok). Reset registered an owned stop for sess-1/exec-1 and stopped it before any worktree call; a failing stop left the worktree and row and released the barrier as failed. SessionEnvironmentRemoved is true only for a deleted bound row, false when unbound or present, and returns lookup errors. task.environment.pending answered environment_removed without a key comparison and hid a lookup error. task.session.status blocked auto resume with environment_removed and reported no resume or workspace restore for a resumable session whose row was deleted.",
-    "digest": "017cae7d1e9b5a5c54770c91a7569eb53873cb063b489d8dd5b32e7a29997c1a",
+    "revision": "2f23fecc69+worktree",
+    "observed": "go test -tags fts5 passed for internal/task/service, internal/task/handlers, internal/agent/handlers, and internal/orchestrator (47 tests). Reset registered an owned stop for sess-1/exec-1 and stopped it before any worktree call; a failing stop left the worktree and row and released the barrier as failed. A failing push returned ErrBranchPushFailed with no teardown and the row kept; the reset endpoint mapped it to 409 branch_push_failed with no git output, kept 404/409 for no environment and a running session, and hid other causes behind the generic 500. SessionEnvironmentRemoved is true only for a deleted bound row, false when unbound or present, and returns lookup errors. task.environment.pending answered environment_removed without a key comparison and hid a lookup error. task.session.status blocked auto resume with environment_removed and reported no resume or workspace restore for a resumable session whose row was deleted.",
+    "digest": "9632759981ae23fa5bd7205fa080860dd5d02607a0b1cc10c7cefa86dc4567c1",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log"
     ],
     "sha256": {
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log": "02dd3c3c0955e0bee43ecff5bcd2bdd6672ec5cadd92493c9df7856da4d15a81"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log": "1e6ba6b0132d17c45ebbb6529c5a21373986da04284c9634045a5bba9a417b02"
     }
   },
   {
     "id": "reset-session-web-units",
     "attempt": 1,
-    "revision": "53bf0c1251+worktree",
-    "observed": "vitest passed 269 files and 2992 tests across the reset summary, the confirmation, the environment components, the pending parser, the executor settings button, and the chat components. The summary counted the Changes panel files across repositories, tolerated live entries without path lists, offered a push only for commits to push, and reported unknown status as unknown. The confirmation named three uncommitted files and hid the push option, dropped the loss warning for a clean workspace, and confirmed with pushBranch false. A removed environment survived a failed freshness recheck.",
-    "digest": "017cae7d1e9b5a5c54770c91a7569eb53873cb063b489d8dd5b32e7a29997c1a",
+    "revision": "2f23fecc69+worktree",
+    "observed": "vitest passed 270 files and 3003 tests across the reset summary, the confirmation, the environment components, the pending parser, the executor settings button, the reset hook, and the chat components. The summary counted the Changes panel files across repositories, tolerated live entries without path lists, offered a push only for commits to push, and reported unknown status as unknown. The confirmation named three uncommitted files and hid the push option, dropped the loss warning for a clean workspace, and confirmed with pushBranch false. A branch_push_failed reset showed the push-failed toast; with the code check disabled the test failed. A removed environment survived a failed freshness recheck.",
+    "digest": "9632759981ae23fa5bd7205fa080860dd5d02607a0b1cc10c7cefa86dc4567c1",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log"
     ],
     "sha256": {
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log": "ce9fed06c499151ea84c0fedfc9105336d4b46a80078f5cb790930301cb34a4e"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log": "3f8313881ddcbc07c762aba8d96bc0dde851095dd54596a7324f6f17e29f6b61"
     }
   },
   {
     "id": "reset-session-journey",
     "attempt": 1,
-    "revision": "53bf0c1251+worktree",
+    "revision": "2f23fecc69+worktree",
     "observed": "chromium passed task-environment-reset-session.spec.ts and mobile-chrome passed mobile-task-environment-reload.spec.ts. The chat warning said to reset and then start a new session; the confirmation named 1 uncommitted file and offered no push for a branch without commits; after confirming, the chat warning and composer were gone and the removed notice showed; Start new session opened the new-session dialog. On the phone the Start new session action measured at least 44px tall and 80% of the notice width with no horizontal overflow. A live dev-instance run also showed the session stayed WAITING_FOR_INPUT after the page reopened, with no resume attempt or error toast.",
-    "digest": "017cae7d1e9b5a5c54770c91a7569eb53873cb063b489d8dd5b32e7a29997c1a",
+    "digest": "9632759981ae23fa5bd7205fa080860dd5d02607a0b1cc10c7cefa86dc4567c1",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log",
@@ -272,10 +276,10 @@ Task 03.
       }
     },
     "sha256": {
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log": "b5f1e9c523657efc2faefa7297bf4abe594c1cf2f357a600aec9089fc45b843f",
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log": "c66e40ce98f332336c4452c614a52f41e03ecfaeec59cb37f5f49a87bd6b9c07",
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png": "f86e9a490d98c4cf653820386b0af8ae675d659cae4396934fdb6b862b7c34ba",
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "57d24e483526937a06ee773f36bacbde1143209b8f5281914dfcde3a4d0ab090",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log": "68ffed123d1de52a65662e1da191c77181f2d88be9dded8e9971eb9abaa5f261",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log": "03bdb8c9db5471543d81779e13022c79ef963b5e5addd1db60cace065e41bb51",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png": "e383fb099b96c320e366570a73552ce43cde91c319ad8b1797813c7e0546bb76",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "77512fc9eba1a68721b9d015c432c7f65192c21d13ca4c39146b969a9541dbd0",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "1998b070c649f28e4cc855377947eba9838ee6bb0c1dffa7e2e99bf3bae10a37"
     }
   }

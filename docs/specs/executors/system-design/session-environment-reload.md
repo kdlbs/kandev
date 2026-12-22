@@ -257,6 +257,9 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
   existing git status: the number of files the Changes panel lists, and whether any repository has
   commits to push (`remote_ahead` with an upstream, otherwise `ahead`). Status still loading,
   incomplete, or without details counts as unknown and keeps the previous copy and push option.
+  A failed push returns `ErrBranchPushFailed` before teardown. The reset endpoint maps it to HTTP 409
+  with `error_code: branch_push_failed`, keeps git output in the server log, and the web shows the
+  localized push-failed toast instead of the generic reset failure.
 
 ## Security and observability
 

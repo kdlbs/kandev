@@ -796,6 +796,7 @@
   "environmentPreparedWithWarnings": "Environment prepared with warnings",
   "environmentReset": "Environment reset",
   "environmentResetFailed": "Reset failed: {{error}}",
+  "environmentResetPushFailed": "The branch couldn't be pushed, so nothing was reset. Check that the repository has a remote you can push to, then try again.",
   "environmentSetupFailed": "Environment setup failed",
   "environmentSetupFinishedWithErrors": "Environment setup finished with errors",
   "environmentStateCurrent": "Current state: {{state}}",

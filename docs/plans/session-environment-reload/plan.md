@@ -180,7 +180,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 | AC-002.1 to AC-002.3 | `composer-status-notices.test.tsx`, `environment-apply-notice.test.tsx`, `environment-reload-fix.test.tsx`, `environment-reload.test.ts` |
 | AC-002.2 restart follow-up | `task-environment-freshness.test.ts` / restarted execution, `environment-live-refresh.test.ts` / agent restart |
 | AC-003.1 | `task/service/service_task_environment_reset_stop_test.go` |
-| AC-003.2 | `reset-env-git-summary.test.ts`, `task-reset-env-confirm-dialog.test.tsx` |
+| AC-003.2 | `reset-env-git-summary.test.ts`, `task-reset-env-confirm-dialog.test.tsx`, `use-task-environment.test.tsx`, `task_environment_reset_errors_test.go` |
 | AC-003.3 | `task/service/service_task_environment_reset_stop_test.go` / `TestSessionEnvironmentRemovedOnlyWhenTheBoundRowIsGone`, `agent/handlers/task_environment_handlers_test.go` / removed environment, `orchestrator/task_session_environment_removed_status_test.go`, `task-environment-freshness.test.ts` / after a reset, `lib/ws/task-environment.test.ts` |
 
 ## E2E tests
