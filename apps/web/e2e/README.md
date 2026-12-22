@@ -405,7 +405,10 @@ pnpm exec tsx e2e/scripts/flake-report.ts --summary /tmp/retry-summary.json
 Source coverage is an observational extension of the E2E harness. It is
 disabled by default, never changes test assertions, shard plans, retries,
 worker limits or required gates, and is not read by timing, retry or selection
-tools. Ordinary and release builds are unchanged.
+tools. Full `main` pushes still generate and verify the private lookup.
+CI sets `E2E_SOURCE_COVERAGE=0` for both normal and container shards, so it
+skips profiling, coverage compaction, index generation and index upload.
+Ordinary and release builds are unchanged.
 
 For a local comparison, request hidden source maps with source content
 excluded and build the pseudo-locale E2E bundle:
@@ -428,11 +431,15 @@ The lookup is bounded to 64 MiB and contains only generated UTF-16 offsets,
 source IDs, the normalized tracked TS/TSX path dictionary, byte lengths and
 build identity. Untrusted paths, symlinks, traversal, protocols and ambiguous
 encodings are rejected or classified as vendor, virtual, generated or excluded.
-Keep both `KANDEV_E2E_SOURCE_MAPS=1` on the build and `E2E_SOURCE_COVERAGE=1`
-on a run to compare the same bytes with the profiler off and on:
+The standalone build verifies the lookup. The managed runner checks separate
+build receipts and may rebuild the bundle on its first invocation. Prime the
+receipt with an untimed `--list` invocation, then verify both samples reuse the
+web build and its lookup digest. Only `E2E_SOURCE_COVERAGE=1` enables profiling.
 
 ```bash
 sample=$(mktemp -d)
+E2E_SOURCE_COVERAGE=0 pnpm --dir apps/web e2e:run --host --reuse-build \
+  --project chromium tests/system/storage-analysis-bars.spec.ts -- --list
 for mode in 0 1; do
   time E2E_SOURCE_COVERAGE=$mode E2E_SOURCE_OUTPUT="$sample/$mode" \
     scripts/run-quiet e2e --summary -- \
@@ -473,7 +480,8 @@ evaluation is tracked separately from positive function/block activity;
 loaded-only code contributes only to loaded counts. Raw URLs, source text,
 range payloads and error messages are discarded immediately.
 
-Planned shards pass cohort, shard, partition and attempt to children and write
+With profiling enabled, planned shards pass cohort, shard, partition and
+attempt to children and write
 atomic attempt records into a private per-invocation scratch outside report
 and test output directories. Scratch allocation, partition directory and
 cleanup failures disable or skip only coverage and never alter test launch or
@@ -496,7 +504,8 @@ source paths, consistent counts/postings, build digest and revision. Explicit
 expected skips without a coverage envelope remain complete, non-primary
 unknowns; missing passing evidence keeps the index partial.
 
-Only a trusted successful full `main` push run can write an attempt-qualified
+If automatic profiling resumes, only a trusted, successful full `main` push
+with collection enabled can write an attempt-qualified
 `e2e-source-coverage-index-{run_id}-{attempt}` artifact (7-day retention).
 Draft, ready, merge-group, dispatch and selected runs cannot publish, and
 partial reruns retain identities for diagnostics only. The publish step runs

@@ -21,11 +21,11 @@ system_design:
 
 ## Summary
 
-Implement opt-in local E2E attribution. Produce a bounded observation per attempt for the report consumer.
+Refresh proof of the existing mapped build and explicit local collector. Leave the implementation unchanged.
 
 ## In scope
 
-Build a sanitized lookup, instrument owned pages and expose private local output. Compare the Playwright API with precise CDP snapshots on a controlled navigation. Retain the simplest single collector that preserves phase and range evidence. Include teardown and late-page detection in the shared helper.
+Run the existing range and lifecycle checks. Verify lookup identity, sanitized output and disabled behavior. Preserve the existing collector. Order 02 primes its managed build receipt before taking paired measurements.
 
 ## Out of scope
 
@@ -145,6 +145,8 @@ record commands, revision, dirty inputs, first failures and sanitized proof.
 
 ## Results
 
+Correction verified locally on 2026-12-22. The original delivery evidence below is historical.
+
 Implemented and verified on 2026-12-21; review correction pass verified on 2026-12-22.
 
 - Review correction pass: missing maps are accepted only for proven empty facade or virtual chunks, while unproven chunks and `decodeSourceMapAsset` with a null map fail closed; contexts register before arming so explicit second pages are awaited, all pages flush before close, script bytes are revalidated per script ID on reload, CDP detach is bounded, fixture slots have independent 20-second budgets and scratch failures remain outside test outcomes; the mapped build still produces 0 raw maps and the ordinary rebuild removes stale lookups before recording its receipt.
@@ -208,6 +210,70 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-evidence-summary.md": "b5df98721bd654309e0aba95e744e58c9015a5b195554b050cc8fa2805b53823",
       "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json": "1449375f37daef44fefa2e1fb42cc46d32a1f6dca6aceaa1f4d1fba563919420",
       "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-local-readback.json": "6f9527f9a5e5952d7d70ed7f410b6beb393a333c981bab66cf6e5a82943f5bd3"
+    }
+  },
+  {
+    "id": "ranges",
+    "attempt": 2,
+    "observed": "Mapped build passed with validated final asset hashes and no raw maps. Range and mapper tests passed.",
+    "revision": "ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a + working tree",
+    "digest": "f8beb5f428b9461cd96e27a491978486e094ea83bb8d4fe3a0ad253f68be8416",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/collector-refresh.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/collector-refresh.txt": "9a2b289b3333302b6bbea79ccb8e4b3ef8355280687b7a465304c4c23df44669"
+    }
+  },
+  {
+    "id": "pages",
+    "attempt": 2,
+    "observed": "Collector lifecycle, retry isolation and timeout cases passed in the 13-test run.",
+    "revision": "ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a + working tree",
+    "digest": "f8beb5f428b9461cd96e27a491978486e094ea83bb8d4fe3a0ad253f68be8416",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/collector-refresh.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/collector-refresh.txt": "9a2b289b3333302b6bbea79ccb8e4b3ef8355280687b7a465304c4c23df44669"
+    }
+  },
+  {
+    "id": "ranges",
+    "attempt": 3,
+    "observed": "Range tests and the receipt-bearing build passed lookup verification, with no raw maps in dist.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "f0a221a1ceb7ac894e66f38e7f4d083f279a19ff002f90976b03a3c4bcabe41e",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
+    }
+  },
+  {
+    "id": "pages",
+    "attempt": 3,
+    "observed": "Collector lifecycle cases passed in the 85-test rerun.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "f0a221a1ceb7ac894e66f38e7f4d083f279a19ff002f90976b03a3c4bcabe41e",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
     }
   }
 ]

@@ -221,6 +221,7 @@ describe("planned shard process supervision", () => {
   });
 
   it("starts all four partitions, joins failed siblings, and preserves every report", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "0");
     const current = fixture(4);
     const pending = current.start();
     expect(current.children).toHaveLength(4);
@@ -235,6 +236,7 @@ describe("planned shard process supervision", () => {
     expect(fs.existsSync(metadataPath)).toBe(false);
     current.children[3]!.emit("close", 0);
     expect(await pending).toBe(7);
+    expect(fs.existsSync(path.join(current.dir, "coverage-normal-7-metadata.json"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(metadataPath, "utf8"))).toMatchObject({
       shard: 7,
       shardCount: 14,
@@ -251,6 +253,7 @@ describe("planned shard process supervision", () => {
     expect(calls.map((call) => call[2].env.E2E_PORT_OFFSET)).toEqual(["0", "1", "2", "3"]);
     expect(new Set(calls.map((call) => call[2].env.PLAYWRIGHT_BLOB_OUTPUT_DIR)).size).toBe(4);
     for (const call of calls) {
+      expect(call[2].env.E2E_SOURCE_SCRATCH).toBeUndefined();
       expect(call[1]).toContain("--workers=1");
       expect(call[1]).toContain("--project=chromium");
       expect(call[1]).not.toContain("--project=mobile-chrome");

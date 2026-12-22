@@ -118,12 +118,14 @@ exemptions. No burst setting changes are required.
 
 Playwright source coverage is an optional observation layer for maintainers.
 It never selects tests, changes assertions or gates, or feeds timing, retry or
-selection readers. Full `main` pushes opt in through the existing build and
-shard jobs; local comparison uses `KANDEV_E2E_SOURCE_MAPS=1` on
-`make build-web-e2e` and `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>` on the
-E2E runner. Disabling collection means omitting those variables (or removing
-the opt-in from the workflow); an ordinary build produces no lookup and an
-unopted run writes no output.
+selection readers. Full `main` pushes still build and verify the private source
+lookup. Runtime profiling is paused across CI because it slowed E2E journeys.
+Both shard cohorts skip collection and compaction. The report skips index
+generation and upload even when the lookup is valid and all checks pass.
+
+For local profiling, build with `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e`
+and run with `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>`. Omit the runtime
+flag or set it to `0` to compare the same build without collecting observations.
 
 Local reproduction and index interpretation are documented in
 [apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
@@ -134,8 +136,8 @@ contexts and closed contexts are observed before navigation and flushed before
 close; API-only tests stay browser-free and impossible zero-page execution
 records are rejected. Compare collection disabled and enabled on the same
 build bytes. Hosted transfer cost, wall time and
-whole-catalog completeness remain unmeasured locally. Only a successfully
-completed full `main` run can publish the attempt-qualified candidate artifact
+whole-catalog completeness remain unmeasured locally. If profiling resumes, only a
+successful full `main` run with collection enabled can publish the attempt-qualified candidate artifact
 `e2e-source-coverage-index-{run_id}-{attempt}` for seven days; PR, dispatch,
 merge-group, selected and local runs never publish. The optional publish step
 uses the seconds-form report start with a hard internal deadline and step

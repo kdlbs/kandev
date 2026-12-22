@@ -1,0 +1,8 @@
+Local verification at ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a
+ Test Files  2 passed (2)
+      Tests  13 passed (13)
+Mapped E2E build, no raw maps in dist. Lookup verified with local producer identity.
+Assets 620, paths 4917
+valid=true
+digest=4385461abea5b21fd9c7d9fae5c93c3aafb93db8720119819bd5884da2880ced
+bytes=527492

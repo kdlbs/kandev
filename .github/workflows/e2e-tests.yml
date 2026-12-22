@@ -33,6 +33,8 @@ permissions:
   packages: read
 
 env:
+  # Keep the main build lookup available without profiling browser journeys.
+  E2E_SOURCE_COVERAGE: "0"
   # Container jobs may override HOME. Keep Corepack pointed at the pnpm cache
   # prepared in the CI image so setup does not require an npm registry request.
   COREPACK_HOME: /root/.cache/node/corepack
@@ -589,7 +591,6 @@ jobs:
       KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}
       KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}
       KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}
-      E2E_SOURCE_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}
@@ -794,7 +795,6 @@ jobs:
       KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}
       KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}
       KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}
-      E2E_SOURCE_COVERAGE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1865,7 +1865,7 @@ jobs:
       # the required gate above. Runs after evidence and comparison checks.
       - name: Publish source coverage candidate
         id: source_coverage
-        if: always() && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         timeout-minutes: 2
         continue-on-error: true
         working-directory: apps/web
@@ -1891,7 +1891,7 @@ jobs:
             --lookup-bytes "${KANDEV_E2E_SOURCE_LOOKUP_BYTES:-}"
 
       - name: Upload source coverage candidate
-        if: always() && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
