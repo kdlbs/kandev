@@ -283,6 +283,8 @@ type AgentStreamEventData struct {
 	Data                       interface{}                         `json:"data,omitempty"`
 	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
 	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
+	SettledToolUpdate          bool                                `json:"-"`
+	ToolOriginResolved         bool                                `json:"-"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`

@@ -16,7 +16,7 @@ function file(path: string, repositoryName: string): ChangedFile {
 
 describe("buildChangesTimelineRows repository spacing", () => {
   // @covers AC-UI-CHANGES-ROOTS-001.7
-  it("spaces only consecutive repository headings", () => {
+  it("keeps consecutive repository headings flush", () => {
     const repositories = ["frontend", "backend", "worker"];
     const rows = buildChangesTimelineRows({
       layout: "flat",
@@ -37,10 +37,10 @@ describe("buildChangesTimelineRows repository spacing", () => {
 
     const repositoryRows = rows.filter((row) => row.kind === "repository");
     expect(repositoryRows).toMatchObject([
-      { repositoryName: "frontend", paddingBlockEndPx: 4 },
-      { repositoryName: "backend", paddingBlockEndPx: 4 },
+      { repositoryName: "frontend" },
+      { repositoryName: "backend" },
       { repositoryName: "worker" },
     ]);
-    expect(repositoryRows[2]).not.toHaveProperty("paddingBlockEndPx");
+    for (const row of repositoryRows) expect(row).not.toHaveProperty("paddingBlockEndPx");
   });
 });

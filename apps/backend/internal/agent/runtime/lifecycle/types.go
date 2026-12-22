@@ -1326,9 +1326,23 @@ func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string 
 		}
 	}
 	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" || e.dispatchedPromptPending.Load() {
+		if toolOutputDoesNotInheritPromptTurn(event) {
+			return ""
+		}
 		return e.promptTurnID
 	}
 	return ""
+}
+
+// toolOutputDoesNotInheritPromptTurn keeps unnumbered tool output from
+// borrowing a pending prompt's turn. Current-prompt updates carry their prompt
+// generation; generation-zero output can be late cancelled-command history and
+// must keep its original canonical ownership.
+func toolOutputDoesNotInheritPromptTurn(event agentctl.AgentEvent) bool {
+	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+		return false
+	}
+	return event.Type == streams.EventTypeToolUpdate || event.Type == streams.EventTypeShellOutputUpdate
 }
 
 func (e *AgentExecution) promptTurnIDForGeneration(generation uint64) string {

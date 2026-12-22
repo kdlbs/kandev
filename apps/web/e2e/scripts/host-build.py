@@ -68,11 +68,29 @@ def inputs(group):
     return hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
 
 
+def verify_source_lookup(dist, lookup):
+    import json
+    spec = json.loads(lookup.read_text())
+    for asset in spec["assets"]:
+        path = dist / asset["path"]
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"missing source lookup asset: {asset['path']}")
+        content = path.read_bytes()
+        if len(content) != asset["bytes"] or hashlib.sha256(content).hexdigest() != asset["sha256"]:
+            raise ValueError(f"stale source lookup asset: {asset['path']}")
+    if any(path.suffix == ".map" for path in dist.rglob("*")):
+        raise ValueError("raw source map remains in dist")
+
+
 def outputs(group):
     if group == "web":
         dist = WEB / "dist"
         files = {dist / "index.html"}
         files.update(p for p in dist.rglob("*") if not p.is_dir() or p.is_symlink())
+        lookup = WEB / "source-map-lookup.json"
+        if lookup.exists():
+            verify_source_lookup(dist, lookup)
+            files.add(lookup)
         return digest(files)
     if group == "plugin":
         binaries = [PLUGIN / "plugin-package-verify"]

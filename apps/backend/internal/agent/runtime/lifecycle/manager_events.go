@@ -1442,6 +1442,9 @@ func (m *Manager) handleToolCallEvent(execution *AgentExecution, event agentctl.
 
 // handleToolUpdateEvent stores completed tool results in session history.
 func (m *Manager) handleToolUpdateEvent(execution *AgentExecution, event agentctl.AgentEvent) {
+	if event.SettledToolUpdate {
+		return
+	}
 	if event.ParentToolCallID == "" && isTerminalToolUpdate(event) {
 		m.flushStreamCoalescer(execution)
 		execution.clearActiveTool(event.ToolCallID)
@@ -1581,6 +1584,9 @@ func isStatuslessToolUpdate(event agentctl.AgentEvent) bool {
 // tool_update with no status carries metadata only and is treated like a
 // terminal update here: the finalizer ignores it, so it must not start a turn.
 func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.AgentEvent) {
+	if event.SettledToolUpdate {
+		return
+	}
 	promptLifecycleLocked := false
 	unlockPromptLifecycle := func() {
 		if promptLifecycleLocked {
@@ -2297,10 +2303,11 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	} else if event.Type == streams.EventTypeTurnStarted {
 		m.noteForegroundTurnStarted(execution)
 	}
-	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError {
+	event = m.resolveSettledToolUpdate(execution, event)
+	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError && !event.SettledToolUpdate {
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
-	if event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError) {
+	if !event.SettledToolUpdate && (event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError)) {
 		m.recordActivity(execution, event)
 	}
 
@@ -2552,7 +2559,7 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 		}
 		return m.handleToolCallEvent(execution, event, promptGeneration)
 	case "tool_update":
-		if event.PromptGeneration == 0 {
+		if !event.SettledToolUpdate && event.PromptGeneration == 0 {
 			event.PromptGeneration = execution.promptGenerationSnapshot()
 		}
 		m.handleToolUpdateEvent(execution, event)

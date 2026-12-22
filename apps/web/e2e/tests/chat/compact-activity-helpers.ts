@@ -562,7 +562,7 @@ function liveActivity(phone: boolean) {
       await writeFile(olderResult, "complete older command");
       await expect(group).toContainText("Edit");
       await expect(group).toContainText("8");
-      await expect(chat.getByTestId("activity-failure-count")).toHaveText("1 failed");
+      await expect(group).not.toContainText("1 failed");
       await expect(chat.getByTestId("tool-execute-exit-code")).toHaveText("Exit code 7");
       const editCompleted = ws.waitForEvent("session.message.updated", {
         where: (payload) =>
@@ -587,7 +587,7 @@ function liveActivity(phone: boolean) {
       const reconnectedChat = reconnectedSession.activeChat();
       const reconnectedGroup = reconnectedChat.getByTestId("activity-toggle");
       await expect(reconnectedGroup).toContainText("8 tool calls");
-      await expect(reconnectedChat.getByTestId("activity-failure-count")).toHaveText("1 failed");
+      await expect(reconnectedGroup).not.toContainText("1 failed");
       await expect(reconnectedGroup.locator(".spinner-grid")).toHaveCount(0);
       const reconnectedWorking = reconnectedChat.getByRole("status", { name: /Working/ });
       await expect(reconnectedWorking).toBeVisible();
@@ -600,6 +600,7 @@ function liveActivity(phone: boolean) {
       });
       await activateAtViewport(reconnectedGroup, phone);
       await expect(reconnectedChat.getByTestId("activity-command")).toHaveCount(7);
+      await expect(reconnectedChat.getByTestId("tool-execute-exit-code")).toHaveText("Exit code 7");
       await activateAtViewport(reconnectedGroup, phone, "Enter");
       const completed = ws.waitForEvent("session.turn.completed", {
         where: (payload) => payload.session_id === task.session_id,

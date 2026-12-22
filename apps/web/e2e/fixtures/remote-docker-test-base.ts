@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   buildE2EImage,
   E2E_IMAGE_TAG,
@@ -42,23 +43,42 @@ export type RemoteDockerSeedData = {
  * both are required.
  */
 export const remoteDockerTest = backendFixture.extend<
-  { testPage: Page; remoteDockerCleanup: void },
+  {
+    rawRemoteDockerTestPage: Page;
+    coveredRemoteDockerTestPage: void;
+    testPage: Page;
+    remoteDockerCleanup: void;
+  },
   { apiClient: ApiClient; seedData: RemoteDockerSeedData }
 >({
-  testPage: async ({ browser, backend }, use) => {
-    const context = await browser.newContext({
-      ...devices["Desktop Chrome"],
-      baseURL: backend.frontendUrl,
-    });
-    try {
+  rawRemoteDockerTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        ...devices["Desktop Chrome"],
+        baseURL: backend.frontendUrl,
+      });
       const page = await context.newPage();
-      await setupPage(page, backend);
-      await use(page);
-    } finally {
-      await context.close();
-    }
-  },
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
 
+  coveredRemoteDockerTestPage: [
+    async ({ rawRemoteDockerTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawRemoteDockerTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawRemoteDockerTestPage, coveredRemoteDockerTestPage, backend }, use) => {
+    void coveredRemoteDockerTestPage;
+    await setupPage(rawRemoteDockerTestPage, backend);
+    await use(rawRemoteDockerTestPage);
+  },
   apiClient: [
     async ({ backend }, use) => {
       await use(new ApiClient(backend.baseUrl));

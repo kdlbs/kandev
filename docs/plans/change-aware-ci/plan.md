@@ -77,6 +77,7 @@ before activation. No hosted performance threshold is asserted by local checks.
 - [x] [Task 04 · Validate incremental compilation and unit evidence](task-04-reuse.md)
 - [x] [Task 05 · Compare proposed coverage with full outcomes](task-05-shadow.md)
 - [x] [Task 06 · Apply verified selection and reconcile required gates](task-06-gates.md)
+- [x] [Task 07 · Isolate E2E pnpm installation](task-07-isolate-e2e-pnpm.md)
 
 ## Verification results
 

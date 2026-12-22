@@ -4,6 +4,7 @@ status: in_progress
 requirements:
   - REQ-UI-COMPACT-ACTIVITY-001
   - REQ-UI-COMPACT-ACTIVITY-002
+  - REQ-UI-COMPACT-ACTIVITY-003
 system_design:
   - ../../specs/ui/system-design/compact-chat-activity.md
 legacy_specs: []
@@ -105,6 +106,7 @@ Under apps/web/e2e/tests/chat use compact-activity.spec.ts on chromium and mobil
 
 - [x] [Task 01 · Project stable activity rows](task-01-project-activity.md)
 - [ ] [Task 02 · Render compact activity and preserve reading position](task-02-render-and-anchor.md)
+- [x] [Task 03 · Keep failures in expanded operation details](task-03-keep-failures-in-details.md)
 
 ## Verification results
 

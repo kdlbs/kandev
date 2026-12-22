@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 )
 
@@ -581,4 +582,85 @@ func TestSpritesV1CommandErrorsHideProviderDetails(t *testing.T) {
 			t.Errorf("%s returned an unsanitized provider error: %v", name, err)
 		}
 	}
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.5
+func TestSpritesPromoteGuestOwnedController(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		exit int
+	}{
+		{"verified", 0}, {"symlink", 35}, {"digest", 37}, {"owner", 39},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dest := filepath.Join(root, "agentctl")
+			temp := filepath.Join(root, ".kandev-upload-test")
+			require.NoError(t, os.WriteFile(dest, []byte("previous"), 0o755))
+			upload, err := os.OpenFile(temp, os.O_CREATE|os.O_RDWR, 0o600)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, upload.Close()) })
+			_, err = upload.WriteString("new")
+			require.NoError(t, err)
+			if os.Geteuid() == 0 {
+				require.NoError(t, upload.Chown(1001, -1))
+			}
+			owner := os.Geteuid()
+			digest := fmt.Sprintf("%x", sha256.Sum256([]byte("new")))
+			switch tc.name {
+			case "owner":
+				owner++
+			case "digest":
+				digest = strings.Repeat("0", 64)
+			case "symlink":
+				require.NoError(t, os.Remove(temp))
+				require.NoError(t, os.Symlink(dest, temp))
+			}
+			args := []string{root, dest, temp, "3", digest, "755", strconv.Itoa(owner), "controller"}
+			err = runLocalTransferScript(spritePromoteScript(), args, nil)
+			want := "previous"
+			if tc.exit == 0 {
+				require.NoError(t, err)
+				want = "new"
+				before, err := upload.Stat()
+				require.NoError(t, err)
+				after, err := os.Stat(dest)
+				require.NoError(t, err)
+				require.False(t, os.SameFile(before, after))
+				require.Equal(t, os.FileMode(0o755), after.Mode().Perm())
+				uid, err := exec.Command("stat", "-c", "%u", dest).Output()
+				require.NoError(t, err)
+				require.Equal(t, strconv.Itoa(owner), strings.TrimSpace(string(uid)))
+			} else {
+				require.ErrorContains(t, err, fmt.Sprintf("exit status %d", tc.exit))
+			}
+			_, err = upload.WriteAt([]byte("bad"), 0)
+			require.NoError(t, err)
+			got, err := os.ReadFile(dest)
+			require.NoError(t, err)
+			require.Equal(t, want, string(got))
+			entries, err := os.ReadDir(root)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+		})
+	}
+}
+
+func TestSpritesTransferCleanupInterruptedController(t *testing.T) {
+	root := t.TempDir()
+	temp := filepath.Join(root, ".kandev-upload-test")
+	stage := temp + ".stage"
+	require.NoError(t, os.Mkdir(stage, 0o700))
+	for _, name := range []string{temp, filepath.Join(stage, "agentctl"), temp + "-other"} {
+		require.NoError(t, os.WriteFile(name, []byte("data"), 0o600))
+	}
+	args := []string{root, temp, "controller"}
+	require.NoError(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.NoDirExists(t, stage)
+	require.NoFileExists(t, temp)
+	require.FileExists(t, temp+"-other")
+	require.NoError(t, os.Symlink(root, stage))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "agentctl"), []byte("old"), 0o755))
+	require.Error(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.FileExists(t, filepath.Join(root, "agentctl"))
 }

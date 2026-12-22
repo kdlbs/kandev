@@ -914,6 +914,7 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
+			a.retireToolCallLocked(sessionID, tcID)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}
 	}

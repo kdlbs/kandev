@@ -82,6 +82,7 @@ for (const mode of ["overwrite", "save as"] as const) {
     testPage,
     apiClient,
     seedData,
+    sourceCoverage,
   }, info) => {
     const original = (await preferences(apiClient, seedData.workspaceId)).views.find(
       (view) => view.id === VIEW,
@@ -102,7 +103,7 @@ for (const mode of ["overwrite", "save as"] as const) {
         },
       },
     });
-    const other = await testPage.context().newPage();
+    const other = await sourceCoverage.newPage(testPage.context());
     const barrier = await holdSidebarSettingsWrite(testPage);
     try {
       await testPage.goto(`/?workspaceId=${seedData.workspaceId}`);
@@ -147,6 +148,7 @@ for (const mode of ["overwrite", "save as"] as const) {
       });
     } finally {
       await barrier.dispose();
+      await sourceCoverage.flushPage(other);
       await other.close();
     }
   });

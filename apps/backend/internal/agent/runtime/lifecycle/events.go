@@ -510,6 +510,8 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		Data:                             event.Data,
 		CanonicalProjection:              event.CanonicalProjection,
 		ShellOutputHasContent:            event.ShellOutputHasContent,
+		SettledToolUpdate:                event.SettledToolUpdate,
+		ToolOriginResolved:               event.ToolOriginResolved,
 		MessageID:                        event.CanonicalMessageID,
 		IsAppend:                         event.CanonicalMessageAppend,
 		MessageType:                      canonicalMessageType(event),

@@ -74,6 +74,17 @@ finished background job, must not hold the session busy after the agent stops.
 
 - **AC-TASKS-SESSION-TURN-SETTLEMENT-002.8:** If normal completion is missed after a Claude background notification, a bounded recheck shall release the same eligible turn once, including after denied tools and a cancelled wakeup. A shell exit alone, elapsed time alone, or stale evidence after a replacement shall never release a foreground turn. Reopening the session shall preserve settled history and queued input without duplicating a prompt. An explicit idle error boundary from an agent-started notification shall settle failure once, and later stale idle evidence shall not synthesize success.
 
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.9:** After cancellation, late
+  progress and completion for a command known to belong to that turn shall
+  update its original history only. Even after replay or reopening the chat,
+  the session and task shall stay idle unless new work starts. There shall be
+  no extra turn or cancellation notice. A genuine new agent turn shall still
+  start, and late progress shall neither extend nor settle a successor.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.10:** With the same healthy agent
+  still available after those updates, the next user message shall reach it
+  once without a recovery delay or restart. If delivery is uncertain, existing
+  recovery safeguards shall still prevent duplicate sends.
+
 ## Exclusions
 
 - Changing dispatch-only prompt completion eligibility.
@@ -88,3 +99,4 @@ finished background job, must not hold the session busy after the agent stops.
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
+- [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).

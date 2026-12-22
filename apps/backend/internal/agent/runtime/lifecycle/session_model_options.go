@@ -47,7 +47,9 @@ func startupModelCatalog(ctx context.Context, execution *AgentExecution, session
 	if client == nil {
 		return nil
 	}
-	return waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	// Profile writes invalidate current values for the runtime layer only.
+	catalog := waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	return cloneCachedModelState(catalog)
 }
 
 func waitForStartupModelCatalog(
@@ -144,4 +146,32 @@ func verifiedStartupOptions(options map[string]string, state *CachedModelState) 
 		return nil
 	}
 	return sanitizeRuntimeConfigOptionsWithCatalog(options, state)
+}
+
+// startupOptionValue translates legacy select tokens only for an unambiguous
+// boolean option. Unknown values still go through provider validation.
+func startupOptionValue(catalog *CachedModelState, id, value string) (requested string, matched bool) {
+	var boolean *streams.ConfigOption
+	for i := range catalog.ConfigOptions {
+		option := &catalog.ConfigOptions[i]
+		if option.ID != id {
+			continue
+		}
+		if boolean != nil || option.Type != "boolean" {
+			return value, false
+		}
+		boolean = option
+	}
+	if boolean == nil {
+		return value, false
+	}
+	switch value {
+	case "on", boolStringTrue:
+		value = boolStringTrue
+	case boolStringOff, boolStringFalse:
+		value = boolStringFalse
+	default:
+		return value, false
+	}
+	return value, boolean.CurrentValue == value
 }

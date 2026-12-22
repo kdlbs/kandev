@@ -148,3 +148,12 @@ has an unambiguous Mermaid-safe representation.
 - [Cursor Mermaid fence recovery](../../../plans/cursor-mermaid-fence-recovery/plan.md).
 
 The [Markdown boundary design](../system-design/mermaid-markdown-boundaries.md) defines the recovery for `REQ-UI-MERMAID-RENDERING-002`.
+
+### REQ-UI-MERMAID-RENDERING-005: Chat diagram presentation
+
+Keep completed diagrams visible during agent streaming and readable in both color modes.
+
+#### Acceptance criteria
+
+- **AC-UI-MERMAID-RENDERING-005.1:** A completed Mermaid block keeps its SVG and frame while text below it streams in and its animation settles.
+- **AC-UI-MERMAID-RENDERING-005.2:** The chat diagram palette follows the active color mode. Completed Gantt labels inside task bars remain readable.

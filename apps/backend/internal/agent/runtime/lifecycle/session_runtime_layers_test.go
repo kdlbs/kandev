@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 		defer cancel()
 		_, failed := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "fast": "on", "effort": "x", "thinking": "y"}, execution.GetModelState(),
+			map[string]string{"reasoning": "high", "fast": "off", "effort": "x", "thinking": "y"}, execution.GetModelState(),
 		)
 
 		if len(failed) != 0 {
@@ -119,6 +120,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 		}
 		got := sentKeys(seen)
 		want := []string{"fast", "reasoning"}
+		if value, _ := seen.Load("fast"); value != "off" {
+			t.Errorf("select value = %v", value)
+		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("sent config options = %v, want %v (effort/thinking must be dropped)", got, want)
 		}
@@ -177,4 +181,72 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 			t.Fatalf("expected [reasoning] in failed, got %v", failed)
 		}
 	})
+}
+
+func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, current, profile, saved string
+		want                              []string
+		reject                            bool
+	}{
+		{"disabled", "fast-mode", "false", "off", "off", nil, false},
+		{"enabled", "fast-mode", "true", "", "on", nil, false},
+		{"override", "other", "false", "on", "off", []string{"true", "false"}, false},
+		{"unknown", "other", "", "on", "off", []string{"true", "false"}, false},
+		{"rejected", "other", "true", "", "off", []string{"false"}, true},
+		{"retry", "other", "true", "", "off", []string{"false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newMockAgentServer(t)
+			t.Cleanup(mock.Close)
+			var mu sync.Mutex
+			var writes []string
+			current := tc.current
+			mock.handler = func(msg ws.Message) *ws.Message {
+				mu.Lock()
+				defer mu.Unlock()
+				switch msg.Action {
+				case "agent.session.load":
+					resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "model_state": map[string]any{
+						"session_id": modelOptionsTestNativeID, "current_model_id": "sonnet",
+						"models":                  []streams.SessionModelInfo{{ModelID: "sonnet"}},
+						"config_options_complete": true, "session_settings_generation": 1,
+						"config_options": []streams.ConfigOption{{ID: tc.id, Type: "boolean", CurrentValue: current}},
+					}})
+					return resp
+				case "agent.session.set_config_option":
+					var body struct {
+						ID    string `json:"config_id"`
+						Value string `json:"value"`
+					}
+					if err := msg.ParsePayload(&body); err != nil || body.ID != tc.id {
+						t.Errorf("unexpected setter: %+v, %v", body, err)
+					}
+					writes = append(writes, body.Value)
+					if tc.reject {
+						resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "rejected", nil)
+						return resp
+					}
+					current = body.Value
+				}
+				return mock.defaultHandler(msg)
+			}
+			original, failed := runStartupReplay(t, mock, "generic-acp", "", map[string]string{tc.id: tc.profile}, map[string]string{tc.id: tc.saved, "stale": "on"})
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(writes, tc.want) {
+				t.Errorf("writes = %q, want %q", writes, tc.want)
+			}
+			if tc.profile != "" && original[tc.id] != strconv.FormatBool(tc.profile == "on") {
+				t.Errorf("original = %v", original)
+			}
+			if tc.reject {
+				if !slices.Equal(failed, []string{tc.id}) || current != tc.current {
+					t.Errorf("failed = %v, current = %q", failed, current)
+				}
+			} else if len(failed) != 0 || current != strconv.FormatBool(tc.saved == "on") {
+				t.Errorf("failed = %v, current = %q", failed, current)
+			}
+		})
+	}
 }
