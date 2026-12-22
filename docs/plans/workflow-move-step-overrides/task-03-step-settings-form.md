@@ -397,6 +397,41 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "form",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "6ef035b486efbef72d0674e730b29dde03fb2e534becea77d83fba96aa3ca5e7",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-fixup7.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/03-form-fixup7.txt": "d3c80f14819d7485537ccec318ae30c7e720e61f0d03679dfc563488fb96962c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup7.txt": "78137d28275fb7fd55f4cbd3d7ecab35c3d0b877f4b5acba12e2874f9f96df67",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One collapsible section below the existing options; only changed controls carry a marker and reset.",
+        "visual": "Labels, selects, and toggles align in one column inside the popover; amber marks only the changed model and Start agent."
+      },
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same controls as desktop in one Drawer column with no extra chrome.",
+        "visual": "Touch-sized selects and toggles with readable labels; the changed Start agent is amber with a reset icon."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

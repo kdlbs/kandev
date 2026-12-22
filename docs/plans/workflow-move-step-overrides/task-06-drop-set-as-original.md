@@ -359,6 +359,51 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "no-set-as-original",
+    "attempt": 6,
+    "revision": "49984bcabe",
+    "digest": "ecbd3762f2338c8b411557533f14a5436b7d6904a95aa0c09f5de2456fe29d38",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-no-set-as-original-fixup7.txt": "6f91f36385ff751bf32fb3c41c6fb4703446aadb3b52fa00f73ee13599c70a96"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "toggles",
+    "attempt": 6,
+    "revision": "49984bcabe",
+    "digest": "ecbd3762f2338c8b411557533f14a5436b7d6904a95aa0c09f5de2456fe29d38",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-toggles-fixup7.txt": "fe386839a92124623554939f8edfe72f86d08af19af07e3e6369386b0dda224b"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "original",
+    "attempt": 6,
+    "revision": "49984bcabe",
+    "digest": "ecbd3762f2338c8b411557533f14a5436b7d6904a95aa0c09f5de2456fe29d38",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/06-original-fixup7.txt": "be641e0f947883bf8e07bca9676d4278a1f22bf7874d70704c70b316a61f9a88"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

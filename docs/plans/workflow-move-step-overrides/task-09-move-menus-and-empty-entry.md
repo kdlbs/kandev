@@ -358,6 +358,73 @@ an entry that drains one can still send a turn the preview did not predict.
       }
     },
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "empty-entry",
+    "attempt": 4,
+    "revision": "49984bcabe",
+    "digest": "ee2ee8ac9cd8e000a5b68869c8b295a4c521ab18abd5fe26e21fd4da511a39ef",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-empty-entry-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-empty-entry-fixup7.txt": "84fad69672cac8637ce6898ac87a1802adf54ad646a00156820252c74b5b2095"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "menu-desktop",
+    "attempt": 4,
+    "revision": "49984bcabe",
+    "digest": "ee2ee8ac9cd8e000a5b68869c8b295a4c521ab18abd5fe26e21fd4da511a39ef",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup7.txt",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-vitest-fixup7.txt": "78137d28275fb7fd55f4cbd3d7ecab35c3d0b877f4b5acba12e2874f9f96df67",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop-fixup7.txt": "b78aab095e6f59430a70f6639d69cb48f49611d84b416676f828d1b0380bf4f6",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop.png": "7dc21df9eea7492c48d37d30f7980edbffcec2b4123d672ff10ae645f97e9432"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The submenu reuses the shared form: the original options, then Step settings, the preview, and Move. No menu-specific controls.",
+        "visual": "The form is 20rem wide like the stepper popover, the changed model is amber with its reset icon, and the submenu scrolls inside the viewport when Step settings is expanded."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "menu-phone",
+    "attempt": 4,
+    "revision": "49984bcabe",
+    "digest": "ee2ee8ac9cd8e000a5b68869c8b295a4c521ab18abd5fe26e21fd4da511a39ef",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup7.txt": "f5a15cacf3334d6c858b5500094a030ed8e8ab1db6021e4c3cbe705f6c33325c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-phone.png": "d2f72950ef1dd3d036d78cb58d089e65c735f3833ac8186f4977d0602adcb787"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/09-menu-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The task sheet Drawer shows the same single-column Step settings as the next-step Drawer.",
+        "visual": "Labels sit above full-width controls with 44-pixel targets, and the changed Start agent row is amber with its reset icon."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

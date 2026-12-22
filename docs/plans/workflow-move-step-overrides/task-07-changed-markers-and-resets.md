@@ -375,6 +375,56 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
       }
     },
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "markers",
+    "attempt": 6,
+    "revision": "49984bcabe",
+    "digest": "56d1d0348d44fa9264ed7d307185f07a02e5e99dd337acde40c4fe477471a9c8",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-markers-fixup7.txt": "9f2b56932f9eaaf1c32d6c08d922ac5be9d41890059ef2d565fa33a47b709c3a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png": "d5490b2631aee412a8154b4654589c99db496c26f34fc538aa8414cac4253c3e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/markers-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A count, Reset all, and one reset icon per changed control; nothing else changes.",
+        "visual": "Amber is limited to changed labels and borders; unchanged controls keep neutral styling."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "switch-hint",
+    "attempt": 6,
+    "revision": "49984bcabe",
+    "digest": "56d1d0348d44fa9264ed7d307185f07a02e5e99dd337acde40c4fe477471a9c8",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/07-switch-hint-fixup7.txt": "764e73fc62a3d32e51544f4e51bb8d7e59c8564e1f181e59f793237a24473f06",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png": "94d0ad0652776e42a213cbf764620423f7564f004ef419179457536b06d64916"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/switch-hint-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence under Start agent explains the default.",
+        "visual": "The hint uses muted helper text below the toggle and does not shift other controls."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

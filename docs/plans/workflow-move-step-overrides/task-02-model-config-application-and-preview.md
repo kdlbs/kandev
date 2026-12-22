@@ -365,6 +365,36 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "session-config",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "19ee322bab619481f448880e71f2410fa7ed41aae455bd7e7ef153023613fa6d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-session-config-fixup7.txt": "dffdc6a03f0db9f6c8f45d02e337de65c624c8115b58307ac3e5bef33ad0382d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "recipient-preview",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "19ee322bab619481f448880e71f2410fa7ed41aae455bd7e7ef153023613fa6d",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/02-recipient-preview-fixup7.txt": "0287631861a19e0b950d3373ce64b6125d403ec2f2cc833d647db9f71f3f21f4"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

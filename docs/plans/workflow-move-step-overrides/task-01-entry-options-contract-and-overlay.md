@@ -761,6 +761,81 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
     },
     "verdict": "pass",
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "contract",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "ec3df2a5599a89d61eddc57206c72f53a1c7aa95ce9ed158810ff16fb8f79128",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-contract-fixup7.txt": "e6ea263d461cc3fa8c2a7465c69b3a5ff01377cfe8ed15636443804909b0605c"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "overlay",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "ec3df2a5599a89d61eddc57206c72f53a1c7aa95ce9ed158810ff16fb8f79128",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-overlay-fixup7.txt": "f350b322ca5bc04c3629ddd88295c345db93a700ad59d1a19d1165b20922b87c"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "profile",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "ec3df2a5599a89d61eddc57206c72f53a1c7aa95ce9ed158810ff16fb8f79128",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-profile-fixup7.txt": "6dadaa34cc948f27a5823e7f750539e7c7af692721d549dec9ab50b481a28c58"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "validation",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "ec3df2a5599a89d61eddc57206c72f53a1c7aa95ce9ed158810ff16fb8f79128",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-validation-fixup7.txt": "2da7a5e35b14cea5f8112ace40a1a05af6ff3d1aebde6eb18f72b071fa61b217"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "entry",
+    "attempt": 8,
+    "revision": "49984bcabe",
+    "digest": "ec3df2a5599a89d61eddc57206c72f53a1c7aa95ce9ed158810ff16fb8f79128",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/01-entry-fixup7.txt": "befdbaec597d50ef79fa74039ec03a03ff9df9700d1fcab4106f6180f0ab76e6"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

@@ -439,6 +439,56 @@ python3 scripts/lint-spec-files.py --all
       }
     },
     "resolution": "Reran after the PR review fixes changed the linked specifications and inputs, including deferring the override profile executor check when no executor is selected."
+  },
+  {
+    "id": "desktop-move",
+    "attempt": 7,
+    "revision": "49984bcabe",
+    "digest": "bb7f5f3e6a5de3634e3ab612eac19e3d867d570fdef9206798e7febbde281950",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-desktop-move-fixup7.txt": "5fc958d96e13e76796fe430c27cb7749fa81f4551bdd941d9cf18593f893aa2a",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png": "f13d01cc476ec7cb63fd7eeb8ed9fab59d74dcb8a9369a05fcb424de52067aad"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/desktop-move.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Profile and model are the only changed controls and the count says 2 changed.",
+        "visual": "Amber markers on both changed fields; the model menu was still open over the lower rows when captured, which is the picker's normal popover."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
+  },
+  {
+    "id": "phone-move",
+    "attempt": 7,
+    "revision": "49984bcabe",
+    "digest": "bb7f5f3e6a5de3634e3ab612eac19e3d867d570fdef9206798e7febbde281950",
+    "observed": "The scenario's recorded checks pass again at this revision with the same observed behavior as the previous attempt.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup7.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/04-phone-move-fixup7.txt": "f5a15cacf3334d6c858b5500094a030ed8e8ab1db6021e4c3cbe705f6c33325c",
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png": "21f5b1fc0ece6a8dcae7500141494c777a1aa93465375f3f15ead853d4bc1164"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/home/user/.cache/kdev-control/runs/one-off-step-overrides/drawer-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One column in the Drawer with Cancel and Move at the bottom.",
+        "visual": "44-pixel targets, no horizontal overflow, readable copy, and a single changed marker."
+      }
+    },
+    "resolution": "Reran after merging main, which brought per-conversation session settings (#6037); the move overrides now resolve through its shared configuration resolver."
   }
 ]
 ```

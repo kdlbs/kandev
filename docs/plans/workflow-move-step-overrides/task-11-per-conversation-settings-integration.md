@@ -105,5 +105,34 @@ too, which is intended: both are workflow writes.
 ## Results
 
 ```json
-[]
+[
+  {
+    "id": "starting-snapshot",
+    "attempt": 1,
+    "revision": "49984bcabe",
+    "digest": "ec072c1e4c30e8d59850d5e3385641bd993e7271b1a7b75b8245e21374c89c7c",
+    "observed": "A runtime model with a profile model records the profile model as the starting model; without a profile model the starting state carries the provider's pre-selection model; without a runtime model the settled profile model is kept.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/11-starting-snapshot.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/11-starting-snapshot.txt": "62ad1ec1b10003eee5a39b28be6ec8dba6271d400eb55c6ca3f06e4491d6c82f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "user-settings",
+    "attempt": 1,
+    "revision": "49984bcabe",
+    "digest": "ec072c1e4c30e8d59850d5e3385641bd993e7271b1a7b75b8245e21374c89c7c",
+    "observed": "The move sets gpt-5.6-sol on the live session and user_session_settings still holds gpt-5.6-mini; the later Restore user settings step sets gpt-5.6-mini.",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/11-user-settings.txt"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/one-off-step-overrides/11-user-settings.txt": "ecc5ee13f005e02f6d383755e07bac7d95dc0c9f19b46fc3c4e18b32f9fc7df1"
+    },
+    "verdict": "pass"
+  }
+]
 ```
