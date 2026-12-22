@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
 import type { SeedData } from "../../fixtures/test-base";
@@ -104,7 +105,9 @@ async function expectMonitorLabels(
 
 async function closeMonitorSummary(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("background-work-summary-close").tap();
+    const drawer = page.getByTestId("background-work-drawer-content");
+    await waitForFiniteAnimations(drawer);
+    await drawer.getByTestId("background-work-summary-close").tap();
   } else {
     await page.keyboard.press("Escape");
   }
