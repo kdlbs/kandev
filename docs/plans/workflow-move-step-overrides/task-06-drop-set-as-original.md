@@ -98,7 +98,7 @@ default change made equal to the default, so the form sends only real changes.
       "setup": "A session that starts with a runtime model override",
       "action": "Record its original configuration",
       "expected": "The original holds the profile's model and options",
-      "check": "TestOriginalStartupModel",
+      "check": "TestOriginalConfigurationSnapshot_RuntimeOverrideKeepsStartingModel",
       "surfaces": []
     }
   ]
@@ -115,7 +115,7 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/task/handlers -run 'TestHTTPMoveTaskPreviewRejectsUnknownEntryOption')
 (cd apps/web && pnpm exec vitest run lib/api/domains/kanban-api-move-overrides.test.ts)
 (cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings-model.test.ts)
-(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalStartupModel')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalConfigurationSnapshot_RuntimeOverrideKeepsStartingModel')
 ```
 
 ## Likely files

@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -145,6 +146,11 @@ type Manager struct {
 	// permissions, so they get different checks.
 	sessionExecCheck  func(ctx context.Context, sessionID string) error
 	executorAdmission func(context.Context, string, string, string) (context.Context, error)
+
+	// mistralVibeLogin resolves the read-only Vibe login for the launch
+	// guard. Wired to the process-environment resolver in NewManager; tests
+	// replace it with a fake per login state.
+	mistralVibeLogin func(context.Context) agents.MistralVibeLogin
 
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
 	// AC-EXECUTORS-SURVIVAL-002.8, taken over the live standalone
@@ -319,13 +325,15 @@ type Manager struct {
 	// environment so user shell terminals can be given the same profile env
 	// vars the agent subprocess gets. See executor_profile_env.go. Nil → the
 	// terminal inherits only the backend process environment.
-	executorProfileReader         ExecutorProfileReader
-	launchEnvironmentStore        LaunchEnvironmentRecordStore
-	sessionSettingsSnapshotWriter SessionSettingsSnapshotWriter
-	pluginExecutorProfileLoader   PluginExecutorProfileLoader
-	pluginRuntimeAPIURL           string
-	pluginExecutorCallbackMu      sync.Mutex
-	pluginExecutorCallbacks       map[string]*ExecutorCreateRequest
+	executorProfileReader            ExecutorProfileReader
+	launchEnvironmentStore           LaunchEnvironmentRecordStore
+	executionPrincipalVerifier       func(context.Context, string, string, string) error
+	legacyExecutionPrincipalVerifier func(context.Context, string, string) error
+	sessionSettingsSnapshotWriter    SessionSettingsSnapshotWriter
+	pluginExecutorProfileLoader      PluginExecutorProfileLoader
+	pluginRuntimeAPIURL              string
+	pluginExecutorCallbackMu         sync.Mutex
+	pluginExecutorCallbacks          map[string]*ExecutorCreateRequest
 
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
@@ -590,6 +598,7 @@ func NewManager(
 		standaloneOwnSessions:          make(map[string]struct{}),
 		passthroughMCPActiveClaims:     make(map[string]map[string]passthroughMCPFileClaim),
 		passthroughMCPActiveExecutions: make(map[string]map[string]*AgentExecution),
+		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().ResolveContext,
 	}
 	// Initialize stream manager with callbacks that delegate to manager methods
 	// mcpHandler will be set later via SetMCPHandler.

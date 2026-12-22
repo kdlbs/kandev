@@ -7,6 +7,7 @@ import {
   catalogUnitsFromCases,
   CONTAINER_SHARD_COUNT,
   discoverTestCatalog,
+  executionCatalog,
   NORMAL_SHARD_COUNT,
   validateShardManifest,
   type Shard,
@@ -30,9 +31,15 @@ export function readManifest(filePath: string): ShardManifest {
   ) {
     throw new Error(`Invalid shard manifest: ${filePath}`);
   }
-  const expectedShardCount =
-    manifest.cohort === "containers" ? CONTAINER_SHARD_COUNT : NORMAL_SHARD_COUNT;
-  if (manifest.shardCount !== expectedShardCount) {
+  const limit = manifest.cohort === "containers" ? CONTAINER_SHARD_COUNT : NORMAL_SHARD_COUNT;
+  const expectedShardCount = process.env.KANDEV_E2E_SELECTION
+    ? Number(process.env.KANDEV_E2E_COUNT)
+    : limit;
+  if (
+    manifest.shardCount !== expectedShardCount ||
+    expectedShardCount < 1 ||
+    expectedShardCount > limit
+  ) {
     throw new Error(
       `Invalid ${manifest.cohort} shard count: expected ${expectedShardCount}, got ${manifest.shardCount}`,
     );
@@ -49,7 +56,7 @@ export function readManifest(filePath: string): ShardManifest {
           ),
         )
       : discoverTestCatalog(webRoot, manifest.cohort);
-  validateShardManifest(manifest, catalog);
+  validateShardManifest(manifest, executionCatalog(catalog));
   return manifest;
 }
 

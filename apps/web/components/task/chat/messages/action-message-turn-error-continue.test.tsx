@@ -10,6 +10,10 @@ import {
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import { continueTurnErrorMessageID } from "@/hooks/use-continue-turn-error";
+import {
+  CODEX_CYBERSECURITY_POLICY_NOTICE,
+  CODEX_FOREGROUND_FAILURE_TEXT,
+} from "@/lib/codex-policy-warning";
 import { ActionMessage } from "./action-message";
 
 const sendMessageRequestMock = vi.hoisted(() => vi.fn());
@@ -31,6 +35,7 @@ vi.mock("@/components/toast-provider", () => ({
 const TASK_ID = "task-1";
 const CONTINUE_TEST_ID = "turn-error-continue-button";
 const DISMISS_TEST_ID = "turn-error-dismiss-button";
+const TURN_ERROR_ACTIONS_TEST_ID = "turn-error-actions";
 
 const SESSION_ID = "session-1";
 const STAMP = "failure-current";
@@ -117,7 +122,7 @@ afterEach(() => {
 describe("ActionMessage Dismiss and continue", () => {
   it("offers continuation before dismissal for the current same-session error", () => {
     renderMessage(errorMessage());
-    const actionGroup = screen.getByTestId("turn-error-actions");
+    const actionGroup = screen.getByTestId(TURN_ERROR_ACTIONS_TEST_ID);
     const buttons = Array.from(actionGroup.querySelectorAll("button"));
     expect(buttons.map((button) => button.dataset.testid)).toEqual([
       CONTINUE_TEST_ID,
@@ -157,7 +162,7 @@ describe("ActionMessage Dismiss and continue", () => {
     renderMessage(historical, {
       summary: turnError(errorMessage(), { turn_error: undefined }),
     });
-    expect(screen.queryByTestId("turn-error-actions")).toBeNull();
+    expect(screen.queryByTestId(TURN_ERROR_ACTIONS_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
   });
 
@@ -174,7 +179,7 @@ describe("ActionMessage Dismiss and continue", () => {
         },
       } as unknown as TaskStatusSummary,
     });
-    expect(screen.queryByTestId("turn-error-actions")).toBeNull();
+    expect(screen.queryByTestId(TURN_ERROR_ACTIONS_TEST_ID)).toBeNull();
   });
 
   it("keeps dismissal but removes continuation while another foreground turn runs", () => {
@@ -198,5 +203,80 @@ describe("ActionMessage Dismiss and continue", () => {
     });
     expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
     expect(screen.getByTestId(DISMISS_TEST_ID)).toBeTruthy();
+  });
+});
+
+function policyWarningMessage(overrides: Partial<Message> = {}): Message {
+  return errorMessage({
+    content: CODEX_FOREGROUND_FAILURE_TEXT,
+    metadata: {
+      variant: "error",
+      failure_scope: "turn",
+      runtime_retained: true,
+      recovery_actions: false,
+      recovery_disposition: "refused",
+      agent_id: "codex-acp",
+      codex_policy_warning: true,
+    },
+    ...overrides,
+  });
+}
+
+// @covers AC-PLATFORM-TURN-CONTINUITY-005.13
+describe("ActionMessage Codex policy warning", () => {
+  it("renders one accessible warning, safe provider link, and manual controls", () => {
+    renderMessage(policyWarningMessage());
+    const warning = screen.getByTestId("codex-policy-warning");
+    expect(warning.getAttribute("role")).toBe("alert");
+    expect(warning.textContent).toContain(CODEX_CYBERSECURITY_POLICY_NOTICE);
+    expect(warning.textContent).not.toContain(CODEX_FOREGROUND_FAILURE_TEXT);
+    const link = screen.getByRole("link") as HTMLAnchorElement;
+    expect(link.href).toBe("https://platform.openai.com/settings/organization/status-and-access");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener noreferrer");
+    const actionGroup = screen.getByTestId(TURN_ERROR_ACTIONS_TEST_ID);
+    const buttons = Array.from(actionGroup.querySelectorAll("button"));
+    expect(buttons.map((button) => button.dataset.testid)).toEqual([
+      CONTINUE_TEST_ID,
+      DISMISS_TEST_ID,
+    ]);
+  });
+
+  it("keeps exact continue behavior for the paired warning row", async () => {
+    const message = policyWarningMessage();
+    const accepted = {
+      ...message,
+      id: continueTurnErrorMessageID(SESSION_ID, STAMP),
+      author_type: "user",
+      content: "continue",
+    } as Message;
+    sendMessageRequestMock.mockResolvedValue(accepted);
+    renderMessage(message);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(CONTINUE_TEST_ID));
+    });
+    expect(sendMessageRequestMock).toHaveBeenCalledWith({
+      taskId: TASK_ID,
+      resolvedSessionId: SESSION_ID,
+      clientMessageId: continueTurnErrorMessageID(SESSION_ID, STAMP),
+      finalMessage: "continue",
+      modelToSend: undefined,
+      planMode: false,
+      observedTurnErrorStamp: STAMP,
+    });
+    await waitFor(() => expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull());
+    expect(screen.getByTestId(DISMISS_TEST_ID)).toBeTruthy();
+  });
+
+  it("retains the explanation without live controls for acknowledged history", () => {
+    const message = policyWarningMessage({ id: "failure-old" });
+    renderMessage(message, {
+      summary: turnError(policyWarningMessage(), { turn_error: undefined }),
+    });
+    const warning = screen.getByTestId("codex-policy-warning");
+    expect(warning.textContent).toContain(CODEX_CYBERSECURITY_POLICY_NOTICE);
+    expect(screen.queryByTestId(TURN_ERROR_ACTIONS_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(DISMISS_TEST_ID)).toBeNull();
   });
 });

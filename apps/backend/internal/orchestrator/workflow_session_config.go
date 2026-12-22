@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -21,14 +22,42 @@ type sessionConfigOptionSetter interface {
 	SetSessionConfigOptionBySessionID(context.Context, string, string, string) error
 }
 
+type sessionModelConfigurationResultSetter interface {
+	SetSessionModelBySessionIDWithResult(context.Context, string, string) (agentruntime.SessionConfigurationResult, error)
+}
+
+type sessionConfigOptionConfigurationResultSetter interface {
+	SetSessionConfigOptionBySessionIDWithResult(context.Context, string, string, string) (agentruntime.SessionConfigurationResult, error)
+}
+
 type sessionConfigurationTarget struct {
 	model         string
 	configOptions map[string]string
 }
 
-// applyWorkflowSessionConfigBeforeLaunch stores a matching rule as a runtime
-// override before lifecycle initialization. The ACP lifecycle then applies it
-// after the profile layer and before the first prompt.
+func (t sessionConfigurationTarget) isZero() bool {
+	return t.model == "" && len(t.configOptions) == 0
+}
+
+type resolvedSessionConfiguration struct {
+	target        sessionConfigurationTarget
+	operation     wfmodels.ConfigureSessionOperation
+	appliedManual bool
+}
+
+type sessionRuntimeConfigRouteWriter interface {
+	UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+		context.Context,
+		string,
+		models.SessionRuntimeConfigOwner,
+		func(map[string]interface{}),
+	) (bool, error)
+}
+
+type sessionModelStateReader interface {
+	GetModelStateForSession(string) *agentruntime.CachedModelState
+}
+
 func (s *Service) applyWorkflowSessionConfigBeforeLaunch(
 	ctx context.Context,
 	taskID string,
@@ -38,9 +67,9 @@ func (s *Service) applyWorkflowSessionConfigBeforeLaunch(
 	s.applyWorkflowSessionConfig(ctx, taskID, session, step, false)
 }
 
-// applyWorkflowSessionConfigOnEnter applies a matching rule to an already
-// initialized original session. It runs after context reset and before the
-// step's auto-start prompt.
+// applyWorkflowSessionConfigOnEnter applies a matching rule to the active
+// conversation. It runs after context reset and before the step's auto-start
+// prompt.
 func (s *Service) applyWorkflowSessionConfigOnEnter(
 	ctx context.Context,
 	taskID string,
@@ -61,45 +90,67 @@ func (s *Service) applyWorkflowSessionConfig(
 		return
 	}
 	session = s.latestSession(ctx, session)
-	target, ok := s.resolveWorkflowSessionConfigTarget(ctx, taskID, session, step)
-	if !ok {
+	resolved, ok := s.resolveWorkflowSessionConfigTarget(ctx, taskID, session, step)
+	if !ok || resolved.target.isZero() {
 		return
 	}
+	owner := sessionRuntimeConfigOwner(session)
 
 	// A launch path has no ready ACP session. Persisting the target is enough;
 	// lifecycle initialization consumes it as the runtime layer. On-enter paths
 	// prefer the live ACP session, but fall back to the same durable layer when
 	// the process is still booting or has been stopped.
 	if !preferLive || !s.agentManager.IsAgentReadyForPrompt(ctx, session.ID) {
-		s.persistWorkflowSessionConfigBeforeStart(ctx, taskID, session, step, target)
+		s.persistWorkflowSessionConfigBeforeStart(ctx, taskID, session, step, owner, resolved.target)
 		return
 	}
 
-	failed := s.applyLiveWorkflowSessionConfig(ctx, session.ID, target)
+	failed := s.applyLiveWorkflowSessionConfig(ctx, session, owner, resolved.target)
 	if len(failed) > 0 {
+		family := sessionAgentFamily(session)
+		if family == "" {
+			family = "this session"
+		}
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
-			fmt.Sprintf("Some session settings could not be applied: %s.", strings.Join(failed, ", ")))
+			fmt.Sprintf("Some session settings for %s could not be applied: %s. Failed fields kept their previous values.", family, strings.Join(failed, ", ")))
 	}
 }
 
-// moveSessionConfigTarget returns a one-off move's model and agent options.
-// Unlike a configure_session rule, it applies to whichever session receives
-// the entry after profile routing, not only the task's original session.
+func sessionRuntimeConfigOwner(session *models.TaskSession) models.SessionRuntimeConfigOwner {
+	if session == nil {
+		return models.SessionRuntimeConfigOwner{}
+	}
+	return models.SessionRuntimeConfigOwner{
+		ExecutionProfileID: session.ExecutionProfileID,
+		RouteGeneration:    session.RouteGeneration,
+	}
+}
+
+// moveSessionConfigTarget returns a one-off move's model and agent options as
+// a set operation. It applies to whichever conversation receives the entry
+// after profile routing and is a workflow write, never a manual preference.
 func (s *Service) moveSessionConfigTarget(
 	ctx context.Context,
 	taskID string,
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
-) (sessionConfigurationTarget, bool) {
+) (resolvedSessionConfiguration, bool) {
 	if session.IsPassthrough {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
 			"The one-time model and agent settings were not applied because this agent uses passthrough mode.")
-		return sessionConfigurationTarget{}, false
+		return resolvedSessionConfiguration{}, false
 	}
-	return sessionConfigurationTarget{
-		model:         step.EntryOverride().Model,
-		configOptions: cleanSessionConfigOptions(step.EntryOverride().ConfigOptions),
-	}, true
+	return moveOverrideSessionConfiguration(step.EntryOverride()), true
+}
+
+// moveOverrideSessionConfiguration is the pure move-override resolver shared
+// with move preview.
+func moveOverrideSessionConfiguration(override *wfmodels.StepEntryOverride) resolvedSessionConfiguration {
+	model, options := normalizeConfiguredSessionSettings(override.Model, override.ConfigOptions)
+	return resolvedSessionConfiguration{
+		target:    sessionConfigurationTarget{model: model, configOptions: options},
+		operation: wfmodels.ConfigureSessionSet,
+	}
 }
 
 func (s *Service) latestSession(ctx context.Context, session *models.TaskSession) *models.TaskSession {
@@ -118,44 +169,35 @@ func (s *Service) resolveWorkflowSessionConfigTarget(
 	taskID string,
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
-) (sessionConfigurationTarget, bool) {
+) (resolvedSessionConfiguration, bool) {
 	if step.EntryOverride().HasSessionConfig() {
 		return s.moveSessionConfigTarget(ctx, taskID, session, step)
 	}
 	action, ok := configureSessionAction(step)
 	if !ok {
-		return sessionConfigurationTarget{}, false
+		return resolvedSessionConfiguration{}, false
 	}
 	rules, err := wfmodels.ParseConfigureSessionRules(action)
 	if err != nil {
 		s.logger.Warn("skipping invalid configure_session action",
 			zap.String("task_id", taskID), zap.String("step_id", step.ID), zap.Error(err))
-		return sessionConfigurationTarget{}, false
+		return resolvedSessionConfiguration{}, false
 	}
-	original, err := s.originalTaskSession(ctx, taskID)
-	if err != nil {
-		s.logger.Warn("failed to resolve original task session for configure_session",
-			zap.String("task_id", taskID), zap.Error(err))
-		return sessionConfigurationTarget{}, false
-	}
-	if original == nil {
-		return sessionConfigurationTarget{}, false
-	}
-	if original.ID != session.ID {
+	if taskID != "" && session.TaskID != "" && taskID != session.TaskID {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
-			"This step's session settings were not applied because workflow routing is using a different session tab.")
-		return sessionConfigurationTarget{}, false
+			"This step's session settings were not applied because the session does not belong to this task.")
+		return resolvedSessionConfiguration{}, false
 	}
 	if session.IsPassthrough {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
-			"This step's ACP session settings were not applied because the original agent uses passthrough mode.")
-		return sessionConfigurationTarget{}, false
+			"This step's ACP session settings were not applied because the active agent uses passthrough mode.")
+		return resolvedSessionConfiguration{}, false
 	}
 	agentName := sessionAgentFamily(session)
 	if agentName == "" {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
-			"This step's session settings were not applied because the original agent family is unknown.")
-		return sessionConfigurationTarget{}, false
+			"This step's session settings were not applied because the active agent family is unknown.")
+		return resolvedSessionConfiguration{}, false
 	}
 	selection := s.selectConfigureSessionRule(rules, agentName)
 	if selection.rule == nil {
@@ -166,18 +208,113 @@ func (s *Service) resolveWorkflowSessionConfigTarget(
 		if selection.warning != "" {
 			s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID, selection.warning)
 		}
-		return sessionConfigurationTarget{}, false
+		return resolvedSessionConfiguration{}, false
 	}
 	if selection.rule.Operation == wfmodels.ConfigureSessionKeep {
-		return sessionConfigurationTarget{}, false
+		return resolvedSessionConfiguration{}, false
 	}
-	target, ok := sessionConfigurationTargetForRule(session, *selection.rule)
+	resolved, ok := resolveConfigureSessionTarget(session, *selection.rule)
 	if !ok {
-		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
-			"This step requested restoring the original session settings, but no immutable original configuration is available.")
-		return sessionConfigurationTarget{}, false
+		if !startingConfigCaptureInProgress(session) {
+			s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
+				"This step's session settings restoration is unavailable because this legacy or incomplete session has no trustworthy starting configuration.")
+		}
+		return resolvedSessionConfiguration{}, false
 	}
-	return target, true
+	if resolved.operation != wfmodels.ConfigureSessionSet {
+		resolved.target = filterUnchangedRestoreTarget(session, resolved.target)
+		if resolved.target.isZero() {
+			return resolvedSessionConfiguration{}, false
+		}
+	}
+	if resolved.target.isZero() {
+		return resolvedSessionConfiguration{}, false
+	}
+	return resolved, true
+}
+
+// resolveConfigureSessionTarget is the pure rule-to-settings resolver shared
+// with move preview. It never reads provider state or writes metadata.
+func resolveConfigureSessionTarget(
+	session *models.TaskSession,
+	rule wfmodels.ConfigureSessionRule,
+) (resolvedSessionConfiguration, bool) {
+	if rule.Operation == wfmodels.ConfigureSessionSet {
+		model, options := normalizeConfiguredSessionSettings(rule.Model, rule.ConfigOptions)
+		return resolvedSessionConfiguration{
+			target:    sessionConfigurationTarget{model: model, configOptions: options},
+			operation: wfmodels.ConfigureSessionSet,
+		}, true
+	}
+	if session == nil {
+		return resolvedSessionConfiguration{}, false
+	}
+	if rule.Operation != wfmodels.ConfigureSessionRestoreOriginal &&
+		rule.Operation != wfmodels.ConfigureSessionRestoreUserSettings {
+		return resolvedSessionConfiguration{}, false
+	}
+	original, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata)
+	if !ok {
+		return resolvedSessionConfiguration{}, false
+	}
+	model, options := normalizeConfiguredSessionSettings(original.Model, original.ConfigOptions)
+	resolved := resolvedSessionConfiguration{
+		target:    sessionConfigurationTarget{model: model, configOptions: options},
+		operation: rule.Operation,
+	}
+	if rule.Operation != wfmodels.ConfigureSessionRestoreUserSettings {
+		return resolved, true
+	}
+	preferences, _ := models.LoadUserSessionSettings(session.Metadata)
+	manualModel, manualOptions := normalizeConfiguredSessionSettings(preferences.Model, preferences.ConfigOptions)
+	if manualModel != "" {
+		resolved.target.model = manualModel
+		resolved.appliedManual = true
+	}
+	if len(manualOptions) > 0 {
+		if resolved.target.configOptions == nil {
+			resolved.target.configOptions = make(map[string]string, len(manualOptions))
+		}
+		for id, value := range manualOptions {
+			resolved.target.configOptions[id] = value
+		}
+		resolved.appliedManual = true
+	}
+	return resolved, true
+}
+
+func startingConfigCaptureInProgress(session *models.TaskSession) bool {
+	if session == nil || !models.SessionStartingConfigCapturePending(session.Metadata) {
+		return false
+	}
+	return session.State == models.TaskSessionStateCreated ||
+		session.State == models.TaskSessionStateStarting
+}
+
+func filterUnchangedRestoreTarget(
+	session *models.TaskSession,
+	target sessionConfigurationTarget,
+) sessionConfigurationTarget {
+	effective, _ := models.LoadEffectiveSessionRuntimeConfig(session)
+	filtered := sessionConfigurationTarget{}
+	modelChanging := target.model != "" && target.model != strings.TrimSpace(effective.Model)
+	if modelChanging {
+		filtered.model = target.model
+	}
+	for id, value := range target.configOptions {
+		// A model change can reset options to provider defaults. Reapply every
+		// required option so the resulting model reaches the target state.
+		if !modelChanging {
+			if current, ok := effective.ConfigOptions[id]; ok && strings.TrimSpace(current) == value {
+				continue
+			}
+		}
+		if filtered.configOptions == nil {
+			filtered.configOptions = make(map[string]string)
+		}
+		filtered.configOptions[id] = value
+	}
+	return filtered
 }
 
 // configureSessionRuleSelection is the outcome of choosing the rule that governs
@@ -369,9 +506,10 @@ func (s *Service) persistWorkflowSessionConfigBeforeStart(
 	taskID string,
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
+	owner models.SessionRuntimeConfigOwner,
 	target sessionConfigurationTarget,
 ) {
-	if err := s.persistWorkflowSessionConfigOverride(ctx, session.ID, target); err != nil {
+	if err := s.persistWorkflowSessionConfigOverride(ctx, session.ID, owner, target); err != nil {
 		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
 			"The requested session settings could not be saved for the next agent start.")
 	}
@@ -379,36 +517,128 @@ func (s *Service) persistWorkflowSessionConfigBeforeStart(
 
 func (s *Service) applyLiveWorkflowSessionConfig(
 	ctx context.Context,
-	sessionID string,
+	session *models.TaskSession,
+	owner models.SessionRuntimeConfigOwner,
 	target sessionConfigurationTarget,
 ) []string {
 	failed := make([]string, 0)
 	applied := sessionConfigurationTarget{configOptions: make(map[string]string)}
 	if target.model != "" {
-		if err := s.agentManager.SetSessionModelBySessionID(ctx, sessionID, target.model); err != nil {
-			failed = append(failed, "model")
+		if confirmed, err := s.applyLiveWorkflowSessionModel(ctx, session.ID, target.model); err != nil || !confirmed {
+			failed = append(failed, sessionModelConfigKey)
 		} else {
 			applied.model = target.model
 		}
 	}
-	setter, supported := s.agentManager.(sessionConfigOptionSetter)
-	for configID, value := range target.configOptions {
-		if !supported {
+	state := liveWorkflowSessionModelState(s.agentManager, session.ID)
+	if target.model != "" && applied.model == target.model && state != nil &&
+		state.CurrentModelID != "" && state.CurrentModelID != target.model {
+		// The provider has not published the new model's option catalog yet.
+		// Do not reject options against the previous model's catalog.
+		state = nil
+	}
+	for _, configID := range sortedSessionConfigOptionKeys(target.configOptions) {
+		value := target.configOptions[configID]
+		if stateOptionCatalogKnown(state) && !workflowOptionAdvertised(state, configID) {
 			failed = append(failed, configID)
 			continue
 		}
-		if err := setter.SetSessionConfigOptionBySessionID(ctx, sessionID, configID, value); err != nil {
+		confirmed, err := s.applyLiveWorkflowSessionConfigOption(ctx, session.ID, configID, value)
+		if err != nil || !confirmed {
 			failed = append(failed, configID)
 			continue
 		}
 		applied.configOptions[configID] = value
 	}
 	if applied.model != "" || len(applied.configOptions) > 0 {
-		if err := s.persistWorkflowSessionConfigOverride(ctx, sessionID, applied); err != nil {
-			failed = append(failed, "settings persistence")
+		if err := s.persistWorkflowSessionConfigOverride(ctx, session.ID, owner, applied); err != nil {
+			failed = append(failed, "settings persistence (applied values may not survive restart)")
 		}
 	}
 	return failed
+}
+
+func (s *Service) applyLiveWorkflowSessionModel(
+	ctx context.Context,
+	sessionID, modelID string,
+) (bool, error) {
+	if setter, ok := s.agentManager.(sessionModelConfigurationResultSetter); ok {
+		result, err := setter.SetSessionModelBySessionIDWithResult(ctx, sessionID, modelID)
+		if err != nil {
+			return false, err
+		}
+		return confirmationResult(result, modelID), nil
+	}
+	if err := s.agentManager.SetSessionModelBySessionID(ctx, sessionID, modelID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) applyLiveWorkflowSessionConfigOption(
+	ctx context.Context,
+	sessionID, configID, value string,
+) (bool, error) {
+	if setter, ok := s.agentManager.(sessionConfigOptionConfigurationResultSetter); ok {
+		result, err := setter.SetSessionConfigOptionBySessionIDWithResult(ctx, sessionID, configID, value)
+		if err != nil {
+			return false, err
+		}
+		return confirmationResult(result, value), nil
+	}
+	setter, ok := s.agentManager.(sessionConfigOptionSetter)
+	if !ok {
+		return false, nil
+	}
+	if err := setter.SetSessionConfigOptionBySessionID(ctx, sessionID, configID, value); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func confirmationResult(result agentruntime.SessionConfigurationResult, requested string) bool {
+	return result.Confirmed && result.Effective == requested
+}
+
+func liveWorkflowSessionModelState(manager interface{}, sessionID string) *agentruntime.CachedModelState {
+	reader, ok := manager.(sessionModelStateReader)
+	if !ok {
+		return nil
+	}
+	return reader.GetModelStateForSession(sessionID)
+}
+
+func stateOptionCatalogKnown(state *agentruntime.CachedModelState) bool {
+	return state != nil && !state.ConfigOptionsDisplayOnly &&
+		(len(state.ConfigOptions) > 0 || state.ConfigOptionsSettled)
+}
+
+func workflowOptionAdvertised(state *agentruntime.CachedModelState, configID string) bool {
+	if state == nil {
+		return true
+	}
+	for _, option := range state.ConfigOptions {
+		if option.ID != configID {
+			continue
+		}
+		if strings.EqualFold(option.Category, sessionModelConfigKey) ||
+			strings.EqualFold(option.Category, sessionModeConfigKey) ||
+			strings.EqualFold(option.ID, sessionModelConfigKey) ||
+			strings.EqualFold(option.ID, sessionModeConfigKey) {
+			return false
+		}
+		return option.Type == "" || strings.EqualFold(option.Type, "select")
+	}
+	return false
+}
+
+func sortedSessionConfigOptionKeys(options map[string]string) []string {
+	keys := make([]string, 0, len(options))
+	for key := range options {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func configureSessionAction(step *wfmodels.WorkflowStep) (wfmodels.OnEnterAction, bool) {
@@ -427,60 +657,81 @@ func sessionAgentFamily(session *models.TaskSession) string {
 	return strings.TrimSpace(stringFromAny(session.AgentProfileSnapshot["agent_name"]))
 }
 
-func sessionConfigurationTargetForRule(session *models.TaskSession, rule wfmodels.ConfigureSessionRule) (sessionConfigurationTarget, bool) {
-	if rule.Operation == wfmodels.ConfigureSessionSet {
-		return sessionConfigurationTarget{model: strings.TrimSpace(rule.Model), configOptions: cleanSessionConfigOptions(rule.ConfigOptions)}, true
-	}
-	original, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata)
-	if !ok {
-		return sessionConfigurationTarget{}, false
-	}
-	return sessionConfigurationTarget{model: original.Model, configOptions: cleanSessionConfigOptions(original.ConfigOptions)}, true
-}
-
-func cleanSessionConfigOptions(options map[string]string) map[string]string {
+func normalizeConfiguredSessionSettings(
+	model string,
+	options map[string]string,
+) (string, map[string]string) {
+	model = strings.TrimSpace(model)
 	if len(options) == 0 {
-		return nil
+		return model, nil
 	}
 	clean := make(map[string]string, len(options))
-	for key, value := range options {
-		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(value)
-		if key == "" || value == "" || key == "model" || key == "mode" {
+	for rawKey, rawValue := range options {
+		key := strings.TrimSpace(rawKey)
+		value := strings.TrimSpace(rawValue)
+		if key == "" || value == "" || key == sessionModeConfigKey {
+			continue
+		}
+		if key == sessionModelConfigKey {
+			if model == "" {
+				model = value
+			}
 			continue
 		}
 		clean[key] = value
 	}
 	if len(clean) == 0 {
-		return nil
+		return model, nil
 	}
-	return clean
+	return model, clean
 }
 
-func (s *Service) persistWorkflowSessionConfigOverride(ctx context.Context, sessionID string, target sessionConfigurationTarget) error {
+func (s *Service) persistWorkflowSessionConfigOverride(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	target sessionConfigurationTarget,
+) error {
 	if s.repo == nil {
 		return fmt.Errorf("session repository is unavailable")
 	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	writer, ok := s.repo.(sessionRuntimeConfigRouteWriter)
+	if !ok {
+		return fmt.Errorf("session repository does not support route-guarded runtime configuration updates")
+	}
+	changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+		ctx, sessionID, owner, func(metadata map[string]interface{}) {
+			overrides, _ := models.LoadSessionRuntimeConfigOverrides(metadata)
+			if target.model != "" {
+				overrides.Model = target.model
+				delete(overrides.ConfigOptions, sessionModelConfigKey)
+			}
+			if len(target.configOptions) > 0 {
+				if overrides.ConfigOptions == nil {
+					overrides.ConfigOptions = make(map[string]string, len(target.configOptions))
+				}
+				for key, value := range target.configOptions {
+					if key == "" || value == "" || key == sessionModelConfigKey ||
+						key == sessionModeConfigKey {
+						continue
+					}
+					overrides.ConfigOptions[key] = value
+				}
+			}
+			if overrides.IsZero() {
+				delete(metadata, models.SessionMetaKeyRuntimeConfigOverrides)
+				return
+			}
+			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = overrides
+		},
+	)
 	if err != nil {
 		return err
 	}
-	if session == nil {
-		return fmt.Errorf("session %q not found", sessionID)
+	if !changed {
+		return fmt.Errorf("session route changed while applying workflow session settings")
 	}
-	overrides, _ := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
-	if target.model != "" {
-		overrides.Model = target.model
-	}
-	if len(target.configOptions) > 0 {
-		if overrides.ConfigOptions == nil {
-			overrides.ConfigOptions = make(map[string]string)
-		}
-		for key, value := range target.configOptions {
-			overrides.ConfigOptions[key] = value
-		}
-	}
-	return s.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyRuntimeConfigOverrides, overrides)
+	return nil
 }
 
 // originalTaskSession returns the immutable task-initial session. The marker

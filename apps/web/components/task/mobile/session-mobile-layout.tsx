@@ -12,6 +12,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { PhoneChatSession } from "./phone-chat-session";
+import { useIntegratedControl } from "@/components/integrated-control/integrated-control-provider";
 import { SessionMobileTopBar } from "./session-mobile-top-bar";
 import { MobileTaskViewSwitcher } from "./mobile-task-view-switcher";
 import { useMobileTaskViewActivation } from "@/hooks/domains/task/use-mobile-task-view-activation";
@@ -404,7 +406,7 @@ export function MobilePanelArea({
       )}
       {currentMobilePanel === "plan" && <MobilePlanPanel taskId={activeTaskId} />}
       {currentMobilePanel === "changes" && (
-        <div className="flex-1 min-h-0 flex flex-col p-2">
+        <div className="flex-1 min-h-0 flex flex-col">
           <MobileChangesPanel
             selectedDiff={selectedDiff}
             onClearSelected={handleClearSelectedDiff}
@@ -920,68 +922,77 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     onSelect: handleMobilePanelChange,
     focusContent,
   });
+  const integrated = useIntegratedControl();
+  const headerOwnsActions =
+    effectiveMobilePanel === "chat" &&
+    sessionKind === "managed" &&
+    activeTaskId &&
+    !props.isArchived &&
+    !integrated?.active;
   return (
-    <div className="relative h-full min-h-0 bg-background" data-testid="mobile-task-layout">
-      <MobileTopBarSticky
-        {...props}
-        activeTaskId={activeTaskId}
-        effectiveSessionId={effectiveSessionId}
-        onTaskPickerClick={handleMenuClick}
-        taskPickerOpen={isTaskSwitcherOpen}
-        showApproveButton={showApproveButton}
-        onApprove={handleApprove}
-        views={
-          <MobileTaskViewSwitcher
-            sessionId={effectiveSessionId}
-            taskId={activeTaskId}
-            sessionKind={sessionKind}
-            activePanel={effectiveMobilePanel}
-            onPanelChange={handleMobilePanelChange}
-            onPanelSelected={focusContent}
-            planBadge={hasUnseenPlanUpdate}
-            changesBadge={totalChangesCount}
-            hasReview={reviews.length > 0}
-            taskCanvases={props.taskCanvases}
-            onOpenCanvas={props.onOpenCanvas}
-          />
-        }
-      />
-      <MobilePanelArea
-        contentRef={contentRef}
-        currentMobilePanel={effectiveMobilePanel}
-        activeTaskId={activeTaskId}
-        isPassthroughMode={isPassthroughMode}
-        effectiveSessionId={effectiveSessionId}
-        selectedFile={selectedFile}
-        selectedFilePreview={selectedFilePreview}
-        selectedDiff={selectedDiff}
-        onOpenHistoricalDiff={handleOpenHistoricalDiff}
-        onCloseHistoricalDiff={handleCloseHistoricalDiff}
-        handleOpenFileFromChat={handleOpenFileFromChat}
-        handleClearSelectedDiff={handleClearSelectedDiff}
-        handleOpenFile={handleOpenFile}
-        handleCloseFileViewer={handleCloseFileViewer}
-        handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
-        onNavigateToPrompt={handleNavigateToPrompt}
-        onScrollTargetConsumed={handleMobileScrollTargetConsumed}
-        mobileScrollTarget={mobileScrollTarget}
-        topPadding={mobilePanelTopPadding(
-          Boolean(props.hasSharedTaskError),
-          Boolean(props.hasPageLevelFeedback),
-        )}
-        reviews={reviews}
-        selectedReview={selectedReview}
-        onSelectReview={selectReview}
-      />
-      <MobileTerminalKeybar
-        sessionId={effectiveSessionId}
-        visible={effectiveMobilePanel === "terminal"}
-      />
-      <SessionMobileReviewDialog
-        sessionId={effectiveSessionId}
-        taskId={activeTaskId}
-        onOpenFile={handleOpenFileFromChat}
-      />
-    </div>
+    <PhoneChatSession value={headerOwnsActions ? effectiveSessionId : null}>
+      <div className="relative h-full min-h-0 bg-background" data-testid="mobile-task-layout">
+        <MobileTopBarSticky
+          {...props}
+          activeTaskId={activeTaskId}
+          effectiveSessionId={effectiveSessionId}
+          onTaskPickerClick={handleMenuClick}
+          taskPickerOpen={isTaskSwitcherOpen}
+          showApproveButton={showApproveButton}
+          onApprove={handleApprove}
+          views={
+            <MobileTaskViewSwitcher
+              sessionId={effectiveSessionId}
+              taskId={activeTaskId}
+              sessionKind={sessionKind}
+              activePanel={effectiveMobilePanel}
+              onPanelChange={handleMobilePanelChange}
+              onPanelSelected={focusContent}
+              planBadge={hasUnseenPlanUpdate}
+              changesBadge={totalChangesCount}
+              hasReview={reviews.length > 0}
+              taskCanvases={props.taskCanvases}
+              onOpenCanvas={props.onOpenCanvas}
+            />
+          }
+        />
+        <MobilePanelArea
+          contentRef={contentRef}
+          currentMobilePanel={effectiveMobilePanel}
+          activeTaskId={activeTaskId}
+          isPassthroughMode={isPassthroughMode}
+          effectiveSessionId={effectiveSessionId}
+          selectedFile={selectedFile}
+          selectedFilePreview={selectedFilePreview}
+          selectedDiff={selectedDiff}
+          onOpenHistoricalDiff={handleOpenHistoricalDiff}
+          onCloseHistoricalDiff={handleCloseHistoricalDiff}
+          handleOpenFileFromChat={handleOpenFileFromChat}
+          handleClearSelectedDiff={handleClearSelectedDiff}
+          handleOpenFile={handleOpenFile}
+          handleCloseFileViewer={handleCloseFileViewer}
+          handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
+          onNavigateToPrompt={handleNavigateToPrompt}
+          onScrollTargetConsumed={handleMobileScrollTargetConsumed}
+          mobileScrollTarget={mobileScrollTarget}
+          topPadding={mobilePanelTopPadding(
+            Boolean(props.hasSharedTaskError),
+            Boolean(props.hasPageLevelFeedback),
+          )}
+          reviews={reviews}
+          selectedReview={selectedReview}
+          onSelectReview={selectReview}
+        />
+        <MobileTerminalKeybar
+          sessionId={effectiveSessionId}
+          visible={effectiveMobilePanel === "terminal"}
+        />
+        <SessionMobileReviewDialog
+          sessionId={effectiveSessionId}
+          taskId={activeTaskId}
+          onOpenFile={handleOpenFileFromChat}
+        />
+      </div>
+    </PhoneChatSession>
   );
 });

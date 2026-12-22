@@ -139,6 +139,11 @@ func (m *Manager) reconcileAndMaterializeCursorProjectMCPWithClient(
 	if err := prepCtx.Err(); err != nil {
 		return err
 	}
+	// Superseded inventory must not wait behind a newer native command.
+	// Reconciliation rechecks the generation under the mutation lock.
+	if !cursorProjectMCPPreparationIsCurrent(workspaceKey, generation) {
+		return nil
+	}
 	release, err := acquireCursorMCPWorkspacePreparation(prepCtx, workspaceKey)
 	if err != nil {
 		return err
@@ -165,6 +170,11 @@ func (m *Manager) reconcileCursorProjectMCPFiles(
 	projectMCPDir := filepath.Join(workspaceDir, ".cursor")
 	projectMCPPath := filepath.Join(projectMCPDir, "mcp.json")
 	ownershipPath := filepath.Join(projectMCPDir, ".kandev-mcp-imports.json")
+	lock, err := acquirePassthroughMCPFileLock(ctx, projectMCPPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = releasePassthroughMCPFileLock(lock) }()
 	cursorProjectMCPMutex.Lock()
 	defer cursorProjectMCPMutex.Unlock()
 	if err := ctx.Err(); err != nil {

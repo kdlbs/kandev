@@ -1,0 +1,26 @@
+✔ native-candidate unions both trees per project and verifies cumulative merge identities (1128.290117ms)
+✔ seeded-misses preserves repeated failures, collection failures, recoveries and incomplete joins (5.812102ms)
+✔ replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing (3.365715ms)
+✔ promotion eligibility requires a verified nonempty strict subset of full discovery (0.740476ms)
+✔ broad-fallback audits unchanged host importer, five single-file edits and proof boundaries (181.231769ms)
+✔ broad-fallback retains both move paths, deletion reasons and raw matches after injected identity failures (114.513627ms)
+✔ broad-fallback rejects unverifiable or dirty checkouts and isolates the native worker environment (80.33044ms)
+✔ broad-fallback clears inherited Git environment overrides (105.887056ms)
+✔ isolated-source verifies unfiltered direct/transitive matches and retains conservative full fallback (140675.884276ms)
+✔ timing profiles enforce bounded identities, hashes, durations, and compatibility (27.102288ms)
+✔ snapshot digest binds the frozen source and producer and rejects corruption (17.636837ms)
+✔ allocation is deterministic, complete, disjoint, and discounts stale file estimates (6.559731ms)
+✔ cold timing input preserves the supplied complete native shard plan (0.73756ms)
+✔ empty and one-file inventories remain deterministic and complete (0.237241ms)
+✔ gate reconciliation binds both complete shard reports to the frozen input and native outcomes (0.993046ms)
+✔ native JSON reconciliation preserves repeated titles as multiplicities (0.746367ms)
+✔ compare mode requires identical complete project, file, test, and outcome evidence (2.209857ms)
+✔ compare CLI reads complete artifact sets and exits nonzero on an outcome regression (93.299112ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 142448.326385

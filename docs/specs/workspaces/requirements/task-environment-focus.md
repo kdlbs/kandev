@@ -12,7 +12,7 @@ owners:
 
 The Environment panel explains what Kandev configures for a task and which changes still need a fresh agent environment. Workspaces owns secret visibility and repository binding scope. The [repository secrets lifecycle](repository-secrets.md#runtime-lifecycle) and [Shared secret rules](shared-secrets.md) remain authoritative.
 
-This revision supersedes REQ-WORKSPACES-TASK-ENV-MANAGER-001 through REQ-WORKSPACES-TASK-ENV-MANAGER-007 from the original contributor proposal. Those identifiers are retired. The [delivery plan](../../../plans/task-environment-focus/plan.md) tracks the change.
+This revision supersedes REQ-WORKSPACES-TASK-ENV-MANAGER-001 through REQ-WORKSPACES-TASK-ENV-MANAGER-007 from the original contributor proposal. Those identifiers are retired. The [delivery plan](../../../plans/task-environment-focus/plan.md) tracks the change. The [slot freshness follow-up](../../../plans/workspace-slot-freshness/plan.md) covers effective workspace credentials.
 
 ## Terminology
 
@@ -50,10 +50,10 @@ This revision supersedes REQ-WORKSPACES-TASK-ENV-MANAGER-001 through REQ-WORKSPA
 
 #### Acceptance criteria
 
-- **AC-WORKSPACES-TASK-ENV-MANAGER-010.1:** For a session with a reliable provisioning record, show added, removed and changed keys. Distinguish a changed definition from a rotated secret. Ignore unrelated secrets and inactive definitions. The comparison shall survive page reload and warm resume.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-010.1:** For a session with a reliable provisioning record, show added, removed and changed keys. Distinguish a changed definition from a rotated secret. For an effective workspace slot, changing its target changes the definition even when the values match. Writing a value to the same target counts as rotation. Ignore unrelated secrets, unchanged bindings and inactive definitions. The comparison shall survive page reload and warm resume.
 - **AC-WORKSPACES-TASK-ENV-MANAGER-010.2:** When a change is pending, the panel and active task chat shall warn that the agent needs a freshly provisioned environment. Chat shall link to the panel without exposing key names or values. Saving, reopening chat or resuming a warm session shall not clear a verified difference. Never offer an unverified reload or trigger a reset.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-010.3:** The panel shall distinguish no environment, checking, unknown and verified current. Missing, stale, invalid or failed records and failed checks shall never imply current. A failed check shall offer retry. A successful comparison with matching settings shall clear the warning, including after fresh provisioning.
-- **AC-WORKSPACES-TASK-ENV-MANAGER-010.4:** An authorized change to a binding, referenced secret or selected profile shall refresh the active session’s status even with the panel closed. On reconnect or return to the task, recover missed changes. Ignore late responses from another session or older request. Personal secret changes shall remain private.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-010.3:** The panel shall distinguish no environment, checking, unknown and verified current. Missing, stale, invalid or failed records and failed checks shall never imply current. A still-declared unbound slot, an unverifiable target or incomplete or legacy launch evidence shall yield unknown. A failed check shall offer retry. A successful comparison with matching settings shall clear the warning, including after fresh provisioning.
+- **AC-WORKSPACES-TASK-ENV-MANAGER-010.4:** An authorized change to a binding (including workspace slot edits and unbinding), referenced secret or selected profile shall refresh the active session’s status even with the panel closed. On reconnect or return to the task, recover missed changes. Ignore late responses from another session or older request. Personal secret changes shall remain private.
 
 ## Out of scope
 

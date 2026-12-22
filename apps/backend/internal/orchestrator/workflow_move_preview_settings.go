@@ -29,9 +29,7 @@ func applyPreviewConfigureSession(
 			input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_skipped", nil))
 			return
 		}
-		applyPreviewConfigurationTarget(after, afterKnown, afterSource, sessionConfigurationTarget{
-			model: override.Model, configOptions: cleanSessionConfigOptions(override.ConfigOptions),
-		}, wfmodels.ConfigureSessionSet)
+		applyPreviewConfigurationTarget(after, afterKnown, afterSource, moveOverrideSessionConfiguration(override))
 		*afterSource = previewSourceMoveOverride
 		return
 	}
@@ -44,28 +42,39 @@ func applyPreviewConfigureSession(
 		input.Notices = append(input.Notices, workflowMovePreviewNotice("invalid_session_configuration", nil))
 		return
 	}
-	var rule *wfmodels.ConfigureSessionRule
+	var resolved resolvedSessionConfiguration
 	if target == nil {
 		if outcome != WorkflowMovePreviewOutcomeCreateNew || input.SourceSession != nil {
 			return
 		}
-		rule = previewFreshConfigureSessionRule(input, rules)
-	} else {
+		if input.TargetPassthrough {
+			input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_skipped", nil))
+			return
+		}
+		rule := previewFreshConfigureSessionRule(input, rules)
+		if rule == nil || rule.Operation != wfmodels.ConfigureSessionSet {
+			return
+		}
 		var ok bool
-		rule, ok = previewConfigureSessionRule(target, input, rules)
+		resolved, ok = resolveConfigureSessionTarget(nil, *rule)
 		if !ok {
 			return
 		}
+	} else {
+		rule, ok := previewConfigureSessionRule(target, input, rules)
+		if !ok || rule == nil || rule.Operation == wfmodels.ConfigureSessionKeep {
+			return
+		}
+		resolved, ok = resolveConfigureSessionTarget(target, *rule)
+		if !ok {
+			input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("missing_original_snapshot", nil))
+			return
+		}
 	}
-	if rule == nil || rule.Operation == wfmodels.ConfigureSessionKeep {
+	if resolved.target.isZero() {
 		return
 	}
-	targetConfig, ok := sessionConfigurationTargetForRule(target, *rule)
-	if !ok {
-		input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_unavailable", nil))
-		return
-	}
-	applyPreviewConfigurationTarget(after, afterKnown, afterSource, targetConfig, rule.Operation)
+	applyPreviewConfigurationTarget(after, afterKnown, afterSource, resolved)
 }
 
 func previewFreshConfigureSessionRule(
@@ -82,8 +91,10 @@ func previewFreshConfigureSessionRule(
 		}
 		return nil
 	}
-	if selection.rule.Operation == wfmodels.ConfigureSessionRestoreOriginal {
-		input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_unavailable", nil))
+	if selection.rule.Operation == wfmodels.ConfigureSessionRestoreOriginal ||
+		selection.rule.Operation == wfmodels.ConfigureSessionRestoreUserSettings {
+		// A predicted new session starts from its launch values, so restoration
+		// is a no-op and needs no missing-snapshot notice.
 		return nil
 	}
 	return selection.rule
@@ -93,9 +104,9 @@ func applyPreviewConfigurationTarget(
 	after *models.SessionRuntimeConfig,
 	afterKnown *bool,
 	afterSource *string,
-	targetConfig sessionConfigurationTarget,
-	operation wfmodels.ConfigureSessionOperation,
+	resolved resolvedSessionConfiguration,
 ) {
+	targetConfig := resolved.target
 	if targetConfig.model != "" {
 		after.Model = targetConfig.model
 	}
@@ -107,11 +118,18 @@ func applyPreviewConfigurationTarget(
 			after.ConfigOptions[key] = value
 		}
 	}
-	*afterKnown = *afterKnown || targetConfig.model != "" || len(targetConfig.configOptions) > 0
-	if operation == wfmodels.ConfigureSessionRestoreOriginal {
+	*afterKnown = *afterKnown || !targetConfig.isZero()
+	switch resolved.operation {
+	case wfmodels.ConfigureSessionRestoreOriginal:
 		*afterSource = "original"
-	} else {
-		*afterSource = "step_rule"
+	case wfmodels.ConfigureSessionRestoreUserSettings:
+		if resolved.appliedManual {
+			*afterSource = previewSourceStepRule
+		} else {
+			*afterSource = "original"
+		}
+	default:
+		*afterSource = previewSourceStepRule
 	}
 }
 
@@ -120,15 +138,7 @@ func previewConfigureSessionRule(
 	input *workflowMovePreviewInput,
 	rules []wfmodels.ConfigureSessionRule,
 ) (*wfmodels.ConfigureSessionRule, bool) {
-	original := input.OriginalSession
-	if original == nil {
-		original = previewOriginalFromSessions(input.Sessions)
-	}
-	if original == nil {
-		input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("missing_original_snapshot", nil))
-		return nil, false
-	}
-	if original.ID != target.ID || target.IsPassthrough || input.TargetPassthrough {
+	if target.IsPassthrough || input.TargetPassthrough {
 		input.Notices = appendPreviewNoticeOnce(input.Notices, workflowMovePreviewNotice("session_configuration_skipped", nil))
 		return nil, false
 	}
@@ -145,13 +155,6 @@ func previewConfigureSessionRule(
 		return nil, false
 	}
 	return selection.rule, true
-}
-
-func previewOriginalFromSessions(sessions []*models.TaskSession) *models.TaskSession {
-	if original, resolved := markedOriginalTaskSession(sessions); resolved {
-		return original
-	}
-	return legacyOriginalTaskSession(sessions)
 }
 
 func applyPreviewSessionMode(

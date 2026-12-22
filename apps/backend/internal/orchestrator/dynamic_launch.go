@@ -138,7 +138,8 @@ func (d *dynamicTaskDownstream) Launch(
 		return dynamicruntime.DownstreamExecution{}, err
 	}
 	defer releaseDispatchCommit()
-	execution, err := d.service.executor.LaunchPreparedSession(dispatchCtx, d.task, d.sessionID, options)
+	launchCtx := withBootstrapFailureTurnID(dispatchCtx, options.TurnID)
+	execution, err := d.service.executor.LaunchPreparedSession(launchCtx, d.task, d.sessionID, options)
 	if err != nil {
 		return dynamicruntime.DownstreamExecution{}, classifyDynamicLaunchFailure(err, launch.ExecutionProfileID, d.service.config.ProviderKeywordContext)
 	}
@@ -628,9 +629,10 @@ func (s *Service) launchConcretePreparedSession(
 	if options.StartAgent && (options.Prompt != "" || len(options.Attachments) > 0) {
 		s.beginInitialPromptAttempt(ctx, sessionID, false)
 	}
-	execution, err := s.executor.LaunchPreparedSession(dispatchCtx, task, sessionID, options)
+	launchCtx := withBootstrapFailureTurnID(dispatchCtx, options.TurnID)
+	execution, err := s.executor.LaunchPreparedSession(launchCtx, task, sessionID, options)
 	if execution != nil {
-		s.bindPromptAttemptToExecution(dispatchCtx, sessionID, execution.AgentExecutionID)
+		s.bindPromptAttemptToExecution(launchCtx, sessionID, execution.AgentExecutionID)
 	}
 	return execution, err
 }
@@ -958,6 +960,9 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	// healthy session), and only fires for a route genuinely stranded
 	// mid-launch.
 	generation := session.RouteGeneration
+	// Registered before the action_required guard so it runs after it and
+	// sees the route's final recovery state.
+	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, classified)
 	handled := false
 	defer func() {
 		if !handled {

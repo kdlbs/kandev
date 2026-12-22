@@ -219,6 +219,15 @@ function generationFencedContext(
         resources,
         listener,
       ),
+    getWorkspaceLabels: () => (isCurrent() ? (host.context.getWorkspaceLabels?.() ?? []) : []),
+    subscribeWorkspaceLabels: (listener) => {
+      if (!isCurrent() || !host.context.subscribeWorkspaceLabels) return () => {};
+      return resources.track(
+        host.context.subscribeWorkspaceLabels((labels) => {
+          if (isCurrent()) listener(labels);
+        }),
+      );
+    },
     getTaskCreationContext: (workspaceId) =>
       isCurrent() ? host.context.getTaskCreationContext(workspaceId) : null,
     subscribeTaskCreationContext: (workspaceId, listener) => {

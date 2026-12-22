@@ -86,7 +86,7 @@ export function ChangesTimelineViewport<Row extends ChangesTimelineRowIdentity>(
       const visible = defaultRangeExtractor(range);
       const retainedIndex = focusedRowKey === null ? undefined : indexByKey.get(focusedRowKey);
       if (retainedIndex === undefined || visible.includes(retainedIndex)) return visible;
-      return [...new Set([...visible, retainedIndex])].sort((left, right) => left - right);
+      return [...visible, retainedIndex].sort((left, right) => left - right);
     },
     [focusedRowKey, indexByKey],
   );

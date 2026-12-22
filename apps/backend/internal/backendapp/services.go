@@ -347,6 +347,7 @@ func initCoreTaskServices(
 }
 
 func wireSidebarWorkspaceAccess(userSvc *userservice.Service, taskSvc *taskservice.Service) {
+	taskSvc.SetWorkspaceRepositoryRecentUseDeleter(userSvc)
 	userSvc.SetSidebarWorkspaceAccess(func(ctx context.Context) ([]string, error) {
 		workspaces, err := taskSvc.ListWorkspaces(ctx)
 		if err != nil {
@@ -454,6 +455,8 @@ func initOrgAndUnitServices(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "organization-units", unitErr); recordErr != nil {
 		return nil, nil, fmt.Errorf("initialize organization units: %w", recordErr)
 	}
+	unitSvc.SetAuthEnabled(cfg.Features.Auth)
+	unitSvc.SetTenancyEnabled(cfg.Features.MultiTenancy)
 	taskSvc.SetUnitPlacer(unitSvc)
 	taskSvc.SetUnitReach(unitSvc)
 	// Deleting an organization must take its unit tree with it.

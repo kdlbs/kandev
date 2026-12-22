@@ -177,7 +177,7 @@ original model** checkbox; work order 06 removes them.
       "setup": "A task on a step with the seeded profile and model",
       "action": "Open Step settings, choose Mock Smart, and move",
       "expected": "Controls open on predicted defaults, only the model is sent, the runtime model changes, and the original model stays",
-      "check": "TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides, TestOriginalStartupModel, step settings vitest, and the desktop defaults spec",
+      "check": "TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides, TestOriginalConfigurationSnapshot_RuntimeOverrideKeepsStartingModel, step settings vitest, and the desktop defaults spec",
       "surfaces": ["desktop"]
     }
   ]
@@ -200,7 +200,7 @@ in `~/.cache/kdev-control/runs/one-off-step-overrides/`.
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/task/service -run 'TestService_MoveTaskWithOptionsReplacesMarkerWhileStartWaits')
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/task/repository/sqlite -run 'DeferredMove')
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/orchestrator -run 'TestPreviewWorkflowMove_DefaultsIgnoreTheirOwnOverrides')
-(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalStartupModel')
+(cd apps/backend && go test -trimpath -count=1 -v ./internal/agent/runtime/lifecycle -run 'TestOriginalConfigurationSnapshot_RuntimeOverrideKeepsStartingModel')
 (cd apps/web && pnpm exec vitest run components/task/workflow-move-step-settings.test.tsx components/task/workflow-move-step-settings-model.test.ts)
 (cd apps/web && pnpm run e2e:run --host -- --project=chromium --retries=0 tests/workflow/workflow-step-settings-move-defaults.spec.ts)
 ```

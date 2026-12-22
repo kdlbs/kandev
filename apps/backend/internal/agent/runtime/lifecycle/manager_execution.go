@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -182,8 +183,8 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 	if info.WorkspacePath == "" {
 		return nil, fmt.Errorf("%w: task environment %s has no workspace path yet", ErrSessionWorkspaceNotReady, taskEnvironmentID)
 	}
-	if err := validateWorkspaceInfoWithAdoption(ctx, info, true, m.worktreeMgr); err != nil {
-		return nil, fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
+	if err := m.validateWorkspacePreflight(ctx, info); err != nil {
+		return nil, err
 	}
 	if info.SessionID == "" {
 		return nil, fmt.Errorf("task environment %s has no task session", taskEnvironmentID)
@@ -509,8 +510,8 @@ func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, in
 	if info.WorkspacePath == "" {
 		return nil, fmt.Errorf("%w: session %s has no workspace path yet", ErrSessionWorkspaceNotReady, info.SessionID)
 	}
-	if err := validateWorkspaceInfoWithAdoption(ctx, info, true, m.worktreeMgr); err != nil {
-		return nil, fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
+	if err := m.validateWorkspacePreflight(ctx, info); err != nil {
+		return nil, err
 	}
 
 	m.logger.Info("creating execution for task session",
@@ -607,7 +608,7 @@ func (m *Manager) reuseWorkspaceExecution(
 // the selected Git checkout. Remote executors validate inside their backend
 // and are intentionally excluded from host filesystem inspection.
 func validateWorkspaceInfoForExecution(ctx context.Context, info *WorkspaceInfo) error {
-	return validateWorkspaceInfo(ctx, info, false)
+	return (&Manager{}).validateWorkspaceInfo(ctx, info, false)
 }
 
 // validateWorkspaceInfoForRecoveryPreflight defers only a possible managed
@@ -615,14 +616,21 @@ func validateWorkspaceInfoForExecution(ctx context.Context, info *WorkspaceInfo)
 // execution boundary always calls validateWorkspaceInfoForExecution after
 // admission and remains fail-closed when recovery is unavailable or skipped.
 func validateWorkspaceInfoForRecoveryPreflight(ctx context.Context, info *WorkspaceInfo) error {
-	return validateWorkspaceInfo(ctx, info, true)
+	return (&Manager{}).validateWorkspaceInfo(ctx, info, true)
 }
 
-func validateWorkspaceInfo(ctx context.Context, info *WorkspaceInfo, deferManagedCloneMismatch bool) error {
-	return validateWorkspaceInfoWithAdoption(ctx, info, deferManagedCloneMismatch, nil)
+func (m *Manager) validateWorkspacePreflight(ctx context.Context, info *WorkspaceInfo) error {
+	err := m.validateWorkspaceInfo(ctx, info, true)
+	if err == nil {
+		return nil
+	}
+	if missing, ok := err.(*prepareResultError); ok && errors.Is(missing, os.ErrNotExist) && workspaceRepositoryLinksSupported(info.ExecutorType) {
+		return fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, missing)
+	}
+	return fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
 }
 
-func validateWorkspaceInfoWithAdoption(ctx context.Context, info *WorkspaceInfo, deferManagedCloneMismatch bool, manager *worktree.Manager) error {
+func (m *Manager) validateWorkspaceInfo(ctx context.Context, info *WorkspaceInfo, deferManagedCloneMismatch bool) error {
 	if info == nil {
 		return nil
 	}
@@ -649,24 +657,23 @@ func validateWorkspaceInfoWithAdoption(ctx context.Context, info *WorkspaceInfo,
 		return ErrSessionWorkspaceNotReady
 	}
 	for index, repository := range info.WorkspaceRepositories {
-		if err := validateWorkspaceRepositoryInfo(ctx, info, index, repository, deferManagedCloneMismatch, manager); err != nil {
+		if err := m.validateWorkspaceRepositoryInfo(ctx, info, index, repository, deferManagedCloneMismatch); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateWorkspaceRepositoryInfo(
+func (m *Manager) validateWorkspaceRepositoryInfo(
 	ctx context.Context,
 	info *WorkspaceInfo,
 	index int,
 	repository WorkspaceRepositorySpec,
 	deferManagedCloneMismatch bool,
-	manager *worktree.Manager,
 ) error {
 	candidate := executionWorkspaceRepositoryCandidate(ctx, info, index, repository)
-	if manager != nil && info.ExecutorType == string(models.ExecutorTypeWorktree) {
-		adopted, err := manager.ValidateWorkspaceAdoptionForReuse(ctx, worktree.CreateRequest{
+	if m.worktreeMgr != nil && info.ExecutorType == string(models.ExecutorTypeWorktree) {
+		adopted, err := m.worktreeMgr.ValidateWorkspaceAdoptionForReuse(ctx, worktree.CreateRequest{
 			TaskEnvironmentID: info.TaskEnvironmentID, RepositoryID: repository.RepositoryID,
 			WorktreeID: repository.WorktreeID, BranchSlug: repository.BranchSlug,
 			BranchIdentitySlug: repository.BranchIdentitySlug,
@@ -676,17 +683,41 @@ func validateWorkspaceRepositoryInfo(
 		}
 	}
 	expected := localWorkspaceExpectedRepository(info, repository)
-	if workspaceRepositoryLinksSupported(info.ExecutorType) &&
-		workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders) == workspaceLayoutTaskRoot &&
-		len(info.WorkspaceFolders) > 0 && repository.WorkspaceRelativePath == "" {
+	validateSource, err := m.shouldValidateRegisteredSource(info, repository)
+	if err != nil {
+		return err
+	}
+	if validateSource {
 		// Reconciliation verifies or recreates owned entries before agentctl starts.
 		candidate = expected
 	}
-	err := validateLocalRepositoryWorkspace(ctx, candidate, expected)
+	if info.AgentProjectID == "" && localSecondaryRepository(info.ExecutorType, info.WorkspacePath, info.WorkspaceRepositories, index) {
+		err := validateLocalSecondaryCheckout(ctx, candidate, repository)
+		return describeMissingRepositoryPath(repository, err)
+	}
+	err = validateLocalRepositoryWorkspace(ctx, candidate, expected)
 	if err == nil || managedCloneMismatchCanDefer(ctx, info, repository, candidate, deferManagedCloneMismatch) {
 		return nil
 	}
-	return err
+	return describeMissingRepositoryPath(repository, err)
+}
+
+func (m *Manager) shouldValidateRegisteredSource(info *WorkspaceInfo, repository WorkspaceRepositorySpec) (bool, error) {
+	if !workspaceRepositoryLinksSupported(info.ExecutorType) || len(info.WorkspaceFolders) == 0 || repository.WorkspaceRelativePath != "" {
+		return false, nil
+	}
+	if info.AgentProjectID != "" {
+		return false, nil
+	}
+	layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+	if layout == workspaceLayoutTaskRoot {
+		return true, nil
+	}
+	owner := workspaceLinkOwner(info.TaskID, info.TaskDirName)
+	scratchID := m.scratchRepositoryWorkspaceID(
+		info.WorkspacePath, layout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
+	)
+	return managedRepositoryLinkRoot(info.WorkspacePath, layout, scratchID, owner)
 }
 
 func executionWorkspaceRepositoryCandidate(
@@ -709,6 +740,9 @@ func executionWorkspaceRepositoryCandidate(
 	case repository.WorkspaceRelativePath != "" || info.WorkspaceLayout == workspaceLayoutTaskRoot || info.WorkspaceLayout == workspaceLayoutKandevDirectory:
 		return workspaceRepositoryCandidate(info.WorkspacePath, info.WorkspaceLayout, repository.RepoName, repository.WorkspaceRelativePath)
 	case index > 0:
+		if workspaceRepositoryLinksSupported(info.ExecutorType) {
+			return filepath.Join(info.WorkspacePath, workspaceRepositoryEntryName(repository.RepoName))
+		}
 		if info.ExecutorType != string(models.ExecutorTypeWorktree) {
 			if _, err := localGitTopLevel(ctx, info.WorkspacePath); err == nil {
 				// Local multi-repository sessions keep the primary checkout as
@@ -1142,7 +1176,7 @@ func (m *Manager) createExecutionWithMode(
 		}()
 	}
 	operationCtx = m.launchSecretContext(operationCtx, &LaunchRequest{WorkspaceID: info.WorkspaceID, TaskID: taskID, SessionID: info.SessionID, Metadata: info.Metadata})
-	if err := validateWorkspaceInfoWithAdoption(ctx, info, false, m.worktreeMgr); err != nil {
+	if err := m.validateWorkspaceInfo(ctx, info, false); err != nil {
 		return nil, fmt.Errorf("%w: repository workspace failed post-recovery validation", models.ErrWorkspaceReuseUnsafe)
 	}
 	inputs, err := m.prepareExecutionCreation(operationCtx, taskID, info, agentLaunch)
@@ -1320,12 +1354,27 @@ func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string
 		}
 	}
 	owner := workspaceLinkOwner(taskID, info.TaskDirName)
+	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
+		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
+			return err
+		}
+	}
 	if err := reconcileWorkspaceSourcesAtLayout(ctx, info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceFolders, owner); err != nil {
 		return err
 	}
 	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
 		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
-		if err := reconcileWorkspaceRepositoriesAtLayout(info.WorkspacePath, layout, info.WorkspaceRepositories, m.logger, owner); err != nil {
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
+			return err
+		}
+		if err := m.reconcileLocalWorkspaceRepositories(
+			info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
+		); err != nil {
 			return err
 		}
 	}
@@ -1386,7 +1435,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 		return nil, err
 	}
 	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
-		agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+		agentConfig, managedRuntimeOptions,
 	)
 	logOpenCodePluginEligibility(m.logger, pluginSkipReason, managedRuntimeOptions)
 	launchWrapper := launchwrapper.Spec{}

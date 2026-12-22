@@ -28,9 +28,6 @@ func TestHandledLaunchFailureLeavesTypedErrorOwnerWithoutLegacyGuidance(t *testi
 	if len(messages.sessionMessages) != 0 {
 		t.Fatalf("legacy launch guidance messages = %d, want 0", len(messages.sessionMessages))
 	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
-	}
 	if _, cached := svc.lastTurnPrompt.Load("session1"); cached {
 		t.Fatal("launch failure retained the cached prompt")
 	}

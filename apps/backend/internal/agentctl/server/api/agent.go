@@ -267,6 +267,16 @@ func (s *Server) handleAgentStreamWS(c *gin.Context) {
 		}()
 	}
 
+	if c.GetHeader(types.ProviderMCPReplacementHeader) != "1" {
+		go func() {
+			select {
+			case <-s.procMgr.ProviderMCPProtocolActivation():
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+
 	// Use a mutex for writing to the WebSocket
 	var writeMu sync.Mutex
 	writeMessage := func(data []byte) error {
@@ -753,6 +763,13 @@ func (s *Server) writeAgentStreamMCPRequest(ctx context.Context, mcpReq *ws.Mess
 
 // handleAgentStreamRequest dispatches agent operation requests received on the WebSocket stream.
 func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) *ws.Message {
+	if providerActionNeedsAdmission(msg.Action) {
+		release, err := s.procMgr.BeginProviderOperation("")
+		if err != nil {
+			return s.providerAdmissionError(msg)
+		}
+		defer release()
+	}
 	// Extract remote trace context from WS message metadata for cross-process span linking
 	if len(msg.Metadata) > 0 {
 		ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(msg.Metadata))
@@ -781,7 +798,7 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSPermissionResolve(msg)
 	case "agent.permissions.cancel":
 		return s.handleWSPermissionCancel(msg)
-	case "agent.stderr":
+	case agentActionStderr:
 		return s.handleWSStderr(ctx, msg)
 	case "agent.background.probe":
 		return s.handleWSBackgroundProbe(ctx, msg)
@@ -1445,15 +1462,6 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		}()
 	}
 
-	// The retained slot belongs to the previous terminal turn. Clear it before
-	// accepting this prompt so recovery cannot replay an old completion as the
-	// result of the new turn.
-	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
-
-	// Cancel any pending permissions so the agent isn't blocked waiting for
-	// the user to approve a previous tool call while processing the new prompt.
-	s.procMgr.CancelPendingPermissions()
-
 	deliveryCapability := s.procMgr.DeliveryCapability()
 	if s.cfg.DurableJournalPath != "" && !deliveryCapability.Durable {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "durable delivery storage is unavailable", map[string]interface{}{
@@ -1471,11 +1479,31 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	if resp := unresolvedDeliveryResponse(msg, deliveryCapability, req.Steer); resp != nil {
 		return resp
 	}
+
+	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable, req.Steer && promptSteerSupported(adapter))
+	if preparation.response != nil {
+		return preparation.response
+	}
+
+	// The retained slot belongs to the previous terminal turn. Clear it before
+	// accepting this prompt so recovery cannot replay an old completion as the
+	// result of the new turn.
+	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
+
+	// Cancel any pending permissions so the agent isn't blocked waiting for
+	// the user to approve a previous tool call while processing the new prompt.
+	// This runs only after admission accepts the prompt so a deferred wake
+	// follow-up cannot withdraw an active interaction.
+	s.procMgr.CancelPendingPermissions()
+
 	submissionID := ""
 	if deliveryCapability.Durable && !req.Steer {
 		var resp *ws.Message
 		submissionID, resp = s.admitDurablePrompt(ctx, msg, req)
 		if resp != nil {
+			if preparation.abort != nil {
+				preparation.abort()
+			}
 			return resp
 		}
 	}
@@ -1492,20 +1520,31 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// the in-flight prompt even though the agent subprocess keeps running fine.
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
-	pendingCanvas := s.pendingCanvasGuidance.Load()
 	promptAdmissionTransferred = true
 	go func() {
 		if releasePromptAdmission != nil {
 			defer releasePromptAdmission()
 		}
+		ranPrompt := false
 		prompt := func(promptCtx context.Context) error {
-			return s.promptWithCanvasGuidance(promptCtx, adapter, req, pendingCanvas)
+			ranPrompt = true
+			if preparation.run != nil {
+				err := preparation.run(promptCtx)
+				if err == nil && preparation.canvasGuided {
+					s.pendingCanvasGuidance.CompareAndSwap(preparation.pendingCanvas, nil)
+				}
+				return err
+			}
+			return s.promptWithCanvasGuidance(promptCtx, adapter, req, preparation.pendingCanvas)
 		}
 		var err error
 		if durableDelivery {
 			_, err = s.procMgr.DispatchDeliverySubmission(context.Background(), submissionID, prompt)
 		} else {
 			err = prompt(context.Background())
+		}
+		if !ranPrompt && preparation.abort != nil {
+			preparation.abort()
 		}
 		if err != nil {
 			var reported *streams.ReportedPromptFailure
@@ -2062,15 +2101,73 @@ func providerErrorContext(agentAdapter adapter.AgentAdapter) (providerID, modelI
 // SteerablePrompter, or a connected agent that never advertised the capability,
 // falls back to the ordinary prompt — the message still reaches the agent, just
 // at the next turn boundary, which is exactly today's behavior.
+type promptAdmissionPreparation struct {
+	run           func(context.Context) error
+	abort         func()
+	pendingCanvas *string
+	canvasGuided  bool
+	response      *ws.Message
+}
+
+func (s *Server) prepareWSPromptAdmission(
+	ctx context.Context,
+	msg *ws.Message,
+	adpt adapter.AgentAdapter,
+	req PromptRequest,
+	durable bool,
+	steerSupported bool,
+) promptAdmissionPreparation {
+	pendingCanvas := s.pendingCanvasGuidance.Load()
+	prepared, guided := preparePromptRequest(req, pendingCanvas)
+	preparation := promptAdmissionPreparation{pendingCanvas: pendingCanvas, canvasGuided: guided}
+	admitter, ok := promptAdmitterFor(adpt)
+	if !ok || steerSupported {
+		return preparation
+	}
+	admissionCtx := ctx
+	if durable && !req.Steer {
+		admissionCtx = streams.WithPromptSubmissionID(admissionCtx, promptSubmissionID(req, msg.ID))
+	}
+	run, abort, err := admitter.AdmitPrompt(
+		admissionCtx, prepared.Text, prepared.Attachments, prepared.PromptGeneration,
+	)
+	if err == nil {
+		preparation.run, preparation.abort = run, abort
+		return preparation
+	}
+	if errors.Is(err, streams.ErrPromptAdmissionDeferred) {
+		s.logger.Info("prompt admission deferred while an interaction is active",
+			zap.Uint64("prompt_generation", req.PromptGeneration))
+		preparation.response, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
+			"prompt admission deferred while an interaction is pending",
+			map[string]interface{}{"kind": streams.PromptRefusalAdmissionDeferred})
+		return preparation
+	}
+	s.logger.Warn("prompt admission failed",
+		zap.Uint64("prompt_generation", req.PromptGeneration), zap.Error(err))
+	preparation.response, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "prompt admission failed", nil)
+	return preparation
+}
+
+func promptAdmitterFor(adpt adapter.AgentAdapter) (adapter.PromptAdmitter, bool) {
+	admitter, ok := adpt.(adapter.PromptAdmitter)
+	return admitter, ok
+}
+
+func promptSteerSupported(adpt adapter.AgentAdapter) bool {
+	steerable, ok := adpt.(adapter.SteerablePrompter)
+	return ok && steerable.SupportsSteering()
+}
+
 func promptOrSteer(
 	ctx context.Context,
 	adpt adapter.AgentAdapter,
 	req PromptRequest,
 ) error {
-	if req.Steer {
-		if steerable, ok := adpt.(adapter.SteerablePrompter); ok && steerable.SupportsSteering() {
-			return steerable.PromptSteer(ctx, req.Text, req.Attachments, req.PromptGeneration)
-		}
+	if req.Steer && promptSteerSupported(adpt) {
+		return adpt.(adapter.SteerablePrompter).PromptSteer(
+			ctx, req.Text, req.Attachments, req.PromptGeneration,
+		)
 	}
 	return adpt.Prompt(ctx, req.Text, req.Attachments, req.PromptGeneration)
 }

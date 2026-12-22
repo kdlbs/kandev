@@ -57,6 +57,7 @@ type mockAgent struct {
 	copilotSkillBudgetSubscribed       bool
 	clientSupportsCompaction           bool
 	clientSupportsSessionNotices       bool
+	clientSupportsOpenCodeChildUpdates bool
 	sessions                           map[acp.SessionId]bool
 	promptCancels                      map[acp.SessionId]context.CancelFunc
 	promptCancelHolds                  map[acp.SessionId]chan struct{}
@@ -116,7 +117,7 @@ func main() {
 
 	version, input := inspectMockACPVersion(os.Stdin)
 	if version == 2 {
-		runACPPreviewFixture(input, os.Stdout)
+		runACPPreviewFixture(input, os.Stdout, model)
 		return
 	}
 	ag := &mockAgent{
@@ -147,7 +148,7 @@ func main() {
 // suggestions are gated on the explicit suggestion declaration, so the mock must
 // earn each independently the same way a real bridge does or E2E would prove
 // nothing about either gate.
-func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (acp.InitializeResponse, error) {
+func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (acp.InitializeResponse, error) {
 	a.mu.Lock()
 	a.clientSupportsCompaction = req.ClientCapabilities.Session != nil &&
 		req.ClientCapabilities.Session.Compaction != nil
@@ -155,8 +156,22 @@ func (a *mockAgent) Initialize(_ context.Context, req acp.InitializeRequest) (ac
 		req.ClientCapabilities.Session.Notices != nil
 	a.copilotNativeSubscribed = copilotNativeSubscriptionRequested(req.ClientCapabilities)
 	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
+	a.clientSupportsOpenCodeChildUpdates = req.ClientCapabilities.Meta["opencode/child-session-updates"] == true
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
+	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
+		if err := waitForScriptFile(ctx, marker); err != nil {
+			return acp.InitializeResponse{}, err
+		}
+	} else if delay := parseInitializeDelay(); delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return acp.InitializeResponse{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_FAIL_INITIALIZE")), "true") {
 		return acp.InitializeResponse{}, errors.New("mock ACP initialization failed by E2E fixture")
 	}
@@ -642,10 +657,12 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	a.mu.Lock()
 	sessionMCPServers := cloneMCPServerDefs(a.sessionMCPServers[req.SessionId])
 	supportsCompaction := a.clientSupportsCompaction
+	supportsOpenCodeChildUpdates := a.clientSupportsOpenCodeChildUpdates
 	a.mu.Unlock()
 	e := &emitter{
 		ctx: promptCtx, conn: a.conn, sid: req.SessionId, mcpServers: sessionMCPServers,
 		registerDetachedWork: a.registerDetachedWork, supportsCompaction: supportsCompaction,
+		rawOut: a.rawOut, openCodeChildUpdates: supportsOpenCodeChildUpdates,
 	}
 	handlePrompt(e, prompt, a.sessionModel(req.SessionId))
 	if promptCtx.Err() != nil {
@@ -1067,6 +1084,12 @@ func parseResumeDelayFlag() time.Duration {
 		return delay
 	}
 	return parseResumeDelayFromValue(os.Getenv("E2E_MOCK_AGENT_RESUME_DELAY"))
+}
+
+// parseInitializeDelay is an E2E-only gate for observing a new session while
+// its ACP handshake is still in progress.
+func parseInitializeDelay() time.Duration {
+	return parseResumeDelayFromValue(os.Getenv("E2E_MOCK_AGENT_INITIALIZE_DELAY"))
 }
 
 func parseResumeDelayFromArgs(args []string) time.Duration {

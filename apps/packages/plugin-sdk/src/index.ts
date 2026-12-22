@@ -383,6 +383,12 @@ export interface RepositoryIdentityInput {
   providerRepositoryId: string;
 }
 
+/** Display name for a workspace that is currently available to the user. */
+export interface PluginWorkspaceLabel {
+  id: string;
+  label: string;
+}
+
 /** Provider-neutral reads that replace knowledge of Kandev's private app store. */
 export interface PluginContextApi {
   getActiveWorkspaceId(): string | undefined;
@@ -391,6 +397,12 @@ export interface PluginContextApi {
   getWorkspaceIds(): readonly string[];
   /** Notifies the plugin when the available workspace ids change. */
   subscribeWorkspaces(listener: (workspaceIds: readonly string[]) => void): () => void;
+  /** Optional on older Hosts; returns labels only for currently available workspaces. */
+  getWorkspaceLabels?(): readonly PluginWorkspaceLabel[];
+  /** Optional on older Hosts; notifies when a visible workspace label changes. */
+  subscribeWorkspaceLabels?(
+    listener: (workspaces: readonly PluginWorkspaceLabel[]) => void,
+  ): () => void;
   getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
   subscribeTaskCreationContext(
     workspaceId: string,
@@ -1569,14 +1581,25 @@ export interface FileViewerProps {
   file: { name: string; sizeBytes: number; generation: string };
   readBytes(signal: AbortSignal): Promise<ArrayBuffer>;
 }
+export interface RangeFileViewerProps {
+  file: FileViewerProps["file"];
+  /** Read at most 256 KiB from this generation. Await each read before starting another. */
+  readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerRegistration {
+  id: string;
+  readMode: "range";
+  Component: Component<RangeFileViewerProps>;
+}
 export interface FileViewerRegistration {
+  readMode?: never;
   id: string;
   Component: Component<FileViewerProps>;
 }
 
 export interface PluginRegistry {
   /** Register a viewer declared in ui.file_viewers. */
-  registerFileViewer(registration: FileViewerRegistration): void;
+  registerFileViewer(registration: FileViewerRegistration | RangeFileViewerRegistration): void;
   registerTranslations(catalogs: PluginTranslationCatalogs): void;
   registerRoute(path: string, component: Component, options?: PluginRouteOptions): void;
   registerNavItem(item: {

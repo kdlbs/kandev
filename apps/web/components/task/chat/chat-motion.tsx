@@ -13,6 +13,15 @@ import { releaseAnimation } from "@kandev/ui/animation-utils";
 import { useChatMotion } from "@/hooks/use-chat-motion";
 import { getNewArrivalIds, type ArrivalSnapshot } from "./chat-motion-state";
 
+export type TranscriptInspectionRequest = {
+  anchor: HTMLElement;
+  revealGroup?: boolean;
+};
+
+export const TranscriptInspectionContext = createContext<
+  ((request: TranscriptInspectionRequest) => void) | undefined
+>(undefined);
+
 const ChatMotionContext = createContext({
   live: false,
   arrivals: new Set<string>() as ReadonlySet<string>,
@@ -24,11 +33,13 @@ export function ChatMotionProvider({
   sessionId,
   messages,
   live: eligible,
+  pauseForInspection,
 }: {
   children: ReactNode;
   sessionId: string | null;
   messages: readonly { id: string }[];
   live: boolean;
+  pauseForInspection?: (request: TranscriptInspectionRequest) => void;
 }) {
   const enabled = useChatMotion();
   const live = eligible && enabled;
@@ -47,7 +58,11 @@ export function ChatMotionProvider({
   useLayoutEffect(() => {
     previous.current = snapshot;
   }, [snapshot]);
-  return <ChatMotionContext.Provider value={value}>{children}</ChatMotionContext.Provider>;
+  return (
+    <TranscriptInspectionContext.Provider value={pauseForInspection}>
+      <ChatMotionContext.Provider value={value}>{children}</ChatMotionContext.Provider>
+    </TranscriptInspectionContext.Provider>
+  );
 }
 
 export function useChatTextMotion(): boolean {

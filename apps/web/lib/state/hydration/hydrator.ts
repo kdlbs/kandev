@@ -21,6 +21,7 @@ import {
 import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
+import { mergeRepositoryRecentUseState } from "@/lib/repository-recent-use";
 import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
 import { mergeRecoverySummary } from "@/lib/session-recovery-summary";
 import type { RuntimeStorageHealth, TaskSession } from "@/lib/types/http";
@@ -47,6 +48,7 @@ import {
   sessionStateConfirmsAgentctlExecutionReady,
 } from "@/lib/session-state";
 import { mergeStepOrderRevisions } from "@/lib/kanban/workflow-step-order";
+import { mergeTaskSession } from "@/lib/state/slices/session/session-merge";
 import { deepMerge, mergeSessionMap, mergeLoadingState } from "./merge-strategies";
 import {
   acceptAgentOrdersFromSnapshot,
@@ -323,6 +325,12 @@ function hydrateSettings(draft: Draft<AppState>, state: HydrationState): void {
       draft.agentProfileRecentUse as unknown as AppState["agentProfileRecentUse"],
       state.agentProfileRecentUse,
     ) as unknown as Draft<AppState["agentProfileRecentUse"]>;
+  }
+  if (state.repositoryRecentUse) {
+    draft.repositoryRecentUse = mergeRepositoryRecentUseState(
+      draft.repositoryRecentUse as unknown as AppState["repositoryRecentUse"],
+      state.repositoryRecentUse,
+    ) as unknown as Draft<AppState["repositoryRecentUse"]>;
   }
   if (state.userSettings && shouldHydrateUserSettings(draft.userSettings, state.userSettings)) {
     deepMerge(draft.userSettings, state.userSettings);
@@ -637,10 +645,25 @@ function hasNewerReadCursor(
   return requestEpoch ? currentEpoch > requestEpoch.readCursor : currentEpoch > 0;
 }
 
+type HydrationSessionAcceptance = {
+  accepted: Set<string>;
+  removed: Set<string>;
+};
+
+type HydratedSessionItemState = {
+  previousCursors: Map<string, string | undefined>;
+  previousStorage: Map<string, RuntimeStorageHealth | null | undefined>;
+  incomingStorage: Map<string, RuntimeStorageHealth | null | undefined>;
+  previousSummary: Map<string, TaskSession["recovery_summary"]>;
+  incomingSummary: Map<string, TaskSession["recovery_summary"]>;
+  acceptance: HydrationSessionAcceptance;
+};
+
 function hydrateTaskSessions(
   draft: Draft<AppState>,
   incoming: NonNullable<HydrationState["taskSessions"]>,
   requestEpochs: Readonly<Record<string, TaskSessionHydrationEpoch>> | undefined,
+  acceptance: HydrationSessionAcceptance,
 ): void {
   const previousCursors = new Map<string, string | undefined>();
   const previousStorage = new Map<string, RuntimeStorageHealth | null | undefined>();
@@ -653,9 +676,14 @@ function hydrateTaskSessions(
     incomingStorage,
     previousSummary,
     incomingSummary,
+    acceptance,
   });
 
-  const { confirmedRemovals: _ignoredRemovals, ...snapshot } = incoming;
+  const {
+    confirmedRemovals: _ignoredRemovals,
+    authoritativeBySessionId: _ignoredAuthority,
+    ...snapshot
+  } = incoming;
   deepMerge(draft.taskSessions, { ...snapshot, items });
   applyHydratedRuntimeStorage(draft, previousStorage, incomingStorage);
   applyHydratedRecoverySummary(draft, previousSummary, incomingSummary);
@@ -672,24 +700,21 @@ function prepareHydratedSessionItems(
   draft: Draft<AppState>,
   incomingItems: NonNullable<HydrationState["taskSessions"]>["items"],
   requestEpochs: Readonly<Record<string, TaskSessionHydrationEpoch>> | undefined,
-  state: {
-    previousCursors: Map<string, string | undefined>;
-    previousStorage: Map<string, RuntimeStorageHealth | null | undefined>;
-    incomingStorage: Map<string, RuntimeStorageHealth | null | undefined>;
-    previousSummary: Map<string, TaskSession["recovery_summary"]>;
-    incomingSummary: Map<string, TaskSession["recovery_summary"]>;
-  },
+  state: HydratedSessionItemState,
 ): NonNullable<HydrationState["taskSessions"]>["items"] {
   const items = { ...incomingItems };
   for (const [sessionId, session] of Object.entries(incomingItems)) {
     const existing = draft.taskSessions.items[sessionId];
-    if (
-      isConfirmedSessionRemoved(draft.taskSessions, sessionId) ||
-      isStaleSessionStateEvent(existing, session.updated_at)
-    ) {
+    if (isConfirmedSessionRemoved(draft.taskSessions, sessionId)) {
+      delete items[sessionId];
+      state.acceptance.removed.add(sessionId);
+      continue;
+    }
+    if (isStaleSessionStateEvent(existing, session.updated_at)) {
       delete items[sessionId];
       continue;
     }
+    state.acceptance.accepted.add(sessionId);
     const requestEpoch = requestEpochs?.[sessionId];
     const currentEpoch = draft.taskSessions.readCursorEpochBySession?.[sessionId] ?? 0;
     state.previousCursors.set(sessionId, existing?.last_read_message_id);
@@ -741,24 +766,33 @@ function hydrateTaskSessionsByTask(
   draft: Draft<AppState>,
   incoming: NonNullable<HydrationState["taskSessionsByTask"]>,
   hydratedSessionIds: ReadonlySet<string>,
+  acceptance: HydrationSessionAcceptance,
 ): void {
-  const itemsByTaskId = Object.fromEntries(
-    Object.entries(incoming.itemsByTaskId ?? {}).map(([taskId, sessions]) => [
-      taskId,
-      admitTaskSessionRows(
-        draft.taskSessions,
-        draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
-        sessions,
-      ).map((session) => {
-        const canonical = draft.taskSessions.items[session.id];
-        return canonical &&
-          (hydratedSessionIds.has(session.id) ||
-            isStaleSessionStateEvent(canonical, session.updated_at))
-          ? canonical
-          : session;
-      }),
-    ]),
-  );
+  const itemsByTaskId: NonNullable<HydrationState["taskSessionsByTask"]>["itemsByTaskId"] = {};
+  for (const [taskId, sessions] of Object.entries(incoming.itemsByTaskId ?? {})) {
+    const incomingIds = new Set(sessions.map((session) => session.id));
+    for (const session of sessions) {
+      if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) {
+        acceptance.removed.add(session.id);
+      }
+    }
+    const admitted = admitTaskSessionRows(
+      draft.taskSessions,
+      draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
+      sessions,
+    );
+    itemsByTaskId[taskId] = admitted.map((session) => {
+      if (!incomingIds.has(session.id)) return session;
+      if (isConfirmedSessionRemoved(draft.taskSessions, session.id)) return session;
+      const canonical = draft.taskSessions.items[session.id];
+      if (hydratedSessionIds.has(session.id)) return canonical ?? session;
+      if (canonical && isStaleSessionStateEvent(canonical, session.updated_at)) return canonical;
+      acceptance.accepted.add(session.id);
+      const accepted = canonical ? mergeTaskSession(canonical, session) : session;
+      draft.taskSessions.items[session.id] = accepted;
+      return accepted;
+    });
+  }
   deepMerge(draft.taskSessionsByTask, { ...incoming, itemsByTaskId });
 }
 
@@ -790,6 +824,16 @@ function reconcileSessionAgentctlStatusesWithLiveSessions(draft: Draft<AppState>
       status.status = "ready";
     }
   }
+}
+
+function applyHydratedSessionAcceptance(
+  draft: Draft<AppState>,
+  acceptance: HydrationSessionAcceptance,
+): void {
+  const authoritative = { ...(draft.taskSessions.authoritativeBySessionId ?? {}) };
+  for (const sessionId of acceptance.removed) delete authoritative[sessionId];
+  for (const sessionId of acceptance.accepted) authoritative[sessionId] = true;
+  draft.taskSessions.authoritativeBySessionId = authoritative;
 }
 
 /** Hydrate session slices, protecting active sessions. */
@@ -825,8 +869,17 @@ function hydrateSession(
   // sweep reads the boundary, so a settled SSR session must have it installed
   // first or a pre-boundary active marker survives (see
   // clearHydratedRetiredActiveMarkers).
+  const sessionAcceptance: HydrationSessionAcceptance = {
+    accepted: new Set(),
+    removed: new Set(),
+  };
   if (state.taskSessions) {
-    hydrateTaskSessions(draft, state.taskSessions, taskSessionHydrationEpochsAtRequestStart);
+    hydrateTaskSessions(
+      draft,
+      state.taskSessions,
+      taskSessionHydrationEpochsAtRequestStart,
+      sessionAcceptance,
+    );
     seedHydrationSettledBoundaries(draft, state.taskSessions);
   }
   if (state.turns) {
@@ -842,8 +895,12 @@ function hydrateSession(
     hydrateTaskSessionsByTask(
       draft,
       state.taskSessionsByTask,
-      new Set(Object.keys(state.taskSessions?.items ?? {})),
+      sessionAcceptance.accepted,
+      sessionAcceptance,
     );
+  }
+  if (state.taskSessions || state.taskSessionsByTask) {
+    applyHydratedSessionAcceptance(draft, sessionAcceptance);
   }
   if (state.sessionAgentctl)
     hydrateSessionAgentctlStatuses(

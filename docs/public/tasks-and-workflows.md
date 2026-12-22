@@ -147,7 +147,7 @@ Expand **Step settings** to override the destination step's own settings for thi
 | **Plan mode**     | Turns plan mode on or off for this entry.                                                                                                                                                                                          |
 | **Start agent**   | Starts the agent on a step that normally waits, or keeps a step that normally auto-starts idle.                                                                                                                                    |
 
-A move that switches to another profile's session starts that agent on the step prompt even when the step normally waits, so **Start agent** then opens on On and says why. With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, like a choice in the chat model picker. A later **Restore original** step applies only to the task's original session and returns it to its agent profile's model, not to a model chosen here. Passthrough profiles hide the model and mode controls, and a task with no agent session yet hides **Mode**, because a first start uses the profile's mode. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
+A move that switches to another profile's session starts that agent on the step prompt even when the step normally waits, so **Start agent** then opens on On and says why. With **Start agent** off, the step prompt is not sent, but instructions still reach an existing session as their own turn. A model, agent options, or mode chosen here stays on the session after the move, but it is not saved as your own choice. A later **Restore original** step returns the conversation to its starting model, and **Restore user settings** returns it to your latest choice in the chat, not to a model chosen here. Passthrough profiles hide the model and mode controls, and a task with no agent session yet hides **Mode**, because a first start uses the profile's mode. Office tasks do not show Step settings. The move preview labels a model chosen this way as set for this move.
 
 For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
 
@@ -275,7 +275,20 @@ description search remain available if conversation search is unavailable.
 
 ## Task actions from the command palette
 
-While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
+On desktop, use the **Command Panel** shortcut to find a task in **Commands** or **Tasks**.
+Right-click the result, select **Actions** in the footer, or highlight the result and use the **Task actions in the command palette** shortcut.
+Both shortcuts default to `Cmd/Ctrl+K`. With the defaults, press it once to open the palette and again on a task result to open Actions.
+
+Type in the search field at the top to filter actions for that result.
+For example, type `priority`, press Enter, choose **High**, and press Enter again.
+The task you were viewing stays open. Choose **Open task** to switch to the result.
+
+Press Escape to go back one level. Press the Actions shortcut again to return
+directly to your search. To change or clear this shortcut, open **Settings** >
+**Preferences** > **Keyboard Shortcuts** and find **Task actions in the command palette**.
+This setting is separate from **Command Panel**.
+
+While a task is open, `Cmd/Ctrl+K` also offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
 Link, Move to (a workflow step, a different workflow, or a different workspace),
 Archive, and Delete. Detach and plugin actions
@@ -385,10 +398,18 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 1. **Set a title.** If the title field appears, enter up to 60 characters. With **Agent-generated task titles** enabled, Kandev uses the prompt's first six words as a provisional title. See [advanced task creation](#let-the-agent-name-new-tasks).
 2. **Choose a workspace and workflow.** Kandev can infer them from the current view. A regular task must belong to a workflow. Use the arrow between the workflow and step names to see where each start action places the task. Open the workflow selector to compare the ordered steps in each available workflow. If a preview fails, select **Retry** on that row. Your workflow selection and task draft stay unchanged.
-3. **Add workspace contents.** Select **+ Add Repository/Folder** to add the first source. Use **+ Add** for each additional source. Mix local repositories, remote repositories, and folders in the order you need.
+3. **Add workspace contents.** Mix local repositories, remote repositories, and folders in the order you need.
+   - On a phone, tap **Add repository or folder** above the prompt. If you already selected a source, tap its name to edit the selection or add another source. A count such as **+2** means you selected two more items.
+   - On desktop, select **+ Add Repository/Folder** for the first source. Use **+ Add** for each additional source.
    - **Repositories** opens first. Search local checkouts and remote repositories together. Use **All sources** to narrow the list to **Local** or a connected provider such as GitHub, GitLab, or a repository plugin. You can also create a repository on `main` with an empty initial commit. Choose a base branch or a [branch policy](#branch-policies) for each repository.
    - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
    - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.
+
+   By default, **Most recently used** puts the repositories you last added to saved tasks first. To change the default order for lists and search results, go to **Settings → Preferences → Task Behavior → Tasks → Repository order**. Choose **Most used** to rank by the number of your saved tasks in this workspace, or **Alphabetical** to sort by name. Each task counts once per repository, even if you add several branches.
+
+   When you search across sources, exact name matches appear before partial names and path matches. Your order applies within each group.
+
+   To change the order temporarily, select **Repository order** next to **Refresh**. A check marks the current order. **Default** marks your saved choice. The temporary order stays active while you search, filter, or refresh. Close the picker to restore your default.
 
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
@@ -715,6 +736,8 @@ exactly as when you add the rows by hand.
 
 For an idle, non-archived task with a prepared workspace, open the **Files** panel and choose **+ > Add repositories or folders**. This works for repository-backed tasks, Local folder tasks, and scratch tasks when the executor supports the selected source kind. Use **Add repository** to choose a workspace repository, an existing local Git checkout, or a provider-backed/pasted remote URL. The workspace option shares task creation's saved/discovered selector, refresh, and create-repository actions. Use **Add folder** for an arbitrary local folder on **Worktree** or **Local/Local PC**. Add one or more rows in a single submission. Repository rows choose a base branch once; the flow does not ask for a second checkout branch. Local/Local PC uses the user-owned repository's current checkout and never switches it. The whole mixed batch succeeds or fails together.
 
+The list and search results use the same **Repository order** as New Task. Adding a repository to one of your tasks updates your history when you save.
+
 The task must be idle: Kandev disables the action while a turn or tool call is active, and rejects a race without changing the task. Desktop opens a dialog; phones open the same flow in a full-height drawer. On success, repositories appear in Files and repository-aware Changes, branch, editor, and pull-request surfaces; folders are Files-only.
 
 Before submission, the dialog or drawer summarizes the effect on the workspace, session context,
@@ -820,8 +843,11 @@ lists completed, failed, interrupted, ended, and unknown jobs. Each tab shows it
 count before you search, and search filters the selected tab. Select anywhere
 in a job row to open its details. The row says **No output** when there is no
 output to show, or **Output unavailable** when the source provides no readable
-output. Long commands truncate in the list. The detail view shows the complete
-command and wraps it inside the available width.
+output. Long commands truncate in the list. Desktop detail starts with a
+one-line command preview. Select **Show command** to expand the full command,
+or **Copy command** to copy it with its original spacing and line breaks. On a
+phone, the full command wraps inside the detail view and **Copy command** stays
+beside it.
 
 Background Work stays reachable without the chip. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, choose **Views > Background Work**. A job with unknown activity
@@ -839,8 +865,13 @@ identity and history across the new turn.
 
 Subagent launches also stay visible as cards in chat. Copilot cards show the
 reported type, name, and description, with the prompt, result, and child tool
-calls in the expanded card. Other providers keep their existing result and
-child-call presentation. When Claude sends another message to a child, the card
+calls in the expanded card. On runtimes that report child-session updates,
+OpenCode background children keep expandable cards across nested levels,
+including calls that arrive after the parent turn returns, and stay active in
+chat and Background Work until OpenCode reports an outcome. A native session
+replacement can retire active child cards and jobs as Unknown without a child outcome.
+Other providers keep their existing result and child-call presentation. When
+Claude sends another message to a child, the card
 shows how many times it has resumed. A final report appears when the runtime
 permits Kandev to read the child's matching output file.
 
@@ -1399,11 +1430,37 @@ resuming a session while another session is active.
 
 When a workflow keeps the same conversation across steps, it can change that session's model and provider options:
 
-- Add one rule for each agent family that needs an override. Kandev ignores rules for other families.
-- Use **Set**, **Keep**, or **Restore original** to select each step's behavior.
-- Kandev applies the rule before the step's automatic prompt. A rejected field shows a warning; accepted fields remain active.
-- A fixed agent profile creates a separate session and cannot use these rules.
+- Add one rule for each agent family that needs an override. Kandev applies only the rule for the active conversation's matching agent family.
+- Use **Set**, **Keep**, **Restore original**, or **Restore user settings** to select each step's behavior.
+- **Set** changes only the fields named by the rule; those changes remain active in later steps until another action changes them. **Keep** leaves the current values unchanged. **Restore original** reapplies the conversation's starting model and selectable options. **Restore user settings** uses your latest manual choice for each field and falls back to the conversation's starting value for fields you have not chosen.
+- Each conversation keeps its own starting configuration and latest manual choices. Chat edits and workflow rules share the same effective session settings without erasing those choices. A start-step **Set** is excluded from the starting values.
+- Kandev applies the rule before the step's automatic prompt. A rejected field shows one warning with the failed fields while accepted fields remain active and the step continues. An existing session without a trustworthy starting configuration skips both restoration actions and warns instead of guessing.
+- A fixed agent profile creates a separate session and cannot use these rules. Explicit session targets also remain mutually exclusive with conditional session options.
 - Synced workflows show the rules but cannot edit them.
+
+A conditional rule is stored in the step's `on_enter` action. For example:
+
+```json
+{
+  "type": "configure_session",
+  "config": {
+    "rules": [
+      {
+        "agent_name": "codex",
+        "operation": "set",
+        "model": "gpt-5.6-luna",
+        "config_options": { "reasoning_effort": "max" }
+      },
+      {
+        "agent_name": "claude",
+        "operation": "restore_user_settings"
+      }
+    ]
+  }
+}
+```
+
+Existing `restore_original` rules retain their meaning and now also apply to later reused conversations of the matching agent family. Upgraded sessions that predate per-session starting snapshots do not infer starting values from older overrides; they warn that restoration is unavailable.
 
 For event actions, completion signals, and human gates, see [Workflow Tips](workflow-tips.md#events-and-actions).
 
@@ -1429,12 +1486,13 @@ Regular tasks have one shared Markdown plan, not a collection of named documents
    - **Send** includes visible comments in a message to the selected session.
    - **Run** sends only that comment in plan mode to the task's primary session.
    - After Kandev accepts either action, it removes the delivered comments from the plan and every composer.
-6. Choose **Implement** for the current session or **Implement in fresh agent**. Kandev saves the draft and marks it as sent for implementation. The action stays disabled while a composer attachment is uploading or failed. After implementation starts, the button is disabled for that plan.
+6. Choose **Implement** in chat or the Plan panel. In **Plan & Build**, this moves the task from **Plan** to **Implementation**. The Plan panel saves your edits first.
 
-If you add a composer instruction when starting implementation, Kandev clears
-that draft only after acceptance and while its text and attachments still match.
-Edits made while implementation starts remain available when you return to that
-session. Starting from the Plan panel leaves an unsent composer draft intact.
+On a planning step, **Implement** uses the next step if it starts an agent automatically with plan mode off. The workflow chooses the session and prompt. Unsent chat text stays in the composer. If workflow details are unavailable or the move fails, check the error and retry.
+
+Without an eligible next step, **Implement** sends the plan to the current session. Use **Implement in fresh agent** to start with a clean context. When sending from chat, wait for attachments to finish uploading. Kandev clears only the text and attachments accepted for delivery. Edits made while the request is in progress stay in the composer.
+
+After the plan is sent, its Plan panel button stays disabled across reloads.
 
 To attach evidence, open the paperclip in the plan comment and choose **Add files**. Wait for the upload to finish before saving. The files stay with the saved comment when you switch sessions. When you send or run the comment, the receiving agent gets a readable path for each file.
 

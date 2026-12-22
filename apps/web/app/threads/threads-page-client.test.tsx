@@ -86,6 +86,11 @@ function workflowSnapshot(workflowId: string, taskId: string): WorkflowSnapshotD
   };
 }
 
+function displayedIds(): string[] {
+  const threads = threadsBoardMock.mock.lastCall?.[0].threads as Array<{ taskId: string }>;
+  return threads.map(({ taskId }) => taskId);
+}
+
 afterEach(() => {
   cleanup();
   bootstrapMock.mockReset();
@@ -191,10 +196,7 @@ describe("ThreadsPageClient — workspace deep links", () => {
     appStateMock.snapshots = { "workflow-b": workflowSnapshot("workflow-b", "task-b") };
 
     const { rerender } = render(<ThreadsPageClient />);
-    const initialThreads = threadsBoardMock.mock.lastCall?.[0].threads as Array<{
-      taskId: string;
-    }>;
-    expect(initialThreads.map(({ taskId }) => taskId)).toEqual(["task-b"]);
+    expect(displayedIds()).toEqual(["task-b"]);
 
     appStateMock.snapshots = {
       "workflow-b": workflowSnapshot("workflow-b", "task-b"),
@@ -203,9 +205,98 @@ describe("ThreadsPageClient — workspace deep links", () => {
     snapshotReadinessMock.ready = true;
     rerender(<ThreadsPageClient />);
 
-    const settledThreads = threadsBoardMock.mock.lastCall?.[0].threads as Array<{
-      taskId: string;
-    }>;
-    expect(settledThreads.map(({ taskId }) => taskId)).toEqual(["task-a"]);
+    expect(displayedIds()).toEqual(["task-a"]);
+  });
+});
+
+describe("ThreadsPageClient live sorting", () => {
+  const workflowId = "workflow-a";
+  beforeEach(() => {
+    displaySettingsMock.activeWorkspaceId = WORKSPACE_ID;
+    displaySettingsMock.workflows = [{ id: workflowId, workspaceId: WORKSPACE_ID }];
+  });
+
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.19, AC-UI-THREADS-SAVED-VIEWS-003.8
+  it.each([null, 2])(
+    "reapplies the active sort when a new task first matches (limit %s)",
+    (maxColumns) => {
+      const view = {
+        ...DEFAULT_THREAD_VIEW,
+        sort: { key: "createdAt", direction: "desc" },
+        maxColumns,
+      };
+      appStateMock.threadViews = {
+        views: [view],
+        activeViewId: view.id,
+        draft: null,
+        orderResetGeneration: 0,
+      };
+      const snapshot = workflowSnapshot(workflowId, "a");
+      const b = { ...threadTask("b", workflowId), createdAt: "2026-09-01T10:00:00Z" };
+      const c = { ...threadTask("c", workflowId), createdAt: "2026-09-02T10:00:00Z" };
+      const publish = (...extra: WorkflowSnapshotData["tasks"]) => {
+        appStateMock.snapshots = {
+          [workflowId]: { ...snapshot, tasks: [...snapshot.tasks, b, ...extra] },
+        };
+      };
+      publish();
+      const { rerender } = render(<ThreadsPageClient />);
+      expect(displayedIds()).toEqual(["b", "a"]);
+
+      publish({ ...c, primarySessionId: undefined });
+      rerender(<ThreadsPageClient />);
+      expect(displayedIds()).toEqual(["b", "a"]);
+
+      const expected = maxColumns === null ? ["c", "b", "a"] : ["c", "b"];
+      publish(c);
+      rerender(<ThreadsPageClient />);
+      expect(displayedIds()).toEqual(expected);
+      publish({ ...c });
+      rerender(<ThreadsPageClient />);
+      expect(displayedIds()).toEqual(expected);
+    },
+  );
+
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.19, AC-UI-THREADS-SAVED-VIEWS-003.8
+  it("reapplies a draft to a batch of matches and reserves the deep link", () => {
+    searchMock.value = "taskId=linked";
+    appStateMock.threadViews = {
+      views: [DEFAULT_THREAD_VIEW],
+      activeViewId: DEFAULT_THREAD_VIEW.id,
+      orderResetGeneration: 0,
+      draft: {
+        ...DEFAULT_THREAD_VIEW,
+        baseViewId: DEFAULT_THREAD_VIEW.id,
+        sort: { key: "lastActivityAt", direction: "desc" },
+        filters: [{ id: "title", dimension: "titleMatch", op: "matches", value: "Show" }],
+        maxColumns: 2,
+      },
+    };
+    const snapshot = workflowSnapshot(workflowId, "linked");
+    const task = (id: string, hour: number) => ({
+      ...threadTask(id, workflowId),
+      title: `Show ${id}`,
+      updatedAt: `2026-09-01T${hour}:00:00Z`,
+    });
+    const publish = (...tasks: WorkflowSnapshotData["tasks"]) => {
+      appStateMock.snapshots = {
+        [workflowId]: { ...snapshot, tasks: [...snapshot.tasks, ...tasks] },
+      };
+    };
+    publish(task("a", 12), { ...task("b", 13), primarySessionId: undefined });
+    const { rerender } = render(<ThreadsPageClient />);
+    expect(displayedIds()).toEqual(["a", "linked"]);
+
+    publish(task("a", 12), task("b", 13), threadTask("filtered", workflowId));
+    rerender(<ThreadsPageClient />);
+    expect(displayedIds()).toEqual(["a", "linked"]);
+
+    publish(task("a", 12), task("b", 13), task("c", 14), task("d", 15));
+    rerender(<ThreadsPageClient />);
+    expect(displayedIds()).toEqual(["d", "linked"]);
+
+    publish(task("a", 12), task("b", 13), task("c", 16), task("d", 15));
+    rerender(<ThreadsPageClient />);
+    expect(displayedIds()).toEqual(["d", "linked"]);
   });
 });

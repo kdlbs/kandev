@@ -1,8 +1,9 @@
-import { devices, type Page } from "@playwright/test";
+import { devices, type BrowserContext, type Page } from "@playwright/test";
 import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { backendFixture, reportUnexpectedBackendFailure, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   clearSeedRepositoryRemoteDefault,
   restoreSeedRepositoryOrigin,
@@ -12,7 +13,6 @@ import { ApiClient } from "../helpers/api-client";
 import { dwell } from "../helpers/causal-waits";
 import { PrAssetCapture } from "../helpers/pr-asset-capture";
 import { makeGitEnv } from "../helpers/git-helper";
-import { restoreSidebarLayout } from "../helpers/sidebar-layout";
 import type { WorkflowStep } from "../../lib/types/http";
 
 export { resetSeedRepositoryCheckout } from "../helpers/seed-repository-checkout";
@@ -192,9 +192,17 @@ async function waitForSeedAgentProfile(
 
 export const test = backendFixture.extend<
   {
+    rawTestPage: { page: Page; context: BrowserContext };
+    coveredTestPage: void;
     testPage: Page;
+    rawDesktopTestPage: Page;
+    coveredDesktopTestPage: void;
     desktopTestPage: Page;
+    rawTabletTestPage: Page;
+    coveredTabletTestPage: void;
     tabletTestPage: Page;
+    rawCoarseDesktopTestPage: Page;
+    coveredCoarseDesktopTestPage: void;
     coarseDesktopTestPage: Page;
     prCapture: PrAssetCapture;
     /**
@@ -362,186 +370,254 @@ export const test = backendFixture.extend<
   // Resets user settings to the E2E workspace/workflow before each test so that
   // SSR always resolves to the correct workspace regardless of what commitSettings
   // may have written during previous tests.
-  testPage: async ({ browser, backend, apiClient, seedData }, use, testInfo) => {
-    await backend.ensureReady();
-    // A suite-level test may restart the worker backend after the worker-scoped
-    // seed fixture ran. Health only proves that the listener is serving; it does
-    // not prove that the persisted seed profile is present and enabled for the
-    // task-create dialog. Re-establish that invariant before opening a page.
-    seedData.agentProfileId = await waitForSeedAgentProfile(
-      apiClient,
-      backend,
-      seedData.agentProfileId,
-    );
-    await runWithBackendRecovery(backend, async () => {
-      // Clean up tasks, test-created workflows, and extra agent profiles from
-      // previous tests in this worker. Keep the seeded workflow and the seed
-      // agent profile so the worker-scoped seedData fixture remains valid.
-      await apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]);
-      // Refresh tracking refs after reset has stopped the previous tasks.
-      restoreSeedRepositoryOrigin(seedData);
-      await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
-      const keepProfileIds = [seedData.agentProfileId];
-      const { agents } = await apiClient.listAgents();
-      const hasDynamicProfilesToClean = agents.some(
-        (agent) =>
-          agent.id === "dynamic" &&
-          agent.profiles?.some((profile) => {
-            const workspaceId = (profile as unknown as { workspace_id?: string }).workspace_id;
-            return !workspaceId && !keepProfileIds.includes(profile.id);
-          }),
+  rawTestPage: [
+    async ({ browser, backend, apiClient, seedData, sourceCoverage }, use, testInfo) => {
+      await backend.ensureReady();
+      // A suite-level test may restart the worker backend after the worker-scoped
+      // seed fixture ran. Health only proves that the listener is serving; it does
+      // not prove that the persisted seed profile is present and enabled for the
+      // task-create dialog. Re-establish that invariant before opening a page.
+      seedData.agentProfileId = await waitForSeedAgentProfile(
+        apiClient,
+        backend,
+        seedData.agentProfileId,
       );
-      const releaseDynamicRouting = hasDynamicProfilesToClean
-        ? await backend.useEnv({ KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true" })
-        : undefined;
-      try {
-        await apiClient.cleanupTestProfiles(keepProfileIds, agents);
-      } finally {
-        await releaseDynamicRouting?.();
-      }
-      await restoreSidebarLayout(apiClient, seedData.workspaceId, undefined);
+      await runWithBackendRecovery(backend, async () => {
+        // Clean up tasks, test-created workflows, and extra agent profiles from
+        // previous tests in this worker. Keep the seeded workflow and the seed
+        // agent profile so the worker-scoped seedData fixture remains valid.
+        await apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]);
+        // Refresh tracking refs after reset has stopped the previous tasks.
+        restoreSeedRepositoryOrigin(seedData);
+        await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
+        const keepProfileIds = [seedData.agentProfileId];
+        const { agents } = await apiClient.listAgents();
+        const hasDynamicProfilesToClean = agents.some(
+          (agent) =>
+            agent.id === "dynamic" &&
+            agent.profiles?.some((profile) => {
+              const workspaceId = (profile as unknown as { workspace_id?: string }).workspace_id;
+              return !workspaceId && !keepProfileIds.includes(profile.id);
+            }),
+        );
+        const releaseDynamicRouting = hasDynamicProfilesToClean
+          ? await backend.useEnv({ KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true" })
+          : undefined;
+        try {
+          await apiClient.cleanupTestProfiles(keepProfileIds, agents);
+        } finally {
+          await releaseDynamicRouting?.();
+        }
 
-      const { settings } = await apiClient.getUserSettings();
-      await apiClient.saveUserSettings({
-        // Each test owns its sidebar layout, including collapsed navigation.
-        sidebar_layout_state: {
-          workspace_id: seedData.workspaceId,
-          expected_revision:
-            settings.sidebar_layouts_by_workspace?.[seedData.workspaceId]?.revision ?? 0,
-        },
-        workspace_id: seedData.workspaceId,
-        workflow_filter_id: seedData.workflowId,
-        keyboard_shortcuts: {},
-        message_time_display: "relative",
-        enable_preview_on_click: false,
-        confirm_task_archive: true,
-        agent_generated_task_titles: false,
-        mcp_task_agent_profile_default: "current_task",
-        sidebar_view_state: {
-          workspace_id: seedData.workspaceId,
-          views: [DEFAULT_SIDEBAR_VIEW],
-          active_view_id: DEFAULT_SIDEBAR_VIEW.id,
-          draft: null,
-        },
-        thread_views: [DEFAULT_THREAD_VIEW],
-        thread_active_view_id: DEFAULT_THREAD_VIEW.id,
-        thread_view_draft: null,
-        saved_layouts: [],
-        lsp_auto_start_languages: [],
-        lsp_auto_install_languages: [],
-        lsp_server_configs: {},
-        task_create_last_used: {
-          repository_id: seedData.repositoryId,
-          branch: "main",
-          agent_profile_id: seedData.agentProfileId,
-          workflow_ids_by_workspace: { [seedData.workspaceId]: seedData.workflowId },
-          workspace_sources_by_workspace: {
-            [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
+        const { settings } = await apiClient.getUserSettings();
+        await apiClient.saveUserSettings({
+          // Each test owns its sidebar layout, including collapsed navigation.
+          sidebar_layout_state: {
+            workspace_id: seedData.workspaceId,
+            expected_revision:
+              settings.sidebar_layouts_by_workspace?.[seedData.workspaceId]?.revision ?? 0,
+            layout: null,
           },
-        },
-        // Reset to default kanban view. Pipeline-view tests switch this to
-        // "graph2", which persists per-workspace; without this reset the next
-        // test renders cards with data-testid="pipeline-task-<id>" instead of
-        // "task-card-<id>", breaking taskCardByTitle locators.
-        kanban_view_mode: "",
-        // Column visibility belongs to each test, including the seeded workflow
-        // that survives reset. Hidden columns must not conceal later tasks.
-        kanban_hidden_step_ids: {},
-        // Keep startup routing deterministic for tests that open bare home.
-        startup_page: "task_overview",
-        // Reset to the default (off). Prevent-auto-start tests flip this via
-        // saveUserSettings; without this reset it would leak into unrelated
-        // tests running later in the same worker.
-        prevent_auto_start_agent_on_open: false,
-        // Reset to the default (off). Anchored-bar tests flip this via
-        // saveUserSettings; without this reset it would leak into unrelated
-        // tests running later in the same worker.
-        show_anchored_prompt_bar: false,
-        show_scroll_to_last_prompt: true,
-        show_scroll_to_start: false,
-        show_transcript_auto_scroll_control: true,
-        // Reset the Kanban priority filter. Priority-filter tests persist their
-        // selection, and a stale selection can hide default-priority tasks in
-        // unrelated tests that run later in the same worker.
-        kanban_priority_filter_tokens: [],
-        // Restore column visibility so completed tasks remain visible in later tests.
-        kanban_hidden_step_ids: {},
-        workflow_ids_with_auto_hide_empty_steps: [],
-        tasks_list_sort: "updated_desc",
-        tasks_list_group: "state",
+          workspace_id: seedData.workspaceId,
+          workflow_filter_id: seedData.workflowId,
+          keyboard_shortcuts: {},
+          message_time_display: "relative",
+          enable_preview_on_click: false,
+          confirm_task_archive: true,
+          agent_generated_task_titles: false,
+          mcp_task_agent_profile_default: "current_task",
+          sidebar_view_state: {
+            workspace_id: seedData.workspaceId,
+            views: [DEFAULT_SIDEBAR_VIEW],
+            active_view_id: DEFAULT_SIDEBAR_VIEW.id,
+            draft: null,
+          },
+          thread_views: [DEFAULT_THREAD_VIEW],
+          thread_active_view_id: DEFAULT_THREAD_VIEW.id,
+          thread_view_draft: null,
+          saved_layouts: [],
+          lsp_auto_start_languages: [],
+          lsp_auto_install_languages: [],
+          lsp_server_configs: {},
+          task_create_last_used: {
+            repository_id: seedData.repositoryId,
+            branch: "main",
+            agent_profile_id: seedData.agentProfileId,
+            workflow_ids_by_workspace: { [seedData.workspaceId]: seedData.workflowId },
+            workspace_sources_by_workspace: {
+              [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
+            },
+          },
+          // Reset to default kanban view. Pipeline-view tests switch this to
+          // "graph2", which persists per-workspace; without this reset the next
+          // test renders cards with data-testid="pipeline-task-<id>" instead of
+          // "task-card-<id>", breaking taskCardByTitle locators.
+          kanban_view_mode: "",
+          // Column visibility belongs to each test, including the seeded workflow
+          // that survives reset. Hidden columns must not conceal later tasks.
+          kanban_hidden_step_ids: {},
+          // Keep startup routing deterministic for tests that open bare home.
+          startup_page: "task_overview",
+          // Reset to the default (off). Prevent-auto-start tests flip this via
+          // saveUserSettings; without this reset it would leak into unrelated
+          // tests running later in the same worker.
+          prevent_auto_start_agent_on_open: false,
+          // Reset to the default (off). Anchored-bar tests flip this via
+          // saveUserSettings; without this reset it would leak into unrelated
+          // tests running later in the same worker.
+          show_anchored_prompt_bar: false,
+          show_scroll_to_last_prompt: true,
+          show_scroll_to_start: false,
+          show_transcript_auto_scroll_control: true,
+          // Reset the Kanban priority filter. Priority-filter tests persist their
+          // selection, and a stale selection can hide default-priority tasks in
+          // unrelated tests that run later in the same worker.
+          kanban_priority_filter_tokens: [],
+          workflow_ids_with_auto_hide_empty_steps: [],
+          tasks_list_sort: "updated_desc",
+          tasks_list_group: "state",
+        });
       });
-    });
-    const capturePilot = process.env.KDEV_PILOT_MEDIA === "1";
-    const context = await browser.newContext({
-      ...(capturePilot ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
-      ...(testInfo.project.name === "mobile-chrome" ||
-      testInfo.project.name === "mobile-first-profile-capability"
-        ? devices["Pixel 5"]
-        : {}),
-      baseURL: backend.frontendUrl,
-    });
-    const page = await context.newPage();
+      const capturePilot = process.env.KDEV_PILOT_MEDIA === "1";
+      const context = await sourceCoverage.createRawContext(browser, {
+        ...(capturePilot ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
+        ...(testInfo.project.name === "mobile-chrome" ||
+        testInfo.project.name === "mobile-first-profile-capability"
+          ? devices["Pixel 5"]
+          : {}),
+        baseURL: backend.frontendUrl,
+      });
+      const page = await context.newPage();
+      try {
+        await use({ page, context });
+      } finally {
+        await context.close();
+        const video = capturePilot && page.video();
+        if (video) {
+          await testInfo.attach("video", { path: await video.path(), contentType: "video/webm" });
+        }
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredTestPage: [
+    async ({ rawTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage(rawTestPage, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawTestPage, coveredTestPage, backend }, use) => {
+    void coveredTestPage;
+    const { page } = rawTestPage;
     if (process.env.E2E_BROWSER_CONSOLE === "1") {
       page.on("console", (msg) => {
         console.log(`[browser:${msg.type()}]`, msg.text());
       });
     }
-    try {
-      await setupPage(page, backend);
-      await use(page);
-    } finally {
-      await context.close();
-      const video = capturePilot && page.video();
-      if (video) {
-        await testInfo.attach("video", { path: await video.path(), contentType: "video/webm" });
-      }
-    }
+    await setupPage(page, backend);
+    await use(page);
   },
 
-  desktopTestPage: async ({ browser, backend, testPage }, use) => {
-    // Share the test's backend reset while observing it from a desktop context.
-    void testPage;
-    const context = await browser.newContext({
-      ...devices["Desktop Chrome"],
-      baseURL: backend.frontendUrl,
-    });
-    try {
+  rawDesktopTestPage: [
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
+      // Share the test's backend reset while observing it from a desktop context.
+      void testPage;
+      const context = await sourceCoverage.createRawContext(browser, {
+        ...devices["Desktop Chrome"],
+        baseURL: backend.frontendUrl,
+      });
       const page = await context.newPage();
-      await setupPage(page, backend);
-      await use(page);
-    } finally {
-      await context.close();
-    }
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredDesktopTestPage: [
+    async ({ rawDesktopTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawDesktopTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  desktopTestPage: async ({ rawDesktopTestPage, coveredDesktopTestPage, backend }, use) => {
+    void coveredDesktopTestPage;
+    await setupPage(rawDesktopTestPage, backend);
+    await use(rawDesktopTestPage);
   },
 
-  tabletTestPage: async ({ browser, backend, testPage }, use) => {
-    // Depend on testPage so its per-test backend and settings reset runs before
-    // this specialized context is created.
-    void testPage;
-    const context = await browser.newContext({
-      baseURL: backend.frontendUrl,
-      viewport: { width: 900, height: 900 },
-      hasTouch: true,
-      isMobile: false,
-    });
-    const page = await context.newPage();
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+  rawTabletTestPage: [
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
+      // Depend on testPage so its per-test backend and settings reset runs before
+      // this specialized context is created.
+      void testPage;
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+        viewport: { width: 900, height: 900 },
+        hasTouch: true,
+        isMobile: false,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredTabletTestPage: [
+    async ({ rawTabletTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawTabletTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  tabletTestPage: async ({ rawTabletTestPage, coveredTabletTestPage, backend }, use) => {
+    void coveredTabletTestPage;
+    await setupPage(rawTabletTestPage, backend);
+    await use(rawTabletTestPage);
   },
 
-  coarseDesktopTestPage: async ({ browser, backend, testPage }, use) => {
-    void testPage;
-    const context = await browser.newContext({
-      baseURL: backend.frontendUrl,
-      viewport: { width: 1280, height: 900 },
-      hasTouch: true,
-      isMobile: false,
-    });
-    const page = await context.newPage();
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+  rawCoarseDesktopTestPage: [
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
+      void testPage;
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+        viewport: { width: 1280, height: 900 },
+        hasTouch: true,
+        isMobile: false,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredCoarseDesktopTestPage: [
+    async ({ rawCoarseDesktopTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawCoarseDesktopTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  coarseDesktopTestPage: async (
+    { rawCoarseDesktopTestPage, coveredCoarseDesktopTestPage, backend },
+    use,
+  ) => {
+    void coveredCoarseDesktopTestPage;
+    await setupPage(rawCoarseDesktopTestPage, backend);
+    await use(rawCoarseDesktopTestPage);
   },
 
   // PR asset capture — gated behind CAPTURE_PR_ASSETS env var.
@@ -664,6 +740,10 @@ export function pointSeedRepositoryAtFailingOrigin(seedData: SeedData, tmpDir: s
 test.beforeEach(async ({ apiClient, backend, seedData }) => {
   await runWithBackendRecovery(backend, async () => {
     const { settings } = await apiClient.getUserSettings();
+    const quickChatLastUsedByWorkspace = {
+      ...settings.quick_chat_last_used_by_workspace,
+    };
+    delete quickChatLastUsedByWorkspace[seedData.workspaceId];
     await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -723,6 +803,7 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
           [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
         },
       },
+      quick_chat_last_used_by_workspace: quickChatLastUsedByWorkspace,
       sidebar_task_color_automation: { enabled: false, rules: [] },
     });
   });
@@ -737,7 +818,8 @@ export async function setupPage(page: Page, backend: BackendContext): Promise<vo
       // Set the window global that getBackendConfig() reads for API/WS connections
       // (e2e tests run frontend and backend on separate ports, like dev mode)
       window.__KANDEV_API_PORT = backendPort;
-      window.__KANDEV_E2E_EXPOSE_STORE__ = true;
+      (window as Window & { __KANDEV_E2E_EXPOSE_STORE__?: boolean }).__KANDEV_E2E_EXPOSE_STORE__ =
+        true;
 
       // Replace native Notification with a capture stub so e2e runs never
       // pop OS-level toasts on the developer's machine. Tests that want to

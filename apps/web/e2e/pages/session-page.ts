@@ -458,11 +458,18 @@ export class SessionPage {
       .filter({ has: this.page.getByTestId(testId) });
   }
 
-  /** Foreground or detached-background working status indicator. */
-  agentStatus(): Locator {
-    return this.page.getByRole("status", {
-      name: /Agent is (starting|running)|Background work is running/,
-    });
+  /** Active work indicator, shown on the current activity or during a quiet gap. */
+  agentStatus(scope: Page | Locator = this.page): Locator {
+    return scope
+      .getByRole("status", {
+        name: /Working|Agent is (starting|running)|Background work is running/,
+      })
+      .or(scope.getByTestId("activity-active-indicator"));
+  }
+
+  /** Status announcement for detached background work. */
+  backgroundWorkStatus(): Locator {
+    return this.page.getByRole("status", { name: "Background work is running" });
   }
 
   /** Divider that appears after the "New session started" status message is rendered. */
@@ -678,12 +685,6 @@ export class SessionPage {
   /** All "Approve" buttons for pending permission requests. */
   permissionApproveButtons(): Locator {
     return this.chat.getByTestId("permission-approve");
-  }
-
-  /** Kandev-MCP-only "Approve" buttons (excludes the generic ToolCallMessage
-   *  fallback row that may briefly duplicate the same pending_id). */
-  kandevPermissionApproveButtons(): Locator {
-    return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
   }
 
   /** Reset Context button in the chat input toolbar. */
@@ -1567,6 +1568,15 @@ export class SessionPage {
    * compact disclosure instead of rendering every step in the top bar.
    */
   async moveToWorkflowStep(step: { id: string; name: string }): Promise<void> {
+    const touchLayout = (this.page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 640;
+    if (touchLayout) {
+      const nextStepButton = this.page.getByTestId("proceed-next-step");
+      if (await nextStepButton.isVisible()) {
+        await expect(nextStepButton).toContainText(step.name);
+        await nextStepButton.tap();
+        return;
+      }
+    }
     const fullStep = this.page
       .locator(`[data-testid=${JSON.stringify(`workflow-step-${step.name}`)}]:visible`)
       .first();
@@ -1590,18 +1600,25 @@ export class SessionPage {
       .toBe(true);
 
     if (presentation === "full") {
-      await fullStep.hover();
-      await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      if (touchLayout) {
+        await fullStep.tap();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).tap();
+      } else {
+        await fullStep.hover();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      }
       return;
     }
 
     await expect(async () => {
       const moveButton = this.page.getByTestId(`workflow-step-disclosure-move-${step.id}`);
       if (!(await moveButton.isVisible())) {
-        await compactStepper.click();
+        if (touchLayout) await compactStepper.tap();
+        else await compactStepper.click();
       }
       await expect(moveButton).toBeVisible({ timeout: 3_000 });
-      await moveButton.click({ timeout: 3_000 });
+      if (touchLayout) await moveButton.tap({ timeout: 3_000 });
+      else await moveButton.click({ timeout: 3_000 });
     }).toPass({
       timeout: 15_000,
       intervals: [100, 250, 500],

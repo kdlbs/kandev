@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -26,9 +27,12 @@ const (
 // ssoProvidersForBoot lists the plugin-contributed external-login options for
 // the pre-auth login screen. Empty unless auth is enabled and at least one
 // active auth-capable plugin declares auth_providers.
-func ssoProvidersForBoot(p routeParams) []auth.SSOProvider {
+func ssoProvidersForBoot(ctx context.Context, p routeParams) []auth.SSOProvider {
 	if p.authSvc == nil || p.authSvc.Mode() == auth.ModeDisabled {
 		return nil
+	}
+	if p.authSvc.SSOMode() == authstore.SSOModeActive {
+		return p.authSvc.SSOProvidersForLogin(ctx)
 	}
 	if p.services == nil || p.services.Plugins == nil {
 		return nil
@@ -69,7 +73,7 @@ func bootInitialState(
 			identityPtr = &identity
 		}
 		authState := p.authSvc.StateFor(ctx, identityPtr)
-		authState.SSOProviders = ssoProvidersForBoot(p)
+		authState.SSOProviders = ssoProvidersForBoot(ctx, p)
 		state["auth"] = authState
 		if p.authSvc.Mode() != auth.ModeDisabled && identityPtr == nil {
 			return state
@@ -84,6 +88,7 @@ func bootInitialState(
 		}
 	}
 	builder.addAgentProfileRecentUseState(ctx, state)
+	builder.addRepositoryRecentUseState(ctx, state)
 
 	if route.Route == webapp.RouteSettings {
 		// Resolve an active workspace rather than emitting null. The SPA derives
@@ -273,6 +278,26 @@ func mapAgentProfileRecentUseState(records []userdto.AgentProfileRecentUseDTO) m
 		}
 	}
 	return map[string]any{"records": byContext, "loaded": true}
+}
+
+func (b bootStateBuilder) addRepositoryRecentUseState(ctx context.Context, state map[string]any) {
+	if b.p.userCtrl == nil {
+		return
+	}
+	records, err := b.p.userCtrl.GetRepositoryRecentUse(ctx)
+	if err != nil {
+		b.logBootError("get repository recent use", err)
+		return
+	}
+	byWorkspace := make(map[string]any, len(records))
+	for _, record := range records {
+		byWorkspace[record.WorkspaceID] = map[string]any{
+			"repositoryIds": append([]string{}, record.RepositoryIDs...),
+			"revision":      record.Revision,
+			"updatedAt":     record.UpdatedAt,
+		}
+	}
+	state["repositoryRecentUse"] = map[string]any{"records": byWorkspace, "loaded": true}
 }
 
 func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[string]any, path string) {

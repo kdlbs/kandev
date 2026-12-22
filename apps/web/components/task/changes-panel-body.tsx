@@ -180,14 +180,18 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
     props.workspaceRestoration && props.workspaceRestoration.status !== "ready";
   const beforeLayoutKey = changesBeforeLayoutKey(props, workspaceBlocked);
   return (
-    <PanelBody scroll={false} className="flex flex-col overflow-hidden">
+    <PanelBody
+      padding={false}
+      scroll={false}
+      className="flex flex-col overflow-hidden md:p-2.5 md:has-[[data-grouped-by-root=true]]:pt-0"
+    >
       <ComparisonTargetNotice
         comparisonTargets={props.comparisonTargets}
         comparisonUnavailable={props.comparisonUnavailable}
       />
       <div
         ref={setScrollElement}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden [--changes-gutter:0.5rem] md:[--changes-gutter:0.625rem] md:-mx-2.5 px-[var(--changes-gutter)] max-md:pb-2"
         data-testid="changes-panel-scroll-owner"
       >
         {workspaceBlocked && !props.hasAnything ? (

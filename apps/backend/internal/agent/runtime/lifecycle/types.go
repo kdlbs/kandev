@@ -37,12 +37,14 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
-	builtinMCPMu   sync.Mutex
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
 	registrationSettledOnce sync.Once
+	builtinMCPMu            sync.Mutex
+	providerEffectMu        sync.Mutex
+	providerEffects         int
 	// projectMCP carries execution-bound evidence that the host materialized
 	// the selected built-in packages into a project configuration file. It is
 	// produced only after a successful write and never persisted.
@@ -177,19 +179,25 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string             // Command to start the agent subprocess
-	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec `json:"-"`
-	OpenCodeRuntime      opencode.Runtime
-	preferACPV2          bool
-	AgentArgs            []string             // Structured argv for AgentCommand
-	ContinueArgs         []string             // Structured argv for ContinueCommand
-	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
-	Status               v1.AgentStatus
-	StartedAt            time.Time
-	FinishedAt           *time.Time
-	ExitCode             *int
-	ErrorMessage         string
+	// deliveryOwnershipMu guards the generation-zero sequence evidence that
+	// keeps a delayed or replayed unowned completion from settling a later
+	// native turn on the same delivery stream.
+	deliveryOwnershipMu     sync.Mutex
+	generationZeroSequences map[string]uint64
+	completedAsyncSequences map[string]uint64
+	AgentCommand            string             // Command to start the agent subprocess
+	ContinueCommand         string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper           launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime         opencode.Runtime
+	preferACPV2             bool
+	AgentArgs               []string             // Structured argv for AgentCommand
+	ContinueArgs            []string             // Structured argv for ContinueCommand
+	RuntimeName             agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
+	Status                  v1.AgentStatus
+	StartedAt               time.Time
+	FinishedAt              *time.Time
+	ExitCode                *int
+	ErrorMessage            string
 	// OriginalWorkspacePath is the first agent-visible CWD for this native
 	// session. It is retained separately from the current target so restore
 	// policy can classify relocation before touching native state.
@@ -401,17 +409,23 @@ type AgentExecution struct {
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
 
-	// Buffers for accumulating agent response during a prompt
-	messageBuffer  strings.Builder
-	thinkingBuffer strings.Builder
-	messageMu      sync.Mutex
-	streamMu       sync.Mutex
-	stream         *streamCoalescer
+	// Buffers for accumulating agent response during a prompt. Each buffer
+	// carries the parent tool call that owns its current segment so fallback
+	// publications cannot lose child ownership across coalescing or append boundaries.
+	messageBuffer        strings.Builder
+	messageBufferParent  string
+	thinkingBuffer       strings.Builder
+	thinkingBufferParent string
+	messageMu            sync.Mutex
+	streamMu             sync.Mutex
+	stream               *streamCoalescer
 
 	// Legacy streaming message tracking for agents that omit protocol message IDs.
 	// These are set when we create a streaming message and cleared on tool_call/complete.
-	currentMessageID  string
-	currentThinkingID string
+	currentMessageID      string
+	currentMessageParent  string
+	currentThinkingID     string
+	currentThinkingParent string
 
 	// Protocol message correlation maps source-protocol IDs to Kandev message
 	// record IDs. Assistant and thought IDs use separate namespaces so an agent
@@ -1296,7 +1310,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()
@@ -1312,9 +1326,23 @@ func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string 
 		}
 	}
 	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" || e.dispatchedPromptPending.Load() {
+		if toolOutputDoesNotInheritPromptTurn(event) {
+			return ""
+		}
 		return e.promptTurnID
 	}
 	return ""
+}
+
+// toolOutputDoesNotInheritPromptTurn keeps unnumbered tool output from
+// borrowing a pending prompt's turn. Current-prompt updates carry their prompt
+// generation; generation-zero output can be late cancelled-command history and
+// must keep its original canonical ownership.
+func toolOutputDoesNotInheritPromptTurn(event agentctl.AgentEvent) bool {
+	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+		return false
+	}
+	return event.Type == streams.EventTypeToolUpdate || event.Type == streams.EventTypeShellOutputUpdate
 }
 
 func (e *AgentExecution) promptTurnIDForGeneration(generation uint64) string {
@@ -2286,6 +2314,12 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// StartingModel/StartingConfigOptions carry the settled new-task seed for
+	// the first launch of a session. They join the profile layer so original
+	// configuration capture includes them and excludes workflow overrides.
+	StartingModel            string
+	StartingConfigOptions    map[string]string
+	StartingConfigOptionsSet bool
 
 	// Executor-aware fields for correct runtime selection and remote reconnection
 	ExecutorType     string                 // Executor type (e.g., "local_pc", "sprites")

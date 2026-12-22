@@ -48,6 +48,7 @@ const (
 	previewSettingReasoningEffort = "reasoning_effort"
 	previewSettingVerbosity       = "verbosity"
 	previewSourceOverride         = "override"
+	previewSourceStepRule         = "step_rule"
 	// previewSourceMoveOverride marks settings supplied by a one-off move.
 	previewSourceMoveOverride = "move_override"
 )
@@ -152,7 +153,6 @@ type workflowMovePreviewInput struct {
 	TargetPassthrough        bool
 	ExplicitTarget           bool
 	NoStepChange             bool
-	OriginalSession          *models.TaskSession
 	StartPolicy              models.WorkflowProfileSessionStartPolicy
 	SourceEndPolicy          models.WorkflowProfileSessionEndPolicy
 	SessionlessLaunchAllowed bool
@@ -279,9 +279,6 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 	}
 	if source != nil {
 		input.SourceEndPolicy = s.resolveStepProfileSessionEndPolicy(source)
-	}
-	if _, ok := configureSessionAction(destination); ok {
-		input.OriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
 	}
 
 	profileTask := task

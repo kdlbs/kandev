@@ -283,6 +283,8 @@ type AgentStreamEventData struct {
 	Data                       interface{}                         `json:"data,omitempty"`
 	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
 	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
+	SettledToolUpdate          bool                                `json:"-"`
+	ToolOriginResolved         bool                                `json:"-"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`
@@ -622,6 +624,8 @@ type PermissionRequestEventPayload struct {
 	RunSessionID     string             `json:"run_session_id,omitempty"`
 	RunAttempt       int                `json:"run_attempt,omitempty"`
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
+	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`
@@ -722,8 +726,11 @@ type ContextWindowEventPayload struct {
 	// CopilotNativeSessionEvents reports whether this launch negotiated the
 	// Copilot native event stream. False on Copilot means native counting is
 	// unavailable, not that zero compactions occurred.
-	CopilotNativeSessionEvents bool   `json:"copilot_native_session_events,omitempty"`
-	Timestamp                  string `json:"timestamp"`
+	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	// PluginObservation marks a measurement supplied by the OpenCode
+	// integration plugin. It cannot change inferred compaction counts.
+	PluginObservation bool   `json:"plugin_observation,omitempty"`
+	Timestamp         string `json:"timestamp"`
 }
 
 // GetSessionID returns the session ID for this event (used by event routing).

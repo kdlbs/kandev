@@ -12,6 +12,12 @@ repos:
   # Harness guidance hooks
   - repo: local
     hooks:
+      - id: workflow-syntax
+        name: Validate GitHub Actions workflows and embedded scripts (requires PyYAML)
+        entry: python3 scripts/check-workflows.py
+        language: system
+        files: ^\.github/workflows/[^/]+\.ya?ml$
+
       - id: harness-lint
         name: Harness file lint
         entry: python3 .github/scripts/lint-harness-files.py
@@ -50,6 +56,8 @@ repos:
 
       - id: go-lint
         name: Go lint (changed packages)
+        # Backend Static Checks owns routine package loading on PRs.
+        stages: [manual]
         entry: bash scripts/lint-go-changed
         language: system
         files: ^apps/backend/.*\.go$
@@ -76,7 +84,7 @@ repos:
       # New user-facing copy must go through t()/<Trans>, even in a directory the
       # i18n migration has not reached. Judges the change, not the file: added
       # files whole, modified files only on touched lines — so it never asks you
-      # to migrate code you did not write. Mirrors the go-lint hook above.
+      # to migrate code you did not write.
       - id: i18n-new-code
         name: i18n guard (new code only)
         entry: bash -c 'unset GIT_DIR GIT_WORK_TREE; cd apps/web && node scripts/check-new-code-i18n.mjs && node scripts/check-guard-allowlist.mjs'

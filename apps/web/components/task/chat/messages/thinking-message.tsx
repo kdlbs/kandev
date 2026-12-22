@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, memo } from "react";
+import { useState, memo, useContext } from "react";
 import { IconBrain } from "@tabler/icons-react";
 import type { Message } from "@/lib/types/http";
 import type { RichMetadata } from "@/components/task/chat/types";
 import { ChatAnimatedText } from "@/components/shared/chat-markdown-motion";
-import { useChatTextMotion } from "../chat-motion";
+import { TranscriptInspectionContext, useChatTextMotion } from "../chat-motion";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
 import { ExpandableRow } from "./expandable-row";
 import { useTranslation } from "react-i18next";
@@ -36,7 +36,7 @@ function stripMarkdown(text: string): string {
   );
 }
 
-function firstMeaningfulLine(text: string): string {
+export function firstMeaningfulLine(text: string): string {
   for (const line of text.split(/\r?\n/)) {
     const plainText = stripMarkdown(line);
     if (plainText) return plainText;
@@ -55,6 +55,7 @@ export const ThinkingMessage = memo(function ThinkingMessage({
   onOpenFile?: (path: string) => void;
 }) {
   const { t } = useTranslation();
+  const pauseForInspection = useContext(TranscriptInspectionContext);
   const animateText = useChatTextMotion();
   const [isExpanded, setIsExpanded] = useState(false);
   const metadata = comment.metadata as RichMetadata | undefined;
@@ -95,7 +96,10 @@ export const ThinkingMessage = memo(function ThinkingMessage({
       }
       hasExpandableContent={!isShort && !!text}
       isExpanded={isExpanded}
-      onToggle={() => setIsExpanded(!isExpanded)}
+      onToggle={(event) => {
+        pauseForInspection?.({ anchor: event.currentTarget });
+        setIsExpanded(!isExpanded);
+      }}
     >
       {!isShort && (
         <div className="pl-4 border-l-2 border-border/30">

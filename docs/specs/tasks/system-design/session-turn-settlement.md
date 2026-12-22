@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-SESSION-TURN-SETTLEMENT-001
@@ -108,6 +108,41 @@ session, that boundary clears `activeTools` and arms the normal idle timer. The
 timer stays because trailing frames can follow the boundary. Silence alone still
 does not end a turn with an active foreground tool.
 
+### Missed notification completion (002.8)
+
+Trace a Claude task notification through the adapter, ordered delivery, lifecycle
+claim and durable turn settlement. A job exit can start the follow-up. It cannot
+finish it. Keep [shell identity](../../agents/system-design/claude-background-shell-terminal-evidence.md)
+independent from foreground readiness.
+
+Use the existing finalizer and delivery reconciliation paths. For an eligible
+generation-zero turn, recheck once at the next idle deadline if the ordinary
+completion was missed. Revalidate native binding, prompt epoch, sequence,
+execution attempt and turn ownership at the owning boundary. Require the same
+provider boundary or idle eligibility as normal completion. Discard a superseded
+check, cancel it on teardown and never let it close a pending numbered prompt.
+Replay an already accepted terminal event through the existing idempotent path
+before considering synthesis. After restart use durable ownership and terminal
+proof only. If proof is missing, keep the turn open and record the reason.
+No transcript scraping, global timeout or direct session-state rewrite.
+
+Publish readiness only through normal settlement. Verify the stored turn,
+queue claim and fresh session view after replay, including the no-queue case.
+
+Apply the same ownership in the ACP v2 preview adapter. Only live
+agent-started foreground activity followed by an explicit idle terminal state
+may synthesize completion. Turn content or a tool update that reports an active
+status may arm activity; status-free tool patches and tools whose merged
+projection retains a terminal reference do not arm foreground activity. An explicit idle error state settles one failure
+with sequence, native-session, pending-successor and terminal-state safeguards,
+and clears live activity so later stale idle frames cannot synthesize success.
+Replayed, idle-only or stale frames never settle a turn; frames staged after
+`replay_complete` settle only a fresh complete post-marker running-to-idle cycle
+once, while stale replayed idle boundaries stay suppressed. A pending successor
+owns its own completion; reconnect clears pending activity and preserves settled
+history; and terminal or background shell updates alone never prove foreground
+completion.
+
 ### Backend turn start
 
 The lifecycle manager's `recordActivity` (`manager_events.go`) flips a Ready
@@ -120,6 +155,39 @@ The adapter can synthesize `in_progress` for a status-less update that carries
 a title, input, content, or locations. The stream carries `ToolStatusMissing`
 so both consumers can recognize these updates. A status-less update can
 refresh activity timestamps while the execution stays Ready.
+
+### Late command output (002.9, 002.10)
+
+A shell output patch describes an existing command. In the durable path,
+`committedShellProjectionEvent` resolves that command before converting
+`shell_output_update` to `tool_update`. Preserve the distinction through
+the lifecycle callback. Use the existing patch payload if it survives
+projection, otherwise retain its provenance locally at conversion. Keep the
+actual status and output for transcript consumers. A running snapshot of
+existing output alone cannot establish new foreground work.
+
+Apply that distinction before `recordActivity` can wake an idle execution
+or refresh a successor. Keep normal current-command activity and terminal
+cleanup scoped to their owner. Ordinary tool updates with explicit activity
+remain eligible unless positively attributed to settled work. Use the
+original canonical message and turn within the same session and delivery
+binding. Never infer ownership from a command string, ID suffix, elapsed
+time or the currently selected prompt. Preserve unresolved projection and
+replay rules. Keep the wire transport receipt identity and admitted payload
+stable across turn settlement, including turn attribution derived when the
+wire event omits it, while historical attribution and live submission
+ownership remain separate. Do not start a fallback turn for historical output.
+
+The adapter must not start a synthetic finalizer solely for old output.
+Check the incoming event before conversion when tracing that boundary.
+A real foreground call, message or new active tool retains ordinary
+eligibility. Preserve ADR 0035 generation checks throughout replacement.
+
+A healthy execution stays available to `IsAgentReadyForPrompt`.
+`prepareExistingSessionForResume` retains its existing recovery and
+readiness gates for disconnected or indeterminate delivery. A historical
+update is neither a readiness acknowledgement nor permission to retry a
+submission. Verify admission with dispatch and recovery call counts.
 
 ### MCP startup reports
 
@@ -146,3 +214,5 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
+- [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
+- [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).

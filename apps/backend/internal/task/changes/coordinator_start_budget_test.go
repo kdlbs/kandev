@@ -18,7 +18,7 @@ import (
 )
 
 // @covers AC-TASKS-TURN-CHANGES-003.1, AC-TASKS-TURN-CHANGES-003.6
-func TestCoordinatorStartPersistsCapturedCheckoutsWhenBudgetExpires(t *testing.T) {
+func TestTurnCheckpointLatencyDeadlineRecordsUnavailableHistory(t *testing.T) {
 	admission := admissionWithStartCaptureCheckouts(2)
 	coordinator, repo := newSQLiteStartBudgetCoordinator(t, admission)
 	coordinator.admissionTimeout = time.Second

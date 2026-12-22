@@ -766,6 +766,42 @@ func TestHandleRefreshStatsStartsScanDespiteBackoff(t *testing.T) {
 	}
 }
 
+func TestStatsReportsWALStatFailureInsteadOfMeasuredZero(t *testing.T) {
+	root := t.TempDir()
+	databasePath := filepath.Join(root, "kandev.db")
+	if err := os.Symlink(databasePath+"-wal", databasePath+"-wal"); err != nil {
+		t.Skipf("cannot create self-referential WAL symlink: %v", err)
+	}
+	svc := NewService(nil, databasePath, ResetDirs{}, nil, nil)
+	t.Cleanup(svc.StopBackground)
+	if _, err := svc.Stats(); err == nil {
+		t.Fatal("Stats succeeded despite unreadable WAL")
+	}
+}
+
+func TestStatsDoesNotTagOldMetadataWithNewGeneration(t *testing.T) {
+	var healthy atomic.Bool
+	healthy.Store(true)
+	svc := NewService(newFakePostgresStatsPool(t), filepath.Join(t.TempDir(), "kandev.db"), ResetDirs{}, nil, nil)
+	svc.SetPersistenceHealthProbe(healthy.Load)
+	t.Cleanup(svc.StopBackground)
+	first, err := svc.Stats()
+	if err != nil {
+		t.Fatalf("initial Stats: %v", err)
+	}
+	if first.Generation != 0 {
+		t.Fatalf("initial generation = %d, want 0", first.Generation)
+	}
+	healthy.Store(false)
+	svc.metadataMu.Lock()
+	svc.metadataGeneration++
+	svc.metadataMu.Unlock()
+	_, err = svc.StatsContext(context.Background())
+	if !errors.Is(err, errDatabaseMetadataInvalidated) {
+		t.Fatalf("StatsContext error = %v, want metadata invalidated instead of relabeling cached metadata", err)
+	}
+}
+
 func statsPayload(t *testing.T, stats Stats) map[string]interface{} {
 	t.Helper()
 	raw, err := json.Marshal(stats)

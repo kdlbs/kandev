@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"go.uber.org/zap"
@@ -19,6 +20,10 @@ type openCodePluginClaimSource interface {
 
 type openCodePluginScheduledBindingSource interface {
 	OpenCodePluginScheduledBinding() (opencodeplugin.ScheduledTurnBinding, bool)
+}
+
+type openCodePluginContextBindingSource interface {
+	OpenCodePluginContextBinding() (opencodeplugin.ContextWindowBinding, bool)
 }
 
 // openCodePluginAdmissionValidator is the adapter-owned native generation and
@@ -77,6 +82,62 @@ func (m *Manager) SetOpenCodePluginHost(host *opencodeplugin.Host) {
 		}
 	}
 	m.openCodePluginMu.Unlock()
+	if setter, ok := m.adapter.(interface {
+		SetAutomaticControl(func(context.Context, string, uint64, string) (string, error))
+	}); ok {
+		setter.SetAutomaticControl(m.sendAutomaticControl)
+	}
+}
+
+func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generation uint64, mode string) (string, error) {
+	host := m.openCodePlugin()
+	if !host.SupportsControl() {
+		if mode == "interrupt" && m.expectsAutomaticControl() {
+			return "", fmt.Errorf("OpenCode interruption unconfirmed")
+		}
+		return "", nil
+	}
+	source, ok := m.GetAdapter().(openCodePluginScheduledBindingSource)
+	if !ok {
+		return "", errOpenCodePluginStaleAdmission
+	}
+	current := func() bool {
+		b, ok := source.OpenCodePluginScheduledBinding()
+		return ok && b.NativeSessionID == id && b.NativeGeneration == generation && host == m.openCodePlugin()
+	}
+	if !current() {
+		return "", errOpenCodePluginStaleAdmission
+	}
+	result, err := host.Control(ctx, opencodeplugin.AutomaticControlBinding{Mode: mode, NativeSessionID: id, NativeGeneration: generation})
+	if !current() {
+		return "", errOpenCodePluginStaleAdmission
+	}
+	return result, err
+}
+
+func (m *Manager) ControlWakeups(ctx context.Context, req streams.BackgroundWorkActionRequest) streams.BackgroundWorkActionResponse {
+	resp := streams.BackgroundWorkActionResponse{WorkID: req.WorkID, RunID: req.RunID, Action: req.Action, Success: req.Data == "inspect", Wakeups: "none"}
+	a, ok := m.GetAdapter().(interface {
+		openCodePluginScheduledBindingSource
+		OpenCodePluginScheduledTurnActive() bool
+		ControlWakeups(context.Context, opencodeplugin.ScheduledTurnBinding, streams.BackgroundWorkActionRequest) (string, error)
+	})
+	if !ok {
+		return resp
+	}
+	b, bound := a.OpenCodePluginScheduledBinding()
+	if !bound || a.OpenCodePluginScheduledTurnActive() {
+		return resp
+	}
+	state, err := a.ControlWakeups(ctx, b, req)
+	if err != nil {
+		resp.Success = false
+		resp.Error = err.Error()
+		return resp
+	}
+	resp.Success = req.Data == "inspect" || state != "none"
+	resp.Wakeups = state
+	return resp
 }
 
 func (m *Manager) openCodePlugin() *opencodeplugin.Host {
@@ -130,6 +191,7 @@ func (m *Manager) syncOpenCodePluginClaims(agentAdapter adapter.AgentAdapter) {
 		}
 	}
 	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.syncOpenCodePluginContextBindingLocked(host, agentAdapter)
 	m.openCodePluginSyncMu.Unlock()
 	m.signalRecoveredScheduledRuns(binding, recovered)
 }
@@ -154,11 +216,52 @@ func (m *Manager) composeOpenCodePluginShellConfig(
 	return raw, len(claims) == 0, true
 }
 
+func (m *Manager) syncOpenCodePluginContextBindingLocked(
+	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
+) {
+	var binding opencodeplugin.ContextWindowBinding
+	if source, ok := agentAdapter.(openCodePluginContextBindingSource); ok {
+		if value, enabled := source.OpenCodePluginContextBinding(); enabled {
+			binding = value
+		}
+	}
+	raw, err := opencodeplugin.MarshalContextWindowConfig(binding)
+	if err != nil {
+		return
+	}
+	encoded := string(raw)
+	if m.openCodePluginContextReady && encoded == m.openCodePluginContextRaw {
+		return
+	}
+	m.openCodePluginContextReady = true
+	m.openCodePluginContextRaw = encoded
+	if !binding.Enabled() {
+		host.RevokeBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw)
+		return
+	}
+	if host.SetBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw) {
+		m.waitOpenCodePluginConfigApplied(host)
+	}
+}
+
+func (m *Manager) waitOpenCodePluginConfigApplied(host *opencodeplugin.Host) {
+	if m == nil || host == nil || !host.Ready() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), opencodeplugin.ConfigApplyBudget)
+	defer cancel()
+	if err := host.WaitConfigApplied(ctx, host.ConfigRevision()); err != nil && m.logger != nil {
+		m.logger.Debug("opencode plugin context binding not applied before prompt",
+			zap.Error(err))
+	}
+}
+
 func (m *Manager) syncOpenCodePluginScheduledBinding(
 	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
 ) {
 	m.openCodePluginSyncMu.Lock()
 	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.syncOpenCodePluginContextBindingLocked(host, agentAdapter)
 	m.openCodePluginSyncMu.Unlock()
 	m.signalRecoveredScheduledRuns(binding, recovered)
 }
@@ -220,6 +323,9 @@ func (m *Manager) signalRecoveredScheduledRuns(
 func (m *Manager) CommitOpenCodePluginObservation(ctx context.Context, admission opencodeplugin.Admission) (func(), error) {
 	if m == nil || strings.TrimSpace(admission.EventID) == "" {
 		return nil, context.Canceled
+	}
+	if admission.ContextWindow != nil {
+		return m.commitContextWindowObservation(ctx, admission)
 	}
 	if admission.Scheduled != nil {
 		return m.commitScheduledTurnObservation(ctx, admission)

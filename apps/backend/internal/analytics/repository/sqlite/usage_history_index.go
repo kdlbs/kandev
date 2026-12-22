@@ -96,7 +96,17 @@ func (r *Repository) indexContractMetadataTx(ctx context.Context, tx *sqlx.Tx, r
 	if err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT * FROM usage_collection_bindings WHERE binding_id = ?`), input.SubjectBinding); err != nil {
 		return err
 	}
-	work, status, eventID, err := r.resolveContractWorkIdentityTx(ctx, tx, target, row.Measurement.Source, input.WorkIdentity)
+	internalOwnership, err := r.isRetainedUsageOwnershipOutputTx(ctx, tx, row, input)
+	if err != nil {
+		return err
+	}
+	if internalOwnership && input.Segment == nil && isSessionCostTranscriptAggregate(row.Measurement.Source, input.WorkIdentity) {
+		input.Segment, err = ownershipAggregateSegment(input)
+		if err != nil {
+			return err
+		}
+	}
+	work, status, eventID, err := r.resolveContractWorkIdentityTx(ctx, tx, target, row.Measurement.Source, input.WorkIdentity, internalOwnership)
 	if err != nil {
 		return err
 	}

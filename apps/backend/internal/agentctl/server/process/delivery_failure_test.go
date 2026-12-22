@@ -122,7 +122,7 @@ func TestShutdownDeliveryDrainCountsAdapterUpdates(t *testing.T) {
 	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "second"}
 	close(updates)
 
-	manager.drainDeliveryUpdates(updates)
+	manager.drainDeliveryUpdates(updates, nil)
 
 	if got := manager.UpdateStreamStage().AdapterSeen; got != 2 {
 		t.Fatalf("adapter updates seen during shutdown drain = %d, want 2", got)

@@ -6,6 +6,92 @@ Before waiting, handle `approval_required_runs` as described in
 Use `scripts/pr-await <PR>` for the wait. It owns the polling loop and returns
 one report. Do not run `pr-state` on a timer in the primary conversation.
 
+## Initial review window
+
+Start independent QA immediately on an authorized ready PR. One owner
+collects CI and review feedback while QA runs. Count up to 15 minutes from
+publication for initial external feedback. Do not restart the window on
+handoff, resume or each push. For a draft promotion use the procedure below.
+
+Use one `scripts/pr-await <PR>` for active checks. If CI has already settled
+and an expected review is still starting, use the following command only
+for the remaining whole minutes, replacing N with a positive integer.
+
+```sh
+scripts/pr-await <PR> --mode strict-deadline --deadline-min N
+```
+
+Skip extra waiting when feedback is in. Inspect new comments, edited
+summaries, submitted reviews, inline threads and CI failures together on
+the same head. Missing optional reviewers are a limitation, never approval.
+A deadline does not waive required CI, review or permission gates.
+
+Send build blockers immediately. Otherwise deduplicate with QA and address
+accepted findings together. Check the current head before editing and after
+the push. Renew affected approval, collect late feedback and verify the
+new revision. A late blocker can require another pass.
+
+## Correction wait
+
+When responsible for CI during repairs, monitor the whole PR with
+`scripts/pr-await <PR>`. Reuse an active waiter. Match required runs to the
+current head and attempt. Track any required runs missing from the rollup
+separately by run ID, including manual dispatches. A single `gh run watch`
+cannot cover the PR. Use [bounded waits and explicit handoffs](../../feature-workflow/references/evidence-handoff.md#waiting-for-verification)
+for each outstanding handle.
+
+For a fresh correction head, use `--mode first-failure` once to start
+diagnosis while other checks run. If a failure is already known, go
+straight to triage. Confirm the failing job and step. If checks remain,
+continue with one default all-terminal waiter while investigating. Combine
+confirmed findings before pushing. Never treat an early exit as final
+coverage. Preserve explicit holds, deadlines and post-ready registration.
+
+## After marking ready
+
+Start `scripts/pr-await <PR> --after-ready` once immediately after an authorized
+draft-to-ready transition. Use it on resume if promotion happened but the
+post-ready check is unverified. For an existing ready PR with that check
+already recorded, use the normal waiter. Never promote a draft-only request.
+
+The waiter monitors immediately, allows 90 seconds for additional checks to
+register and requires a fresh confirming read. This window counts toward the
+deadline. It cannot guarantee that every integration has responded. Let active
+jobs finish within the wait budget. A timeout is inconclusive.
+
+1. Check the exit status, then refresh `scripts/pr-state --compact <PR>` and
+   `scripts/pr-resolve list <PR>`. Inspect new and edited issue comments,
+   review bodies and inline threads, including bots that post no check.
+   If new jobs appeared, resume ordinary monitoring on this head.
+2. Verify required checks and any explicitly required reviewer verdicts.
+   Missing required evidence, approval holds and unresolved blocking findings
+   keep Delivery open. Report optional reviewer quota errors, skips or outages
+   as limitations. Never count them as approvals or let them waive required
+   checks. Follow repository policy for any failed status.
+3. Address actionable findings. If the candidate changes, renew approval and
+   verify checks and feedback on the new head. Record the final PR state,
+   head and review outcome in the existing delivery evidence.
+
+## Recover a slow or failed run
+
+1. Use one `scripts/pr-await` process per PR. Resume its handle. Avoid custom
+   polling loops and duplicate monitors. A waiter deadline only limits the wait.
+2. Leave queued or running CI alone. Elapsed time, silent logs and a waiter
+   timeout do not establish a stall. Check the current head, event, job status
+   and runner annotations. Cancel only with authority and concrete evidence
+   such as a confirmed lost runner with an orphaned job. Record the evidence
+   and await terminal status before any retry.
+3. Reuse the PR run. Avoid a manual dispatch for covered work. A separate
+   dispatch cannot satisfy a required pull_request run even on the same SHA.
+4. For a terminal infrastructure failure, preserve the failing job URL, attempt
+   and cause. When authorized, retry failed jobs once with
+   `gh run rerun <run-id> --failed` and resume the waiter. Count previous
+   retries for that run and head across sessions. Respect cooldowns and fork
+   restrictions. Investigate test assertions before retrying.
+5. On recurrence, stop automatic retries. Report the repeated failure and
+   remaining checks, continue independent work and keep Delivery open.
+   Never classify a cancellation you initiated as a runner outage.
+
 ## Select the wait mode
 
 - Use `--mode all-terminal` by default. It waits for parent workflows and all
@@ -15,7 +101,8 @@ one report. Do not run `pr-state` on a timer in the primary conversation.
   until the deadline, unless the PR closes or evidence becomes blocked.
 - For an upper time limit that permits an early result, use
   `--mode all-terminal --deadline-min <N>`.
-- Use `--mode first-failure` only when the user requests the first failure.
+- Use `--mode first-failure` for [correction triage](#correction-wait)
+  or an explicit first-failure request.
 
 Distinguish a post-creation hold from check monitoring. If the user asks to
 wait N minutes after creating the PR before starting fixup, record the PR
@@ -51,7 +138,7 @@ Read the final tool result's `exit_code`, including for PTY/session commands.
 | Exit | Meaning | Action |
 | --- | --- | --- |
 | 0 | Terminal CI/review counts are clean | Refresh and classify review bodies before delivery. |
-| 1 | Terminal findings, review threads, conflicts, or base drift | Triage the reported findings. |
+| 1 | Findings, review threads, conflicts, or base drift | Triage findings. First-failure mode can leave checks pending. |
 | 2 | Pending checks or an unconfirmed terminal rollup at the deadline | Report the pending work at the user's limit. Otherwise continue waiting. |
 | 3 | Closed PR or unavailable/blocked evidence | Read the stated reason. Never infer a clean result. |
 

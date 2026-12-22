@@ -2,7 +2,9 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -90,13 +92,14 @@ func (s *Service) RecoverySummary(ctx context.Context, sessionID string) *taskdt
 		return nil
 	}
 	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	runningLookupKnown := runningErr == nil || errors.Is(runningErr, models.ErrExecutorRunningNotFound)
 	if runningErr != nil {
 		running = nil
 	}
 	if !s.sessionHasRemoteRecoveryContext(ctx, session, running) || !s.initializeRecoverySummaryState(ctx) {
 		return nil
 	}
-	summary, baseRevision := s.buildRecoverySummary(ctx, session, running)
+	summary, baseRevision := s.buildRecoverySummary(ctx, session, running, runningLookupKnown)
 	return s.applyRecoverySummaryRevision(sessionID, summary, baseRevision)
 }
 
@@ -105,8 +108,8 @@ func (s *Service) sessionHasRemoteRecoveryContext(
 	session *models.TaskSession,
 	running *models.ExecutorRunning,
 ) bool {
-	if running != nil && isRemoteRecoveryRuntime(running.Runtime) {
-		return true
+	if running != nil {
+		return isRemoteRecoveryRuntime(running.Runtime)
 	}
 	if session == nil {
 		return false
@@ -156,12 +159,13 @@ func (s *Service) buildRecoverySummary(
 	ctx context.Context,
 	session *models.TaskSession,
 	running *models.ExecutorRunning,
+	runningLookupKnown bool,
 ) (taskdto.RecoverySummaryDTO, uint64) {
-	recovery, _ := models.LoadAgentDeliveryRecovery(session.Metadata)
+	recovery, hasRecovery := models.LoadAgentDeliveryRecovery(session.Metadata)
 	estimate := s.recoveryEstimateForSession(ctx, session, running)
 	metadata := runningMetadata(running)
 	runtimeName := sessionRuntime(running)
-	cursor, cursorMatches := s.matchingRecoveryCursor(ctx, session, running, recovery)
+	cursor, cursorMatches, cursorLookupKnown := s.matchingRecoveryCursor(ctx, session, running, recovery)
 	absent, absentRuntime := confirmedRemoteResourceAbsent(session)
 	workspaceLost := absent && absentRuntime == string(runtimekind.RuntimeSprites)
 	storageHealth := s.RuntimeStorageHealth(session.ID)
@@ -173,10 +177,12 @@ func (s *Service) buildRecoverySummary(
 	budget := recoveryOfflineBudget(metadata, estimate)
 	cancellation := recoveryOfflineCancellation(output, metadata, running)
 	connection := projectRecoveryConnection(session, running, recovery, cursor, cursorMatches,
-		s.hasPendingRemoteRecovery(session.ID, session.AgentExecutionID))
+		s.hasPendingRemoteRecovery(session.ID, session.AgentExecutionID), hasRecovery,
+		runningLookupKnown, cursorLookupKnown)
 	summary := taskdto.RecoverySummaryDTO{
 		TaskID:               session.TaskID,
 		SessionID:            session.ID,
+		LaunchAttemptID:      recoveryMetadataString(session.Metadata, models.SessionMetaKeyAgentStartAttemptID),
 		WorkspaceLifetime:    recoveryWorkspaceLifetime(runtimeName, metadata, estimate, running),
 		OutputRecovery:       output,
 		OfflineBudgetMinutes: budget,
@@ -238,31 +244,37 @@ func (s *Service) matchingRecoveryCursor(
 	session *models.TaskSession,
 	running *models.ExecutorRunning,
 	recovery models.AgentDeliveryRecovery,
-) (*models.AgentDeliveryCursor, bool) {
+) (*models.AgentDeliveryCursor, bool, bool) {
 	streamID := recoveryMetadataString(runningMetadata(running), agentruntime.MetadataKeyDeliveryStreamID)
 	if streamID == "" {
 		streamID = strings.TrimSpace(recovery.StreamID)
 	}
 	if streamID == "" {
-		return nil, false
+		return nil, false, true
 	}
 	reader, ok := s.repo.(recoveryCursorReader)
 	if !ok {
-		return nil, false
+		return nil, false, false
 	}
 	cursor, err := reader.GetAgentDeliveryCursor(ctx, streamID)
-	if err != nil || cursor == nil || cursor.SessionID != session.ID || cursor.StreamID != streamID {
-		return nil, false
+	if errors.Is(err, sql.ErrNoRows) || err == nil && cursor == nil {
+		return nil, false, true
+	}
+	if err != nil {
+		return nil, false, false
+	}
+	if cursor.SessionID != session.ID || cursor.StreamID != streamID {
+		return cursor, false, true
 	}
 	if session.QueueIncarnationID != "" && cursor.IncarnationID != "" &&
 		cursor.IncarnationID != session.QueueIncarnationID {
-		return nil, false
+		return cursor, false, true
 	}
 	if generation := recoveryMetadataString(runningMetadata(running), agentruntime.MetadataKeyDeliveryHarnessGeneration); generation != "" &&
 		generation != strconv.FormatInt(cursor.HarnessGeneration, 10) {
-		return nil, false
+		return cursor, false, true
 	}
-	return cursor, true
+	return cursor, true, true
 }
 
 func (s *Service) recoveryEstimateForSession(
@@ -434,9 +446,30 @@ func projectRecoveryConnection(
 	cursor *models.AgentDeliveryCursor,
 	cursorMatches bool,
 	pending bool,
+	hasRecovery bool,
+	runningLookupKnown bool,
+	cursorLookupKnown bool,
 ) string {
 	if pending || recovery.Phase == models.AgentDeliveryRecoveryReconnecting {
 		return taskdto.RecoveryConnectionReconnecting
+	}
+	if session != nil && session.State == models.TaskSessionStateCreated && running == nil &&
+		activePreparationMarker(session) {
+		if !runningLookupKnown || !cursorLookupKnown {
+			return taskdto.RecoveryConnectionUnknown
+		}
+		if isFreshRemotePreparation(session, running, recovery, cursor, cursorMatches, hasRecovery) {
+			return taskdto.RecoveryConnectionPreparing
+		}
+	}
+	if session != nil && session.State == models.TaskSessionStateStarting &&
+		recoveryMetadataString(session.Metadata, models.SessionMetaKeyAgentStartAttemptID) != "" {
+		if !runningLookupKnown || !cursorLookupKnown {
+			return taskdto.RecoveryConnectionUnknown
+		}
+		if isFreshRemoteLaunch(session, running, recovery, cursor, cursorMatches, hasRecovery) {
+			return taskdto.RecoveryConnectionPreparing
+		}
 	}
 	if running != nil && runningStatusActive(running.Status) {
 		if cursorMatches && cursor.RemoteHighWater > cursor.ProjectedSequence {
@@ -447,6 +480,9 @@ func projectRecoveryConnection(
 	if running != nil {
 		return taskdto.RecoveryConnectionStopped
 	}
+	if !runningLookupKnown {
+		return taskdto.RecoveryConnectionUnknown
+	}
 	switch session.State {
 	case models.TaskSessionStateCompleted, models.TaskSessionStateFailed,
 		models.TaskSessionStateCancelled, models.TaskSessionStateIdle,
@@ -455,6 +491,70 @@ func projectRecoveryConnection(
 	default:
 		return taskdto.RecoveryConnectionDisconnected
 	}
+}
+
+func isFreshRemoteLaunch(
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	recovery models.AgentDeliveryRecovery,
+	cursor *models.AgentDeliveryCursor,
+	cursorMatches bool,
+	hasRecovery bool,
+) bool {
+	if session == nil || session.State != models.TaskSessionStateStarting ||
+		recoveryMetadataString(session.Metadata, models.SessionMetaKeyAgentStartAttemptID) == "" {
+		return false
+	}
+	return isFreshRemotePreparation(session, running, recovery, cursor, cursorMatches, hasRecovery)
+}
+
+func isFreshRemotePreparation(
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	recovery models.AgentDeliveryRecovery,
+	cursor *models.AgentDeliveryCursor,
+	cursorMatches bool,
+	hasRecovery bool,
+) bool {
+	if session == nil {
+		return false
+	}
+	if hasRecovery || recovery.Revision > 0 || recovery.StreamID != "" || recovery.HistoryGap != nil ||
+		cursor != nil || cursorMatches || sessionHistoryGapRecords(session) ||
+		session.ErrorMessage != "" || running != nil && running.ErrorMessage != "" {
+		return false
+	}
+	if absent, _ := confirmedRemoteResourceAbsent(session); absent {
+		return false
+	}
+	return true
+}
+
+func activePreparationMarker(session *models.TaskSession) bool {
+	if session == nil || session.Metadata == nil {
+		return false
+	}
+	marker := preparationMarkerFromValue(session.Metadata["prepare_attempt"])
+	if marker.PreparationID == "" || marker.PreparationStartedAt == "" {
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339Nano, marker.PreparationStartedAt); err != nil {
+		return false
+	}
+	rawResult, hasResult := session.Metadata["prepare_result"]
+	if !hasResult || rawResult == nil {
+		return true
+	}
+	completed := preparationMarkerFromValue(rawResult)
+	if completed.PreparationID == "" || completed.PreparationStartedAt == "" {
+		return false
+	}
+	return marker != completed && !preparationAttemptIsOlder(
+		marker.PreparationStartedAt,
+		marker.PreparationID,
+		completed.PreparationStartedAt,
+		completed.PreparationID,
+	)
 }
 
 func runningStatusActive(status string) bool {

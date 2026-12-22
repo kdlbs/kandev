@@ -231,6 +231,7 @@ func createTestServiceWithTaskAndSessionRepos(
 		Workspaces:        repo,
 		Tasks:             wrapTasks(repo),
 		TaskRepos:         repo,
+		WorkspaceFolders:  repo,
 		Workflows:         repo,
 		Messages:          repo,
 		Turns:             repo,

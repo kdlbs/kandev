@@ -6,6 +6,7 @@ import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@table
 import { Button } from "@kandev/ui/button";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
+import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
 import { LineStat } from "@/components/diff-stat";
 import { useSessionGitStatus } from "@/hooks/domains/session/use-session-git-status";
 import { useSessionCommits } from "@/hooks/domains/session/use-session-commits";
@@ -18,7 +19,7 @@ import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { linkToTaskOverview } from "@/lib/links";
-import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
+import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
 import { useTaskShellInteractive } from "@/components/task/task-shell-interactive-context";
@@ -199,7 +200,7 @@ export function MobileRemoteExecutorIndicator({
   remoteCheckedAt?: string | null;
   remoteStatusError?: string | null;
 }) {
-  if (remoteExecutorType === "k8s" || remoteExecutorType === "plugin_remote") {
+  if (hasTaskCloudDisclosure(remoteExecutorType)) {
     return <ExecutorSettingsButton taskId={taskId} sessionId={sessionId} />;
   }
   return (
@@ -425,7 +426,9 @@ function MobileTopBarActions({
         onTaskUnarchived={onTaskUnarchived}
       />
       <WorkspaceCopilotHeaderSlot />
-      <AppNavSheet
+      <PhoneTaskNavigation
+        taskId={taskId}
+        sessionId={sessionId}
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
         taskActions={

@@ -1,0 +1,14 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/fix-live-usage-accou_adkhmvag/kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --project mobile-chrome tests/chat/mobile-live-usage-recovery.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
+[36m[e2e][0m preparing PR asset directory
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-G7gd3m/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [mobile-chrome] › e2e/tests/chat/mobile-live-usage-recovery.spec.ts:5:5 › captures simulated loading, partial pricing and refreshed phone usage visuals (6.8s)
+
+  1 passed (9.2s)

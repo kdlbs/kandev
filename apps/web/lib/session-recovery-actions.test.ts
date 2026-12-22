@@ -50,7 +50,4 @@ describe("primary recovery selection", () => {
   it("offers no bypass for a non-retryable guard", () => {
     expect(selectPrimaryRecoveryAction(["resume", "restore", "fresh_start"], true)).toBeNull();
   });
-  it("prefers connection recovery before actions that submit another prompt", () => {
-    expect(selectPrimaryRecoveryAction(["resume", "retry_connection"])).toBe("retry_connection");
-  });
 });

@@ -99,7 +99,7 @@ type fakeHistoryRepository struct {
 }
 
 func (f *fakeHistoryRepository) ListTurnHistoryRetentionCandidates(
-	_ context.Context, cutoff, _ time.Time, limit int,
+	_ context.Context, cutoff, _ time.Time, _ models.TurnHistoryScope, limit int,
 ) ([]*models.TurnHistoryRetentionCandidate, error) {
 	f.analyzedCutoffs = append(f.analyzedCutoffs, cutoff)
 	if f.leased {
@@ -112,7 +112,7 @@ func (f *fakeHistoryRepository) ListTurnHistoryRetentionCandidates(
 }
 
 func (f *fakeHistoryRepository) ExpireTurnHistory(
-	_ context.Context, ids []string, _ time.Time, _ models.TurnChangeReason, _ time.Time,
+	_ context.Context, ids []string, _ time.Time, _ models.TurnHistoryScope, _ models.TurnChangeReason, _ time.Time,
 ) (models.TurnHistoryExpiryResult, error) {
 	if f.expireErr != nil {
 		return models.TurnHistoryExpiryResult{}, f.expireErr
@@ -122,9 +122,9 @@ func (f *fakeHistoryRepository) ExpireTurnHistory(
 }
 
 func (f *fakeHistoryRepository) ListTurnHistoryRetentionCandidatesPage(
-	ctx context.Context, cutoff, now time.Time, afterTaskID string, limit int,
+	ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, _ string, limit int,
 ) ([]*models.TurnHistoryRetentionCandidate, string, error) {
-	rows, err := f.ListTurnHistoryRetentionCandidates(ctx, cutoff, now, limit)
+	rows, err := f.ListTurnHistoryRetentionCandidates(ctx, cutoff, now, scope, limit)
 	return rows, "", err
 }
 
@@ -279,11 +279,11 @@ func newBatchHistoryRepository(count int) *batchHistoryRepository {
 	return &batchHistoryRepository{fakeHistoryRepository: &fakeHistoryRepository{}, remaining: rows, expired: map[string]bool{}}
 }
 
-func (f *batchHistoryRepository) ListTurnHistoryRetentionCandidates(context.Context, time.Time, time.Time, int) ([]*models.TurnHistoryRetentionCandidate, error) {
+func (f *batchHistoryRepository) ListTurnHistoryRetentionCandidates(context.Context, time.Time, time.Time, models.TurnHistoryScope, int) ([]*models.TurnHistoryRetentionCandidate, error) {
 	panic("unused")
 }
 
-func (f *batchHistoryRepository) ListTurnHistoryRetentionCandidatesPage(_ context.Context, _ time.Time, _ time.Time, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error) {
+func (f *batchHistoryRepository) ListTurnHistoryRetentionCandidatesPage(_ context.Context, _ time.Time, _ time.Time, _ models.TurnHistoryScope, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error) {
 	active := make([]*models.TurnHistoryRetentionCandidate, 0, len(f.remaining))
 	start := 0
 	for _, row := range f.remaining {
@@ -307,7 +307,7 @@ func (f *batchHistoryRepository) ListTurnHistoryRetentionCandidatesPage(_ contex
 	return active, next, nil
 }
 
-func (f *batchHistoryRepository) ExpireTurnHistory(_ context.Context, ids []string, _ time.Time, _ models.TurnChangeReason, _ time.Time) (models.TurnHistoryExpiryResult, error) {
+func (f *batchHistoryRepository) ExpireTurnHistory(_ context.Context, ids []string, _ time.Time, _ models.TurnHistoryScope, _ models.TurnChangeReason, _ time.Time) (models.TurnHistoryExpiryResult, error) {
 	for _, id := range ids {
 		f.expired[id] = true
 	}
@@ -333,15 +333,15 @@ type refCleanupHistoryRepository struct {
 	cleared int
 }
 
-func (f *refCleanupHistoryRepository) ListTurnHistoryRetentionCandidates(context.Context, time.Time, time.Time, int) ([]*models.TurnHistoryRetentionCandidate, error) {
+func (f *refCleanupHistoryRepository) ListTurnHistoryRetentionCandidates(context.Context, time.Time, time.Time, models.TurnHistoryScope, int) ([]*models.TurnHistoryRetentionCandidate, error) {
 	return nil, nil
 }
 
-func (f *refCleanupHistoryRepository) ListTurnHistoryRetentionCandidatesPage(context.Context, time.Time, time.Time, string, int) ([]*models.TurnHistoryRetentionCandidate, string, error) {
+func (f *refCleanupHistoryRepository) ListTurnHistoryRetentionCandidatesPage(context.Context, time.Time, time.Time, models.TurnHistoryScope, string, int) ([]*models.TurnHistoryRetentionCandidate, string, error) {
 	return nil, "", nil
 }
 
-func (f *refCleanupHistoryRepository) ExpireTurnHistory(context.Context, []string, time.Time, models.TurnChangeReason, time.Time) (models.TurnHistoryExpiryResult, error) {
+func (f *refCleanupHistoryRepository) ExpireTurnHistory(context.Context, []string, time.Time, models.TurnHistoryScope, models.TurnChangeReason, time.Time) (models.TurnHistoryExpiryResult, error) {
 	return models.TurnHistoryExpiryResult{}, nil
 }
 

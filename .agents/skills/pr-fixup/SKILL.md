@@ -26,10 +26,10 @@ Create a visible checklist:
 
 1. Gather PR state and handle CI authorization
 2. Resolve an authorized PR merge conflict
-3. Fix failing CI checks
+3. Diagnose CI failures during the [initial review window](references/waiting.md#initial-review-window)
 4. Read new and edited PR conversation comments, reviews, and every open thread
-5. Apply valid fixes and record every disposition
-6. Commit, rerun affected checks, and push
+5. Batch accepted QA, CI and review fixes and record each disposition
+6. Run affected checks, commit and push once per batch
 7. Re-check the new head
 8. Report
 
@@ -93,7 +93,9 @@ review comments, run local checks, and push permitted fixes, then report that
 CI awaits maintainer approval. If access is unknown or approval fails, report
 the blocker without calling CI clean. A read-only poller cannot approve runs.
 
-For pending checks, load [waiting.md](references/waiting.md).
+After promotion use the [post-ready waiter](references/waiting.md#after-marking-ready).
+For pending checks or before cancellation, dispatch or retry, follow
+[waiting and retry limits](references/waiting.md#recover-a-slow-or-failed-run).
 Use `scripts/pr-await` and its final exit code.
 For queue membership or enqueue/dequeue requests, load
 [merge-queue.md](references/merge-queue.md).

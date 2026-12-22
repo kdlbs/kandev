@@ -1,6 +1,7 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import type { AgentCompatState } from "@/components/task-create-dialog-types";
 import {
   IconLoader2,
@@ -21,6 +22,7 @@ import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dia
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
+import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 
 type UpdateButtonProps = {
   isCreatingTask: boolean;
@@ -42,7 +44,7 @@ function UpdateButton({
     <Button
       type="button"
       variant="default"
-      className="w-full cursor-pointer sm:w-auto gap-1.5"
+      className="phone-action w-full cursor-pointer gap-1.5 md:w-auto"
       disabled={
         isCreatingTask ||
         !hasTitle ||
@@ -70,81 +72,30 @@ type StartTaskSplitButtonProps = {
   isEditMode: boolean;
   onAltAction: () => void;
   onPlanModeAction?: () => void;
+  compactPhone?: boolean;
 };
 
-function StartTaskSplitButton({
-  isCreatingTask,
-  disabled,
+type StartTaskMobileOptionsProps = Pick<
+  StartTaskSplitButtonProps,
+  "altDisabled" | "compactPhone" | "isEditMode" | "onAltAction" | "onPlanModeAction"
+>;
+
+function StartTaskMobileOptions({
   altDisabled,
+  compactPhone,
   isEditMode,
   onAltAction,
   onPlanModeAction,
-}: StartTaskSplitButtonProps) {
+}: StartTaskMobileOptionsProps) {
   const { t } = useTranslation();
-  const portalContainer = useTaskCreateDialogPopoverContainer();
-  const altLabel = isEditMode ? t("task:updateTask") : t("task:createOnly");
-
+  if (compactPhone) return null;
   return (
-    <div className="flex flex-col w-full sm:w-auto gap-2 sm:gap-0">
-      <div className="flex w-full sm:inline-flex sm:w-auto">
-        <Button
-          type="submit"
-          variant="default"
-          className="flex-1 cursor-pointer gap-1.5 sm:rounded-r-none sm:border-r-0"
-          disabled={disabled}
-          data-testid="submit-start-agent"
-        >
-          {isCreatingTask ? (
-            <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <IconSend className="h-3.5 w-3.5" />
-          )}
-          {isCreatingTask ? t("task:starting") : t("task:startTask")}
-        </Button>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="default"
-              className="-ml-px h-full hidden rounded-l-none border-l border-primary-foreground/20 px-2 cursor-pointer sm:flex"
-              disabled={disabled}
-              data-testid="submit-start-agent-chevron"
-            >
-              <IconChevronDown className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="w-auto min-w-max"
-            portalContainer={portalContainer}
-          >
-            {onPlanModeAction && (
-              <DropdownMenuItem
-                onClick={onPlanModeAction}
-                className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
-                data-testid="submit-plan-mode"
-              >
-                <IconFileInvoice className="h-3.5 w-3.5 mr-1.5" />
-                {t("task:startTaskInPlanMode")}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              onClick={onAltAction}
-              className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
-              data-testid="submit-create-without-agent"
-            >
-              <IconPlus className="h-3.5 w-3.5 mr-1.5" />
-              {isEditMode ? t("task:updateTask") : t("task:createWithoutStartingAgent")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      {/* Mobile-only: visible buttons for plan mode and creating without agent */}
+    <>
       {onPlanModeAction && (
         <Button
           type="button"
           variant="outline"
-          className="w-full cursor-pointer gap-1.5 sm:hidden"
+          className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
           disabled={altDisabled}
           onClick={onPlanModeAction}
           data-testid="mobile-plan-mode"
@@ -156,14 +107,147 @@ function StartTaskSplitButton({
       <Button
         type="button"
         variant="outline"
-        className="w-full cursor-pointer gap-1.5 sm:hidden"
+        className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
         disabled={altDisabled}
         onClick={onAltAction}
         data-testid="mobile-create-without-agent"
       >
         <IconPlus className="h-3.5 w-3.5" />
-        {altLabel}
+        {isEditMode ? t("task:updateTask") : t("task:createOnly")}
       </Button>
+    </>
+  );
+}
+
+function StartTaskOverflowOptions({
+  disabled,
+  isEditMode,
+  onAltAction,
+  onPlanModeAction,
+  compactPhone,
+}: Pick<
+  StartTaskSplitButtonProps,
+  "disabled" | "isEditMode" | "onAltAction" | "onPlanModeAction" | "compactPhone"
+>) {
+  const { t } = useTranslation();
+  const portalContainer = useTaskCreateDialogPopoverContainer();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const pointerActivationRef = useRef(false);
+  const handleTriggerPointerDown = (event: PointerEvent) => {
+    if (!compactPhone || event.button !== 0 || event.ctrlKey) return;
+    pointerActivationRef.current = true;
+    event.preventDefault();
+  };
+  const handleTriggerClick = () => {
+    if (!pointerActivationRef.current) return;
+    pointerActivationRef.current = false;
+    window.setTimeout(() => setOptionsOpen((open) => !open), 0);
+  };
+
+  return (
+    <DropdownMenu modal={false} open={optionsOpen} onOpenChange={setOptionsOpen}>
+      <DropdownMenuTrigger
+        asChild
+        onPointerDown={handleTriggerPointerDown}
+        onPointerCancel={() => {
+          pointerActivationRef.current = false;
+        }}
+        onClick={handleTriggerClick}
+      >
+        <Button
+          type="button"
+          variant="default"
+          aria-label={t("kanban:moreOptions")}
+          className={
+            compactPhone
+              ? "phone-action ml-1 flex h-11 w-11 flex-none cursor-pointer items-center justify-center border-l border-primary-foreground/20 p-0"
+              : "-ml-px hidden h-full cursor-pointer rounded-l-none border-l border-primary-foreground/20 px-2 md:flex"
+          }
+          disabled={disabled}
+          data-testid="submit-start-agent-chevron"
+        >
+          <IconChevronDown className="h-3.5 w-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-auto min-w-max"
+        portalContainer={portalContainer}
+      >
+        {onPlanModeAction && (
+          <DropdownMenuItem
+            onClick={onPlanModeAction}
+            className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+            data-testid="submit-plan-mode"
+          >
+            <IconFileInvoice className="h-3.5 w-3.5 mr-1.5" />
+            {t("task:startTaskInPlanMode")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          onClick={onAltAction}
+          className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+          data-testid="submit-create-without-agent"
+        >
+          <IconPlus className="h-3.5 w-3.5 mr-1.5" />
+          {isEditMode ? t("task:updateTask") : t("task:createWithoutStartingAgent")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function StartTaskSplitButton({
+  isCreatingTask,
+  disabled,
+  altDisabled,
+  isEditMode,
+  onAltAction,
+  onPlanModeAction,
+  compactPhone,
+}: StartTaskSplitButtonProps) {
+  const { t } = useTranslation();
+
+  return (
+    <div
+      className={
+        compactPhone
+          ? "flex min-w-0 flex-1 items-center"
+          : "flex w-full flex-col gap-2 md:w-auto md:gap-0"
+      }
+    >
+      <div
+        className={compactPhone ? "flex min-w-0 flex-1" : "flex w-full md:inline-flex md:w-auto"}
+      >
+        <Button
+          type="submit"
+          variant="default"
+          className="phone-action min-w-0 flex-1 cursor-pointer gap-1.5 md:rounded-r-none md:border-r-0"
+          disabled={disabled}
+          data-testid="submit-start-agent"
+        >
+          {isCreatingTask ? (
+            <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <IconSend className="h-3.5 w-3.5" />
+          )}
+          {isCreatingTask ? t("task:starting") : t("task:startTask")}
+        </Button>
+        <StartTaskOverflowOptions
+          disabled={disabled}
+          isEditMode={isEditMode}
+          onAltAction={onAltAction}
+          onPlanModeAction={onPlanModeAction}
+          compactPhone={compactPhone}
+        />
+      </div>
+      <StartTaskMobileOptions
+        altDisabled={altDisabled}
+        compactPhone={compactPhone}
+        isEditMode={isEditMode}
+        onAltAction={onAltAction}
+        onPlanModeAction={onPlanModeAction}
+      />
     </div>
   );
 }
@@ -197,7 +281,7 @@ function DefaultSubmitButton({
     <Button
       type="submit"
       variant="default"
-      className={`w-full cursor-pointer sm:w-auto gap-1.5 ${planModeStyle}`}
+      className={`phone-action w-full cursor-pointer gap-1.5 md:w-auto ${planModeStyle}`}
       disabled={
         disabled || isCreatingSession || isCreatingTask || (isSessionMode ? !hasDescription : false)
       }
@@ -248,6 +332,8 @@ export type TaskCreateDialogFooterProps = {
   effectiveWorkflowId: string | null;
   executorHint: string | null;
   executorSourceNotice?: string | null;
+  compactPhone?: boolean;
+  isMobileViewport?: boolean;
   noCompatibleAgent: boolean;
   agentCompatState: AgentCompatState;
   selectedAgentProfileName: string | null;
@@ -435,40 +521,90 @@ export function isNativeSubmitDisabled(props: TaskCreateDialogFooterProps): bool
   return showStartTask ? splitDisabled : defaultDisabled;
 }
 
+type SubmitActionProps = {
+  props: TaskCreateDialogFooterProps;
+  showStartTask: boolean;
+  splitDisabled: boolean;
+  altDisabled: boolean;
+  defaultDisabled: boolean;
+};
+
+function SubmitAction({
+  props,
+  showStartTask,
+  splitDisabled,
+  altDisabled,
+  defaultDisabled,
+}: SubmitActionProps) {
+  if (props.isTaskStarted) {
+    return (
+      <UpdateButton
+        isCreatingTask={props.isCreatingTask}
+        hasTitle={props.hasTitle}
+        editDependenciesReady={props.editDependenciesReady}
+        editCanonicalReady={props.editCanonicalReady}
+        onUpdate={props.onUpdateWithoutAgent}
+      />
+    );
+  }
+  if (showStartTask) {
+    return (
+      <StartTaskSplitButton
+        isCreatingTask={props.isCreatingTask}
+        disabled={splitDisabled}
+        altDisabled={altDisabled}
+        isEditMode={props.isEditMode}
+        onAltAction={props.isEditMode ? props.onUpdateWithoutAgent : props.onCreateWithoutAgent}
+        onPlanModeAction={props.onCreateWithPlanMode}
+        compactPhone={props.compactPhone}
+      />
+    );
+  }
+  return (
+    <DefaultSubmitButton
+      isCreatingSession={props.isCreatingSession}
+      isCreatingTask={props.isCreatingTask}
+      isSessionMode={props.isSessionMode}
+      isCreateMode={props.isCreateMode}
+      isEditMode={props.isEditMode}
+      hasDescription={props.hasDescription}
+      disabled={defaultDisabled}
+    />
+  );
+}
+
 export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
   props: TaskCreateDialogFooterProps,
 ) {
   const { t } = useTranslation();
   const {
     isSessionMode,
-    isCreateMode,
-    isEditMode,
     isTaskStarted,
     isCreatingSession,
     isCreatingTask,
-    hasTitle,
-    hasDescription,
     executorHint,
     executorSourceNotice,
     onCancel,
-    onUpdateWithoutAgent,
-    onCreateWithoutAgent,
-    onCreateWithPlanMode,
+    compactPhone,
+    isMobileViewport = false,
   } = props;
   const { showStartTask, splitDisabled, altDisabled, defaultDisabled, disabledReason } =
     computeFooterState(props);
+  const disabledDescription = resolveDisabledReason(
+    t,
+    disabledReason,
+    props.executorProfileName,
+    props.selectedAgentProfileName,
+  );
 
   return (
     <>
-      {!isSessionMode && !isTaskStarted && (executorSourceNotice || executorHint) && (
-        <div className="flex flex-1 flex-col justify-center gap-0.5 text-sm text-muted-foreground">
-          {executorSourceNotice ? (
-            <span className="text-xs text-muted-foreground">{executorSourceNotice}</span>
-          ) : null}
-          {executorHint ? (
-            <span className="text-xs text-muted-foreground">{executorHint}</span>
-          ) : null}
-        </div>
+      {!compactPhone && !isSessionMode && !isTaskStarted && (
+        <TaskCreateDialogSupportingNotice
+          executorHint={executorHint}
+          executorSourceNotice={executorSourceNotice}
+          className="md:self-center"
+        />
       )}
       <DialogClose asChild>
         <Button
@@ -476,7 +612,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
           variant="outline"
           onClick={onCancel}
           disabled={isCreatingSession || isCreatingTask}
-          className="w-full border-0 cursor-pointer sm:w-auto sm:border"
+          className={`phone-action cursor-pointer border-0 md:w-auto md:border ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
           data-testid="submit-cancel"
         >
           {t("common:cancel")}
@@ -484,50 +620,21 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
       </DialogClose>
       <KeyboardShortcutTooltip
         shortcut={SHORTCUTS.SUBMIT}
-        description={resolveDisabledReason(
-          t,
-          disabledReason,
-          props.executorProfileName,
-          props.selectedAgentProfileName,
-        )}
+        description={disabledDescription}
+        enabled={!isMobileViewport || Boolean(disabledDescription)}
+        showShortcut={!isMobileViewport}
       >
-        <span className="inline-flex w-full sm:w-auto" data-testid="submit-start-agent-wrapper">
-          {(() => {
-            if (isTaskStarted) {
-              return (
-                <UpdateButton
-                  isCreatingTask={isCreatingTask}
-                  hasTitle={hasTitle}
-                  editDependenciesReady={props.editDependenciesReady}
-                  editCanonicalReady={props.editCanonicalReady}
-                  onUpdate={onUpdateWithoutAgent}
-                />
-              );
-            }
-            if (showStartTask) {
-              return (
-                <StartTaskSplitButton
-                  isCreatingTask={isCreatingTask}
-                  disabled={splitDisabled}
-                  altDisabled={altDisabled}
-                  isEditMode={isEditMode}
-                  onAltAction={isEditMode ? onUpdateWithoutAgent : onCreateWithoutAgent}
-                  onPlanModeAction={onCreateWithPlanMode}
-                />
-              );
-            }
-            return (
-              <DefaultSubmitButton
-                isCreatingSession={isCreatingSession}
-                isCreatingTask={isCreatingTask}
-                isSessionMode={isSessionMode}
-                isCreateMode={isCreateMode}
-                isEditMode={isEditMode}
-                hasDescription={hasDescription}
-                disabled={defaultDisabled}
-              />
-            );
-          })()}
+        <span
+          className={compactPhone ? "inline-flex min-w-0 flex-1" : "inline-flex w-full md:w-auto"}
+          data-testid="submit-start-agent-wrapper"
+        >
+          <SubmitAction
+            props={props}
+            showStartTask={showStartTask}
+            splitDisabled={splitDisabled}
+            altDisabled={altDisabled}
+            defaultDisabled={defaultDisabled}
+          />
         </span>
       </KeyboardShortcutTooltip>
     </>

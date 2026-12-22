@@ -244,6 +244,7 @@ const (
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
 	MetadataKeySpriteName               = "sprite_name"
+	MetadataKeySpriteBackend            = "sprite_backend"
 	MetadataKeySpriteState              = "sprite_state"
 	MetadataKeySpriteCreatedAt          = "sprite_created_at"
 	MetadataKeyLocalPort                = "local_port"
@@ -413,6 +414,7 @@ var persistentMetadataKeys = map[string]bool{
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
+	MetadataKeySpriteBackend:   true,
 	MetadataKeySpriteState:     true,
 	MetadataKeySpriteCreatedAt: true,
 	MetadataKeyLocalPort:       true,
@@ -1058,10 +1060,16 @@ type ExecutorInstance struct {
 func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentExecution {
 	metadata := make(map[string]interface{}, len(req.Metadata)+len(ri.Metadata)+1)
 	for k, v := range req.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) {
+			continue
+		}
 		metadata[k] = v
 	}
 	// Merge runtime metadata
 	for k, v := range ri.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) && !instanceReusesExistingProcess(ri) {
+			continue
+		}
 		metadata[k] = v
 	}
 	adoptedPeer := ri.RuntimeName == agentruntime.RuntimeStandalone && instanceReusesExistingProcess(ri)

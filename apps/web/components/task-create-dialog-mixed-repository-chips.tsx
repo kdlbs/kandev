@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import type { LocalRepository, Repository } from "@/lib/types/http";
 import type {
-  DialogFormState,
   TaskRemoteRepoRow,
   TaskRepoRow,
   TaskWorkspaceSelection,
   TaskRepositorySetsConfig,
 } from "@/components/task-create-dialog-types";
+import type { MixedRepositoryChipsState } from "@/components/task-create-dialog-mixed-repository-types";
 import { resolveRepositorySelections } from "@/components/task-create-dialog-repositories-state";
 import {
   collectExcludedRepoIds,
@@ -24,19 +23,13 @@ import {
   makeURLChange,
   retryRemoteResolution,
 } from "@/components/task-create-dialog-remote-repo-chips";
-import {
-  inspectedRemoteRepositoryUpdate,
-  remoteRepositoryUpdateNeeded,
-} from "@/components/task-create-dialog-remote-repo-identity";
-import { useRemoteRepositories } from "@/hooks/domains/integrations/use-remote-repositories";
 import { DesktopMixedRepositoryChips } from "@/components/task-create-dialog-mixed-repository-chips-surfaces";
 import { MobileMixedRepositorySurface } from "@/components/task-create-dialog-mobile-mixed-repository-surface";
 import { useMixedRepositoryActions } from "@/components/task-create-dialog-mixed-repository-actions";
 export { buildLocalRepositorySelection } from "@/components/task-create-dialog-mixed-repository-actions";
 import { FolderSelectionChip } from "@/components/task-create-dialog-workspace-folder-chip";
-import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { computeBranchIntent } from "@/components/task-create-dialog-branch-utils";
-import { isPickerRemoteProviderUnavailable } from "@/components/task-create-dialog-remote-provider-readiness";
 import type { ExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
 import {
@@ -45,6 +38,11 @@ import {
   remoteOriginSelectionNeedsRecovery,
 } from "@/components/task-create-dialog-remote-origin-inspection";
 import { useTranslation } from "react-i18next";
+import type { useRemoteRepositories } from "@/hooks/domains/integrations/use-remote-repositories";
+import {
+  isRemoteProviderConnectionUnavailable,
+  useMixedRepositoryPicker,
+} from "@/components/task-create-dialog-mixed-repository-picker";
 
 type DiscoveryActions = Pick<
   RepoChipProps,
@@ -52,7 +50,7 @@ type DiscoveryActions = Pick<
 >;
 
 export type MixedRepositoryChipsProps = {
-  fs: DialogFormState;
+  fs: MixedRepositoryChipsState;
   repositories: Repository[];
   workspaceId: string | null;
   isLocalExecutor: boolean;
@@ -78,31 +76,40 @@ export type MixedRepositoryChipsProps = {
   onRefreshRepositories?: () => void;
   repositoriesRefreshing?: boolean;
   repositorySets?: TaskRepositorySetsConfig;
+  invalidFolderKeys?: string[];
+  compact?: boolean;
+  sourceActionPlacement?: "inline" | "toolbar";
+  sourceActionTarget?: HTMLElement | null;
+  onSelectionValidationChange?: (key: string, state: "checking" | "valid" | "invalid") => void;
   onFolderSelectionAdded?: (wasEmpty: boolean) => void;
   onRepositorySelectionAdded?: (wasFolderOnly: boolean) => void;
   onAllWorkspaceSourcesRemoved?: () => void;
   onRepositorySelectionRemoved?: (remaining: TaskWorkspaceSelection[]) => void;
 };
 
+function usePickerLayout(props: MixedRepositoryChipsProps) {
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const inline = props.sourceActionPlacement !== "toolbar";
+  const mobile = !isFinePointer || (isMobile && inline);
+  const draft = props.fs.noRepository ? [] : resolveRepositorySelections(props.fs);
+  // A new local repository has an empty draft row until creation completes.
+  const selections =
+    mobile && inline
+      ? draft.filter((row) => row.kind !== "local" || row.repositoryId || row.localPath)
+      : draft;
+  return { mobile, selections };
+}
+
 /** Renders the ordered local and remote rows with one shared source picker. */
 export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
-  const mobile = useTouchDrawer();
-  const selections = props.fs.noRepository ? [] : resolveRepositorySelections(props.fs);
+  const { mobile, selections } = usePickerLayout(props);
   const localRows = selections.filter(isLocalSelection);
   const remoteRows = selections.filter(isRemoteSelection);
-  const [pickerOpened, setPickerOpened] = useState(false);
-  const shouldReadProviders = pickerOpened || remoteRows.some((row) => Boolean(row.url));
-  const accessible = useRemoteRepositories(shouldReadProviders ? (props.workspaceId ?? "") : "", {
-    requireProviderReadiness: true,
-  });
-  const onOpenRepositoryPicker = () => {
-    if (pickerOpened) accessible.refresh?.();
-    else setPickerOpened(true);
-  };
-
-  useRemoteProviderReadiness(props.fs, accessible);
-
-  useRemoteRowResolution(props.fs, remoteRows);
+  const { accessible, onOpenRepositoryPicker } = useMixedRepositoryPicker(
+    props.workspaceId,
+    props.fs,
+    remoteRows,
+  );
   const actions = useMixedRepositoryActions({
     accessible,
     fs: props.fs,
@@ -121,12 +128,14 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       remoteRows={remoteRows}
       repositories={props.repositories}
       fs={props.fs}
+      invalidFolderKeys={props.invalidFolderKeys}
       workspaceId={props.workspaceId}
       isLocalExecutor={props.isLocalExecutor}
       freshBranchEnabled={props.freshBranchEnabled}
       branchPolicyDisabledReason={props.branchPolicyDisabledReason}
       onRowRepositoryChange={props.onRowRepositoryChange}
       onRowBranchChange={props.onRowBranchChange}
+      onSelectionValidationChange={props.onSelectionValidationChange}
       onRowPolicyChange={props.onRowPolicyChange}
       onPolicySelected={props.onPolicySelected}
       lastUsedBranch={props.lastUsedBranch}
@@ -152,7 +161,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
         props={props}
         localRows={localRows}
         accessible={accessible}
-        selectionsCount={selections.length}
+        selections={selections}
         selectionRows={selectionRows}
         actions={actions}
         onOpenRepositoryPicker={onOpenRepositoryPicker}
@@ -173,6 +182,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       selectedLocalRows={localRows}
       freshBranchToggle={props.freshBranchToggle}
       branchLocked={props.branchLocked}
+      compact={props.compact}
       repositoryLocked={props.repositoryLocked}
       repositorySets={props.repositorySets}
       folderAvailable={props.executorSourcePolicy?.folderAvailable ?? props.isLocalExecutor}
@@ -184,6 +194,8 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       onCreateRepository={props.onCreateRepository ? actions.openNewLocalRepository : undefined}
       onRefreshRepositories={props.onRefreshRepositories}
       repositoriesRefreshing={props.repositoriesRefreshing}
+      sourceActionPlacement={props.sourceActionPlacement}
+      sourceActionTarget={props.sourceActionTarget}
     />
   );
 }
@@ -193,13 +205,15 @@ type RepositorySelectionRowsProps = {
   localRows: TaskRepoRow[];
   remoteRows: TaskRemoteRepoRow[];
   repositories: Repository[];
-  fs: DialogFormState;
+  fs: MixedRepositoryChipsState;
+  invalidFolderKeys?: string[];
   workspaceId: string | null;
   isLocalExecutor: boolean;
   freshBranchEnabled?: boolean;
   branchPolicyDisabledReason?: string;
   onRowRepositoryChange: (key: string, value: string) => void;
   onRowBranchChange: (key: string, value: string) => void;
+  onSelectionValidationChange?: (key: string, state: "checking" | "valid" | "invalid") => void;
   onRowPolicyChange?: (key: string, policyId: string, baseBranch: string) => void;
   onPolicySelected?: () => void;
   lastUsedBranch?: string | null;
@@ -225,12 +239,14 @@ function RepositorySelectionRows({
   remoteRows,
   repositories,
   fs,
+  invalidFolderKeys,
   workspaceId,
   isLocalExecutor,
   freshBranchEnabled,
   branchPolicyDisabledReason,
   onRowRepositoryChange,
   onRowBranchChange,
+  onSelectionValidationChange,
   onRowPolicyChange,
   onPolicySelected,
   lastUsedBranch,
@@ -267,6 +283,7 @@ function RepositorySelectionRows({
               branchPolicyDisabledReason={branchPolicyDisabledReason}
               onRowRepositoryChange={onRowRepositoryChange}
               onRowBranchChange={onRowBranchChange}
+              onSelectionValidationChange={onSelectionValidationChange}
               onRowPolicyChange={onRowPolicyChange}
               onPolicySelected={onPolicySelected}
               lastUsedBranch={lastUsedBranch}
@@ -305,6 +322,7 @@ function RepositorySelectionRows({
           <FolderSelectionChip
             key={selection.key}
             selection={selection}
+            invalid={invalidFolderKeys?.includes(selection.key)}
             repositoryLocked={repositoryLocked}
             onRemove={() => onRemoveFolder(selection.key)}
           />
@@ -319,13 +337,14 @@ type LocalSelectionChipProps = {
   rows: TaskRepoRow[];
   repositories: Repository[];
   discoveredRepositories: LocalRepository[];
-  fs: DialogFormState;
+  fs: MixedRepositoryChipsState;
   workspaceId: string | null;
   isLocalExecutor: boolean;
   freshBranchEnabled?: boolean;
   branchPolicyDisabledReason?: string;
   onRowRepositoryChange: (key: string, value: string) => void;
   onRowBranchChange: (key: string, value: string) => void;
+  onSelectionValidationChange?: (key: string, state: "checking" | "valid" | "invalid") => void;
   onRowPolicyChange?: (key: string, policyId: string, baseBranch: string) => void;
   onPolicySelected?: () => void;
   lastUsedBranch?: string | null;
@@ -395,6 +414,7 @@ function LocalSelectionChipRepository({
   discoveryActions,
   onRemove,
   onBranchChange,
+  onSelectionValidationChange,
 }: LocalSelectionChipProps & { onBranchChange: (value: string) => void }) {
   return (
     <RepoChip
@@ -423,6 +443,11 @@ function LocalSelectionChipRepository({
       branchPolicyDisabledReason={branchPolicyDisabledReason}
       onRepositoryChange={(value) => onRowRepositoryChange(row.key, value)}
       onBranchChange={onBranchChange}
+      onSelectionValidationChange={
+        onSelectionValidationChange
+          ? (state) => onSelectionValidationChange(row.key, state)
+          : undefined
+      }
       onBaseBranchChange={(value) =>
         fs.updateRepository(row.key, { baseBranch: value || undefined })
       }
@@ -517,7 +542,7 @@ function RemoteSelectionChip({
 }: {
   row: TaskRemoteRepoRow & { kind: "remote" };
   rows: TaskRemoteRepoRow[];
-  fs: DialogFormState;
+  fs: MixedRepositoryChipsState;
   workspaceId: string | null;
   accessible: ReturnType<typeof useRemoteRepositories>;
   repositoryLocked?: boolean;
@@ -553,57 +578,6 @@ function RemoteSelectionChip({
       branchLocked={branchLocked}
     />
   );
-}
-
-function isRemoteProviderConnectionUnavailable(
-  row: TaskRemoteRepoRow,
-  accessible: ReturnType<typeof useRemoteRepositories>,
-): boolean {
-  const readiness = accessible.providerCatalog
-    ? Object.fromEntries(
-        accessible.providerCatalog.map((entry) => [entry.provider, entry.readiness]),
-      )
-    : undefined;
-  return isPickerRemoteProviderUnavailable(row, readiness);
-}
-
-function useRemoteProviderReadiness(
-  fs: DialogFormState,
-  accessible: ReturnType<typeof useRemoteRepositories>,
-) {
-  const providerCatalog = accessible.providerCatalog;
-  const readiness = useMemo(
-    () =>
-      providerCatalog
-        ? Object.fromEntries(providerCatalog.map((entry) => [entry.provider, entry.readiness]))
-        : undefined,
-    [providerCatalog],
-  );
-  useEffect(() => {
-    if (!readiness || !fs.setRemoteProviderReadiness) return;
-    fs.setRemoteProviderReadiness(readiness);
-  }, [fs.setRemoteProviderReadiness, readiness]);
-}
-
-function useRemoteRowResolution(fs: DialogFormState, rows: TaskRemoteRepoRow[]) {
-  const { ensure: ensureBranches } = fs.branchesByUrl;
-  const { ensure: ensurePRInfo } = fs.prInfoByUrl;
-  useEffect(() => {
-    for (const row of rows) {
-      if (!row.url) continue;
-      ensureBranches(row.url);
-      ensurePRInfo(row.url);
-    }
-  }, [ensureBranches, ensurePRInfo, rows]);
-  const inspection = fs.prInfoByUrl.inspection;
-  useEffect(() => {
-    if (!inspection) return;
-    for (const row of rows) {
-      const resolved = inspection(row.url);
-      const update = resolved ? inspectedRemoteRepositoryUpdate(resolved, row) : undefined;
-      if (update && remoteRepositoryUpdateNeeded(row, update)) fs.updateRemoteRepo(row.key, update);
-    }
-  }, [fs.updateRemoteRepo, inspection, rows]);
 }
 
 function isLocalSelection(

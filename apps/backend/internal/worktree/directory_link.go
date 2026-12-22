@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
@@ -38,6 +40,160 @@ func CreateOwnedDirectoryLink(root, name, target string) (string, error) {
 	}
 	defer release()
 	return createOwnedDirectoryLinkLocked(root, name, link, canonicalTarget)
+}
+
+type DirectoryLink struct {
+	Root, Name, Target string
+}
+
+func groupDirectoryLinks(links []DirectoryLink) (map[string][]DirectoryLink, error) {
+	groups := make(map[string][]DirectoryLink, len(links))
+	for _, link := range links {
+		if !isOwnedDirectoryLinkPath(link.Root, link.Name) {
+			return nil, fmt.Errorf("invalid owned link path")
+		}
+		path, err := ownedDirectoryLinkPath(link.Root, link.Name)
+		if err != nil {
+			return nil, err
+		}
+		key, err := worktreeTargetLockKey(path)
+		if err != nil {
+			return nil, err
+		}
+		groups[key] = append(groups[key], link)
+	}
+	return groups, nil
+}
+
+func CreateDirectoryLinks(links []DirectoryLink) (failure error) {
+	groups, err := groupDirectoryLinks(links)
+	if err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		release, err := acquireWorktreeTargetKey(context.Background(), key)
+		if err != nil {
+			return fmt.Errorf("acquire owned link lock: %w", err)
+		}
+		defer release()
+		for index, link := range groups[key] {
+			path := filepath.Join(link.Root, link.Name)
+			created, err := link.createOrReuseLocked(path, groups[key][:index])
+			if err != nil {
+				return fmt.Errorf("create directory link %q: %w", link.Name, err)
+			}
+			if created == nil {
+				continue
+			}
+			defer func() {
+				if failure != nil {
+					failure = errors.Join(failure, removeDirectoryLinkLocked(path, created))
+				}
+			}()
+		}
+	}
+	return nil
+}
+
+func rejectDuplicateDirectoryLink(entry os.FileInfo, prior []DirectoryLink) error {
+	for _, previous := range prior {
+		other, err := os.Lstat(filepath.Join(previous.Root, previous.Name))
+		if err != nil {
+			return err
+		}
+		if os.SameFile(entry, other) {
+			return fmt.Errorf("duplicate directory link: %s", entry.Name())
+		}
+	}
+	return nil
+}
+
+func DirectoryLinkRequired(ctx context.Context, path, target string) (bool, error) {
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return true, nil
+	}
+	release, err := acquireWorktreeTargetPath(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	entry, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	isLink := isPlatformDirectoryLink(entry, path)
+	if !isLink && !entry.IsDir() {
+		return false, ErrWorkspacePathOccupied
+	}
+	matches, err := linkTargetsRoot(target, path)
+	if err != nil {
+		return false, err
+	}
+	if !matches {
+		return false, ErrWorkspacePathOccupied
+	}
+	return isLink, nil
+}
+
+func (link DirectoryLink) createOrReuseLocked(path string, prior []DirectoryLink) (os.FileInfo, error) {
+	target, err := canonicalDirectoryLinkTarget(link.Target)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err == nil {
+		if err := rejectDuplicateDirectoryLink(info, prior); err != nil {
+			return nil, err
+		}
+		if !isPlatformDirectoryLink(info, path) {
+			return nil, fmt.Errorf("owned link entry already exists: %s", link.Name)
+		}
+		matches, err := linkTargetsRoot(target, path)
+		if err != nil {
+			return nil, err
+		}
+		if !matches {
+			return nil, fmt.Errorf("directory link points to another target: %s", link.Name)
+		}
+		return nil, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("inspect owned link entry: %w", err)
+	}
+	if err := mkdirOwned(link.Root); err != nil {
+		return nil, err
+	}
+	return publishDirectoryLink(link.Root, path, target)
+}
+
+func publishDirectoryLink(root, path, target string) (os.FileInfo, error) {
+	stage, err := os.MkdirTemp(root, ".kandev-link-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Remove(stage) }()
+	staged := filepath.Join(stage, "link")
+	if err := createPlatformDirectoryLink(target, staged); err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Remove(staged) }()
+	created, err := os.Lstat(staged)
+	if err != nil {
+		return nil, err
+	}
+	if err := revalidateInspectedDirectoryLink(staged, created); err != nil {
+		return nil, err
+	}
+	if err := publishPlatformDirectoryLink(staged, path); err != nil {
+		return nil, err
+	}
+	if err := requireRealDir(root); err != nil {
+		return nil, err
+	}
+	return created, revalidateInspectedDirectoryLink(path, created)
 }
 
 func createOwnedDirectoryLinkLocked(root, name, link, canonicalTarget string) (string, error) {
@@ -95,7 +251,10 @@ func RemoveOwnedDirectoryLink(root, name string) error {
 		return fmt.Errorf("acquire owned link lock: %w", err)
 	}
 	defer release()
+	return removeDirectoryLinkLocked(link, nil)
+}
 
+func removeDirectoryLinkLocked(link string, created os.FileInfo) error {
 	info, err := os.Lstat(link)
 	if os.IsNotExist(err) {
 		return nil
@@ -104,7 +263,10 @@ func RemoveOwnedDirectoryLink(root, name string) error {
 		return fmt.Errorf("inspect owned link entry: %w", err)
 	}
 	if !isPlatformDirectoryLink(info, link) {
-		return fmt.Errorf("owned link entry is not a directory link: %s", name)
+		return fmt.Errorf("owned link entry is not a directory link: %s", filepath.Base(link))
+	}
+	if created != nil && !os.SameFile(created, info) {
+		return fmt.Errorf("directory link changed before rollback: %s", filepath.Base(link))
 	}
 	if err := removeInspectedDirectoryLink(link, info); err != nil {
 		return fmt.Errorf("remove owned link: %w", err)
@@ -211,16 +373,18 @@ func EnsureOwnedDirectoryLink(root, name, target string, owner OwnedDirectoryLin
 		if !isPlatformDirectoryLink(info, link) {
 			return OwnedDirectoryLinkResult{}, fmt.Errorf("owned link entry already exists: %s", name)
 		}
-		actual, err := os.Stat(link)
-		if err != nil {
-			return OwnedDirectoryLinkResult{}, fmt.Errorf("resolve owned link: %w", err)
+		actual, statErr := os.Stat(link)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return OwnedDirectoryLinkResult{}, fmt.Errorf("resolve owned link: %w", statErr)
 		}
-		expected, err := os.Stat(canonicalTarget)
-		if err != nil {
-			return OwnedDirectoryLinkResult{}, fmt.Errorf("inspect link target: %w", err)
-		}
-		if os.SameFile(actual, expected) {
-			return OwnedDirectoryLinkResult{Path: link}, nil
+		if statErr == nil {
+			expected, err := os.Stat(canonicalTarget)
+			if err != nil {
+				return OwnedDirectoryLinkResult{}, fmt.Errorf("inspect link target: %w", err)
+			}
+			if os.SameFile(actual, expected) {
+				return OwnedDirectoryLinkResult{Path: link}, nil
+			}
 		}
 		priorTarget, err := platformDirectoryLinkTarget(link)
 		if err != nil {

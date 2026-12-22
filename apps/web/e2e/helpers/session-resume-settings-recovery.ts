@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { closeModelConfigSheetIfOpen } from "./model-config-sheet";
+import { closeModelConfigSheetIfOpen, waitForModelConfigSheetSettled } from "./model-config-sheet";
+import { expectTouchControl } from "./control-sizing";
 import fs from "node:fs";
 import path from "node:path";
 import type { BackendContext } from "../fixtures/backend";
@@ -96,65 +97,29 @@ function capturedRestoreWorkspaceResponse(
     );
 }
 
-function pageOpenRecoverySettled(
+function pageOpenRequests(
   frames: Array<{ direction: "sent" | "received"; payload: string }>,
   sessionId: string,
   frameOffset: number,
-): boolean {
+) {
   const requests = frames
     .slice(frameOffset)
     .filter((frame) => frame.direction === "sent")
     .map((frame) => parseRecoveryWireFrame(frame.payload))
     .filter(
-      (frame): frame is RecoveryWireFrame & { id: string; payload: Record<string, unknown> } =>
+      (frame) =>
         frame?.type === "request" &&
-        frame.action === "session.launch" &&
-        typeof frame.id === "string" &&
-        typeof frame.payload === "object" &&
-        frame.payload !== null &&
-        !Array.isArray(frame.payload) &&
-        frame.payload.session_id === sessionId,
+        (frame.payload as { session_id?: unknown } | undefined)?.session_id === sessionId,
     );
-  const responseFor = (requestId: string) =>
-    frames
-      .slice(frameOffset)
-      .filter((frame) => frame.direction === "received")
-      .map((frame) => parseRecoveryWireFrame(frame.payload))
-      .find(
-        (frame) => frame?.id === requestId && (frame.type === "response" || frame.type === "error"),
-      );
-  const openResume = requests.find(
-    (request) =>
-      request.payload.intent === "resume" && request.payload.activation_source === "session_open",
-  );
-  if (!openResume) return false;
-  const resumeResponse = responseFor(openResume.id);
-  if (!resumeResponse) return false;
-  const resumeFailed =
-    resumeResponse.type === "error" ||
-    (typeof resumeResponse.payload === "object" &&
-      resumeResponse.payload !== null &&
-      "success" in resumeResponse.payload &&
-      resumeResponse.payload.success === false);
-  if (!resumeFailed) return true;
-
-  const automaticRestore = requests.find(
-    (request) => request.payload.intent === "restore_workspace",
-  );
-  return automaticRestore ? Boolean(responseFor(automaticRestore.id)) : false;
-}
-
-async function waitForPageOpenRecoveryToSettle(
-  frames: Array<{ direction: "sent" | "received"; payload: string }>,
-  sessionId: string,
-  frameOffset: number,
-) {
-  await expect
-    .poll(() => pageOpenRecoverySettled(frames, sessionId, frameOffset), {
-      timeout: 60_000,
-      message: "page-open recovery should settle before manual recovery",
-    })
-    .toBe(true);
+  const status = requests.find((frame) => frame?.action === "task.session.status");
+  const checked =
+    status?.id &&
+    frames.slice(frameOffset).some((frame) => {
+      if (frame.direction !== "received") return false;
+      const response = parseRecoveryWireFrame(frame.payload);
+      return response?.type === "response" && response.id === status.id;
+    });
+  return { checked, launches: requests.filter((frame) => frame?.action === "session.launch") };
 }
 
 async function attachRecoveryDiagnostics({
@@ -524,7 +489,9 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
     ).toBeVisible();
     await expect(session.activeChat()).not.toContainText(UNEXPECTED_REPLY_NOTICE);
     await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
-    await waitForPageOpenRecoveryToSettle(wireFrames, sessionId, reloadFrameOffset);
+    // A persisted bootstrap failure needs an explicit recovery choice after reload.
+    const pageOpen = () => pageOpenRequests(wireFrames, sessionId, reloadFrameOffset);
+    await expect.poll(() => pageOpen().checked, { timeout: 60_000 }).toBe(true);
     const disclosure = startupRecoveryCard.getByTestId("provider-restored-resume-disclosure");
     await expect(disclosure).toBeVisible();
     await expect(disclosure).toContainText("mode/model");
@@ -547,6 +514,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
         (parseRecoveryWireFrame(frame.payload)?.payload as { intent?: unknown } | undefined)
           ?.intent === "restore_workspace",
     ).length;
+    expect(pageOpen().launches).toHaveLength(0);
     await activate(restoreWorkspace, mobile);
     const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
     await expect
@@ -702,6 +670,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       expect((await modelSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
     await activate(modelSelector, mobile);
+    if (mobile) await waitForModelConfigSheetSettled(page);
     const modelOption = page.getByRole("option", { name: /Mock Smart/ });
     await expect(modelOption).toBeVisible();
     if (mobile) {
@@ -866,11 +835,14 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 }
 
 async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobile: boolean) {
-  if (mobile) await modelSelector.tap();
+  if (mobile) {
+    await modelSelector.tap();
+    await waitForModelConfigSheetSettled(page);
+  }
   const modeSelector = page.getByTestId("session-mode-selector");
   await expect(modeSelector).toBeVisible();
   if (mobile) {
-    expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectTouchControl(modeSelector, "recovered plan mode selector");
   }
   await activate(modeSelector, mobile);
   const planMode = mobile
@@ -878,7 +850,7 @@ async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobil
     : page.getByRole("menuitem", { name: /Plan Mock/ });
   await expect(planMode).toBeVisible();
   if (mobile) {
-    expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectTouchControl(planMode, "recovered plan mode option");
   }
   await activate(planMode, mobile);
   if (mobile) {

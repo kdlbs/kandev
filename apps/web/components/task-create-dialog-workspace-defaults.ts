@@ -1,3 +1,4 @@
+import { parseGitHubRepoUrl } from "@/lib/github/parse-url";
 import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings";
 import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 
@@ -48,22 +49,45 @@ function remoteSelection(
   source: TaskCreateLastUsedSourceApi,
   key: string,
 ): Extract<TaskWorkspaceSelection, { kind: "remote" }> {
+  const identity = remoteProviderIdentity(source);
   return {
     kind: "remote",
     key,
     url: source.github_url ?? source.remote_url ?? "",
     branch: source.checkout_branch ?? source.base_branch ?? "",
-    source: source.provider || source.provider_repo_id ? "picker" : "paste",
+    source: identity.source,
     remoteUrl: source.remote_url,
     provider: source.provider,
     providerHost: source.provider_host,
     providerScope: source.provider_scope,
     providerRepoId: source.provider_repo_id,
-    providerOwner: source.provider_owner,
-    providerName: source.provider_name,
+    providerOwner: identity.owner,
+    providerName: identity.name,
+    fullName: identity.fullName,
     prNumber: source.pr_number,
     prBaseBranch: source.base_branch,
     prHeadBranch: source.checkout_branch,
+  };
+}
+
+function remoteProviderIdentity(source: TaskCreateLastUsedSourceApi): {
+  source: "picker" | "paste";
+  owner: string | undefined;
+  name: string | undefined;
+  fullName: string | undefined;
+} {
+  // GitHub submissions store only github_url. Keep PR, issue and unrecognized links verbatim.
+  const github =
+    source.github_url && !source.pr_number
+      ? parseGitHubRepoUrl(source.github_url, source.provider_host)
+      : null;
+  const owner = source.provider_owner || github?.owner;
+  const name = source.provider_name || github?.repo;
+  return {
+    source: source.provider || source.provider_repo_id || github ? "picker" : "paste",
+    owner,
+    name,
+    fullName: owner && name ? `${owner}/${name}` : undefined,
   };
 }
 

@@ -6,7 +6,7 @@ import {
 import { watchWs } from "../../helpers/causal-waits";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
-import { activeTaskSessionId, waitForSessionAgentctlReady } from "../../helpers/session-store";
+import { waitForSessionAgentctlReady } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionState } from "../../helpers/session";
 import type { ApiClient } from "../../helpers/api-client";
@@ -191,6 +191,7 @@ test.describe("Code walkthrough", () => {
       await expect(session.activeChat()).not.toContainText("Changed files:");
       await expect(session.activeChat()).not.toContainText("walkthrough_a.txt [");
       await expect(session.activeChat()).not.toContainText("E2E_CUSTOM_CHANGES_WALKTHROUGH");
+      await session.activeChat().getByTestId("activity-toggle").last().click({ timeout: 45_000 });
       await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
         timeout: 45_000,
       });
@@ -590,22 +591,23 @@ test.describe("Code walkthrough", () => {
       );
       let taskId: string | undefined;
       try {
-        const task = await apiClient.createTask(seedData.workspaceId, "Walkthrough re-emission", {
-          description: "/e2e:walkthrough-reemit",
-          workflow_id: seedData.workflowId,
-          workflow_step_id: walkthroughStep.id,
-          agent_profile_id: seedData.agentProfileId,
-          repository_ids: [seedData.repositoryId],
-        });
+        const task = await apiClient.createTaskWithAgent(
+          seedData.workspaceId,
+          "Walkthrough re-emission",
+          seedData.agentProfileId,
+          {
+            description: "/e2e:walkthrough-reemit",
+            workflow_id: seedData.workflowId,
+            workflow_step_id: walkthroughStep.id,
+            repository_ids: [seedData.repositoryId],
+          },
+        );
         taskId = task.id;
+        const sessionId = task.session_id;
+        if (!sessionId) throw new Error("walkthrough task did not start a session");
         await testPage.goto(`/t/${task.id}`);
         const session = new SessionPage(testPage);
         await session.waitForLoad();
-
-        const startButton = testPage.getByTestId("task-description-start-button");
-        await expect(startButton).toBeVisible({ timeout: 30_000 });
-        await startButton.click();
-        const sessionId = await activeTaskSessionId(testPage);
         await waitForSessionAgentctlReady(testPage, sessionId, 60_000);
         try {
           await expect(

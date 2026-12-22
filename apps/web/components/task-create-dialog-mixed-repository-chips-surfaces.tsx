@@ -1,36 +1,143 @@
 "use client";
 
-import { useState } from "react";
-import { IconArrowLeft } from "@tabler/icons-react";
+import "./task-create-dialog-mobile-sources.css";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  IconArrowLeft,
+  IconPlus,
+  IconChevronRight,
+  IconChevronDown,
+  IconCode,
+  IconFolder,
+  IconGitBranch,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
+import { TaskPickerDrawerContext } from "@/hooks/use-compact-task-chrome";
 import {
   DesktopWorkspaceSourceMenu,
   WorkspaceSourceMenuContent,
   type WorkspaceSourceMenuProps,
 } from "@/components/task-create-dialog-workspace-source-menu";
+import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
+import {
+  computeRepoChipDisplay,
+  leafSegment,
+} from "@/components/task-create-dialog-repo-chip-utils";
 import { useTranslation } from "react-i18next";
 
 type MobileMixedRepositoryChipsProps = WorkspaceSourceMenuProps & {
-  selectionsCount: number;
+  selections: TaskWorkspaceSelection[];
+  isLocalExecutor: boolean;
   selectionRows: React.ReactNode;
+  sourceActionPlacement?: "inline" | "toolbar";
+  sourceActionTarget?: HTMLElement | null;
   freshBranchToggle?: React.ReactNode;
   branchLocked?: boolean;
   repositoryCreationOpen?: boolean;
 };
 
+function selectionSummary(
+  row: TaskWorkspaceSelection | undefined,
+  props: Pick<WorkspaceSourceMenuProps, "repositories" | "discoveredRepositories">,
+  isLocalExecutor: boolean,
+  t: (key: string) => string,
+) {
+  if (!row) return { icon: IconPlus, name: t("task:addRepositoryOrFolder"), type: "", branch: "" };
+  if (row.kind === "folder") {
+    const type = t("task:folder");
+    return {
+      icon: IconFolder,
+      name: row.displayName || leafSegment(row.localPath) || type,
+      type,
+      branch: "",
+    };
+  }
+  if (row.kind === "remote") {
+    const type = t("task:remoteRepository");
+    return {
+      icon: IconCode,
+      name: row.fullName || row.providerName || type,
+      type,
+      branch: row.branch,
+    };
+  }
+  const type = t("common:repository");
+  const { repoLabel } = computeRepoChipDisplay(
+    row,
+    props.repositories,
+    props.discoveredRepositories,
+  );
+  return {
+    icon: IconCode,
+    name: repoLabel || leafSegment(row.localPath ?? "") || type,
+    type,
+    branch: isLocalExecutor ? row.branch : row.baseBranch || row.branch,
+  };
+}
+
+function RepositorySummary({
+  summary: { icon: Icon, name, branch },
+  count,
+}: {
+  summary: ReturnType<typeof selectionSummary>;
+  count: number;
+}) {
+  return (
+    <>
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className={count ? "truncate" : "min-w-0 text-left wrap-anywhere"}>{name}</span>
+      {count === 1 && branch && (
+        <span className="flex min-w-0 max-w-[42%] items-center gap-1 text-muted-foreground">
+          <IconGitBranch className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{branch}</span>
+        </span>
+      )}
+      {count > 1 && (
+        <span className="shrink-0 rounded bg-foreground/10 px-1.5 tabular-nums">+{count - 1}</span>
+      )}
+      <IconChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </>
+  );
+}
+
+function summaryLabel(
+  summary: ReturnType<typeof selectionSummary>,
+  count: number,
+  title: string,
+  branchLabel: string,
+) {
+  if (!count) return summary.name;
+  const labels = [summary.name];
+  if (summary.type !== summary.name) labels.push(summary.type);
+  if (count === 1 && summary.branch) labels.push(branchLabel, summary.branch);
+  return [...labels, title].join(", ");
+}
+
 export function MobileMixedRepositoryChips({
-  selectionsCount,
+  selections,
+  isLocalExecutor,
   selectionRows,
   freshBranchToggle,
   branchLocked,
   repositoryLocked,
   repositoryCreationOpen,
+  sourceActionPlacement = "inline",
+  sourceActionTarget,
   ...sourceProps
 }: MobileMixedRepositoryChipsProps) {
   const { t } = useTranslation();
+  const selectionsCount = selections.length;
+  const inline = sourceActionPlacement === "inline";
+  const title =
+    inline && selections.some((row) => row.kind === "folder")
+      ? t("task:workspaceContentsCount", { count: selectionsCount })
+      : t("task:repositoriesSelected", { count: selectionsCount });
+  const summary = selectionSummary(selections[0], sourceProps, isLocalExecutor, t);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"manage" | "add">(selectionsCount > 0 ? "manage" : "add");
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const hasManagement = selectionsCount > 0;
   const close = () => {
     setOpen(false);
@@ -44,56 +151,74 @@ export function MobileMixedRepositoryChips({
     setView(hasManagement ? "manage" : "add");
     setOpen(true);
   };
+  const triggerLabel = hasManagement ? title : t("task:addRepositoryFolder");
+  const trigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      onClick={openSheet}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-variant={inline ? "outline" : undefined}
+      aria-label={
+        inline ? summaryLabel(summary, selectionsCount, title, t("task:branch")) : triggerLabel
+      }
+      data-testid="mobile-repository-manager"
+      data-size={inline ? undefined : "icon"}
+      className={
+        inline
+          ? "phone-action inline-flex min-h-11 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          : "phone-action inline-flex h-11 min-h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+      }
+    >
+      {inline ? (
+        <RepositorySummary summary={summary} count={selectionsCount} />
+      ) : (
+        <>
+          <IconPlus className="h-4 w-4" aria-hidden />
+          <span className="sr-only">{triggerLabel}</span>
+        </>
+      )}
+    </button>
+  );
+  const triggerForSheet = inline || sourceActionTarget ? trigger : undefined;
+  const triggerPortalTarget = inline ? undefined : sourceActionTarget;
   return (
-    <>
-      <button
-        type="button"
-        onClick={openSheet}
-        aria-haspopup="dialog"
-        data-testid="mobile-repository-manager"
-        className="inline-flex min-h-11 items-center justify-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-      >
-        {hasManagement
-          ? t("task:repositoriesSelected", { count: selectionsCount })
-          : t("task:addRepositoryFolder")}
-      </button>
-      <MobileRepositorySheet
-        open={open}
-        onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}
-        view={view}
-        hasManagement={hasManagement}
-        selectionsCount={selectionsCount}
-        selectionRows={selectionRows}
-        freshBranchToggle={freshBranchToggle}
-        branchLocked={branchLocked}
-        repositoryLocked={repositoryLocked}
-        repositoryCreationOpen={repositoryCreationOpen}
-        sourceProps={sourceProps}
-        onClose={close}
-        onViewChange={setView}
-      />
-    </>
+    <MobileRepositorySheet
+      open={open}
+      onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : close())}
+      view={view}
+      title={title}
+      inline={inline}
+      hasManagement={hasManagement}
+      selectionsCount={selectionsCount}
+      selectionRows={selectionRows}
+      freshBranchToggle={freshBranchToggle}
+      branchLocked={branchLocked}
+      repositoryLocked={repositoryLocked}
+      repositoryCreationOpen={repositoryCreationOpen}
+      sourceProps={sourceProps}
+      trigger={triggerForSheet}
+      triggerPortalTarget={triggerPortalTarget}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        window.requestAnimationFrame(() => {
+          const trigger = triggerRef.current;
+          if (trigger?.isConnected) trigger.focus();
+        });
+      }}
+      onClose={close}
+      onViewChange={setView}
+    />
   );
 }
 
-function MobileRepositorySheet({
-  open,
-  onOpenChange,
-  view,
-  hasManagement,
-  selectionsCount,
-  selectionRows,
-  freshBranchToggle,
-  branchLocked,
-  repositoryLocked,
-  repositoryCreationOpen,
-  sourceProps,
-  onClose,
-  onViewChange,
-}: {
+type MobileRepositorySheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: "manage" | "add";
+  title: string;
+  inline: boolean;
   hasManagement: boolean;
   selectionsCount: number;
   selectionRows: React.ReactNode;
@@ -102,16 +227,43 @@ function MobileRepositorySheet({
   repositoryLocked?: boolean;
   repositoryCreationOpen?: boolean;
   sourceProps: WorkspaceSourceMenuProps;
+  trigger?: React.ReactElement;
+  triggerPortalTarget?: HTMLElement | null;
+  onCloseAutoFocus: (event: Event) => void;
   onClose: () => void;
   onViewChange: (view: "manage" | "add") => void;
-}) {
+};
+
+function MobileRepositorySheet({
+  open,
+  onOpenChange,
+  view,
+  title,
+  inline,
+  hasManagement,
+  selectionsCount,
+  selectionRows,
+  freshBranchToggle,
+  branchLocked,
+  repositoryLocked,
+  repositoryCreationOpen,
+  sourceProps,
+  trigger,
+  triggerPortalTarget,
+  onCloseAutoFocus,
+  onClose,
+  onViewChange,
+}: MobileRepositorySheetProps) {
   const { t } = useTranslation();
 
   return (
     <MobilePickerSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={mobileSourceTitle(t, view, selectionsCount)}
+      title={view === "manage" ? title : t("task:addToWorkspace")}
+      trigger={trigger}
+      triggerPortalTarget={triggerPortalTarget}
+      onCloseAutoFocus={onCloseAutoFocus}
       headerAction={
         view === "manage" || !hasManagement ? (
           <Button
@@ -137,6 +289,12 @@ function MobileRepositorySheet({
         )
       }
       contentTestId="mobile-repository-sheet-content"
+      bodyClassName={
+        view === "add"
+          ? "mobile-source-picker flex flex-[1_1_70dvh] flex-col overscroll-contain"
+          : "overscroll-contain"
+      }
+      compactShort={view === "add"}
       onEscapeKeyDown={(event) => {
         if (
           repositoryCreationOpen ||
@@ -146,7 +304,7 @@ function MobileRepositorySheet({
         }
       }}
       onPointerDownOutside={repositoryCreationOpen ? (event) => event.preventDefault() : undefined}
-      onFocusOutside={(event) => event.preventDefault()}
+      onFocusOutside={open ? (event) => event.preventDefault() : undefined}
     >
       {view === "manage" ? (
         <MobileRepositoryManagement
@@ -154,6 +312,7 @@ function MobileRepositorySheet({
           freshBranchToggle={freshBranchToggle}
           branchLocked={branchLocked}
           repositoryLocked={repositoryLocked}
+          inline={inline}
           selectionsCount={selectionsCount}
           onAdd={() => {
             sourceProps.onOpenRepositoryPicker?.();
@@ -162,7 +321,7 @@ function MobileRepositorySheet({
           }}
         />
       ) : (
-        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
+        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} fillHeight />
       )}
     </MobilePickerSheet>
   );
@@ -173,6 +332,7 @@ function MobileRepositoryManagement({
   freshBranchToggle,
   branchLocked,
   repositoryLocked,
+  inline,
   selectionsCount,
   onAdd,
 }: {
@@ -180,10 +340,38 @@ function MobileRepositoryManagement({
   freshBranchToggle?: React.ReactNode;
   branchLocked?: boolean;
   repositoryLocked?: boolean;
+  inline: boolean;
   selectionsCount: number;
   onAdd: () => void;
 }) {
   const { t } = useTranslation();
+  if (inline) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="mobile-repository-management">
+        <div className="mobile-source-list flex flex-col divide-y divide-border/70 rounded-lg border bg-muted/40">
+          <TaskPickerDrawerContext.Provider value>{selectionRows}</TaskPickerDrawerContext.Provider>
+          {!repositoryLocked && (
+            <button
+              type="button"
+              onClick={onAdd}
+              data-testid="mobile-repository-add"
+              className="flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-b-lg px-2.5 py-2 text-left text-sm font-medium text-primary dark:text-blue-300 hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <IconPlus className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                {t("task:addRepositoryOrFolder")}
+              </span>
+              <IconChevronRight
+                className="mx-1 size-4 shrink-0 text-muted-foreground rtl:rotate-180"
+                aria-hidden
+              />
+            </button>
+          )}
+        </div>
+        {branchLocked ? null : freshBranchToggle}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3" data-testid="mobile-repository-management">
       <div className="flex flex-col gap-2">{selectionRows}</div>
@@ -206,33 +394,38 @@ type DesktopMixedRepositoryChipsProps = WorkspaceSourceMenuProps & {
   selectionRows: React.ReactNode;
   freshBranchToggle?: React.ReactNode;
   branchLocked?: boolean;
+  compact?: boolean;
+  sourceActionPlacement?: "inline" | "toolbar";
+  sourceActionTarget?: HTMLElement | null;
 };
 
 export function DesktopMixedRepositoryChips({
   selectionRows,
   freshBranchToggle,
   branchLocked,
+  compact,
+  sourceActionPlacement = "inline",
+  sourceActionTarget,
   ...sourceProps
 }: DesktopMixedRepositoryChipsProps) {
-  return (
-    <div
-      className="flex min-h-9 w-full flex-wrap items-center gap-2"
-      data-testid="mixed-repository-chips"
-    >
-      {selectionRows}
-      {branchLocked ? null : freshBranchToggle}
-      {sourceProps.repositoryLocked ? null : <DesktopWorkspaceSourceMenu {...sourceProps} />}
-    </div>
+  const sourceMenu = (
+    <DesktopWorkspaceSourceMenu {...sourceProps} iconOnly={sourceActionPlacement === "toolbar"} />
   );
-}
-
-function mobileSourceTitle(
-  t: (key: string, options?: { count: number }) => string,
-  view: "manage" | "add",
-  count: number,
-) {
-  if (view === "manage") return t("task:repositoriesSelected", { count });
-  return t("task:addToWorkspace");
+  return (
+    <>
+      <div
+        className={`flex min-h-9 flex-wrap items-center gap-2 ${compact ? "w-auto" : "w-full"}`}
+        data-testid="mixed-repository-chips"
+      >
+        {selectionRows}
+        {branchLocked ? null : freshBranchToggle}
+        {sourceProps.repositoryLocked || sourceActionPlacement === "toolbar" ? null : sourceMenu}
+      </div>
+      {!sourceProps.repositoryLocked && sourceActionPlacement === "toolbar" && sourceActionTarget
+        ? createPortal(sourceMenu, sourceActionTarget)
+        : null}
+    </>
+  );
 }
 
 function sourceAddLabel(t: (key: string, options?: { count: number }) => string, count: number) {

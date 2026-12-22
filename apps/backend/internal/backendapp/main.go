@@ -399,7 +399,9 @@ func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Re
 		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
 		states, err := svc.ListStates(ctx)
 		if err != nil {
-			log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			if log != nil {
+				log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			}
 			return false
 		}
 		runtimeflags.ApplyStatesToConfig(cfg, states)
@@ -423,11 +425,13 @@ func validateResolvedFeaturePair(cfg *config.Config, log *logger.Logger) bool {
 	if err == nil {
 		return true
 	}
-	log.Error("Invalid feature configuration: Organizations require Authentication & users",
-		zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
-		zap.Bool("features.auth", cfg.Features.Auth),
-		zap.String("recovery", featurePairRecovery),
-		zap.Error(err))
+	if log != nil {
+		log.Error("Invalid feature configuration: Organizations require Authentication & users",
+			zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
+			zap.Bool("features.auth", cfg.Features.Auth),
+			zap.String("recovery", featurePairRecovery),
+			zap.Error(err))
+	}
 	return false
 }
 
@@ -446,6 +450,10 @@ func startServices( //nolint:cyclop
 	// ============================================
 	log.Info("Initializing Task Service...")
 
+	// Capture the configured defaults before repository construction resolves
+	// persisted overrides onto cfg; the running flag service compares against
+	// these defaults to report restart-required changes.
+	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	dbPool, repos, repoCleanups, err := provideRepositories(ctx, cfg, log, Version)
 	if err != nil {
 		log.Error("Failed to initialize repositories", zap.Error(err), zap.String("phase", string(startup.FromContext(ctx).Snapshot().Phase)))
@@ -458,16 +466,6 @@ func startServices( //nolint:cyclop
 	executionPolicy, err := policy.Load(ctx, repos.SystemSettings, cfg.Executors.DisabledTypes)
 	if err != nil {
 		log.Error("Failed to load executor policy", zap.Error(err))
-		return false
-	}
-	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
-	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
-		return false
-	}
-	// Validate the resolved pair after persisted overrides are applied: an
-	// explicit Organizations environment value can be satisfied by an
-	// authentication override stored in the database.
-	if !validateResolvedFeaturePair(cfg, log) {
 		return false
 	}
 
@@ -852,6 +850,9 @@ func startAgentInfrastructure(
 		}
 		services.Automation.Service.SetCredentialValidator(credentialValidator)
 		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
+		lifecycleMgr.SetExecutionPrincipalRunVerifier(func(ctx context.Context, taskID, runID, userID string) error {
+			return services.Automation.Service.VerifyExecutionPrincipal(ctx, taskID, runID, userID)
+		})
 		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
 		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)
 		services.Automation.Service.SetWorkspaceCredentialGrantDependencies(
@@ -1440,8 +1441,15 @@ func startGatewayAndServe(
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
-		HistoryBackup:              services.TurnHistory,
-		AgentRuntimeRecovery:       agentRuntimeRecovery,
+		CleanupHistory: func(ctx context.Context) error {
+			if services.TurnHistory == nil {
+				return nil
+			}
+			return services.TurnHistory.CleanupExpired(ctx)
+		},
+		HistoryBackup:        services.TurnHistory,
+		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
+		AgentRuntimeRecovery: agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)
@@ -1781,17 +1789,21 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
-		gateway.Hub.AddUserSubscriptionListener(func(userID string) {
-			if userID != userstore.DefaultUserID {
-				return
-			}
-			if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
-				log.Warn("failed to replay cached update notification", zap.Error(err))
-			}
-		})
+		// E2E mode must not replay cached release alerts into unrelated tests.
+		if os.Getenv("KANDEV_E2E_MOCK") != "true" {
+			gateway.Hub.AddUserSubscriptionListener(func(userID string) {
+				if userID != userstore.DefaultUserID {
+					return
+				}
+				if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
+					log.Warn("failed to replay cached update notification", zap.Error(err))
+				}
+			})
+		}
 	}
 	agentSettingsController.SetRuntimeUpdateNotifier(notificationSvc)
 	var runtimeUpdateReadiness <-chan struct{} = hostUtilityReady
@@ -1957,6 +1969,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {
@@ -1965,6 +1980,10 @@ func constructOfficeServices(
 	}
 
 	services.Office = runProcessorSvc
+	addCleanup(func() error {
+		services.Office.StopUsageObligationRetry()
+		return nil
+	})
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
@@ -3348,6 +3367,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())
@@ -3439,11 +3459,13 @@ func buildHTTPServer(
 		automationSecretReferences = services.Automation.Service.Store()
 	}
 	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
-	secretsSvc.SetReferenceChecker(secretReferenceChecker{
+	referenceChecker := secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
 		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
-	}.list)
+	}
+	secretsSvc.SetReferenceChecker(referenceChecker.list)
+	secretsSvc.SetWorkspaceProfileSlotRouter(referenceChecker.workspacesReferencingProfileSlot)
 	// Workspace classification happens here, at the wiring boundary, where both
 	// packages are importable: the task service's not-found sentinel becomes
 	// the secrets sentinel (404), while raw lookup/storage errors pass through

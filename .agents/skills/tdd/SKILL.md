@@ -11,6 +11,10 @@ Use this procedure directly in the primary conversation for every code change,
 regardless of size. The user may switch that conversation to the lower-cost
 implementation model before beginning the Red-Green-Refactor cycle.
 
+Group expensive regressions that share compilation or setup. Run one
+failing baseline for the group, implement the related changes, then run
+one focused green check on stable inputs. Keep early risk checks and
+individual outcomes. Follow [batch guidance](../../../VERIFICATION.md#batch-related-work).
 Establish a failing test before changing production behavior. Use existing
 coverage to verify behavior-preserving changes.
 
@@ -238,7 +242,7 @@ sensitivity but cannot establish test-first execution.
 
 1. Improve production code: extract helpers, rename, simplify — without changing behavior
 2. Improve tests: table-driven tests (Go) or `describe`/`it` blocks (TS), remove duplication
-3. Run the test after each change to confirm still green
+3. Run cheap tests after each change. Group expensive reruns by affected inputs.
 
 In tests, prefer DAMP over DRY: each test should read like a small specification. Shared helpers are fine when they remove noise, but not when they hide the scenario.
 For fixture setup that needs a canonicalized identifier, use the production helper
@@ -251,13 +255,10 @@ Return to step 1 for the next behavior or edge case. Continue until the feature 
 
 ### 5. Final verification
 
-Run the targeted tests named in the task file and report their results. Commit
-and open the PR after all affected task checks pass; do not add broad local
-verification by default.
-
-After the final production-code edit, rerun every new or changed regression
-test and report the exact command and result. A prior green run does not cover
-a later patch.
+Follow [focused verification](../../../VERIFICATION.md). Report exact commands
+and results for the current phase. After a change rerun affected regressions,
+including shared dependencies. Reuse valid results for unaffected behavior.
+Keep required later gates visible when publishing an authorized PR.
 
 ## Testing anti-patterns
 

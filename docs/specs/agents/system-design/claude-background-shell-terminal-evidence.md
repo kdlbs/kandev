@@ -84,7 +84,7 @@ every other recognition condition stays structural: a release that changes the
 launch sentence or the terminal envelope yields no evidence, so the job keeps
 its open-until-process-end fallback rather than settling incorrectly. Raise the
 floor or exclude a release only when inspected source contradicts this
-contract. The Claude Monitor evidence gate keeps its own exact versions. Model
+contract. The Claude Monitor evidence gate uses separate bridge and native version floors. Model
 names, including Opus, do not participate.
 
 ## Adapter and durable projection
@@ -182,3 +182,35 @@ use a mock bridge with the verified initialize tuple and captured wire shape.
 They assert persisted state before checking the count, History, and draft.
 The fixture identity is test-owned and restored after the scenario. Production
 code must not bypass the evidence rule for the mock provider.
+
+## Reconciling shell identities (002.2 and 010.6)
+
+For the [Claude notification repair](../../../plans/acp-policy-warning/plan.md),
+resolve the launch fallback ID and the provider shell ID to one job before
+recording observations. Require a verified Claude shell, the same native and
+Kandev session, launch call and origin, and compatible run identity. A missing
+run ID is acceptable only for a unique matching launch. Never join arbitrary
+provider IDs by suffix, command text or time.
+
+Reuse the launch identity for output and completion. For retained duplicate
+rows, reconcile the exact pair on session recovery through the existing
+revision-checked writer. Preserve terminal evidence, output, history and
+references. Expose one job in snapshots and live updates, including the retired
+provider identity in a replacement publication so connected pages remove the
+duplicate row. A rejected merge or rekey keeps the provider identity; a
+concurrent completion revalidates the canonical row before reusing it. Do not
+invent a status code, delete history or let a delayed launch reopen a terminal
+job. Ambiguous pairs stay separate. Job accounting has no turn-settlement authority.
+
+Persist source provenance with recorded workloads. Read-time recovery repairs
+only an exact unclassified legacy pair and requires positive identity evidence:
+encoded IDs that decode to the same native session, a provider `shell:` entity
+distinct from the non-shell launch call, exact source-call equality, and the
+verified Claude capability attribution. That attribution is either the
+streaming bridge split or the production inspection-only launch paired with a
+snapshot provider whose terminal entity equals the launch call after `shell:`.
+Missing or malformed IDs, foreign capabilities, mismatched terminal siblings,
+duplicate providers and observations from an unverified, foreign, ambiguous or
+unrelated source remain separate across reads and restarts without losing
+unrelated rows. A repaired legacy pair becomes verified so delayed replays stay
+idempotent and readback cannot select it again.

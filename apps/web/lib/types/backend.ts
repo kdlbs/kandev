@@ -47,7 +47,6 @@ import type {
   StepEvents,
   TaskState,
   ToolStatus,
-  UserSettings,
   WorkflowProfileSessionStartPolicy,
   WorkflowProfileSessionEndPolicy,
 } from "@/lib/types/http";
@@ -63,7 +62,6 @@ import type {
 import type { TaskMR, TaskMRDeletedEvent, TaskMRAutomationOptions } from "@/lib/types/gitlab";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
-import type { AgentProfileRecentUseApiRecord } from "@/lib/types/http-agent-profile-recent-use";
 import type { SystemMetricsSnapshot, StorageAnalysisUpdatedPayload } from "./system";
 import type { AgentRuntimeAvailability } from "./agent-runtime";
 import type {
@@ -403,14 +401,7 @@ export type AgentProfileChangedPayload = {
   inference_capable?: boolean; // Sessionless-inference before agent hydration.
 };
 
-export type UserSettingsUpdatedPayload = Omit<
-  Partial<UserSettings>,
-  "user_id" | "workspace_id" | "repository_ids"
-> & {
-  user_id: string;
-  workspace_id: string;
-  repository_ids: string[];
-};
+export type { UserSettingsUpdatedPayload } from "./user-events";
 
 export type SessionHostnameResolvedPayload = {
   ip: string;
@@ -468,7 +459,8 @@ export type BackendMessageMap = SessionBackendMessageMap &
   import("@/lib/types/http").WalkthroughBackendMessageMap &
   import("@/lib/types/review").ReviewBackendMessageMap &
   import("./plugins").PluginBackendMessageMap &
-  import("./task-environment-events").TaskEnvironmentBackendMessageMap & {
+  import("./task-environment-events").TaskEnvironmentBackendMessageMap &
+  import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;
     "kanban.update": BackendMessage<"kanban.update", KanbanUpdatePayload>;
     "task.reordered": BackendMessage<"task.reordered", TaskReorderedPayload>;
@@ -600,11 +592,6 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "agent.profile.created": BackendMessage<"agent.profile.created", AgentProfileChangedPayload>;
     "agent.profile.updated": BackendMessage<"agent.profile.updated", AgentProfileChangedPayload>;
     "agent.profiles.reordered": BackendMessage<"agent.profiles.reordered", ProfileOrderPayload>;
-    "user.settings.updated": BackendMessage<"user.settings.updated", UserSettingsUpdatedPayload>;
-    "user.agent_profile_recent_use.updated": BackendMessage<
-      "user.agent_profile_recent_use.updated",
-      AgentProfileRecentUseApiRecord
-    >;
     "auth.session.hostname.resolved": BackendMessage<
       "auth.session.hostname.resolved",
       SessionHostnameResolvedPayload
@@ -613,10 +600,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "secrets.created": BackendMessage<"secrets.created", SecretListItem>;
     "secrets.updated": BackendMessage<"secrets.updated", SecretListItem>;
     "secrets.deleted": BackendMessage<"secrets.deleted", { id: string }>;
-    "secret.changed": BackendMessage<
-      "secret.changed",
-      { secret_id: string; workspace_id?: string }
-    >;
+    "secret.changed": BackendMessage<"secret.changed", { workspace_id?: string }>;
 
     "github.task_pr.updated": BackendMessage<"github.task_pr.updated", TaskPR>;
     "github.task_pr.deleted": BackendMessage<"github.task_pr.deleted", TaskPRDeletedEvent>;

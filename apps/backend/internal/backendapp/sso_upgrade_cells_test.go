@@ -1,6 +1,8 @@
 package backendapp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -20,11 +22,11 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 	var cells []ssoUpgradeCell
 	for _, engine := range []string{"sqlite", "postgres"} {
 		cells = append(cells,
-			ssoUpgradeCell{Name: engine + "/auth-off/no-tenancy", Engine: engine, Mode: ssoUpgradeMode{Auth: false, MultiTenancy: false}},
-			ssoUpgradeCell{Name: engine + "/local/tenancy-off", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: false}},
-			ssoUpgradeCell{Name: engine + "/local/tenancy-on", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true}},
-			ssoUpgradeCell{Name: engine + "/legacy-plugin/tenancy-off", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: false, LegacyPlugin: true}},
-			ssoUpgradeCell{Name: engine + "/legacy-plugin/tenancy-on", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, LegacyPlugin: true}},
+			ssoUpgradeCell{Name: engine + "/auth-off/no-tenancy", Engine: engine, Mode: ssoUpgradeMode{UsageHistory: true}},
+			ssoUpgradeCell{Name: engine + "/local/tenancy-off", Engine: engine, Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}},
+			ssoUpgradeCell{Name: engine + "/local/tenancy-on", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, UsageHistory: true}},
+			ssoUpgradeCell{Name: engine + "/legacy-plugin/tenancy-off", Engine: engine, Mode: ssoUpgradeMode{Auth: true, LegacyPlugin: true, UsageHistory: true}},
+			ssoUpgradeCell{Name: engine + "/legacy-plugin/tenancy-on", Engine: engine, Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, LegacyPlugin: true, UsageHistory: true}},
 		)
 	}
 	return cells
@@ -38,18 +40,35 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	if strings.TrimSpace(os.Getenv(ssoUpgradePriorSourceEnv)) == "" {
 		t.Skip("pinned prior-build proof requires an extracted source tree via " + ssoUpgradePriorSourceEnv)
 	}
-	manifestData, err := os.ReadFile(ssoUpgradeManifestFixture)
+	order := ssoUpgradeSelectedOrder()
+	priorRevision := ssoUpgradeSelectedPriorRevision()
+	manifestPath, fixtureRevision := ssoUpgradeManifestForOrder(t, order)
+	manifestData, err := os.ReadFile(manifestPath)
 	require.NoError(t, err)
 	var manifest struct {
 		FixtureRevision string `json:"fixture_revision"`
 		SourceRevision  string `json:"source_revision"`
+		Engines         map[string]struct {
+			Fixture string `json:"fixture"`
+			SHA256  string `json:"sha256"`
+		} `json:"engines"`
 	}
 	require.NoError(t, json.Unmarshal(manifestData, &manifest))
-	require.Equal(t, ssoUpgradeFixtureRevision, manifest.FixtureRevision)
-	require.Equal(t, ssoUpgradePriorRevision, manifest.SourceRevision)
+	require.Equal(t, fixtureRevision, manifest.FixtureRevision)
+	require.Equal(t, priorRevision, manifest.SourceRevision)
+	for _, engine := range []string{"sqlite", "postgres"} {
+		fixture, ok := manifest.Engines[engine]
+		require.True(t, ok, "manifest is missing %s schema fixture", engine)
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(manifestPath), filepath.FromSlash(fixture.Fixture)))
+		require.NoError(t, err, "%s schema fixture", engine)
+		if fixture.SHA256 != "" {
+			digest := sha256.Sum256(data)
+			require.Equal(t, fixture.SHA256, hex.EncodeToString(digest[:]), "%s schema fixture digest", engine)
+		}
+	}
 
 	cells := ssoUpgradeCells()
-	require.Len(t, cells, 10, "upgrade-01 requires all ten engine/mode cells")
+	require.Len(t, cells, 10, "order %s requires all ten engine/mode cells", order)
 	expectedNames := map[string]bool{
 		"sqlite/auth-off/no-tenancy":         true,
 		"sqlite/local/tenancy-off":           true,
@@ -70,17 +89,22 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	}
 	require.Equal(t, len(expectedNames), len(seen))
 
+	controlRevision := ssoUpgradeSelectedControlRevision()
 	harness := &ssoUpgradeHarness{
+		order:           order,
 		prior:           ssoUpgradeBuild{Name: "prior", Revision: manifest.SourceRevision},
+		control:         ssoUpgradeBuild{Name: "base-control", Revision: controlRevision},
 		candidate:       ssoUpgradeBuild{Name: "candidate", Revision: ssoCurrentRevision(t)},
 		fixtureRevision: manifest.FixtureRevision,
 		report: &ssoUpgradeReport{
 			FixtureRevision: manifest.FixtureRevision,
 			PriorRevision:   manifest.SourceRevision,
+			ControlRevision: controlRevision,
 			Cells:           make(map[string]*ssoUpgradeCellReport),
 		},
 	}
 	harness.preparePriorBinary(t)
+	harness.prepareControlBinary(t)
 	for _, cell := range cells {
 		cell := cell
 		t.Run(cell.Name, func(t *testing.T) {
@@ -117,6 +141,14 @@ func runGitCommand(args ...string) (string, error) {
 
 func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	t.Helper()
+	if h.order == "02" {
+		h.runSSOExpansionUpgradeCell(t, cell)
+		return
+	}
+	if h.order == "03" {
+		h.runSSOOrder03UpgradeCell(t, cell)
+		return
+	}
 	ctx := t.Context()
 
 	baselineTarget := newSSOUpgradeTarget(t, cell.Engine)
@@ -125,10 +157,9 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	baselineSnapshot := baselineTarget.snapshot(t)
 	baselineTables := ssoTableDigests(baselineSnapshot)
 	require.NotEmpty(t, baselineTables)
-	baselineFiles := baselineSnapshot.Files
 	baselineTarget.assertSchemaVersion(t, h.prior.Revision)
 	probeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	probeTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, probeTarget, cell, baselineSnapshot)
 	baselineProbes := h.runPriorAction(t, probeTarget, cell, "probe")
 	baselineProbeDigest := ssoProbeDigest(baselineProbes)
 	cellReport := &ssoUpgradeCellReport{
@@ -137,51 +168,55 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	}
 	h.report.Cells[cell.Name] = cellReport
 	h.recordCheckpoint(t, cellReport, "baseline", h.prior, baselineTarget, baselineSnapshot, baselineProbes, true, nil)
+	controlSnapshots, historicalSnapshots := h.captureMainlineControls(t, cell, baselineSnapshot, 3, cellReport)
 
-	changedTables := func(snapshot *ssoSnapshot) map[string]string {
+	assertSnapshotMatches := func(label string, target *ssoUpgradeTarget, snapshot, expected *ssoSnapshot,
+		allowedExtra map[string]bool, expectedVersion, version string, missingExpectedTables map[string]bool) {
 		t.Helper()
-		current := ssoTableDigests(snapshot)
-		diffs := map[string]string{}
-		for table, digest := range baselineTables {
-			if current[table] != digest {
-				diffs[table] = "changed-or-missing"
+		adjustedExpected := expected
+		if len(missingExpectedTables) != 0 {
+			adjustedExpected = cloneSSOSnapshot(expected)
+			for table := range missingExpectedTables {
+				if _, ok := adjustedExpected.Tables[table]; !ok {
+					t.Fatalf("%s cannot omit non-baseline table %s", label, table)
+				}
+				if _, ok := snapshot.Tables[table]; ok {
+					t.Fatalf("%s unexpectedly restored table %s", label, table)
+				}
+				delete(adjustedExpected.Tables, table)
 			}
 		}
-		for table := range current {
-			if _, ok := baselineTables[table]; !ok {
-				diffs[table] = "added"
+		_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
+		_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
+		var addedTables map[string]bool
+		var addedColumns map[string]map[string]ssoColumnExpectation
+		if hasOrder02Schema {
+			addedTables = ssoOrder02Tables
+			addedColumns = ssoCandidateAddedColumns
+		}
+		if hasOrder03Schema {
+			addedTables = ssoOrder03AddedTablesWithBase(addedTables)
+		}
+		if err := compareSSOUpgradeSnapshots(adjustedExpected, snapshot, expectedVersion, version,
+			addedTables, addedColumns, allowedExtra); err != nil {
+			t.Fatalf("%s comparison failed: %v", label, err)
+		}
+		if hasOrder02Schema {
+			assertSSOTablesComplete(t, target)
+			assertSSOSessionSnapshotPreserved(t, snapshot, expected)
+		}
+		if hasOrder03Schema {
+			for name := range ssoOrder03AddedTables {
+				require.NoError(t, validateSSOOrder03AddedTable(name, snapshot.Tables[name], snapshot.Engine))
 			}
-		}
-		return diffs
-	}
-	changedFiles := func(snapshot *ssoSnapshot, allowedExtra map[string]bool) map[string]string {
-		t.Helper()
-		diffs := map[string]string{}
-		for name, digest := range baselineFiles {
-			if snapshot.Files[name] != digest {
-				diffs[name] = "changed-or-missing"
-			}
-		}
-		for name := range snapshot.Files {
-			if _, ok := baselineFiles[name]; !ok && !allowedExtra[name] {
-				diffs[name] = "unexpected"
-			}
-		}
-		return diffs
-	}
-	assertSnapshotMatchesBaseline := func(label string, target *ssoUpgradeTarget, snapshot *ssoSnapshot, allowedExtra map[string]bool, version string) {
-		t.Helper()
-		if diff := changedTables(snapshot); len(diff) != 0 {
-			t.Fatalf("%s table digest drift: %v", label, diff)
-		}
-		if diff := changedFiles(snapshot, allowedExtra); len(diff) != 0 {
-			t.Fatalf("%s file digest drift: %v", label, diff)
+			assertSSOOrder03TablesComplete(t, target)
 		}
 		target.assertSchemaVersion(t, version)
 	}
-	assertMatchesBaseline := func(label string, target *ssoUpgradeTarget, snapshot *ssoSnapshot, probes *ssoCellProbes, allowedExtra map[string]bool, version string) {
+	assertMatches := func(label string, target *ssoUpgradeTarget, snapshot, expected *ssoSnapshot,
+		probes *ssoCellProbes, allowedExtra map[string]bool, expectedVersion, version string) {
 		t.Helper()
-		assertSnapshotMatchesBaseline(label, target, snapshot, allowedExtra, version)
+		assertSnapshotMatches(label, target, snapshot, expected, allowedExtra, expectedVersion, version, nil)
 		require.Equal(t, baselineProbes, probes, "%s probe drift", label)
 		require.Equal(t, baselineProbeDigest, ssoProbeDigest(probes))
 	}
@@ -191,7 +226,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	// for every restart so indexes, constraints and triggers survive.
 	for restarts, label := range []string{"upgrade", "restart-1", "restart-2"} {
 		target := newSSOUpgradeTarget(t, cell.Engine)
-		target.restoreSnapshot(t, baselineSnapshot)
+		h.restoreSnapshot(t, target, cell, baselineSnapshot)
 		for range restarts {
 			rt, err := h.boot(ctx, h.candidate, target, cell)
 			require.NoError(t, err)
@@ -202,57 +237,52 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		require.NoError(t, err)
 		snapshot := target.snapshot(t)
 		probes := rt.probes(t, cell)
-		assertMatchesBaseline(label, target, snapshot, probes, nil, h.candidate.Revision)
+		assertMatches(label, target, snapshot, controlSnapshots[restarts+1], probes, nil, h.control.Revision, h.candidate.Revision)
 		require.NoError(t, rt.close())
 		h.recordCheckpoint(t, cellReport, label, h.candidate, target, snapshot, probes, true, nil)
 	}
 
 	// Unsupported opt-in: a declaration alone cannot enable v2 or change legacy behavior.
 	optInTarget := newSSOUpgradeTarget(t, cell.Engine)
-	optInTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, optInTarget, cell, baselineSnapshot)
 	extraFiles := optInTarget.seedDeclaredV2Plugin(t)
 	optInRT, err := h.boot(ctx, h.candidate, optInTarget, cell)
 	require.NoError(t, err)
 	optInSnapshot := optInTarget.snapshot(t)
 	optInProbes := optInRT.probes(t, cell)
-	assertMatchesBaseline("unsupported opt-in", optInTarget, optInSnapshot, optInProbes, extraFiles, h.candidate.Revision)
+	assertMatches("unsupported opt-in", optInTarget, optInSnapshot, controlSnapshots[1], optInProbes, extraFiles,
+		h.control.Revision, h.candidate.Revision)
 	require.NoError(t, optInRT.close())
 	h.recordCheckpoint(t, cellReport, "unsupported-opt-in", h.candidate, optInTarget, optInSnapshot, optInProbes, true,
 		map[string]string{"declared_v2_files": "1", "legacy_login_unchanged": "true"})
 
 	// Matched prior-build restore into a fresh empty target.
 	restoreTarget := newSSOUpgradeTarget(t, cell.Engine)
-	restoreTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, restoreTarget, cell, baselineSnapshot)
 	h.runPriorAction(t, restoreTarget, cell, "snapshot")
 	restoreSnapshot := restoreTarget.snapshot(t)
 	restoreTarget.assertSchemaVersion(t, h.prior.Revision)
 	restoreProbeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	restoreProbeTarget.restoreSnapshot(t, restoreSnapshot)
+	h.restoreSnapshot(t, restoreProbeTarget, cell, restoreSnapshot)
 	restoreProbes := h.runPriorAction(t, restoreProbeTarget, cell, "probe")
-	assertMatchesBaseline("restore", restoreTarget, restoreSnapshot, restoreProbes, nil, h.prior.Revision)
-	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true, nil)
+	assertMatches("restore", restoreTarget, restoreSnapshot, historicalSnapshots[1], restoreProbes, nil,
+		h.prior.Revision, h.prior.Revision)
+	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true,
+		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
 
 	// Roll back the real expansion before commit, then retry startup twice. The
 	// fresh copy lacks the latest applicable expansion table, so the retries
 	// prove it completes once and remains duplicate-free.
 	interruptTarget := newSSOUpgradeTarget(t, cell.Engine)
-	interruptTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, interruptTarget, cell, baselineSnapshot)
 	interruptTarget.dropAuthExternalGrantExpansion(t)
 	interruptTarget.assertExpansionAbsent(t)
 	interruptTarget.rollbackRealAuthExpansionBeforeCommit(t)
 	interruptTarget.assertExpansionAbsent(t)
 	interruptTarget.assertSchemaVersion(t, h.prior.Revision)
 	interruptedSnapshot := interruptTarget.snapshot(t)
-	interruptedDigests := ssoTableDigests(interruptedSnapshot)
-	expectedInterruptedDigests := make(map[string]string, len(baselineTables)-1)
-	for table, digest := range baselineTables {
-		if table == "auth_external_agent_grants" {
-			continue
-		}
-		expectedInterruptedDigests[table] = digest
-	}
-	require.Equal(t, expectedInterruptedDigests, interruptedDigests, "pre-commit rollback changed table set or data")
-	require.Empty(t, changedFiles(interruptedSnapshot, nil), "pre-commit rollback changed home files")
+	assertSnapshotMatches("pre-commit rollback", interruptTarget, interruptedSnapshot, baselineSnapshot, nil,
+		h.prior.Revision, h.prior.Revision, map[string]bool{"auth_external_agent_grants": true})
 	h.recordCheckpoint(t, cellReport, "interrupt-before-commit", h.candidate, interruptTarget, interruptedSnapshot, nil, false,
 		map[string]string{"interruption": "explicit transaction rollback", "expansion_reached": "true", "table_present": "false", "retry": "pending"})
 	h.recordCheckpoint(t, cellReport, "expansion-before-commit", h.candidate, interruptTarget, interruptedSnapshot, nil, false,
@@ -263,7 +293,8 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	require.NoError(t, err)
 	retryCurrent := retryTarget.snapshot(t)
 	retryTarget.assertExpansionComplete(t, baselineTables["auth_external_agent_grants"])
-	assertSnapshotMatchesBaseline("interrupt-retry-1", retryTarget, retryCurrent, nil, h.candidate.Revision)
+	assertSnapshotMatches("interrupt-retry-1", retryTarget, retryCurrent, controlSnapshots[1], nil,
+		h.control.Revision, h.candidate.Revision, nil)
 	require.NoError(t, retryRT.close())
 	h.recordCheckpoint(t, cellReport, "interrupt-retry-1", h.candidate, retryTarget, retryCurrent, nil, true, nil)
 	h.recordCheckpoint(t, cellReport, "expansion-after-commit", h.candidate, retryTarget, retryCurrent, nil, true,
@@ -274,7 +305,8 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	expansionRetrySnapshot := retryTarget.snapshot(t)
 	retryTarget.assertExpansionComplete(t, baselineTables["auth_external_agent_grants"])
 	expansionRetryProbes := expansionRetryRT.probes(t, cell)
-	assertMatchesBaseline("expansion-retry", retryTarget, expansionRetrySnapshot, expansionRetryProbes, nil, h.candidate.Revision)
+	assertMatches("expansion-retry", retryTarget, expansionRetrySnapshot, controlSnapshots[2], expansionRetryProbes, nil,
+		h.control.Revision, h.candidate.Revision)
 	require.NoError(t, expansionRetryRT.close())
 	h.recordCheckpoint(t, cellReport, "interrupt-retry-2", h.candidate, retryTarget, expansionRetrySnapshot, expansionRetryProbes, true, nil)
 	h.recordCheckpoint(t, cellReport, "expansion-retry", h.candidate, retryTarget, expansionRetrySnapshot, expansionRetryProbes, true,
@@ -283,20 +315,22 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	// Stop after repository expansion commits but before the version marker is
 	// recorded. A restart must acknowledge the candidate exactly once.
 	postCommitTarget := newSSOUpgradeTarget(t, cell.Engine)
-	postCommitTarget.restoreSnapshot(t, baselineSnapshot)
+	h.restoreSnapshot(t, postCommitTarget, cell, baselineSnapshot)
 	postCommitTarget.dropAuthExternalGrantExpansion(t)
 	postCommitTarget.assertExpansionAbsent(t)
 	postCommitCfg := &config.Config{HomeDir: postCommitTarget.home}
 	postCommitCfg.Database = postCommitTarget.cfg.Database
 	postCommitCfg.Features.Auth = cell.Mode.Auth
 	postCommitCfg.Features.MultiTenancy = cell.Mode.MultiTenancy
+	postCommitCfg.Features.UsageHistory = cell.Mode.UsageHistory
 	postCommitCfg.Auth.SessionTTLHours = 720
 	_, _, postCommitCleanups, err := provideRepositories(ctx, postCommitCfg, newTestLogger(), h.candidate.Revision)
 	require.NoError(t, err)
 	postCommitTarget.assertExpansionComplete(t, baselineTables["auth_external_agent_grants"])
 	postCommitTarget.assertSchemaVersion(t, h.prior.Revision)
 	postCommitSnapshot := postCommitTarget.snapshot(t)
-	assertSnapshotMatchesBaseline("interrupt-after-commit", postCommitTarget, postCommitSnapshot, nil, h.prior.Revision)
+	assertSnapshotMatches("interrupt-after-commit", postCommitTarget, postCommitSnapshot, controlSnapshots[1], nil,
+		h.control.Revision, h.prior.Revision, nil)
 	h.recordCheckpoint(t, cellReport, "interrupt-after-commit-before-version-ack", h.candidate, postCommitTarget, postCommitSnapshot, nil, true,
 		map[string]string{"startup": "repository initialization stopped before version acknowledgement", "table_present": "true"})
 	for index := len(postCommitCleanups) - 1; index >= 0; index-- {
@@ -310,7 +344,8 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	require.NoError(t, err)
 	postCommitRetrySnapshot := postCommitTarget.snapshot(t)
 	postCommitTarget.assertExpansionComplete(t, baselineTables["auth_external_agent_grants"])
-	assertSnapshotMatchesBaseline("post-commit-retry-1", postCommitTarget, postCommitRetrySnapshot, nil, h.candidate.Revision)
+	assertSnapshotMatches("post-commit-retry-1", postCommitTarget, postCommitRetrySnapshot, controlSnapshots[2], nil,
+		h.control.Revision, h.candidate.Revision, nil)
 	require.NoError(t, postCommitRetryRT.close())
 	h.recordCheckpoint(t, cellReport, "post-commit-retry-1", h.candidate, postCommitTarget, postCommitRetrySnapshot, nil, true,
 		map[string]string{"schema_version": h.candidate.Revision, "duplicate_rows": "0"})
@@ -320,7 +355,8 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	postCommitRestartSnapshot := postCommitTarget.snapshot(t)
 	postCommitTarget.assertExpansionComplete(t, baselineTables["auth_external_agent_grants"])
 	postCommitRestartProbes := postCommitRestartRT.probes(t, cell)
-	assertMatchesBaseline("post-commit-retry-2", postCommitTarget, postCommitRestartSnapshot, postCommitRestartProbes, nil, h.candidate.Revision)
+	assertMatches("post-commit-retry-2", postCommitTarget, postCommitRestartSnapshot, controlSnapshots[3],
+		postCommitRestartProbes, nil, h.control.Revision, h.candidate.Revision)
 	require.NoError(t, postCommitRestartRT.close())
 	h.recordCheckpoint(t, cellReport, "post-commit-retry-2", h.candidate, postCommitTarget, postCommitRestartSnapshot, postCommitRestartProbes, true,
 		map[string]string{"schema_version": h.candidate.Revision, "duplicate_rows": "0"})

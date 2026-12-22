@@ -500,6 +500,15 @@ before any branch mutation, and then pushes the stable
 changed. It creates or refreshes one grouped review pull request and never
 merges it or activates a runtime.
 
+The staged catalogue must pass real-CLI proxy qualification and Codex
+durable-auth checks before publication. The proxy runner creates the
+isolation probe and each case in its private scratch tree. The probe and
+cases use the same unprivileged mount and network namespace setup, with only
+loopback networking. The scratch tree lives outside the temporary directories
+that the namespace remounts. When setup fails, the runner reports the failed
+operation and stops before starting vendor cases. Qualification requires
+neither a privileged runner account nor a change to the host sandbox policy.
+
 The workflow uses the repository-scoped built-in `GITHUB_TOKEN`. Its effective
 permissions are limited to `contents: write`, `pull-requests: write`, and
 `actions: write`. `gh auth setup-git` configures the token after the trusted

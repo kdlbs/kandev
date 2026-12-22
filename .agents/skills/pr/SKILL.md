@@ -9,7 +9,7 @@ description: Create a PR from a committed and pushed branch after task-defined c
 
 Use the assigned delivery session or the primary conversation by default.
 Create the PR after commit, task-defined checks and push. Continue ready
-PR monitoring and remediation through `/pr-fixup` in the same conversation.
+PR monitoring via `/pr-fixup` unless the workflow assigns it to a later step.
 
 > **Host detection:** This skill works on GitHub, GitLab, and Azure Repos. Detect the host before publication by inspecting `git remote get-url origin`:
 > - URL contains `dev.azure.com`, `visualstudio.com`, or `ssh.dev.azure.com` → use the **Azure Repos flow** below.
@@ -32,7 +32,9 @@ PR monitoring and remediation through `/pr-fixup` in the same conversation.
 - Default (no flag) — create as ready-for-review and continue with `/pr-fixup` in the same conversation.
 
 **Publishing-state precedence:** explicit user state (`--draft` or an explicit
-ready-for-review request) wins. If the `github:yeet` plugin is explicitly
+ready-for-review request) wins. When a workflow explicitly calls for a
+pre-review draft, use `--draft` without reconfirmation and leave promotion
+to the assigned delivery step. If the `github:yeet` plugin is explicitly
 selected, follow its draft default only when the user did not request either
 state; otherwise `/pr` defaults to ready-for-review. Always report the result.
 
@@ -135,8 +137,8 @@ explicitly requests task tracking.
 
    For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
 
-6. **If ready (not draft):** For GitHub, do not begin `/pr-fixup` until any
-required screenshot embedding in step 7 is complete.
+6. **Ready PRs** — Finish required screenshots, then hand off to assigned QA
+or use [batched fixup](../pr-fixup/references/waiting.md#initial-review-window) directly.
 
 7. **Screenshots — publish already captured assets.** If the diff touches user-visible UI (typically under `apps/web/`, excluding e2e-only or backend-only edits), publish the affected-viewport assets captured and validated in step 4 through the host-specific flow before treating the PR as complete — do not wait to be asked. Preserve any structural-absence rationale recorded in step 4.
 
@@ -170,10 +172,10 @@ required screenshot embedding in step 7 is complete.
      key, so multiple tests or default-key instances leave only the last
      flush's assets. If multiple instances are necessary, give them distinct
      `captureKey` values or use separate spec files.
-   - `apps/web/e2e/scripts/run-e2e.sh` clears `.pr-assets` at the start of each
-     managed-runner invocation. Capture desktop and mobile assets in one
-     invocation when possible; if separate runs are necessary, preserve/merge
-     the prior assets and revalidate the complete manifest afterward.
+   - Managed captures move previous assets to `apps/web/.pr-assets-history/`.
+     Prefer one invocation. For separate runs, verify inputs and freshness
+     before combining selected entries and revalidating the manifest.
+     Explicit `pnpm e2e:clean` removes both active and archived captures.
    - Reuse only fresh entries from `apps/web/.pr-assets/manifest.json`. After
      every capture, require a non-empty manifest with the intended fresh asset
      entries: `test -s apps/web/.pr-assets/manifest.json`. If it is absent or
@@ -472,15 +474,16 @@ esac
 PROJECT="${PROJECT_PATH%.git}"                     # team/repo
 SOURCE_BRANCH="$(git branch --show-current)"
 PROJECT_ENC="$(printf '%s' "$PROJECT" | jq -sRr @uri)"
-# Default branch via the GitLab API itself, not glab (avoids version drift
-# on glab's flag surface). Fall back to "main" only if the lookup fails.
+# Reuse an existing MR. For creation set DRAFT from the authorized publication mode.
+TITLE="type: description"
+case "${DRAFT:?Set true or false}" in true) TITLE="Draft: $TITLE";; false) ;; *) exit 1;; esac
 TARGET_BRANCH="$(curl --fail -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   "$HOST/api/v4/projects/$PROJECT_ENC" | jq -r '.default_branch // "main"')"
 
 PAYLOAD="$(jq -n \
   --arg source "$SOURCE_BRANCH" \
   --arg target "$TARGET_BRANCH" \
-  --arg title "type: description" \
+  --arg title "$TITLE" \
   --arg description "$(cat <<'EOF'
 <filled template>
 EOF
@@ -491,7 +494,7 @@ curl --fail -X POST \
   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   -H "Content-Type: application/json" \
   --data "$PAYLOAD" \
-  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests"
+  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests" | jq -e --argjson draft "$DRAFT" 'select(.draft == $draft)'
 ```
 
 To address review comments on a GitLab MR, use the **discussions** API rather than individual review comments — discussions are GitLab's threading primitive. List with `GET /projects/:id/merge_requests/:iid/discussions`, reply with `POST /projects/:id/merge_requests/:iid/discussions/:discussion_id/notes`, and resolve a thread with `PUT /projects/:id/merge_requests/:iid/discussions/:discussion_id?resolved=true`. The `glab` equivalent for replies is `glab mr note create --reply <discussion_id>` — bare `glab mr note` opens a new thread instead of replying to an existing one.

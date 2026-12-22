@@ -58,7 +58,10 @@ var registeredLaunchRollbackRetryDelays = [...]time.Duration{
 	2 * time.Second,
 }
 
-var errTaskCleanupActive = errors.New("task cleanup is active")
+// ErrTaskCleanupActive indicates a durable task cleanup intent owns lifecycle admission.
+var ErrTaskCleanupActive = errors.New("task cleanup is active")
+
+var errTaskCleanupActive = ErrTaskCleanupActive
 
 var (
 	ErrManagedToolPolicyInvalid     = errors.New("managed tool policy is invalid")
@@ -370,7 +373,7 @@ func hasCompleteKubernetesRecordedResumeMetadata(metadata map[string]interface{}
 func buildLaunchMetadata(req *LaunchRequest, mainRepoGitDir, worktreeID, worktreeBranch string) map[string]interface{} {
 	metadata := make(map[string]interface{})
 	for k, v := range req.Metadata {
-		if !IsRuntimeSecretMetadataKey(k) {
+		if !IsRuntimeSecretMetadataKey(k) && !mcpprofile.IsProviderMCPMetadataKey(k) {
 			metadata[k] = v
 		}
 	}
@@ -426,7 +429,7 @@ func buildLaunchMetadata(req *LaunchRequest, mainRepoGitDir, worktreeID, worktre
 			metadata[k] = v
 			continue
 		}
-		if k == mcpprofile.CoordinatorToolPolicyMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey {
+		if mcpprofile.IsProviderMCPMetadataKey(k) || k == mcpprofile.CoordinatorToolPolicyMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey {
 			continue
 		}
 		if _, exists := metadata[k]; !exists {
@@ -1762,7 +1765,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	} else {
 		var pluginSkipReason string
 		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
-			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+			agentConfig, pluginRuntimeOptions,
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
@@ -2095,8 +2098,31 @@ func buildEnvPrepareRequest(req *LaunchRequest, workspacePath string, execName e
 	return prepReq
 }
 
-// launchApplyPrepareResult applies workspace metadata from the preparer result.
-// Returns an error if the preparer failed.
+func safeSpritePreparationSteps(steps []PrepareStep, detail string) []PrepareStep {
+	safeSteps := append([]PrepareStep(nil), steps...)
+	for index := range safeSteps {
+		safeSteps[index].Command = ""
+		safeSteps[index].Output = ""
+		safeSteps[index].Warning = ""
+		safeSteps[index].WarningDetail = ""
+		safeSteps[index].Diagnostic = nil
+		if safeSteps[index].Status == PrepareStepFailed {
+			safeSteps[index].Error = detail
+		} else {
+			safeSteps[index].Error = ""
+		}
+	}
+	return safeSteps
+}
+
+func spriteControllerBootstrapFailureFrom(err error) *BootstrapFailure {
+	var failure *BootstrapFailure
+	if errors.As(err, &failure) && strings.HasPrefix(failure.SafeClass(), "sprite_controller_") {
+		return failure
+	}
+	return nil
+}
+
 func (m *Manager) launchApplyPrepareResult(
 	req *LaunchRequest,
 	result *EnvPrepareResult,
@@ -2104,11 +2130,13 @@ func (m *Manager) launchApplyPrepareResult(
 ) error {
 	if !result.Success {
 		m.eventPublisher.PublishPrepareCompleted(req.SessionID, &PrepareCompletedEventPayload{
-			TaskID:       req.TaskID,
-			SessionID:    req.SessionID,
-			Success:      false,
-			ErrorMessage: result.ErrorMessage,
-			Steps:        result.Steps,
+			TaskID:               req.TaskID,
+			SessionID:            req.SessionID,
+			PreparationID:        result.PreparationID,
+			PreparationStartedAt: preparationStartedAtString(result.PreparationStartedAt),
+			Success:              false,
+			ErrorMessage:         result.ErrorMessage,
+			Steps:                result.Steps,
 		})
 		// Prefer the typed chain on result.Error so errors.Is/errors.As reach
 		// the underlying sentinel (worktree.ErrBranchCheckedOut, etc.). Fall
@@ -2174,10 +2202,16 @@ func (m *Manager) publishLaunchPrepareCompleted(req *LaunchRequest, result *EnvP
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		if result != nil {
 			result.Success = false
-			result.ErrorMessage = err.Error()
+			result.ErrorMessage = payload.ErrorMessage
+			result.Steps = payload.Steps
 		}
 	}
 	m.eventPublisher.PublishPrepareCompleted(req.SessionID, payload)
@@ -2202,9 +2236,15 @@ func (m *Manager) publishExecutionPrepareCompleted(execution *AgentExecution, re
 	}
 	if err != nil {
 		payload.Success = false
-		payload.ErrorMessage = err.Error()
+		if failure := spriteControllerBootstrapFailureFrom(err); failure != nil {
+			payload.ErrorMessage = failure.SafeDetail()
+			payload.Steps = safeSpritePreparationSteps(payload.Steps, failure.SafeDetail())
+		} else {
+			payload.ErrorMessage = err.Error()
+		}
 		result.Success = false
-		result.ErrorMessage = err.Error()
+		result.ErrorMessage = payload.ErrorMessage
+		result.Steps = payload.Steps
 		execution.PrepareResult = result
 	}
 	m.eventPublisher.PublishPrepareCompleted(execution.SessionID, payload)
@@ -2253,13 +2293,21 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	if err := m.ValidateExecutorRuntime(req.ExecutorType); err != nil {
 		return nil, err
 	}
+	if err := m.ensureLaunchTaskNotArchived(ctx, req.TaskID); err != nil {
+		return nil, err
+	}
 	// AC-EXECUTORS-SURVIVAL-002.8/002.16: refuse rather than queue or block a
 	// launch for a session whose recovery guard is currently held. Checked
 	// first, before any activity lease or singleflight coalescing, so a
 	// guarded session can never partially acquire launch-path state.
 	if req.SessionID != "" {
 		if err := m.recoveryGuard.CheckLaunchAllowed(req.SessionID); err != nil {
-			return nil, err
+			if !errors.Is(err, ErrSessionRecoveryGuarded) || !m.settleIdleSpriteControllerLoss(ctx, req) {
+				return nil, err
+			}
+			if err = m.recoveryGuard.CheckLaunchAllowed(req.SessionID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if req.SessionID == "" {
@@ -2381,6 +2429,24 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
+		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
+		if err != nil {
+			return nil, err
+		}
+		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
+		if err != nil {
+			return nil, err
+		}
+		if !agentConfig.Enabled() {
+			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
+		}
+		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+		if err := m.validateMistralVibeLoginAdmission(sharedCtx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+
 		promotedEnv, err := m.managedGitEnvironmentForPromotion(sharedCtx, execution, req.Env)
 		if err != nil {
 			return nil, err
@@ -2403,22 +2469,8 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
-		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
-		if err != nil {
-			return nil, err
-		}
 		releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
 		defer releaseOpenCodeAdmission()
-		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
-		if err != nil {
-			return nil, err
-		}
-		if !agentConfig.Enabled() {
-			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
-		}
-		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
-			return nil, err
-		}
 		if req.LocalRuntimeSelection == nil {
 			req.LocalRuntimeSelection = execution.LocalRuntimeSelection
 		}
@@ -2694,6 +2746,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// execution created by EnsureWorkspaceExecutionForSession /
 	// GetOrEnsureExecution has no AgentCommand — return it so the outer Launch
 	// can promote it instead of erroring as if a real agent were running.
+	admissionChecked := false
 	if req.SessionID != "" {
 		if existingExecution, exists := m.executionStore.GetBySessionID(req.SessionID); exists {
 			switch {
@@ -2712,6 +2765,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			case existingExecution.AgentCommand == "":
 				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
 				if freshInputs {
+					if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+						return nil, err
+					}
+					admissionChecked = true
 					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
 						return nil, err
 					}
@@ -2720,6 +2777,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 					}
 				}
 				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
+					if !admissionChecked {
+						if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+							return nil, err
+						}
+						admissionChecked = true
+					}
 					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
@@ -2729,6 +2792,14 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			default:
 				return nil, fmt.Errorf("%w: session %q (execution: %s)", ErrAgentAlreadyRunning, req.SessionID, existingExecution.ID)
 			}
+		}
+	}
+	// Admission runs only after the retained-session path has returned, so a
+	// live process is not re-evaluated. Check the effective host-local API key
+	// before workspace preparation or provider updates begin.
+	if !admissionChecked {
+		if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
 		}
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, req); err != nil {
@@ -2928,6 +2999,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
+	if reqWithWorktree.launchEnvironmentRecord == nil && reqWithWorktree.PreviousExecutionID != "" {
+		m.persistResumedLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.PreviousExecutionID)
+	}
 	if reqWithWorktree.LLMProxy != nil {
 		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
 			if failure := bootstrapFailureFor(execution, err); failure != nil {
@@ -3109,7 +3183,7 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 		// the managed root and its links are materialized immediately afterward.
 		for _, repository := range repositories {
 			if err := validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath); err != nil {
-				return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, err)
+				return launchRepositoryValidationError(repository, err)
 			}
 		}
 		return nil
@@ -3119,15 +3193,19 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 			return err
 		}
 	}
+	if workspaceRepositoryLinksSupported(req.ExecutorType) {
+		return validateRepositoryLinkNames(workspacePath, req.WorkspaceLayout, repositories)
+	}
 	return nil
 }
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
 	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
-	if localSecondaryRepositoryUsesOwnCheckout(req, repository, index) {
-		// Local multi-repository launches keep the primary checkout as the
-		// workspace; secondary repositories are linked only after admission.
-		candidates = append(candidates, repository.RepositoryPath)
+	if localSecondaryRepository(req.ExecutorType, workspacePath, repositories, index) {
+		if err := validateLocalSecondaryCheckout(ctx, candidates[0], repository); err != nil {
+			return launchRepositoryValidationError(repository, err)
+		}
+		return nil
 	}
 	var validationErr error
 	for _, candidate := range candidates {
@@ -3146,12 +3224,42 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 			return nil
 		}
 	}
-	return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, validationErr)
+	return launchRepositoryValidationError(repository, validationErr)
 }
 
-func localSecondaryRepositoryUsesOwnCheckout(req *LaunchRequest, repository WorkspaceRepositorySpec, index int) bool {
-	return index > 0 && repository.WorkspaceRelativePath == "" && repository.RepositoryPath != "" &&
-		workspaceRepositoryLinksSupported(req.ExecutorType) && req.WorkspaceLayout == ""
+func launchRepositoryValidationError(repository WorkspaceRepositorySpec, err error) error {
+	return describeMissingRepositoryPath(repository, fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, err))
+}
+
+func describeMissingRepositoryPath(repository WorkspaceRepositorySpec, err error) error {
+	var missing *os.PathError
+	if !errors.Is(err, os.ErrNotExist) || !errors.As(err, &missing) {
+		return err
+	}
+	message := fmt.Sprintf("repository %q (%s) path does not exist: %s", repository.RepoName, repository.RepositoryID, missing.Path)
+	if missing.Path == "" && repository.WorkspaceRelativePath != "" {
+		message = fmt.Sprintf("workspace relative path %q is invalid or escapes the task root", repository.WorkspaceRelativePath)
+	}
+	return &prepareResultError{message: message, cause: err}
+}
+
+func localSecondaryRepository(executorType, workspacePath string, repositories []WorkspaceRepositorySpec, index int) bool {
+	return index > 0 && workspaceRepositoryLinksSupported(executorType) && repositories[index].WorkspaceRelativePath == "" &&
+		sameDirectory(workspacePath, repositories[0].RepositoryPath)
+}
+
+func validateLocalSecondaryCheckout(ctx context.Context, candidate string, repository WorkspaceRepositorySpec) error {
+	if err := validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath); err != nil {
+		return err
+	}
+	_, err := worktree.DirectoryLinkRequired(ctx, candidate, repository.RepositoryPath)
+	if errors.Is(err, worktree.ErrWorkspacePathOccupied) {
+		return permanentLocalWorkspaceReuseRefusal("the workspace entry does not point to the selected checkout")
+	}
+	if err != nil {
+		return localWorkspaceInspectionFailure("inspect workspace entry", err)
+	}
+	return nil
 }
 
 func validateAdoptedLaunchWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string) (bool, error) {
@@ -3257,6 +3365,11 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.McpProfile = restoreMcpProfileContext(execution.metadata)
 	}
 	execution.WorkspaceID = req.WorkspaceID
+	if instanceReusesExistingProcess(execInstance) {
+		if err := m.restoreProviderMCPMetadata(ctx, execution); err != nil {
+			return nil, err
+		}
+	}
 	execution.RunID = req.Owner.RunID
 	execution.RunSessionID = req.Owner.RunSessionID
 	execution.RunAttempt = req.Owner.Attempt
@@ -3425,6 +3538,8 @@ func (m *Manager) ensureLaunchSessionStillActive(
 		if err := m.ensureWorkspaceTaskAdmission(ctx, session); err != nil {
 			return err
 		}
+	} else if err := m.ensureLaunchTaskNotArchived(ctx, session.TaskID); err != nil {
+		return err
 	}
 	cleanupActive, err := m.executorProfileReader.HasActiveTaskResourceCleanupJob(ctx, session.TaskID)
 	if err != nil {
@@ -3447,6 +3562,8 @@ func (m *Manager) ensureLaunchSessionStillActive(
 		if err := m.ensureWorkspaceTaskAdmission(ctx, session); err != nil {
 			return err
 		}
+	} else if err := m.ensureLaunchTaskNotArchived(ctx, session.TaskID); err != nil {
+		return err
 	}
 	return validateLaunchSessionState(sessionID, session, purpose)
 }
@@ -3482,6 +3599,23 @@ func (m *Manager) ensureWorkspaceTaskAdmission(ctx context.Context, session *mod
 	}
 	if task.ArchivedAt != nil {
 		return fmt.Errorf("verify task before registering workspace execution: task %q is archived: %w", session.TaskID, ErrSessionTerminal)
+	}
+	return nil
+}
+
+func (m *Manager) ensureLaunchTaskNotArchived(ctx context.Context, taskID string) error {
+	if m.executorProfileReader == nil || taskID == "" {
+		return nil
+	}
+	task, err := m.executorProfileReader.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("verify task before launch admission: %w", err)
+	}
+	if task == nil || task.ID == "" || task.ID != taskID {
+		return fmt.Errorf("verify task before launch admission: task %q not found", taskID)
+	}
+	if task.ArchivedAt != nil {
+		return fmt.Errorf("verify task before launch admission: task %q is archived: %w", taskID, ErrSessionTerminal)
 	}
 	return nil
 }

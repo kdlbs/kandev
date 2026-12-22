@@ -274,16 +274,23 @@ before they submit.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007: Original session configuration
 
-**Intent:** Keep **Restore original** returning to the settings the task
-started with. A move's model override behaves like a chat model change: it
-stays on the session, and a later **Restore original** step undoes it.
+**Intent:** Keep **Restore original** returning to the settings the
+conversation started with, and **Restore user settings** returning to the
+user's own chat choices. A move's model override is a workflow write: it stays
+on the session, and neither restore treats it as a starting value or a user
+choice.
 
 #### Acceptance criteria
 
-- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1:** When an original task
-  session starts with a runtime model override, from a move override or a
-  start-step session rule, the recorded original configuration shall hold the
-  profile's model and options, not the override.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1:** When a conversation starts
+  with a runtime model override, from a move override or a start-step session
+  rule, its recorded starting configuration shall hold the profile's model and
+  options, or the provider's pre-selection model when the profile names none,
+  not the override.
+- **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.2:** A move's model and agent
+  options shall not be recorded as the user's manual settings, so a later
+  **Restore user settings** step returns the conversation to the user's latest
+  manual choice, not to the move's model.
 
 ## Out of scope
 

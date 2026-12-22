@@ -51,11 +51,17 @@ type BootstrapFailure struct {
 // name the failing boundary and never carry error text, so durable records can
 // tell unclassified failures apart without widening the cause-code contract.
 const (
-	BootstrapClassAgentctlStartRejected        = models.AgentErrorCauseReasonAgentctlStartRejected
-	BootstrapClassAgentctlUnreachable          = models.AgentErrorCauseReasonAgentctlUnreachable
-	BootstrapClassPassthroughCLIUnavailable    = models.AgentErrorCauseReasonPassthroughCLIUnavailable
-	BootstrapClassRemoteInitialPromptUncertain = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
-	BootstrapClassUnclassified                 = models.AgentErrorCauseReasonUnclassified
+	BootstrapClassAgentctlStartRejected           = models.AgentErrorCauseReasonAgentctlStartRejected
+	BootstrapClassAgentctlUnreachable             = models.AgentErrorCauseReasonAgentctlUnreachable
+	BootstrapClassPassthroughCLIUnavailable       = models.AgentErrorCauseReasonPassthroughCLIUnavailable
+	BootstrapClassRemoteInitialPromptUncertain    = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
+	BootstrapClassUnclassified                    = models.AgentErrorCauseReasonUnclassified
+	BootstrapClassSpriteControllerSizeMismatch    = models.AgentErrorCauseReasonSpriteControllerSizeMismatch
+	BootstrapClassSpriteControllerDigestMismatch  = models.AgentErrorCauseReasonSpriteControllerDigestMismatch
+	BootstrapClassSpriteControllerProbeFailed     = models.AgentErrorCauseReasonSpriteControllerProbeFailed
+	BootstrapClassSpriteControllerCleanupFailed   = models.AgentErrorCauseReasonSpriteControllerCleanupFailed
+	BootstrapClassSpriteControllerTransportFailed = models.AgentErrorCauseReasonSpriteControllerTransportFailed
+	BootstrapClassSpriteControllerUnknown         = models.AgentErrorCauseReasonSpriteControllerUnknown
 )
 
 // SafeClass returns the bounded class for an unknown cause code and an empty
@@ -70,7 +76,13 @@ func (e *BootstrapFailure) SafeClass() string {
 	case BootstrapClassAgentctlStartRejected,
 		BootstrapClassAgentctlUnreachable,
 		BootstrapClassPassthroughCLIUnavailable,
-		BootstrapClassRemoteInitialPromptUncertain:
+		BootstrapClassRemoteInitialPromptUncertain,
+		BootstrapClassSpriteControllerSizeMismatch,
+		BootstrapClassSpriteControllerDigestMismatch,
+		BootstrapClassSpriteControllerProbeFailed,
+		BootstrapClassSpriteControllerCleanupFailed,
+		BootstrapClassSpriteControllerTransportFailed,
+		BootstrapClassSpriteControllerUnknown:
 		return e.Class
 	default:
 		return BootstrapClassUnclassified

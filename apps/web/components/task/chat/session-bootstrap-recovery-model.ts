@@ -14,6 +14,15 @@ import {
 } from "./session-process-exit-recovery";
 import { causeLabel, operationLabel } from "./session-bootstrap-cause-labels";
 import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
+import {
+  spriteControllerDetailMessage,
+  spriteControllerReasonKey,
+} from "./session-bootstrap-sprite-recovery";
+import {
+  appendDetailField,
+  appendSelectorDetail,
+  appendThinkingDetails,
+} from "./session-bootstrap-detail-fields";
 import type {
   AgentErrorCause,
   TaskStatusSummaryActiveError,
@@ -55,7 +64,6 @@ const pluginFailureReasonKeys: Record<string, string> = {
   manual_mount_conflict: pluginSelectionReasonKey,
   policy_unverified: pluginSelectionReasonKey,
 };
-
 export function automaticRecoveryCauses(
   recovery: SessionRecoveryOwner | null | undefined,
   translate: TFunction,
@@ -301,6 +309,8 @@ function causeSummary(
     }
     return translate("task:sessionBootstrapPluginFailureSummary", { reason });
   }
+  const spriteReasonKey = spriteControllerReasonKey(cause.reason);
+  if (spriteReasonKey) return translate(spriteReasonKey);
   const key = isStartupSelectionCause(cause) ? selectionSummaryKey(cause) : null;
   if (key) return translate(key, selectorSummaryOptions(cause, agentDisplayName, translate));
   return causeLabel(cause.code, translate);
@@ -349,9 +359,10 @@ function recoveryDetailFields(
       );
       continue;
     }
+    const spriteReasonKey = spriteControllerReasonKey(cause.reason);
     if (cause.code)
       appendDetailField(fields, translate("task:sessionErrorDetailCause"), cause.code);
-    if (cause.reason)
+    if (cause.reason && !spriteReasonKey)
       appendDetailField(fields, translate("task:sessionErrorDetailReason"), cause.reason);
     appendProcessExitDetail(fields, cause, translate);
     appendThinkingDetails(fields, cause, translate);
@@ -394,8 +405,10 @@ function recoveryDetailFields(
         ),
       );
     }
-    if (cause.detail)
-      appendDetailField(fields, translate("task:sessionErrorDetailMessage"), cause.detail);
+    const message = spriteControllerDetailMessage(cause.reason, cause.detail, translate);
+    if (message) {
+      appendDetailField(fields, translate("task:sessionErrorDetailMessage"), message);
+    }
   }
   if (error.occurred_at && !Number.isNaN(Date.parse(error.occurred_at))) {
     appendDetailField(fields, translate("task:sessionErrorDetailOccurred"), error.occurred_at);
@@ -415,19 +428,6 @@ function recoveryDetailFields(
     });
   }
   return fields;
-}
-
-function appendSelectorDetail(
-  fields: SessionErrorDetailsField[],
-  key: string,
-  value: string | undefined,
-  translate: TFunction,
-) {
-  if (value) appendDetailField(fields, translate(key), value);
-}
-
-function appendDetailField(fields: SessionErrorDetailsField[], label: string, value: string) {
-  fields.push({ label, value });
 }
 
 type RecoveryCardStatus = Pick<
@@ -606,23 +606,4 @@ function recoveryCardTitleKey(
   }
   if (primaryCause?.code === "process_exited") return processExitTitleKey(primaryCause);
   return recoveryTitleKey(status.isReadOnly, status.hasRecoveryFailure);
-}
-
-function appendThinkingDetails(
-  fields: SessionErrorDetailsField[],
-  cause: AgentErrorCause,
-  translate: TFunction,
-) {
-  appendSelectorDetail(
-    fields,
-    "task:sessionErrorDetailThinkingLevel",
-    cause.requested_setting,
-    translate,
-  );
-  appendSelectorDetail(
-    fields,
-    "task:sessionErrorDetailEffectiveThinkingLevel",
-    cause.effective_setting,
-    translate,
-  );
 }

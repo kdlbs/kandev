@@ -708,13 +708,12 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		return fmt.Errorf("failed to resume session: %w", err)
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
-	a.mu.Lock()
-	clear(a.contextSamples)
-	clear(a.nativeGaugeMaxSize)
-	retiredWatches := a.advanceNativeGenerationLocked(sessionID)
-	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
-	a.configGeneration++
-	a.mu.Unlock()
+	retiredWatches := a.withNativeGenerationTransition(sessionID, func() {
+		clear(a.contextSamples)
+		clear(a.nativeGaugeMaxSize)
+		a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
+		a.configGeneration++
+	})
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {

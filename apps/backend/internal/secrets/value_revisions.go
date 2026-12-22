@@ -19,6 +19,14 @@ type ValueRevisionReader interface {
 	ValueRevisions(ctx context.Context, ids []string) (map[string]string, error)
 }
 
+// valueRevisionFromNonce derives the transient revision of one stored value.
+// Every value write stores a fresh nonce, so the revision changes on a value
+// write and stays the same on a rename or policy change.
+func valueRevisionFromNonce(nonce []byte) string {
+	sum := sha256.Sum256(nonce)
+	return hex.EncodeToString(sum[:])
+}
+
 // ValueRevisions returns hex(SHA-256(nonce)) per secret ID, across owner
 // kinds, and MissingValueRevision for an absent ID.
 func (s *sqliteStore) ValueRevisions(ctx context.Context, ids []string) (map[string]string, error) {
@@ -44,8 +52,7 @@ func (s *sqliteStore) ValueRevisions(ctx context.Context, ids []string) (map[str
 		if err := rows.Scan(&id, &nonce); err != nil {
 			return nil, fmt.Errorf("scan secret revision: %w", err)
 		}
-		sum := sha256.Sum256(nonce)
-		revisions[id] = hex.EncodeToString(sum[:])
+		revisions[id] = valueRevisionFromNonce(nonce)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read secret revisions: %w", err)

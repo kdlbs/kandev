@@ -47,6 +47,7 @@ No schema, migration, endpoint, or event change is needed.
 - [x] [Task 08: Fix the review findings in moves, deferred starts, and the form](task-08-review-remediation.md)
 - [x] [Task 09: Step settings in Move menus, and no predicted turn for an empty entry](task-09-move-menus-and-empty-entry.md)
 - [x] [Task 10: Fix the PR review findings in validation, deferred starts, the preview, and the form](task-10-pr-review-findings.md)
+- [x] [Task 11: Build move session settings on per-conversation starting and user settings](task-11-per-conversation-settings-integration.md)
 
 Each work order runs in its own wave and depends on the one before it. Work orders 02 and 03 could overlap only
 after 01's contract lands. The frontend needs 02's preview source value, so
@@ -216,6 +217,25 @@ controls and offers **Reset all**.
 - Reason: a foreign profile could run on a task, a turned-off start could
   launch later, a stale start could undo a move, and a collapsed form could
   hold a move forever.
+- Checks to repeat: every scenario, because the requirements and system
+  design changed.
+
+### 2026-12-22: Per-conversation session settings
+
+- Source and authority: PR #6037 merged into `main` and gave each
+  conversation a starting snapshot and separate manual settings, with one
+  session-configuration resolver for runtime and preview.
+- Affected criteria: AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-007.1 and the new
+  007.2. Scenarios: all of work order 11.
+- Previous expectation: this branch's own helper kept the profile or provider
+  model as the task's original, and **Restore original** applied only to the
+  task's original session.
+- Current expectation: the merged starting snapshot records each
+  conversation's pre-rule model. A move's model and options resolve as a `set`
+  operation through one shared function, are workflow writes, and never become
+  the user's manual settings.
+- Reason: two helpers recording the same snapshot would drift, and a one-off
+  model must not come back through **Restore user settings**.
 - Checks to repeat: every scenario, because the requirements and system
   design changed.
 

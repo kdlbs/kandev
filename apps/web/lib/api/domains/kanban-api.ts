@@ -5,6 +5,15 @@ import { fetchJson, type ApiRequestOptions } from "../client";
 import { normalizeWorkflowMoveSessionOverrides } from "./workflow-move-session-overrides";
 import { getBackendConfig } from "@/lib/config";
 import type { WorkflowMovePreviewResponse } from "./workflow-move-preview-types";
+import type { TaskDeletePreflightResponse } from "./task-delete-preflight-api";
+export type {
+  TaskDeletePreflightResponse,
+  TaskDeletePreflightScope,
+  TaskDeletePreflightTaskScope,
+  TaskDeleteScopeFolder,
+  TaskDeleteScopeLocation,
+  TaskDeleteScopeRepository,
+} from "./task-delete-preflight-api";
 import type {
   WorkflowSnapshot,
   ListWorkflowsResponse,
@@ -291,12 +300,6 @@ export type DeleteTaskParams = {
   cascade?: boolean;
   discardWorktreeChanges?: boolean;
   confirmationId?: string;
-};
-
-export type TaskDeletePreflightResponse = {
-  workspace_inspection?: "complete" | "unknown" | "not_requested";
-  requires_discard_consent: boolean;
-  confirmation_id: string;
 };
 
 export async function getTaskDeletePreflight(

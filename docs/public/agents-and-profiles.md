@@ -62,28 +62,26 @@ For local and worktree executors, Kandev selects a compatible `agy` CLI when it 
 
 When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
 
-## ACP v2 preview
+## ACP version negotiation
 
-Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
-restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
-environment. The preview starts off in all shipped profiles.
+Kandev negotiates ACP v2 automatically for every eligible structured ACP task
+chat launch on local and worktree executors with ordinary local credentials,
+including managed and user-installed binaries. No operator setting is required.
+Kandev offers v2 without changing the selected executable, arguments,
+installation policy, or optional provider features. A candidate that selects v1
+or returns a recognizable legacy initialization response restarts once on a
+fresh v1 connection before any session operation. An ambiguous handshake fails
+the launch instead of guessing the protocol.
 
-The preview covers every eligible structured ACP task chat launch on local and
-worktree executors with ordinary local credentials, including managed and
-user-installed binaries. Kandev offers v2 without changing the selected
-executable, arguments, installation policy, or optional provider features. A
-candidate that selects v1 or returns a recognizable legacy initialization
-response restarts once on a fresh v1 connection before any session operation.
-An ambiguous handshake fails the launch instead of guessing the protocol.
+Remote, container, gateway, utility, passthrough, and non-ACP launches keep
+their existing protocol behavior. The former `features.acpV2` toggle and
+`KANDEV_FEATURES_ACP_V2` environment variable have no effect. Remove the
+variable from deployment files; Kandev keeps saved overrides inert.
 
-To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
-Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
-`false` and restart Kandev. If you remove the variable, restart Kandev to unlock
-the toggle. Disable any saved opt-in and restart again.
-
-If an ACP v2 process survives the restart, you can read its history, answer
-pending requests, and stop it. Reconnect the session to send new prompts over v1.
-Kandev reports a restore error if the agent cannot reopen the saved conversation.
+If an ACP v1 or v2 process survives a restart, you can read its history, answer
+pending requests, stop it, and send new prompts under the ordinary admission
+rules without reconnecting. Kandev reports a restore error if the agent cannot
+reopen the saved conversation.
 
 ## Codex app-server (experimental)
 
@@ -105,11 +103,28 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
 A bounded probe or reconnect can also leave a job unknown. Unknown activity is neither a successful completion nor a verified running job, and retained history stays reachable after the active count reaches zero.
+
+#### Pause OpenCode wakeups
+
+On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin verifies that
+**Stop** interrupts the current response. Other versions use ordinary ACP
+cancellation, which may leave automatic interruption unconfirmed. A background
+command can still finish and wake the agent again. The supported plugin offers **Pause wakeups** after a manual stop when it detects a live shell or
+an upcoming scheduled prompt in that session.
+
+Hover over the chip or focus it for details. On a phone, tap it to review
+the explanation and confirm. Jobs keep running and their results remain
+available. While paused, the plugin blocks new model requests and tool calls
+in that session. OpenCode may record a blocked request as a failed execution.
+
+Select **Resume wakeups** or send a message to allow future wakeups. The chip
+also clears when the plugin confirms the last wake was blocked and finds no
+remaining work.
 
 #### OpenCode terminal outcomes
 
@@ -118,10 +133,11 @@ launches. The plugin observes native shell terminal events through a private
 loopback callback, so an owned job can move from unknown to completed, failed,
 or interrupted after the foreground prompt ends.
 
-This integration is opt-in. Enable **OpenCode integration plugin** in
-**Settings > System > Feature Toggles**, or set
-`KANDEV_FEATURES_OPENCODE_PLUGIN=true`, and restart Kandev. An environment value
-wins over a stored toggle. The integration is off in every shipped profile.
+Kandev supplies this integration automatically for eligible OpenCode v2 task
+launches over either ACP version. No operator setting is required. The former
+**OpenCode integration plugin** toggle, `features.opencodePlugin`, and
+`KANDEV_FEATURES_OPENCODE_PLUGIN` environment variable have no effect. Remove
+the variable from deployment files; Kandev keeps saved overrides inert.
 
 Requirements and behavior:
 
@@ -144,14 +160,24 @@ Requirements and behavior:
   workflow placement. Shell outcomes remain available on 2.2.0 and later;
   unsupported scheduled observations leave ordinary chat and shell behavior
   unchanged.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also measures
+  context usage from completed native steps and the model's configured limit.
+  The composer ring appears after the first valid step, shows the newest
+  changed reading at most once every 10 seconds while the turn runs, and keeps
+  the latest accepted reading after reload. Native ACP usage takes precedence
+  for the remainder of that turn. Context measurements do not enable shell
+  inspection, scheduled automation, or background work. Missing model limits
+  or invalid step evidence leave the ring unchanged, and plugin observations do
+  not change chat, billing, usage totals, inferred compaction counts, or turn
+  completion.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
 - A terminal result can arrive after the foreground prompt. Intermediate
-  activity can still show unknown. Output streaming, process controls, and
-  automatic assistant follow-ups remain unavailable.
+  activity can still show unknown. Output streaming and process controls remain
+  unavailable. OpenCode decides when to send a follow-up.
 - A job with no terminal evidence stays unknown. The plugin does not replay
   events lost while OpenCode or the executor was stopped.
 
@@ -1088,6 +1114,15 @@ context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
 
+The same dynamic profile editor can also turn on **Retry a failed route
+automatically** and set its limit (1 to 3, default 1). When a rate limit,
+exhausted quota or unavailable provider leaves a task route waiting for a
+recovery action, Kandev presses **Retry** for you once the candidate's limit
+has passed, no sooner than one minute later. It stops after the limit until a
+turn succeeds, or when the same candidate fails the same way again. If mid-turn
+failover is also on, it acts first. A manual **Retry** on a route with no
+selected candidate picks again in candidate order, including after **Stop**.
+
 #### Release a provider account hold
 
 An account restriction has a different recovery path from a timed backoff.
@@ -1579,7 +1614,7 @@ certification.
 
 Open **Settings > Workspaces > _workspace_ > MCP servers**. The **Configured** view stores reusable MCP definitions for that workspace. The existing **External MCP** page is different: it exposes Kandev's own MCP endpoint to outside clients.
 
-The **Built-in** section manages Kandev's native tool packages separately from these definitions. See [Choose built-in MCP packages](builtin-mcp-packages.md) for task opt-in, workspace limits, defaults, and next-start timing.
+The **Built-in** section manages Kandev's native tool packages separately from these definitions. See [Choose built-in MCP packages](builtin-mcp-packages.md) for task opt-in, workspace limits, defaults, and safe application timing.
 
 Choose **Add MCP server** for one of these setup modes:
 

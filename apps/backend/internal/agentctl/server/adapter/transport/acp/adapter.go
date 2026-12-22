@@ -130,6 +130,7 @@ type AgentInfo struct {
 // The subprocess is managed externally (by process.Manager) and stdin/stdout
 // are connected via the Connect method after the process starts.
 type Adapter struct {
+	shared.AutomaticControl
 	cfg    *shared.Config
 	logger *logger.Logger
 
@@ -303,12 +304,21 @@ type Adapter struct {
 	// openCodePluginClaims retains immutable launch bindings after the active
 	// tool-call map drops the foreground launch at prompt end.
 	openCodePluginClaims map[string]opencodeplugin.Claim
+	// contextWindowOwnership fences plugin context measurements to the bound
+	// native session generation and active foreground turn.
+	contextWindowOwnership *shared.ContextWindowOwnership
 
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
 	activeToolCalls                map[string]*streams.NormalizedPayload
+	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
+	// retiredToolCalls records calls removed from active tracking under the
+	// exact native session generation that retired them. Only a match here can
+	// classify a later untracked update as retired output; unrelated or reused
+	// IDs stay live unless explicitly retired again in the current binding.
+	retiredToolCalls map[retiredToolCallKey]struct{}
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -316,6 +326,14 @@ type Adapter struct {
 	// on turn end / reset (clearCursorTaskMetaLocked), so it never outlives the
 	// turn that produced it.
 	cursorTaskMetaBySession map[string]map[string]cursorTaskMeta
+	// openCodeChildren tracks OpenCode child-session envelopes and launch
+	// correlations for the current native session binding.
+	openCodeChildren        *openCodeChildTracker
+	opencodeChildConversion atomic.Bool
+	// openCodeChildDispatchMu serializes notification-worker child dispatch
+	// with native-generation transitions so an accepted terminal child outcome
+	// cannot be dropped by the post-update binding check.
+	openCodeChildDispatchMu sync.Mutex
 	// Dispatch bindings last one prompt. Retired child IDs suppress replay until
 	// the native session changes or the adapter closes.
 	retiredCursorChildren map[string]struct{}
@@ -400,6 +418,9 @@ type Adapter struct {
 	// (delta > 0) OR a provider-reported cost sample is present —
 	// either condition alone is enough.
 	usageBySession map[string]*usageTracker
+	// restoredUsage remembers verified restored-session intent even when a
+	// provider load replay has not created a usage tracker yet.
+	restoredUsage map[string]bool
 
 	// Available auth methods captured from the ACP initialize response.
 	// Re-emitted via EventTypeAuthRequired when session/new fails with the
@@ -645,12 +666,16 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 }
 
 type asyncTurnFinalizer struct {
-	messageID   string
-	activeTools map[string]struct{}
-	launches    map[string]asyncLaunchRetirement
-	timer       *time.Timer
-	seq         uint64
-	promptEpoch uint64
+	messageID        string
+	activeTools      map[string]struct{}
+	launches         map[string]asyncLaunchRetirement
+	timer            *time.Timer
+	seq              uint64
+	promptEpoch      uint64
+	nativeSessionID  string
+	nativeGeneration uint64
+	nativeBound      bool
+	recheckUsed      bool
 }
 
 // asyncLaunchRetirement captures the exact native ownership of an unverified
@@ -685,9 +710,12 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		retiredToolCalls:                  make(map[retiredToolCallKey]struct{}),
+		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),
+		contextWindowOwnership:            shared.NewContextWindowOwnership(),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
 		cursorShellWatches:                make(map[string]cursorShellWatch),
 		toolCallParents:                   make(map[string]string),
@@ -698,6 +726,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		completedClaudeMonitorCompletions: make(map[string]map[claudeMonitorCompletionKey]struct{}),
 		pendingWakeups:                    make(map[string]*pendingWakeup),
 		usageBySession:                    make(map[string]*usageTracker),
+		restoredUsage:                     make(map[string]bool),
 		contextSamples:                    make(map[string]contextWindowSample),
 		nativeGaugeMaxSize:                make(map[string]int64),
 		attachMgr:                         shared.NewAttachmentManager(cfg.WorkDir, l.Zap()),
@@ -779,6 +808,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	if a.copilotNativeSessionEvents {
 		connectionOptions = append(connectionOptions,
 			acp.WithAllowedExtensionNotifications(copilotSessionEventMethod))
+	}
+	if a.agentID == openCodeAgentID {
+		connectionOptions = append(connectionOptions,
+			acp.WithAllowedExtensionNotifications(openCodeChildUpdateMethod))
 	}
 	var sessionClient acp.Client = a.acpClient
 	if a.agentID == cursorAgentID {
@@ -1056,6 +1089,7 @@ func (a *Adapter) sendUpdate(event AgentEvent) {
 }
 
 func (a *Adapter) sendUpdateWithQuotaNotice(event AgentEvent, turn *promptTurnState) {
+	a.endContextWindowTurnOnTerminal(event)
 	a.updateEmitMu.Lock()
 	defer a.updateEmitMu.Unlock()
 	if turn != nil && a.holdQuotaNoticeLocked(turn, event) {
@@ -1073,6 +1107,9 @@ func (a *Adapter) emitUpdateLocked(event AgentEvent) {
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {
 		a.activateClaudeShellOutputForEvent(event)
+		if event.Type == streams.EventTypeToolUpdate && event.NormalizedPayload != nil && event.NormalizedPayload.IsActiveMonitor() {
+			a.startClaudeMonitorCompletionReader(event.SessionID, nil)
+		}
 	}
 }
 
@@ -1147,10 +1184,12 @@ func (a *Adapter) Close() error {
 		return nil
 	}
 	a.closed = true
+	clear(a.retiredToolCalls)
 	clear(a.cursorShellWatches)
 	clear(a.cursorChildren)
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
+	a.clearOpenCodeChildrenLocked()
 	a.clearCopilotInterruptionLocked()
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {
@@ -1159,6 +1198,7 @@ func (a *Adapter) Close() error {
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
 	a.invalidateScheduledTurnOwnership()
+	a.revokeContextWindowOwnership()
 	for _, reader := range claudeReaders {
 		_ = reader.Close()
 	}
@@ -1199,6 +1239,7 @@ func (a *Adapter) Close() error {
 	a.clearCursorTaskMetaLocked("")
 	a.clearPromptHandoffToolTrackingLocked()
 	clear(a.usageBySession)
+	clear(a.restoredUsage)
 	a.mu.Unlock()
 
 	// Clean up any saved attachments

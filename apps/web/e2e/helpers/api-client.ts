@@ -39,6 +39,7 @@ import type {
   TaskPR,
 } from "../../lib/types/github";
 import type { TaskStatusSummary } from "../../lib/types/task-status-summary";
+import type { WorkloadCapabilities } from "../../lib/types/background-work";
 import type { SecretListItem, SecretScope } from "../../lib/types/http-secrets";
 import type {
   MCPDefinitionInput,
@@ -246,6 +247,7 @@ function setIf(body: Record<string, unknown>, key: string, value: unknown) {
 
 type WorkflowStepCreateOpts = {
   is_start_step?: boolean;
+  allow_manual_move?: boolean;
   agent_profile_id?: string;
   session_target?: WorkflowSessionTarget | null;
   disable_unclassified_fallback?: boolean;
@@ -274,6 +276,7 @@ function buildWorkflowStepCreateBody(
 function setWorkflowStepCreateFields(body: Record<string, unknown>, opts?: WorkflowStepCreateOpts) {
   if (!opts) return;
   if (opts?.is_start_step !== undefined) body.is_start_step = opts.is_start_step;
+  if (opts?.allow_manual_move !== undefined) body.allow_manual_move = opts.allow_manual_move;
   setIf(body, "agent_profile_id", opts?.agent_profile_id);
   if (opts?.session_target !== undefined) body.session_target = opts.session_target;
   if (opts?.disable_unclassified_fallback !== undefined) {
@@ -1541,6 +1544,7 @@ export class ApiClient {
 
   async getUserSettings(): Promise<{
     settings: {
+      repository_picker_sort?: "recent" | "frequent" | "alphabetical";
       sidebar_views_by_workspace: Record<string, SidebarWorkspaceStateApi>;
       sidebar_task_prefs?: UserSettingsResponse["settings"]["sidebar_task_prefs"];
       workspace_id?: string;
@@ -1563,6 +1567,7 @@ export class ApiClient {
       show_todo_list_panel?: boolean;
       show_todo_list_panel_only_when_not_empty?: boolean;
       agent_generated_task_titles?: boolean;
+      quick_chat_last_used_by_workspace?: UserSettingsResponse["settings"]["quick_chat_last_used_by_workspace"];
       [key: string]: unknown;
     };
   }> {
@@ -1570,6 +1575,7 @@ export class ApiClient {
   }
 
   async saveUserSettings(settings: {
+    repository_picker_sort?: "recent" | "frequent" | "alphabetical";
     escape_cancels_agent?: boolean;
     enable_preview_on_click?: boolean;
     confirm_task_archive?: boolean;
@@ -1638,6 +1644,7 @@ export class ApiClient {
     tasks_list_sort?: string;
     tasks_list_group?: string;
     task_create_last_used?: TaskCreateLastUsedApi;
+    quick_chat_last_used_by_workspace?: UserSettingsResponse["settings"]["quick_chat_last_used_by_workspace"];
     kanban_hidden_step_ids?: Record<string, string[]>;
     workflow_ids_with_auto_hide_empty_steps?: string[];
     sidebar_task_color_automation?: SidebarTaskColorAutomation;
@@ -1964,9 +1971,11 @@ export class ApiClient {
       run_id?: string;
       kind: string;
       title: string;
+      command?: string;
       state: string;
       exit_code?: number;
       output?: string;
+      capabilities?: WorkloadCapabilities;
       revision?: number;
     },
   ): Promise<void> {
@@ -2021,8 +2030,12 @@ export class ApiClient {
     return { messageId: result.message_id, turnId: result.turn_id ?? null };
   }
 
-  async updateSessionMessage(messageId: string, content: string): Promise<void> {
-    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, { content });
+  async updateSessionMessage(
+    messageId: string,
+    update: string | { content?: string; metadata?: Record<string, unknown> },
+  ): Promise<void> {
+    const body = typeof update === "string" ? { content: update } : update;
+    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, body);
   }
 
   async deleteSessionMessage(messageId: string): Promise<void> {
@@ -2687,6 +2700,7 @@ export class ApiClient {
       body?: string;
       created_at?: string;
     }>;
+    requested_reviewers?: Array<{ login: string; type: string }>;
     comments?: Array<{
       id: number;
       author: string;
@@ -3321,6 +3335,7 @@ export class ApiClient {
       task_id: string;
       local_path: string;
       display_name: string;
+      workspace_relative_path?: string;
       position: number;
     }>;
   }> {

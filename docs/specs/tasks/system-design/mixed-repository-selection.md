@@ -8,7 +8,7 @@ requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
   - REQ-TASKS-MIXED-REPOSITORIES-006
-updated: 2026-09-15
+updated: 2026-12-20
 ---
 
 # Mixed Repository Selection System Design
@@ -116,6 +116,14 @@ is a plugin label, not a new host provider branch. GitLab remains supported.
 
 ## Picker
 
+For AC-TASKS-MIXED-REPOSITORIES-003.6, the mixed Add list and the remote
+row picker use the same results viewport and focus handling in
+`picker-controls.tsx`. Search remains above the scroll region. Arrow keys
+move among enabled choices and back to search. The enclosing dialog supplies
+the portal container. Keep source eligibility, ranking, URL inspection and
+draft changes with the caller. [Workspace registration](../../workspaces/system-design/remote-repository-registration.md#responsive-composition)
+reuses the remote row picker.
+
 Desktop uses the existing popover/list primitives. The fixed header contains
 Repositories, Folders, and Sets tabs. Repositories opens first with a search field
 and a native source filter. A single body scrolls results.
@@ -192,20 +200,28 @@ saved as set members. Do not rewrite historical completed work-order results.
 
 ## Mobile composition
 
-Use `useTouchDrawer` or `useResponsiveBreakpoint` and the interaction demonstrated by
-`components/task/mobile/mobile-picker-sheet.tsx`. Extract a neutral shell if
-needed rather than importing task-session business state into task creation.
+For 003 and 004, keep desktop chips and contextual Add labels in the popover flow.
+In `MixedRepositoryChips`, use the drawer for inline phone or coarse input.
+Keep Quick Chat's toolbar routing. Pass the ordered draft to
+`MobileMixedRepositorySurface`. Keep branch hydration outside the sheet.
 
-The form shows stacked contents on phones and wrapping chips on desktop. Add uses
-`+ Add Repository/Folder` when empty and `+ Add` otherwise. On phones it opens one
-bottom drawer containing the same tabs as the desktop popover. Back returns to
-existing selections. Sets filters saved names before applying a selection. Folder browsing reuses the existing host
-filesystem service and native desktop folder dialog where available.
+Derive the inline button from the first real selection and remaining count.
+Use `computeRepoChipDisplay`, safe provider names or folder names. Never
+echo a pasted URL. Use localized type labels for missing names. Omit unknown
+branches. Keep the chevron and count visible when names truncate.
 
-The header, tabs, and search remain fixed. One list owns vertical scrolling.
-The footer clears the safe area. Height uses dynamic viewport units and must
-remain usable with the software keyboard. Touch actions measure at least 44px.
-Ordinary desktop controls remain 28px. All copy uses the five locale catalogs.
+`MobileMixedRepositoryChips` opens `MobilePickerSheet` at Add for empty input
+or management otherwise. Group full-width rows and the labeled Add action
+in `MobileRepositoryManagement`. Keep locks, branch intent and recovery controls.
+Add replaces the list with `WorkspaceSourceMenuContent`. Back restores the list.
+Done restores trigger focus. Keep headers, tabs and search fixed above one
+scroll region with dynamic height, keyboard and safe-area clearance.
+Use 44px touch targets, 28px desktop controls and all supported locales.
+Keep the Add sheet height stable across tabs. Use a single segmented control
+and compact hints. Preserve native touch input sizes. On portrait phones,
+place the filter and actions below the repository search field.
+Sets filter by name. Folders retain host browsing and native desktop selection.
+See the [picker plan](../../../plans/mobile-repository-picker/plan.md).
 
 ## Failure and recovery
 
@@ -303,8 +319,31 @@ having no primary repository. One folder alone retains direct host CWD semantics
 Mixed inputs use named sibling links under a Kandev-owned root; repository worktrees
 retain existing preparation. Never place generated siblings inside user folders.
 Files and agent context must expose all sources before the first turn. Task cleanup
-removes owned links/root only, never the linked folders. Use existing ownership
+removes owned links/root only, never linked folders outside managed task
+worktrees. A legacy folder inside its task's live worktree follows that worktree's
+cleanup disposition and is disclosed by delete preflight. Use existing ownership
 markers and fail closed on conflicting entries.
+
+Before a folder source is persisted, the server resolves its canonical path,
+including symlinks, and rejects it if it equals or is beneath any configured
+Kandev-managed task-worktree root. The service returns a stable validation error;
+the web create flow maps that code to localized actionable copy and keeps the
+current draft. This prevents new attachments from pointing into files that task
+cleanup owns.
+
+Delete confirmations learn task sources from the delete preflight scope
+summary, not from client store fields (see the [task-delete-recovery
+design](task-delete-recovery.md#execution-context-and-keep-files-explanation)).
+Folders outside a live task worktree add a "folders are not deleted" note.
+Legacy folders whose resolved path equals or is beneath their live owning
+worktree's resolved path are reported with that worktree's removal instead,
+including when the stored paths use different symlinked names. Scope
+classification resolves both paths with `filepath.EvalSymlinks` and falls back
+to cleaned paths when resolution fails. These folders do not count as surviving
+folders or make a task folder-only. The existing keep-files choice retains the
+worktree and nested folder. A host task with surviving folders and no repositories never
+shows worktree or branch effects. One folder runs directly; multiple folders
+use a Kandev-owned root of links. Neither creates a worktree.
 
 Host folders remain Local/Worktree-only, consistent with attachment capability.
 Keep repository-count constraints separate from total source count. Container and
@@ -354,7 +393,7 @@ scratch sentence. Derive helper content from effective executor and complete
 source composition. Empty means scratch, one folder means live folder CWD, mixed
 contents means shared workspace root, and repository-only preserves existing hints.
 Never render the scratch sentence or an empty repo placeholder in the top area.
-All labels and errors use five locale catalogs. The combined ASCII previews and
+Localize labels and errors in all catalogs. The combined ASCII previews and
 mobile scroll/focus contract are in the new plan and its UI work orders.
 
 ### Verification and related implementation

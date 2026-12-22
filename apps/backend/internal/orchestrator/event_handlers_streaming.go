@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,7 +30,9 @@ import (
 
 const (
 	sessionModelConfigKey   = "model"
+	sessionModeConfigKey    = "mode"
 	codexAppServerAgentType = "codex-app-server"
+	usageLifecycleLive      = "live"
 )
 
 // usageEventIDNamespace seeds the deterministic UUID usageEventIDFor derives
@@ -160,9 +163,14 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
 		return
 	}
+	if eventType == agentEventToolUpdate && s.settledToolUpdate(ctx, payload) {
+		s.handleToolUpdateEvent(ctx, payload)
+		return
+	}
+	isChildFrame := payload.Data.ParentToolCallID != ""
 	switch eventType {
 	case streams.EventTypeMessageChunk:
-		if payload.Data.Role == "user" {
+		if payload.Data.Role == "user" || isChildFrame {
 			break
 		}
 		if payload.Data.ProviderDiagnosticCandidate {
@@ -184,11 +192,17 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			)
 		}
 	case streams.EventTypeReasoning:
+		if isChildFrame {
+			break
+		}
 		observedOutput = strings.TrimSpace(payload.Data.Text) != ""
 		if observedOutput {
 			s.observePromptReasoning(payload.SessionID, eventExecutionID, payload.Data.PromptGeneration)
 		}
 	case agentEventToolCall, agentEventToolUpdate:
+		if isChildFrame {
+			break
+		}
 		observedEffect = true
 		s.observePromptAttempt(
 			payload.SessionID,
@@ -354,6 +368,7 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			}
 			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
 		}
+		s.persistNativeUsageBinding(ctx, payload)
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -408,13 +423,19 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return
 	}
-	turn, err := s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	var turn *models.Turn
+	if payload.Data.TurnID != "" {
+		turn, err = s.turnService.GetTurn(ctx, payload.Data.TurnID)
+	} else {
+		turn, err = s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	}
 	if err != nil {
 		s.logger.Warn("failed to resolve active Kandev turn for native Codex turn",
 			zap.String("session_id", payload.SessionID), zap.Error(err))
 		return
 	}
-	if turn == nil {
+	if turn == nil || turn.TaskSessionID != payload.SessionID ||
+		(payload.TaskID != "" && turn.TaskID != payload.TaskID) {
 		return
 	}
 	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turn.ID, map[string]interface{}{
@@ -754,11 +775,101 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 		return
 	}
 
-	if s.messageCreator != nil {
-		turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
-		if payload.Data.CanonicalProjection {
-			s.publishCanonicalMessageEvent(ctx, payload)
-		} else if err := s.messageCreator.CreateToolCallMessage(
+	ownership := s.classifyToolCallOwnership(ctx, payload)
+	originTurnID, originResolved := s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
+	s.persistToolCallEventMessage(ctx, payload, ownership, originTurnID, originResolved)
+	// Recording a subagent-context observation must never itself start a
+	// turn as a side effect (that would mutate durable state purely to label
+	// a telemetry row) — use the non-creating lookup here even though
+	// message creation above may have legitimately started one already.
+	s.recordSubagentContextFromFrame(ctx, payload,
+		s.toolCallContextTurnID(ctx, payload.SessionID, ownership, originTurnID, originResolved))
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
+
+	s.recordToolOwnership(
+		payload.SessionID,
+		payload.Data.ToolCallID,
+		payload.ExecutionID,
+		ownership,
+	)
+
+	// A top-level spawned background task (subagent / run-in-background shell)
+	// holds the turn open while the foreground goes idle. A tool_call that
+	// already arrives terminal is not outstanding work — clearing is driven by
+	// tool_update, so registering it would leak into the hold and never clear.
+	if isTerminalToolStatus(payload.Data.ToolStatus) {
+		s.clearToolOwnership(payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID)
+		return
+	}
+	switch ownership {
+	case toolOwnershipBackground, toolOwnershipChild:
+		// Register with the launching execution/work IDs up front: relying on the
+		// later tool_update path to backfill them never happens, because
+		// hasBackgroundTask short-circuits registration once the tool_call_id is
+		// already tracked. Without the execution ID here,
+		// retireExecutionActivitySnapshot can never match this entry on
+		// execution teardown, orphaning it if the execution dies before a
+		// terminal tool frame arrives. An explicitly unverified launch keeps
+		// its transcript but adds no background hold.
+		if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+			return
+		}
+		kind := backgroundWorkKind(payload.Data.Normalized)
+		if kind == "" {
+			return
+		}
+		if s.registerBackgroundWorkKind(
+			payload.SessionID,
+			payload.Data.ToolCallID,
+			payload.ExecutionID,
+			backgroundWorkID(payload.Data.Normalized),
+			kind,
+		) && kind == streams.BackgroundWorkKindSubagent {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
+	case toolOwnershipForeground:
+		if s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
+	}
+}
+
+func (s *Service) toolCallContextTurnID(
+	ctx context.Context,
+	sessionID string,
+	ownership toolOwnership,
+	originTurnID string,
+	originResolved bool,
+) string {
+	if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
+		if originResolved {
+			return originTurnID
+		}
+		return ""
+	}
+	return s.nonCreatingActiveTurnID(ctx, sessionID)
+}
+
+func (s *Service) persistToolCallEventMessage(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	ownership toolOwnership,
+	originTurnID string,
+	originResolved bool,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	turnID := ""
+	if ownership == toolOwnershipForeground {
+		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
+	} else if originResolved {
+		turnID = originTurnID
+	}
+	if payload.Data.CanonicalProjection {
+		s.publishCanonicalMessageEvent(ctx, payload)
+	} else if ownership == toolOwnershipForeground || originResolved {
+		if err := s.messageCreator.CreateToolCallMessage(
 			ctx,
 			payload.TaskID,
 			payload.Data.ToolCallID,
@@ -778,69 +889,16 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 				zap.String("task_id", payload.TaskID),
 				zap.String("tool_call_id", payload.Data.ToolCallID))
 		}
-
+	}
+	// Only genuine foreground activity may restore running state. Child
+	// frames and late background launch reconciliation remain history-only.
+	if ownership == toolOwnershipForeground {
 		// Allow tool calls to wake session from WAITING_FOR_INPUT.
 		// Use setSessionRunning (not updateTaskSessionState) so the task is
 		// flipped to IN_PROGRESS in lockstep — otherwise an out-of-turn tool
 		// event (e.g. a Monitor watcher firing after on_turn_complete moved
 		// the task to REVIEW) leaves session=RUNNING with task=REVIEW.
 		s.setSessionRunningForExecution(ctx, payload.TaskID, payload.SessionID, payload.ExecutionID)
-	}
-	// Recording a subagent-context observation must never itself start a
-	// turn as a side effect (that would mutate durable state purely to label
-	// a telemetry row) — use the non-creating lookup here even though
-	// message creation above may have legitimately started one already.
-	s.recordSubagentContextFromFrame(ctx, payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
-	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
-
-	ownership := toolOwnershipForeground
-	if payload.Data.ParentToolCallID != "" {
-		ownership = toolOwnershipChild
-	} else if normalizedIsBackgroundTask(payload.Data.Normalized) {
-		ownership = toolOwnershipBackground
-	}
-	s.recordToolOwnership(
-		payload.SessionID,
-		payload.Data.ToolCallID,
-		payload.ExecutionID,
-		ownership,
-	)
-
-	// A top-level spawned background task (subagent / run-in-background shell)
-	// holds the turn open while the foreground goes idle. A tool_call that
-	// already arrives terminal is not outstanding work — clearing is driven by
-	// tool_update, so registering it would leak into the hold and never clear.
-	if isTerminalToolStatus(payload.Data.ToolStatus) {
-		s.clearToolOwnership(payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID)
-		return
-	}
-	switch ownership {
-	case toolOwnershipBackground:
-		// Register with the launching execution/work IDs up front: relying on the
-		// later tool_update path to backfill them never happens, because
-		// hasBackgroundTask short-circuits registration once the tool_call_id is
-		// already tracked. Without the execution ID here,
-		// retireExecutionActivitySnapshot can never match this entry on
-		// execution teardown, orphaning it if the execution dies before a
-		// terminal tool frame arrives. An explicitly unverified launch keeps
-		// its transcript but adds no background hold.
-		if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
-			return
-		}
-		kind := backgroundWorkKind(payload.Data.Normalized)
-		if s.registerBackgroundWorkKind(
-			payload.SessionID,
-			payload.Data.ToolCallID,
-			payload.ExecutionID,
-			backgroundWorkID(payload.Data.Normalized),
-			kind,
-		) && kind == streams.BackgroundWorkKindSubagent {
-			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
-		}
-	case toolOwnershipForeground:
-		if s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
-			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
-		}
 	}
 }
 
@@ -849,6 +907,14 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 // comment bridge) can react without a direct dependency.
 func (s *Service) saveAgentTextIfPresent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
 	if payload.Data.Text == "" || payload.SessionID == "" {
+		return
+	}
+	if payload.Data.ParentToolCallID != "" {
+		turnID, resolved := s.resolvedOriginForSubagentEvent(ctx, payload, toolOwnershipChild)
+		if !resolved {
+			return
+		}
+		s.saveAgentTextForTurn(ctx, payload, turnID)
 		return
 	}
 	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
@@ -882,19 +948,36 @@ func (s *Service) stampTurnDeliveryOrigin(
 	payload *lifecycle.AgentStreamEventPayload,
 	turnID string,
 ) {
-	if payload == nil || payload.Data == nil || turnID == "" || s.turnService == nil ||
-		payload.Data.DeliveryStreamID == "" || payload.Data.DeliverySequence == 0 ||
-		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
+	if payload == nil || payload.Data == nil {
 		return
 	}
+	_ = s.stampTurnDeliveryOriginValues(
+		ctx, payload.SessionID, payload.Data.DeliveryStreamID,
+		payload.Data.DeliverySequence, turnID,
+	)
+}
+
+func (s *Service) stampTurnDeliveryOriginValues(
+	ctx context.Context,
+	sessionID, streamID string,
+	sequence uint64,
+	turnID string,
+) error {
+	if sessionID == "" || turnID == "" || s.turnService == nil ||
+		streamID == "" || sequence == 0 ||
+		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
+		return nil
+	}
 	updates := map[string]interface{}{
-		models.TurnMetaKeyDeliveryStreamIDAtStart: payload.Data.DeliveryStreamID,
-		models.TurnMetaKeyDeliverySequenceAtStart: fmt.Sprintf("%d", payload.Data.DeliverySequence),
+		models.TurnMetaKeyDeliveryStreamIDAtStart: streamID,
+		models.TurnMetaKeyDeliverySequenceAtStart: fmt.Sprintf("%d", sequence),
 	}
-	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turnID, updates); err != nil {
+	if err := s.turnService.PatchTurnMetadata(ctx, sessionID, turnID, updates); err != nil {
 		s.logger.Warn("failed to stamp turn delivery origin",
-			zap.String("session_id", payload.SessionID), zap.String("turn_id", turnID), zap.Error(err))
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, turnID string) {
@@ -910,7 +993,7 @@ func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.A
 	}
 
 	if s.messageCreator != nil {
-		if err := s.messageCreator.CreateAgentMessage(ctx, payload.TaskID, payload.Data.Text, payload.SessionID, turnID); err != nil {
+		if err := s.messageCreator.CreateAgentMessage(ctx, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, payload.Data.ParentToolCallID); err != nil {
 			s.logger.Error("failed to create agent message",
 				zap.String("task_id", payload.TaskID),
 				zap.Error(err))
@@ -973,7 +1056,7 @@ func (s *Service) handleStreamingEventKind(
 	payload *lifecycle.AgentStreamEventPayload,
 	kind string,
 	appendFn func(context.Context, string, string) error,
-	createFn func(context.Context, string, string, string, string, string) error,
+	createFn func(context.Context, string, string, string, string, string, string) error,
 ) {
 	if payload.SessionID == "" {
 		return
@@ -996,8 +1079,20 @@ func (s *Service) handleStreamingEventKind(
 		s.appendStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, appendFn)
 		return
 	}
-	turnID := s.getActiveTurnIDForStreamEvent(ctx, payload)
-	s.createStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, createFn)
+	turnID := ""
+	if payload.Data.ParentToolCallID != "" {
+		var resolved bool
+		turnID, resolved = s.resolvedOriginForSubagentEvent(ctx, payload, toolOwnershipChild)
+		if !resolved {
+			return
+		}
+	} else {
+		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
+	}
+	s.createStreamingChunk(
+		ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
+		turnID, payload.Data.ParentToolCallID, createFn,
+	)
 }
 
 type canonicalMessageEventPublisher interface {
@@ -1136,33 +1231,76 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 		s.recordSubagentContextFromFrame(ctx, payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
 		return
 	}
-	ownership := s.resolveToolUpdateOwnership(payload)
+	ownership := toolOwnershipUnknown
+	historical := s.settledToolUpdate(ctx, payload)
+	if historical {
+		s.handleHistoricalToolUpdate(ctx, payload)
+	} else {
+		ownership = s.resolveToolUpdateOwnership(ctx, payload)
+		if isTerminalToolStatus(payload.Data.ToolStatus) || payload.Data.ToolStatus == toolUpdateStatusUnknown {
+			defer s.clearToolOwnership(
+				payload.SessionID,
+				payload.Data.ToolCallID,
+				payload.ExecutionID,
+			)
+		}
+		// A terminal update from a foreground tool can be the last substantive frame
+		// after the provider has already announced foreground-idle. Its output still
+		// belongs to the current prompt and therefore temporarily restores foreground
+		// precedence until turn completion. Ownership comes from the initial tool
+		// call; missing parent metadata on an incremental update cannot promote a
+		// child or unknown tool to foreground.
+		if isTerminalToolStatus(payload.Data.ToolStatus) &&
+			(len(payload.Data.ToolCallContents) > 0 || (payload.Data.CanonicalProjection && payload.Data.ShellOutputHasContent)) &&
+			ownership == toolOwnershipForeground &&
+			s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
+
+		// Background-work bookkeeping runs regardless of message persistence so
+		// accounting remains available even when no messageCreator is wired.
+		s.trackBackgroundToolUpdate(ctx, payload, ownership)
+		originTurnID, originResolved := "", false
+		if ownership == toolOwnershipChild || ownership == toolOwnershipBackground {
+			originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
+		}
+		s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, originTurnID, originResolved, ownership)
+	}
+
+	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
+}
+
+// handleHistoricalToolUpdate preserves history, workload evidence, and late
+// subagent context for a settled turn without waking the foreground, register
+// new work, or clearing a reused successor's ownership.
+func (s *Service) handleHistoricalToolUpdate(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
 	if isTerminalToolStatus(payload.Data.ToolStatus) {
-		defer s.clearToolOwnership(
-			payload.SessionID,
-			payload.Data.ToolCallID,
-			payload.ExecutionID,
-		)
+		s.finishHistoricalToolUpdate(ctx, payload)
 	}
-	// A terminal update from a foreground tool can be the last substantive frame
-	// after the provider has already announced foreground-idle. Its output still
-	// belongs to the current prompt and therefore temporarily restores foreground
-	// precedence until turn completion. Ownership comes from the initial tool
-	// call; missing parent metadata on an incremental update cannot promote a
-	// child or unknown tool to foreground.
-	if isTerminalToolStatus(payload.Data.ToolStatus) &&
-		(len(payload.Data.ToolCallContents) > 0 || (payload.Data.CanonicalProjection && payload.Data.ShellOutputHasContent)) &&
-		ownership == toolOwnershipForeground &&
-		s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
-		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
-	}
-
-	// Background-work bookkeeping runs regardless of message persistence so
-	// accounting remains available even when no messageCreator is wired.
-	s.trackBackgroundToolUpdate(ctx, payload, ownership)
+	s.recordSubagentContextFromFrame(ctx, payload, payload.Data.TurnID)
 	s.recordBackgroundWorkObservationFromToolPayload(ctx, payload)
+}
 
-	s.persistToolUpdateMessage(ctx, payload)
+func (s *Service) finishHistoricalToolUpdate(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	workID, kind := settledToolWorkloadIdentity(payload)
+	removeWorkload := !suppressSettledToolWorkloadCleanup(payload)
+	if !s.completeSettledToolActivity(
+		payload.SessionID,
+		payload.Data.ToolCallID,
+		payload.ExecutionID,
+		workID,
+		kind,
+		removeWorkload,
+	) {
+		return
+	}
+	s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
 }
 
 // persistToolUpdateMessage handles the message-persistence half of a
@@ -1171,46 +1309,30 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 // Split out of handleToolUpdateEvent to keep that function within the
 // package's function-length limits; no behavior change.
 func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	ownership := s.resolveToolUpdateOwnership(ctx, payload)
+	s.persistToolUpdateMessageWithOwnership(ctx, payload, ownership)
+}
+
+func (s *Service) persistToolUpdateMessageWithOwnership(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	ownership toolOwnership,
+) {
 	// Determine message type from normalized payload for fallback creation
 	msgType := toolKindToMessageType(payload.Data.Normalized)
 	status := payload.Data.ToolStatus
-	switch status {
-	case "running", agentEventComplete, agentEventCompleted, "success", agentEventError, agentEventFailed, "cancelled", "pending", "in_progress":
-	default:
+	if !validToolUpdateStatus(status) {
 		return
 	}
 	terminal := isTerminalToolStatus(status)
-	turnID := ""
-	if terminal {
-		if !isMonitorPresentationOnlyToolUpdate(payload) {
-			var err error
-			turnID, err = s.peekActiveTurnID(ctx, payload.SessionID)
-			if err != nil {
-				s.logger.Warn("failed to look up active turn for terminal tool update",
-					zap.String("task_id", payload.TaskID),
-					zap.String("session_id", payload.SessionID),
-					zap.String("tool_call_id", payload.Data.ToolCallID),
-					zap.Error(err))
-				// Fail closed: without a confirmed active turn, this must be an
-				// update-only reconciliation and cannot wake a settled session.
-				turnID = ""
-			}
-		}
-	} else if s.messageCreator != nil {
-		// Only message creation needs a turn to attach a fallback-created
-		// card to, which is why this branch alone may lazily start one.
-		// Recording subagent context must never create a turn merely to
-		// label a row — see nonCreatingActiveTurnID.
-		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
-	} else {
-		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
-	}
+	historical := s.settledToolUpdate(ctx, payload)
+	target := s.resolveToolUpdateTarget(ctx, payload, ownership, terminal)
 
 	// Message persistence is optional (see SetMessageCreator); turn-id
 	// resolution and subagent-context recording below must not depend on it.
 	if s.messageCreator != nil {
 		fallbackMsgType := msgType
-		if terminal && turnID == "" {
+		if historical || !target.allowFallbackCreation || (terminal && target.turnID == "") {
 			// A late terminal update can update its existing card, but must not
 			// create a message (and implicitly a turn) after the turn settled.
 			fallbackMsgType = ""
@@ -1226,7 +1348,7 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 			"", // result - no longer used, tool results in NormalizedPayload
 			payload.SessionID,
 			payload.Data.ToolTitle,  // Include title from update event
-			turnID,                  // Turn ID for fallback creation
+			target.turnID,           // Turn ID for fallback creation
 			fallbackMsgType,         // Empty for settled terminal reconciliations
 			payload.Data.Normalized, // Pass normalized tool data for message metadata
 		); err != nil {
@@ -1236,13 +1358,307 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 				zap.Error(err))
 		}
 	}
-	s.recordSubagentContextFromFrame(ctx, payload, turnID)
+	if historical {
+		return
+	}
+	s.recordSubagentContextFromFrame(ctx, payload, target.contextTurnID)
 
 	// Terminal updates only wake an async turn that was established by prior
 	// substantive output. A standalone terminal reconciliation belongs to the
 	// already-settled turn that created the tool call.
-	if terminal && status != "cancelled" && turnID != "" {
+	if terminal && status != stopReasonCancelled && target.turnID != "" &&
+		ownership != toolOwnershipChild && ownership != toolOwnershipBackground {
 		s.setSessionRunningForExecution(ctx, payload.TaskID, payload.SessionID, payload.ExecutionID)
+	}
+}
+
+const (
+	toolUpdateStatusRunning    = actionVisibilityRunning
+	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
+	toolUpdateStatusPending    = "pending"
+	toolUpdateStatusInProgress = "in_progress"
+	toolUpdateStatusUnknown    = "unknown"
+)
+
+func validToolUpdateStatus(status string) bool {
+	switch status {
+	case toolUpdateStatusRunning, agentEventComplete, agentEventCompleted, toolUpdateStatusSuccess,
+		agentEventError, agentEventFailed, stopReasonCancelled, toolUpdateStatusPending,
+		toolUpdateStatusInProgress, toolUpdateStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+type toolOriginMessageReader interface {
+	GetMessage(context.Context, string) (*models.Message, error)
+	GetMessageByToolCallID(context.Context, string, string) (*models.Message, error)
+}
+
+type promptGenerationOwner interface {
+	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
+}
+
+// settledToolUpdate positively attributes a tool update to a completed turn
+// already recorded for its canonical message. Such an update may refresh old
+// history but must not start a turn, wake the session, or disturb a successor
+// that reuses the same provider-local tool ID.
+func (s *Service) settledToolUpdate(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload == nil || payload.Data == nil ||
+		(payload.Data.Type != "" && payload.Data.Type != streams.EventTypeToolUpdate) || payload.SessionID == "" {
+		return false
+	}
+	if payload.Data.ToolOriginResolved {
+		if payload.Data.SettledToolUpdate {
+			s.populateSettledToolUpdateTurn(ctx, payload)
+		}
+		return payload.Data.SettledToolUpdate
+	}
+	settled := s.resolveSettledToolUpdate(ctx, payload)
+	payload.Data.ToolOriginResolved = true
+	payload.Data.SettledToolUpdate = settled
+	if settled {
+		s.populateSettledToolUpdateTurn(ctx, payload)
+	}
+	return settled
+}
+
+func (s *Service) populateSettledToolUpdateTurn(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || payload.Data.TurnID != "" || s.repo == nil {
+		return
+	}
+	reader, ok := s.repo.(toolOriginMessageReader)
+	if !ok {
+		return
+	}
+	message, ok := lookupToolOriginMessage(ctx, reader, payload)
+	if !ok {
+		return
+	}
+	payload.Data.TurnID = message.TurnID
+}
+
+func (s *Service) resolveSettledToolUpdate(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload.Data.SettledToolUpdate {
+		return true
+	}
+	if s.toolUpdateOwnedByCurrentGeneration(payload) || s.repo == nil {
+		return false
+	}
+	reader, ok := s.repo.(toolOriginMessageReader)
+	if !ok {
+		return false
+	}
+	message, ok := lookupToolOriginMessage(ctx, reader, payload)
+	if !ok || !s.settledToolOrigin(ctx, message, payload) {
+		return false
+	}
+	if payload.Data.TurnID == "" {
+		payload.Data.TurnID = message.TurnID
+	}
+	return true
+}
+
+func (s *Service) toolUpdateOwnedByCurrentGeneration(payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload.Data.PromptGeneration == 0 {
+		return false
+	}
+	owner, ok := s.agentManager.(promptGenerationOwner)
+	return ok && owner.OwnsPromptGeneration(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+}
+
+func lookupToolOriginMessage(
+	ctx context.Context,
+	reader toolOriginMessageReader,
+	payload *lifecycle.AgentStreamEventPayload,
+) (*models.Message, bool) {
+	var message *models.Message
+	var err error
+	switch {
+	case payload.Data.MessageID != "":
+		message, err = reader.GetMessage(ctx, payload.Data.MessageID)
+	case payload.Data.ToolCallID != "":
+		message, err = reader.GetMessageByToolCallID(ctx, payload.SessionID, payload.Data.ToolCallID)
+	default:
+		return nil, false
+	}
+	if err != nil || message == nil || message.TaskSessionID != payload.SessionID || message.TurnID == "" {
+		return nil, false
+	}
+	if payload.Data.TurnID != "" && payload.Data.TurnID != message.TurnID {
+		return nil, false
+	}
+	return message, true
+}
+
+func (s *Service) settledToolOrigin(
+	ctx context.Context,
+	message *models.Message,
+	payload *lifecycle.AgentStreamEventPayload,
+) bool {
+	turn, err := s.durableOriginTurn(ctx, message.TurnID)
+	if err != nil || turn == nil || turn.TaskSessionID != message.TaskSessionID || turn.CompletedAt == nil {
+		return false
+	}
+	return toolUpdateMatchesDeliveryBinding(message, turn, payload.Data.DeliveryStreamID)
+}
+
+func toolUpdateMatchesDeliveryBinding(message *models.Message, turn *models.Turn, streamID string) bool {
+	if streamID == "" {
+		return true
+	}
+	if recorded, _ := message.Metadata["delivery_stream_id"].(string); recorded != "" && recorded != streamID {
+		return false
+	}
+	if turn.Metadata == nil {
+		return true
+	}
+	recorded := models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart])
+	return recorded == "" || recorded == streamID
+}
+
+type toolUpdateTarget struct {
+	turnID                string
+	contextTurnID         string
+	allowFallbackCreation bool
+}
+
+func (s *Service) resolveToolUpdateTarget(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	ownership toolOwnership,
+	terminal bool,
+) toolUpdateTarget {
+	if s.settledToolUpdate(ctx, payload) {
+		return toolUpdateTarget{}
+	}
+	nonForeground := ownership == toolOwnershipChild || ownership == toolOwnershipBackground
+	originTurnID, originResolved := "", false
+	if nonForeground {
+		originTurnID, originResolved = s.resolvedOriginForSubagentEvent(ctx, payload, ownership)
+	}
+	if nonForeground {
+		if !originResolved {
+			return toolUpdateTarget{}
+		}
+		return toolUpdateTarget{
+			turnID:                originTurnID,
+			contextTurnID:         originTurnID,
+			allowFallbackCreation: !terminal,
+		}
+	}
+	if terminal {
+		return s.resolveTerminalToolUpdateTarget(ctx, payload)
+	}
+	if payload.Data.CanonicalProjection {
+		// The canonical projector already persisted any card and its turn.
+		turnID := s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+		return toolUpdateTarget{turnID: turnID, contextTurnID: turnID, allowFallbackCreation: true}
+	}
+	turnID := s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+	if s.messageCreator != nil {
+		// Only message creation needs a turn to attach a fallback-created
+		// card to, which is why this branch alone may lazily start one.
+		// Recording subagent context must never create a turn merely to
+		// label a row — see nonCreatingActiveTurnID.
+		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
+	}
+	return toolUpdateTarget{turnID: turnID, contextTurnID: turnID, allowFallbackCreation: true}
+}
+
+func (s *Service) resolveTerminalToolUpdateTarget(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) toolUpdateTarget {
+	if isMonitorPresentationOnlyToolUpdate(payload) {
+		return toolUpdateTarget{allowFallbackCreation: true}
+	}
+	turnID, err := s.peekActiveTurnID(ctx, payload.SessionID)
+	if err != nil {
+		s.logger.Warn("failed to look up active turn for terminal tool update",
+			zap.String("task_id", payload.TaskID),
+			zap.String("session_id", payload.SessionID),
+			zap.String("tool_call_id", payload.Data.ToolCallID),
+			zap.Error(err))
+		// Fail closed: without a confirmed active turn, this must be an
+		// update-only reconciliation and cannot wake a settled session.
+		turnID = ""
+	}
+	return toolUpdateTarget{
+		turnID:                turnID,
+		contextTurnID:         turnID,
+		allowFallbackCreation: turnID != "",
+	}
+}
+
+// suppressSettledToolWorkloadCleanup keeps a historical launch-card or
+// presentation update from retiring a background workload that is still
+// running. Its ownership card may still retire through the same matching lock.
+func suppressSettledToolWorkloadCleanup(payload *lifecycle.AgentStreamEventPayload) bool {
+	if isSubagentPresentationUpdate(payload) {
+		return true
+	}
+	if normalized := payload.Data.Normalized; normalized != nil &&
+		normalized.IsDetachedBackgroundLaunch() && normalized.IsVerifiedBackgroundWork() {
+		return true
+	}
+	return false
+}
+
+// settledToolWorkloadIdentity extracts the workload identity a historical
+// terminal update positively describes. Monitor presentation-only frames still
+// carry the normalized task identity used by SetMonitorIdentity and
+// backgroundWorkID, so they must not be treated as kind-only matches.
+func settledToolWorkloadIdentity(
+	payload *lifecycle.AgentStreamEventPayload,
+) (string, streams.BackgroundWorkKind) {
+	if payload == nil || payload.Data == nil {
+		return "", ""
+	}
+	if observation := payload.Data.BackgroundWork; observation != nil {
+		return observation.WorkID, observedSettledToolWorkloadKind(observation, payload.Data.Normalized)
+	}
+	normalized := payload.Data.Normalized
+	if normalized == nil {
+		return "", ""
+	}
+	work := normalized.BackgroundWork()
+	if work == nil {
+		return "", ""
+	}
+	return work.WorkID, work.Kind
+}
+
+func observedSettledToolWorkloadKind(
+	observation *streams.WorkloadRunObservation,
+	normalized *streams.NormalizedPayload,
+) streams.BackgroundWorkKind {
+	if kind := observedBackgroundWorkKind(observation.Kind); kind != "" {
+		return kind
+	}
+	if normalized == nil {
+		return ""
+	}
+	if work := normalized.BackgroundWork(); work != nil {
+		return work.Kind
+	}
+	return ""
+}
+
+func observedBackgroundWorkKind(kind streams.WorkloadKind) streams.BackgroundWorkKind {
+	switch kind {
+	case streams.WorkloadKindShell:
+		return streams.BackgroundWorkKindShell
+	case streams.WorkloadKindSubagent:
+		return streams.BackgroundWorkKindSubagent
+	case streams.WorkloadKindMonitor:
+		return streams.BackgroundWorkKindMonitor
+	default:
+		return ""
 	}
 }
 
@@ -1256,7 +1672,18 @@ func (s *Service) trackBackgroundToolUpdate(
 	payload *lifecycle.AgentStreamEventPayload,
 	ownership toolOwnership,
 ) {
-	if ownership == toolOwnershipChild || ownership == toolOwnershipUnknown {
+	if ownership == toolOwnershipUnknown {
+		return
+	}
+	if ownership == toolOwnershipChild && !childBackgroundWorkUpdate(payload) {
+		return
+	}
+	if payload.Data.ToolStatus == toolUpdateStatusUnknown {
+		if s.completeBackgroundTaskForExecution(
+			payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID,
+		) {
+			s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
+		}
 		return
 	}
 	if isTerminalToolStatus(payload.Data.ToolStatus) {
@@ -1338,10 +1765,13 @@ func (s *Service) trackBackgroundToolUpdate(
 	// re-registering on later updates would re-set `yielded` and clobber a
 	// foreground stream that meanwhile marked the turn generating again. An
 	// explicitly unverified launch never registers a background hold.
-	if !payload.Data.Normalized.IsVerifiedBackgroundWork() {
+	if payload.Data.Normalized == nil || !payload.Data.Normalized.IsVerifiedBackgroundWork() {
 		return
 	}
 	kind := backgroundWorkKind(payload.Data.Normalized)
+	if kind == "" {
+		return
+	}
 	if s.registerBackgroundWorkKind(
 		payload.SessionID,
 		payload.Data.ToolCallID,
@@ -1353,13 +1783,28 @@ func (s *Service) trackBackgroundToolUpdate(
 	}
 }
 
+func childBackgroundWorkUpdate(payload *lifecycle.AgentStreamEventPayload) bool {
+	if payload == nil || payload.Data == nil {
+		return false
+	}
+	if payload.Data.BackgroundWork != nil {
+		return true
+	}
+	return payload.Data.Normalized != nil && payload.Data.Normalized.BackgroundWork() != nil
+}
+
 // resolveToolUpdateOwnership preserves the ownership established by the
 // initial tool_call. Some ACP providers temporarily omit parent metadata on
 // incremental child updates; absence is not positive evidence of foreground
 // work. A normalized background shape is explicit enough to reclassify an
-// initially incomplete top-level call, while a genuinely unknown update
-// preserves the current activity.
-func (s *Service) resolveToolUpdateOwnership(payload *lifecycle.AgentStreamEventPayload) toolOwnership {
+// initially incomplete top-level call, and the durable subagent invocation
+// binding recognizes a launch update by its own tool ID after volatile
+// tracking has cleared, while a genuinely unknown update preserves the
+// current activity.
+func (s *Service) resolveToolUpdateOwnership(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) toolOwnership {
 	if payload.Data.ParentToolCallID != "" {
 		s.recordToolOwnership(
 			payload.SessionID,
@@ -1369,7 +1814,7 @@ func (s *Service) resolveToolUpdateOwnership(payload *lifecycle.AgentStreamEvent
 		)
 		return toolOwnershipChild
 	}
-	if normalizedIsBackgroundTask(payload.Data.Normalized) {
+	if normalizedIsBackgroundTask(payload.Data.Normalized) || terminalBackgroundWorkToolUpdate(payload) {
 		s.recordToolOwnership(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1378,7 +1823,7 @@ func (s *Service) resolveToolUpdateOwnership(payload *lifecycle.AgentStreamEvent
 		)
 		return toolOwnershipBackground
 	}
-	if terminalBackgroundWorkToolUpdate(payload) {
+	if invocation, err := s.durableSubagentInvocation(ctx, payload, payload.Data.ToolCallID); err == nil && invocation != nil {
 		s.recordToolOwnership(
 			payload.SessionID,
 			payload.Data.ToolCallID,
@@ -1388,6 +1833,140 @@ func (s *Service) resolveToolUpdateOwnership(payload *lifecycle.AgentStreamEvent
 		return toolOwnershipBackground
 	}
 	return s.toolOwnership(payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID)
+}
+
+func (s *Service) classifyToolCallOwnership(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) toolOwnership {
+	if payload.Data.ParentToolCallID != "" {
+		return toolOwnershipChild
+	}
+	if normalizedIsBackgroundTask(payload.Data.Normalized) || terminalBackgroundWorkToolUpdate(payload) {
+		return toolOwnershipBackground
+	}
+	if invocation, err := s.durableSubagentInvocation(ctx, payload, payload.Data.ToolCallID); err == nil && invocation != nil {
+		return toolOwnershipBackground
+	}
+	return toolOwnershipForeground
+}
+
+type durableSubagentContextReader interface {
+	GetSubagentContextByCall(ctx context.Context, sessionID, executionID, toolCallID string) (*models.SubagentContext, error)
+}
+
+type turnByIDReader interface {
+	GetTurn(ctx context.Context, id string) (*models.Turn, error)
+}
+
+func (s *Service) durableSubagentInvocation(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	toolCallID string,
+) (*models.SubagentContext, error) {
+	if s.repo == nil || payload == nil || payload.Data == nil ||
+		payload.SessionID == "" || toolCallID == "" {
+		return nil, nil
+	}
+	reader, ok := s.repo.(durableSubagentContextReader)
+	if !ok {
+		return nil, nil
+	}
+	invocation, err := reader.GetSubagentContextByCall(
+		ctx, payload.SessionID, payload.ExecutionID, toolCallID,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to load durable subagent invocation",
+				zap.String("session_id", payload.SessionID),
+				zap.String("execution_id", payload.ExecutionID),
+				zap.String("tool_call_id", toolCallID),
+				zap.Error(err))
+		}
+		return nil, err
+	}
+	return invocation, nil
+}
+
+// resolvedOriginForSubagentEvent resolves the original turn for a child or
+// launch frame without borrowing the latest active turn. Missing, unbound, or
+// conflicting durable bindings stay unresolved.
+func (s *Service) resolvedOriginForSubagentEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+	ownership toolOwnership,
+) (string, bool) {
+	if payload == nil || payload.Data == nil || payload.SessionID == "" {
+		return "", false
+	}
+	switch ownership {
+	case toolOwnershipChild:
+		invocation, err := s.durableSubagentInvocation(ctx, payload, payload.Data.ParentToolCallID)
+		if err != nil || invocation == nil || invocation.TurnID == nil {
+			return "", false
+		}
+		return s.validatedDurableOriginTurn(
+			ctx, payload.SessionID, *invocation.TurnID, payload.Data.TurnID,
+		)
+	case toolOwnershipBackground:
+		invocation, err := s.durableSubagentInvocation(ctx, payload, payload.Data.ToolCallID)
+		if err != nil {
+			return "", false
+		}
+		if invocation != nil {
+			if invocation.TurnID == nil {
+				return "", false
+			}
+			return s.validatedDurableOriginTurn(
+				ctx, payload.SessionID, *invocation.TurnID, payload.Data.TurnID,
+			)
+		}
+		activeTurnID := s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+		if activeTurnID == "" {
+			return "", false
+		}
+		return s.validatedDurableOriginTurn(
+			ctx, payload.SessionID, activeTurnID, payload.Data.TurnID,
+		)
+	default:
+		return "", false
+	}
+}
+
+func (s *Service) durableOriginTurn(ctx context.Context, turnID string) (*models.Turn, error) {
+	if reader, ok := s.repo.(turnByIDReader); ok {
+		return reader.GetTurn(ctx, turnID)
+	}
+	if s.turnService != nil {
+		return s.turnService.GetTurn(ctx, turnID)
+	}
+	return nil, nil
+}
+
+func (s *Service) validatedDurableOriginTurn(
+	ctx context.Context,
+	sessionID, turnID, requestedTurnID string,
+) (string, bool) {
+	if turnID == "" || (requestedTurnID != "" && requestedTurnID != turnID) {
+		return "", false
+	}
+	turn, err := s.durableOriginTurn(ctx, turnID)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) && s.logger != nil {
+			s.logger.Warn("failed to validate durable subagent origin turn",
+				zap.String("session_id", sessionID),
+				zap.String("turn_id", turnID),
+				zap.Error(err))
+		}
+		return "", false
+	}
+	if turn == nil || turn.TaskSessionID != sessionID {
+		return "", false
+	}
+	return turnID, true
 }
 
 // terminalBackgroundWorkToolUpdate reports whether a tool update carries a
@@ -2022,6 +2601,16 @@ func (s *Service) transitionBootstrapFailure(
 			return changed, finalState, err
 		}
 	}
+	if errorValue.TurnID == "" {
+		errorValue.TurnID = bootstrapFailureTurnIDFromContext(ctx)
+		if errorValue.TurnID == "" {
+			turnID, err := s.peekActiveTurnID(ctx, sessionID)
+			if err != nil {
+				return false, expectedState, fmt.Errorf("look up failed bootstrap turn: %w", err)
+			}
+			errorValue.TurnID = turnID
+		}
+	}
 
 	var changed bool
 	var updatedAt time.Time
@@ -2086,9 +2675,30 @@ func (s *Service) persistBootstrapFailureMessage(
 	if s.messageCreator == nil {
 		return fmt.Errorf("bootstrap failure message creator is unavailable")
 	}
-	// Bootstrap failures occur before any turn started, so there is no failed
-	// turn to attach to — resolve the turn lazily via the empty turn ID.
-	return s.createRecoveryStatusMessage(ctx, watcher.AgentEventData{
+	messageID := recoveryStatusMessageID(sessionID, errorValue.Stamp())
+	reader, canReadMessage := s.messageCreator.(bootstrapFailureMessageReader)
+	if canReadMessage {
+		message, err := reader.GetSessionMessage(ctx, messageID)
+		if err != nil {
+			return fmt.Errorf("look up persisted bootstrap failure message: %w", err)
+		}
+		if message != nil {
+			if err := validateBootstrapFailureMessage(message, messageID, taskID, sessionID, errorValue.Stamp()); err != nil {
+				return err
+			}
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, message.TurnID)
+			return nil
+		}
+	}
+	turnID, err := s.bootstrapFailureTurnID(ctx, sessionID, errorValue)
+	if err != nil {
+		return err
+	}
+	errorValue.TurnID = turnID
+	if err := s.recordBootstrapFailureTurnID(ctx, sessionID, errorValue); err != nil {
+		return err
+	}
+	data := watcher.AgentEventData{
 		TaskID:                 taskID,
 		SessionID:              sessionID,
 		AgentExecutionID:       agentExecutionID,
@@ -2102,7 +2712,153 @@ func (s *Service) persistBootstrapFailureMessage(
 		AttemptID:              errorValue.AttemptID,
 		ErrorStamp:             errorValue.Stamp(),
 		Causes:                 errorValue.Causes,
-	}, "")
+	}
+	if err := s.createRecoveryStatusMessage(ctx, data, turnID); err != nil {
+		return err
+	}
+	if canReadMessage {
+		message, err := reader.GetSessionMessage(ctx, messageID)
+		if err != nil {
+			return fmt.Errorf("verify persisted bootstrap failure message: %w", err)
+		}
+		if message == nil {
+			return fmt.Errorf("bootstrap failure message %q was not persisted", messageID)
+		}
+		if err := validateBootstrapFailureMessage(message, messageID, taskID, sessionID, errorValue.Stamp()); err != nil {
+			return err
+		}
+		turnID = message.TurnID
+	}
+	if turnID != "" {
+		s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, turnID)
+	}
+	return nil
+}
+
+type bootstrapFailureMessageReader interface {
+	GetSessionMessage(context.Context, string) (*models.Message, error)
+}
+
+type bootstrapFailureTurnRecorder interface {
+	UpdateTaskSessionIfCurrentSnapshot(
+		context.Context, *models.TaskSession, models.TaskSessionState, time.Time, map[string]interface{},
+	) (bool, error)
+}
+
+func validateBootstrapFailureMessage(message *models.Message, messageID, taskID, sessionID, stamp string) error {
+	if message == nil || message.ID != messageID || message.TaskID != taskID ||
+		message.TaskSessionID != sessionID || message.AuthorType != models.MessageAuthorAgent ||
+		message.Type != models.MessageTypeStatus || message.Metadata["error_stamp"] != stamp {
+		return fmt.Errorf("bootstrap failure message %q does not match its failure stamp", messageID)
+	}
+	return nil
+}
+
+func (s *Service) bootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID string,
+	errorValue models.LastAgentError,
+) (string, error) {
+	if errorValue.TurnID != "" {
+		return errorValue.TurnID, nil
+	}
+	storedTurnID, stored, err := s.storedBootstrapFailureTurnID(ctx, sessionID, errorValue.Stamp())
+	if err != nil {
+		return "", err
+	}
+	if stored {
+		return storedTurnID, nil
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("look up active turn for bootstrap failure: %w", err)
+	}
+	if turnID != "" || s.turnService == nil {
+		return turnID, nil
+	}
+	turnID, err = s.getActiveTurnIDForOrigin(ctx, sessionID, "", 0)
+	if err != nil {
+		return "", fmt.Errorf("start turn for bootstrap failure: %w", err)
+	}
+	return turnID, nil
+}
+
+func (s *Service) storedBootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID, stamp string,
+) (string, bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return "", false, fmt.Errorf("load failed bootstrap turn owner: %w", err)
+	}
+	if session == nil {
+		return "", false, nil
+	}
+	stored, ok := models.LoadLastAgentError(session.Metadata)
+	if !ok {
+		return "", false, nil
+	}
+	if stored.Stamp() != stamp {
+		return "", false, fmt.Errorf("bootstrap failure %q was superseded before history repair", stamp)
+	}
+	if stored.TurnID != "" {
+		return stored.TurnID, true, nil
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return "", false, fmt.Errorf("look up active turn for unowned bootstrap failure: %w", err)
+	}
+	if turnID != "" {
+		return "", false, fmt.Errorf("bootstrap failure %q has no turn owner while turn %q is active", stamp, turnID)
+	}
+	return "", false, nil
+}
+
+func (s *Service) recordBootstrapFailureTurnID(
+	ctx context.Context,
+	sessionID string,
+	errorValue models.LastAgentError,
+) error {
+	if errorValue.TurnID == "" {
+		return nil
+	}
+	updater, ok := s.repo.(bootstrapFailureTurnRecorder)
+	if !ok {
+		return nil
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		session, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return fmt.Errorf("load failed bootstrap turn owner: %w", err)
+		}
+		if session == nil {
+			return fmt.Errorf("load failed bootstrap turn owner: session %q is nil", sessionID)
+		}
+		current, found := models.LoadLastAgentError(session.Metadata)
+		if !found || current.Stamp() != errorValue.Stamp() {
+			return fmt.Errorf("bootstrap failure changed before its turn owner was recorded")
+		}
+		if current.TurnID != "" {
+			if current.TurnID == errorValue.TurnID {
+				return nil
+			}
+			return fmt.Errorf("bootstrap failure already belongs to turn %q", current.TurnID)
+		}
+		current.TurnID = errorValue.TurnID
+		updated := *session
+		updated.Metadata = cloneSessionMetadata(session.Metadata)
+		updated.Metadata[models.SessionMetaKeyLastAgentError] = current
+		changed, err := updater.UpdateTaskSessionIfCurrentSnapshot(
+			ctx, &updated, session.State, session.UpdatedAt, updated.Metadata,
+		)
+		if err != nil {
+			return fmt.Errorf("record failed bootstrap turn owner: %w", err)
+		}
+		if changed {
+			return nil
+		}
+	}
+	return fmt.Errorf("bootstrap failure changed while recording its turn owner")
 }
 
 func (s *Service) publishAcceptedTaskSessionState(
@@ -2416,8 +3172,11 @@ func (s *Service) publishTaskSessionStateChanged(
 	if len(session.Metadata) > 0 {
 		eventData["session_metadata"] = session.Metadata
 	}
-	if suppressed, ok := s.suppressToast.LoadAndDelete(sessionID); ok && suppressed.(bool) {
-		eventData["suppress_toast"] = true
+	if nextState == models.TaskSessionStateFailed {
+		if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
+			executor.SuppressesBootstrapFailureToast(ctx, failure.Stamp()) {
+			eventData["suppress_toast"] = true
+		}
 	}
 	if session.TaskEnvironmentID != "" {
 		eventData["task_environment_id"] = session.TaskEnvironmentID
@@ -4351,6 +5110,13 @@ func (s *Service) publishPromptUsage(
 		agentProfileID = session.AgentProfileID
 	}
 
+	usage := *payload.Data.Usage
+	if usage.UsageTransport == "" {
+		usage.UsageTransport = "acp"
+	}
+	if usage.UsageLifecycle == "" {
+		usage.UsageLifecycle = usageLifecycleLive
+	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
 		TaskID:         payload.TaskID,
 		SessionID:      sessionID,
@@ -4358,7 +5124,7 @@ func (s *Service) publishPromptUsage(
 		AgentProfileID: agentProfileID,
 		AgentType:      agentType,
 		Model:          model,
-		Usage:          payload.Data.Usage,
+		Usage:          &usage,
 		Timestamp:      time.Now().UTC().Format(time.RFC3339),
 		TurnID:         turnID,
 		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
@@ -4366,50 +5132,154 @@ func (s *Service) publishPromptUsage(
 			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
 		),
 	}
-	subject := events.BuildSessionPromptUsageSubject(sessionID)
-	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload))
+	var publishErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		publishErr = s.admitAndPublishUsage(ctx, eventPayload)
+		if publishErr == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			attempt = 3
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Millisecond):
+		}
+	}
+	if publishErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("prompt usage was not admitted",
+				zap.String("stage", "admission"), zap.String("outcome", "gap"),
+				zap.String("correlation_id", usage.CorrelationID), zap.Error(publishErr))
+		}
+		s.recordPromptUsageAdmissionLoss(ctx, payload, session, turnID, &usage)
+	}
+}
+
+func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, session *models.TaskSession, turnID string, usage *streams.PromptUsage) {
+	if s == nil || payload == nil || usage == nil {
+		return
+	}
+	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	event := &models.TaskUsageEvent{
+		UsageEventID: eventID, TaskID: payload.TaskID, SessionID: payload.SessionID, TurnID: turnID,
+		Transport: usage.UsageTransport, Lifecycle: usage.UsageLifecycle,
+		CorrelationID: usage.CorrelationID, OccurredAt: time.Now().UTC(),
+	}
+	if event.Transport == "" {
+		event.Transport = "acp"
+	}
+	if event.CorrelationID == "" {
+		sum := sha256.Sum256([]byte("usage-admission:" + eventID))
+		event.CorrelationID = "usage-" + hex.EncodeToString(sum[:8])
+	}
+	if model, agentType := resolvePromptUsageLabels(payload, session); model != "" || agentType != "" {
+		event.Model, event.AgentType = model, agentType
+	}
+	if usage.ProviderReportedCostCumulativePresent || usage.CounterGapReason == "missing_counter_endpoint" {
+		event.CounterMode = "cumulative"
+		event.CounterKey = usage.CounterKey
+		event.CounterCurrency = usage.CostCurrency
+		event.CounterEpoch = usage.CounterEpoch
+	}
+	if usage.ProviderReportedCostCumulativePresent {
+		amount := usage.ProviderReportedCostCumulativeSubcents
+		event.CumulativeCostCents = &amount
+	}
+	s.recordUsageAdmissionLoss(ctx, event, models.UsageGapAdmissionFailed)
+}
+
+func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {
+	if payload == nil {
+		return nil
+	}
+	frame := &nativeUsageStreamFrame{
+		TaskID: payload.TaskID, SessionID: payload.SessionID,
+		ExecutionID: payload.ExecutionID, AgentID: payload.AgentID, AgentType: payload.AgentType,
+	}
+	if payload.Data != nil {
+		frame.Data = &nativeUsageStreamData{
+			ACPSessionID: payload.Data.ACPSessionID, OperationID: payload.Data.OperationID,
+			TurnID: payload.Data.TurnID, CurrentModelID: payload.Data.CurrentModelID,
+			ParentToolCallID: payload.Data.ParentToolCallID,
+			PromptGeneration: payload.Data.PromptGeneration,
+			Usage:            payload.Data.Usage,
+			UsageObservation: payload.Data.UsageObservation,
+		}
+	}
+	return frame
+}
+
+func (s *Service) persistNativeUsageBinding(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	s.persistNativeUsageBindingFrame(ctx, nativeUsageFrameFromPayload(payload))
 }
 
 func (s *Service) publishNativeUsageObservation(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) {
-	if !nativeUsageObservationReady(s, payload) {
-		return
+	s.publishNativeUsageObservationFrame(ctx, nativeUsageFrameFromPayload(payload))
+}
+
+func (s *Service) publishNativeUsageObservationResolvedFrame(
+	ctx context.Context,
+	frame *nativeUsageStreamFrame,
+) (bool, error) {
+	if !nativeUsageObservationReadyFrame(s, frame) {
+		return false, nil
 	}
-	observation := payload.Data.UsageObservation
-	turnID, session, agentType, ok := s.resolveNativeUsageObservation(ctx, payload)
+	observation := frame.Data.UsageObservation
+	turnID, session, agentType, binding, ok := s.resolveNativeUsageObservationBindingFrame(ctx, frame)
 	if !ok {
-		return
+		return false, nil
 	}
-	usage := *payload.Data.Usage
+	usage := *frame.Data.Usage
 	usage.PriceSuppressed = usage.PriceSuppressed || observation.PriceSuppressed
 	model := observation.Model
+	if model == "" && binding != nil && binding.Model != "" {
+		model = binding.Model
+	}
 	if model == "" && observation.Scope != "child" {
-		model = payload.Data.CurrentModelID
+		model = frame.Data.CurrentModelID
 	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
-		TaskID:           payload.TaskID,
-		SessionID:        payload.SessionID,
-		AgentID:          payload.AgentID,
+		TaskID:           frame.TaskID,
+		SessionID:        frame.SessionID,
+		AgentID:          frame.AgentID,
 		AgentProfileID:   session.AgentProfileID,
 		AgentType:        agentType,
 		Model:            model,
 		Usage:            &usage,
 		UsageObservation: observation,
-		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+		Timestamp:        frame.OccurredAt.UTC().Format(time.RFC3339Nano),
 		TurnID:           turnID,
-		UsageBindingID:   s.usageBindingIDForTurn(ctx, payload.SessionID, turnID),
-		UsageEventID:     nativeUsageEventIDFor(payload.SessionID, observation),
+		UsageBindingID:   s.usageBindingIDForTurn(ctx, frame.SessionID, turnID),
+		UsageEventID:     nativeUsageEventIDFor(frame.SessionID, observation),
+	}
+	if err := s.admitAndPublishUsage(ctx, eventPayload); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("native usage admission pending", zap.String("stage", "admission"), zap.Error(err))
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) admitAndPublishUsage(ctx context.Context, payload lifecycle.SessionPromptUsageEventPayload) error {
+	event := bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", payload)
+	if s.usageAdmission != nil {
+		if err := s.usageAdmission(ctx, event); err != nil {
+			return err
+		}
+		event.Source = events.SessionPromptUsageAdmittedSource
 	}
 	subject := events.BuildSessionPromptUsageSubject(payload.SessionID)
-	if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)); err != nil {
-		s.logger.Warn("failed to publish native usage observation",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.String("provider_thread_id", observation.ProviderThreadID),
-			zap.Error(err))
+	err := s.eventBus.Publish(ctx, subject, event)
+	if err == nil || s.usageAdmission == nil {
+		return err
 	}
+	if s.logger != nil {
+		s.logger.Warn("failed to notify subscribers of admitted usage", zap.String("stage", "publish"), zap.Error(err))
+	}
+	return nil
 }
 
 func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID string) string {
@@ -4421,35 +5291,6 @@ func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID s
 		return ""
 	}
 	return turn.UsageBindingID
-}
-
-func nativeUsageObservationReady(s *Service, payload *lifecycle.AgentStreamEventPayload) bool {
-	return s != nil && s.eventBus != nil && payload != nil && payload.Data != nil &&
-		payload.Data.UsageObservation != nil && payload.Data.Usage != nil && payload.SessionID != ""
-}
-
-func (s *Service) resolveNativeUsageObservation(
-	ctx context.Context,
-	payload *lifecycle.AgentStreamEventPayload,
-) (string, *models.TaskSession, string, bool) {
-	observation := payload.Data.UsageObservation
-	turnID := payload.Data.TurnID
-	if turnID == "" {
-		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
-	}
-	if turnID == "" || observation.ProviderThreadID == "" || observation.ProviderTurnID == "" {
-		return "", nil, "", false
-	}
-	session, err := s.repo.GetTaskSession(ctx, payload.SessionID)
-	if err != nil || session == nil || session.TaskID != payload.TaskID {
-		s.logger.Warn("skipping native usage observation with unresolved session ownership",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.Error(err))
-		return "", nil, "", false
-	}
-	_, agentType := resolvePromptUsageLabels(payload, session)
-	return turnID, session, agentType, true
 }
 
 func resolvePromptUsageLabels(
@@ -4837,17 +5678,27 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 				stepID = task.WorkflowStepID
 			}
 		}
+		family := "the active session"
+		if s.repo != nil {
+			if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+				if detected := sessionAgentFamily(session); detected != "" {
+					family = detected
+				}
+			}
+		}
 		s.warnWorkflowSessionConfig(ctx, payload.TaskID, sessionID, stepID,
-			fmt.Sprintf("Some session settings could not be applied at startup: %s.", strings.Join(failures, ", ")))
+			fmt.Sprintf("Some session settings for %s could not be applied at startup: %s. Failed fields kept their previous values.", family, strings.Join(failures, ", ")))
 		return
 	}
 	providerRestored := payload.Data.SessionSettingsPolicy == streams.SessionSettingsPolicyProviderRestored
 	if !providerRestored {
-		if _, err := s.sessionOriginalEffectiveConfigurationForEvent(ctx, sessionID, payload.Data); err != nil {
+		if _, err := s.captureStartingSessionConfiguration(ctx, payload); err != nil {
 			s.logger.Warn("failed to persist original effective session configuration",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
 		}
+	} else {
+		s.retireStartingConfigCapture(ctx, sessionID, false)
 	}
 	settled := configOptionsSettled(payload.Data.Data)
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -5296,42 +6147,6 @@ func workflowSessionConfigFailures(raw any) []string {
 	}
 }
 
-func (s *Service) sessionOriginalEffectiveConfigurationForEvent(
-	ctx context.Context,
-	sessionID string,
-	data *lifecycle.AgentStreamEventData,
-) (*models.SessionOriginalEffectiveConfiguration, error) {
-	if data == nil || !originalConfigSettled(data.Data) || s.repo == nil {
-		return nil, nil
-	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if session == nil || !models.IsOriginalTaskSession(session.Metadata) {
-		return nil, nil
-	}
-	if existing, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata); ok {
-		return &existing, nil
-	}
-	config := originalConfigurationFromEvent(data)
-	if config.Model == "" && len(config.ConfigOptions) == 0 {
-		return nil, nil
-	}
-	return s.persistOriginalSessionConfiguration(ctx, sessionID, session, config)
-}
-
-func originalConfigurationFromEvent(data *lifecycle.AgentStreamEventData) models.SessionOriginalEffectiveConfiguration {
-	options := data.OriginalConfigCandidate
-	if len(options) == 0 {
-		options = data.ConfigOptions
-	}
-	return models.SessionOriginalEffectiveConfiguration{
-		Model:         data.CurrentModelID,
-		ConfigOptions: configOptionValuesWithoutModel(options),
-	}
-}
-
 func (s *Service) persistOriginalSessionConfiguration(
 	ctx context.Context,
 	sessionID string,
@@ -5478,7 +6293,9 @@ func configOptionValuesWithoutModel(options []streams.ConfigOption) map[string]s
 		// The immutable restore snapshot contains only selectable ACP options.
 		// Toggle/boolean values are provider state, not model configuration, and
 		// may be invalid when replayed after a model switch.
-		if option.Type != "select" || key == sessionModelConfigKey || option.Category == sessionModelConfigKey {
+		if (option.Type != "" && option.Type != "select") ||
+			key == sessionModelConfigKey || key == sessionModeConfigKey ||
+			option.Category == sessionModelConfigKey || option.Category == sessionModeConfigKey {
 			delete(values, key)
 		}
 	}
@@ -5980,8 +6797,8 @@ func (s *Service) appendStreamingChunk(ctx context.Context, kind, messageID, tas
 }
 
 // createStreamingChunk creates a new streaming message for the first chunk.
-func (s *Service) createStreamingChunk(ctx context.Context, kind, messageID, taskID, text, sessionID, turnID string, createFn func(context.Context, string, string, string, string, string) error) {
-	if err := createFn(ctx, messageID, taskID, text, sessionID, turnID); err != nil {
+func (s *Service) createStreamingChunk(ctx context.Context, kind, messageID, taskID, text, sessionID, turnID, parentToolCallID string, createFn func(context.Context, string, string, string, string, string, string) error) {
+	if err := createFn(ctx, messageID, taskID, text, sessionID, turnID, parentToolCallID); err != nil {
 		s.logger.Error("failed to create streaming "+kind,
 			zap.String("task_id", taskID),
 			zap.String("message_id", messageID),

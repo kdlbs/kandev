@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	sprites "github.com/superfly/sprites-go"
+	spritesv2 "github.com/superfly/sprites-go/v2"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -30,22 +32,27 @@ type RemoteAuthAgentLister interface {
 
 // spriteFileUploader implements FileUploader for a Sprites instance.
 type spriteFileUploader struct {
-	sprite  *sprites.Sprite
-	runtime *SpritesExecutor
+	sprite      *sprites.Sprite
+	runtime     *SpritesExecutor
+	token       string
+	backend     spriteBackend
+	allowedRoot string
 }
 
 func (u *spriteFileUploader) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	filesystem := u.sprite.Filesystem()
-	reader, ok := filesystem.(interface {
-		ReadFileContext(context.Context, string) ([]byte, error)
-	})
-	if !ok {
-		return filesystem.ReadFile(path)
+	if u.runtime == nil && u.backend != spriteBackendV2 {
+		reader, ok := u.sprite.Filesystem().(interface {
+			ReadFileContext(context.Context, string) ([]byte, error)
+		})
+		if ok {
+			return reader.ReadFileContext(ctx, path)
+		}
+		return u.sprite.Filesystem().ReadFile(path)
 	}
-	data, err := reader.ReadFileContext(ctx, path)
+	data, err := u.runtime.readSpriteFile(ctx, u.token, u.sprite, u.backend, u.allowedRoot, path)
 	if err == nil {
 		return data, err
 	}
@@ -71,11 +78,11 @@ func (u *spriteFileUploader) WriteFile(ctx context.Context, path string, data []
 	if u.runtime == nil {
 		return u.sprite.Filesystem().WriteFileContext(ctx, path, data, mode)
 	}
-	return u.runtime.writeFileWithRetry(ctx, u.sprite, path, data, mode)
+	return u.runtime.writeFileWithRetry(ctx, u.token, u.sprite, u.backend, u.allowedRoot, path, data, mode)
 }
 
 func (u *spriteFileUploader) RunCommandOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return u.sprite.CommandContext(ctx, name, args...).Output()
+	return u.runtime.runSpriteCommandOutput(ctx, u.token, u.sprite, u.backend, name, args...)
 }
 
 type commandOutputRunner interface {
@@ -89,17 +96,20 @@ const (
 	// spriteStepTimeout caps cheap one-shot API calls (create sprite, reconnect,
 	// network policy). These are pure JSON round-trips; if they exceed 2 minutes
 	// the API is unhealthy and retrying longer won't help.
-	spriteStepTimeout = 120 * time.Second
+	spriteStepTimeout       = 120 * time.Second
+	spriteAPIRequestTimeout = 30 * time.Second
 	// spriteUploadTimeout caps file uploads from the user's machine to the
 	// sprite (agentctl ~21 MB, credential files, skill files). Sized for slow
 	// home connections — a 21 MB push needs ~1.4 Mbit/s to fit in 2 min, which
 	// many residential uplinks can't sustain.
-	spriteUploadTimeout    = 10 * time.Minute
-	spriteHealthTimeout    = 15 * time.Second
-	spriteDestroyTimeout   = 30 * time.Second
-	spriteHealthRetryWait  = 500 * time.Millisecond
-	spriteOutputMaxLines   = 20
-	spriteUploadMaxRetries = 3
+	spriteUploadTimeout = 10 * time.Minute
+	// An attempt can use the full budget so progressing transfers are not cut short.
+	spriteUploadAttemptTimeout = spriteUploadTimeout
+	spriteHealthTimeout        = 15 * time.Second
+	spriteDestroyTimeout       = 30 * time.Second
+	spriteHealthRetryWait      = 500 * time.Millisecond
+	spriteOutputMaxLines       = 20
+	spriteUploadMaxRetries     = 3
 )
 
 // SpritesProxySession tracks an active port-forwarding session to a sprite.
@@ -107,6 +117,8 @@ type SpritesProxySession struct {
 	spriteName   string
 	localPort    int
 	proxySession *sprites.ProxySession
+	listener     net.Listener
+	done         chan struct{}
 	cancel       context.CancelFunc
 }
 
@@ -117,7 +129,9 @@ type SpritesExecutor struct {
 	agentctlResolver      *AgentctlResolver
 	logger                *logger.Logger
 	agentctlPort          int
+	spriteAPIBaseURL      string
 	recoveryClientFactory func(string) *sprites.Client
+	controllerLocks       spriteControllerLocks
 	mu                    sync.RWMutex
 	proxies               map[string]*SpritesProxySession
 	tokens                map[string]string // cached API tokens per instance
@@ -137,6 +151,7 @@ func NewSpritesExecutor(
 		agentctlResolver: resolver,
 		logger:           log.WithFields(zap.String("runtime", "sprites")),
 		agentctlPort:     agentctlPort,
+		spriteAPIBaseURL: defaultSpritesAPIBaseURL,
 		proxies:          make(map[string]*SpritesProxySession),
 		tokens:           make(map[string]string),
 	}
@@ -144,6 +159,37 @@ func NewSpritesExecutor(
 
 func (r *SpritesExecutor) Name() executor.Name {
 	return executor.NameSprites
+}
+
+func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, spriteAPIRequestTimeout)
+}
+
+func (r *SpritesExecutor) newSpritesUploadClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, 0)
+}
+
+func (r *SpritesExecutor) newSpritesClientWithHTTPTimeout(token string, timeout time.Duration) *sprites.Client {
+	baseURL := strings.TrimSpace(r.spriteAPIBaseURL)
+	if baseURL == "" {
+		baseURL = defaultSpritesAPIBaseURL
+	}
+	// Use dedicated WebSockets. A pooled control connection can reset the
+	// agentctl probe even when the private Sprite proxy is reachable.
+	client := &http.Client{Transport: http.DefaultTransport, Timeout: timeout}
+	return sprites.New(token, sprites.WithBaseURL(baseURL), sprites.WithHTTPClient(client), sprites.WithDisableControl())
+}
+
+func (r *SpritesExecutor) newSpritesV2Client(token string) *spritesv2.Client {
+	baseURL := strings.TrimSpace(r.spriteAPIBaseURL)
+	if baseURL == "" {
+		baseURL = defaultSpritesAPIBaseURL
+	}
+	baseURL = strings.TrimRight(baseURL, "/")
+	if !strings.HasSuffix(baseURL, "/v1") {
+		baseURL += "/v1"
+	}
+	return spritesv2.NewClient(spritesv2.WithBaseURL(baseURL), spritesv2.WithToken(token))
 }
 
 func (r *SpritesExecutor) HealthCheck(_ context.Context) error {
@@ -182,7 +228,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 
 	reconnect := spritesShouldReconnect(req)
 	spriteName := r.resolveSpriteName(req, reconnect)
-	client := sprites.New(token, sprites.WithDisableControl())
+	client := r.newSpritesClient(token)
 	progressPlan := newSpritesProgressPlan(reconnect)
 	report := newSpritesStepReporter(req.OnProgress, progressPlan)
 	destroyOnFailure := !reconnect
@@ -217,18 +263,46 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 			return nil, err
 		}
 	}
-	if err := r.prepareSpritesDeliveryJournal(launchCtx, sprite, req, reconnect); err != nil {
+	backend, err := r.readSpriteBackend(launchCtx, token, spriteName)
+	if err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, fmt.Errorf("verify Sprite backend: %w", err)
+	}
+	if err := resolveSpriteBackendBinding(backend, getMetadataString(req.Metadata, MetadataKeySpriteBackend), reconnect); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
-	if err := r.preflightGitHubCredentialBroker(launchCtx, sprite, req); err != nil {
+	if req.Metadata == nil {
+		req.Metadata = make(map[string]interface{})
+	}
+	req.Metadata[MetadataKeySpriteBackend] = string(backend)
+	if !reconnect {
+		if err := r.stepApplyNetworkPolicy(launchCtx, client, token, backend, spriteName, req, report); err != nil {
+			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+			return nil, err
+		}
+	}
+	remoteHomeDir := ""
+	if !reconnect {
+		remoteHomeDir, err = r.preflightSpritesNewLaunch(launchCtx, token, sprite, backend, req)
+		if err != nil {
+			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+			return nil, err
+		}
+		r.logger.Info("fresh Sprite preflight complete", zap.String("instance_id", req.InstanceID), zap.String(MetadataKeySpriteName, spriteName))
+	}
+	if err := r.prepareSpritesDeliveryJournal(launchCtx, sprite, backend, token, req, reconnect); err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, err
+	}
+	if err := r.preflightGitHubCredentialBroker(launchCtx, sprite, backend, token, req); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
 	launchCancel()
 
 	// Steps 1-3: Upload agentctl, credentials, prepare script
-	if err := r.stepSetupEnvironment(baseCtx, sprite, req, reconnect, report, ctx); err != nil {
+	if err := r.stepSetupEnvironment(baseCtx, sprite, req, reconnect, backend, token, remoteHomeDir, report, ctx); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
@@ -236,34 +310,29 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	launchCtx, launchCancel = withLaunchPhaseTimeout(baseCtx)
 	defer launchCancel()
 
-	if err := r.prepareSpritesStateLayout(launchCtx, sprite, req, reconnect); err != nil {
+	if err := r.prepareSpritesStateLayout(launchCtx, sprite, backend, token, req, reconnect); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
 
 	// Step 4: Wait for agentctl health
-	if err := r.stepWaitHealthy(launchCtx, sprite, report); err != nil {
+	if err := r.stepWaitHealthy(launchCtx, sprite, backend, token, req, reconnect, report); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
 
-	r.reconcileSpritesDurableState(launchCtx, sprite, req)
+	r.reconcileSpritesDurableState(launchCtx, sprite, backend, token, req)
 
 	// Step 5: Create or reuse agent instance
-	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, req, reconnect, report)
+	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, backend, token, req, reconnect, report)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
 	instancePort := instanceResponse.Port
 
-	// Step 6: Network policy
-	if progressPlan.has(spriteStepApplyNetworkPolicy) {
-		r.stepApplyNetworkPolicy(launchCtx, client, spriteName, req, report)
-	}
-
 	// Port forwarding to the per-instance server
-	localPort, err := r.setupPortForwarding(launchCtx, sprite, spriteName, req.InstanceID, instancePort)
+	localPort, err := r.setupPortForwarding(launchCtx, token, sprite, backend, spriteName, req.InstanceID, instancePort)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
@@ -275,12 +344,14 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 		zap.Int(MetadataKeyLocalPort, localPort),
 		zap.Int("instance_port", instancePort))
 
-	return r.buildInstanceResult(req, spriteName, sprite, localPort, instanceResponse, reusingExisting), nil
+	return r.buildInstanceResult(req, spriteName, backend, sprite, localPort, instanceResponse, reusingExisting), nil
 }
 
 func (r *SpritesExecutor) preflightGitHubCredentialBroker(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 ) error {
 	return runBrokerReachabilityPreflight(ctx, req.Env, func(
@@ -290,9 +361,7 @@ func (r *SpritesExecutor) preflightGitHubCredentialBroker(
 	) ([]byte, error) {
 		stepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		cmd := sprite.CommandContext(stepCtx, "sh", "-c", command)
-		cmd.Env = r.buildSpriteEnv(env, req.AgentctlStartupConfig)
-		return cmd.CombinedOutput()
+		return r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", r.buildSpriteEnv(env, req.AgentctlStartupConfig), "-c", command)
 	})
 }
 
@@ -337,12 +406,12 @@ func (r *SpritesExecutor) fallbackToFreshSandbox(
 
 	plan.replacePlan([]spritesStepKey{
 		spriteStepCreateSprite,
+		spriteStepApplyNetworkPolicy,
 		spriteStepUploadAgentctl,
 		spriteStepUploadCredentials,
 		spriteStepRunPrepareScript,
 		spriteStepWaitHealthy,
 		spriteStepAgentInstance,
-		spriteStepApplyNetworkPolicy,
 	})
 
 	notice := beginStep("Reconnecting cloud sandbox")
@@ -423,6 +492,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
 	reconnect bool,
+	backend spriteBackend,
+	token string,
+	remoteHomeDir string,
 	report func(spritesStepKey, PrepareStep),
 	helperContexts ...context.Context,
 ) error {
@@ -438,10 +510,11 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		helperCtx = helperContexts[0]
 	}
 	helperProgress := func(step PrepareStep, _, _ int) { report(spriteStepResolveAgentctl, step) }
-	if err := r.uploadAgentctl(ctx, helperCtx, sprite, helperProgress); err != nil {
-		completeStepError(&step, err.Error())
+	if err := r.uploadAgentctl(ctx, helperCtx, sprite, backend, token, helperProgress); err != nil {
+		failure := spriteControllerBootstrapFailure(req, err)
+		completeStepError(&step, failure.SafeDetail())
 		report(spriteStepUploadAgentctl, step)
-		return err
+		return failure
 	}
 	completeStepSuccess(&step)
 	report(spriteStepUploadAgentctl, step)
@@ -449,36 +522,32 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	// Step 2: Upload remote credentials (SSH keys, gh CLI, agent auth)
 	step = beginStep("Uploading credentials")
 	report(spriteStepUploadCredentials, step)
-	if err := r.uploadCredentials(ctx, sprite, req, func(output string) {
+	if err := r.uploadCredentials(ctx, sprite, req, backend, token, remoteHomeDir, func(output string) {
 		step.Output = output
 		report(spriteStepUploadCredentials, step)
 	}); err != nil {
-		if errors.Is(err, ErrSelectedAuthUnavailable) {
-			completeStepError(&step, err.Error())
-			report(spriteStepUploadCredentials, step)
-			return err
-		}
-		r.logger.Warn("failed to upload credentials (non-fatal)", zap.Error(err))
-		completeStepSkipped(&step)
+		completeStepError(&step, "credential files could not be transferred safely")
+		report(spriteStepUploadCredentials, step)
+		return err
 	} else {
 		completeStepSuccess(&step)
 	}
 	report(spriteStepUploadCredentials, step)
 
 	// Step 2.5: Upload office skill files (no-op for normal kanban tasks).
-	if err := r.uploadSkillFiles(ctx, sprite, req); err != nil {
-		r.logger.Warn("failed to upload skill files (non-fatal)", zap.Error(err))
+	if err := r.uploadSkillFiles(ctx, sprite, req, backend, token); err != nil {
+		return fmt.Errorf("failed to upload selected Sprite files: %w", err)
 	}
 
 	// Step 3: Run prepare script (with output streaming)
 	step = beginStep("Running prepare script")
 	report(spriteStepRunPrepareScript, step)
-	err := r.runPrepareScript(ctx, sprite, req, func(output string) {
+	err := r.runPrepareScript(ctx, sprite, req, backend, token, func(output string) {
 		step.Output = output
 		report(spriteStepRunPrepareScript, step)
 	})
 	if projectSkillDir := spriteProjectSkillDir(req.Metadata); projectSkillDir != "" {
-		r.ensureSpriteGitExclude(ctx, sprite, projectSkillDir)
+		r.ensureSpriteGitExclude(ctx, token, sprite, backend, projectSkillDir)
 	}
 	if err != nil {
 		completeStepError(&step, err.Error())
@@ -490,15 +559,74 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	return nil
 }
 
+func spriteControllerBootstrapFailure(req *ExecutorCreateRequest, err error) *BootstrapFailure {
+	reason := BootstrapClassSpriteControllerUnknown
+	detail := "The agent controller could not be uploaded to Sprites. Check the Sprite token's command access and retry."
+	var exitCode *int
+	var probeErr *spriteControllerProbeError
+	var cleanupErr *spriteTransferCleanupError
+	var transportErr *spriteCommandTransportError
+	var statusErr *spriteCommandHTTPStatusError
+	var commandErr *spriteCommandExitError
+	switch {
+	case errors.As(err, &cleanupErr):
+		reason = BootstrapClassSpriteControllerCleanupFailed
+		detail = "The agent controller upload failed and temporary files could not be removed. Check Sprite command access before retrying."
+	case errors.As(err, &probeErr):
+		reason = BootstrapClassSpriteControllerProbeFailed
+		detail = "The agent controller was uploaded, but Sprites could not confirm it is executable. Check the Sprite token's command access and retry."
+	case errors.As(err, &commandErr) && commandErr.status == 36:
+		reason = BootstrapClassSpriteControllerSizeMismatch
+		detail = "The agent controller upload did not match the expected size. Check the Sprite's available storage, then retry."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &commandErr) && commandErr.status == 37:
+		reason = BootstrapClassSpriteControllerDigestMismatch
+		detail = "The agent controller checksum did not match after upload. Retry the upload and check Sprite storage and network stability if it repeats."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &transportErr), errors.As(err, &statusErr):
+		reason = BootstrapClassSpriteControllerTransportFailed
+		detail = "Sprites could not complete the agent controller transfer. Check the Sprite token's command access and network connection, then retry."
+	case errors.As(err, &commandErr):
+		exitCode = intPointer(commandErr.status)
+	}
+	operation := models.AgentErrorCauseOperationStart
+	if req != nil && req.PreviousExecutionID != "" {
+		operation = models.AgentErrorCauseOperationResume
+	}
+	return &BootstrapFailure{
+		Operation: operation,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     reason,
+		Detail:    detail,
+		ExitCode:  exitCode,
+		Cause: &prepareResultError{
+			message: detail,
+			cause:   err,
+		},
+	}
+}
+
+func intPointer(value int) *int { return &value }
+
 // stepWaitHealthy handles step 4: wait for agentctl health inside the sprite.
 func (r *SpritesExecutor) stepWaitHealthy(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
+	req *ExecutorCreateRequest,
+	reconnect bool,
 	report func(spritesStepKey, PrepareStep),
 ) error {
 	step := beginStep("Waiting for agent controller")
 	report(spriteStepWaitHealthy, step)
-	if err := r.waitForHealth(ctx, sprite); err != nil {
+	var err error
+	if spritesShouldRecoverController(req, reconnect) {
+		err = r.recoverSpriteController(ctx, token, sprite, backend, req)
+	} else {
+		err = r.waitForHealth(ctx, sprite, backend, token)
+	}
+	if err != nil {
 		completeStepError(&step, err.Error())
 		report(spriteStepWaitHealthy, step)
 		return err
@@ -513,6 +641,8 @@ func (r *SpritesExecutor) stepWaitHealthy(
 func (r *SpritesExecutor) stepEnsureAgentInstance(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 	reconnect bool,
 	report func(spritesStepKey, PrepareStep),
@@ -524,12 +654,17 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 	var reusingExisting bool
 	if reconnect {
 		instanceID := spritesAgentInstanceID(req)
-		info, infoErr := r.getExistingInstanceInfo(ctx, sprite, instanceID)
+		info, infoErr := r.getExistingInstanceInfo(ctx, token, sprite, backend, instanceID)
+		if infoErr != nil && !errors.Is(infoErr, agentctl.ErrInstanceNotFound) {
+			completeStepError(&step, "the existing Sprite session could not be verified")
+			report(spriteStepAgentInstance, step)
+			return nil, false, fmt.Errorf("inspect existing Sprite instance: %w", infoErr)
+		}
 		if infoErr == nil && info.Port > 0 {
 			switch {
 			case hasManagedGitHubBrokerEnv(req.Env):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
-					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite}, req, instanceID)
+					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {
 					completeStepError(&step, replaceErr.Error())
 					report(spriteStepAgentInstance, step)
@@ -538,7 +673,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 				instanceResponse = replacement
 				r.logger.Info("deleted existing agent instance to refresh managed GitHub credentials",
 					zap.String("instance_id", instanceID))
-			case r.isAgentSubprocessRunning(ctx, sprite, info.Port):
+			case r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port):
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				reusingExisting = true
 			default:
@@ -550,12 +685,12 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 	}
 	if instanceResponse == nil {
-		if err := r.reclaimPreviousSpriteJournalOwner(ctx, sprite, req); err != nil {
+		if err := r.reclaimPreviousSpriteJournalOwner(ctx, token, sprite, backend, req); err != nil {
 			completeStepError(&step, err.Error())
 			report(spriteStepAgentInstance, step)
 			return nil, false, err
 		}
-		response, err := r.createAgentInstance(ctx, sprite, req)
+		response, err := r.createAgentInstance(ctx, token, sprite, backend, req)
 		if err != nil {
 			completeStepError(&step, err.Error())
 			report(spriteStepAgentInstance, step)
@@ -572,19 +707,22 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 func (r *SpritesExecutor) stepApplyNetworkPolicy(
 	ctx context.Context,
 	client *sprites.Client,
+	token string,
+	backend spriteBackend,
 	spriteName string,
 	req *ExecutorCreateRequest,
 	report func(spritesStepKey, PrepareStep),
-) {
+) error {
 	step := beginStep("Applying network policy")
 	report(spriteStepApplyNetworkPolicy, step)
-	if err := r.applyNetworkPolicy(ctx, client, spriteName, req); err != nil {
-		r.logger.Warn("failed to apply network policy from profile", zap.Error(err))
-		completeStepSkipped(&step)
-	} else {
-		completeStepSuccess(&step)
+	if err := r.applyNetworkPolicy(ctx, client, token, backend, spriteName, req); err != nil {
+		completeStepError(&step, "required Sprite network policy could not be applied")
+		report(spriteStepApplyNetworkPolicy, step)
+		return spriteNetworkPolicyError(err)
 	}
+	completeStepSuccess(&step)
 	report(spriteStepApplyNetworkPolicy, step)
+	return nil
 }
 
 // buildInstanceResult constructs the final ExecutorInstance from sprite creation results.
@@ -593,6 +731,7 @@ func (r *SpritesExecutor) stepApplyNetworkPolicy(
 func (r *SpritesExecutor) buildInstanceResult(
 	req *ExecutorCreateRequest,
 	spriteName string,
+	backend spriteBackend,
 	sprite *sprites.Sprite,
 	localPort int,
 	response *agentctl.CreateInstanceResponse,
@@ -604,6 +743,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 	}
 	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
 		MetadataKeySpriteName:           spriteName,
+		MetadataKeySpriteBackend:        string(backend),
 		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),
 		MetadataKeySpriteCreatedAt:      sprite.CreatedAt,
 		MetadataKeyLocalPort:            localPort,

@@ -7,7 +7,10 @@ import { useTranslation } from "react-i18next";
 import { ClarificationInputOverlay } from "./clarification-input-overlay";
 import { useComposerDisclosureContext } from "./composer-disclosure";
 import { ResizeHandle } from "./resize-handle";
-import { useResizableClarificationOverlay } from "@/hooks/use-resizable-clarification-overlay";
+import {
+  useResizableClarificationOverlay,
+  type ClarificationReservation,
+} from "@/hooks/use-resizable-clarification-overlay";
 import type { ClarificationRequestMetadata, Message } from "@/lib/types/http";
 import type { ClarificationOutcome } from "@/hooks/domains/session/use-clarification-group";
 import type {
@@ -35,7 +38,7 @@ type ClarificationPanelSectionProps = {
   allocationRef?: RefObject<HTMLElement | null>;
   anchorRef?: RefObject<HTMLElement | null>;
   reservedSiblingRefs?: readonly RefObject<HTMLElement | null>[];
-  reservedHeightPx?: number;
+  reservedHeightPx?: ClarificationReservation;
   // Shared late-message state keeps the recovery surface available when a
   // host unmounts and the transcript mounts a new form for the same bundle.
   onOutcome?: (outcome: ClarificationOutcome) => void;

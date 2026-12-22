@@ -1,3 +1,5 @@
+import { checkPlanHandoff } from "./plan-implementation-helpers";
+import { checkGeometry } from "./plan-download-helpers";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs under the mobile-chrome project.
 import { type Page } from "@playwright/test";
@@ -61,6 +63,7 @@ test.describe("mobile: Plan toolbar implement", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(180_000);
     // Must be armed before the first navigation: Playwright only reports
@@ -99,11 +102,26 @@ test.describe("mobile: Plan toolbar implement", () => {
     expect(toolbarSpacing?.top).toBeGreaterThanOrEqual(0);
     expect(toolbarSpacing?.bottom).toBeGreaterThanOrEqual(0);
 
-    const overflow = await testPage.evaluate(() => {
-      const root = document.scrollingElement ?? document.documentElement;
-      return root.scrollWidth > root.clientWidth + 1;
-    });
-    expect(overflow).toBe(false);
+    await checkGeometry(testPage, true);
+    for (const width of [320, 360, 767, 390]) {
+      await testPage.setViewportSize({ width, height: 800 });
+      await checkGeometry(testPage, true);
+    }
+    await prCapture.screenshot("plan-enabled");
+    const editor = session.planEditor();
+    await editor.press("ControlOrMeta+a");
+    await editor.press("Backspace");
+    await checkGeometry(testPage, true, "empty");
+    await prCapture.screenshot("plan-empty");
+    await editor.press("ControlOrMeta+z");
+    await editor.press("ArrowRight");
+    await expect(editor).toContainText(PLAN_STEP);
+    await expect(toolbarButton).toBeEnabled();
+    const menu = session.planPanel.getByTestId("plan-toolbar-implement-menu-trigger");
+    await menu.tap();
+    await expect(testPage.getByTestId("plan-toolbar-implement-fresh-menu-item")).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
 
     // Tapping implement sends `task.plan.implementation_started` over the WS.
     // Its reply is what stamps the plan and re-disables the button, so wait on
@@ -115,6 +133,7 @@ test.describe("mobile: Plan toolbar implement", () => {
 
     await expect(toolbarButton).toBeVisible();
     await expect(toolbarButton).toBeDisabled();
+    await testPage.screenshot({ path: test.info().outputPath("direct.png") });
 
     // After a reload the store is empty, so remounting the panel does refetch:
     // `task.plan.get` carries the stamp that keeps the button disabled.
@@ -125,6 +144,7 @@ test.describe("mobile: Plan toolbar implement", () => {
     await planReloaded;
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeVisible();
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeDisabled();
+    await checkGeometry(testPage, true);
   });
 });
 
@@ -243,3 +263,14 @@ test("phone composer starts implementation in the current session from the Plan 
   expect((await apiClient.listTaskSessions(taskId)).sessions).toHaveLength(1);
   expect((await apiClient.getTaskPlan(taskId))?.implementation_started_session_id).toBe(sessionId);
 });
+
+// @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.3
+for (const surface of ["panel", "chat"] as const) {
+  test(
+    "moves from Plan to Implementation via " + surface,
+    async ({ testPage, apiClient, seedData }) => {
+      test.setTimeout(120000);
+      await checkPlanHandoff(testPage, apiClient, seedData, surface, true);
+    },
+  );
+}

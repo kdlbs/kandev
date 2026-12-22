@@ -2,11 +2,13 @@
 
 /* eslint-disable max-lines -- this component composes the complete transcript surface. */
 
+import { findMessageRow } from "./chat/message-list-native-scroll";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { SelectionActionSlotProvider } from "@/components/shared/selection-action-slot";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +20,11 @@ import {
 import { SessionRecoveryProvider } from "./chat/session-recovery-context";
 import { PanelRoot, PanelBody } from "./panel-primitives";
 import { ComposerFooterAllocation } from "./chat/composer-disclosure";
+import { isNestedVerticalScrollInput } from "./chat/chat-scroll-motion";
+import {
+  getTranscriptResponseScrollDelta,
+  type OversizedResponseAlignment,
+} from "./chat/transcript-response-alignment";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import {
   type ChatInputContainerHandle,
@@ -32,9 +39,14 @@ import {
   filterLaunchErrorItems,
   getFirstUserMessageId,
   resolveLastPromptControls,
+  type TranscriptVisibilityUpdateSource,
 } from "@/components/task/chat/message-list-shared";
 import { AnchoredLastPromptBar } from "@/components/task/chat/anchored-last-prompt-bar";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import {
+  isVisualViewportKeyboardOpen,
+  useVisualViewportOffset,
+} from "@/hooks/use-visual-viewport-offset";
 import { useIsTaskArchived } from "./task-archived-context";
 import { useChatPanelState } from "./chat/use-chat-panel-state";
 import { ChatInputArea, useSubmitHandler, useChatPanelHandlers } from "./chat/chat-input-area";
@@ -78,8 +90,121 @@ import { WipQueueStatus } from "./wip-queue-status";
 import { useLateClarificationMessage } from "@/hooks/use-late-clarification-message";
 import { JumpToLatestButton } from "./chat/jump-to-latest-button";
 import { ConversationUsageDisplay } from "./chat/conversation-usage-display";
+import {
+  DOCKED_CHAT_COMPOSER_GAP_PX,
+  getDockedChatInputAllocation,
+} from "./chat/chat-input-area-docked-layout";
 
 const EMPTY_WINDOW_MESSAGES: Message[] = [];
+const CHAT_MESSAGE_LIST_SELECTOR = ".chat-message-list";
+
+type DockedComposerLayout = {
+  maxHeight: number;
+  bottomReservation: number;
+  topReservation: number;
+};
+
+type DockedResponseAlignment = OversizedResponseAlignment | null;
+
+// Keep a full touch target and the panel borders above the keyboard.
+function dockedTranscriptReservation(available: number) {
+  return Math.min(80, Math.max(0, available - 48));
+}
+
+function transcriptReservation(layout: DockedComposerLayout | undefined) {
+  return layout ? dockedTranscriptReservation : 80;
+}
+
+function shouldDockTaskComposer(isMobile: boolean, keyboardOpen: boolean): boolean {
+  return isMobile && keyboardOpen;
+}
+
+function isLatestResponseVisible(panel: HTMLElement | null): boolean {
+  const transcript = panel?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+  const responses = transcript?.querySelectorAll<HTMLElement>(
+    "[data-agent-message-body][data-message-id]",
+  );
+  const latestResponse = responses?.[responses.length - 1];
+  if (!transcript || !latestResponse) return false;
+  const transcriptBounds = transcript.getBoundingClientRect();
+  const responseBounds = latestResponse.getBoundingClientRect();
+  return (
+    responseBounds.top >= transcriptBounds.top - 1 &&
+    responseBounds.bottom <= transcriptBounds.bottom + 1
+  );
+}
+
+function useDockedComposerLayout(
+  panelRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): DockedComposerLayout | undefined {
+  const [layout, setLayout] = useState<DockedComposerLayout>();
+  const topReservationRef = useRef(0);
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      topReservationRef.current = 0;
+      return;
+    }
+    const panel = panelRef.current;
+    const viewport = window.visualViewport;
+    if (!panel || !viewport) {
+      topReservationRef.current = 0;
+      return;
+    }
+
+    let active = true;
+    const update = () => {
+      const transcript = panel.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+      if (!active || !transcript) return;
+      const visibleBottom = viewport.offsetTop + viewport.height;
+      const baseTranscriptTop = transcript.getBoundingClientRect().top - topReservationRef.current;
+      const allocation = getDockedChatInputAllocation(
+        visibleBottom,
+        baseTranscriptTop,
+        viewport.offsetTop,
+      );
+      topReservationRef.current = allocation.topReservation;
+      const bottomReservation = Math.max(
+        0,
+        Math.ceil(
+          panel.getBoundingClientRect().bottom - visibleBottom + DOCKED_CHAT_COMPOSER_GAP_PX,
+        ),
+      );
+      setLayout((current) =>
+        current?.maxHeight === allocation.maxHeight &&
+        current?.bottomReservation === bottomReservation &&
+        current?.topReservation === allocation.topReservation
+          ? current
+          : {
+              maxHeight: allocation.maxHeight,
+              bottomReservation,
+              topReservation: allocation.topReservation,
+            },
+      );
+    };
+
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    const transcript = panel.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+    if (transcript) observer.observe(transcript);
+    const frame = requestAnimationFrame(update);
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [enabled, panelRef]);
+
+  return enabled ? layout : undefined;
+}
 
 /** Returns a `clarificationKey` that increments each time a pending
  * clarification is resolved, letting the composer reset its input state for
@@ -1425,19 +1550,215 @@ function SessionChatPanel({
     !windowMessages.some((message) => message.id === lastPromptMessage.id),
   );
   const [lastPromptEdge, setLastPromptEdge] = useState<LastPromptEdge>("visible");
+  const wasAtLatestRef = useRef(false);
+  const dockedComposerActiveRef = useRef(false);
+  const dockedResponseAlignmentRef = useRef<DockedResponseAlignment>(null);
+  const userTranscriptScrollIntentUntilRef = useRef(0);
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const viewport = useVisualViewportOffset();
+  const dockedComposerLayout = useDockedComposerLayout(
+    panelRef,
+    shouldDockTaskComposer(isMobile, viewport.keyboardOpen),
+  );
   const [latestVisibilitySessionId, setLatestVisibilitySessionId] = useState<string | null>(null);
+  const [latestVisibilityRevision, setLatestVisibilityRevision] = useState(0);
   const onLatestVisibilityChange = useCallback(
-    (isVisible: boolean) => {
-      setLatestVisibilitySessionId(isVisible ? resolvedSessionId : null);
+    (hasContentBelow: boolean, source: TranscriptVisibilityUpdateSource) => {
+      const docked = dockedComposerActiveRef.current;
+      const userScroll =
+        source === "scroll" && performance.now() < userTranscriptScrollIntentUntilRef.current;
+      if (!docked || source === "initial" || (source === "scroll" && userScroll)) {
+        wasAtLatestRef.current = !hasContentBelow;
+      }
+      if (!docked && source === "scroll") {
+        dockedResponseAlignmentRef.current = null;
+      }
+      if (docked && source === "scroll" && userScroll) {
+        userTranscriptScrollIntentUntilRef.current = 0;
+        const alignment: DockedResponseAlignment = hasContentBelow ? null : "end";
+        if (dockedResponseAlignmentRef.current !== alignment) {
+          dockedResponseAlignmentRef.current = alignment;
+          setLatestVisibilityRevision((revision) => revision + 1);
+        }
+      }
+      setLatestVisibilitySessionId(hasContentBelow ? resolvedSessionId : null);
     },
     [resolvedSessionId],
   );
+  useEffect(() => {
+    if (!isMobile) return;
+    const visualViewport = window.visualViewport;
+    if (!visualViewport) return;
+    const capturePreKeyboardPosition = () => {
+      if (
+        !isVisualViewportKeyboardOpen(
+          window.innerHeight,
+          visualViewport.height,
+          visualViewport.scale,
+        )
+      ) {
+        return;
+      }
+      if (dockedResponseAlignmentRef.current === "end") {
+        wasAtLatestRef.current = true;
+        return;
+      }
+      const responseVisible = isLatestResponseVisible(panelRef.current);
+      wasAtLatestRef.current = responseVisible;
+      dockedResponseAlignmentRef.current = responseVisible ? "start" : null;
+    };
+    visualViewport.addEventListener("resize", capturePreKeyboardPosition, { capture: true });
+    return () =>
+      visualViewport.removeEventListener("resize", capturePreKeyboardPosition, { capture: true });
+  }, [isMobile, panelRef]);
+  useLayoutEffect(() => {
+    const active = shouldDockTaskComposer(isMobile, viewport.keyboardOpen);
+    dockedComposerActiveRef.current = active;
+    if (active && wasAtLatestRef.current && dockedResponseAlignmentRef.current === null) {
+      dockedResponseAlignmentRef.current = "start";
+    }
+  }, [isMobile, viewport.keyboardOpen]);
+  useEffect(() => {
+    if (!shouldDockTaskComposer(isMobile, viewport.keyboardOpen)) return;
+    const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+    if (!transcript) return;
+    let touchY: number | undefined;
+    const noteUserScrollIntent = () => {
+      userTranscriptScrollIntentUntilRef.current = performance.now() + 300;
+      if (dockedResponseAlignmentRef.current === null) return;
+      dockedResponseAlignmentRef.current = null;
+      setLatestVisibilityRevision((revision) => revision + 1);
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (
+        event.deltaY !== 0 &&
+        !isNestedVerticalScrollInput(event.target, transcript, event.deltaY < 0 ? "up" : "down")
+      ) {
+        noteUserScrollIntent();
+      }
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      touchY = event.touches[0]?.clientY;
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      const nextY = event.touches[0]?.clientY;
+      if (touchY === undefined || nextY === undefined) return;
+      if (Math.abs(nextY - touchY) >= 8) {
+        const direction = nextY > touchY ? "up" : "down";
+        touchY = nextY;
+        if (!isNestedVerticalScrollInput(event.target, transcript, direction)) {
+          noteUserScrollIntent();
+        }
+      }
+    };
+    const onTouchEnd = () => {
+      touchY = undefined;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        event.defaultPrevented ||
+        (target instanceof Element &&
+          target !== transcript &&
+          target.closest(
+            'button, input, select, textarea, a[href], [role="button"], [contenteditable]:not([contenteditable="false"])',
+          ))
+      ) {
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp", " "].includes(event.key)) {
+        noteUserScrollIntent();
+      }
+    };
+    transcript.addEventListener("wheel", onWheel, { passive: true });
+    transcript.addEventListener("touchstart", onTouchStart, { passive: true });
+    transcript.addEventListener("touchmove", onTouchMove, { passive: true });
+    transcript.addEventListener("touchend", onTouchEnd);
+    transcript.addEventListener("touchcancel", onTouchEnd);
+    transcript.addEventListener("keydown", onKeyDown);
+    return () => {
+      transcript.removeEventListener("wheel", onWheel);
+      transcript.removeEventListener("touchstart", onTouchStart);
+      transcript.removeEventListener("touchmove", onTouchMove);
+      transcript.removeEventListener("touchend", onTouchEnd);
+      transcript.removeEventListener("touchcancel", onTouchEnd);
+      transcript.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMobile, panelRef, viewport.keyboardOpen]);
+  useEffect(() => {
+    if (
+      !shouldDockTaskComposer(isMobile, viewport.keyboardOpen) ||
+      dockedResponseAlignmentRef.current === null
+    )
+      return;
+    const alignLatestResponse = () => {
+      const alignment = dockedResponseAlignmentRef.current;
+      if (!alignment) return;
+      const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+      const responses = transcript?.querySelectorAll<HTMLElement>(
+        "[data-agent-message-body][data-message-id]",
+      );
+      const latestResponse = responses?.[responses.length - 1];
+      if (!transcript || !latestResponse) return;
+      const transcriptBounds = transcript.getBoundingClientRect();
+      const responseBounds = latestResponse.getBoundingClientRect();
+      const scrollDelta = getTranscriptResponseScrollDelta(
+        responseBounds,
+        transcriptBounds,
+        8,
+        alignment,
+      );
+      if (Math.abs(scrollDelta) > 1) transcript.scrollTop += scrollDelta;
+    };
+    let timer = 0;
+    const scheduleAlignment = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = 0;
+        alignLatestResponse();
+      }, 100);
+    };
+    const handleAlignmentTrigger = () => scheduleAlignment();
+    const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+    if (!transcript) return;
+    const observer = new ResizeObserver(handleAlignmentTrigger);
+    observer.observe(transcript);
+    const contentObserver = new MutationObserver(handleAlignmentTrigger);
+    contentObserver.observe(transcript, { childList: true, subtree: true, characterData: true });
+    const responses = transcript.querySelectorAll<HTMLElement>(
+      "[data-agent-message-body][data-message-id]",
+    );
+    const latestResponse = responses[responses.length - 1];
+    if (latestResponse) observer.observe(latestResponse);
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener("resize", handleAlignmentTrigger);
+    visualViewport?.addEventListener("scroll", handleAlignmentTrigger);
+    window.addEventListener("resize", handleAlignmentTrigger);
+    transcript.addEventListener("scroll", handleAlignmentTrigger, { passive: true });
+    scheduleAlignment();
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      observer.disconnect();
+      contentObserver.disconnect();
+      visualViewport?.removeEventListener("resize", handleAlignmentTrigger);
+      visualViewport?.removeEventListener("scroll", handleAlignmentTrigger);
+      window.removeEventListener("resize", handleAlignmentTrigger);
+      transcript.removeEventListener("scroll", handleAlignmentTrigger);
+    };
+  }, [
+    dockedComposerLayout?.maxHeight,
+    isMobile,
+    latestVisibilityRevision,
+    panelRef,
+    viewport.keyboardOpen,
+    viewport.viewportHeight,
+    viewport.viewportTop,
+  ]);
   const showJumpToLatest =
     Boolean(resolvedSessionId) && latestVisibilitySessionId === resolvedSessionId;
   const showAnchoredPromptBar = useAppStore((state) => state.userSettings.showAnchoredPromptBar);
   const showScrollToLastPrompt = useAppStore((state) => state.userSettings.showScrollToLastPrompt);
   const showScrollToStart = useAppStore((state) => state.userSettings.showScrollToStart);
-  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   // The anchored bar is a desktop-only, fine-pointer affordance; coarse
   // pointers use the compact scroll control instead.
   const showAnchoredBar = isFinePointer && !isMobile && showAnchoredPromptBar;
@@ -1543,11 +1864,8 @@ function SessionChatPanel({
   const navigateSearchHit = useCallback(
     (id: string) => {
       if (!messageListRef.current?.scrollToMessage(id, { align: "center" })) return null;
-      return (
-        panelRef.current?.querySelector<HTMLElement>(
-          `.chat-message-list [id="msg-${CSS.escape(id)}"]`,
-        ) ?? null
-      );
+      const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+      return transcript ? findMessageRow(transcript, id) : null;
     },
     [messageListRef],
   );
@@ -1574,6 +1892,7 @@ function SessionChatPanel({
       messagesLoading={messagesLoading}
       onDeliveryReconciled={retryHistory}
       session={session}
+      sessionId={resolvedSessionId}
       messages={[...allMessages, ...footerActionMessages]}
       taskId={taskId}
       enabled={!isArchived && !launchErrorOwned}
@@ -1601,6 +1920,7 @@ function SessionChatPanel({
             padding={false}
             scroll={false}
             className="relative flex min-h-0 flex-col overflow-hidden"
+            style={{ paddingTop: dockedComposerLayout?.topReservation }}
           >
             <div className="flex min-h-0 flex-1 flex-col">
               {resolvedSessionId ? (
@@ -1643,6 +1963,10 @@ function SessionChatPanel({
                     lastPromptUnloaded={unloadedLastPrompt}
                     onLastPromptEdgeChange={setLastPromptEdge}
                     onLatestVisibilityChange={onLatestVisibilityChange}
+                    preserveLatestResponseOnResize={shouldDockTaskComposer(
+                      isMobile,
+                      viewport.keyboardOpen,
+                    )}
                     firstMessageId={firstMessageId}
                     onFirstMessageHiddenChange={setIsFirstMessageHidden}
                     anchoredBarHeight={showAnchoredBar && canMountBar ? anchoredBarHeight : 0}
@@ -1693,7 +2017,7 @@ function SessionChatPanel({
                 allocationRef={panelRef}
                 anchorRef={panelRef}
                 reservedSiblingRefs={clarificationReservations}
-                reservedHeightPx={80}
+                reservedHeightPx={transcriptReservation(dockedComposerLayout)}
               />
             )}
             <div ref={chatFooterRef} className="shrink-0">
@@ -1721,6 +2045,8 @@ function SessionChatPanel({
                 showAgentStartHint={showAgentStartHint}
                 launchErrorOwned={launchErrorOwned}
                 subscriptionUsage={subscriptionUsage}
+                keyboardDockedMaxHeight={dockedComposerLayout?.maxHeight}
+                keyboardBottomReservation={dockedComposerLayout?.bottomReservation}
               />
             </div>
           </ComposerFooterAllocation>
@@ -1758,6 +2084,8 @@ type ChatFooterProps = {
   launchErrorOwned: boolean;
   /** Antigravity personal sessions show the subscription cost guidance. */
   subscriptionUsage: boolean;
+  keyboardDockedMaxHeight?: number;
+  keyboardBottomReservation?: number;
 };
 
 /**
@@ -1789,6 +2117,8 @@ function ChatFooter({
   showAgentStartHint,
   launchErrorOwned,
   subscriptionUsage,
+  keyboardDockedMaxHeight,
+  keyboardBottomReservation,
 }: ChatFooterProps) {
   const { t } = useTranslation();
   if (isArchived) {
@@ -1833,6 +2163,8 @@ function ChatFooter({
       statusTaskId={statusTaskId}
       showAgentStartHint={showAgentStartHint}
       launchErrorOwned={launchErrorOwned}
+      keyboardDockedMaxHeight={keyboardDockedMaxHeight}
+      keyboardBottomReservation={keyboardBottomReservation}
     />
   );
 }

@@ -1,0 +1,68 @@
+Command, from the isolated plugin checkout:
+
+```bash
+TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+CARGO_HOME=/tmp/session-cost-cargo-home \
+CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+GOFLAGS=-modfile=/tmp/session-cost-ownership.mod \
+make sdk-check test vet
+```
+
+Result: passed. The SDK compatibility check accepted SDK 0.9.0 with the existing minimum Host 0.109.0. All 12 Rust reader tests passed; all 86 Node tests passed; package verifier and release-version negative checks passed; `go test ./server/...` and `go vet ./server/...` passed.
+
+Separate checks:
+
+```bash
+TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+CARGO_HOME=/tmp/session-cost-cargo-home \
+CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+GOFLAGS=-modfile=/tmp/session-cost-ownership.mod \
+go test -count=1 ./server/...
+```
+
+Result: passed (`kandev-plugin-session-cost/server`, 1.732s).
+
+```bash
+go test -trimpath ./...
+```
+
+Run from the core `pluginsdk/` directory, without a module override. All SDK, SDK-check command, and compatibility package tests passed.
+
+Targeted regressions for collector disable/reactivation, disable during ownership publication, and live-to-saved toolbar pending state passed 10 consecutive runs.
+
+The paired plugin test used `/tmp/session-cost-ownership.mod` only as a private local override; its SHA-256 is `bcec8b81e5ee7aa4254407f293357f2a7d277729d6adae1a2563cdac636bb746`. Public SDK pin and manifest Host floor remain unchanged.
+
+Private full package-check output: `/tmp/session-cost-integrate-plugin-checks.log` (SHA-256 `05607a9c9295061315175193b164152976f638f889219e850957ec9881a42e4c`). Private standalone server output: `/tmp/session-cost-integrate-server-tests.log` (SHA-256 `9733a4ac89f9987465f13811c25c23985751da4389f49b34bdc6b2c7b61712dd`).
+
+Latest check after snapshot retention and preparation-continuation changes:
+
+```bash
+TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+CARGO_HOME=/tmp/session-cost-cargo-home \
+CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+GOFLAGS=-trimpath\ -modfile=/tmp/session-cost-ownership.mod \
+make test vet check-format
+```
+
+Result: passed. Rust reader tests passed 12/12; server tests passed; Node tests passed 86/86; package and release-version negative checks passed; `go vet ./server/...` and `make check-format` passed. The core SDK suite passed with `go test ./...` from `pluginsdk/` without an override, and the proto-generation check passed. The private SDK override is only used for local plugin pairing; public SDK and Host-version pins are unchanged.
+
+Recheck after resumed-import outcome accounting was fixed (plugin checkout):
+
+```bash
+TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+CARGO_HOME=/tmp/session-cost-cargo-home \
+CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+KANDEV_PACK_ROOT=/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev \
+GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' \
+make sdk-check test vet
+```
+
+Result: passed on the updated plugin source. SDK compatibility accepted SDK
+0.9.0 with Host floor 0.109.0; Rust reader tests passed 12/12, server tests
+passed, Node tests passed 86/86, package and release-version verifier checks
+passed, and `go vet ./server/...` passed. This check did not rebuild the paired
+package.

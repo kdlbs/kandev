@@ -1,0 +1,163 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'TestLateSubagentProjection|TestLateSubagentRootProtocolUpdateAfterCompletion|TestLateSubagentChildProtocolIDStableAcrossRootToolCall|TestLateSubagentShellOwnershipValidation|TestIncrementalShell|TestCanonicalConversationReceipt|TestReceiveAndProjectCanonicalBatchAtomic' -v
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic/sqlite
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic/postgres
+    agent_delivery_combined_projection_test.go:126: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestReceiveAndProjectCanonicalBatchAtomic (0.28s)
+    --- PASS: TestReceiveAndProjectCanonicalBatchAtomic/sqlite (0.28s)
+    --- SKIP: TestReceiveAndProjectCanonicalBatchAtomic/postgres (0.00s)
+=== RUN   TestCanonicalConversationReceipt
+=== RUN   TestCanonicalConversationReceipt/sqlite
+=== RUN   TestCanonicalConversationReceipt/sqlite/new-turn
+=== RUN   TestCanonicalConversationReceipt/sqlite/existing-turn
+=== RUN   TestCanonicalConversationReceipt/postgres
+=== RUN   TestCanonicalConversationReceipt/postgres/new-turn
+    agent_delivery_conversation_receipt_test.go:29: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestCanonicalConversationReceipt/postgres/existing-turn
+    agent_delivery_conversation_receipt_test.go:29: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceipt (0.27s)
+    --- PASS: TestCanonicalConversationReceipt/sqlite (0.27s)
+        --- PASS: TestCanonicalConversationReceipt/sqlite/new-turn (0.14s)
+        --- PASS: TestCanonicalConversationReceipt/sqlite/existing-turn (0.13s)
+    --- PASS: TestCanonicalConversationReceipt/postgres (0.00s)
+        --- SKIP: TestCanonicalConversationReceipt/postgres/new-turn (0.00s)
+        --- SKIP: TestCanonicalConversationReceipt/postgres/existing-turn (0.00s)
+=== RUN   TestCanonicalConversationReceiptRollback
+=== RUN   TestCanonicalConversationReceiptRollback/sqlite
+=== RUN   TestCanonicalConversationReceiptRollback/postgres
+    agent_delivery_conversation_receipt_test.go:116: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceiptRollback (0.14s)
+    --- PASS: TestCanonicalConversationReceiptRollback/sqlite (0.14s)
+    --- SKIP: TestCanonicalConversationReceiptRollback/postgres (0.00s)
+=== RUN   TestCanonicalConversationReceiptThinking
+=== RUN   TestCanonicalConversationReceiptThinking/sqlite
+=== RUN   TestCanonicalConversationReceiptThinking/postgres
+    agent_delivery_conversation_receipt_test.go:145: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceiptThinking (0.13s)
+    --- PASS: TestCanonicalConversationReceiptThinking/sqlite (0.13s)
+    --- SKIP: TestCanonicalConversationReceiptThinking/postgres (0.00s)
+=== RUN   TestIncrementalShellIdentityChangeRequiresFreshCheckpoint
+=== RUN   TestIncrementalShellIdentityChangeRequiresFreshCheckpoint/false
+=== RUN   TestIncrementalShellIdentityChangeRequiresFreshCheckpoint/true
+--- PASS: TestIncrementalShellIdentityChangeRequiresFreshCheckpoint (0.31s)
+    --- PASS: TestIncrementalShellIdentityChangeRequiresFreshCheckpoint/false (0.15s)
+    --- PASS: TestIncrementalShellIdentityChangeRequiresFreshCheckpoint/true (0.16s)
+=== RUN   TestIncrementalShellPostgresToolStart
+    agent_delivery_shell_postgres_test.go:17: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestIncrementalShellPostgresToolStart (0.00s)
+=== RUN   TestIncrementalShellPostgresProjection
+    agent_delivery_shell_postgres_test.go:45: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestIncrementalShellPostgresProjection (0.00s)
+=== RUN   TestIncrementalShellPostgresOrdinaryReplacement
+    agent_delivery_shell_postgres_test.go:89: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestIncrementalShellPostgresOrdinaryReplacement (0.00s)
+=== RUN   TestIncrementalShellDetailSnapshot
+--- PASS: TestIncrementalShellDetailSnapshot (0.14s)
+=== RUN   TestIncrementalShellProjectionCrashReplay
+--- PASS: TestIncrementalShellProjectionCrashReplay (0.15s)
+=== RUN   TestIncrementalShellRetentionPrunesProjectedBodies
+--- PASS: TestIncrementalShellRetentionPrunesProjectedBodies (0.15s)
+=== RUN   TestIncrementalShellRemovedPayloadCannotResurrect
+--- PASS: TestIncrementalShellRemovedPayloadCannotResurrect (0.14s)
+=== RUN   TestIncrementalShellProjectionUpdatesTitleAndContent
+--- PASS: TestIncrementalShellProjectionUpdatesTitleAndContent (0.13s)
+=== RUN   TestIncrementalShellOrdinaryReplacementRetiresChunks
+=== RUN   TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_false_bytes_17
+=== RUN   TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_false_bytes_8192
+=== RUN   TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_true_bytes_17
+=== RUN   TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_true_bytes_8192
+--- PASS: TestIncrementalShellOrdinaryReplacementRetiresChunks (0.59s)
+    --- PASS: TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_false_bytes_17 (0.16s)
+    --- PASS: TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_false_bytes_8192 (0.15s)
+    --- PASS: TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_true_bytes_17 (0.14s)
+    --- PASS: TestIncrementalShellOrdinaryReplacementRetiresChunks/receipt_true_bytes_8192 (0.14s)
+=== RUN   TestIncrementalShellProjectedMetadataUpdateKeepsChunks
+--- PASS: TestIncrementalShellProjectedMetadataUpdateKeepsChunks (0.15s)
+=== RUN   TestIncrementalShellPostgresSnapshotDuringReplacement
+    agent_delivery_shell_snapshot_postgres_test.go:16: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestIncrementalShellPostgresSnapshotDuringReplacement (0.00s)
+=== RUN   TestLateSubagentRootProtocolUpdateAfterCompletion
+=== RUN   TestLateSubagentRootProtocolUpdateAfterCompletion/sqlite
+=== RUN   TestLateSubagentRootProtocolUpdateAfterCompletion/postgres
+    agent_delivery_subagent_ownership_test.go:25: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestLateSubagentRootProtocolUpdateAfterCompletion (0.14s)
+    --- PASS: TestLateSubagentRootProtocolUpdateAfterCompletion/sqlite (0.14s)
+    --- SKIP: TestLateSubagentRootProtocolUpdateAfterCompletion/postgres (0.00s)
+=== RUN   TestLateSubagentChildProtocolIDStableAcrossRootToolCall
+=== RUN   TestLateSubagentChildProtocolIDStableAcrossRootToolCall/sqlite
+=== RUN   TestLateSubagentChildProtocolIDStableAcrossRootToolCall/postgres
+    agent_delivery_subagent_ownership_test.go:59: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestLateSubagentChildProtocolIDStableAcrossRootToolCall (0.15s)
+    --- PASS: TestLateSubagentChildProtocolIDStableAcrossRootToolCall/sqlite (0.15s)
+    --- SKIP: TestLateSubagentChildProtocolIDStableAcrossRootToolCall/postgres (0.00s)
+=== RUN   TestLateSubagentShellOwnershipValidation
+=== RUN   TestLateSubagentShellOwnershipValidation/sqlite
+=== RUN   TestLateSubagentShellOwnershipValidation/sqlite/existing_child_shell_row_rejects_conflicting_start
+=== RUN   TestLateSubagentShellOwnershipValidation/sqlite/unresolved_child_shell_output_does_not_mutate_card
+=== RUN   TestLateSubagentShellOwnershipValidation/postgres
+=== RUN   TestLateSubagentShellOwnershipValidation/postgres/existing_child_shell_row_rejects_conflicting_start
+    agent_delivery_subagent_ownership_test.go:109: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentShellOwnershipValidation/postgres/unresolved_child_shell_output_does_not_mutate_card
+    agent_delivery_subagent_ownership_test.go:152: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestLateSubagentShellOwnershipValidation (0.29s)
+    --- PASS: TestLateSubagentShellOwnershipValidation/sqlite (0.29s)
+        --- PASS: TestLateSubagentShellOwnershipValidation/sqlite/existing_child_shell_row_rejects_conflicting_start (0.14s)
+        --- PASS: TestLateSubagentShellOwnershipValidation/sqlite/unresolved_child_shell_output_does_not_mutate_card (0.14s)
+    --- PASS: TestLateSubagentShellOwnershipValidation/postgres (0.00s)
+        --- SKIP: TestLateSubagentShellOwnershipValidation/postgres/existing_child_shell_row_rejects_conflicting_start (0.00s)
+        --- SKIP: TestLateSubagentShellOwnershipValidation/postgres/unresolved_child_shell_output_does_not_mutate_card (0.00s)
+=== RUN   TestLateSubagentProjection
+=== RUN   TestLateSubagentProjection/sqlite
+=== RUN   TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn
+=== RUN   TestLateSubagentProjection/sqlite/execution_scoping_and_successor_preservation
+=== RUN   TestLateSubagentProjection/sqlite/missing_conflicting_and_cross-owner_ownership_stays_unresolved
+=== RUN   TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay
+=== RUN   TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay/child-first
+=== RUN   TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay/root-first
+=== RUN   TestLateSubagentProjection/sqlite/existing_incompatible_canonical_ID_creates_no_phantom_turn
+=== RUN   TestLateSubagentProjection/sqlite/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry
+=== RUN   TestLateSubagentProjection/postgres
+=== RUN   TestLateSubagentProjection/postgres/proven_origin_persists_once_without_a_new_turn
+    agent_delivery_subagent_test.go:165: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/execution_scoping_and_successor_preservation
+    agent_delivery_subagent_test.go:303: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/missing_conflicting_and_cross-owner_ownership_stays_unresolved
+    agent_delivery_subagent_test.go:385: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay
+=== RUN   TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay/child-first
+    agent_delivery_subagent_test.go:488: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay/root-first
+    agent_delivery_subagent_test.go:488: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/existing_incompatible_canonical_ID_creates_no_phantom_turn
+    agent_delivery_subagent_test.go:558: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry
+    agent_delivery_subagent_test.go:595: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestLateSubagentProjection (1.12s)
+    --- PASS: TestLateSubagentProjection/sqlite (1.12s)
+        --- PASS: TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn (0.16s)
+        --- PASS: TestLateSubagentProjection/sqlite/execution_scoping_and_successor_preservation (0.15s)
+        --- PASS: TestLateSubagentProjection/sqlite/missing_conflicting_and_cross-owner_ownership_stays_unresolved (0.14s)
+        --- PASS: TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay (0.32s)
+            --- PASS: TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay/child-first (0.17s)
+            --- PASS: TestLateSubagentProjection/sqlite/protocol_collision_preserves_both_owners_in_both_orders_and_replay/root-first (0.15s)
+        --- PASS: TestLateSubagentProjection/sqlite/existing_incompatible_canonical_ID_creates_no_phantom_turn (0.20s)
+        --- PASS: TestLateSubagentProjection/sqlite/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry (0.16s)
+    --- PASS: TestLateSubagentProjection/postgres (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/proven_origin_persists_once_without_a_new_turn (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/execution_scoping_and_successor_preservation (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/missing_conflicting_and_cross-owner_ownership_stays_unresolved (0.00s)
+        --- PASS: TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay (0.00s)
+            --- SKIP: TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay/child-first (0.00s)
+            --- SKIP: TestLateSubagentProjection/postgres/protocol_collision_preserves_both_owners_in_both_orders_and_replay/root-first (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/existing_incompatible_canonical_ID_creates_no_phantom_turn (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry (0.00s)
+=== RUN   TestIncrementalShellStorageEndurance
+    incremental_shell_endurance_test.go:82: new_text_bytes=115200 journal_serialized_bytes=15127591 inbox_serialized_bytes=10172802 canonical_chunk_write_bytes=18620160 envelope_bytes=7334731
+    incremental_shell_endurance_test.go:86: canonical_head_metadata_write_bytes=2388403 message_metadata_write_bytes=1792800 effect_rows=7200
+    incremental_shell_endurance_test.go:94: fixture_file=endurance.bbolt size_bytes=33558528 (size, not cumulative physical writes)
+    incremental_shell_endurance_test.go:94: fixture_file=session-test.db size_bytes=18579456 (size, not cumulative physical writes)
+    incremental_shell_endurance_test.go:94: fixture_file=session-test.db-wal size_bytes=4635032 (size, not cumulative physical writes)
+--- PASS: TestIncrementalShellStorageEndurance (73.31s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	77.689s
+Result: exit=0

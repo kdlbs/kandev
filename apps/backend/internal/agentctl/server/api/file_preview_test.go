@@ -88,3 +88,54 @@ func TestFilePreviewHTTPFailedMetadataWritesReleasePool(t *testing.T) {
 		t.Fatalf("orphaned metadata filled the pool: %d %s", response.Code, response.Body.String())
 	}
 }
+
+func TestFilePreviewHTTPRange(t *testing.T) {
+	server, manager, root := newWorkspacePreviewServer(t)
+	t.Cleanup(func() { _ = manager.StopForTeardown(context.Background()) })
+	path := filepath.Join(root, "large.dat")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for off, value := range map[int64]string{0: "abcd", (1 << 30) - 4: "wxyz"} {
+		if _, err = f.WriteAt([]byte(value), off); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = f.Close()
+	call := func(op, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRecorder()
+		server.Router().ServeHTTP(r, httptest.NewRequest(http.MethodPost, "/api/v1/workspace/file-preview/"+op, bytes.NewBufferString(body)))
+		return r
+	}
+	r := call("prepare", `{"path":"large.dat","read_mode":"range"}`)
+	var meta struct {
+		Token string
+		Mode  string `json:"read_mode"`
+	}
+	if json.Unmarshal(r.Body.Bytes(), &meta) != nil || meta.Mode != "range" || meta.Token == "" {
+		t.Fatalf("range admission: %d %s", r.Code, r.Body)
+	}
+	prefix := `{"token":"` + meta.Token + `"`
+	if call("read", prefix+"}").Body.Len() != 0 {
+		t.Fatal("wrong mode")
+	}
+	for _, args := range []string{`"length":1`, `"offset":-1,"length":1`, `"offset":0,"length":262145`, `"offset":1073741824,"length":1`, `"offset":0.2,"length":2`, `"offset":9223372036854775808,"length":3`} {
+		r = call("range", prefix+","+args+"}")
+		if r.Result().Trailer.Get("X-Kandev-Preview-Result") == "complete" {
+			t.Fatal(args)
+		}
+	}
+	for offset, want := range map[string]string{"1073741822": "yz", "1": "bc"} {
+		r = call("range", prefix+`,"offset":`+offset+`,"length":2}`)
+		if r.Body.String() != want || r.Result().Trailer.Get("X-Kandev-Preview-Result") != "complete" {
+			t.Fatalf("range %s: %s", offset, r.Body)
+		}
+	}
+	if err := os.Truncate(path, 10); err != nil {
+		t.Fatal(err)
+	}
+	if call("range", prefix+`,"offset":0,"length":1}`).Body.Len() != 0 {
+		t.Fatal("changed file delivered")
+	}
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from "react";
+import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ChangesInlineCommitState, commitDetailTargetKey } from "./changes-inline-commit-state";
@@ -27,6 +28,7 @@ import type { ChangesPanelTimelineContentProps } from "./changes-panel-timeline-
 type ChangesSection = ReturnType<typeof firstVisibleSection>;
 
 export type CommitSection = {
+  rootName?: string;
   sectionKey: string;
   label: string;
   testId: string;
@@ -44,11 +46,6 @@ export type HistoryExpansionState = {
   collapsedInlineDirectories: Set<string>;
   setCollapsedInlineDirectories: Dispatch<SetStateAction<Set<string>>>;
   focusRequest?: ChangesTimelineFocusRequest;
-};
-
-export type HistoryRows = {
-  before: ChangesHistoryTimelineRow[];
-  after: ChangesHistoryTimelineRow[];
 };
 
 export function useCommitSections(props: ChangesPanelTimelineContentProps): CommitSection[] {
@@ -71,7 +68,7 @@ export function useCommitSections(props: ChangesPanelTimelineContentProps): Comm
       prFileCount: props.prFiles.length,
     });
 
-    return createCommitSections({
+    const sections = createCommitSections({
       isDiverged,
       showCommitsList,
       separated,
@@ -80,17 +77,79 @@ export function useCommitSections(props: ChangesPanelTimelineContentProps): Comm
       providerPRNumber: props.providerPRNumber,
       t,
     });
+    return sections.flatMap((section) => splitCommitSection(section, props));
   }, [
+    props.stagedRepositoryCounts,
+    props.unstagedRepositoryCounts,
+    props.prRepositoryCounts,
+    props.rootLinks,
+    props.prFiles,
     isDiverged,
     props.commits,
     props.prCommits,
     props.hasStaged,
     props.hasUnstaged,
     props.hasPRFiles,
-    props.prFiles.length,
     props.providerPRNumber,
     t,
   ]);
+}
+
+function rootHasChanges(props: ChangesPanelTimelineContentProps, name: string) {
+  return !!(props.stagedRepositoryCounts?.[name] || props.unstagedRepositoryCounts?.[name]);
+}
+
+function rootPRGroups(props: ChangesPanelTimelineContentProps) {
+  const identities = new Map<string, { name: string; number?: number }>();
+  for (const [name, links] of props.rootLinks ?? []) {
+    if (name === null) continue;
+    for (const pr of links)
+      if (pr.prKey)
+        identities.set(pr.prKey, { name, number: links.length > 1 ? pr.pr_number : undefined });
+  }
+  return groupByRepositoryName(props.prFiles, (file) => file.prKey ?? file.repository_name).map(
+    ({ repositoryName: key, items }) => {
+      const stamp = items[0].repository_name ?? "";
+      const identity = identities.get(key);
+      return {
+        name: identity?.name ?? stamp,
+        number: identity?.number,
+        items,
+        key,
+        count: props.prRepositoryCounts?.[stamp] ?? items.length,
+      };
+    },
+  );
+}
+
+function splitCommitSection(
+  section: CommitSection,
+  props: ChangesPanelTimelineContentProps,
+): CommitSection[] {
+  const groups = groupByRepositoryName(section.commits, (commit) => commit.repository_name);
+  if (!groups.some((group) => group.repositoryName)) return [section];
+  const files = rootPRGroups(props);
+  return groups.map(({ repositoryName: name, items }) => {
+    const count = files.reduce(
+      (total, group) => total + (group.name === name ? group.count : 0),
+      0,
+    );
+    const dirty = rootHasChanges(props, name);
+    const first = firstVisibleSection({
+      hasPRFiles: count > 0,
+      prFileCount: count,
+      hasStaged: false,
+      hasUnstaged: dirty,
+      showCommitsList: true,
+    });
+    return {
+      ...section,
+      commits: items,
+      rootName: name,
+      sectionKey: JSON.stringify([section.sectionKey, name]),
+      defaultCollapsed: !section.showActions || first !== "commits",
+    };
+  });
 }
 
 function createCommitSections({
@@ -228,8 +287,7 @@ function expandForComparison(
     return next;
   });
   const sectionToFocus =
-    commitSections.find((section) => section.sectionKey === "current-pr-commits") ??
-    commitSections[0];
+    commitSections.find((section) => !section.showActions) ?? commitSections[0];
   if (sectionToFocus) {
     setters.setFocusRequest({
       rowKey: changesHistorySectionRowKey(sectionToFocus.sectionKey),
@@ -274,6 +332,9 @@ export function useHistorySections({
       props.prFiles,
       props.prFileCount,
       props.prRepositoryCounts,
+      props.stagedRepositoryCounts,
+      props.unstagedRepositoryCounts,
+      props.rootLinks,
       props.fileQuery,
       t,
     ],
@@ -296,7 +357,7 @@ function createHistorySections({
   t: TFunction;
 }): ChangesHistorySectionInput[] {
   const sections: ChangesHistorySectionInput[] = [];
-  if (props.hasPRFiles) sections.push(createPRHistorySection(props, expansion, t));
+  if (props.hasPRFiles) sections.push(...createPRHistorySections(props, expansion, t));
   for (const section of commitSections) {
     sections.push(
       createCommitHistorySection(section, expansion, detailState, layout, props.fileQuery),
@@ -305,25 +366,34 @@ function createHistorySections({
   return sections;
 }
 
-function createPRHistorySection(
+function createPRHistorySections(
   props: ChangesPanelTimelineContentProps,
   expansion: HistoryExpansionState,
   t: TFunction,
-): ChangesHistorySectionInput {
-  return {
-    kind: "pr",
-    sectionKey: "pr-files",
-    label: t("task:prChanges"),
-    testId: "pr-files-section",
-    collapsed:
-      expansion.sectionOverrides.get("pr-files") ??
-      expansion.defaultCollapsedByKey.get("pr-files") ??
-      true,
-    files: props.prFiles,
-    count: props.prFileCount,
-    repositoryCounts: props.prRepositoryCounts,
-    collapsedRepositories: expansion.collapsedRepositories,
-  };
+): ChangesHistorySectionInput[] {
+  return rootPRGroups(props).map(({ name, items, key, count, number }) => {
+    const sectionKey = key ? JSON.stringify(["pr-files", key]) : "pr-files";
+    const first = firstVisibleSection({
+      hasPRFiles: true,
+      prFileCount: count,
+      hasUnstaged: rootHasChanges(props, name),
+      hasStaged: false,
+      showCommitsList: true,
+    });
+    return {
+      kind: "pr",
+      sectionKey,
+      rootName: name,
+      label: number ? `${t("task:prChanges")} #${number}` : t("task:prChanges"),
+      testId: "pr-files-section",
+      collapsed:
+        expansion.sectionOverrides.get(sectionKey) ??
+        (name ? first !== "pr" : (expansion.defaultCollapsedByKey.get("pr-files") ?? true)),
+      files: items,
+      count,
+      collapsedRepositories: expansion.collapsedRepositories,
+    };
+  });
 }
 
 function createCommitHistorySection(
@@ -335,6 +405,7 @@ function createCommitHistorySection(
 ): ChangesHistorySectionInput {
   return {
     kind: "commits",
+    rootName: section.rootName,
     sectionKey: section.sectionKey,
     label: section.label,
     testId: section.testId,
@@ -354,17 +425,10 @@ function createCommitHistorySection(
   };
 }
 
-export function useHistoryRows(
-  historySections: ChangesHistorySectionInput[],
-  hasLocalChanges: boolean,
-): HistoryRows {
-  const collapsedCommitKeys = useMemo(
-    () => getCollapsedCommitKeys(historySections),
-    [historySections],
-  );
+export function useHistoryRows(historySections: ChangesHistorySectionInput[]) {
   return useMemo(
-    () => buildHistoryRows(historySections, collapsedCommitKeys, hasLocalChanges),
-    [collapsedCommitKeys, hasLocalChanges, historySections],
+    () => buildChangesHistoryTimelineRows(historySections, getCollapsedCommitKeys(historySections)),
+    [historySections],
   );
 }
 
@@ -379,23 +443,6 @@ function getCollapsedCommitKeys(historySections: ChangesHistorySectionInput[]): 
     }
   }
   return keys;
-}
-
-function buildHistoryRows(
-  historySections: ChangesHistorySectionInput[],
-  collapsedCommitKeys: Set<string>,
-  hasLocalChanges: boolean,
-): HistoryRows {
-  const prSection = historySections.find((section) => section.kind === "pr");
-  const beforeSections = prSection && !hasLocalChanges ? [prSection] : [];
-  const afterSections = [
-    ...(prSection && hasLocalChanges ? [prSection] : []),
-    ...historySections.filter((section) => section.kind === "commits"),
-  ];
-  return {
-    before: buildChangesHistoryTimelineRows(beforeSections, collapsedCommitKeys),
-    after: buildChangesHistoryTimelineRows(afterSections, collapsedCommitKeys),
-  };
 }
 
 export function useHistoryRowRenderer(
@@ -434,7 +481,13 @@ export function useHistoryRowRenderer(
         sectionCommits={sectionCommits.get(row.sectionKey)}
         actions={actions}
         onCommitTargetMounted={onCommitTargetMounted}
-        onToggleSection={(sectionKey) => toggleHistorySection(sectionKey, expansion)}
+        onToggleSection={(sectionKey) =>
+          toggleHistorySection(
+            sectionKey,
+            expansion,
+            row.kind === "history-section" && row.collapsed,
+          )
+        }
         onToggleRepository={(sectionKey, repositoryName) => {
           const key = changesHistoryRepositoryExpansionKey(sectionKey, repositoryName);
           expansion.setCollapsedRepositories((current) => toggleSetValue(current, key));
@@ -480,11 +533,11 @@ function createHistoryActions(props: ChangesPanelTimelineContentProps) {
   };
 }
 
-function toggleHistorySection(sectionKey: string, expansion: HistoryExpansionState): void {
-  const collapsed =
-    expansion.sectionOverrides.get(sectionKey) ??
-    expansion.defaultCollapsedByKey.get(sectionKey) ??
-    true;
+function toggleHistorySection(
+  sectionKey: string,
+  expansion: HistoryExpansionState,
+  collapsed: boolean,
+): void {
   expansion.setSectionOverrides((current) => new Map(current).set(sectionKey, !collapsed));
 }
 

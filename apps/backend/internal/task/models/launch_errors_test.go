@@ -157,6 +157,7 @@ func TestLastAgentErrorNormalizesBootstrapCorrelationAndCauses(t *testing.T) {
 			"occurred_at":  "2026-09-11T10:00:00Z",
 			"phase":        "bootstrap",
 			"execution_id": strings.Repeat("e", maxLaunchErrorIDBytes+20),
+			"turn_id":      strings.Repeat("t", maxLaunchErrorIDBytes+20),
 			"attempt_id":   strings.Repeat("a", maxLaunchErrorIDBytes+20),
 			"details":      strings.Repeat("d", maxLaunchErrorDetailsBytes),
 			"causes": []map[string]interface{}{
@@ -183,6 +184,7 @@ func TestLastAgentErrorNormalizesBootstrapCorrelationAndCauses(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, LaunchErrorPhaseBootstrap, lastError.Phase)
 	require.Len(t, lastError.ExecutionID, maxLaunchErrorIDBytes)
+	require.Len(t, lastError.TurnID, maxLaunchErrorIDBytes)
 	require.Len(t, lastError.AttemptID, maxLaunchErrorIDBytes)
 	require.Len(t, lastError.Causes, 2)
 	require.Len(t, lastError.Causes[0].Detail, maxAgentErrorCauseDetailBytes)
@@ -198,6 +200,7 @@ func TestLoadLastAgentErrorIgnoresMalformedOptionalBootstrapFields(t *testing.T)
 			"occurred_at":  "2026-09-11T10:00:00Z",
 			"phase":        map[string]interface{}{"unexpected": true},
 			"execution_id": []string{"unexpected"},
+			"turn_id":      []string{"unexpected"},
 			"attempt_id":   42,
 			"causes":       "not-a-cause-list",
 		},
@@ -207,6 +210,7 @@ func TestLoadLastAgentErrorIgnoresMalformedOptionalBootstrapFields(t *testing.T)
 	require.True(t, ok)
 	require.Equal(t, "", lastError.Phase)
 	require.Equal(t, "", lastError.ExecutionID)
+	require.Equal(t, "", lastError.TurnID)
 	require.Equal(t, "", lastError.AttemptID)
 	require.Empty(t, lastError.Causes)
 }

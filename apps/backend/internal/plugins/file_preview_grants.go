@@ -7,11 +7,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 type filePreviewSource struct {
-	Read  func(context.Context, io.Writer) error
-	Close func()
+	Size      int64
+	Validate  func(context.Context) error
+	ReadRange func(context.Context, types.FilePreviewRange, io.Writer) error
+	Read      func(context.Context, io.Writer) error
+	Close     func()
 }
 
 type filePreviewGrant struct {
@@ -21,7 +25,6 @@ type filePreviewGrant struct {
 	source   *filePreviewSource
 	timer    *time.Timer
 	expires  time.Time
-	consumed bool
 	cancel   context.CancelFunc
 }
 
@@ -42,7 +45,7 @@ func (g *filePreviewGrants) add(scope filePreviewScope, revision uint64, ask boo
 	if _, err := scope.key(); err != nil {
 		return "", err
 	}
-	if source == nil || source.Read == nil || source.Close == nil {
+	if source == nil || (source.Read == nil) == (source.ReadRange == nil) || source.Close == nil {
 		return "", errFilePreviewPolicy
 	}
 	g.mu.Lock()
@@ -57,54 +60,116 @@ func (g *filePreviewGrants) add(scope filePreviewScope, revision uint64, ask boo
 		return "", errFilePreviewPolicy
 	}
 	token := uuid.NewString()
-	entry := &filePreviewGrant{scope: scope, revision: revision, ask: ask, source: source, expires: time.Now().Add(5 * time.Minute)}
+	entry := &filePreviewGrant{scope: scope, revision: revision, ask: ask, source: source}
 	g.entries[token] = entry
-	entry.timer = time.AfterFunc(5*time.Minute, func() { g.remove(token) })
+	g.renew(token, entry)
 	return token, nil
 }
 
 func (g *filePreviewGrants) read(ctx context.Context, token string, scope filePreviewScope, revision uint64, approved bool, w io.Writer) error {
+	return g.transfer(ctx, token, scope, revision, approved, w, nil)
+}
+
+func (e *filePreviewGrant) matches(scope filePreviewScope, revision uint64) bool {
+	return e != nil && e.scope == scope && e.revision == revision && e.cancel == nil && time.Now().Before(e.expires)
+}
+
+func (g *filePreviewGrants) approve(ctx context.Context, token string, scope filePreviewScope, revision uint64) error {
 	g.mu.Lock()
-	entry := g.entries[token]
-	if g.closed || entry == nil || entry.consumed || entry.scope != scope || entry.revision != revision || !time.Now().Before(entry.expires) || (entry.ask && !approved) {
+	e := g.entries[token]
+	if g.closed || !e.matches(scope, revision) || !e.ask || e.source.ReadRange == nil {
 		g.mu.Unlock()
 		return errFilePreviewPolicy
 	}
-	if g.active[scope.UserID] >= 1 || g.activeTotal >= 4 {
+	g.mu.Unlock()
+	if err := e.source.Validate(ctx); err != nil {
+		g.remove(token)
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed || g.entries[token] != e || !e.matches(scope, revision) || !e.ask {
+		return errFilePreviewPolicy
+	}
+	e.ask = false
+	return nil
+}
+
+func (e *filePreviewGrant) permits(approved bool, section *types.FilePreviewRange) bool {
+	if section == nil {
+		return e.source.Read != nil && (!e.ask || approved)
+	}
+	return !e.ask && e.source.ReadRange != nil && section.Valid(e.source.Size)
+}
+
+func (g *filePreviewGrants) transfer(ctx context.Context, token string, scope filePreviewScope, revision uint64, approved bool, w io.Writer, section *types.FilePreviewRange) error {
+	g.mu.Lock()
+	e := g.entries[token]
+	if g.closed || !e.matches(scope, revision) || !e.permits(approved, section) || g.active[scope.UserID] >= 1 || g.activeTotal >= 4 {
 		g.mu.Unlock()
 		return errFilePreviewPolicy
 	}
 	g.active[scope.UserID]++
 	g.activeTotal++
-	entry.consumed = true
+	e.timer.Stop()
 	readCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	entry.cancel = cancel
+	defer cancel()
+	e.cancel = cancel
 	g.mu.Unlock()
-	defer func() {
+	var err error
+	if section != nil {
+		err = e.source.ReadRange(readCtx, *section, w)
+	} else {
+		err = e.source.Read(readCtx, w)
+	}
+	g.mu.Lock()
+	g.activeTotal--
+	g.active[scope.UserID]--
+	if g.active[scope.UserID] == 0 {
+		delete(g.active, scope.UserID)
+	}
+	if err == nil {
+		err = readCtx.Err()
+	}
+	if g.entries[token] != e {
+		err = errFilePreviewPolicy
+	}
+	if err == nil && section != nil {
+		e.cancel = nil
+		g.renew(token, e)
+	}
+	g.mu.Unlock()
+	if err != nil || section == nil {
 		g.remove(token)
-		g.mu.Lock()
-		g.active[scope.UserID]--
-		if g.active[scope.UserID] == 0 {
-			delete(g.active, scope.UserID)
-		}
-		g.activeTotal--
-		g.mu.Unlock()
-	}()
-	return entry.source.Read(readCtx, w)
+	}
+	return err
 }
 
-func (g *filePreviewGrants) remove(token string) {
+// renew runs under the store lock. A stopped callback cannot expire a newer lease.
+func (g *filePreviewGrants) renew(token string, entry *filePreviewGrant) {
+	entry.expires = time.Now().Add(5 * time.Minute)
+	deadline := entry.expires
+	entry.timer = time.AfterFunc(5*time.Minute, func() { g.removeExpired(token, deadline) })
+}
+
+func (g *filePreviewGrants) remove(token string) { g.removeExpired(token, time.Time{}) }
+
+func (g *filePreviewGrants) removeExpired(token string, deadline time.Time) {
 	g.mu.Lock()
 	entry := g.entries[token]
+	if !deadline.IsZero() && (entry == nil || entry.cancel != nil || entry.expires != deadline) {
+		g.mu.Unlock()
+		return
+	}
 	delete(g.entries, token)
 	if entry != nil {
 		entry.timer.Stop()
-		if entry.cancel != nil {
-			entry.cancel()
-		}
 	}
 	g.mu.Unlock()
 	if entry != nil {
+		if entry.cancel != nil {
+			entry.cancel()
+		}
 		entry.source.Close()
 	}
 }

@@ -119,6 +119,40 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 	}
 }
 
+func TestDynamicRouteActionStopsAndRetriesCandidateLessRoute(t *testing.T) {
+	ctx := context.Background()
+	_, profiles, repo := openTasklessDynamicRepo(t)
+	seedDynamicRouteActionConflictFixture(t, profiles, repo)
+	session, err := repo.GetTaskSession(ctx, "session-conflict")
+	require.NoError(t, err)
+	session.ExecutionProfileID = ""
+	session.RouteState = "waiting"
+	session.RouteGeneration = 1
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	require.NoError(t, repo.SaveRouteState(ctx, dynamicruntime.RouteState{
+		SessionID: "session-conflict", LogicalProfileID: "profile-dynamic", Generation: 1,
+		ProfileVersion: 2, Status: "waiting", UpdatedAt: time.Now().UTC(),
+	}))
+	resolver := newDynamicRouteActionConflictResolver(t, profiles, repo)
+	handler := dynamicRouteActionHandler(repo, profiles, resolver, nil)
+
+	stopped, err := handler(ctx, orchestrator.RouteActionRequest{
+		SessionID: "session-conflict", Action: orchestrator.RouteActionStop, ExpectedGeneration: 1,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, stopped)
+	require.Empty(t, stopped.ExecutionProfileID)
+	require.Equal(t, "action_required", stopped.State)
+
+	retried, err := handler(ctx, orchestrator.RouteActionRequest{
+		SessionID: "session-conflict", Action: orchestrator.RouteActionRetry, ExpectedGeneration: 1,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, retried)
+	require.NotEmpty(t, retried.ExecutionProfileID)
+	require.Equal(t, int64(2), retried.RouteGeneration)
+}
+
 func seedDynamicRouteActionConflictFixture(
 	t *testing.T,
 	profiles settingsstore.Repository,

@@ -18,7 +18,9 @@ import (
 	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
+	workflowservice "github.com/kandev/kandev/internal/workflow/service"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -34,7 +36,7 @@ func (f fakeCloneURLProber) RequiresCloneURL(string) bool { return f.requires }
 // batch to evaluate rather than degrade) and the office-owned workspace-group
 // membership reader. Kept in its own file/helper rather than widening the
 // shared createTestService, whose many existing callers do not need either.
-func newRunnerSwitchTestService(t *testing.T) (*Service, *MockEventBus, *sqliterepo.Repository, *officesqlite.Repository) {
+func newRunnerSwitchTestService(t *testing.T) (*Service, *MockEventBus, *sqliterepo.Repository, *workflowrepo.Repository) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	writerConn, err := db.OpenSQLite(dbPath)
@@ -65,7 +67,8 @@ func newRunnerSwitchTestService(t *testing.T) (*Service, *MockEventBus, *sqliter
 	if err != nil {
 		t.Fatalf("failed to apply office migrations: %v", err)
 	}
-	if _, err := workflowrepo.NewWithDB(writerDB, readerDB, nil); err != nil {
+	workflows, err := workflowrepo.NewWithDB(writerDB, readerDB, nil)
+	if err != nil {
 		t.Fatalf("failed to initialize workflow repository: %v", err)
 	}
 	t.Cleanup(func() {
@@ -114,19 +117,21 @@ func newRunnerSwitchTestService(t *testing.T) (*Service, *MockEventBus, *sqliter
 	svc.SetUnitReach(unitSvc)
 	testUnits[t.Name()] = unitSvc
 	t.Cleanup(func() { delete(testUnits, t.Name()) })
-	svc.SetWorkflowStepGetter(&testWorkflowStepGetter{repo: repo})
+	workflowService := workflowservice.NewService(workflows, log)
+	t.Cleanup(func() { _ = workflowService.Close() })
+	svc.SetWorkflowStepGetter(workflowService)
 	if err := svc.StartTaskResourceCleanupWorker(context.Background()); err != nil {
 		t.Fatalf("failed to start task resource cleanup worker: %v", err)
 	}
 	t.Cleanup(svc.StopTaskResourceCleanupWorker)
-	return svc, eventBus, repo, officeRepo
+	return svc, eventBus, repo, workflows
 }
 
 // seedRunnerSwitchTask creates a workspace, workflow/step, one repository and
 // one task attached to it, returning the created task. Each call site uses
 // its own fresh newRunnerSwitchTestService database, so the fixed IDs below
 // never collide across tests.
-func seedRunnerSwitchTask(t *testing.T, svc *Service, repo *sqliterepo.Repository) *models.Task {
+func seedRunnerSwitchTask(t *testing.T, svc *Service, repo *sqliterepo.Repository, workflows *workflowrepo.Repository) *models.Task {
 	t.Helper()
 	ctx := context.Background()
 	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-runner", Name: "Runner WS"}); err != nil {
@@ -135,13 +140,18 @@ func seedRunnerSwitchTask(t *testing.T, svc *Service, repo *sqliterepo.Repositor
 	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-runner", WorkspaceID: "ws-runner", Name: "Board"}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
 	}
+	if err := workflows.CreateStep(ctx, &wfmodels.WorkflowStep{
+		ID: "step-runner", WorkflowID: "wf-runner", Name: "Backlog",
+	}); err != nil {
+		t.Fatalf("CreateStep: %v", err)
+	}
 	if err := repo.CreateRepository(ctx, &models.Repository{
 		ID: "repo-runner-a", WorkspaceID: "ws-runner", Name: "repo-a", DefaultBranch: "main",
 	}); err != nil {
 		t.Fatalf("CreateRepository: %v", err)
 	}
 	result, err := svc.CreateTask(ctx, &CreateTaskRequest{
-		WorkspaceID: "ws-runner", WorkflowID: "wf-runner", WorkflowStepID: "step-1",
+		WorkspaceID: "ws-runner", WorkflowID: "wf-runner", WorkflowStepID: "step-runner",
 		Title:        "Runner switch task",
 		Repositories: []TaskRepositoryInput{{RepositoryID: "repo-runner-a", BaseBranch: "main"}},
 	})
@@ -220,8 +230,8 @@ func TestSwitchTaskRunner_ForbiddenForViewerRole(t *testing.T) {
 }
 
 func TestSwitchTaskRunner_TargetProfileMissing(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 
 	_, err := svc.SwitchTaskRunner(context.Background(), task.ID, "profile-does-not-exist")
 	if !errors.Is(err, ErrExecutorProfileInvalid) {
@@ -230,8 +240,8 @@ func TestSwitchTaskRunner_TargetProfileMissing(t *testing.T) {
 }
 
 func TestSwitchTaskRunner_TargetExecutorNotActive(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-disabled", "profile-disabled", models.ExecutorStatusDisabled)
 
 	_, err := svc.SwitchTaskRunner(context.Background(), task.ID, "profile-disabled")
@@ -241,8 +251,8 @@ func TestSwitchTaskRunner_TargetExecutorNotActive(t *testing.T) {
 }
 
 func TestSwitchTaskRunner_MutabilityGateBlocksWhenSessionExists(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active", "profile-active", models.ExecutorStatusActive)
 	if err := repo.CreateTaskSession(context.Background(), &models.TaskSession{
 		ID: "sess-runner-1", TaskID: task.ID, State: models.TaskSessionStateCreated,
@@ -261,9 +271,9 @@ func TestSwitchTaskRunner_MutabilityGateBlocksWhenSessionExists(t *testing.T) {
 }
 
 func TestSwitchTaskRunner_CompatibilityGateBlocksWhenNoCloneURLResolves(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
 	svc.SetExecutorCapabilityProber(fakeCloneURLProber{requires: true})
-	task := seedRunnerSwitchTask(t, svc, repo)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-remote", "profile-remote", models.ExecutorStatusActive)
 
 	_, err := svc.SwitchTaskRunner(context.Background(), task.ID, "profile-remote")
@@ -273,8 +283,8 @@ func TestSwitchTaskRunner_CompatibilityGateBlocksWhenNoCloneURLResolves(t *testi
 }
 
 func TestSwitchTaskRunner_NoOpSuccessWhenAlreadyAssigned(t *testing.T) {
-	svc, eventBus, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, eventBus, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active-2", "profile-already-set", models.ExecutorStatusActive)
 	if err := repo.SetTaskMetadataKey(context.Background(), task.ID, models.MetaKeyExecutorProfileID, "profile-already-set"); err != nil {
 		t.Fatalf("SetTaskMetadataKey: %v", err)
@@ -294,8 +304,8 @@ func TestSwitchTaskRunner_NoOpSuccessWhenAlreadyAssigned(t *testing.T) {
 }
 
 func TestSwitchTaskRunner_SuccessAssignsAndPublishesEvent(t *testing.T) {
-	svc, eventBus, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, eventBus, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active-3", "profile-target", models.ExecutorStatusActive)
 	eventBus.ClearEvents()
 
@@ -325,8 +335,8 @@ func TestSwitchTaskRunner_SuccessAssignsAndPublishesEvent(t *testing.T) {
 // environment, an executors_running row, or a workspace folder as a side
 // effect of the write.
 func TestSwitchTaskRunner_NoSessionEnvironmentOrExecutorSideEffects(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active-4", "profile-target-2", models.ExecutorStatusActive)
 
 	if _, err := svc.SwitchTaskRunner(context.Background(), task.ID, "profile-target-2"); err != nil {
@@ -371,8 +381,8 @@ func TestSwitchTaskRunner_NoSessionEnvironmentOrExecutorSideEffects(t *testing.T
 // task's real runner_editable/runner_ineligible_reason values, not merely
 // exist as an event of the right type.
 func TestSwitchTaskRunner_EventPayloadCarriesRunnerMutabilityFields(t *testing.T) {
-	svc, eventBus, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, eventBus, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active-5", "profile-target-3", models.ExecutorStatusActive)
 	eventBus.ClearEvents()
 
@@ -412,8 +422,8 @@ func TestSwitchTaskRunner_EventPayloadCarriesRunnerMutabilityFields(t *testing.T
 // NOT a bug fix target — the assertion exists so a future change to either
 // path is a conscious decision, not a silent behavior drift.
 func TestReplaceTaskRepositoriesBypassesRunnerMutabilityGate(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	task := seedRunnerSwitchTask(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	task := seedRunnerSwitchTask(t, svc, repo, workflows)
 	seedRunnerSwitchExecutor(t, repo, "executor-active-4", "profile-f19", models.ExecutorStatusActive)
 	if err := repo.CreateTaskSession(context.Background(), &models.TaskSession{
 		ID: "sess-runner-f19", TaskID: task.ID, State: models.TaskSessionStateCreated,

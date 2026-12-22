@@ -4,8 +4,7 @@
  *
  * Capability parity, not layout parity: the same action, the same insertion
  * and the same native submit have to work by touch, from the shipped mobile
- * composer toolbar and the shipped full-height dialogs. There is no separate
- * plugin drawer to open.
+ * More actions sheet and the full-height dialogs.
  *
  * Filename matches /mobile-.*\.spec\.ts/ so the `mobile-chrome` project picks
  * it up.
@@ -38,27 +37,22 @@ function action(scope: Page | Locator): Locator {
  * this fixture keeps its buttons deliberately tiny so five of them fit where
  * a real plugin puts one.
  */
-async function expectTouchReachable(page: Page, button: Locator): Promise<void> {
+async function expectTouchReachable(button: Locator): Promise<void> {
   await expect(button).toBeVisible();
-  const box = await button.boundingBox();
-  expect(box, "the action must have a hit box").not.toBeNull();
-  expect(box!.width).toBeGreaterThan(0);
-  expect(box!.height).toBeGreaterThan(0);
-
-  const viewport = page.viewportSize();
-  expect(viewport).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
-
-  // Nothing native may sit on top of it: a tap has to land on the action.
-  const hit = await page.evaluate(
-    ({ x, y }) => {
-      const el = document.elementFromPoint(x, y);
-      return el?.closest("[data-testid='e2e-composer-action']") !== null;
-    },
-    { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
-  );
-  expect(hit, "a native control is intercepting taps on the plugin action").toBe(true);
+  // Sample the bounds and hit target in the same frame as the sheet opens.
+  await expect
+    .poll(() =>
+      button.evaluate((element) => {
+        const { left, top, width, height, right, bottom } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return {
+          hasArea: width > 0 && height > 0,
+          onScreen: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight,
+          ownsCenter: element.contains(hit),
+        };
+      }),
+    )
+    .toEqual({ hasArea: true, onScreen: true, ownsCenter: true });
 }
 
 /**
@@ -85,10 +79,27 @@ test.describe("Mobile plugin composer actions", () => {
     await uninstallViaApi(apiClient);
   });
 
+  async function checkContextFocus(page: Page, tools: Locator, editor: Locator) {
+    const more = page.getByTestId("phone-composer-more");
+    const focus = await tools.getByTestId("e2e-composer-focus").elementHandle();
+    await tools.getByTestId("chat-context-button").tap();
+    const context = page.getByRole("dialog", { name: "Session context" });
+    await expect(context).toBeVisible();
+    // A live plugin can finish its work while its controls are detached.
+    await focus.evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(context).toBeVisible();
+    await expect(editor).not.toBeFocused();
+    await context.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(more).toBeFocused();
+    await more.tap();
+    await expect(action(tools)).toHaveAttribute("data-status", "unavailable");
+  }
+
   test("task chat: the action is touch-reachable and native submit sends the dictated draft", async ({
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     await installFixturePlugin(testPage);
 
@@ -109,23 +120,29 @@ test.describe("Mobile plugin composer actions", () => {
     await session.waitForLoad();
     const editor = await session.composerReady();
 
-    const composerAction = action(session.activeChat());
-    await expect(composerAction).toHaveAttribute("data-surface", "task-chat");
-    await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
-
     await editor.fill("head tail");
     await caretBackFromEnd(editor, " tail".length);
+    await session.activeChat().getByTestId("phone-composer-more").tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    const composerAction = action(tools);
+    await expect(composerAction).toHaveAttribute("data-surface", "task-chat");
+    await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await composerAction.getByTestId("e2e-composer-insert").tap();
     await expect(editor).toHaveText(`head ${DICTATED} tail`);
 
+    await checkContextFocus(testPage, tools, editor);
+    await composerAction.getByTestId("e2e-composer-focus").tap();
+    await expect(tools).toBeHidden();
+    await expect(editor).toBeFocused();
+    await session.activeChat().getByTestId("phone-composer-more").tap();
     await composerAction.getByTestId("e2e-composer-submit").tap();
     await expect(composerAction).toHaveAttribute("data-status", "submitted");
+    await tools.getByRole("button", { name: "Close", exact: true }).tap();
     await session.expectChatResponseVisible(`head ${DICTATED} tail`);
+    await prCapture.screenshot("transcript");
 
-    // The composer toolbar still owns its own row: adding a plugin action
-    // must not push the page sideways.
     await expectNoHorizontalOverflow(testPage);
   });
 
@@ -148,7 +165,7 @@ test.describe("Mobile plugin composer actions", () => {
     const composerAction = action(dialog);
     await expect(composerAction).toHaveAttribute("data-surface", "task-create");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await description.fill("head tail");
     await caretBackFromEnd(description, " tail".length);
@@ -167,6 +184,7 @@ test.describe("Mobile plugin composer actions", () => {
       testPage,
       apiClient,
       seedData,
+      prCapture,
     }) => {
       const ws = watchWs(testPage);
       await installFixturePlugin(testPage);
@@ -189,6 +207,10 @@ test.describe("Mobile plugin composer actions", () => {
 
       const before = (await apiClient.listTaskSessions(task.id)).sessions;
 
+      await session.activeChat().getByTestId("phone-composer-more").tap();
+      const originalTools = testPage.getByRole("dialog", { name: "More actions" });
+      await originalTools.getByTestId("e2e-standard-composer-action").tap();
+      await originalTools.getByRole("button", { name: "Close", exact: true }).tap();
       await session.openMobileNewSessionDialog();
       const dialog = session.newSessionDialog();
       await expect(dialog).toBeVisible();
@@ -199,7 +221,7 @@ test.describe("Mobile plugin composer actions", () => {
       const composerAction = action(dialog);
       await expect(composerAction).toHaveAttribute("data-surface", "new-session");
       await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-      await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+      await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
       await description.fill("head tail");
       await caretBackFromEnd(description, " tail".length);
@@ -242,6 +264,15 @@ test.describe("Mobile plugin composer actions", () => {
           sessions: [expect.objectContaining({ id: sessionId, task_id: task.id })],
           promptCount: 1,
         });
+      await testPage.getByTestId(`mobile-session-row-${sessionId}`).tap();
+      await expect(session.activeChat()).toHaveAttribute("data-session-id", sessionId);
+      await session.activeChat().getByTestId("phone-composer-more").tap();
+      const tools = testPage.getByRole("dialog", { name: "More actions" });
+      await expect(tools.getByTestId("e2e-standard-composer-action")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await prCapture.screenshot("session-switch");
       await expectNoHorizontalOverflow(testPage);
     });
   });
@@ -249,6 +280,7 @@ test.describe("Mobile plugin composer actions", () => {
   test("Quick Chat: touch action inserts and sends the opening prompt", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     await installFixturePlugin(testPage);
     await testPage.goto("/");
@@ -263,7 +295,7 @@ test.describe("Mobile plugin composer actions", () => {
     const composerAction = action(dialog);
     await expect(composerAction).toHaveAttribute("data-surface", "quick-chat");
     await expect(composerAction).toHaveAttribute("data-presentation", "mobile");
-    await expectTouchReachable(testPage, composerAction.getByTestId("e2e-composer-insert"));
+    await expectTouchReachable(composerAction.getByTestId("e2e-composer-insert"));
 
     await editor.fill("head tail");
     await caretBackFromEnd(editor, " tail".length);
@@ -287,6 +319,10 @@ test.describe("Mobile plugin composer actions", () => {
         ).length;
       })
       .toBe(1);
+    await dialog.getByTestId("phone-composer-more").tap();
+    const tools = testPage.getByRole("dialog", { name: "More actions" });
+    await expect(action(tools)).toHaveAttribute("data-session-id", started.session_id);
+    await prCapture.screenshot("quick-chat");
     await expectNoHorizontalOverflow(testPage);
   });
 });

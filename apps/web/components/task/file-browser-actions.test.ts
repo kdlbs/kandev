@@ -109,3 +109,47 @@ it("opens an STL selection without reading bytes through the text API", async ()
   );
   expect(toast).not.toHaveBeenCalled();
 });
+
+it("opens CSV in the editor when readable and uses its installed viewer after a failed read", async () => {
+  const { pluginRegistry } = await import("@/lib/plugins/registry");
+  pluginRegistry.setDeclaredFileViewers("csv", [
+    { id: "csv", title: "CSV viewer", extensions: ["csv"] },
+  ]);
+  pluginRegistry.forPlugin("csv").registerFileViewer({ id: "csv", Component: () => null });
+  pluginRegistry.markPluginReady("csv", 1);
+
+  const open = vi.fn();
+  const toast = vi.fn();
+  const tooLarge = new Error("file too large");
+  requestFileContentMock.mockResolvedValueOnce(response("name,count"));
+  await fetchAndOpenFile(SESSION_ID, "data.csv", open, toast, { repo: REPO });
+  expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ content: "name,count" }));
+
+  requestFileContentMock.mockRejectedValueOnce(tooLarge);
+  await fetchAndOpenFile(SESSION_ID, "data.csv", open, toast, { repo: REPO });
+  expect(open).toHaveBeenLastCalledWith(
+    expect.objectContaining({ path: "data.csv", repo: REPO, previewOnly: true }),
+  );
+  expect(toast).not.toHaveBeenCalled();
+
+  const pending = defer<FileContentResponse>();
+  const controller = new AbortController();
+  open.mockClear();
+  requestFileContentMock.mockReturnValueOnce(pending.promise);
+  const opening = fetchAndOpenFile(SESSION_ID, "data.csv", open, toast, {
+    repo: REPO,
+    signal: controller.signal,
+  });
+  controller.abort();
+  pending.reject(tooLarge);
+  await opening;
+  expect(open).not.toHaveBeenCalled();
+  expect(toast).not.toHaveBeenCalled();
+
+  pluginRegistry.unregisterPlugin("csv");
+  open.mockClear();
+  requestFileContentMock.mockRejectedValueOnce(tooLarge);
+  await fetchAndOpenFile(SESSION_ID, "data.csv", open, toast, { repo: REPO });
+  expect(open).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: tooLarge.message }));
+});

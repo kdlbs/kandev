@@ -30,6 +30,10 @@ synchronized implementation record: reconcile every affected task scope, E2E
 scenario matrix, status, and exact final verification results/counts before
 completion.
 
+For expensive checks on a shared host, follow the
+[CI ownership and permission rules](../feature-workflow/references/ci.md).
+Confirm coverage before deferring a check. Keep focused checks local.
+
 ## Outputs
 
 Create:
@@ -107,7 +111,10 @@ State the result, the implementation order, and the reason for that order.
 
 ### Out of scope
 
-- List explicit exclusions.
+- List explicit exclusions. When publication belongs to a later workflow
+  step, write “Publication is deferred to the assigned PR step.” Omit it
+  from exclusions. Record any user restriction separately with its scope
+  (for example, local-only or draft-only). Silence about PRs adds no restriction.
 
 ## Technical approach
 
@@ -254,6 +261,12 @@ and next action. Omit before work starts.
 Pending.
 ````
 
+### Phased verification scenarios
+
+When authoring scenarios, load the [phased scenario contract](../../../docs/specs/guide/plans-and-work-orders.md#phased-scenarios)
+for defaults, external prerequisites, proof kinds and explicit later-gate approvals.
+Use the dependency and readiness rules there before handoff.
+
 Each work order must deliver one independently verifiable outcome in one focused
 implementation pass. Prefer a narrow end-to-end slice. Split by layer only for
 a real dependency or verification boundary, not because files occupy different
@@ -270,6 +283,18 @@ migration, generated contract, lockfile, or package configuration. A wave does
 not authorize subagents.
 
 ### 4. Define verification
+
+Use [package verification](../../../docs/specs/guide/plans-and-work-orders.md#package-verification).
+Use [focused verification](../../../VERIFICATION.md). Assign the smallest local
+regression and changed-file checks. Identify broad CI jobs and uncovered risks.
+Group expensive regressions by package, flags and invalidating inputs.
+Use [batch checkpoints](../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint) within Implement.
+Name the owner and gate. Obtain explicit approval for later gates. Schedule
+high-risk checkpoints early. Assign each shared journey once to an integrated
+order after its contributors. Avoid repeating full suites across orders.
+Group compatible specs in one managed run per project and environment.
+For repeated local host checks use [checked build reuse](../e2e/references/resource-safety.md).
+For Actions changes include workflow syntax and the relevant contract tests.
 
 Every work order needs exact commands. Use repository `make` targets when they
 exist. Frontend work in a fresh worktree includes the workspace dependency

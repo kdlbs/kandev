@@ -274,3 +274,21 @@ func TestCancelAuthorizedTurnRequiresSessionControl(t *testing.T) {
 		t.Fatal("unauthorized cancellation changed the active turn")
 	}
 }
+
+func TestOpenCodeStopResume(t *testing.T) {
+	f := newCancelTurnFixture(t)
+	creator := &mockMessageCreator{}
+	f.svc.messageCreator = creator
+	if err := f.svc.CancelAgent(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if id := f.activeTurnID(t); id != "" {
+		t.Fatalf("active after manual stop: %s", id)
+	}
+	if err := f.svc.CancelAgent(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(creator.sessionMessages) != 1 || creator.sessionMessages[0].metadata["cancelled"] != true {
+		t.Fatalf("expected one manual stop, got %+v", creator.sessionMessages)
+	}
+}

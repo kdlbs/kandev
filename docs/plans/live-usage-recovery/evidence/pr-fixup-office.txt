@@ -1,0 +1,32 @@
+PR #6031 review fixes with main at e60a71abf05ac628b524662fc88a781509641b0d.
+The following output is from isolated synthetic fixtures.
+Historical budget test on the previous implementation
+2026-12-20T21:02:36.055Z	[34mINFO[0m	logger/logger.go:240	agent paused due to budget exceeded	{"component": "costs-service", "agent_id": "agent-1"}
+--- FAIL: TestEvaluateBudgetAtUsesOriginalPeriodAndReportsSpendError (0.02s)
+budgets_test.go:378: spend after rollover affected the earlier policy: agent=&{ExpectedCredentialSources:<nil> ExecutionGrade: ID:agent-1 AgentID: Name:test-agent-1 AgentDisplayName:test-agent-1 BillingType: Model: FallbackModel: AutoFallback:false RequireExactModel:false Mode: ConfigOptions:map[] MigratedFrom: CLIPassthrough:false CursorMCPAuthEnabled:false CursorPluginsMCPEnabled:false MCPSelectionMode: MCPSelectedServers:[] CopilotSelectedPlugins:[] Enabled:true CommandPrefix: ProviderKind: ProviderBaseURL: ProviderAPIKeySecretID: ProviderAPIKeyWorkspaceSlotID: AllowIndexing:false CLIFlags:[] EnvVars:[] AutoApprove:false DangerouslySkipPermissions:false UserModified:false CreatedAt:2026-12-20 21:02:36.054926726 +0000 UTC UpdatedAt:2026-12-20 21:02:36.05578436 +0000 UTC DeletedAt:<nil> WorkspaceID:ws-1 Role:worker Icon: ReportsTo: SkillIDs:[] DesiredSkills:[] CustomPrompt: Status:paused PauseReason:budget_exceeded LastRunFinishedAt:<nil> MaxConcurrentSessions:0 CooldownSec:0 SkipIdleRuns:false ConsecutiveFailures:0 FailureThreshold:<nil> ExecutorPreference: ExecutionAgentProfileID: BudgetMonthlyCents:0 Settings:{} Permissions:{} Utilization:<nil>} err=<nil>
+
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestOfficeUsage\|TestCreateCostEvent\|TestPeriodAwareRollups\|TestPostgresCostEventContractMigration\|TestPostgresCostsWindowQueries\|TestPostgresBudgetClaims\|TestEvaluateBudgetAtUsesOriginalPeriodAndReportsSpendError ./internal/office/service ./internal/office/repository/sqlite ./internal/office/costs
+--- PASS: TestOfficeUsageRecovery (0.02s)
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.04s)
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.05s)
+ok  	github.com/kandev/kandev/internal/office/service	0.162s
+--- PASS: TestPostgresBudgetClaims (6.76s)
+--- PASS: TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey (4.97s)
+--- PASS: TestPostgresBudgetClaims_LegacyTableRecreated (4.46s)
+--- PASS: TestPostgresCostEventContractMigration (3.85s)
+--- PASS: TestCreateCostEvent_DuplicateUsageEventID (0.03s)
+--- PASS: TestPeriodAwareRollups (0.01s)
+--- PASS: TestPostgresCostsWindowQueries (5.47s)
+ok  	github.com/kandev/kandev/internal/office/repository/sqlite	25.609s
+--- PASS: TestEvaluateBudgetAtUsesOriginalPeriodAndReportsSpendError (0.02s)
+ok  	github.com/kandev/kandev/internal/office/costs	0.052s
+
+--- PASS: TestNativeUsagePendingWaitsForAdmission (0.24s)
+--- PASS: TestNativeUsageRecoveryOwnership (0.03s)
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.02s)
+ok  	github.com/kandev/kandev/internal/orchestrator	0.338s
+--- PASS: TestOfficeUsageRecovery (0.02s)
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.05s)
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.04s)
+ok  	github.com/kandev/kandev/internal/office/service	0.148s

@@ -13,6 +13,7 @@ import { waitForStableActiveSession } from "../../helpers/session-store";
 import { routeMainWebSocketWithMessageListResponseHold } from "../../helpers/ws-response-hold";
 import {
   HOLD_ROW_STEP_MARKER,
+  checkThinkingPosition,
   buildHeldTurnScript,
   expandPreparationStatus,
   multilineHeldPrompt,
@@ -910,10 +911,12 @@ test.describe("Transcript auto-scroll toggle", () => {
       seedData,
       "Nested tool output follow",
     );
+    await chat.getByTestId("activity-toggle").click();
     await chat.getByRole("button", { name: "Show command output" }).click();
     const output = chat.getByTestId("tool-execute-output").locator("pre");
     await expect(output).toHaveCount(1);
     await expect(output).toBeVisible();
+    await chat.getByTestId("jump-to-latest-button").click();
     await expect
       .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
       .toBeGreaterThan(40);
@@ -1144,7 +1147,7 @@ test.describe("Transcript auto-scroll toggle", () => {
       await expect(
         session.activeChat().locator("[data-agent-message-body]").getByText("LIVE-FOLLOW-START"),
       ).toBeVisible();
-      const runningStatus = list.getByRole("status", { name: "Agent is running" });
+      const runningStatus = list.getByRole("status", { name: /Working|Agent is running/ });
       await expect(runningStatus).toBeVisible({ timeout: 10_000 });
       await expect
         .poll(async () =>
@@ -1173,7 +1176,8 @@ test.describe("Transcript auto-scroll toggle", () => {
       );
       await expect.poll(output.tailIsHeld).toBe(true);
       const startTop = await list.evaluate((element) => element.scrollTop);
-      await testPage.mouse.wheel(0, -30);
+      // Move past the temporary footer so its removal cannot clamp the reader to the bottom.
+      await testPage.mouse.wheel(0, -(Math.ceil(statusBox!.height) + 30));
       await expect
         .poll(async () => startTop - (await list.evaluate((element) => element.scrollTop)))
         .toBeGreaterThan(5);
@@ -1199,3 +1203,14 @@ test.describe("Transcript auto-scroll toggle", () => {
     }
   });
 });
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24
+for (const mode of ["animated", "instant", "reduced"] as const) {
+  test(`Thinking stays still through expansion and recovery (${mode})`, async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await checkThinkingPosition(testPage, apiClient, seedData, false, mode);
+  });
+}

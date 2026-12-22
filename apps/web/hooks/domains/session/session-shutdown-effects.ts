@@ -93,14 +93,20 @@ export function applyMembership(
   taskId: string,
   sessions: TaskSession[],
   epochs: object = {},
+  fetchedSessionIds?: ReadonlySet<string>,
 ) {
   const setSessions = (
     store.getState() as AppState & {
-      setTaskSessionsForTask?: (taskId: string, sessions: TaskSession[], epochs: object) => void;
+      setTaskSessionsForTask?: (
+        taskId: string,
+        sessions: TaskSession[],
+        epochs: object,
+        fetchedSessionIds?: ReadonlySet<string>,
+      ) => void;
     }
   ).setTaskSessionsForTask;
   if (typeof setSessions === "function") {
-    setSessions(taskId, sessions, epochs);
+    setSessions(taskId, sessions, epochs, fetchedSessionIds);
   }
 }
 

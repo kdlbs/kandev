@@ -2,7 +2,7 @@
 
 import { useTaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
 
-import { forwardRef, useCallback } from "react";
+import { forwardRef, useCallback, type ReactNode } from "react";
 import { useAppStore } from "@/components/state-provider";
 import type { ContextFile } from "@/lib/state/context-files-store";
 import type { Message } from "@/lib/types/http";
@@ -16,6 +16,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import {
@@ -112,6 +113,9 @@ type ChatInputContainerProps = {
   isPreparingEnvironment?: boolean;
   isMoving?: boolean;
   isSending: boolean;
+  /** Additional surface-owned submission gate; the editor remains available. */
+  submitDisabled?: boolean;
+  submitDisabledReason?: string;
   onCancel: () => void;
   placeholder?: string;
   pendingClarification?: Message | null;
@@ -124,6 +128,10 @@ type ChatInputContainerProps = {
   hasAgentCommands?: boolean;
   isFailed?: boolean;
   isCompleted?: boolean;
+  /** Show the draft editor beside stopped-session recovery controls after an explicit Edit action. */
+  showComposerForStoppedSession?: boolean;
+  /** Called after the editor has mounted beside stopped-session recovery controls. */
+  onComposerMounted?: () => void;
   sessionErrorMessage?: string;
   uncertainDelivery?: boolean;
   deliveryRecoveryPhase?: "reconnecting" | "uncertain";
@@ -146,6 +154,7 @@ type ChatInputContainerProps = {
   /** Next-prompt suggestion for the current turn, rendered as ghost text. */
   promptSuggestion?: string | null;
   onPromptSuggestionDismiss?: () => void;
+  keyboardDocked?: boolean;
 };
 
 type ContainerState = ReturnType<typeof useChatInputContainer>;
@@ -208,14 +217,16 @@ function buildEditorAreaProps(
 ): ChatInputEditorAreaProps {
   return {
     inputRef: s.inputRef,
+    onComposerMounted: p.onComposerMounted,
     value: s.value,
     handleChange: s.handleChange,
     handleSubmitWithReset: s.handleSubmitWithReset,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
-    submitDisabled: s.submitDisabled,
-    submitDisabledReason: s.submitDisabledReason,
+    submitDisabled: s.submitDisabled || p.submitDisabled === true,
+    submitDisabledReason: p.submitDisabledReason ?? s.submitDisabledReason,
     hasPendingAttachmentUploads: s.hasPendingAttachmentUploads,
+    hasSubmitComments: s.hasPendingComments || p.hasContextComments,
     planModeEnabled: p.planModeEnabled,
     planModeAvailable: p.planModeAvailable ?? true,
     mcpServers: p.mcpServers ?? [],
@@ -376,7 +387,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       isPreparingEnvironment: props.isPreparingEnvironment ?? false,
       canQueueWhileStarting: props.canQueueWhileStarting ?? false,
       isMoving,
-      isFailed: p.isFailed && !props.isRestarting,
+      isFailed: p.isFailed && !props.isRestarting && !props.showComposerForStoppedSession,
       needsRecovery: props.needsRecovery ?? false,
       executorUnavailable,
       isAgentBusy,
@@ -390,6 +401,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       hasContextComments: props.hasContextComments ?? false,
       showRequestChangesTooltip: p.showRequestChangesTooltip,
       onRequestChangesTooltipDismiss: props.onRequestChangesTooltipDismiss,
+      keyboardDocked: props.keyboardDocked,
       onSubmit: props.onSubmit,
     });
 
@@ -421,8 +433,9 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       return null;
     }
 
+    let stoppedRecoverySurface: ReactNode = null;
     if (!props.isRestarting && composerRecovery?.model && taskId && !useUncertainDeliveryControls) {
-      return (
+      stoppedRecoverySurface = (
         <>
           <SessionRecoveryCard
             model={composerRecovery.model}
@@ -440,10 +453,9 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           />
         </>
       );
-    }
-
-    if (
+    } else if (
       !props.isRestarting &&
+      !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
         isCompleted: p.isCompleted,
@@ -452,7 +464,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
         uncertainDelivery: useUncertainDeliveryControls,
       })
     ) {
-      return (
+      stoppedRecoverySurface = (
         <SessionStoppedBanner
           mode={p.isCompleted ? "completed" : "recoverable"}
           showDialog={s.showNewSessionDialog}
@@ -469,10 +481,16 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     }
 
+    if (stoppedRecoverySurface && !props.showComposerForStoppedSession) {
+      return stoppedRecoverySurface;
+    }
+
     return (
-      <>
+      <McpProgressSlot>
+        {stoppedRecoverySurface}
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
+          keyboardDocked={p.keyboardDocked ?? false}
           containerRef={s.containerRef}
           height={s.height}
           resizeHandleProps={s.resizeHandleProps}
@@ -505,7 +523,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
             escapeCancelsAgent,
           }}
         />
-      </>
+      </McpProgressSlot>
     );
   },
 );

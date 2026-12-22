@@ -1,0 +1,270 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+)
+
+const maxSSOAttemptLifetime = 5 * time.Minute
+
+type ssoAttemptRow struct {
+	ID                   string     `db:"id"`
+	BindingID            string     `db:"binding_id"`
+	StateSHA256          string     `db:"state_sha256"`
+	BrowserSHA256        string     `db:"browser_sha256"`
+	Intent               string     `db:"intent"`
+	BindingRevision      int64      `db:"binding_revision"`
+	PackageDigest        string     `db:"package_digest"`
+	RuntimeGeneration    uint64     `db:"runtime_generation"`
+	Nonce                string     `db:"nonce"`
+	ExpiresAt            time.Time  `db:"expires_at"`
+	BrowserGeneration    int64      `db:"browser_generation"`
+	PredecessorSessionID string     `db:"predecessor_session_id"`
+	PredecessorUserID    string     `db:"predecessor_user_id"`
+	CredentialRevision   string     `db:"credential_revision"`
+	AnonymousMarker      string     `db:"anonymous_marker"`
+	ConsumedAt           *time.Time `db:"consumed_at"`
+	Status               string     `db:"status"`
+}
+
+// CreateSSOAttempt stores only digests of the browser secret and state. A
+// newer accepted start retires pending attempts for that browser only.
+func (s *Store) CreateSSOAttempt(ctx context.Context, attempt *SSOAttempt, now time.Time) error {
+	if attempt.ID == "" {
+		attempt.ID = uuid.NewString()
+	}
+	if err := validateSSOAttemptForCreation(*attempt, now); err != nil {
+		return err
+	}
+	return s.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		return createSSOAttemptInTransaction(ctx, tx, attempt, now)
+	})
+}
+
+func validateSSOAttemptForCreation(attempt SSOAttempt, now time.Time) error {
+	if err := validateSSOAttempt(attempt); err != nil {
+		return err
+	}
+	if attempt.Intent != SSOAttemptSignIn && attempt.Intent != SSOAttemptConnect {
+		return ErrSSOAttemptExpired
+	}
+	if !attempt.ExpiresAt.After(now) || attempt.ExpiresAt.After(now.Add(maxSSOAttemptLifetime)) {
+		return ErrSSOAttemptExpired
+	}
+	return nil
+}
+
+func createSSOAttemptInTransaction(ctx context.Context, tx *sqlx.Tx, attempt *SSOAttempt, now time.Time) error {
+	var mode SSOMode
+	if err := tx.GetContext(ctx, &mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
+		return err
+	}
+	if mode != SSOModeActive {
+		return ErrSSOModeUnavailable
+	}
+	binding, err := getSSOProviderBinding(ctx, tx, `b.id = ?`, attempt.BindingID)
+	if err != nil {
+		return err
+	}
+	if !binding.Enabled || binding.Revision != attempt.BindingRevision {
+		return ErrSSOProviderBindingChanged
+	}
+	generation, err := ensureSSOBrowserGeneration(ctx, tx, attempt.BrowserSHA256, now)
+	if err != nil {
+		return err
+	}
+	if generation != attempt.BrowserGeneration {
+		return ErrSSOAttemptExpired
+	}
+	if err := expirePendingSSOAttempts(ctx, tx, attempt.BrowserSHA256); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_attempts WHERE expires_at < ?`), now.Add(-24*time.Hour)); err != nil {
+		return err
+	}
+	attempt.BrowserGeneration = generation
+	attempt.Status = "pending"
+	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_attempts
+		(id, binding_id, state_sha256, browser_sha256, intent, binding_revision, package_digest, runtime_generation,
+		 nonce, expires_at, browser_generation, predecessor_session_id, predecessor_user_id, credential_revision,
+		 anonymous_marker, status)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`), attempt.ID, attempt.BindingID,
+		attempt.StateSHA256, attempt.BrowserSHA256, attempt.Intent, attempt.BindingRevision, attempt.PackageDigest,
+		attempt.RuntimeGeneration, attempt.Nonce, attempt.ExpiresAt, attempt.BrowserGeneration,
+		attempt.PredecessorSessionID, attempt.PredecessorUserID, attempt.CredentialRevision, attempt.AnonymousMarker)
+	return err
+}
+
+func ensureSSOBrowserGeneration(ctx context.Context, tx *sqlx.Tx, browserSHA256 string, now time.Time) (int64, error) {
+	var generation int64
+	err := tx.GetContext(ctx, &generation, tx.Rebind(`SELECT generation FROM auth_sso_browser_generations WHERE browser_id = ?`), browserSHA256)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, insertErr := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_browser_generations
+			(browser_id, generation, updated_at) VALUES (?, 0, ?)`), browserSHA256, now)
+		return 0, insertErr
+	}
+	return generation, err
+}
+
+func expirePendingSSOAttempts(ctx context.Context, tx *sqlx.Tx, browserSHA256 string) error {
+	_, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_attempts SET status = 'expired'
+		WHERE browser_sha256 = ? AND status IN ('pending', 'reserved')`), browserSHA256)
+	return err
+}
+
+// ReserveSSOAttempt claims a callback once before adapter I/O and verifies the
+// browser generation and selected binding captured by Start.
+func (s *Store) ReserveSSOAttempt(
+	ctx context.Context, id, stateSHA256, browserSHA256, bindingID string,
+	revision int64, now time.Time,
+) (SSOAttempt, error) {
+	return s.reserveSSOAttempt(ctx, id, stateSHA256, browserSHA256, bindingID, revision, now, false)
+}
+
+// ReserveSSOAttemptByState resolves a callback using the secret state digest,
+// never a caller-selected attempt identifier.
+func (s *Store) ReserveSSOAttemptByState(
+	ctx context.Context, stateSHA256, browserSHA256, bindingID string, revision int64, now time.Time,
+) (SSOAttempt, error) {
+	return s.reserveSSOAttempt(ctx, stateSHA256, stateSHA256, browserSHA256, bindingID, revision, now, true)
+}
+
+func (s *Store) reserveSSOAttempt(
+	ctx context.Context, id, stateSHA256, browserSHA256, bindingID string, revision int64, now time.Time, byState bool,
+) (SSOAttempt, error) {
+	var result SSOAttempt
+	err := s.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		var err error
+		result, err = reserveSSOAttemptInTransaction(ctx, tx, id, stateSHA256, browserSHA256, bindingID, revision, now, byState)
+		return err
+	})
+	if err != nil {
+		return SSOAttempt{}, err
+	}
+	return result, nil
+}
+
+func reserveSSOAttemptInTransaction(
+	ctx context.Context, tx *sqlx.Tx, id, stateSHA256, browserSHA256, bindingID string,
+	revision int64, now time.Time, byState bool,
+) (SSOAttempt, error) {
+	row, err := loadSSOAttemptForReservation(ctx, tx, id, byState)
+	if err != nil {
+		return SSOAttempt{}, err
+	}
+	if row.Status != "pending" || !row.ExpiresAt.After(now) || row.StateSHA256 != stateSHA256 ||
+		row.BrowserSHA256 != browserSHA256 || row.BindingID != bindingID || row.BindingRevision != revision {
+		return SSOAttempt{}, ErrSSOAttemptExpired
+	}
+	if err := validateReservationGeneration(ctx, tx, row, browserSHA256); err != nil {
+		return SSOAttempt{}, err
+	}
+	if err := markSSOAttemptReserved(ctx, tx, row.ID, now); err != nil {
+		return SSOAttempt{}, err
+	}
+	row.Status = "reserved"
+	return attemptFromRow(row), nil
+}
+
+func loadSSOAttemptForReservation(ctx context.Context, tx *sqlx.Tx, id string, byState bool) (ssoAttemptRow, error) {
+	lookupColumn := "id"
+	if byState {
+		lookupColumn = "state_sha256"
+	}
+	var row ssoAttemptRow
+	if err := tx.GetContext(ctx, &row, tx.Rebind(`SELECT * FROM auth_sso_attempts WHERE `+lookupColumn+` = ?`), id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ssoAttemptRow{}, ErrSSOAttemptExpired
+		}
+		return ssoAttemptRow{}, err
+	}
+	return row, nil
+}
+
+func validateReservationGeneration(ctx context.Context, tx *sqlx.Tx, row ssoAttemptRow, browserSHA256 string) error {
+	var generation int64
+	err := tx.GetContext(ctx, &generation, tx.Rebind(`SELECT generation FROM auth_sso_browser_generations WHERE browser_id = ?`), browserSHA256)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && generation != row.BrowserGeneration) {
+		return ErrSSOAttemptExpired
+	}
+	return err
+}
+
+func markSSOAttemptReserved(ctx context.Context, tx *sqlx.Tx, id string, now time.Time) error {
+	updated, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_attempts SET status = 'reserved'
+		WHERE id = ? AND status = 'pending' AND expires_at > ?`), id, now)
+	if err != nil {
+		return err
+	}
+	rows, err := updated.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrSSOAttemptExpired
+	}
+	return nil
+}
+
+// ConsumeSSOAttempt is called inside the account transaction after all
+// ownership and generation checks pass.
+func ConsumeSSOAttempt(ctx context.Context, tx *sqlx.Tx, attempt SSOAttempt, now time.Time) error {
+	var generation int64
+	err := tx.GetContext(ctx, &generation, tx.Rebind(`SELECT generation FROM auth_sso_browser_generations WHERE browser_id = ?`), attempt.BrowserSHA256)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && generation != attempt.BrowserGeneration) {
+		return ErrSSOAttemptExpired
+	}
+	if err != nil {
+		return err
+	}
+	updated, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_attempts SET status = 'consumed', consumed_at = ?
+		WHERE id = ? AND status = 'reserved' AND expires_at > ? AND browser_generation = ?`),
+		now, attempt.ID, now, attempt.BrowserGeneration)
+	if err != nil {
+		return err
+	}
+	rows, err := updated.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrSSOAttemptExpired
+	}
+	return nil
+}
+
+// ExpireSSOAttempt retires a failed adapter exchange without changing any
+// browser credential or account row.
+func (s *Store) ExpireSSOAttempt(ctx context.Context, id string) error {
+	return s.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		_, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_attempts SET status = 'expired'
+			WHERE id = ? AND status IN ('pending', 'reserved')`), id)
+		return err
+	})
+}
+
+func attemptFromRow(row ssoAttemptRow) SSOAttempt {
+	return SSOAttempt{
+		ID: row.ID, BindingID: row.BindingID, StateSHA256: row.StateSHA256, BrowserSHA256: row.BrowserSHA256,
+		Intent: SSOAttemptIntent(row.Intent), BindingRevision: row.BindingRevision, Nonce: row.Nonce,
+		PackageDigest: row.PackageDigest, RuntimeGeneration: row.RuntimeGeneration,
+		ExpiresAt: row.ExpiresAt, BrowserGeneration: row.BrowserGeneration,
+		PredecessorSessionID: row.PredecessorSessionID, PredecessorUserID: row.PredecessorUserID,
+		CredentialRevision: row.CredentialRevision,
+		AnonymousMarker:    row.AnonymousMarker, ConsumedAt: row.ConsumedAt, Status: row.Status,
+	}
+}
+
+func validateSSOAttempt(attempt SSOAttempt) error {
+	if attempt.ID == "" || attempt.BindingID == "" || attempt.StateSHA256 == "" || attempt.BrowserSHA256 == "" ||
+		attempt.BindingRevision <= 0 || attempt.Nonce == "" {
+		return fmt.Errorf("%w: malformed attempt", ErrSSOAttemptExpired)
+	}
+	return nil
+}

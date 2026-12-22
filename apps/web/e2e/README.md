@@ -2,6 +2,12 @@
 
 Playwright-based end-to-end tests. Each Playwright worker spawns its own real Go backend (no mocks of internal services) on isolated ports; that backend serves the Vite SPA assets and boot data while Playwright drives a real Chromium against it.
 
+Managed capture runs start with a fresh `.pr-assets` directory and move the
+prior set to `.pr-assets-history/run.*/assets` under `apps/web`. Verify inputs
+before reuse. Concurrent managed captures or explicit cleanup in the same
+checkout fail fast while a writer holds the lock. Wait for the active run
+before retrying. After preserving required proof, `pnpm e2e:clean` removes both.
+
 ## Project layout
 
 | Folder                 | What's in it                                                                                                                                 |
@@ -90,13 +96,17 @@ artifact, and each shard validates that immutable identity after download.
 `KANDEV_E2E_BIN` selects a custom backend binary. The setup still checks the
 local mock agent and other required artifacts.
 
-Recovery tests also require `bin/e2e-delivery-fixture`, and Send Now claim-loss
-tests require `bin/e2e-send-now-fixture`. The managed runner builds both with
-`make build-e2e-delivery-fixture build-e2e-send-now-fixture`. CI and Docker runs
-use the compiled
-fixture, so test execution does not require Go. Its test-only source has its own
-freshness check. The fixture fills an isolated, stopped session's retained
-journal to the shipped 256 MiB limit and checks pruning after Retry.
+Recovery tests require `bin/e2e-delivery-fixture`, and Send Now claim-loss tests
+require `bin/e2e-send-now-fixture`. The managed runner resolves exact audited
+spec paths before building and uses the same fixture selection in host builds,
+Docker builds, and global setup. Task creation composition needs neither
+specialized fixture. Unknown paths, globs, and full suites default to both;
+global setup still checks every selected artifact for presence and freshness.
+Direct Playwright runs use the same path audit, while raw runs without an exact
+audited selection keep the full fixture set. Test execution uses the compiled
+fixture and does not require Go. The delivery fixture's test-only source has its
+own freshness check. It fills an isolated, stopped session's retained journal
+to the shipped 256 MiB limit and checks pruning after Retry.
 
 ## Playwright projects
 
@@ -390,6 +400,152 @@ pnpm exec tsx e2e/scripts/retry-summary.ts --input <blob-dir> --output /tmp/retr
 pnpm exec tsx e2e/scripts/flake-report.ts --summary /tmp/retry-summary.json
 ```
 
+### Playwright source coverage observations
+
+Source coverage is an observational extension of the E2E harness. It is
+disabled by default, never changes test assertions, shard plans, retries,
+worker limits or required gates, and is not read by timing, retry or selection
+tools. Full `main` pushes still generate and verify the private lookup.
+CI sets `E2E_SOURCE_COVERAGE=0` for both normal and container shards, so it
+skips profiling, coverage compaction, index generation and index upload.
+Ordinary and release builds are unchanged.
+
+For a local comparison, request hidden source maps with source content
+excluded and build the pseudo-locale E2E bundle:
+
+```bash
+export KANDEV_E2E_SOURCE_MAPS=1
+make build-web-e2e
+test -z "$(find apps/web/dist -name '*.map' -print -quit)"
+```
+
+The build consumes the maps before writing `dist`, writes a private
+`apps/web/source-map-lookup.json` keyed by generated asset path and SHA-256 of
+the final JS bytes, removes map assets and `sourceMappingURL` comments, and
+verifies the result against the final bytes. Only proven empty facade or
+virtual chunks may omit maps; an application chunk without a map fails
+instrumentation. On instrumentation failure it discards incomplete output and
+reruns the ordinary build with observation disabled; ordinary build failures
+remain fatal, and an ordinary rebuild removes any stale lookup before building.
+The lookup is bounded to 64 MiB and contains only generated UTF-16 offsets,
+source IDs, the normalized tracked TS/TSX path dictionary, byte lengths and
+build identity. Untrusted paths, symlinks, traversal, protocols and ambiguous
+encodings are rejected or classified as vendor, virtual, generated or excluded.
+The standalone build verifies the lookup. The managed runner checks separate
+build receipts and may rebuild the bundle on its first invocation. Prime the
+receipt with an untimed `--list` invocation, then verify both samples reuse the
+web build and its lookup digest. Only `E2E_SOURCE_COVERAGE=1` enables profiling.
+
+```bash
+sample=$(mktemp -d)
+E2E_SOURCE_COVERAGE=0 pnpm --dir apps/web e2e:run --host --reuse-build \
+  --project chromium tests/system/storage-analysis-bars.spec.ts -- --list
+for mode in 0 1; do
+  time E2E_SOURCE_COVERAGE=$mode E2E_SOURCE_OUTPUT="$sample/$mode" \
+    scripts/run-quiet e2e --summary -- \
+    pnpm --dir apps/web e2e:run --host --reuse-build --project chromium \
+    tests/system/storage-analysis-bars.spec.ts \
+    tests/task/task-create-workflow-step-previews.spec.ts \
+    tests/plugins/sidebar-plugin-write-ordering.spec.ts \
+    -- --grep "Storage analysis bars|loads every workflow preview|concurrent overwrite transfers"
+done
+E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT="$sample/mobile" \
+  scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome \
+  tests/system/mobile-storage-analysis-bars.spec.ts
+(cd apps/web && pnpm exec tsx e2e/scripts/source-index.ts --local "$sample")
+```
+
+Collection is test-scoped and shared through `backendFixture` with
+independent 20-second fixture slots for arming, flushing, finalization and
+each owned page fixture; disabled collection keeps the ordinary test budget.
+Each owned blank page is armed before setup or navigation (Chromium CDP
+precise block coverage), flushed before close, and finalized once per attempt.
+Context tracking installs the `newPage`, `close` and page-listener hooks before
+any page is armed; `sourceCoverage.newPage(context)` awaits arming and
+`flushContext(context)` flushes every page before context close. The browser
+fixture hook tracks built-in Playwright `context`/`page` fixtures and
+test-created `browser.newContext()` contexts before their first page loads,
+flushes closed contexts before close, and leaves API-only tests browser-free
+while keeping their zero-page, zero-execution records valid. Internal raw
+fixtures bypass auto-arming so their work stays in independent observation
+slots. Direct browser launches that cannot be observed are conservatively
+marked unknown, while each `Debugger.scriptParsed` event revalidates script
+bytes by script ID so reloads cannot reuse stale path data. Late pages,
+crashes, unclosed boundaries, unsupported browsers, missing or mismatched
+lookups, unknown scripts and invalid offsets produce fixed reason codes and an
+unknown attempt; CDP session detach is bounded by the recorder deadline.
+Nested zero counts exclude uncalled code inside positive parents; script
+evaluation is tracked separately from positive function/block activity;
+loaded-only code contributes only to loaded counts. Raw URLs, source text,
+range payloads and error messages are discarded immediately.
+
+With profiling enabled, planned shards pass cohort, shard, partition and
+attempt to children and write
+atomic attempt records into a private per-invocation scratch outside report
+and test output directories. Scratch allocation, partition directory and
+cleanup failures disable or skip only coverage and never alter test launch or
+the shard exit code. After child exit the supervisor compacts them into one
+optional `coverage-{cohort}-{shard}-metadata.json` beside shard metadata and
+removes the scratch. Metadata stores a sorted path dictionary plus compacted
+postings instead of raw envelopes and binds each partition to the SHA-256 of
+its ZIP report; the report job matches that digest to the downloaded ZIP.
+Records are bounded: attempt 256 KiB, shard 8 MiB, lookup 64 MiB and final index
+16 MiB uncompressed. Malformed or overflowing input becomes unknown with a
+preserved diagnostic rather than truncated valid data; impossible
+`counts.pages = 0` records with executed units, loaded sources or postings are
+rejected instead of becoming eligible. The report job validates
+the native catalog snapshot and ungrouped ZIP observations before
+retry-summary deduplication, reading only original ZIPs (JSONL copies from
+`merge-reports` are ignored), and requires matching manifests, shard counts,
+exit status, partition ZIP digests, producer/catalog/build/run attempts,
+project/file/native test IDs, contiguous retries, attempt statuses, tracked
+source paths, consistent counts/postings, build digest and revision. Explicit
+expected skips without a coverage envelope remain complete, non-primary
+unknowns; missing passing evidence keeps the index partial.
+
+If automatic profiling resumes, only a trusted, successful full `main` push
+with collection enabled can write an attempt-qualified
+`e2e-source-coverage-index-{run_id}-{attempt}` artifact (7-day retention).
+Draft, ready, merge-group, dispatch and selected runs cannot publish, and
+partial reruns retain identities for diagnostics only. The publish step runs
+after mandatory gates with a 2-minute step timeout and an internal deadline
+derived from the workflow's seconds-form report start; it removes any stale
+candidate before running. Upload requires successful publish output and a
+fresh index file, and is itself `continue-on-error`. Build and shard lookup
+verification share one tested script that checks producer identity, revision,
+digest, asset bytes and absence of raw maps. Failed mandatory evidence,
+cancelled jobs and collection faults leave the required gate and test outputs
+unchanged. Consumers must independently confirm the run is a successfully
+completed `E2E Tests` workflow on `refs/heads/main`, with exact run ID, attempt,
+revision and build digest, and reject expired, unavailable, partial, mismatched
+or unknown index versions as unknown. The index never carries older edges
+forward or feeds planner inputs.
+
+Index v1 records state (`complete` or `partial`), source lineage, sorted
+producers, cases, sources and metrics. Cases are sorted by project, owning
+file and native test ID and list their producer, ordered attempts with retry,
+status, completeness, fixed reasons and counts. Only complete first-try passes
+contribute primary startup, post-load and loaded postings; skips, failures,
+recovered retries and incomplete observations remain identifiable unknowns
+with separate reason counts, and never union failed attempts into a passing
+retry. Sources are sorted repository paths with sorted unique zero-based case
+indexes for startup and post-load plus a loaded count; each case index set is
+encoded as the shorter of a compact run list or bitset in base64 so the full
+catalog stays bounded. Metrics report eligible versus expected cases,
+mapped/unmapped/excluded/total executed UTF-16 units, mapped fraction
+(unknown when the denominator is zero), lookup/shard/index bytes, collection
+and merge time, per-project shared frequency (ubiquitous paths are listed
+separately at >= 80% of eligible cases), and loaded/post-load intersections,
+differences and Jaccard overlap across distinct journeys after removing common
+startup; an empty union is `null`, disjoint non-empty sets are `0`, at most 24
+journeys (276 pairs) per project are compared deterministically, and sampling
+is reported honestly. Local readback is always labeled untrusted and never
+grants release trust; it reports project overlap, per-journey set sizes and
+pairwise loaded/post-load metrics after removing common startup instead of
+unioned sample-wide sets. Hosted wall time, artifact transfer cost and
+whole-catalog completeness are unmeasured until observed in a hosted run.
+
 ### `pnpm e2e:run` — the managed runner (build + run + teardown)
 
 `e2e/scripts/run-e2e.sh` (aliased as `pnpm e2e:run`) handles the build, the run, and cleanup so you don't have to assemble the steps by hand. It **auto-selects docker vs host**, runs a resource-bounded number of shards concurrently, enforces one Playwright worker per shard, strict WS accounting by default (`KANDEV_E2E_WS_ASSERT=1`, matching CI), and never leaves root-owned artifacts behind.
@@ -400,9 +556,26 @@ pnpm e2e:run --shards 3                        # up to 3 local shards (isolated 
 pnpm e2e:run tests/chat/foo.spec.ts            # extra args pass straight through to Playwright
 pnpm e2e:run --project auth tests/auth/auth-lifecycle.spec.ts
 pnpm e2e:run --host --no-build -- --grep "x"   # force host, skip rebuild, forward flags after --
+pnpm e2e:run --host --reuse-build tests/a.spec.ts tests/b.spec.ts  # group compatible specs
 pnpm e2e:docker                                # force the docker CI image (full isolation from a host dev instance)
 pnpm e2e:clean                                 # remove build/test artifacts, incl. root-owned ones from prior docker runs
 ```
+
+For repeated runs in a trusted, single-writer local checkout, start with
+`--host --reuse-build` and keep that flag on subsequent runs. This requires
+Python 3.9+ and Git. The first run builds missing groups. Later runs compare
+source and artifact hashes for the backend, web bundle and plugin package
+using local receipts under `apps/backend/.build`. Tests always run. Editing
+Playwright specs alone normally reuses builds, though changing the Git revision
+or dirty marker changes the version embedded in the backend. Run without the
+flag after external toolchain, dependency installation or environment changes
+that the checkout cannot capture. CI and container profiles require fresh
+builds. Do not combine checked reuse with `--no-build`.
+
+The managed runner checks the checkout and temporary filesystems before
+building. `KANDEV_E2E_MIN_FREE_MIB` sets the positive free-space floor
+(default 4096 MiB). This is a point-in-time check. It cannot reserve space
+against concurrent tasks. No automatic cleanup runs on low space.
 
 Why a script instead of raw `docker run`: in docker mode it builds the CGO/`fts5` backend on the **host** and runs it in the runtime image — a host glibc that's the same or older than the image's (the usual case; the image tracks recent Ubuntu) is forward-compatible, so no build image is needed. The runner smoke-tests the binary in the image first and only falls back to the build image (`KANDEV_CI_BUILD_IMAGE`, default `…/kandev-ci:build-latest`) if your host glibc is _newer_. It also builds the Vite web assets on the host, points Playwright output at a container-local dir, and cleans up. Run `clean` if a previous bare `docker run` left root-owned files you can't delete.
 

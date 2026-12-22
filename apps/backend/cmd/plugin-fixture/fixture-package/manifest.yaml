@@ -317,7 +317,7 @@ ui:
   file_viewers:
     - id: stl
       title: Fixture STL viewer
-      extensions: [stl]
+      extensions: [stl, csv]
   bundle: "/ui/bundle.js"
   keybindings:
     - id: open-demo

@@ -1,0 +1,102 @@
+✖ seeded-misses preserves repeated failures, collection failures, recoveries and incomplete joins (12.363883ms)
+✖ replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing (2.420381ms)
+✖ broad-fallback audits unchanged host importer, five single-file edits and proof boundaries (319.019335ms)
+✔ broad-fallback retains both move paths, deletion reasons and raw matches after injected identity failures (108.204269ms)
+✖ broad-fallback rejects unverifiable or dirty checkouts and isolates the native worker environment (0.917065ms)
+✖ broad-fallback clears inherited Git environment overrides (4.062726ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 1
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 531.301108
+
+✖ failing tests:
+
+test at .github/scripts/affected-vitest.test.mjs:529:1
+✖ seeded-misses preserves repeated failures, collection failures, recoveries and incomplete joins (12.363883ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'complete-failed'
+  - 'missed-failure'
+
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:736:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'complete-failed',
+    expected: 'missed-failure',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at .github/scripts/affected-vitest.test.mjs:859:1
+✖ replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing (2.420381ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  440 !== null
+
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1020:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 440,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at .github/scripts/affected-vitest.test.mjs:1301:1
+✖ broad-fallback audits unchanged host importer, five single-file edits and proof boundaries (319.019335ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'proven-disjoint'
+  - 'unproven'
+
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1420:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'proven-disjoint',
+    expected: 'unproven',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at .github/scripts/affected-vitest.test.mjs:1542:1
+✖ broad-fallback rejects unverifiable or dirty checkouts and isolates the native worker environment (0.917065ms)
+  TypeError: module.verifyCheckoutInput is not a function
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1555:25)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)
+
+test at .github/scripts/affected-vitest.test.mjs:1632:1
+✖ broad-fallback clears inherited Git environment overrides (4.062726ms)
+  Error: git init -q: fatal: Invalid path '/nonexistent': No such file or directory
+
+      at runGit (file://./.github/scripts/affected-vitest.test.mjs:66:34)
+      at initFixtureGit (file://./.github/scripts/affected-vitest.test.mjs:95:3)
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1645:18)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)

@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-29
-updated: 2026-11-05
+updated: 2026-12-18
 owners:
   - Kandev
 ---
@@ -116,6 +116,9 @@ It changes feedback and acknowledgement, without making a retained turn error a 
 Task-backed Quick Chat receives runtime continuity, durable attention, inline Dismiss, and same-session prompt acknowledgement.
 It does not gain a normal sidebar row or task menu. Sidebar/menu criteria apply where those normal task surfaces exist.
 
+- **AC-PLATFORM-TURN-CONTINUITY-005.13:** In desktop and phone Chat, when a Codex ACP v2 turn ends with the recognized cybersecurity policy notice followed by the generic foreground failure, show the full notice once as an accessible warning in place of the redundant explanation. Preserve the notice link, failed outcome, manual actions and history across dismissal and reload.
+- **AC-PLATFORM-TURN-CONTINUITY-005.14:** Incomplete, ambiguous, unrelated or unrecognized output shall keep its original presentation. A warning shall never trigger another prompt, change recovery eligibility or disclose private diagnostics.
+
 ## Compatibility and exclusions
 
 The [runtime continuity contract](transient-turn-runtime-continuity.md) owns shared retention and automatic capacity recovery.
@@ -124,6 +127,8 @@ It adds no automatic retry authority, model switching, runtime restoration, or s
 Normal task-menu dismissal remains available independently of inline continuation.
 
 ## System design and delivery
+
+[Warning presentation plan](../../../plans/acp-policy-warning/plan.md) covers 005.13 and 005.14.
 
 - [System design](../system-design/acp-prompt-error-continuity.md)
 - [Original delivery package](../../../plans/acp-prompt-error-continuity/plan.md)

@@ -16,6 +16,7 @@ import { useFreshBranchConsent } from "@/components/task-create-dialog-fresh-bra
 import { queueTaskCreateLastUsedFromPayload } from "@/components/task-create-dialog-handlers";
 import { ApiError } from "@/lib/api/client";
 import { repositorySelectionErrorMessage } from "@/lib/repository-selection-errors";
+import { workspaceSourceErrorMessage } from "@/lib/workspace-source-error-copy";
 import { getTaskDependencyCycle } from "@/lib/api/domains/task-dependencies-api";
 import { isTaskDependencyUpdateFailure } from "@/hooks/domains/task/use-task-edit-dialog-dependencies";
 import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recent-use";
@@ -268,6 +269,8 @@ export function taskSubmitErrorMessage(error: unknown): string {
     return t("task:runnerSwitchPartiallySaved");
   if (error instanceof LaunchAfterTaskUpdateError) return t("task:launchFailedAfterTaskSaved");
   if (error instanceof ApiError) {
+    const workspaceSource = workspaceSourceErrorMessage(error);
+    if (workspaceSource) return workspaceSource;
     const localized = repositorySelectionErrorMessage(error);
     if (localized) return localized;
   }
@@ -469,6 +472,7 @@ export function useTaskSubmitHandlers({
   setFetchedSteps,
   setInitialWorkspaceLayout,
   clearDraft,
+  preserveRepositoryDraft,
   freshBranchEnabled,
   isLocalExecutor,
   remoteOriginMode,
@@ -1590,9 +1594,10 @@ export function useTaskSubmitHandlers({
   );
 
   const handleCancel = useCallback(() => {
+    preserveRepositoryDraft?.();
     resetForm();
     onOpenChange(false);
-  }, [resetForm, onOpenChange]);
+  }, [onOpenChange, preserveRepositoryDraft, resetForm]);
 
   return {
     resetForm,

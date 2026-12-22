@@ -108,12 +108,6 @@ describe("classify - basic classification", () => {
     expect(result.needsYou[0]).toMatchObject({ kind: "error", taskError: { preview: "" } });
   });
 
-  it("classifies a task with pull_request.aggregate_state ready as ready_to_merge", () => {
-    const t = task({ id: "t-1", statusSummary: { pull_request: { aggregate_state: "ready" } } });
-    const result = classify([t], [], [], NOW);
-    expect(result.queue.ready_to_merge).toHaveLength(1);
-  });
-
   it("classifies a task with pull_request.aggregate_state awaiting_review as in_review", () => {
     const t = task({
       id: "t-1",

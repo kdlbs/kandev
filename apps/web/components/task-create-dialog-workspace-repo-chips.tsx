@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { IconX } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import type { LocalRepository, Repository, RepositoryBranchPolicy } from "@/lib/types/http";
+import type { Branch, LocalRepository, Repository, RepositoryBranchPolicy } from "@/lib/types/http";
 import type { TaskRepoRow } from "@/components/task-create-dialog-types";
 import { type PillOption } from "@/components/task-create-dialog-pill";
 import { branchToOption, sortBranches } from "@/components/branch-picker-options";
-import { buildRepoBaseBranchData } from "@/components/task-create-dialog-repo-base-branch";
+import {
+  baseBranchOptionMatches,
+  buildRepoBaseBranchData,
+} from "@/components/task-create-dialog-repo-base-branch";
 import {
   buildRepoOptions,
   computeRepoChipDisplay,
@@ -67,6 +70,7 @@ type WorkspaceRepoChipsProps = {
   userSettingsLoaded?: boolean;
   remoteOriginMode?: boolean;
   remoteOriginInspectionLoading?: boolean;
+  onSelectionValidationChange?: (key: string, state: "checking" | "valid" | "invalid") => void;
 };
 
 /**
@@ -74,110 +78,86 @@ type WorkspaceRepoChipsProps = {
  * button. Extracted from RepoChipsRow so the parent stays under the
  * function-length cap; logic is unchanged.
  */
-export function WorkspaceRepoChips({
-  rows,
-  repositories,
-  discoveredRepositories,
-  workspaceId,
-  repositoryLocked,
-  branchLocked,
-  isLocalExecutor,
-  currentLocalBranch,
-  currentLocalBranchLoading,
-  freshBranchEnabled,
-  branchPolicyDisabledReason,
-  showBranchPolicies = false,
-  showDiscoveryControls = false,
-  onOpenDiscoverySettings,
-  onAddHomeAndOpenDiscovery,
-  ariaDescribedBy,
-  canAddMore,
-  showAddButton = true,
-  addHint,
-  addLabel,
-  allowDuplicateRepositories = true,
-  freshBranchToggle,
-  onAdd,
-  onRemove,
-  onRowRepositoryChange,
-  onRowBranchChange,
-  onRowBaseBranchChange,
-  onRowPolicyChange,
-  onPolicySelected,
-  onCreateRepository,
-  onRefreshRepositories,
-  repositoriesRefreshing,
-  lastUsedBranch,
-  userSettingsLoaded,
-  remoteOriginMode,
-  remoteOriginInspectionLoading,
-}: WorkspaceRepoChipsProps) {
+export function WorkspaceRepoChips(props: WorkspaceRepoChipsProps) {
+  const { rows } = props;
   return (
     <>
       {rows.map((row) => (
-        <RepoChip
-          key={row.key}
-          row={row}
-          workspaceId={workspaceId}
-          repositories={repositories}
-          discoveredRepositories={discoveredRepositories ?? []}
-          // Task creation marks other rows' picks but keeps every option
-          // selectable; quick chat excludes a repository once another row uses it.
-          excludedRepoIds={collectExcludedRepoIds(rows, row, allowDuplicateRepositories)}
-          selectedElsewhere={collectSelectedRepoIdentities(rows, row)}
-          repositoryLocked={repositoryLocked}
-          branchLocked={branchLocked}
-          // For local-executor rows, seed row.branch with the workspace's
-          // current branch via this prop. Non-local rows leave it undefined
-          // and fall back to the existing last-used / preferred-default
-          // autoselect path.
-          preferredDefaultBranch={isLocalExecutor ? currentLocalBranch : undefined}
-          preferredDefaultBranchLoading={isLocalExecutor ? currentLocalBranchLoading : false}
-          lastUsedBranch={lastUsedBranch}
-          userSettingsLoaded={userSettingsLoaded}
-          remoteOriginMode={remoteOriginMode}
-          remoteOriginInspectionLoading={remoteOriginInspectionLoading}
-          ariaDescribedBy={ariaDescribedBy}
-          isLocalExecutor={!!isLocalExecutor}
-          branchValue={isLocalExecutor ? row.branch : row.baseBranch || row.branch}
-          savedBaseBranch={row.baseBranch}
-          branchIntent={computeBranchIntent({
-            isLocalExecutor: !!isLocalExecutor,
-            rowBranch: isLocalExecutor ? row.branch : row.baseBranch || row.branch,
-            currentLocalBranch: currentLocalBranch ?? "",
-            freshBranchEnabled: !!freshBranchEnabled,
-          })}
-          branchPolicyDisabledReason={branchPolicyDisabledReason}
-          onRepositoryChange={(value) => onRowRepositoryChange(row.key, value)}
-          onBranchChange={(value) => onRowBranchChange(row.key, value)}
-          onBaseBranchChange={(value) => onRowBaseBranchChange?.(row.key, value)}
-          onPolicyChange={
-            onRowPolicyChange
-              ? (policyId, baseBranch) => onRowPolicyChange(row.key, policyId, baseBranch)
-              : undefined
-          }
-          onPolicySelected={onPolicySelected}
-          showBranchPolicies={showBranchPolicies}
-          showDiscoveryControls={showDiscoveryControls}
-          onOpenDiscoverySettings={onOpenDiscoverySettings}
-          onAddHomeAndOpenDiscovery={onAddHomeAndOpenDiscovery}
-          onCreateRepository={onCreateRepository ? () => onCreateRepository(row.key) : undefined}
-          onRefreshRepositories={onRefreshRepositories}
-          repositoriesRefreshing={repositoriesRefreshing}
-          onRemove={() => onRemove(row.key)}
-        />
+        <WorkspaceRepoChip key={row.key} row={row} props={props} />
       ))}
-      {branchLocked ? null : freshBranchToggle}
-      {showAddButton && !repositoryLocked && (
+      {props.branchLocked ? null : props.freshBranchToggle}
+      {props.showAddButton !== false && !props.repositoryLocked && (
         <AddRepositoryButton
-          canAddMore={canAddMore}
-          addHint={addHint}
-          addLabel={addLabel}
-          ariaDescribedBy={ariaDescribedBy}
-          onAdd={onAdd}
+          canAddMore={props.canAddMore}
+          addHint={props.addHint}
+          addLabel={props.addLabel}
+          ariaDescribedBy={props.ariaDescribedBy}
+          onAdd={props.onAdd}
         />
       )}
     </>
+  );
+}
+
+function WorkspaceRepoChip({ row, props }: { row: TaskRepoRow; props: WorkspaceRepoChipsProps }) {
+  return (
+    <RepoChip
+      row={row}
+      workspaceId={props.workspaceId}
+      repositories={props.repositories}
+      discoveredRepositories={props.discoveredRepositories ?? []}
+      excludedRepoIds={collectExcludedRepoIds(
+        props.rows,
+        row,
+        props.allowDuplicateRepositories ?? true,
+      )}
+      selectedElsewhere={collectSelectedRepoIdentities(props.rows, row)}
+      repositoryLocked={props.repositoryLocked}
+      branchLocked={props.branchLocked}
+      preferredDefaultBranch={props.isLocalExecutor ? props.currentLocalBranch : undefined}
+      preferredDefaultBranchLoading={
+        props.isLocalExecutor ? props.currentLocalBranchLoading : false
+      }
+      lastUsedBranch={props.lastUsedBranch}
+      userSettingsLoaded={props.userSettingsLoaded}
+      remoteOriginMode={props.remoteOriginMode}
+      remoteOriginInspectionLoading={props.remoteOriginInspectionLoading}
+      onSelectionValidationChange={
+        props.onSelectionValidationChange
+          ? (state) => props.onSelectionValidationChange?.(row.key, state)
+          : undefined
+      }
+      ariaDescribedBy={props.ariaDescribedBy}
+      isLocalExecutor={!!props.isLocalExecutor}
+      branchValue={props.isLocalExecutor ? row.branch : row.baseBranch || row.branch}
+      savedBaseBranch={row.baseBranch}
+      branchIntent={computeBranchIntent({
+        isLocalExecutor: !!props.isLocalExecutor,
+        rowBranch: props.isLocalExecutor ? row.branch : row.baseBranch || row.branch,
+        currentLocalBranch: props.currentLocalBranch ?? "",
+        freshBranchEnabled: !!props.freshBranchEnabled,
+      })}
+      branchPolicyDisabledReason={props.branchPolicyDisabledReason}
+      onRepositoryChange={(value) => props.onRowRepositoryChange(row.key, value)}
+      onBranchChange={(value) => props.onRowBranchChange(row.key, value)}
+      onBaseBranchChange={(value) => props.onRowBaseBranchChange?.(row.key, value)}
+      onPolicyChange={
+        props.onRowPolicyChange
+          ? (policyId, baseBranch) => props.onRowPolicyChange?.(row.key, policyId, baseBranch)
+          : undefined
+      }
+      onPolicySelected={props.onPolicySelected}
+      showBranchPolicies={props.showBranchPolicies}
+      showDiscoveryControls={props.showDiscoveryControls}
+      onOpenDiscoverySettings={props.onOpenDiscoverySettings}
+      onAddHomeAndOpenDiscovery={props.onAddHomeAndOpenDiscovery}
+      onCreateRepository={
+        props.onCreateRepository ? () => props.onCreateRepository?.(row.key) : undefined
+      }
+      onRefreshRepositories={props.onRefreshRepositories}
+      repositoriesRefreshing={props.repositoriesRefreshing}
+      onRemove={() => props.onRemove(row.key)}
+    />
   );
 }
 
@@ -300,6 +280,7 @@ export type RepoChipProps = {
   onCreateRepository?: () => void;
   onRefreshRepositories?: () => void;
   repositoriesRefreshing?: boolean;
+  onSelectionValidationChange?: (state: "checking" | "valid" | "invalid") => void;
 };
 
 function useRepoChipData({
@@ -376,22 +357,16 @@ function useRepoChipData({
     () => buildRepoOptions(filteredRepos, filteredDiscovered, selectedElsewhere),
     [filteredRepos, filteredDiscovered, selectedElsewhere],
   );
-  const { baseBranchOptions, defaultBranch } = useMemo(
-    () =>
-      buildRepoBaseBranchData({
-        branches,
-        branchesLoaded,
-        savedBaseBranch,
-        row,
-        repositories,
-        discoveredRepositories,
-      }),
-    [branches, branchesLoaded, discoveredRepositories, repositories, row, savedBaseBranch],
-  );
-  const branchOptions: PillOption[] = useMemo(() => {
-    if (!isLocalExecutor && savedBaseBranch) return baseBranchOptions;
-    return sortBranches(branches).map(branchToOption);
-  }, [baseBranchOptions, branches, isLocalExecutor, savedBaseBranch]);
+  const { branchOptions, baseBranchOptions, defaultBranch } = useRepoBranchOptions({
+    branches,
+    branchesLoaded,
+    savedBaseBranch,
+    remoteOriginMode,
+    row,
+    repositories,
+    discoveredRepositories,
+    isLocalExecutor,
+  });
   return {
     repoOptions,
     branchOptions,
@@ -399,8 +374,58 @@ function useRepoChipData({
     defaultBranch,
     branches,
     branchesLoading,
+    branchesLoaded,
     refreshBranches,
   };
+}
+
+type RepoBranchOptionsArgs = {
+  branches: Branch[];
+  branchesLoaded: boolean;
+  savedBaseBranch?: string;
+  remoteOriginMode?: boolean;
+  row: TaskRepoRow;
+  repositories: Repository[];
+  discoveredRepositories: LocalRepository[];
+  isLocalExecutor?: boolean;
+};
+
+function useRepoBranchOptions({
+  branches,
+  branchesLoaded,
+  savedBaseBranch,
+  remoteOriginMode,
+  row,
+  repositories,
+  discoveredRepositories,
+  isLocalExecutor,
+}: RepoBranchOptionsArgs) {
+  const { baseBranchOptions, defaultBranch } = useMemo(
+    () =>
+      buildRepoBaseBranchData({
+        branches,
+        branchesLoaded,
+        savedBaseBranch,
+        remoteOriginMode,
+        row,
+        repositories,
+        discoveredRepositories,
+      }),
+    [
+      branches,
+      branchesLoaded,
+      discoveredRepositories,
+      remoteOriginMode,
+      repositories,
+      row,
+      savedBaseBranch,
+    ],
+  );
+  const branchOptions: PillOption[] = useMemo(() => {
+    if (!isLocalExecutor && savedBaseBranch) return baseBranchOptions;
+    return sortBranches(branches).map(branchToOption);
+  }, [baseBranchOptions, branches, isLocalExecutor, savedBaseBranch]);
+  return { branchOptions, baseBranchOptions, defaultBranch };
 }
 
 type RepoChipData = ReturnType<typeof useRepoChipData>;
@@ -445,6 +470,34 @@ export function RepoChip(props: RepoChipProps) {
     lastUsedBranch,
     userSettingsLoaded,
   });
+  useEffect(() => {
+    if (!row.repositoryId && !row.localPath) return;
+    const branch = isLocalExecutor ? row.branch : row.baseBranch || row.branch;
+    if (!branch) {
+      props.onSelectionValidationChange?.("invalid");
+      return;
+    }
+    if (data.branchesLoading || !data.branchesLoaded) {
+      props.onSelectionValidationChange?.("checking");
+      return;
+    }
+    const valid = data.branchOptions.some(
+      (option) =>
+        !option.disabled && baseBranchOptionMatches(option.value, branch, remoteOriginMode),
+    );
+    props.onSelectionValidationChange?.(valid ? "valid" : "invalid");
+  }, [
+    data.branchOptions,
+    data.branchesLoaded,
+    data.branchesLoading,
+    isLocalExecutor,
+    props.onSelectionValidationChange,
+    remoteOriginMode,
+    row.baseBranch,
+    row.branch,
+    row.localPath,
+    row.repositoryId,
+  ]);
   if (showBranchPolicies) {
     return <RepoChipWithPolicies {...props} data={data} />;
   }
@@ -508,6 +561,7 @@ function RepoChipContent({
   return (
     <span
       className="inline-flex items-center rounded-md border border-input bg-input/20 dark:bg-input/30 pr-0.5"
+      data-slot="source-row"
       data-testid="repo-chip"
       data-repository-id={row.repositoryId || row.localPath || ""}
       data-repo-row-key={row.key}

@@ -289,14 +289,19 @@ The preview response gains `defaults` and `plan_mode`:
 
 ## Original configuration
 
-- `lifecycle.SessionManager` publishes the original candidate with the
-  profile's own model, or the provider's pre-selection model when the profile
-  names none, whenever a runtime model drove the startup selection. This keeps
-  the ADR order for move overrides and start-step rules alike.
-- A move's model and options are runtime overrides on the recipient, like a
-  chat model change. They never change the recorded original, so a later
-  `restore_original` rule returns the original session to the profile's
-  model. A move cannot redefine the original; see the rejected
+- `lifecycle.originalConfigurationSnapshot` records each conversation's
+  starting configuration from the pre-rule profile model and model state
+  whenever a runtime model drove the startup selection. When the profile names
+  no model, the pre-rule state carries the provider's pre-selection model. A
+  move's model therefore never becomes a starting value, and the ADR order
+  holds for move overrides and start-step rules alike.
+- `moveOverrideSessionConfiguration` resolves a move's model and options as a
+  `set` operation. Runtime application and move preview share it. The result
+  is a workflow write through `persistWorkflowSessionConfigBeforeStart` or the
+  live configuration path, which never update `user_session_settings`. A later
+  `restore_original` rule returns the conversation to its starting snapshot,
+  and `restore_user_settings` to the user's latest manual choice. A move cannot
+  redefine either; see the rejected
   [ADR-2026-12-15-move-set-as-original-configuration](../../../decisions/2026-12-15-move-set-as-original-configuration.md).
 
 ## Deferred starts

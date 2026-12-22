@@ -1,0 +1,89 @@
+Before incorporating main, SQLite and PostgreSQL 16 race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestWriter_EndToEnd_LiveAcceptance\|TestWriterDurableStagingRecoveryAndLostWakeup\|TestPreviousStableUpgrade\|TestCreateTaskUsageEvent_NonTransient\|TestUpgradeFixtureManifest\|TestPostgresCreateTaskUsageEvent\|TestPostgresTaskSessionsRollupColumns ./internal/task/usage ./internal/persistence/storeconformance ./internal/task/repository/sqlite
+=== RUN   TestWriter_EndToEnd_LiveAcceptance
+--- PASS: TestWriter_EndToEnd_LiveAcceptance (0.26s)
+=== RUN   TestWriterDurableStagingRecoveryAndLostWakeup
+--- PASS: TestWriterDurableStagingRecoveryAndLostWakeup (0.27s)
+ok  	github.com/kandev/kandev/internal/task/usage	1.624s
+=== RUN   TestPreviousStableUpgrade_AddsCopilotManagedPluginsWarningColumn
+=== RUN   TestPreviousStableUpgrade_AddsCopilotManagedPluginsWarningColumn/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade_AddsCopilotManagedPluginsWarningColumn/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade_AddsCopilotManagedPluginsWarningColumn (37.10s)
+=== RUN   TestPreviousStableUpgrade_BackfillsManagedPluginsSessionNotice
+=== RUN   TestPreviousStableUpgrade_BackfillsManagedPluginsSessionNotice/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade_BackfillsManagedPluginsSessionNotice/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade_BackfillsManagedPluginsSessionNotice (33.67s)
+=== RUN   TestUpgradeFixtureManifest
+--- PASS: TestUpgradeFixtureManifest (0.00s)
+=== RUN   TestPreviousStableUpgrade
+=== RUN   TestPreviousStableUpgrade/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade (129.26s)
+=== RUN   TestPreviousStableUpgrade_BackfillsLegacyActiveDynamicRoutes
+=== RUN   TestPreviousStableUpgrade_BackfillsLegacyActiveDynamicRoutes/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade_BackfillsLegacyActiveDynamicRoutes/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade_BackfillsLegacyActiveDynamicRoutes (27.41s)
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade_LiveAcceptance (47.74s)
+ok  	github.com/kandev/kandev/internal/persistence/storeconformance	276.300s
+=== RUN   TestCreateTaskUsageEvent_NonTransientFailureRollsBackThenRedeliveryOfSameIDSucceeds
+--- PASS: TestCreateTaskUsageEvent_NonTransientFailureRollsBackThenRedeliveryOfSameIDSucceeds (0.30s)
+=== RUN   TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried
+--- PASS: TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried (6.17s)
+=== RUN   TestPostgresTaskSessionsRollupColumns_WidenedToBigint
+--- PASS: TestPostgresTaskSessionsRollupColumns_WidenedToBigint (4.85s)
+=== RUN   TestPostgresTaskSessionsRollupColumns_LegacyIntegerSurvivesWidening
+--- PASS: TestPostgresTaskSessionsRollupColumns_LegacyIntegerSurvivesWidening (4.34s)
+=== RUN   TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup
+--- PASS: TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup (4.64s)
+=== RUN   TestPostgresCreateTaskUsageEvent_DuplicateUsageEventID_ReturnsErrDuplicateNoRollup
+--- PASS: TestPostgresCreateTaskUsageEvent_DuplicateUsageEventID_ReturnsErrDuplicateNoRollup (4.34s)
+=== RUN   TestPostgresCreateTaskUsageEvent_SessionForeignKeyViolation_RetriesOnceWithSessionCleared
+--- PASS: TestPostgresCreateTaskUsageEvent_SessionForeignKeyViolation_RetriesOnceWithSessionCleared (5.86s)
+=== RUN   TestPostgresCreateTaskUsageEvent_SecondForeignKeyFailure_ReturnsError
+--- PASS: TestPostgresCreateTaskUsageEvent_SecondForeignKeyFailure_ReturnsError (7.15s)
+=== RUN   TestPostgresCreateTaskUsageEvent_TokensOutCrossesInt32ThroughRealWriter
+--- PASS: TestPostgresCreateTaskUsageEvent_TokensOutCrossesInt32ThroughRealWriter (7.05s)
+=== RUN   TestPostgresCreateTaskUsageEvent_CostSubcentsCrossesInt32ThroughRealWriter
+--- PASS: TestPostgresCreateTaskUsageEvent_CostSubcentsCrossesInt32ThroughRealWriter (6.09s)
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	53.067s
+
+After incorporating main, focused recheck
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestWriter_EndToEnd_LiveAcceptance\|TestWriterDurableStagingRecoveryAndLostWakeup\|TestPreviousStableUpgrade_LiveAcceptance\|TestCreateTaskUsageEvent_NonTransient\|TestUpgradeFixtureManifest\|TestPostgresCreateTaskUsageEvent\|TestPostgresTaskSessionsRollupColumns ./internal/task/usage ./internal/persistence/storeconformance ./internal/task/repository/sqlite
+=== RUN   TestWriter_EndToEnd_LiveAcceptance
+--- PASS: TestWriter_EndToEnd_LiveAcceptance (0.19s)
+=== RUN   TestWriterDurableStagingRecoveryAndLostWakeup
+--- PASS: TestWriterDurableStagingRecoveryAndLostWakeup (0.25s)
+ok  	github.com/kandev/kandev/internal/task/usage	0.498s
+=== RUN   TestUpgradeFixtureManifest
+--- PASS: TestUpgradeFixtureManifest (0.00s)
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance/sqlite3/v0.93.0
+=== RUN   TestPreviousStableUpgrade_LiveAcceptance/pgx/v0.93.0
+--- PASS: TestPreviousStableUpgrade_LiveAcceptance (37.79s)
+ok  	github.com/kandev/kandev/internal/persistence/storeconformance	37.870s
+=== RUN   TestCreateTaskUsageEvent_NonTransientFailureRollsBackThenRedeliveryOfSameIDSucceeds
+--- PASS: TestCreateTaskUsageEvent_NonTransientFailureRollsBackThenRedeliveryOfSameIDSucceeds (0.20s)
+=== RUN   TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried
+--- PASS: TestPostgresCreateTaskUsageEvent_RealDeadlockIsClassifiedTransientAndRetried (4.25s)
+=== RUN   TestPostgresTaskSessionsRollupColumns_WidenedToBigint
+--- PASS: TestPostgresTaskSessionsRollupColumns_WidenedToBigint (5.77s)
+=== RUN   TestPostgresTaskSessionsRollupColumns_LegacyIntegerSurvivesWidening
+--- PASS: TestPostgresTaskSessionsRollupColumns_LegacyIntegerSurvivesWidening (3.74s)
+=== RUN   TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup
+--- PASS: TestPostgresCreateTaskUsageEvent_HappyPath_InsertsRowAndIncrementsRollup (3.52s)
+=== RUN   TestPostgresCreateTaskUsageEvent_DuplicateUsageEventID_ReturnsErrDuplicateNoRollup
+--- PASS: TestPostgresCreateTaskUsageEvent_DuplicateUsageEventID_ReturnsErrDuplicateNoRollup (3.12s)
+=== RUN   TestPostgresCreateTaskUsageEvent_SessionForeignKeyViolation_RetriesOnceWithSessionCleared
+--- PASS: TestPostgresCreateTaskUsageEvent_SessionForeignKeyViolation_RetriesOnceWithSessionCleared (2.96s)
+=== RUN   TestPostgresCreateTaskUsageEvent_SecondForeignKeyFailure_ReturnsError
+--- PASS: TestPostgresCreateTaskUsageEvent_SecondForeignKeyFailure_ReturnsError (4.64s)
+=== RUN   TestPostgresCreateTaskUsageEvent_TokensOutCrossesInt32ThroughRealWriter
+--- PASS: TestPostgresCreateTaskUsageEvent_TokensOutCrossesInt32ThroughRealWriter (2.58s)
+=== RUN   TestPostgresCreateTaskUsageEvent_CostSubcentsCrossesInt32ThroughRealWriter
+--- PASS: TestPostgresCreateTaskUsageEvent_CostSubcentsCrossesInt32ThroughRealWriter (3.99s)
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	34.899s

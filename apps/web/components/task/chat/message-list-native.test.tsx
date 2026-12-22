@@ -1791,6 +1791,36 @@ describe("useNativeScrollManagement transcript pagination", () => {
     requestAnimationFrame.mockRestore();
   });
 
+  it("waits for upward intent when folded activity fits at latest and resets on session change", () => {
+    const metrics = { scrollHeight: 400, scrollTop: 0, clientHeight: 400 };
+    const view = (sessionId: string | null) => (
+      <NativeScrollManagementHarness
+        sessionId={sessionId}
+        items={[transcriptActivity("tools")]}
+        clampScrollTop
+        includeDividerPlacement={false}
+        metrics={metrics}
+      />
+    );
+    const { rerender } = render(view(null));
+    const eligible = () =>
+      (
+        sharedSentinelCalls[sharedSentinelCalls.length - 1][5] as {
+          isCurrentGeometryEligible: () => boolean;
+        }
+      ).isCurrentGeometryEligible();
+    expect(eligible()).toBe(false);
+    act(() => {
+      screen
+        .getByTestId(NATIVE_SCROLL_MANAGEMENT_TEST_ID)
+        .dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+    });
+    expect(sharedSentinelRecheck).toHaveBeenCalledTimes(1);
+    expect(eligible()).toBe(true);
+    rerender(view("second"));
+    expect(eligible()).toBe(false);
+  });
+
   it("rechecks pagination on upward input at the hard top without a scroll event", () => {
     const metrics = { scrollHeight: 1000, scrollTop: 0, clientHeight: 400 };
     render(<NativeScrollManagementHarness items={[]} metrics={metrics} />);
@@ -3371,6 +3401,24 @@ describe("useScrollToMessage — root-scoped row lookup", () => {
     return handle;
   }
 
+  it("navigates to the owning disclosure for a folded tool hit", () => {
+    let scroll!: ScrollToMessageHandle;
+    const view = render(
+      <ScrollToMessageHarness
+        rows={["turn-group-a"]}
+        onHandle={(fn) => {
+          scroll = fn;
+        }}
+      />,
+    );
+    const row = view.container.querySelector<HTMLElement>("#msg-turn-group-a")!;
+    row.dataset.activityMembers = "a b";
+    act(() => {
+      expect(scroll("b")).toBe(true);
+    });
+    expect(scrollReceivers).toEqual([row]);
+  });
+
   it("returns false and does not scroll when the row is absent from the owning root", () => {
     const handle = renderHandle(["other"]);
 
@@ -4533,6 +4581,22 @@ function ReadingAnchorHarness({
 // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
 // eslint-disable-next-line max-lines-per-function -- reading anchor cases share one focused harness.
 describe("reading anchor boundary — hold-row and resume", () => {
+  it("holds the visible prose when activity is inserted between existing rows", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 90, clientHeight: 400 };
+    const prose = readingAnchorItems(["first", "second", "third"], false);
+    const transcript = (items: RenderItem[]) => (
+      <ReadingAnchorHarness
+        items={items}
+        metrics={metrics}
+        prepareHeight={0}
+        onBeforeCorrection={vi.fn()}
+      />
+    );
+    const view = render(transcript(prose));
+    view.rerender(transcript([prose[0], transcriptActivity("inserted"), ...prose.slice(1)]));
+    expect(metrics.scrollTop).toBe(170);
+  });
+
   it.each([32, 120])(
     "hold-row: preserves the visible row offset across preparation removal (height=%s)",
     (prepareHeight) => {

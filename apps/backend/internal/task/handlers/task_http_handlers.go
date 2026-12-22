@@ -100,6 +100,9 @@ func (h *TaskHandlers) httpAttachWorkspaceSources(c *gin.Context) {
 		h.writeWorkspaceSourceError(c, err)
 		return
 	}
+	if result.Changed {
+		h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), result.Task.WorkspaceID, result.AddedRepositoryIDs)
+	}
 	response := gin.H{"task_id": result.Task.ID, "repositories": result.Task.Repositories, "workspace_folders": result.Task.WorkspaceFolders, "workspace_path": result.WorkspacePath, "session_ids": result.SessionIDs}
 	c.JSON(http.StatusOK, response)
 }
@@ -230,7 +233,7 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 		c.JSON(status, gin.H{"error": requestFailedMessage})
 		return
 	}
-	c.JSON(status, gin.H{"error": err.Error()})
+	c.JSON(status, taskErrorBody(err))
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
@@ -888,14 +891,41 @@ func (h *TaskHandlers) httpDismissLastAgentError(c *gin.Context) {
 	})
 }
 
-type dismissTaskTurnErrorRequest struct {
+type dismissTaskAttentionRequest struct {
 	Stamp string `json:"stamp"`
 }
 
 // httpDismissTaskTurnError acknowledges exactly the observed task turn-error
 // attention. Inline Chat and task-menu dismissal share this operation.
 func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
-	var req dismissTaskTurnErrorRequest
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskTurnError,
+		service.ErrTurnErrorStale,
+		service.ErrTurnErrorNotFound,
+		service.ErrTurnErrorStampRequired,
+		"turn error",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskInterruption(c *gin.Context) {
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskInterruption,
+		service.ErrTaskInterruptionStale,
+		service.ErrTaskInterruptionNotFound,
+		service.ErrTaskInterruptionStampRequired,
+		"task interruption",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskAttention(
+	c *gin.Context,
+	dismiss func(context.Context, string, string) error,
+	staleErr, notFoundErr, stampRequiredErr error,
+	attentionName string,
+) {
+	var req dismissTaskAttentionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
 		return
@@ -904,15 +934,15 @@ func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 		return
 	}
-	err := h.service.DismissTaskTurnError(c.Request.Context(), c.Param("id"), req.Stamp)
+	err := dismiss(c.Request.Context(), c.Param("id"), req.Stamp)
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, gin.H{"dismissed": true})
-	case errors.Is(err, service.ErrTurnErrorStale):
-		c.JSON(http.StatusConflict, gin.H{"error": "turn error stamp is stale"})
-	case errors.Is(err, service.ErrTurnErrorNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "turn error not found"})
-	case errors.Is(err, service.ErrTurnErrorStampRequired):
+	case errors.Is(err, staleErr):
+		c.JSON(http.StatusConflict, gin.H{"error": attentionName + " stamp is stale"})
+	case errors.Is(err, notFoundErr):
+		c.JSON(http.StatusNotFound, gin.H{"error": attentionName + " not found"})
+	case errors.Is(err, stampRequiredErr):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 	default:
 		handleNotFound(c, h.logger, err, "task not found")
@@ -1545,6 +1575,7 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}, true
 	}
 
+	h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), taskDTO.WorkspaceID, taskRepositoryIDs(taskDTO.Repositories))
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
 	h.recordTaskCreateLastUsed(c.Request.Context(), body, repos, workspaceSources)
 
@@ -2855,6 +2886,7 @@ type httpStartQuickChatRequest struct {
 	Title             string                         `json:"title,omitempty"`
 	RepositoryID      string                         `json:"repository_id,omitempty"`
 	Repositories      []httpQuickChatRepositoryInput `json:"repositories,omitempty"`
+	WorkspaceSources  *[]json.RawMessage             `json:"workspace_sources,omitempty"`
 	AgentProfileID    string                         `json:"agent_profile_id,omitempty"`
 	ExecutorID        string                         `json:"executor_id,omitempty"`
 	Prompt            string                         `json:"prompt,omitempty"`
@@ -2875,6 +2907,9 @@ type httpQuickChatRepositoryInput struct {
 func (body *httpStartQuickChatRequest) validateRepositories() error {
 	hasLegacyRepository := body.RepositoryID != "" || body.LocalPath != "" ||
 		body.RepositoryName != "" || body.DefaultBranch != "" || body.BaseBranch != ""
+	if body.WorkspaceSources != nil && (len(body.Repositories) > 0 || hasLegacyRepository) {
+		return errors.New("workspace_sources cannot be combined with legacy repository fields")
+	}
 	if len(body.Repositories) > 0 && hasLegacyRepository {
 		return errors.New("repositories cannot be combined with legacy repository fields")
 	}
@@ -2922,6 +2957,7 @@ type quickChatParams struct {
 	executorProfileID string
 	title             string
 	repos             []service.TaskRepositoryInput
+	sources           []service.WorkspaceSourceInput
 	metadata          map[string]interface{}
 }
 
@@ -2947,6 +2983,65 @@ func (body *httpStartQuickChatRequest) buildRepositories() []service.TaskReposit
 		DefaultBranch: body.DefaultBranch,
 		BaseBranch:    body.BaseBranch,
 	}}
+}
+
+func (body *httpStartQuickChatRequest) buildWorkspaceSources() ([]service.WorkspaceSourceInput, error) {
+	if body.WorkspaceSources != nil {
+		return parseHTTPWorkspaceSources(*body.WorkspaceSources)
+	}
+	repositories := body.buildRepositories()
+	sources := make([]service.WorkspaceSourceInput, 0, len(repositories))
+	for _, repository := range repositories {
+		sources = append(sources, service.WorkspaceSourceInput{
+			Kind:           service.WorkspaceSourceRepository,
+			RepositoryID:   repository.RepositoryID,
+			LocalPath:      repository.LocalPath,
+			GitHubURL:      repository.GitHubURL,
+			RemoteURL:      repository.RemoteURL,
+			Provider:       repository.Provider,
+			ProviderHost:   repository.ProviderHost,
+			ProviderScope:  repository.ProviderScope,
+			ProviderRepoID: repository.ProviderRepoID,
+			ProviderOwner:  repository.ProviderOwner,
+			ProviderName:   repository.ProviderName,
+			BaseBranch:     repository.BaseBranch,
+			CheckoutBranch: repository.CheckoutBranch,
+			BranchPolicyID: repository.BranchPolicyID,
+			PRNumber:       repository.PRNumber,
+			DisplayName:    repository.Name,
+		})
+	}
+	return sources, nil
+}
+
+func quickChatRepositoryInputs(sources []service.WorkspaceSourceInput) []service.TaskRepositoryInput {
+	repositories := make([]service.TaskRepositoryInput, 0, len(sources))
+	for _, source := range sources {
+		if source.Kind != service.WorkspaceSourceRepository {
+			continue
+		}
+		repositories = append(repositories, service.TaskRepositoryInput{
+			CheckoutOptions: source.CheckoutOptions,
+			RepositoryID:    source.RepositoryID,
+			BaseBranch:      source.BaseBranch,
+			CheckoutBranch:  source.CheckoutBranch,
+			BranchPolicyID:  source.BranchPolicyID,
+			PRNumber:        source.PRNumber,
+			LocalPath:       source.LocalPath,
+			GitHubURL:       source.GitHubURL,
+			RemoteURL:       source.RemoteURL,
+			Provider:        source.Provider,
+			ProviderHost:    source.ProviderHost,
+			ProviderScope:   source.ProviderScope,
+			ProviderRepoID:  source.ProviderRepoID,
+			ProviderOwner:   source.ProviderOwner,
+			ProviderName:    source.ProviderName,
+			CheckoutSource:  source.CheckoutSource,
+			ExpectedOrigin:  source.ExpectedOrigin,
+			Name:            source.DisplayName,
+		})
+	}
+	return repositories
 }
 
 // resolveParams resolves agent/executor IDs and builds metadata for quick chat.
@@ -2988,7 +3083,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	workspaceID := c.Param("id")
 	var body httpStartQuickChatRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		h.writeQuickChatCreationRejected(c, errors.New("invalid payload"))
 		return
 	}
 	externalID, task, releaseCreationLock, handled := h.existingQuickChatCreation(c, workspaceID, body)
@@ -2998,9 +3093,16 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if handled {
 		return
 	}
+	var requestSources []service.WorkspaceSourceInput
 	if task == nil {
 		if err := body.validateRepositories(); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			h.writeQuickChatCreationRejected(c, err)
+			return
+		}
+		var err error
+		requestSources, err = body.buildWorkspaceSources()
+		if err != nil {
+			h.writeQuickChatCreationRejected(c, err)
 			return
 		}
 	} else {
@@ -3037,6 +3139,8 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			return
 		}
 		params = body.resolveParams(workspace)
+		params.sources = requestSources
+		params.repos = quickChatRepositoryInputs(requestSources)
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
@@ -3056,12 +3160,20 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	existingTask := task != nil
 	if task == nil {
+		var workspaceSources *[]service.WorkspaceSourceInput
+		var repositories []service.TaskRepositoryInput
+		if body.WorkspaceSources != nil {
+			workspaceSources = &params.sources
+		} else {
+			repositories = params.repos
+		}
 		result, createErr := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 			WorkspaceID:             workspaceID,
 			Title:                   params.title,
 			Description:             body.Prompt,
 			AutoTitle:               body.AutoTitle,
-			Repositories:            params.repos,
+			Repositories:            repositories,
+			WorkspaceSources:        workspaceSources,
 			IsEphemeral:             true,
 			Metadata:                params.metadata,
 			ExternalID:              externalID,
@@ -3179,6 +3291,9 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if !h.settleQuickChatCreation(c, task.ID, externalID, body.CreationID) {
 		return
 	}
+	if !existingTask && isQuickChatCreationTask(task) {
+		h.recordQuickChatLastUsed(ctx, workspaceID, params)
+	}
 	h.logger.Info("quick chat session created",
 		zap.String("task_id", task.ID),
 		zap.String("session_id", prepareResp.SessionID),
@@ -3205,6 +3320,13 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			quickChatInitialStart: true,
 		})
 	}
+}
+
+func (h *TaskHandlers) writeQuickChatCreationRejected(c *gin.Context, err error) {
+	c.JSON(http.StatusBadRequest, gin.H{
+		"error":      err.Error(),
+		"error_code": quickChatCreationRejectedCode,
+	})
 }
 
 func (h *TaskHandlers) respondQuickChatLaunchFailure(

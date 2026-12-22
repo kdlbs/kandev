@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-09-12
-updated: 2026-09-15
+updated: 2026-12-20
 owners:
   - kandev
 ---
@@ -108,6 +108,12 @@ connection health and provider identity.
 - **AC-TASKS-MIXED-REPOSITORIES-003.5:** Connection, inspection, or task-create
   failure shall preserve the draft and show a bounded actionable error.
   Success shall persist the selected attachment order and per-row branches.
+- **AC-TASKS-MIXED-REPOSITORIES-003.6:** Adding a repository and replacing a
+  remote row shall use the same search and navigation behavior as workspace
+  remote registration. For full and filtered lists, results shall scroll
+  independently while search stays visible. Users shall reach every eligible
+  match by wheel, touch or arrow keys and select it by click, tap or Enter.
+  Dismissal shall preserve the draft and return focus to the opener.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-004: Workspace contents and shared Add menu
 
@@ -116,13 +122,15 @@ connection health and provider identity.
 #### Acceptance criteria
 
 - **AC-TASKS-MIXED-REPOSITORIES-004.1:** New Task shall accept multiple host folders alongside local and remote repository rows. Adding or removing any item shall preserve the order and settings of other items. Folders shall expose their path and removal, without branch controls or implicit repository registration.
-- **AC-TASKS-MIXED-REPOSITORIES-004.2:** With no selected contents, the button shall read `+ Add Repository/Folder`. With at least one selected item, it shall read `+ Add`. Both shall open the same picker with tabs ordered Repositories, Folders, Sets. An empty placeholder shall not count as selected contents.
+- **AC-TASKS-MIXED-REPOSITORIES-004.2:** Desktop shall show `+ Add Repository/Folder` when empty and `+ Add` otherwise. All Add actions shall open the same tabs in order (Repositories, Folders, Sets). Empty placeholders shall not count.
 - **AC-TASKS-MIXED-REPOSITORIES-004.3:** Each tab shall display its picker in place. Repositories shall retain the source filter and supported URL entry. Folders shall allow browsing or entering a host path and adding that folder without removing repositories. Sets shall support search by name and append missing members without replacing folders or existing branch choices. Cancelling a picker shall leave contents unchanged.
-- **AC-TASKS-MIXED-REPOSITORIES-004.4:** Removing all contents shall select an empty scratch workspace. The top area shall contain the longer Add button and no empty repository placeholder or scratch explanation. `An empty scratch workspace will be created.` shall appear only in the existing bottom executor helper-text position. The helper shall change with the effective contents and executor.
+- **AC-TASKS-MIXED-REPOSITORIES-004.4:** Removing the last item shall select scratch. Show the full Add label without a placeholder. Keep `An empty scratch workspace will be created.` in the bottom executor hint alone. Update it with contents and executor.
 - **AC-TASKS-MIXED-REPOSITORIES-004.5:** Supported local execution shall expose every selected source at launch, before the first agent turn. A single folder-only task shall use that folder as its working directory; multiple folders or repository-plus-folder tasks shall expose named siblings under a task-owned root. Folder contents remain live, file-only sources and survive task cleanup. Folder-only tasks shall not show Git panels.
 - **AC-TASKS-MIXED-REPOSITORIES-004.6:** Invalid or inaccessible folders, conflicting names, and unsupported executor combinations shall show an actionable reason and preserve the draft. The system shall not silently omit a source, copy folders to remote machines, change an explicitly selected executor outside the visible folder-only rule in requirement 006, or create a partial source list after source-validation failure. Canonical duplicate folders shall not be added twice.
-- **AC-TASKS-MIXED-REPOSITORIES-004.7:** Phone users shall see stacked selected contents and the same contextual Add label. The three tabs shall share a single bottom sheet. Back shall return to existing selections and Done shall dismiss the sheet when there are none. Header/search and primary actions shall remain reachable while results scroll. The controls shall satisfy AC-TASKS-MIXED-REPOSITORIES-003.4.
+- **AC-TASKS-MIXED-REPOSITORIES-004.7:** Phones shall stack selected items in one bottom sheet. End the group with a full-width `+ Add repository or folder` row when editable. Add shall show the three tabs in place. Back returns to selections. Done dismisses the sheet. Keep the header, search and actions reachable as results scroll. Apply AC-TASKS-MIXED-REPOSITORIES-003.4.
 - **AC-TASKS-MIXED-REPOSITORIES-004.8:** Editable New Subtask shall use the same contents controls. Explicitly clearing an editable selection shall create scratch input, while inherited or locked workspace modes shall keep their restrictions. Omitted legacy subtask input shall retain existing inheritance behavior.
+- **AC-TASKS-MIXED-REPOSITORIES-004.9:** Folder attachment validation shall canonicalize a selected path, including resolving symlinks, and reject it when it equals or is beneath a Kandev-managed task-worktree root. The stable validation error shall have actionable localized copy and preserve the draft. Delete confirmations shall state that attached folders outside managed task worktrees and their files are not deleted. Normal and keep-files deletion shall leave every newly accepted folder and its contents intact, whether there is one folder or several, and whether it was empty or held files at creation. A legacy attached folder whose resolved path equals or is beneath its live owning worktree's resolved path shall be disclosed as removed with that worktree, including when either path uses a symlink; it shall be excluded from the folders described as surviving and keep the keep-files choice available. Deletion shall not be blocked and shall not introduce a separate retention state; the existing keep-files choice preserves the worktree and nested folder. A host task with surviving folders and neither a repository attachment nor an existing environment worktree shall not claim worktree, branch, or local-change removal. A live persisted environment worktree (non-empty `worktree_id`, null `deleted_at`, and status other than `deleted`) remains a repository-backed cleanup effect even after its task repository attachment is cleared. Bulk confirmations shall show the survival note when any scoped task has a surviving folder and count Worktree tasks with a repository attachment or persisted environment worktree as worktree removals. Folder-only deletion shall not offer keep-files (AC-TASKS-DELETE-RECOVERY-003.5). Source facts come from the server, not from cached client task state.
+- **AC-TASKS-MIXED-REPOSITORIES-004.10:** Phone task forms shall show one compact button with a chevron before the prompt. When empty, show `Add repository or folder` and open Add directly. For selected items, show the first icon and name. Include the known branch for one repository or the extra count for multiple items. Tap to manage selections. Keep unresolved items identifiable and editable where allowed.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-005: Complete last-used restoration
 
@@ -185,3 +193,4 @@ connection health and provider identity.
 - [Workspace contents creation](../../../plans/workspace-contents-creation/plan.md): implemented extension for requirements 004 and 005 and revised empty/mobile criteria.
 
 - [Executor-aware workspace sources](../../../plans/executor-aware-workspace-sources/plan.md): implemented extension for requirement 006.
+- [Mobile picker](../../../plans/mobile-repository-picker/plan.md)

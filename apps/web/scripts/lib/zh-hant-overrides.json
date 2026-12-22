@@ -15,6 +15,9 @@
         "sidebarWeeks_one": "{{count}}週",
         "sidebarWeeks_other": "{{count}}週"
       },
+      "chat": {
+        "quickChatRememberedSetupUnavailable": "已儲存設定中的某個項目已不可用。傳送前請檢查所選內容。"
+      },
       "github": {
         "resolvedFromOneNamedHostAccount": "需要時從一個指定的主機帳戶解析。受管理任務會取得限定範圍的中介身分；除非在下方選取，否則不會繼承主機 Git。",
         "storedAppCredentialsMintShortLived": "儲存的應用程式認證會簽發短效安裝權杖。受管理任務會針對允許的儲存庫取得限定範圍的應用程式中介身分。",

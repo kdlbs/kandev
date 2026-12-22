@@ -1,266 +1,87 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
+import { useState } from "react";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle, IconCheck, IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import {
-  useStorageMaintenance,
-  type StorageBusyState,
-} from "@/hooks/domains/system/use-storage-maintenance";
-import type { StorageMaintenanceSettings as Settings, SystemJob } from "@/lib/types/system";
-import { useSettingsSaveContributor } from "../../settings-save-provider";
+import { useStorageMaintenance } from "@/hooks/domains/system/use-storage-maintenance";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
-import { StorageActionButton } from "./storage-action-button";
-import {
-  policyBlockedReason,
-  policyControlsPending,
-  storageActionDisabledReason,
-} from "./storage-gating";
+import type {
+  StorageCapabilities,
+  StorageMaintenanceSettings as Settings,
+} from "@/lib/types/system";
+import { policyControlsPending, storageActionDisabledReason } from "./storage-gating";
 import { StorageDiskCapacityCard } from "./storage-disk-capacity-card";
 import { StorageOverviewCard } from "./storage-overview-card";
-import { storageGoCacheResultSummary } from "./storage-run-summary";
+import {
+  latestCleanupRun,
+  latestGoCacheRun,
+  StorageCleanupOutcome,
+  StorageRunHistory,
+  type StorageHistoryFocusRequest,
+} from "./storage-run-history";
 import { StoragePolicyCard } from "./storage-policy-card-root";
 import { StorageQuarantineCard } from "./storage-quarantine-card";
-import { StorageRunHistory } from "./storage-run-history";
-import { SettingsTarget } from "../../settings-target";
-import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
-import { TemporaryArtifactsDialog } from "./storage-confirmation-dialogs";
+import { StorageCleanupReview } from "./storage-cleanup-review";
+import type { StorageRuleSizes } from "./storage-policy-card";
+import { StorageActions, StorageActionFeedback } from "./storage-actions";
+import type { StorageMaintenanceController } from "./storage-maintenance-controller";
+import { useStoragePolicyDraft } from "./use-storage-policy-draft";
+import { useStorageReview } from "./use-storage-review";
 
-/** Keeps one live job status outside a button with a stable accessible name. */
-function StorageJobButton({
-  job,
-  idleLabel,
-  activeLabel,
-  successLabel,
-  failedLabel,
-  idleIcon,
-  ...buttonProps
-}: {
-  job?: SystemJob;
-  idleLabel: string;
-  activeLabel: string;
-  successLabel: string;
-  failedLabel: string;
-  idleIcon: ReactNode;
-} & ComponentProps<typeof StorageActionButton>) {
-  let icon = idleIcon;
-  let label = idleLabel;
-  if (job?.state === "queued" || job?.state === "running") {
-    icon = <Spinner className="size-4" aria-hidden="true" />;
-    label = activeLabel;
-  } else if (job?.state === "succeeded") {
-    icon = <IconCheck className="size-4" />;
-    label = successLabel;
-  } else if (job?.state === "failed") {
-    icon = <IconAlertTriangle className="size-4" />;
-    label = failedLabel;
-  }
-  return (
-    <>
-      <StorageActionButton {...buttonProps} aria-label={idleLabel} data-job-state={job?.state}>
-        {icon}
-        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-      </StorageActionButton>
-      <span role="status" className="sr-only">
-        {job ? label : null}
-      </span>
-    </>
-  );
+function summarySizes(controller: StorageMaintenanceController): StorageRuleSizes | undefined {
+  const summary = controller.overview?.summary;
+  if (!summary) return undefined;
+  const docker = summary.docker;
+  const dockerParts = [
+    docker?.build_cache_bytes,
+    docker?.unused_image_bytes,
+    docker?.managed_container_bytes,
+  ].filter((value): value is number => typeof value === "number");
+  const quarantine = summary.quarantine;
+  return {
+    goCache: summary.go_cache?.size_bytes,
+    workspaces: summary.workspaces?.total_bytes,
+    docker:
+      dockerParts.length > 0 ? dockerParts.reduce((total, value) => total + value, 0) : undefined,
+    temporaryArtifacts: summary.temporary_artifacts?.total_bytes,
+    quarantine: quarantine && "size_bytes" in quarantine ? quarantine.size_bytes : undefined,
+  };
 }
 
-/** Keeps action identity stable while job labels and available space change. */
-function StorageActions({
+const noopAsync = async () => {};
+
+function withFallback<T>(value: T | undefined | null, fallback: T): T {
+  return value ?? fallback;
+}
+
+function StorageQuarantineSection({
   controller,
   disabledReason,
+  savedSettings,
 }: {
-  controller: ReturnType<typeof useStorageMaintenance>;
+  controller: StorageMaintenanceController;
   disabledReason?: string;
+  savedSettings: Settings | null;
 }) {
-  const { t } = useTranslation();
-  const analysisActive =
-    controller.analysisJob?.state === "queued" || controller.analysisJob?.state === "running";
-  const cleanupActive =
-    controller.cleanupJob?.state === "queued" || controller.cleanupJob?.state === "running";
+  const deleteJob = controller.deleteJob;
+  const deleteJobActive = deleteJob?.state === "queued" || deleteJob?.state === "running";
   return (
-    <SettingsTarget
-      targetId={SYSTEM_SETTINGS_TARGETS.storageActions}
-      className="grid min-w-0 grid-cols-1 gap-4 @[52rem]/storage:grid-cols-[minmax(0,1fr)_24rem] @[52rem]/storage:items-start"
-      data-testid="storage-actions"
-    >
-      <div className="min-w-0 @[52rem]/storage:max-w-xl" data-testid="storage-actions-description">
-        <p className="text-sm font-medium">{t("system:storageActionsTitle")}</p>
-        <p className="text-xs text-muted-foreground">{t("system:storageActionsDescription")}</p>
-      </div>
-      <div
-        className="grid min-w-0 grid-cols-1 gap-3 md:@[24rem]/storage:grid-cols-2"
-        data-testid="storage-actions-buttons"
-      >
-        <div className="flex min-w-0" data-testid="storage-analyze-control">
-          <StorageJobButton
-            variant="outline"
-            fullWidth
-            className="h-auto min-h-7 whitespace-normal py-1 max-md:h-auto max-md:min-h-11 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11"
-            disabledReason={
-              disabledReason ?? (analysisActive ? t("system:storageAnalysisRunning") : undefined)
-            }
-            onClick={() => void controller.analyze()}
-            data-testid="storage-analyze"
-            job={controller.analysisJob}
-            idleLabel={t("system:storageAnalyze")}
-            activeLabel={t("system:storageAnalyzing")}
-            successLabel={t("system:storageAnalysisComplete")}
-            failedLabel={t("system:storageAnalysisFailed")}
-            idleIcon={<IconRefresh className="size-4" />}
-          />
-        </div>
-        <div className="flex min-w-0" data-testid="storage-cleanup-control">
-          <StorageJobButton
-            fullWidth
-            className="h-auto min-h-7 whitespace-normal py-1 max-md:h-auto max-md:min-h-11 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11"
-            disabledReason={
-              disabledReason ?? (cleanupActive ? t("system:storageCleanupRunning") : undefined)
-            }
-            onClick={() => void controller.runNow()}
-            data-testid="storage-run-now"
-            job={controller.cleanupJob}
-            idleLabel={t("system:storageRunNow")}
-            activeLabel={t("system:storageCleaning")}
-            successLabel={t("system:storageCleanupComplete")}
-            failedLabel={t("system:storageCleanupFailed")}
-            idleIcon={<IconPlayerPlay className="size-4" />}
-          />
-        </div>
-      </div>
-    </SettingsTarget>
+    <StorageQuarantineCard
+      entries={withFallback(controller.quarantine, [])}
+      loading={controller.loading?.quarantine}
+      error={controller.sectionErrors?.quarantine}
+      deleteJobId={deleteJob?.id}
+      deleteJobActive={deleteJobActive}
+      disabledReason={disabledReason}
+      schedulingEnabled={Boolean(savedSettings?.enabled)}
+      checkIntervalHours={withFallback(savedSettings?.check_interval_hours, 24)}
+      onRestore={withFallback(controller.restore, noopAsync)}
+      onDelete={withFallback(controller.permanentlyDelete, noopAsync)}
+      onClearEligible={withFallback(controller.clearEligible, noopAsync)}
+      onForceClearAll={withFallback(controller.forceClearAll, noopAsync)}
+    />
   );
-}
-
-function StorageActionFeedback({
-  controller,
-  isAdmin,
-}: {
-  controller: ReturnType<typeof useStorageMaintenance>;
-  isAdmin: boolean;
-}) {
-  const { t } = useTranslation();
-  if (controller.busy) {
-    return (
-      <StorageBusyFeedback
-        busy={controller.busy}
-        isAdmin={isAdmin}
-        onRunAnyway={() => void controller.runAnyway()}
-      />
-    );
-  }
-  if (!controller.error) return null;
-  return (
-    <Alert variant="destructive" data-testid="storage-error">
-      <IconAlertTriangle className="size-4" />
-      <AlertTitle>{t("system:storageActionFailed")}</AlertTitle>
-      <AlertDescription className="break-words">{controller.error}</AlertDescription>
-    </Alert>
-  );
-}
-
-function StorageBusyFeedback({
-  busy,
-  isAdmin,
-  onRunAnyway,
-}: {
-  busy: StorageBusyState;
-  isAdmin: boolean;
-  onRunAnyway: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Alert variant="destructive" data-testid="storage-busy">
-      <IconAlertTriangle className="size-4" />
-      <AlertTitle>{t("system:storageBusyTitle")}</AlertTitle>
-      <AlertDescription className="break-words">
-        <p>{t("system:storageBusyIntro")}</p>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          {/* Resource labels are rendered by the API, not the catalog. */}
-          {busy.resources.map((resource) => (
-            <li key={resource.kind}>{resource.label}</li>
-          ))}
-        </ul>
-        {/* Run anyway forces POST /storage/run, which is admin only. The busy
-            alert is a second, independent path to that call, so it carries the
-            same gate as the action buttons rather than trusting them. */}
-        {busy.forceAvailable && isAdmin && (
-          <>
-            <p className="mt-3">{t("system:storageBusyForceHint")}</p>
-            <StorageActionButton
-              variant="outline"
-              className="mt-3 w-full sm:w-auto"
-              onClick={onRunAnyway}
-              data-testid="storage-run-anyway"
-            >
-              <IconPlayerPlay className="size-4" /> {t("system:storageRunAnyway")}
-            </StorageActionButton>
-          </>
-        )}
-      </AlertDescription>
-    </Alert>
-  );
-}
-
-function serializeSettings(settings: Settings | null): string {
-  return settings ? JSON.stringify(settings) : "loading";
-}
-
-function useStoragePolicyDraft(
-  controller: ReturnType<typeof useStorageMaintenance>,
-  isAdmin: boolean,
-) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState<Settings | null>(null);
-  const previousServerSettings = useRef<Settings | null>(null);
-  const savedSettings = controller.policy?.settings ?? controller.overview?.settings ?? null;
-  const policyLoading = controller.loading?.policy ?? !savedSettings;
-
-  useEffect(() => {
-    if (!savedSettings) return;
-    setDraft((current) => {
-      const previous = previousServerSettings.current;
-      if (!current || !previous || serializeSettings(current) === serializeSettings(previous)) {
-        return savedSettings;
-      }
-      return {
-        ...current,
-        go_cache: { ...current.go_cache, adopted_path: savedSettings.go_cache.adopted_path },
-      };
-    });
-    previousServerSettings.current = savedSettings;
-  }, [savedSettings]);
-
-  const invalidReason = policyBlockedReason(t, controller.pendingAction, policyLoading, isAdmin);
-  useSettingsSaveContributor({
-    id: "system:storage-policy",
-    revision: serializeSettings(draft),
-    isDirty: Boolean(
-      draft && savedSettings && serializeSettings(draft) !== serializeSettings(savedSettings),
-    ),
-    canSave: !invalidReason,
-    invalidReason,
-    save: async () => {
-      if (!draft || !savedSettings) return;
-      const confirmation =
-        draft.docker.dedicated_daemon_acknowledged &&
-        !savedSettings.docker.dedicated_daemon_acknowledged
-          ? "DEDICATED"
-          : undefined;
-      await controller.save(draft, confirmation);
-    },
-    discard: () => {
-      if (savedSettings) setDraft(savedSettings);
-    },
-  });
-
-  return { draft, setDraft, savedSettings };
 }
 
 function StoragePolicyState({ loading, error }: { loading: boolean; error?: string | null }) {
@@ -277,57 +98,45 @@ function StoragePolicyState({ loading, error }: { loading: boolean; error?: stri
   );
 }
 
-function StoragePrimarySections({
+function StorageMaintenancePolicySection({
   controller,
-  temporaryEntriesRequest,
-  temporaryCleanupRequest,
-  onViewTemporary,
-  onReviewTemporaryCleanup,
-  disabledReason,
-  readOnlyReason,
   draft,
-  setDraft,
   savedSettings,
-  onRunTemporaryArtifacts,
+  capabilities,
+  controlsPending,
+  readOnlyReason,
+  sizes,
+  validationIssues,
+  revealIssue,
+  reviewDisabledReason,
+  resetRevision,
+  overviewExpanded,
+  onToggleOverview,
+  temporaryEntriesRequest,
+  reviewState,
+  actionDisabledReason,
+  setDraft,
 }: {
-  controller: ReturnType<typeof useStorageMaintenance>;
-  temporaryEntriesRequest: number;
-  temporaryCleanupRequest: number;
-  onViewTemporary: () => void;
-  onReviewTemporaryCleanup: () => void;
-  disabledReason?: string;
-  readOnlyReason?: string;
+  controller: StorageMaintenanceController;
   draft: Settings | null;
-  setDraft: (settings: Settings | null) => void;
   savedSettings: Settings | null;
-  onRunTemporaryArtifacts: () => void;
+  capabilities: StorageCapabilities | null;
+  controlsPending: boolean;
+  readOnlyReason?: string;
+  sizes?: StorageRuleSizes;
+  validationIssues: ReturnType<typeof useStoragePolicyDraft>["validationIssues"];
+  revealIssue: ReturnType<typeof useStoragePolicyDraft>["revealIssue"];
+  reviewDisabledReason?: string;
+  resetRevision: number;
+  overviewExpanded: boolean;
+  onToggleOverview: () => void;
+  temporaryEntriesRequest: number;
+  reviewState: ReturnType<typeof useStorageReview>;
+  actionDisabledReason?: string;
+  setDraft: ReturnType<typeof useStoragePolicyDraft>["setDraft"];
 }) {
-  const controlsPending = policyControlsPending(controller.pendingAction, readOnlyReason);
-  const policyLoading = controller.loading?.policy ?? !savedSettings;
-  const capabilities = controller.policy?.capabilities ?? controller.overview?.capabilities;
-  const latestGoCacheRun = controller.runs.find((run) => storageGoCacheResultSummary(run.result));
   return (
-    <div className="min-w-0 space-y-4" data-testid="storage-primary-sections">
-      <StorageDiskCapacityCard
-        disk={controller.disk}
-        loading={controller.loading?.disk}
-        error={controller.sectionErrors?.disk}
-        onViewTemporary={onViewTemporary}
-      />
-      <StorageOverviewCard
-        overview={controller.overview}
-        settings={savedSettings ?? undefined}
-        loading={controller.loading?.overview}
-        error={controller.sectionErrors?.overview}
-        disabledReason={disabledReason}
-        latestGoCacheRun={latestGoCacheRun}
-        onRunGoCache={() => void controller.runNow(["go_cache"])}
-        onRunTemporaryArtifacts={onRunTemporaryArtifacts}
-        focusTemporaryEntries={temporaryEntriesRequest}
-        focusTemporaryCleanup={temporaryCleanupRequest}
-        onReviewTemporaryArtifacts={onReviewTemporaryCleanup}
-      />
-      <StoragePolicyState loading={policyLoading} error={controller.sectionErrors?.policy} />
+    <>
       {draft && savedSettings && capabilities && (
         <StoragePolicyCard
           settings={draft}
@@ -335,133 +144,226 @@ function StoragePrimarySections({
           capabilities={capabilities}
           pending={controlsPending}
           pendingReason={readOnlyReason}
+          reviewDisabledReason={reviewDisabledReason}
+          resetRevision={resetRevision}
           onChange={setDraft}
           onAdopt={controller.adopt}
-          onCleanDependencies={() => void controller.runNow(["workspace_dependencies"])}
-          onCleanTemporaryArtifacts={onRunTemporaryArtifacts}
+          onCleanDependencies={() => reviewState.openReview(["workspace_dependencies"])}
+          onCleanTemporaryArtifacts={() => reviewState.openReview(["temporary_artifacts"])}
+          onReviewCleanup={(resources) => reviewState.openReview(resources)}
+          sizes={sizes}
+          validationIssues={validationIssues}
+          revealIssue={revealIssue}
+          allDiskUsageExpanded={overviewExpanded}
+          onToggleAllDiskUsage={onToggleOverview}
         />
       )}
-    </div>
-  );
-}
-
-function StorageQuarantineSection({
-  controller,
-  disabledReason,
-  savedSettings,
-}: {
-  controller: ReturnType<typeof useStorageMaintenance>;
-  disabledReason?: string;
-  savedSettings: Settings | null;
-}) {
-  const deleteJobActive =
-    controller.deleteJob?.state === "queued" || controller.deleteJob?.state === "running";
-  return (
-    <StorageQuarantineCard
-      entries={controller.quarantine}
-      loading={controller.loading?.quarantine}
-      error={controller.sectionErrors?.quarantine}
-      deleteJobId={controller.deleteJob?.id}
-      deleteJobActive={deleteJobActive}
-      disabledReason={disabledReason}
-      schedulingEnabled={savedSettings?.enabled ?? false}
-      checkIntervalHours={savedSettings?.check_interval_hours ?? 24}
-      onRestore={controller.restore}
-      onDelete={controller.permanentlyDelete}
-      onClearEligible={controller.clearEligible}
-      onForceClearAll={controller.forceClearAll}
-    />
-  );
-}
-
-function StoragePageSections({
-  controller,
-  temporaryEntriesRequest,
-  temporaryCleanupRequest,
-  onViewTemporary,
-  onReviewTemporaryCleanup,
-  disabledReason,
-  readOnlyReason,
-  isAdmin,
-  onRunTemporaryArtifacts,
-}: {
-  controller: ReturnType<typeof useStorageMaintenance>;
-  temporaryEntriesRequest: number;
-  temporaryCleanupRequest: number;
-  onViewTemporary: () => void;
-  onReviewTemporaryCleanup: () => void;
-  disabledReason?: string;
-  readOnlyReason?: string;
-  isAdmin: boolean;
-  onRunTemporaryArtifacts: () => void;
-}) {
-  const { draft, setDraft, savedSettings } = useStoragePolicyDraft(controller, isAdmin);
-  return (
-    <>
-      <StoragePrimarySections
-        controller={controller}
-        temporaryEntriesRequest={temporaryEntriesRequest}
-        temporaryCleanupRequest={temporaryCleanupRequest}
-        onViewTemporary={onViewTemporary}
-        onReviewTemporaryCleanup={onReviewTemporaryCleanup}
-        disabledReason={disabledReason}
-        readOnlyReason={readOnlyReason}
-        draft={draft}
-        setDraft={setDraft}
-        savedSettings={savedSettings}
-        onRunTemporaryArtifacts={onRunTemporaryArtifacts}
-      />
-      <StorageRunHistory
-        runs={controller.runs}
-        loading={controller.loading?.runs}
-        error={controller.sectionErrors?.runs}
-      />
-      <StorageQuarantineSection
-        controller={controller}
-        disabledReason={disabledReason}
-        savedSettings={savedSettings}
-      />
+      {overviewExpanded && (
+        <StorageOverviewCard
+          overview={controller.overview}
+          settings={savedSettings ?? undefined}
+          loading={controller.loading?.overview}
+          error={controller.sectionErrors?.overview}
+          disabledReason={actionDisabledReason ?? reviewDisabledReason}
+          latestGoCacheRun={latestGoCacheRun(controller.runs ?? []) ?? undefined}
+          focusTemporaryEntries={temporaryEntriesRequest}
+          onRunGoCache={() => reviewState.openReview(["go_cache"])}
+          onRunTemporaryArtifacts={() => reviewState.openReview(["temporary_artifacts"])}
+          onReviewTemporaryArtifacts={() => reviewState.openReview(["temporary_artifacts"])}
+        />
+      )}
     </>
   );
 }
 
-export function StorageMaintenanceSettings({ active = true }: { active?: boolean }) {
+function StorageReviewSection({
+  controller,
+  reviewState,
+  policyDirty,
+  isAdmin,
+  cleanupJobId,
+  latestRunId,
+  onOpenHistory,
+}: {
+  controller: StorageMaintenanceController;
+  reviewState: ReturnType<typeof useStorageReview>;
+  policyDirty: boolean;
+  isAdmin: boolean;
+  cleanupJobId?: string;
+  latestRunId?: string;
+  onOpenHistory: (runId: string | null) => void;
+}) {
+  const reviewCleanupActive =
+    controller.cleanupJob?.state === "queued" || controller.cleanupJob?.state === "running";
+  return (
+    <StorageCleanupReview
+      open={reviewState.review.open}
+      onOpenChange={(open) => {
+        if (!open) reviewState.closeReview();
+      }}
+      options={reviewState.reviewOptions}
+      selected={reviewState.review.selected}
+      onSelectionChange={reviewState.onSelectionChange}
+      policyDirty={policyDirty}
+      invalidated={reviewState.review.invalidated}
+      pending={reviewState.review.pending || reviewCleanupActive}
+      outcome={reviewState.review.outcome}
+      busy={controller.busy ?? null}
+      isAdmin={isAdmin}
+      onCancel={() => reviewState.closeReview()}
+      onConfirm={() => void reviewState.submitReview()}
+      onForceConfirm={() => void reviewState.submitForce()}
+      onViewHistory={() => {
+        const runId = cleanupJobId ?? latestRunId ?? null;
+        reviewState.closeReview({ restoreFocus: false });
+        onOpenHistory(runId);
+      }}
+      onClose={() => reviewState.closeReview()}
+    />
+  );
+}
+
+function maintenanceDiskState(controller: StorageMaintenanceController) {
+  return {
+    disk: controller.disk ?? null,
+    loading: controller.loading?.disk,
+    error: controller.sectionErrors?.disk,
+  };
+}
+
+function maintenanceRunsState(controller: StorageMaintenanceController) {
+  return {
+    runs: controller.runs ?? [],
+    loading: controller.loading?.runs,
+    error: controller.sectionErrors?.runs,
+  };
+}
+
+function maintenanceReviewRunIds(
+  controller: StorageMaintenanceController,
+  latestCleanup: ReturnType<typeof latestCleanupRun>,
+) {
+  return { cleanupJobId: controller.cleanupJob?.id, latestRunId: latestCleanup?.id };
+}
+
+function resolveController(
+  provided: StorageMaintenanceController | undefined,
+  hookController: StorageMaintenanceController,
+): StorageMaintenanceController {
+  return provided ?? hookController;
+}
+
+function useOverviewExpansion() {
+  const [overviewExpanded, setOverviewExpanded] = useState(false);
+  const [temporaryEntriesRequest, setTemporaryEntriesRequest] = useState(0);
+  const toggleOverview = () => setOverviewExpanded((current) => !current);
+  const onViewTemporary = () => {
+    setOverviewExpanded(true);
+    setTemporaryEntriesRequest((current) => current + 1);
+  };
+  return { overviewExpanded, toggleOverview, onViewTemporary, temporaryEntriesRequest };
+}
+
+function useHistoryFocus() {
+  const [historyFocus, setHistoryFocus] = useState<StorageHistoryFocusRequest | undefined>(
+    undefined,
+  );
+  const openHistory = (runId: string | null) => {
+    setHistoryFocus((current) => ({ runId, revision: (current?.revision ?? 0) + 1 }));
+  };
+  return { historyFocus, openHistory };
+}
+
+export function StorageMaintenanceSettings({
+  active = true,
+  controller: providedController,
+}: {
+  active?: boolean;
+  controller?: StorageMaintenanceController;
+}) {
   const { t } = useTranslation();
-  const controller = useStorageMaintenance(active);
+  const hookController = useStorageMaintenance(providedController ? false : active);
+  const controller = resolveController(providedController, hookController);
   const isAdmin = useIsAdmin();
-  // Every mutating storage route is admin-only on the backend, so a member
-  // sees the read-only view with each control disabled and explained rather
-  // than a 403 after the click.
   const readOnlyReason = isAdmin ? undefined : t("system:storageAdminOnly");
   const actionDisabledReason = storageActionDisabledReason(t, controller.pendingAction, isAdmin);
-  const [temporaryCleanupOpen, setTemporaryCleanupOpen] = useState(false);
-  const [temporaryEntriesRequest, setTemporaryEntriesRequest] = useState(0);
-  const [temporaryCleanupRequest, setTemporaryCleanupRequest] = useState(0);
-
+  const draftState = useStoragePolicyDraft(controller, isAdmin);
+  const { overviewExpanded, toggleOverview, onViewTemporary, temporaryEntriesRequest } =
+    useOverviewExpansion();
+  const { historyFocus, openHistory } = useHistoryFocus();
+  const reviewState = useStorageReview({
+    controller,
+    savedSettings: draftState.savedSettings,
+    capabilities: draftState.capabilities as StorageCapabilities | null,
+    policyDirty: draftState.dirty,
+    validationIssues: draftState.validationIssues,
+    isAdmin,
+  });
+  const controlsPending = policyControlsPending(controller.pendingAction, readOnlyReason);
+  const diskState = maintenanceDiskState(controller);
+  const runsState = maintenanceRunsState(controller);
+  const latestCleanup = latestCleanupRun(runsState.runs);
+  const reviewRunIds = maintenanceReviewRunIds(controller, latestCleanup);
+  const sizes = summarySizes(controller);
+  const policyLoading = controller.loading?.policy ?? !draftState.savedSettings;
+  const policyError =
+    controller.sectionErrors?.policy ??
+    (!draftState.savedSettings ? controller.sectionErrors?.overview : null);
   return (
-    <div className="@container/storage min-w-0 space-y-6" data-testid="storage-settings-page">
-      <StorageActions controller={controller} disabledReason={actionDisabledReason} />
-
-      <StorageActionFeedback controller={controller} isAdmin={isAdmin} />
-
-      <StoragePageSections
+    <div
+      className="@container/storage min-w-0 space-y-3 max-md:space-y-1.5"
+      data-testid="storage-settings-page"
+    >
+      <StorageActions
         controller={controller}
-        temporaryEntriesRequest={temporaryEntriesRequest}
-        temporaryCleanupRequest={temporaryCleanupRequest}
-        onViewTemporary={() => setTemporaryEntriesRequest((current) => current + 1)}
-        onReviewTemporaryCleanup={() => setTemporaryCleanupRequest((current) => current + 1)}
         disabledReason={actionDisabledReason}
-        readOnlyReason={readOnlyReason}
-        isAdmin={isAdmin}
-        onRunTemporaryArtifacts={() => setTemporaryCleanupOpen(true)}
+        reviewDisabledReason={reviewState.reviewDisabledReason}
+        onReview={(invoker) => reviewState.openReview(undefined, invoker)}
       />
-      <TemporaryArtifactsDialog
-        open={temporaryCleanupOpen}
-        onOpenChange={setTemporaryCleanupOpen}
-        onConfirm={() => {
-          setTemporaryCleanupOpen(false);
-          void controller.runNow(["temporary_artifacts"]);
-        }}
+      <StorageActionFeedback
+        controller={controller}
+        isAdmin={isAdmin}
+        showBusy={!reviewState.review.open}
+      />
+      <StorageDiskCapacityCard {...diskState} onViewTemporary={onViewTemporary} />
+      <StorageCleanupOutcome
+        {...runsState}
+        onOpenHistory={() => openHistory(latestCleanup?.id ?? null)}
+      />
+      <StoragePolicyState loading={policyLoading} error={policyError} />
+      <StorageMaintenancePolicySection
+        controller={controller}
+        draft={draftState.draft}
+        savedSettings={draftState.savedSettings}
+        capabilities={draftState.capabilities as StorageCapabilities | null}
+        controlsPending={controlsPending}
+        readOnlyReason={readOnlyReason}
+        sizes={sizes}
+        validationIssues={draftState.validationIssues}
+        revealIssue={draftState.revealIssue}
+        reviewDisabledReason={reviewState.reviewDisabledReason}
+        resetRevision={draftState.resetRevision}
+        overviewExpanded={overviewExpanded}
+        onToggleOverview={toggleOverview}
+        temporaryEntriesRequest={temporaryEntriesRequest}
+        reviewState={reviewState}
+        actionDisabledReason={actionDisabledReason}
+        setDraft={draftState.setDraft}
+      />
+      <StorageRunHistory {...runsState} focusRequest={historyFocus} />
+      <StorageQuarantineSection
+        controller={controller}
+        disabledReason={actionDisabledReason}
+        savedSettings={draftState.savedSettings}
+      />
+      <StorageReviewSection
+        controller={controller}
+        reviewState={reviewState}
+        policyDirty={draftState.dirty}
+        isAdmin={isAdmin}
+        cleanupJobId={reviewRunIds.cleanupJobId}
+        latestRunId={reviewRunIds.latestRunId}
+        onOpenHistory={openHistory}
       />
     </div>
   );

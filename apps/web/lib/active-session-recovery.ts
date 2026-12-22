@@ -11,11 +11,13 @@ import {
   readLastAgentErrorIncludingDismissed,
 } from "./session-last-agent-error";
 import { legacyRecoveryMessageMatchesError } from "./session-recovery-presentation";
+import { isFreshSpriteControllerStartupFailure } from "./sprite-controller-recovery";
 import type { ActionMeta } from "@/components/task/chat/messages/action-message-details";
 
 type RecoverySession = {
   id: string;
   state: string;
+  agent_execution_id?: string | null;
   error_message?: string | null;
   metadata?: Record<string, unknown> | null;
 };
@@ -48,6 +50,7 @@ export function selectActiveSessionRecovery(
 ): ActiveSessionRecovery | null {
   if (!session) return null;
   const error = currentSessionError(session, currentError);
+  if (isFreshSpriteControllerStartupFailure(session, error?.causes)) return null;
   if (!isRecoverySessionEligible(session, error)) return null;
   const stamp = error ? lastAgentErrorStamp(error) : undefined;
   const candidates = messages.filter((message) =>

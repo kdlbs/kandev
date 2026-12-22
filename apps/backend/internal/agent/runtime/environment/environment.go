@@ -88,7 +88,7 @@ func Validate(definitions []Definition) error {
 	if _, _, err := selectDefinitions(ordinary); err != nil {
 		return err
 	}
-	return validateIndexedDefinitions(indexed)
+	return validateIndexedDefinitions(effectiveIndexedDefinitions(indexed))
 }
 
 // Resolve sorts definitions deterministically by source identity,
@@ -99,7 +99,7 @@ func Validate(definitions []Definition) error {
 // already resolved other keys before the failing key was reached.
 func Resolve(ctx context.Context, definitions []Definition, reveal RevealFunc) (map[string]string, []OverrideRecord, error) {
 	ordinary, indexed := splitIndexedDefinitions(definitions)
-	indexedSelections, err := prepareIndexedDefinitions(indexed)
+	indexedSelections, err := prepareIndexedDefinitions(effectiveIndexedDefinitions(indexed))
 	if err != nil {
 		return nil, nil, err
 	}

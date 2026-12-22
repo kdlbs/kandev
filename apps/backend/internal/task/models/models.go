@@ -456,6 +456,7 @@ type InterruptedSessionMarker struct {
 	IncarnationID string `json:"incarnation_id"`
 	InterruptedAt string `json:"interrupted_at"`
 	Token         string `json:"token"`
+	Dismissed     bool   `json:"dismissed,omitempty"`
 }
 
 // LoadInterruptedSessionMarkers decodes the private scoped markers in task
@@ -684,8 +685,12 @@ const (
 	// SessionMetaKeyPlanModeStepID is the workflow step whose entry turned plan
 	// mode on, or empty once plan mode is cleared. A step that enables plan mode
 	// only for one move has no enable_plan_mode action of its own.
-	SessionMetaKeyPlanModeStepID         = "plan_mode_step_id"
-	SessionOriginTaskInitial             = "task_initial"
+	SessionMetaKeyPlanModeStepID = "plan_mode_step_id"
+	SessionOriginTaskInitial     = "task_initial"
+	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
+	// workflow destination. It is a display-only hint and is never inherited
+	// from task metadata.
+	SessionMetaKeyWorkflowReplacement    = "workflow_replacement"
 	SessionMetaKeyContextWindow          = "context_window"
 	SessionMetaKeyContextCompactionCount = "context_compaction_count"
 	// SessionMetaKeyContextCompactionReporting holds provider-derived collection
@@ -882,6 +887,23 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // separately from provider snapshots so delayed events cannot clobber resume
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
+
+// SessionMetaKeyUserSessionSettings records the latest manual model and
+// selectable option choices for one conversation. Workflow writes never
+// update it.
+const SessionMetaKeyUserSessionSettings = "user_session_settings"
+
+// SessionMetaKeyStartingConfigCapturePending marks a newly created ACP
+// session whose starting configuration has not yet been captured.
+const SessionMetaKeyStartingConfigCapturePending = "starting_config_capture_pending"
+
+// SessionMetaKeyStartingConfigCaptureStepID records the step entry that owns
+// the pending first-launch capture.
+const SessionMetaKeyStartingConfigCaptureStepID = "starting_config_capture_step_id"
+
+// SessionMetaKeyStartingConfigSeed stores the first session's new-task seed
+// for pre-rule capture without retaining the launch-only task metadata key.
+const SessionMetaKeyStartingConfigSeed = "starting_config_seed"
 
 // SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
 // and selectable ACP option values after profile settings settle. It is the
@@ -1315,6 +1337,7 @@ type LastAgentError struct {
 	Scope                string            `json:"scope,omitempty"`
 	AgentExecutionID     string            `json:"agent_execution_id,omitempty"`
 	ExecutionID          string            `json:"execution_id,omitempty"`
+	TurnID               string            `json:"turn_id,omitempty"`
 	Phase                string            `json:"phase,omitempty"`
 	AttemptID            string            `json:"attempt_id,omitempty"`
 	Causes               []AgentErrorCause `json:"causes,omitempty"`
@@ -1360,7 +1383,7 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 	// malformed optional field must not hide a valid legacy session error.
 	optional := map[string]json.RawMessage{}
 	for _, key := range []string{
-		"execution_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
+		"execution_id", "turn_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
 	} {
 		if value, ok := fields[key]; ok {
 			optional[key] = value
@@ -1378,6 +1401,12 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 		var executionID string
 		if json.Unmarshal(value, &executionID) == nil {
 			out.ExecutionID = executionID
+		}
+	}
+	if value, ok := optional["turn_id"]; ok {
+		var turnID string
+		if json.Unmarshal(value, &turnID) == nil {
+			out.TurnID = turnID
 		}
 	}
 	if value, ok := optional["phase"]; ok {
@@ -1545,6 +1574,30 @@ func LoadSessionRuntimeConfig(metadata map[string]interface{}) (SessionRuntimeCo
 // LoadSessionRuntimeConfigOverrides decodes explicit user runtime selections.
 func LoadSessionRuntimeConfigOverrides(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
 	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfigOverrides)
+}
+
+// SessionStartingConfigCapturePending reports whether a newly created ACP
+// session still needs its first trustworthy settled configuration captured.
+func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	pending, _ := metadata[SessionMetaKeyStartingConfigCapturePending].(bool)
+	return pending
+}
+
+// LoadUserSessionSettings decodes the latest manual model and selectable
+// option choices recorded for one conversation.
+func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
+	settings.Mode = ""
+	return settings, ok && !settings.IsZero()
+}
+
+// LoadStartingConfigSeed decodes the settled new-task seed stored on the
+// first session for pre-rule capture.
+func LoadStartingConfigSeed(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	return loadSessionRuntimeConfig(metadata, SessionMetaKeyStartingConfigSeed)
 }
 
 func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {
@@ -2597,6 +2650,8 @@ const (
 // String returns the underlying string value for the review status.
 func (r ReviewStatus) String() string { return string(r) }
 
+const OpenCodeWakeupMetadataKey = "opencode_wakeups"
+
 // TaskSessionState represents the state of an agent session
 type TaskSessionState string
 
@@ -3070,6 +3125,12 @@ type Repository struct {
 	// LocalPath is the path to a local checkout; for provider-backed repos, this is
 	// populated after the repo is cloned/synced on the agent host.
 	LocalPath string `json:"local_path"`
+	// LastUsedAt is the newest task repository link timestamp in the workspace.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ManagedClone marks paths owned by the configured provider clone root.
+	ManagedClone bool `json:"managed_clone"`
+	// TaskWorktree marks paths owned by Kandev's task worktree roots.
+	TaskWorktree bool `json:"task_worktree"`
 	// Provider fields describe the upstream source (e.g. github/gitlab) for future syncing.
 	Provider               string                    `json:"provider"`
 	ProviderRepoID         string                    `json:"provider_repo_id"`
@@ -3090,6 +3151,35 @@ type Repository struct {
 	CreatedAt              time.Time                 `json:"created_at"`
 	UpdatedAt              time.Time                 `json:"updated_at"`
 	DeletedAt              *time.Time                `json:"deleted_at,omitempty"`
+}
+
+type RepositoryUsage struct {
+	RepositoryID string    `json:"repository_id"`
+	TaskCount    int       `json:"task_count"`
+	LastUsedAt   time.Time `json:"last_used_at"`
+}
+
+// IdentityKey returns a stable dedup key for repo: local_path when
+// set (a local checkout is identified by where it lives on disk), otherwise
+// the provider identity tuple when host/owner/name are all present (a
+// provider-backed repo is identified by where it lives upstream), otherwise
+// the row's own ID. A missing provider_host (legacy rows, or self-managed
+// providers we've never normalized a host for) means we cannot tell two
+// same-namespace repos on different unknown hosts apart, so those rows fail
+// closed to their own ID instead of risking a false-positive collapse.
+// Placeholder rows with neither local_path nor provider also fall back to ID
+// so they never collide with one another.
+func (repo *Repository) IdentityKey() string {
+	if repo.LocalPath != "" {
+		return "local\x00" + repo.LocalPath
+	}
+	if repo.Provider != "" && repo.ProviderScope != "" && repo.ProviderRepoID != "" {
+		return "provider-scope\x00" + repo.Provider + "\x00" + repo.ProviderScope + "\x00" + repo.ProviderRepoID
+	}
+	if repo.Provider != "" && repo.ProviderHost != "" && repo.ProviderOwner != "" && repo.ProviderName != "" {
+		return "provider\x00" + repo.Provider + "\x00" + repo.ProviderHost + "\x00" + repo.ProviderOwner + "\x00" + repo.ProviderName
+	}
+	return "id\x00" + repo.ID
 }
 
 // DesktopDiscoveryRootState describes whether an install-wide discovery root
