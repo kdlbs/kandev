@@ -52,16 +52,38 @@ function writeFile(file, content) {
   writeFileSync(file, content);
 }
 
+const GIT_OVERRIDE_ENV_KEYS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_NAMESPACE",
+  "GIT_CEILING_DIRECTORIES",
+  "GIT_PREFIX",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_SHALLOW_FILE",
+  "GIT_GRAFT_FILE",
+];
+
+function fixtureGitEnvironment(baseEnv = process.env) {
+  const env = {
+    ...baseEnv,
+    GIT_AUTHOR_NAME: "Fixture",
+    GIT_AUTHOR_EMAIL: "fixture@example.org",
+    GIT_COMMITTER_NAME: "Fixture",
+    GIT_COMMITTER_EMAIL: "fixture@example.org",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  for (const key of GIT_OVERRIDE_ENV_KEYS) delete env[key];
+  return env;
+}
+
 function runGit(cwd, args) {
   const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "Fixture",
-      GIT_AUTHOR_EMAIL: "fixture@example.org",
-      GIT_COMMITTER_NAME: "Fixture",
-      GIT_COMMITTER_EMAIL: "fixture@example.org",
-    },
+    env: fixtureGitEnvironment(),
   });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
@@ -706,6 +728,90 @@ test("seeded-misses preserves repeated failures, collection failures, recoveries
   assert.equal(restored.complete, true);
   assert.deepEqual(restored.missedFailures, original.missedFailures);
   assert.deepEqual(restored.excludedRecoveries, original.excludedRecoveries);
+
+  const passingFixture = buildReportPairSet({
+    shards: {
+      1: [sampleModule("node:src/a.test.ts", [{ fullName: "a passes", status: "passed" }])],
+      2: [sampleModule("node:src/b.test.ts", [{ fullName: "b passes", status: "passed" }])],
+    },
+  });
+  const passingSelection = {
+    native: ["node:src/a.test.ts"],
+    conservative: ["node:src/a.test.ts"],
+  };
+  const hookPairs = structuredClone(passingFixture.pairs);
+  const hookModule = hookPairs[1].timing.completed.find((module) => module.identity === "node:src/b.test.ts");
+  hookModule.state = "failed";
+  hookPairs[1].timing.reason = "failed";
+  const hookNative = hookPairs[1].native.testResults.find((result) => result.name.endsWith("src/b.test.ts"));
+  hookNative.status = "failed";
+  hookPairs[1].native.success = false;
+  hookPairs[1].native.numFailedTestSuites = 1;
+  const hookResult = analyzeShardReports({
+    pairs: hookPairs,
+    snapshot: passingFixture.snapshot,
+    catalog: passingFixture.catalog,
+    selection: passingSelection,
+  });
+  assert.equal(hookResult.complete, true, JSON.stringify(hookResult.unknowns));
+  assert.equal(hookResult.runFailed, true);
+  assert.equal(hookResult.verdict, "missed-failure");
+  assert.equal(hookResult.missedFailures.length, 1);
+  assert.deepEqual(
+    {
+      identity: hookResult.missedFailures[0].identity,
+      fullName: hookResult.missedFailures[0].fullName,
+      kind: hookResult.missedFailures[0].kind,
+    },
+    { identity: "node:src/b.test.ts", fullName: null, kind: "module" },
+  );
+  assert.equal(hookResult.counts.moduleFailures, 1);
+  assert.equal(hookResult.promotionEligible, false);
+
+  const recoveryPairs = structuredClone(passingFixture.pairs);
+  const recoveryTest = recoveryPairs[1].timing.completed.find((module) => module.identity === "node:src/b.test.ts").tests[0];
+  recoveryTest.retryCount = 1;
+  recoveryTest.flaky = true;
+  const recoveryResult = analyzeShardReports({
+    pairs: recoveryPairs,
+    snapshot: passingFixture.snapshot,
+    catalog: passingFixture.catalog,
+    selection: passingSelection,
+  });
+  assert.equal(recoveryResult.complete, true);
+  assert.equal(recoveryResult.excludedRecoveries.length, 1);
+  assert.equal(recoveryResult.verdict, "excluded-recovery");
+  assert.equal(recoveryResult.promotionEligible, false);
+
+  const nativeOnlyRecovery = analyzeShardReports({
+    pairs: structuredClone(recoveryPairs),
+    snapshot: passingFixture.snapshot,
+    catalog: passingFixture.catalog,
+    selection: {
+      native: ["node:src/a.test.ts"],
+      conservative: passingFixture.catalog.map((entry) => entry.identity),
+    },
+  });
+  assert.equal(nativeOnlyRecovery.complete, true);
+  assert.equal(nativeOnlyRecovery.excludedRecoveries.length, 1);
+  assert.equal(nativeOnlyRecovery.verdict, "excluded-recovery");
+  assert.equal(nativeOnlyRecovery.promotionEligible, false);
+
+  const inconsistentPairs = structuredClone(passingFixture.pairs);
+  const inconsistentTest = inconsistentPairs[1].timing.completed.find((module) => module.identity === "node:src/b.test.ts").tests[0];
+  inconsistentTest.retryCount = 1;
+  inconsistentTest.flaky = false;
+  const inconsistentResult = analyzeShardReports({
+    pairs: inconsistentPairs,
+    snapshot: passingFixture.snapshot,
+    catalog: passingFixture.catalog,
+    selection: passingSelection,
+  });
+  assert.equal(inconsistentResult.complete, false);
+  assert.equal(inconsistentResult.verdict, "inconclusive");
+  assert.equal(inconsistentResult.missedFailures, null);
+  assert.ok(inconsistentResult.unknowns.some((unknown) => unknown.code === "inconsistent-recovery-diagnostic"));
+  assert.ok(inconsistentResult.outcomes.some((outcome) => outcome.retryCount === 1));
 });
 
 function costFixture() {
@@ -915,11 +1021,48 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
     analysisMs: 5000,
     catalogCount: 4,
   });
-  assert.equal(missingTiming.modeled.jobs, 1);
-  assert.equal(missingTiming.jobReduction, 1);
+  assert.equal(missingTiming.modeled.jobs, null);
+  assert.equal(missingTiming.jobReduction, null);
   assert.equal(missingTiming.runnerTimeReductionSeconds, null);
   assert.equal(missingTiming.meaningfulReduction, null);
   assert.match(missingTiming.statement, /Savings remain unknown/);
+
+  const mismatchedJobs = structuredClone(jobs);
+  for (const job of mismatchedJobs.jobs) job.run_id = 99;
+  const invalidJobEvidence = extractJobEvidence({ run, jobs: mismatchedJobs });
+  assert.equal(invalidJobEvidence.available, false);
+  assert.ok(invalidJobEvidence.missing.some((item) => /run id mismatch/.test(item)));
+  const invalidJobsCost = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence,
+    jobEvidence: invalidJobEvidence,
+    analysisMs: 1000,
+    catalogCount: 4,
+  });
+  assert.equal(invalidJobsCost.baseline.runnerSeconds, null);
+  assert.equal(invalidJobsCost.modeled.jobs, null);
+  assert.equal(invalidJobsCost.jobReduction, null);
+  assert.equal(invalidJobsCost.modeled.testStepSeconds, null);
+  assert.equal(invalidJobsCost.modeled.runnerSeconds, null);
+  assert.equal(invalidJobsCost.runnerTimeReductionSeconds, null);
+  assert.equal(invalidJobsCost.meaningfulReduction, null);
+  assert.match(invalidJobsCost.statement, /Savings remain unknown/);
+
+  const badJobConclusion = structuredClone(jobs);
+  badJobConclusion.jobs[0].conclusion = "failure";
+  const badJobConclusionEvidence = extractJobEvidence({ run, jobs: badJobConclusion });
+  assert.equal(badJobConclusionEvidence.available, false);
+  assert.ok(badJobConclusionEvidence.missing.some((item) => /conclusion/.test(item)));
+
+  const badStepConclusion = structuredClone(jobs);
+  badStepConclusion.jobs[0].steps.find((step) => step.name === "Run tests").conclusion = "failure";
+  const badStepConclusionEvidence = extractJobEvidence({ run, jobs: badStepConclusion });
+  assert.equal(badStepConclusionEvidence.available, false);
+  assert.ok(badStepConclusionEvidence.missing.some((item) => /conclusion/.test(item)));
+
+  const badRunConclusionEvidence = extractJobEvidence({ run: { ...run, conclusion: "failure" }, jobs });
+  assert.equal(badRunConclusionEvidence.available, false);
+  assert.ok(badRunConclusionEvidence.missing.some((item) => /conclusion/.test(item)));
 
   const controls = [
     {
@@ -990,6 +1133,7 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
       id: "pr1",
       proposal: { mode: "full", reasons: [{ code: "host-importer-unbounded" }] },
       hostImporter: { status: "sole" },
+      evidence: { complete: true, verdict: "complete-no-misses" },
       costs: { meaningfulReduction: false },
     },
     {
@@ -1002,7 +1146,26 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
   assert.equal(realPrSummary.modes.unknown, 1);
   assert.equal(realPrSummary.missingAssessments.length, 1);
   assert.match(realPrSummary.statement, /Incomplete/);
+  assert.equal(realPrSummary.hostImporter.unassessed, 1);
+  assert.equal(realPrSummary.meaningfulReduction.unknown, 1);
+  assert.equal(realPrSummary.evidence.unknown, 1);
+  assert.equal(realPrSummary.hostImporter.sole, 1);
+  assert.equal(realPrSummary.meaningfulReduction.false, 1);
   assert.notEqual(controlSummary.denominator, realPrSummary.denominator);
+
+  const blockedSummary = summarizeGroup([
+    { id: "blocked-only", blocked: [{ code: "missing-reference", detail: "missing" }] },
+  ]);
+  assert.deepEqual(blockedSummary.modes, {
+    full: 0,
+    narrowed: 0,
+    unknown: 1,
+    ratios: { full: 0, narrowed: 0, unknown: 1 },
+  });
+  assert.equal(blockedSummary.hostImporter.unassessed, 1);
+  assert.equal(blockedSummary.meaningfulReduction.unknown, 1);
+  assert.equal(blockedSummary.evidence.unknown, 1);
+  assert.equal(blockedSummary.inconclusive.count, 1);
 });
 
 function createPolicyFixture() {
@@ -1267,6 +1430,29 @@ test("broad-fallback audits unchanged host importer, five single-file edits and 
     } finally {
       rmSync(unbounded.root, { recursive: true, force: true });
     }
+    // A mutable initializer is not a proven constant target.
+    const mutable = createAmbiguityFixture(
+      'let target = "./target-a";\ntarget = "./unrelated";\nexport const load = () => import(target);\n',
+    );
+    try {
+      const result = analyzeFixtureEdit(mutable, "apps/web/src/unrelated.ts", "export const unrelated = 6;\n", {
+        native: {
+          status: "ok",
+          catalog: { entries: mutable.catalogEntries },
+          matches: ["node:src/unrelated.test.ts"],
+        },
+      });
+      assert.equal(result.ambiguousImports[0].status, "unproven");
+      assert.ok(
+        result.ambiguousImports[0].unboundedReasons.some((reason) => /mutable|constant/.test(reason)),
+        JSON.stringify(result.ambiguousImports[0].unboundedReasons),
+      );
+      assert.equal(result.proposal.mode, "full");
+      assert.ok(result.proposal.reasons.some((reason) => reason.code === "ambiguous-import-unproven"));
+      assert.ok(result.proposal.selected.includes("node:src/loader.test.ts"));
+    } finally {
+      rmSync(mutable.root, { recursive: true, force: true });
+    }
     const missingDiscovery = analyzeCandidate({
       webRoot: fixture.web,
       candidate: syntheticCandidate(["apps/web/lib/utils/ansi.ts"]),
@@ -1374,6 +1560,134 @@ test("broad-fallback retains both move paths, deletion reasons and raw matches a
     assert.deepEqual(analysis.proposal.nativeMatches, ["node:src/live.test.ts"]);
     assert.ok(analysis.proposal.selected.includes("node:src/live.test.ts"));
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("broad-fallback rejects unverifiable or dirty checkouts and isolates the native worker environment", async () => {
+  const module = await import("./affected-vitest.mjs");
+  const root = makeTemp("kandev-affected-vitest-checkout-");
+  try {
+    const inputDir = path.join(root, "input");
+    mkdirSync(inputDir, { recursive: true });
+    const sourceSha = "a".repeat(40);
+    const lockContent = readFileSync(path.join(REPO_ROOT, "apps/pnpm-lock.yaml"), "utf8");
+    const lockHash = sha256(lockContent);
+    const snapshot = { sourceSha };
+    const fakeCheckout = path.join(inputDir, "fake-checkout");
+    writeFile(path.join(fakeCheckout, "apps/pnpm-lock.yaml"), lockContent);
+    mkdirSync(path.join(fakeCheckout, "apps/web/node_modules"), { recursive: true });
+    const fake = module.verifyCheckoutInput({
+      inputDir,
+      metadata: {
+        checkoutDir: "fake-checkout",
+        checkoutSourceSha: sourceSha,
+        lockfileSha256: lockHash,
+        dependencyLockfileSha256: lockHash,
+      },
+      snapshot,
+    });
+    assert.equal(fake.blocked.length > 0, true);
+    assert.equal(fake.details.verified, false);
+    assert.ok(fake.blocked.some((item) => item.code === "unverifiable-checkout"));
+    assert.ok(fake.blocked.some((item) => item.code === "missing-producer-source"));
+    assert.ok(fake.blocked.some((item) => item.code === "missing-node-modules"));
+
+    const checkout = path.join(inputDir, "verified-checkout");
+    writeFile(path.join(checkout, "apps/web/.gitignore"), "/node_modules\n");
+    writeFile(path.join(checkout, "apps/tsconfig.json"), "{}\n");
+    writeFile(path.join(checkout, "apps/pnpm-lock.yaml"), lockContent);
+    writeFile(path.join(checkout, "apps/web/package.json"), '{"name":"fixture"}\n');
+    writeFile(path.join(checkout, "apps/web/tsconfig.json"), "{}\n");
+    writeFile(path.join(checkout, "apps/web/vitest.config.ts"), "export default {};\n");
+    initFixtureGit(checkout, {});
+    const head = runGit(checkout, ["rev-parse", "HEAD"]);
+    symlinkSync(realpathSync(path.join(REAL_WEB_ROOT, "node_modules")), path.join(checkout, "apps/web/node_modules"), "dir");
+    const verified = module.verifyCheckoutInput({
+      inputDir,
+      metadata: {
+        checkoutDir: "verified-checkout",
+        checkoutSourceSha: head,
+        lockfileSha256: lockHash,
+        dependencyLockfileSha256: lockHash,
+      },
+      snapshot: { sourceSha: head },
+    });
+    assert.deepEqual(verified.blocked, [], JSON.stringify(verified.blocked));
+    assert.equal(verified.details.verified, true);
+    writeFile(path.join(checkout, "apps/web/dirty.ts"), "export const dirty = true;\n");
+    const dirty = module.verifyCheckoutInput({
+      inputDir,
+      metadata: {
+        checkoutDir: "verified-checkout",
+        checkoutSourceSha: head,
+        lockfileSha256: lockHash,
+        dependencyLockfileSha256: lockHash,
+      },
+      snapshot: { sourceSha: head },
+    });
+    assert.ok(dirty.blocked.some((item) => item.code === "dirty-checkout"));
+
+    const tempDir = path.join(root, "worker-temp");
+    const env = module.nativeWorkerEnvironment({
+      baseEnv: {
+        ...process.env,
+        GITHUB_TOKEN: "secret-token",
+        GH_TOKEN: "secret-token",
+        AWS_SECRET_ACCESS_KEY: "secret-key",
+        OPENCODE_API_KEY: "secret-key",
+        NODE_OPTIONS: "--inspect",
+        HOME: "/root",
+      },
+      tempDir,
+    });
+    assert.equal(env.GITHUB_TOKEN, undefined);
+    assert.equal(env.GH_TOKEN, undefined);
+    assert.equal(env.AWS_SECRET_ACCESS_KEY, undefined);
+    assert.equal(env.OPENCODE_API_KEY, undefined);
+    assert.equal(env.NODE_OPTIONS, "");
+    assert.equal(env.NODE_ENV, "test");
+    assert.ok(env.HOME.startsWith(tempDir));
+    assert.ok(env.TMPDIR.startsWith(tempDir));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("broad-fallback clears inherited Git environment overrides", () => {
+  const overrides = {
+    GIT_DIR: "/nonexistent/git-dir",
+    GIT_WORK_TREE: "/nonexistent/work-tree",
+    GIT_INDEX_FILE: "/nonexistent/index",
+    GIT_OBJECT_DIRECTORY: "/nonexistent/objects",
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: "/nonexistent/alternates",
+    GIT_COMMON_DIR: "/nonexistent/common",
+  };
+  const saved = Object.fromEntries(Object.keys(overrides).map((key) => [key, process.env[key]]));
+  const root = makeTemp("kandev-affected-vitest-git-env-");
+  try {
+    for (const [key, value] of Object.entries(overrides)) process.env[key] = value;
+    const base = initFixtureGit(root, {
+      "apps/web/src/file.ts": "export const value = 1;\n",
+    });
+    writeFile(path.join(root, "apps/web/src/file.ts"), "export const value = 2;\n");
+    runGit(root, ["add", "."]);
+    runGit(root, ["commit", "-qm", "update"]);
+    const head = runGit(root, ["rev-parse", "HEAD"]);
+    const merge = makeMergeCommit(root, base, head, "merge");
+    const candidate = verifyCumulativeCandidate({
+      repoRoot: root,
+      eventName: "pull_request",
+      event: { pull_request: { base: { sha: base }, head: { sha: head }, draft: false } },
+      merge,
+    });
+    assert.equal(candidate.verified, true);
+    assert.deepEqual(candidate.changedPaths, ["apps/web/src/file.ts"]);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

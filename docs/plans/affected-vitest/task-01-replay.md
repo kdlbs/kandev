@@ -165,19 +165,26 @@ Implemented and verified against the acceptance criteria:
   unchanged in both trees. The host importer was the sole cause for branch
   scorer, ANSI utility and branch-filter test edits, and concurrent with
   setup/config for those two. Wrong parents, force-full, moves, deletions,
-  timeout, missing discovery and bounded/unbounded dynamic-target fixtures
-  all retained full coverage with explicit reasons and preserved raw matches.
+  timeout, missing discovery, mutable and unbounded dynamic targets, and
+  bounded/unbounded target fixtures all retained full coverage with explicit
+  reasons and preserved raw matches. Unverifiable or dirty checkouts are
+  rejected, worker environments are allowlisted and credential-free, and
+  inherited Git overrides are cleared.
 - Seeded-miss fixtures covered repeated names, skipped/todo cases, a terminal
-  failure, a collection failure outside selection and a recovered retry.
-  Exact missed identities stayed distinct from recoveries; removed, duplicate,
-  cancelled, stale, unhandled-error and mismatched shard inputs remained
-  inconclusive until the complete pair was restored.
+  failure, a collection failure, hook-only module failures outside selection
+  and a recovered retry. Exact missed identities stayed distinct from
+  recoveries; excluded recoveries block promotion on either proposal;
+  inconsistent retry/flaky diagnostics remain unknown; removed, duplicate,
+  cancelled, stale, unhandled-error and mismatched shard inputs stay
+  inconclusive until the complete pair is restored.
 - Real artifact join verified both original shard report counts, module
-  identities and hashes for three complete PR replays and the reference push.
-  Full fallback rates and host-importer counts are reported separately for
-  the five synthetic controls and three PR samples. Every sample found no
-  meaningful reduction after analysis cost; projections retained two jobs
-  with negative net runner time. No live jobs were saved.
+  identities, hashes and job conclusions for three complete PR replays and
+  the reference push. Invalid job evidence suppresses modeled jobs and
+  runner savings. Full fallback rates, blocked/unassessed counts and
+  host-importer counts are reported separately for the five synthetic
+  controls and three PR samples. Every sample found no meaningful reduction
+  after analysis cost; projections retained two jobs with negative net
+  runner time. No live jobs were saved.
 
 Structured evidence is retained privately under `A4_INPUT/comparison.json`.
 Sanitized findings and run/artifact identities are recorded in
@@ -190,4 +197,178 @@ node --test .github/scripts/affected-vitest.test.mjs .github/scripts/frontend-ti
 python3 .github/scripts/frontend-tests-workflow-contract_test.py
 node .github/scripts/affected-vitest.mjs --input "${A4_INPUT:?}" --controls --output "$A4_INPUT/comparison.json"
 git diff --check
+```
+
+### Hashed receipts
+
+Preserved first failures and TDD red/green evidence are under
+`docs/plans/affected-vitest/evidence/`. The current receipt digest is
+`05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5` and covers all five scenarios with final verdict `pass`.
+
+```json
+[
+  {
+    "id": "isolated-source",
+    "attempt": 1,
+    "revision": "historical first implementation checkpoint",
+    "digest": "historical-red-run-before-review-fixes",
+    "observed": "Initial disposable-copy query failed with UNRESOLVED_IMPORT for the missing frontend timing helper; preserved in first-failures note.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt": "30228a85a0dfc7e08e8da1258ee454344e85f5cd62c3d910ebf1f46ef99ecb64"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "isolated-source",
+    "attempt": 2,
+    "revision": "0c6ab1cb5cc + review fixes working tree",
+    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "observed": "Unfiltered real-tree query matched direct branch-filter and transitive repo-filter tests, excluded ansi, stayed a strict subset of 3,862 discovered modules, and the conservative union retained full fallback solely from the unchanged host importer; worker used the isolated allowlisted environment.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt": "249b622b65a855cdbca3119257dcd698a35a1172fbd7be9bb1c624fb805d8eab",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass",
+    "resolution": "Copied the timing helper into the fixture and reran the unfiltered query; verified control membership, strict subset and host-importer fallback."
+  },
+  {
+    "id": "native-candidate",
+    "attempt": 1,
+    "revision": "historical first implementation checkpoint",
+    "digest": "historical-red-run-before-review-fixes",
+    "observed": "Initial multi-project fixture query omitted the alias browser test because inline projects lacked inherited resolve aliases; preserved in first-failures note.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt": "30228a85a0dfc7e08e8da1258ee454344e85f5cd62c3d910ebf1f46ef99ecb64"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "native-candidate",
+    "attempt": 2,
+    "revision": "0c6ab1cb5cc + review fixes working tree",
+    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "observed": "Draft and ready merges retained earlier transitive consumers, removed base edges, alias re-exports, literal lazy imports and all current changed test instances with exact project/path sets and hashes.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt": "249b622b65a855cdbca3119257dcd698a35a1172fbd7be9bb1c624fb805d8eab",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass",
+    "resolution": "Enabled project alias inheritance and verified exact project/path sets and content hashes across both updates."
+  },
+  {
+    "id": "broad-fallback",
+    "attempt": 1,
+    "revision": "historical first implementation + pre-fix review working tree",
+    "digest": "historical-red-run-before-review-fixes",
+    "observed": "Pre-fix tests exposed mutable let initializer accepted as a constant target, missing checkout verification and inherited Git overrides; first failures are preserved.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt": "30228a85a0dfc7e08e8da1258ee454344e85f5cd62c3d910ebf1f46ef99ecb64",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt": "284e41521468aa67dbd6e2eb40dc3fb0e00f21eaa5e1d30aa7d543db74a48402"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "broad-fallback",
+    "attempt": 2,
+    "revision": "0c6ab1cb5cc + review fixes working tree",
+    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "observed": "Five single-file controls and proof-boundary fixtures passed: host hash unchanged, host sole or concurrent as expected, mutable and unbounded targets fallback full, unverifiable and dirty checkouts blocked, worker environment allowlisted, Git overrides cleared, and raw matches retained through moves/deletions.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt": "249b622b65a855cdbca3119257dcd698a35a1172fbd7be9bb1c624fb805d8eab",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass",
+    "resolution": "Required immutable const bindings, verified Git producer checkouts and clean relevant files, added minimal worker environment allowlist, and cleared inherited Git override variables."
+  },
+  {
+    "id": "seeded-misses",
+    "attempt": 1,
+    "revision": "historical first implementation + pre-fix review working tree",
+    "digest": "historical-red-run-before-review-fixes",
+    "observed": "Initial fixture expected 2 passed cases but observed 3; review red run also showed afterAll module failure missed, excluded recovery still promotable, and inconsistent retry/flaky diagnostic unflagged.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt": "30228a85a0dfc7e08e8da1258ee454344e85f5cd62c3d910ebf1f46ef99ecb64",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt": "284e41521468aa67dbd6e2eb40dc3fb0e00f21eaa5e1d30aa7d543db74a48402"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "seeded-misses",
+    "attempt": 2,
+    "revision": "0c6ab1cb5cc + review fixes working tree",
+    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "observed": "Repeated failures, collection failures, hook-only module failures, skipped/todo cases, excluded recoveries and inconsistent diagnostics behave distinctly; excluded recoveries block promotion on either proposal and incomplete or stale evidence remains inconclusive.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt": "249b622b65a855cdbca3119257dcd698a35a1172fbd7be9bb1c624fb805d8eab",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass",
+    "resolution": "Corrected multiset expectations, attributed module failures without failed assertions once, treated excluded recoveries as blocking and flagged inconsistent retry/flaky diagnostics."
+  },
+  {
+    "id": "replay-cost",
+    "attempt": 1,
+    "revision": "historical first implementation + pre-fix review working tree",
+    "digest": "historical-red-run-before-review-fixes",
+    "observed": "Review red run showed invalid job provenance still projected positive runner savings, job conclusions were unvalidated, and blocked summary samples skipped host/meaningful unknown counts.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/01-first-failures.txt": "30228a85a0dfc7e08e8da1258ee454344e85f5cd62c3d910ebf1f46ef99ecb64",
+      "docs/plans/affected-vitest/evidence/02-tdd-red.txt": "284e41521468aa67dbd6e2eb40dc3fb0e00f21eaa5e1d30aa7d543db74a48402"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "replay-cost",
+    "attempt": 2,
+    "revision": "0c6ab1cb5cc + review fixes working tree",
+    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "observed": "Refreshed three matching PR replays and five synthetic controls all joined complete artifacts with no missed failures; all required full fallback and reported no meaningful reduction. One/two-job models, negative savings, unavailable timing, invalid job evidence, conclusions and blocked summary counts passed checks.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt",
+      "docs/plans/affected-vitest/evidence/06-replay-summary.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/03-implementation-green.txt": "249b622b65a855cdbca3119257dcd698a35a1172fbd7be9bb1c624fb805d8eab",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a",
+      "docs/plans/affected-vitest/evidence/06-replay-summary.txt": "68e9b53b01558dac52d0f69c5bb91921d16d61fb1377a9db050b00a35683186b"
+    },
+    "verdict": "pass",
+    "resolution": "Validated job conclusions and identities, suppressed projections and savings on invalid timing, and counted blocked samples in host-unassessed and meaningful-unknown totals; refreshed the offline replay and summary."
+  }
+]
 ```

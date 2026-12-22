@@ -189,12 +189,33 @@ function sortedOutcomeKeys(identity, tests) {
   return tests.map((testCase) => outcomeKey(identity, testCase.fullName, testCase.status)).sort();
 }
 
+const GIT_OVERRIDE_ENV_KEYS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_NAMESPACE",
+  "GIT_CEILING_DIRECTORIES",
+  "GIT_PREFIX",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_SHALLOW_FILE",
+  "GIT_GRAFT_FILE",
+];
+
+function cleanGitEnvironment(baseEnv = process.env) {
+  const env = { ...baseEnv, GIT_TERMINAL_PROMPT: "0" };
+  for (const key of GIT_OVERRIDE_ENV_KEYS) delete env[key];
+  return env;
+}
+
 function runGit(repoRoot, args, options = {}) {
   const result = spawnSync("git", ["-C", repoRoot, ...args], {
     encoding: options.encoding ?? "utf8",
     maxBuffer: options.maxBuffer ?? 64 * 1024 * 1024,
     timeout: options.timeout ?? 30_000,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: cleanGitEnvironment(),
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -536,6 +557,47 @@ async function runNativeWorker(requestFile, resultFile) {
   }
 }
 
+const NATIVE_TOOL_ENV_KEYS = [
+  "PATH",
+  "LANG",
+  "LC_ALL",
+  "LC_MESSAGES",
+  "TZ",
+  "SystemRoot",
+  "ComSpec",
+  "PATHEXT",
+  "WINDIR",
+];
+
+// The native worker never needs repository, provider, or user credentials.
+// Only tooling paths/locality are inherited; HOME, TMPDIR and XDG directories
+// point at a private temporary directory created by the caller.
+export function nativeWorkerEnvironment({ baseEnv = process.env, tempDir = null } = {}) {
+  const env = {};
+  for (const key of NATIVE_TOOL_ENV_KEYS) {
+    if (baseEnv[key] !== undefined) env[key] = baseEnv[key];
+  }
+  env.NODE_ENV = "test";
+  env.NODE_OPTIONS = "";
+  if (tempDir) {
+    const home = path.join(tempDir, "home");
+    const tmp = path.join(tempDir, "tmp");
+    const cache = path.join(tempDir, "cache");
+    const config = path.join(tempDir, "config");
+    for (const directory of [home, tmp, cache, config]) {
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+    }
+    env.HOME = home;
+    env.USERPROFILE = home;
+    env.TMPDIR = tmp;
+    env.TMP = tmp;
+    env.TEMP = tmp;
+    env.XDG_CACHE_HOME = cache;
+    env.XDG_CONFIG_HOME = config;
+  }
+  return env;
+}
+
 export async function runNativeQuery({
   webRoot,
   related = [],
@@ -566,13 +628,7 @@ export async function runNativeQuery({
       [`--max-old-space-size=${maxOldSpaceMb}`, scriptPath, "--native-worker", requestFile, resultFile],
       {
         cwd: absoluteWebRoot,
-        env: {
-          ...process.env,
-          NODE_ENV: "test",
-          NODE_OPTIONS: "",
-          GH_TOKEN: "",
-          GITHUB_TOKEN: "",
-        },
+        env: nativeWorkerEnvironment({ tempDir: temp }),
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
@@ -1078,19 +1134,41 @@ export function buildWebGraph({
 
 function collectVariableInitializers(ts, sourceFile) {
   const initializers = new Map();
+  const assignedNames = new Set();
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       const list = initializers.get(node.name.text) ?? [];
-      list.push({ initializer: node.initializer ?? null, declarationKind: node.parent?.parent?.flags });
+      const mutable = !ts.isVariableDeclarationList(node.parent) ||
+        (node.parent.flags & ts.NodeFlags.Const) === 0;
+      list.push({ initializer: node.initializer ?? null, mutable });
       initializers.set(node.name.text, list);
     } else if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
       const list = initializers.get(node.name.text) ?? [];
       list.push({ parameter: true });
       initializers.set(node.name.text, list);
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      ts.isIdentifier(node.left)
+    ) {
+      assignedNames.add(node.left.text);
+    } else if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) &&
+      ts.isIdentifier(node.operand)
+    ) {
+      assignedNames.add(node.operand.text);
+    } else if (
+      (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
+      ts.isIdentifier(node.initializer)
+    ) {
+      assignedNames.add(node.initializer.text);
     }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  initializers.assignedNames = assignedNames;
   return initializers;
 }
 
@@ -1120,6 +1198,12 @@ function evaluateConstantExpression({ts, node, sourceFile, sourceAbs, webRoot, i
     }
     if (declarations.length !== 1 || !declarations[0].initializer) {
       return { bounded: false, reason: `identifier ${node.text} has no single constant initializer` };
+    }
+    if (declarations[0].mutable) {
+      return { bounded: false, reason: `mutable binding ${node.text} is not a proven constant` };
+    }
+    if (initializers.assignedNames?.has(node.text)) {
+      return { bounded: false, reason: `identifier ${node.text} is reassigned` };
     }
     return evaluateConstantExpression({
       ts,
@@ -2593,6 +2677,15 @@ export function analyzeShardReports({
           addUnknown(unknowns, "invalid-completed-evidence", `shard ${timing.shard} module ${module.identity} has invalid test outcomes`);
           continue;
         }
+        if (tests.some((testCase) =>
+          (testCase.status === "passed" && testCase.retryCount > 0 && testCase.flaky !== true) ||
+          (testCase.status === "passed" && testCase.flaky === true && testCase.retryCount === 0))) {
+          addUnknown(
+            unknowns,
+            "inconsistent-recovery-diagnostic",
+            `shard ${timing.shard} module ${module.identity} has inconsistent retry/flaky diagnostics`,
+          );
+        }
         const assigned = assignedForShard.get(module.identity);
         if (!assigned || assigned.contentHash !== module.contentHash) {
           addUnknown(unknowns, "completed-not-assigned", `shard ${timing.shard} completed unassigned module ${module.identity}`);
@@ -2824,6 +2917,18 @@ export function analyzeShardReports({
       status: "failed",
       kind: "module",
     }));
+  const moduleFailures = modules
+    .filter((module) => module.state === "failed" && !module.tests.some((testCase) => testCase.status === "failed"))
+    .map((module) => ({
+      identity: module.identity,
+      project: module.project,
+      path: module.path,
+      shard: module.shard,
+      fullName: null,
+      status: "failed",
+      kind: "module",
+      testCount: module.tests.length,
+    }));
   const outcomeCounts = Object.fromEntries(
     ["passed", "failed", "skipped", "pending", "todo", "disabled"].map((status) => [status, 0]),
   );
@@ -2873,7 +2978,7 @@ export function analyzeShardReports({
       ...outcomes
         .filter((outcome) => outcome.status === "failed")
         .map((outcome) => ({ ...outcome, kind: "test" })),
-      ...modulesFailedWithoutCases,
+      ...moduleFailures,
     ];
     const excludedTerminalFailures = terminal
       .filter((outcome) => !selected.has(outcome.identity))
@@ -2915,13 +3020,35 @@ export function analyzeShardReports({
   const conservativeProposal = compareSelection(conservativeSelection, "conservative");
   const completeWithProposals = complete && conservativeProposal.available;
   const missedFailures = completeWithProposals ? conservativeProposal.missedTerminalFailures : null;
+  const excludedRecoveryUnion = completeWithProposals
+    ? (() => {
+        const combined = new Map();
+        for (const item of [
+          ...(conservativeProposal.excludedRecoveries ?? []),
+          ...(nativeProposal.excludedRecoveries ?? []),
+        ]) {
+          combined.set(
+            JSON.stringify([item.identity, item.fullName, item.status, item.retryCount, item.flaky]),
+            item,
+          );
+        }
+        return [...combined.values()].sort(compareOutcome);
+      })()
+    : null;
+  const hasExcludedRecovery = Boolean(
+    completeWithProposals &&
+    ((conservativeProposal.excludedRecoveries?.length ?? 0) > 0 ||
+      (nativeProposal.excludedRecoveries?.length ?? 0) > 0),
+  );
   const verdict = !completeWithProposals
     ? "inconclusive"
     : missedFailures.length > 0
       ? "missed-failure"
-      : runFailed
-        ? "complete-failed"
-        : "complete-no-misses";
+      : hasExcludedRecovery
+        ? "excluded-recovery"
+        : runFailed
+          ? "complete-failed"
+          : "complete-no-misses";
   return {
     status: complete ? (runFailed ? "complete-failed" : "complete") : "incomplete",
     complete,
@@ -2945,6 +3072,7 @@ export function analyzeShardReports({
       cases: outcomes.length,
       outcomes: outcomeCounts,
       failedModulesWithoutCases: modulesFailedWithoutCases.length,
+      moduleFailures: moduleFailures.length,
       retries: outcomes.reduce((total, outcome) => total + outcome.retryCount, 0),
       flakyTests: outcomes.filter((outcome) => outcome.flaky).length,
     },
@@ -2952,6 +3080,7 @@ export function analyzeShardReports({
     modules,
     outcomes,
     failedModulesWithoutCases: modulesFailedWithoutCases,
+    moduleFailures,
     proposals: {
       native: nativeProposal,
       conservative: conservativeProposal,
@@ -2959,8 +3088,9 @@ export function analyzeShardReports({
     },
     missedFailures,
     excludedTerminalFailures: completeWithProposals ? conservativeProposal.excludedTerminalFailures : null,
-    excludedRecoveries: completeWithProposals ? conservativeProposal.excludedRecoveries : null,
+    excludedRecoveries: excludedRecoveryUnion,
     promotionEligible: completeWithProposals && !runFailed && missedFailures.length === 0 &&
+      !hasExcludedRecovery &&
       nativeProposal.available && nativeProposal.missedTerminalFailures.length === 0,
   };
 }
@@ -2992,6 +3122,9 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
   const missing = [];
   const identityMismatches = [];
   if (!jobList.length) missing.push("missing jobs metadata");
+  if (run && run.conclusion !== undefined && run.conclusion !== "success") {
+    missing.push(`invalid workflow run conclusion: ${String(run.conclusion)}`);
+  }
   if (run && jobList.length > 0) {
     for (const job of jobList) {
       if (job.run_id && run.id && job.run_id !== run.id) identityMismatches.push(`job ${job.id} run id mismatch`);
@@ -3047,9 +3180,17 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
     const testStep = (Array.isArray(job.steps) ? job.steps : [])
       .find((step) => step.name === "Run tests" || /^Run tests\b/.test(String(step.name ?? "")));
     const testStepSeconds = testStep ? secondsBetween(testStep.started_at, testStep.completed_at) : null;
+    if (job.conclusion !== "success") {
+      missing.push(`invalid frontend tests job conclusion for shard ${shard}: ${String(job.conclusion)}`);
+    }
     if (jobExecutionSeconds === null) missing.push(`missing execution timing for frontend shard ${shard}`);
     if (!testStep) missing.push(`missing Run tests step for frontend shard ${shard}`);
-    else if (testStepSeconds === null) missing.push(`missing test-step timing for frontend shard ${shard}`);
+    else {
+      if (testStep.conclusion !== "success") {
+        missing.push(`invalid Run tests step conclusion for frontend shard ${shard}: ${String(testStep.conclusion)}`);
+      }
+      if (testStepSeconds === null) missing.push(`missing test-step timing for frontend shard ${shard}`);
+    }
     if (jobExecutionSeconds !== null && testStepSeconds !== null && testStepSeconds > jobExecutionSeconds) {
       missing.push(`invalid test-step timing for frontend shard ${shard}`);
     }
@@ -3159,12 +3300,20 @@ export function projectCosts({
   const selectedIdentities = Array.isArray(proposal?.selected) ? proposal.selected : null;
   const analysisSeconds = Number.isFinite(analysisMs) && analysisMs >= 0 ? analysisMs / 1000 : null;
   if (analysisSeconds === null) missingInputs.push("missing analysis elapsed time");
+  const jobTimingUsable = jobEvidence?.available === true;
+  if (!jobTimingUsable) {
+    for (const item of jobEvidence?.missing ?? ["missing job metadata"]) missingInputs.push(item);
+    missingInputs.push("invalid or incomplete job timing evidence");
+  }
 
   let modeledJobs = null;
   let jobReduction = null;
   let selectedWeight = null;
   let retainedWeightByShard = null;
-  if (proposalMode === "full") {
+  if (!jobTimingUsable) {
+    // Without verified job provenance and conclusions no modeled job or
+    // runner-time saving is supportable.
+  } else if (proposalMode === "full") {
     modeledJobs = 2;
     jobReduction = 0;
     if (weightsComplete) {
@@ -3197,12 +3346,9 @@ export function projectCosts({
   }
 
   let modeledTestStepSeconds = null;
-  let meanFixedSetupSeconds = jobEvidence?.meanFixedSetupSeconds ?? null;
-  let baselineRunnerSeconds = jobEvidence?.baselineRunnerSeconds ?? null;
-  let baselineTestStepSeconds = jobEvidence?.baselineTestStepSeconds ?? null;
-  if (!jobEvidence?.available) {
-    for (const item of jobEvidence?.missing ?? ["missing job metadata"]) missingInputs.push(item);
-  }
+  let meanFixedSetupSeconds = jobTimingUsable ? jobEvidence.meanFixedSetupSeconds ?? null : null;
+  let baselineRunnerSeconds = jobTimingUsable ? jobEvidence.baselineRunnerSeconds ?? null : null;
+  let baselineTestStepSeconds = jobTimingUsable ? jobEvidence.baselineTestStepSeconds ?? null : null;
   if (
     proposalMode === "full" &&
     baselineTestStepSeconds != null &&
@@ -3247,7 +3393,10 @@ export function projectCosts({
   const uniqueMissing = sortedUnique(missingInputs);
   let meaningfulReduction;
   let statement;
-  if (proposalMode === "full") {
+  if (!jobTimingUsable || modeledJobs === null) {
+    meaningfulReduction = null;
+    statement = `Savings remain unknown: incomplete timing or missing inputs (${uniqueMissing.join("; ") || "unspecified"}).`;
+  } else if (proposalMode === "full") {
     meaningfulReduction = false;
     statement = runnerTimeReductionSeconds !== null
       ? `No meaningful reduction: full fallback retains two jobs (${runtimeSigned(runnerTimeReductionSeconds)} s net runner time after analysis).`
@@ -3327,6 +3476,8 @@ export function summarizeGroup(samples = []) {
       modes.unknown += 1;
       inconclusive += 1;
       evidence.unknown += 1;
+      host.unassessed += 1;
+      meaningful.unknown += 1;
       missingAssessments.push({ id: sample.id ?? "unknown", blocked: sample.blocked });
       continue;
     }
@@ -3518,7 +3669,7 @@ function parseSnapshotInput(snapshotJson, errors) {
   return parsed.snapshot;
 }
 
-function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
+export function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
   const blocked = [];
   const details = {
     declared: metadata?.checkoutDir ?? null,
@@ -3541,7 +3692,12 @@ function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
     blocked.push({ code: "missing-checkout", detail: `checkout directory unavailable: ${metadata.checkoutDir}` });
     return { blocked, details };
   }
-  if (existsSync(path.join(checkoutDir, ".git"))) {
+  if (!existsSync(path.join(checkoutDir, ".git"))) {
+    blocked.push({
+      code: "unverifiable-checkout",
+      detail: "checkout has no Git metadata; producer tree cannot be verified",
+    });
+  } else {
     try {
       details.gitHead = runGit(checkoutDir, ["rev-parse", "HEAD"]).trim();
     } catch (error) {
@@ -3558,8 +3714,44 @@ function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
   if (!details.gitHead && (metadata.checkoutSourceSha !== snapshot?.sourceSha)) {
     blocked.push({ code: "unverified-checkout-source", detail: "checkout source cannot be verified against the producer" });
   }
+  if (!details.gitHead && !blocked.some((item) => item.code === "unverifiable-checkout")) {
+    blocked.push({ code: "unverifiable-checkout", detail: "producer checkout HEAD could not be verified" });
+  }
   if (details.gitHead && declaredSource && details.gitHead !== declaredSource) {
     blocked.push({ code: "checkout-declaration-mismatch", detail: "checkout HEAD disagrees with metadata declaration" });
+  }
+  if (details.gitHead) {
+    try {
+      const dirty = runGit(checkoutDir, [
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        "apps/web",
+        "apps/packages",
+        "apps/backend",
+        "apps/tsconfig.json",
+        "apps/package.json",
+        "apps/pnpm-workspace.yaml",
+        "apps/pnpm-lock.yaml",
+      ]).trim();
+      if (dirty) {
+        blocked.push({
+          code: "dirty-checkout",
+          detail: `checkout has uncommitted or untracked relevant files: ${dirty.split("\n").slice(0, 5).join("; ")}`,
+        });
+      }
+    } catch (error) {
+      blocked.push({ code: "checkout-status-unavailable", detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const producerConfig = path.join(checkoutDir, "apps", "web", "vitest.config.ts");
+  const producerPackage = path.join(checkoutDir, "apps", "web", "package.json");
+  if (!existsSync(producerConfig) || !existsSync(producerPackage)) {
+    blocked.push({
+      code: "missing-producer-source",
+      detail: "checkout lacks the web project source or configuration",
+    });
   }
   const lockfilePath = path.join(checkoutDir, "apps", "pnpm-lock.yaml");
   if (existsSync(lockfilePath)) {
@@ -3582,7 +3774,12 @@ function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
     blocked.push({ code: "missing-checkout-lockfile", detail: "checkout lacks apps/pnpm-lock.yaml" });
   }
   const nodeModulesPath = path.join(checkoutDir, "apps", "web", "node_modules");
-  if (existsSync(nodeModulesPath)) {
+  if (existsSync(nodeModulesPath) && !existsSync(path.join(nodeModulesPath, "vitest"))) {
+    blocked.push({
+      code: "missing-node-modules",
+      detail: "checkout node_modules is empty or lacks the installed Vitest dependency",
+    });
+  } else if (existsSync(nodeModulesPath)) {
     try {
       const resolved = realpathSync(nodeModulesPath);
       details.nodeModulesRealpath = resolved;
