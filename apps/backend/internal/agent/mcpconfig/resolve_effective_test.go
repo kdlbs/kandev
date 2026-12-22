@@ -256,6 +256,59 @@ func TestResolverExpandsSecretBindingPlaceholdersInStdioEnv(t *testing.T) {
 	}
 }
 
+func TestResolverLeavesPolicyInjectedEnvPlaceholdersLiteral(t *testing.T) {
+	catalogRepo := newCatalogRepositoryFake()
+	catalog := NewCatalogService(catalogRepo)
+	definition, err := catalog.Create(context.Background(), CreateDefinitionInput{
+		WorkspaceID: "workspace-1", RuntimeName: "tools", DisplayName: "Tools",
+		ExecutionMode: ExecutionModeExistingExecutable, Transport: ServerTypeStdio,
+		Configuration: MCPServerConfiguration{
+			Command: "tools-mcp",
+			Env:     map[string]string{"DEF_AUTH": "Bearer ${API_TOKEN}"},
+		},
+		SecretBindings: []MCPSecretBinding{
+			{InputName: "API_TOKEN", SecretID: "secret-1"},
+			{InputName: "EXTRA_TOKEN", SecretID: "secret-2"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create definition: %v", err)
+	}
+	selectionRepo := newSelectionRepositoryFake()
+	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
+	resolver := NewResolver(catalogRepo, selectionRepo)
+	resolver.SetSecretResolver(func(_ context.Context, request MCPSecretRequest) (string, error) {
+		switch request.InputName {
+		case "API_TOKEN":
+			return "api-secret", nil
+		default:
+			return "extra-secret", nil
+		}
+	})
+	result, err := resolver.Resolve(context.Background(), ResolutionContext{
+		WorkspaceID: "workspace-1", ProfileID: "profile-1",
+	}, Policy{AllowStdio: true, EnvInjection: map[string]string{
+		"POLICY_AUTH":  "Bearer ${EXTRA_TOKEN}",
+		"POLICY_PLAIN": "policy-value",
+	}})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	env := result.Servers[0].Env
+	if env["DEF_AUTH"] != "Bearer api-secret" {
+		t.Fatalf("DEF_AUTH = %q, want definition placeholder expanded", env["DEF_AUTH"])
+	}
+	if env["POLICY_AUTH"] != "Bearer ${EXTRA_TOKEN}" || env["POLICY_PLAIN"] != "policy-value" {
+		t.Fatalf("policy env = %#v, want literal policy values", env)
+	}
+	if env["EXTRA_TOKEN"] != "extra-secret" {
+		t.Fatalf("policy-referenced binding EXTRA_TOKEN = %q, want standalone delivery", env["EXTRA_TOKEN"])
+	}
+	if _, exists := env["API_TOKEN"]; exists {
+		t.Fatalf("definition-referenced binding API_TOKEN must not be injected separately: %#v", env)
+	}
+}
+
 func TestResolverDoesNotDuplicateTypedSelectionDuringLegacyFallback(t *testing.T) {
 	catalogRepo := newCatalogRepositoryFake()
 	catalog := NewCatalogService(catalogRepo)

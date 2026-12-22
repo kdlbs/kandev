@@ -164,7 +164,7 @@ agent attachment attempt.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.8:** A stdio server whose command
   cannot be resolved in the task executor is reported as filtered attachment
   evidence with a typed reason. It is not dropped silently.
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.9:** When a non-secret header or environment value contains `${INPUT_NAME}`, resolution expands it in a single pass from the matching secret binding. Bound inputs referenced this way are not also injected as standalone headers or environment variables; unknown placeholders stay unchanged.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.9:** When a workspace MCP definition's non-secret header or environment value contains `${INPUT_NAME}`, resolution expands it in a single pass from the matching secret binding. Bound inputs referenced this way are not also injected as standalone headers or environment variables; unknown placeholders stay unchanged. Executor-policy-injected environment values remain literal and do not count as references.
 
 ### REQ-AGENTS-WORKSPACE-MCP-CONFIGURATION-005: Idle-session reconfiguration
 

@@ -375,23 +375,27 @@ func (r *Resolver) resolveSecretBindings(ctx context.Context, rc ResolutionConte
 		return nil
 	}
 	if definition.Transport == ServerTypeStdio {
-		server.Env = applySecretBindingValues(server.Env, values)
+		server.Env = applySecretBindingValues(server.Env, definition.Configuration.Env, values)
 		return nil
 	}
-	server.Headers = applySecretBindingValues(server.Headers, values)
+	server.Headers = applySecretBindingValues(server.Headers, definition.Configuration.Headers, values)
 	return nil
 }
 
-// applySecretBindingValues expands ${INPUT_NAME} placeholders inside configured
-// header or environment values and injects unreferenced bindings directly under
-// their input name. Expansion is single-pass so a resolved secret containing
-// placeholder syntax is never expanded again.
-func applySecretBindingValues(destination, values map[string]string) map[string]string {
+// applySecretBindingValues expands ${INPUT_NAME} placeholders inside
+// definition-owned header or environment values and injects unreferenced
+// bindings directly under their input name. Values injected by executor policy
+// stay literal and never count as references. Expansion is single-pass so a
+// resolved secret containing placeholder syntax is never expanded again.
+func applySecretBindingValues(destination, definitionValues, values map[string]string) map[string]string {
 	used := make(map[string]bool, len(values))
 	if destination == nil {
 		destination = make(map[string]string)
 	}
 	for key, raw := range destination {
+		if _, owned := definitionValues[key]; !owned {
+			continue
+		}
 		expanded, referenced := expandSecretPlaceholders(raw, values)
 		destination[key] = expanded
 		for name := range referenced {

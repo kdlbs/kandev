@@ -50,7 +50,7 @@ never mutate cached publisher metadata. Required secrets use references, and
 reveal remains at runtime. Setup states that bound values reach the task
 executor. Unmaterialized Registry variables, including nested input variables, and argument inputs without supported fixed values are unavailable with a localized reason. Decode retains their input metadata so eligibility and installation enforce the same restriction. Fixed named arguments preserve both the flag and its value; literal argument boundaries remain intact.
 
-A remote header or stdio environment value may reference a bound secret input as `${INPUT_NAME}`. Resolution expands placeholders once from the resolved bindings; referenced inputs are not added under their own names. Unreferenced bindings continue to be delivered directly under their input name, and unrecognized placeholders remain literal.
+A workspace MCP definition's remote header or stdio environment value may reference a bound secret input as `${INPUT_NAME}`. Resolution expands placeholders once from the resolved bindings within definition-owned values; referenced inputs are not added under their own names. Executor-policy-injected environment values stay literal and do not count as references. Unreferenced bindings continue to be delivered directly under their input name, and unrecognized placeholders remain literal.
 
 ## Freeze each delivery operation
 
