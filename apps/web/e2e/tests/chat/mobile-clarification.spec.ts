@@ -239,6 +239,59 @@ test.describe("Mobile clarification multiline answer", () => {
     await expect(session.chat).not.toContainText("linesecond line");
   });
 
+  // @covers AC-UI-MOBILE-TASK-LAYOUT-001.5
+  test("keeps a wrapped answer tappable above the keyboard in a full phone chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    await testPage.setViewportSize({ width: 320, height: 640 });
+    const session = await seedClarificationSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Phone question",
+      {
+        scenario: "clarification",
+      },
+    );
+    const sessionId = await activeSessionId(testPage);
+    if (!sessionId) throw new Error("Missing clarification session");
+    await apiClient.seedAgentMessages(sessionId, 60, "Conversation history");
+    await testPage.reload();
+    await session.waitForLoad();
+    const answer = session.clarificationCustomInput();
+    const input = session.clarificationInput();
+    const submit = session.clarificationCustomSubmit();
+    await answer.tap({ position: { x: 4, y: 4 } });
+    const draft = "Use PostgreSQL\nKeep the existing schema";
+    await input.fill(draft);
+    for (const occlusion of [310, 0, 310]) {
+      await setComposerKeyboardOverlay(testPage, occlusion);
+      await expect(
+        session.activeChat().locator('[data-keyboard-docked-task-chat="true"]'),
+      ).toHaveCount(occlusion ? 1 : 0);
+      await expect(input).toHaveValue(draft);
+      await expect(input).toBeFocused();
+      await expect(answer).toBeInViewport({ ratio: 0.98 });
+      await expect(submit).toBeInViewport({ ratio: 0.98 });
+      if (occlusion) {
+        await expect
+          .poll(() =>
+            input.evaluate((field) => field.scrollHeight - field.clientHeight - field.scrollTop),
+          )
+          .toBeLessThanOrEqual(1);
+      }
+    }
+    await prCapture.screenshot("mobile-short-keyboard-answer", {
+      caption: "The answer and Send button fit above the queue input with 330px visible.",
+    });
+    await submit.tap();
+    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await expect(session.chat).toContainText("Keep the existing schema");
+  });
+
   test("shows the header submitting status for a single-question answer", async ({
     testPage,
     apiClient,

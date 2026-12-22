@@ -63,6 +63,9 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/web/components/task/chat/chat-input-body-classes.ts",
     "apps/web/components/task/chat/chat-input-body-classes.test.ts",
     "apps/web/components/task/chat/clarification-overlay-parts.tsx",
+    "apps/web/components/task/chat/clarification-panel-section.tsx",
+    "apps/web/components/task/task-chat-panel.tsx",
+    "apps/web/hooks/use-resizable-clarification-overlay.ts",
     "apps/web/hooks/use-resizable-input.ts",
     "apps/web/e2e/tests/chat/mobile-clarification.spec.ts",
     "apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts"
@@ -74,8 +77,8 @@ See the [full preview](plan.md#ascii-ui-preview).
         "AC-UI-MOBILE-TASK-LAYOUT-001.5"
       ],
       "owner": "01-dock",
-      "setup": "432x848 phone with pending clarification and default height",
-      "action": "Focus custom answer and simulate visible heights 470 and 550",
+      "setup": "320x640 to 432x848 phones with a pending question and 60 messages",
+      "action": "Focus the answer, simulate keyboard heights leaving 330, 350, 415 and 470px visible, dismiss, reopen and submit",
       "expected": "Answer and Send are unobstructed. Empty queue shell stays at its default height within 2px and the question gains space.",
       "check": "mobile-chrome apps/web/e2e/tests/chat/mobile-clarification.spec.ts bounding boxes, focus, draft and screenshots",
       "surfaces": [
@@ -147,6 +150,12 @@ sequential
 The first unit run returned a fixed 320px height. The first mobile run showed the focused answer below the scroller and a previously oversized response fitting at 340px. That run terminated before the last cases. Added focused row scrolling and moved the oversized fixture check to 330px, requiring full visibility at 340px. Reran the Verification block with simulated visual viewports. The runner stopped after ten passes (exit 143). The remaining nine passed using the same inputs and a grep filter on the remaining titles. Frozen install, 68 unit tests, 19 mobile Chrome tests, changed-file lint, formatting, specification validation and diff checks passed.
 
 PR #6079 follow-up checked enlarged controls with a 20px root font and focus on a partly clipped answer row while the keyboard was already open. The dock uses its default height as a minimum, and the answer row is revealed on focus as well as resize. All 68 focused unit tests and the four affected mobile Chrome cases passed. The mobile browser rerun used the Verification command with `--grep 'submits the multiline answer|Mobile composer focus after send'`. Changed-file lint and formatting, catalog validation, specification lint, and the diff check passed.
+
+Short-viewport QA on PR #6079 exposed a 2px question panel at 360 × 800 and a 0px panel at 320 × 640. With the keyboard open the panel can now reclaim space from the transcript. A 60-message chat passed at 320, 360, 390 and 432px widths with 330, 350, 415 and 470px visible respectively. The answer, Send, and queue input stayed reachable. A wrapped answer scrolls to the end when the caret is there. The first focused rerun stopped after four passes. The final run covered the four phone sizes plus the existing multiline, counter, sizing and panning cases and the new wrapped answer case. Run the mobile Chrome command above with `--grep 'wrapped answer tappable|submits the multiline answer|keyboard panning and recovery|keeps the over-limit|expands within the phone'` for the permanent cases. Add `hooks/use-resizable-clarification-overlay.test.ts` to the unit command for 91 passing tests. Changed-file lint, formatting, catalog, spec and diff checks passed.
+
+The localization hook flagged the inline CSS expression. Moved the identical value into a named style constant and repeated the focused unit and browser runs.
+
+Extracted the docked reservation choice to meet the task panel complexity limit. Repeated the 91 unit tests and nine mobile browser cases on the resulting code.
 
 ```json
 [
@@ -255,6 +264,168 @@ PR #6079 follow-up checked enlarged controls with a 20px root font and focus on 
     "review": {
       "phone": {
         "capture": "/root/.cache/kdev-control/runs/compact-dock/fixup/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The draft and toolbar fit above the simulated keyboard. Dismissing it restores space to the transcript."
+      }
+    }
+  },
+  {
+    "id": "question",
+    "attempt": 3,
+    "resolution": "Verified the adaptive transcript reservation and scrolling answer field.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "003fe26077fe375063aea0eca6089d94ca07732247c2832b96d74a6da6dee0b0",
+    "observed": "At 330px and 350px visible height the panel retained 48px. The answer and Send were reachable after dismissal and reopening, and submission succeeded.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/320-open.png": "0795b8dc1e314e0ad855ff6c0e84c84ee9014935d092a9a8279893b092e529b4",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/suite.log": "05a97ba77017e897e39fc6df8036903d4e7e9df5cc27b538c0c7a548dc96f191",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/unit.log": "2be37ababc1a09a37a703b2ffc78afcb2d280640418c1076634cc624a382ef26"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-final/320-open.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can type and send directly without manually scrolling back to the answer.",
+        "visual_verdict": "pass",
+        "visual": "The answer row clears the status controls and the compact queue input. More options fit when the keyboard takes less space."
+      }
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 3,
+    "resolution": "Verified the adaptive transcript reservation and scrolling answer field.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "003fe26077fe375063aea0eca6089d94ca07732247c2832b96d74a6da6dee0b0",
+    "observed": "The dock remained compact at default text size, fit the editor and toolbar at 20px root text, and preserved the draft through panning and dismissal.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/360-draft.png": "e4dad1717b4b2664d74de02ad700c20bd563524905e8a21150b88907ebce6be3",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/suite.log": "05a97ba77017e897e39fc6df8036903d4e7e9df5cc27b538c0c7a548dc96f191",
+      "/root/.cache/kdev-control/runs/compact-dock/short-final/unit.log": "2be37ababc1a09a37a703b2ffc78afcb2d280640418c1076634cc624a382ef26"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-final/360-draft.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The draft and toolbar fit above the simulated keyboard. Dismissing it restores space to the transcript."
+      }
+    }
+  },
+  {
+    "id": "question",
+    "attempt": 4,
+    "resolution": "Rechecked the named CSS constant after the localization hook flagged the inline style.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "9078f4072156a6ddec9d1c258ef08d194e4b72da65260ee79f95ca6d91044fa0",
+    "observed": "At 330px and 350px visible height the panel retained 48px. The answer and Send were reachable after dismissal and reopening, and submission succeeded.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/320-open.png": "8993d6de80cd265de032209f538e208d7cfc1c68246427b8fa15c016f8e2c75d",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/suite.log": "1249233408e21de166ea7c8384b0df635c2604f6b9696efad995e96133f6e588",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/unit.log": "50cbd1128ea1bae3db5d4606332822d3aa8b2da14e6cb1d30a401c711fed40a6"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-push/320-open.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can type and send directly without manually scrolling back to the answer.",
+        "visual_verdict": "pass",
+        "visual": "The answer row clears the status controls and the compact queue input. More options fit when the keyboard takes less space."
+      }
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 4,
+    "resolution": "Rechecked the named CSS constant after the localization hook flagged the inline style.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "9078f4072156a6ddec9d1c258ef08d194e4b72da65260ee79f95ca6d91044fa0",
+    "observed": "The dock remained compact at default text size, fit the editor and toolbar at 20px root text, and preserved the draft through panning and dismissal.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/360-draft.png": "e4dad1717b4b2664d74de02ad700c20bd563524905e8a21150b88907ebce6be3",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/suite.log": "1249233408e21de166ea7c8384b0df635c2604f6b9696efad995e96133f6e588",
+      "/root/.cache/kdev-control/runs/compact-dock/short-push/unit.log": "50cbd1128ea1bae3db5d4606332822d3aa8b2da14e6cb1d30a401c711fed40a6"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-push/360-draft.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The draft and toolbar fit above the simulated keyboard. Dismissing it restores space to the transcript."
+      }
+    }
+  },
+  {
+    "id": "question",
+    "attempt": 5,
+    "resolution": "Rechecked the extracted transcript reservation helper.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "41ae073bed36cfdd513bcd015ed5ddb494e63953a1de142bd9fa81d828b63eba",
+    "observed": "At 330px and 350px visible height the panel retained 48px. The answer and Send were reachable after dismissal and reopening, and submission succeeded.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/320-open.png": "8993d6de80cd265de032209f538e208d7cfc1c68246427b8fa15c016f8e2c75d",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/suite.log": "ca93ea39f866fd78e09a11cc34de38e86c1748f345c36f33efe8398ca744e47b",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/unit.log": "e46d1410c8e42aef927113dce927352215341948affd46ad25db6e80891b5886"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-extracted/320-open.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can type and send directly without manually scrolling back to the answer.",
+        "visual_verdict": "pass",
+        "visual": "The answer row clears the status controls and the compact queue input. More options fit when the keyboard takes less space."
+      }
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 5,
+    "resolution": "Rechecked the extracted transcript reservation helper.",
+    "revision": "51e89e35b65daa087505b39655f25837d24b18e6 (working tree)",
+    "digest": "41ae073bed36cfdd513bcd015ed5ddb494e63953a1de142bd9fa81d828b63eba",
+    "observed": "The dock remained compact at default text size, fit the editor and toolbar at 20px root text, and preserved the draft through panning and dismissal.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/360-draft.png": "e4dad1717b4b2664d74de02ad700c20bd563524905e8a21150b88907ebce6be3",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/suite.log": "ca93ea39f866fd78e09a11cc34de38e86c1748f345c36f33efe8398ca744e47b",
+      "/root/.cache/kdev-control/runs/compact-dock/short-extracted/unit.log": "e46d1410c8e42aef927113dce927352215341948affd46ad25db6e80891b5886"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/short-extracted/360-draft.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
         "visual_verdict": "pass",

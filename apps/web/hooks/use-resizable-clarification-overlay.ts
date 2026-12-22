@@ -15,12 +15,14 @@ const DEFAULT_INITIAL_MAX_HEIGHT_VH = 50;
 const EXPAND_GEOMETRY_TOLERANCE_PX = 2;
 const EMPTY_REFS: readonly RefObject<HTMLElement | null>[] = [];
 
+export type ClarificationReservation = number | ((available: number) => number);
+
 type ClarificationResizeOptions = {
   initialMaxHeightVh?: number;
   allocationRef?: RefObject<HTMLElement | null>;
   anchorRef?: RefObject<HTMLElement | null>;
   reservedSiblingRefs?: readonly RefObject<HTMLElement | null>[];
-  reservedHeightPx?: number;
+  reservedHeightPx?: ClarificationReservation;
   isPhone?: boolean;
   sizingState?: ClarificationSizingState;
 };
@@ -148,7 +150,7 @@ function measuredHostHeight(
   allocation: HTMLElement | null,
   anchor: HTMLElement | null,
   reservedRefs: readonly RefObject<HTMLElement | null>[],
-  reservedHeightPx: number,
+  reservedHeightPx: ClarificationReservation,
 ): number | null {
   if (allocation && !allocation.isConnected) return null;
   if (anchor && !anchor.isConnected) return null;
@@ -156,7 +158,10 @@ function measuredHostHeight(
   if (!Number.isFinite(bounds.top) || !Number.isFinite(bounds.bottom)) return null;
   const height = Math.max(0, bounds.bottom - bounds.top);
   const siblings = unionHeight(reservedIntervals(reservedRefs, bounds));
-  return Math.max(0, Math.floor(height - siblings - reservedHeightPx));
+  const available = Math.max(0, Math.floor(height - siblings));
+  const reserved =
+    typeof reservedHeightPx === "function" ? reservedHeightPx(available) : reservedHeightPx;
+  return Math.max(0, Math.floor(available - reserved));
 }
 
 function currentViewportHeight(): number {
@@ -172,7 +177,7 @@ function useMeasuredHostHeight(
   allocationRef: RefObject<HTMLElement | null> | undefined,
   anchorRef: RefObject<HTMLElement | null> | undefined,
   reservedSiblingRefs: readonly RefObject<HTMLElement | null>[],
-  reservedHeightPx: number,
+  reservedHeightPx: ClarificationReservation,
 ): HostMeasurement {
   const [measurement, setMeasurement] = useState<HostMeasurement>(() => ({
     hostHeight: null,

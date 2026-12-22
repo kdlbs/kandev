@@ -21,6 +21,7 @@ import { readClipboardAttachments } from "./clipboard-attachments";
 // Grow the custom-answer box up to ~6 lines, then scroll internally so the
 // clarification overlay stays compact.
 const MAX_CUSTOM_INPUT_HEIGHT = 160;
+const CUSTOM_INPUT_MAX_HEIGHT_CSS = `min(${MAX_CUSTOM_INPUT_HEIGHT}px, var(--answer-region-height, ${MAX_CUSTOM_INPUT_HEIGHT + 2}px) - 2px)`;
 
 // Matches the server's N8b cap on custom_text (answerTextRuneCap,
 // clarification/outcome_validation.go) so a human is stopped at the input
@@ -416,7 +417,16 @@ function usePhoneAnswerVisibility(isMobile: boolean) {
     if (!isMobile || !row || !region) return;
     // The keyboard can shrink the question panel after the browser has scrolled to focus.
     const revealFocusedAnswer = () => {
-      if (!row.contains(document.activeElement)) return;
+      // Keep multiline answers scrolling inside the field when the panel shrinks.
+      row.style.setProperty("--answer-region-height", region.clientHeight + "px");
+      const focused = document.activeElement;
+      if (!row.contains(focused)) return;
+      if (
+        focused instanceof HTMLTextAreaElement &&
+        focused.selectionStart === focused.value.length
+      ) {
+        focused.scrollTop = focused.scrollHeight;
+      }
       const overflow = row.getBoundingClientRect().bottom - region.getBoundingClientRect().bottom;
       if (overflow > 0) region.scrollTop += Math.ceil(overflow);
     };
@@ -427,6 +437,7 @@ function usePhoneAnswerVisibility(isMobile: boolean) {
     return () => {
       observer.disconnect();
       row.removeEventListener("focusin", revealFocusedAnswer);
+      row.style.removeProperty("--answer-region-height");
     };
   }, [isMobile]);
   return rowRef;
@@ -508,7 +519,10 @@ export function ClarificationCustomInput({
         // 2000-rune server cap or it could reject an astral-heavy answer the
         // server would accept.
         maxLength={CLARIFICATION_CUSTOM_TEXT_MAX_RUNES * 2}
-        style={{ maxHeight: MAX_CUSTOM_INPUT_HEIGHT, minHeight: 0 }}
+        style={{
+          maxHeight: CUSTOM_INPUT_MAX_HEIGHT_CSS,
+          minHeight: 0,
+        }}
         className="block min-w-0 flex-1 min-h-0 field-sizing-fixed resize-none overflow-y-auto border-0 bg-transparent px-0 py-2 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent placeholder:text-muted-foreground/60 placeholder:whitespace-nowrap placeholder:text-ellipsis"
         onKeyDown={buildCustomInputKeyDown({
           isFinePointer,
