@@ -201,6 +201,7 @@ type AuthFlow struct {
 	PKCEVerifier                       string           `json:"-" db:"pkce_verifier"`
 	ExpectedWorkspaceSource            ConnectionSource `json:"-" db:"expected_workspace_source"`
 	ExpectedWorkspaceGeneration        int64            `json:"-" db:"expected_workspace_generation"`
+	TargetInstallationID               *int64           `json:"-" db:"target_installation_id"`
 	ExpectedInstallationID             *int64           `json:"-" db:"expected_installation_id"`
 	ExpectedWorkspaceAppRegistrationID string           `json:"-" db:"expected_workspace_app_registration_id"`
 	ExpectedPersonalGeneration         int64            `json:"-" db:"expected_personal_generation"`
@@ -210,6 +211,7 @@ type AuthFlow struct {
 }
 
 type WorkspaceConnectionExpectation struct {
+	AuthFlowStateHash    string
 	Source               ConnectionSource
 	CredentialGeneration int64
 	InstallationID       *int64

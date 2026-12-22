@@ -361,6 +361,30 @@ copyable settings for that pending import. It is short-lived and single-use.
 If the App is already in the catalog, Kandev directs you to the known registration instead of
 storing a second copy of the same root credentials.
 
+#### Connect an already-installed App through the API
+
+Use this API path when an App is already installed on GitHub and its new-installation page opens access settings without returning to Kandev. You need an active App registration in Kandev, its existing GitHub installation ID, permission to configure the destination workspace, and GitHub user access to that installation. Keep the registration's existing installation callback URL configured and reachable.
+
+1. Send an authenticated request to `POST /api/v1/github/app/install/start` with your workspace, Kandev registration ID, and GitHub installation ID:
+
+   ```json
+   {
+     "workspace_id": "<workspace-id>",
+     "app_registration_id": "<registration-id>",
+     "installation_id": 123456
+   }
+   ```
+
+   Replace `123456` with the existing installation ID. Optional `team_managed` retains the normal workspace management rules. Omitting `installation_id`, or sending null, starts the existing new-installation flow; a supplied ID must be a positive integer.
+
+2. Open the returned `url` in your browser and authorize the App. Kandev verifies the authorizing user's access to the selected installation before replacing the workspace connection. Do not add an installation ID to the callback or change the registered redirect URL.
+3. Read `GET /api/v1/github/connections?workspace_id=<workspace-id>` using your authenticated Kandev session. Confirm `automation` identifies the expected `app_registration_id`, `installation_id`, and status. A suspended installation remains suspended.
+4. Repeat the start and browser authorization for each independently configured workspace that should use the same installation.
+
+This procedure reuses the existing GitHub installation without reinstalling the App or changing its repository grant. It does not create a personal **My GitHub** connection or change task Git access. Verify managed task credentials separately; explicit executor-profile GitHub tokens continue to take precedence.
+
+Leaving the browser flow unfinished preserves the current connection. Pending attempts expire after ten minutes and survive a backend restart. Failed or consumed attempts require a new start. Changing the destination connection or losing management permission while authorization is pending prevents the old attempt from replacing the current connection. Disconnecting one workspace leaves the other workspace connections and the GitHub installation intact.
+
 Each registration uses its own ID in every public route. The UI supplies complete URLs; these path
 templates are useful when checking a proxy or GitHub setting:
 

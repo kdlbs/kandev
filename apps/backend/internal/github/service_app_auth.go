@@ -211,7 +211,7 @@ func (s *Service) buildDeploymentAppRuntimeWithClient(
 		appClient: appClient, installationTokens: tokens,
 		installationProvider: NewCachedInstallationCredentialProvider(tokens),
 		appInstallationAuth: NewAppInstallationService(AppInstallationConfig{
-			RegistrationID: registrationID, Slug: config.Slug,
+			RegistrationID: registrationID, Slug: config.Slug, ClientID: config.ClientID,
 			GitHubHost:              host.String(),
 			AppCredentialGeneration: generation,
 			CallbackURL:             baseURL + "/api/v1/github/app/registrations/" + registrationID + "/install/callback",
@@ -688,7 +688,7 @@ func missingGitHubCapabilities(capabilities map[GitHubAppCapability]bool) []GitH
 func (s *Service) StartAppInstallation(
 	ctx context.Context,
 	workspaceID, userID, registrationID string,
-	requestedTeam ...*bool,
+	options ...AppInstallationOptions,
 ) (AppInstallationStart, error) {
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return AppInstallationStart{}, err
@@ -697,7 +697,7 @@ func (s *Service) StartAppInstallation(
 	if runtime == nil || runtime.appInstallationAuth == nil {
 		return AppInstallationStart{}, ErrGitHubNotConfigured
 	}
-	return runtime.appInstallationAuth.Start(ctx, workspaceID, userID, requestedTeam...)
+	return runtime.appInstallationAuth.Start(ctx, workspaceID, userID, options...)
 }
 
 func (s *Service) CompleteAppInstallation(

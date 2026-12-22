@@ -105,18 +105,20 @@ func (c *Controller) httpStartAppInstallation(ctx *gin.Context) {
 		WorkspaceID       string `json:"workspace_id"`
 		AppRegistrationID string `json:"app_registration_id"`
 		TeamManaged       *bool  `json:"team_managed,omitempty"`
+		InstallationID    *int64 `json:"installation_id,omitempty"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil ||
 		strings.TrimSpace(request.WorkspaceID) == "" ||
-		strings.TrimSpace(request.AppRegistrationID) == "" {
+		strings.TrimSpace(request.AppRegistrationID) == "" ||
+		(request.InstallationID != nil && *request.InstallationID <= 0) {
 		ctx.JSON(http.StatusBadRequest, gin.H{
-			"code": "github_app_invalid_request", "error": "workspace and App registration are required",
+			"code": "github_app_invalid_request", "error": "workspace, App registration and a positive installation ID when supplied are required",
 		})
 		return
 	}
 	result, err := c.service.StartAppInstallation(
 		ctx.Request.Context(), strings.TrimSpace(request.WorkspaceID), currentGitHubUserID(ctx),
-		strings.TrimSpace(request.AppRegistrationID), request.TeamManaged,
+		strings.TrimSpace(request.AppRegistrationID), AppInstallationOptions{TeamManaged: request.TeamManaged, InstallationID: request.InstallationID},
 	)
 	if err != nil {
 		writeGitHubAuthError(ctx, err)
@@ -131,10 +133,14 @@ func (c *Controller) httpCompleteAppInstallation(ctx *gin.Context) {
 		return
 	}
 	workspaceID := c.authFlowWorkspace(ctx, ctx.Query("state"))
-	installationID, err := strconv.ParseInt(ctx.Query("installation_id"), 10, 64)
-	if err != nil {
-		redirectGitHubCallback(ctx, workspaceID, "github_invalid_callback")
-		return
+	var installationID int64
+	if query := ctx.Request.URL.Query(); query.Has("installation_id") {
+		var err error
+		installationID, err = strconv.ParseInt(query.Get("installation_id"), 10, 64)
+		if err != nil || installationID <= 0 {
+			redirectGitHubCallback(ctx, workspaceID, "github_invalid_callback")
+			return
+		}
 	}
 	result, err := c.service.CompleteAppInstallation(
 		ctx.Request.Context(), ctx.Param("registrationId"), AppInstallationCallback{

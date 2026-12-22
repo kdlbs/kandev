@@ -180,9 +180,22 @@ func (s *Store) TransitionWorkspaceInstallationConnection(
 
 // DeleteWorkspaceConnection removes workspace automation metadata.
 func (s *Store) DeleteWorkspaceConnection(ctx context.Context, workspaceID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`DELETE FROM github_workspace_connections WHERE workspace_id = ?`), workspaceID)
-	return err
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// A consumed callback may still be verifying with GitHub. Removing its
+	// target-bound flow fences that callback even if connection generations reset.
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM github_auth_flows
+		WHERE workspace_id = ? AND target_installation_id IS NOT NULL`), workspaceID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(
+		`DELETE FROM github_workspace_connections WHERE workspace_id = ?`), workspaceID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetUserConnection returns a user's personal connection in a workspace, if any.
@@ -413,12 +426,12 @@ func (s *Store) CreateAuthFlow(ctx context.Context, flow *AuthFlow) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO github_auth_flows (
 			team_managed, state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
-			expected_workspace_source, expected_workspace_generation, expected_installation_id,
+			expected_workspace_source, expected_workspace_generation, expected_installation_id, target_installation_id,
 			expected_workspace_app_registration_id, expected_personal_generation, expires_at, consumed_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		flow.TeamManaged, flow.StateHash, flow.WorkspaceID, flow.UserID, flow.AppRegistrationID, flow.Kind, flow.PKCEVerifier,
 		defaultAuthFlowHost(flow.GitHubHost), defaultOAuthPolicy(flow.OAuthPolicy), flow.RedirectURI, flow.ExpectedAppCredentialGeneration,
-		flow.ExpectedWorkspaceSource, flow.ExpectedWorkspaceGeneration, flow.ExpectedInstallationID,
+		flow.ExpectedWorkspaceSource, flow.ExpectedWorkspaceGeneration, flow.ExpectedInstallationID, flow.TargetInstallationID,
 		nullString(flow.ExpectedWorkspaceAppRegistrationID),
 		flow.ExpectedPersonalGeneration,
 		flow.ExpiresAt, flow.ConsumedAt, flow.CreatedAt)
@@ -430,7 +443,7 @@ func (s *Store) GetAuthFlow(ctx context.Context, stateHash string) (*AuthFlow, e
 	var flow AuthFlow
 	err := s.ro.GetContext(ctx, &flow, s.ro.Rebind(`
 		SELECT team_managed, state_hash, workspace_id, user_id, app_registration_id, kind, pkce_verifier, github_host, oauth_policy, redirect_uri, app_credential_generation,
-			expected_workspace_source, expected_workspace_generation, expected_installation_id,
+			expected_workspace_source, expected_workspace_generation, expected_installation_id, target_installation_id,
 			COALESCE(expected_workspace_app_registration_id, '') AS expected_workspace_app_registration_id,
 			expected_personal_generation, expires_at, consumed_at, created_at
 		FROM github_auth_flows WHERE state_hash = ?`), stateHash)
