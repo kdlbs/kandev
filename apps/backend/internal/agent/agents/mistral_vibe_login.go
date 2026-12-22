@@ -266,7 +266,7 @@ func secretToolLookupArgs(service, account string) []string {
 // on stderr (locked collection, unreachable SecretService) means the store
 // itself could not be consulted; any other failure (missing binary) means
 // the platform has no SecretService support.
-func classifySecretToolError(ctx context.Context, stdout, stderr string, err error) error {
+func classifySecretToolError(ctx context.Context, _ string, stderr string, err error) error {
 	if ctx.Err() != nil {
 		return errMistralVibeKeyringUnconsultable
 	}
