@@ -2,7 +2,7 @@
 id: "06-settings"
 specification_version: 1
 title: "Connect settings and Stats"
-status: done
+status: in_progress
 wave: 6
 depends_on: ["01-import", "02-providers", "03-freshness", "04-popover", "05-progress"]
 finishes_after: []

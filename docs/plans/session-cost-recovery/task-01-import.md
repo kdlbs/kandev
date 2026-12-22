@@ -2,7 +2,7 @@
 id: "01-import"
 specification_version: 1
 title: "Resume bounded import work"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -117,14 +117,14 @@ AC-COSTS-SESSION-RECOVERY-001.1 and the [system design](../../specs/costs/system
     "attempt": 2,
     "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc",
     "digest": "b7e1ef0120b92d0e5fa9becf16c6a38d23b69c707c2478f183a2f525a0dd2ff6",
-    "observed": "The aggregate deadline was replaced by a progress watchdog. Eight simulated minutes advanced, silence expired, and 3,248 synthetic receipts used 243,647 bytes in 103 writes. Three timeouts on source two followed by restart yielded two payload reads and one publication. Independent shared-transcript, pending seal, cancellation, revocation and host snapshot tests passed on applicable stores.",
+    "observed": "The aggregate deadline was replaced by a progress watchdog. Eight simulated minutes advanced, silence expired, and 3,248 synthetic receipts used 243,647 bytes in 103 writes. Three timeouts on source two followed by restart yielded two payload reads and one publication. Independent shared-transcript, pending seal, cancellation, revocation and host snapshot tests passed on applicable stores. Review confirmed that single transcripts still restart from their beginning when they exceed the read budget. Record-level resume remains open.",
     "evidence": [
       "~/.cache/kdev-control/runs/session-recovery-20261222/unitproof.log",
       "~/.cache/kdev-control/runs/session-recovery-20261222/plugin.json",
       "~/.cache/kdev-control/runs/session-recovery-20261222/pg.log",
       "~/.cache/kdev-control/runs/session-recovery-20261222/final.log"
     ],
-    "verdict": "pass",
+    "verdict": "fail",
     "sha256": {
       "~/.cache/kdev-control/runs/session-recovery-20261222/unitproof.log": "dde93bb67a15fcd54adf3c05301bea7695d3e9574647a5186ebd3ddd813dc55a",
       "~/.cache/kdev-control/runs/session-recovery-20261222/plugin.json": "9dd6ca81747c87cb0f098b7f6d9f74bded9380d9d59a0a5de46dcc5674ed30fe",

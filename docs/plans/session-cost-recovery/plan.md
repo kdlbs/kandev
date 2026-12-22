@@ -1,6 +1,6 @@
 ---
 created: 2026-12-22
-status: done
+status: in_progress
 requirements:
   - REQ-COSTS-SESSION-RECOVERY-001
 system_design:
@@ -90,22 +90,23 @@ Keep explanation on phone with wrapping. Before save show Save changes. After sa
 
 ## Work orders
 
-- [x] [Task 01: Resume bounded import work](task-01-import.md)
-- [x] [Task 02: Restore provider-aware session estimates](task-02-providers.md)
-- [x] [Task 03: Trace missing turns and delayed pricing](task-03-freshness.md)
-- [x] [Task 04: Show partial costs in the compact composer](task-04-popover.md)
-- [x] [Task 05: Report real progress and bounded diagnostics](task-05-progress.md)
-- [x] [Task 06: Connect settings and Stats](task-06-settings.md)
+- [ ] [Task 01: Resume bounded import work](task-01-import.md)
+- [ ] [Task 02: Restore provider-aware session estimates](task-02-providers.md)
+- [ ] [Task 03: Trace missing turns and delayed pricing](task-03-freshness.md)
+- [ ] [Task 04: Show partial costs in the compact composer](task-04-popover.md)
+- [ ] [Task 05: Report real progress and bounded diagnostics](task-05-progress.md)
+- [ ] [Task 06: Connect settings and Stats](task-06-settings.md)
 
 ## Verification results
 
+Initial implementation evidence is retained below. Review fixes changed shared inputs, so the work orders are open for fresh verification.
 Local changes on core 9a08c8c6cb0a and plugin ae25954. The plugin file manifest and checksums are in the work order evidence. All data was synthetic. No release or live installation change.
 
 - Plugin ran `make test`, `make vet check-format`, `make verify-package-host KANDEV_PACK_ROOT="$KANDEV_HOST_ROOT"` and the focused Go recovery tests. The packaged reader also ran against isolated Claude project files and an OpenCode SQLite store.
 - Core ran the session mapping, Codex transport, native orchestration, Office recovery and analytics repository tests with `go test -tags fts5`. The host staging, revocation, snapshot retention and accounting repair checks included a disposable PostgreSQL 18.6 database.
 - Web ran `pnpm run typecheck`, focused Oxlint and Prettier, and `pnpm exec vitest run components/settings/plugins/use-plugin-config-form.test.ts`. Installed-package Playwright ran Chromium and mobile Chrome with `--grep 'Usage History off|shows source progress|adopts and imports'`. Six cases passed. The import pair ran again using the actual Stats link.
 - Earlier browser checks looked for a hidden tooltip label and missed the phone overflow menu. The tests now use the visible panel and More actions. The broader suite also failed in Quick Chat setup and the retention command counter on both devices. These four failures reproduced with the unmodified ae25954 plugin against the same host. They remain open separately.
-- The scale check measures synthetic cursor overhead only. No timing or disk extrapolation to a real 43 GiB history. A single stalled transcript may still exhaust its retry budget. Resume operates at source boundaries. The delayed native event, price correction, Office and Stats tests use separate fixtures. No production session data was repaired.
+- The scale check measures synthetic cursor overhead only. No timing or disk extrapolation to a real 43 GiB history. Task 01 remains open for record-level resume within a single transcript that exceeds the read budget. Resume operates at source boundaries. The delayed native event, price correction, Office and Stats tests use separate fixtures. No production session data was repaired.
 
 ## Risks
 

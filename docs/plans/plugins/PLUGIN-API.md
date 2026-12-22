@@ -1475,9 +1475,10 @@ interface PluginRegistry {
   // function scoped to the bindings declared in `ui.keybindings`. It returns
   // the href plus a reveal handler, or null for an undeclared id.
   //
-  // "plugin-settings" renders the legacy administrator-only contribution above
-  // the schema-driven settings form and forwards `{ pluginId: string, status:
-  // PluginStatus }` as `slotProps`.
+  // "plugin-settings" renders the administrator-only contribution alongside
+  // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
+  // savedRevision advances after successful saves for the mounted installation.
+  // Set x-kandev-settings.form_first to true to render the form first.
   //
   // Both slots are owner-scoped: the host renders only the component
   // registered by the plugin currently being viewed, so your card appears on

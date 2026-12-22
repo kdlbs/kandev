@@ -2,7 +2,7 @@
 id: "05-progress"
 specification_version: 1
 title: "Report real progress and bounded diagnostics"
-status: done
+status: in_progress
 wave: 5
 depends_on: ["01-import", "02-providers", "03-freshness", "04-popover"]
 finishes_after: []

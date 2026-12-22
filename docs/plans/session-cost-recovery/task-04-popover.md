@@ -2,7 +2,7 @@
 id: "04-popover"
 specification_version: 1
 title: "Show partial costs in the compact composer"
-status: done
+status: in_progress
 wave: 4
 depends_on: ["01-import", "02-providers", "03-freshness"]
 finishes_after: []

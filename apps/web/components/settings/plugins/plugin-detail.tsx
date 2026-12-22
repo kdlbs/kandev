@@ -91,6 +91,10 @@ function usePluginPersonalSlotProps(
  * GetConfig RPC.
  */
 export function PluginDetail({ pluginId }: { pluginId: string }) {
+  return <PluginDetailContent key={pluginId} pluginId={pluginId} />;
+}
+
+function PluginDetailContent({ pluginId }: { pluginId: string }) {
   const canManage = useIsAdmin();
   const { items, loaded } = usePlugins();
   const router = useRouter();

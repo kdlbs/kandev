@@ -2,7 +2,7 @@
 id: "03-freshness"
 specification_version: 1
 title: "Trace missing turns and delayed pricing"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
