@@ -84,8 +84,10 @@ consistent attempt metadata and evidence, and reconciles every executed prior
 attempt against required jobs, artifacts, gate and run conclusions while
 preserving verified zero-job action_required holds and trustworthy failures.
 Projection requires file ownership independently in both base and merge
-revisions across applicable variants and checks generated status on both
-sides. The negative missing-archive fixture returned
+revisions across applicable variants and streams the complete Go preamble
+before the package clause to check generated status on both sides, retaining
+full coverage on indeterminate or truncated reads. The negative missing-archive
+fixture returned
 incomplete with one gap and one unavailable input. Go 1.26.0 was selected from
 PATH and verified against the manifest; discovery ran with GOPROXY=off,
 GOSUMDB=off, GOTOOLCHAIN=local, GOWORK=off and GOENV=off against verified

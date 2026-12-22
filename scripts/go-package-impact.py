@@ -818,13 +818,85 @@ def verify_manifest(manifest, base_dir, measure, gaps):
     return context
 
 
+_GENERATED_PREFIX = "// Code generated "
+_GENERATED_SUFFIX = " DO NOT EDIT."
+_GENERATED_LINE_RE = re.compile(r"^\s*// Code generated .* DO NOT EDIT\.\s*$")
+
+
+def _generated_comment_line(text):
+    """Match one line of Go comment text against the generated marker."""
+    if text.endswith("\r"):
+        text = text[:-1]
+    return (
+        text.startswith(_GENERATED_PREFIX)
+        and text[len(_GENERATED_PREFIX):].endswith(_GENERATED_SUFFIX)
+    )
+
+
+def _is_generated_go(stream):
+    """Stream a Go preamble and return True/False/None for generated status."""
+    in_block = False
+    first_line = True
+    for raw_line in stream:
+        line = raw_line[:-1] if raw_line.endswith("\n") else raw_line
+        if first_line:
+            first_line = False
+            if line.startswith("\ufeff"):
+                line = line[1:]
+        pos = 0
+        if in_block:
+            close = line.find("*/")
+            segment = line if close < 0 else line[:close]
+            if _generated_comment_line(segment):
+                return True
+            if close < 0:
+                continue
+            in_block = False
+            pos = close + 2
+        while pos < len(line):
+            char = line[pos]
+            if char in " \t\r":
+                pos += 1
+                continue
+            if line.startswith("//", pos):
+                if _generated_comment_line(line[pos:]):
+                    return True
+                pos = len(line)
+                break
+            if line.startswith("/*", pos):
+                close = line.find("*/", pos + 2)
+                if close < 0:
+                    in_block = True
+                    pos = len(line)
+                    break
+                pos = close + 2
+                continue
+            if line.startswith("package", pos):
+                boundary = pos + len("package")
+                if boundary == len(line) or not (
+                    line[boundary].isalnum() or line[boundary] == "_"
+                ):
+                    return False
+            # Any other token before a package clause makes the preamble
+            # unparseable; retain full coverage instead of guessing.
+            return None
+    # EOF inside a block comment or before a package clause is truncated.
+    return None
+
+
 def _is_generated(path):
+    """Return True/False for generated status, or None when indeterminate."""
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as stream:
-            head = stream.read(8192)
-    except OSError:
-        return False
-    return bool(re.search(r"(?m)^// Code generated .* DO NOT EDIT\.\s*$", head))
+        if path.suffix == ".go":
+            with open(path, "r", encoding="utf-8", errors="strict", newline="") as stream:
+                return _is_generated_go(stream)
+        with open(path, "r", encoding="utf-8", errors="replace", newline="") as stream:
+            for line in stream:
+                if _GENERATED_LINE_RE.match(line.rstrip("\n")):
+                    return True
+    except (OSError, UnicodeDecodeError):
+        return None
+    return False
 
 
 def build_diff(manifest, context, gaps):
@@ -937,19 +1009,36 @@ def build_diff(manifest, context, gaps):
                 })
             else:
                 generated_in = []
+                indeterminate_in = []
                 for side in ("base", "merge"):
+                    absent_by_status = (
+                        (record["status"] == "A" and side == "base")
+                        or (record["status"] == "D" and side == "merge")
+                    )
+                    if absent_by_status:
+                        continue
                     snapshot_root = snapshots.get(side)
                     candidate_file = snapshot_root / module_root / rel if snapshot_root else None
-                    if candidate_file is not None and candidate_file.is_file() and _is_generated(candidate_file):
+                    status = None
+                    if candidate_file is not None and candidate_file.is_file():
+                        status = _is_generated(candidate_file)
+                    if status is True:
                         generated_in.append(side)
-                if generated_in:
+                    elif status is None:
+                        indeterminate_in.append(side)
+                if generated_in or indeterminate_in:
                     codes.append("generated-change")
+                    if generated_in:
+                        detail = (f"{path} is a generated source file in "
+                                  f"{', '.join(generated_in)} revision(s)")
+                    else:
+                        detail = (f"{path} generated status is indeterminate in "
+                                  f"{', '.join(indeterminate_in)} revision(s); full coverage retained")
                     reasons.append({
                         "code": "generated-change",
-                        "detail": f"{path} is a generated source file in "
-                                  f"{', '.join(generated_in)} revision(s)",
+                        "detail": detail,
                         "path": path,
-                        "revisions": generated_in,
+                        "revisions": sorted(set(generated_in + indeterminate_in)),
                     })
                 if diagnostic_regular:
                     # A/D changes remain useful for the diagnostic closure, but
