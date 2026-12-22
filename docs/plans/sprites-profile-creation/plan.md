@@ -24,8 +24,8 @@ selected secret ID and retains both profiles.
 Reuse the [active profile controls and creation requirements](../../specs/executors/requirements/profile-editor.md)
 and [normal creation design](../../specs/executors/system-design/profile-editor.md#normal-creation-catalogue-publication).
 Route Sprites Add through the full creation form. The built-in executor uses
-`/settings/executors/new/sprites`. Custom Sprites executors pass their ID to
-the form, which validates the owner type before saving.
+`/settings/executors/new/sprites`. Add passes the selected executor ID to the
+form for all Sprites executors. The form validates the owner type before saving.
 Clarify the API Key selector in the Sprites setup steps in `docs/public/executors.md`.
 Exclude token validation changes, live provisioning, runtime version selection,
 and changes to other executors or storage.

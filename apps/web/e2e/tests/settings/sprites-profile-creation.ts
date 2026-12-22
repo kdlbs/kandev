@@ -54,7 +54,7 @@ async function openDraft(page: Page, phone: boolean, name: string) {
   } else {
     await add.press("Enter");
   }
-  await expect(page).toHaveURL("/settings/executors/new/sprites");
+  await expect(page).toHaveURL("/settings/executors/new/sprites?executorId=exec-sprites");
   await page.locator("#profile-name").fill(name);
   await expect(page.getByText("Sprites API key is required.", { exact: true })).toBeVisible();
   const saveBar = page.getByTestId("settings-floating-save");

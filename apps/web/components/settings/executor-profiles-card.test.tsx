@@ -60,7 +60,9 @@ describe("ExecutorProfilesCard profile navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(push).toHaveBeenCalledExactlyOnceWith("/settings/executors/new/sprites");
+    expect(push).toHaveBeenCalledExactlyOnceWith(
+      "/settings/executors/new/sprites?executorId=exec-sprites",
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

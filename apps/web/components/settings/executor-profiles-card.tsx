@@ -178,11 +178,8 @@ export function ExecutorProfilesCard({
           actionLabel={t("executors:add")}
           onCreate={() => {
             if (executor?.type === "sprites") {
-              const route = "/settings/executors/new/sprites";
               router.push(
-                executorId === "exec-sprites"
-                  ? route
-                  : `${route}?executorId=${encodeURIComponent(executorId)}`,
+                `/settings/executors/new/sprites?executorId=${encodeURIComponent(executorId)}`,
               );
               return;
             }

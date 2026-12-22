@@ -280,7 +280,7 @@ function useCreateProfileSave(executorId: string, executorType: ExecutorType) {
       setSaving(true);
       setError(null);
       try {
-        if (executorType === "sprites" && executorId !== "exec-sprites") {
+        if (executorType === "sprites") {
           const owner = await fetchExecutor(executorId);
           if (owner.type !== "sprites") throw new Error(t("executors:unknownExecutorType"));
         }

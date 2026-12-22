@@ -542,6 +542,92 @@ Follow the existing Docker routing tests for saved readback and phone geometry.
       "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
     },
     "resolution": "Reviewer requested owner-aware custom Sprites creation; the form and card were updated and affected checks rerun."
+  },
+  {
+    "id": "add-route",
+    "attempt": 5,
+    "revision": "881c90334d672548c1a7e7fa6a13981936d4146d + working tree",
+    "digest": "6c726065c0e6cf288dff996cfce7512a21aaa9becd33df97fa237a5c96173ce2",
+    "observed": "26 component tests and all three desktop routing tests passed after the lint fix. Full frontend lint passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-ci-fix.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-ci-fix.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-ci-fix.log": "d83af201b215d670b77f9fa243073d926427177e5987b835bebc7ffd374a2aac",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-ci-fix.log": "ca54b7d8efc2fd1b444c9dec1fb64f8f5e6d8b54f88f8411e9f9f72d28b1a68d"
+    },
+    "resolution": "Frontend CI rejected a one-line function limit and an executor ID literal. Routing now carries the ID for every Sprites card and validates the owner on save."
+  },
+  {
+    "id": "second-profile",
+    "attempt": 5,
+    "revision": "881c90334d672548c1a7e7fa6a13981936d4146d + working tree",
+    "digest": "6c726065c0e6cf288dff996cfce7512a21aaa9becd33df97fa237a5c96173ce2",
+    "observed": "Three desktop and two phone routing tests passed after Add always carried the selected executor ID.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-ci-fix.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-ci-fix.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Name and secret share one creation page.",
+        "visual_verdict": "pass",
+        "visual": "The required key prompt sits next to disabled Save changes and leaves the picker clear."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both inputs remain available alongside Retry save.",
+        "visual_verdict": "pass",
+        "visual": "The red failure message and retry action fit under the selected secret."
+      },
+      "desktop/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor title and name match without an extra dialog.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading are readable. The floating assistant partly covers the status badge at the lower viewport edge, away from the profile name."
+      },
+      "phone/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The save bar explains which input is missing before scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The prompt fits above the disabled Save button below the name."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the selected secret and draft name.",
+        "visual_verdict": "pass",
+        "visual": "The picker and error bar fit the phone width and Retry save remains reachable."
+      },
+      "phone/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved editor replaces the draft and removes its save bar.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading show the saved name above stacked access cards. The secret field is below the fold."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-ci-fix.log": "ca54b7d8efc2fd1b444c9dec1fb64f8f5e6d8b54f88f8411e9f9f72d28b1a68d",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-ci-fix.log": "08a49d19650d14dcf97c6a62725354da0058273693454d8f50abc2f3b64b021e",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png": "0b0fa7af8ef03bf2826525e87938428b30eac0a5e010abc24b2c2d55b9047d5b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png": "3dec6fbc59f7405f7da4edb35f14845c4bff9e6d5bca45be19bbcd8629e8af8b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png": "9f71bada3116607b8ca570a8209d9ac76fb80d13826509082408131e7e23e10b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png": "22bec4a38b5c308e586339307360f4fa4e4de9c863b0a3fa2509bae9a59a9105",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
+    },
+    "resolution": "Frontend CI rejected a one-line function limit and an executor ID literal. Routing now carries the ID for every Sprites card and validates the owner on save."
   }
 ]
 ```
