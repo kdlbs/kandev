@@ -490,7 +490,9 @@ type AgentExecution struct {
 	// promptMu keeps exactly one SendPrompt completion waiter and one set of
 	// response buffers active for an execution. Agentctl accepts prompt requests
 	// asynchronously, so its transport-level gate alone cannot provide this.
-	promptMu                   sync.Mutex
+	promptMu sync.Mutex
+	// initialDispatchMu fences Office wake binding against initial prompt admission and send.
+	initialDispatchMu          sync.Mutex
 	dispatchedPromptPending    atomic.Bool
 	idleSuspensionMu           sync.Mutex
 	idleSuspensionInProgress   atomic.Bool

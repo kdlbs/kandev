@@ -41,6 +41,10 @@ through the existing initial prompt reservation and Office failure handler.
 Use the exact claimed run and session verdict guards in
 [Office runtime](runtime-01.md). A fresh scheduler wake can use the existing
 conversation after settlement. Generic task resume remains guarded.
+A replacement wake invalidates any queued initial dispatch reservation on
+that execution. Admission and transport share a lock with wake binding so
+a replacement cannot rebind the prompt midway through a send.
+
 No payload logging, new storage or retry policy is required.
 
 ## Task badge projection

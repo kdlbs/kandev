@@ -57,9 +57,9 @@ lists the exact code paths. No provider-specific behavior changes.
 
 ## E2E tests
 
-Use the backend scheduler-to-delivery and event-to-claim journeys in Task 01.
-No rendered layout or browser interaction changes. Assert durable readback
-and the receiving agent's prompt count.
+Task 01 checks scheduler retry through the task starter and checks delivery
+separately through mock agentctl with SQLite readback. The change has no
+rendered layout or browser interaction.
 
 ## Work orders
 
@@ -70,8 +70,10 @@ and the receiving agent's prompt count.
 The focused Go command in Task 01 passed for lifecycle, executor, Office
 service and backend composition. The original SQLite regression failed
 before the fix. The final tests use mock agentctl and a separate SQLite
-Office service fixture. They check stored task history and the retry claim,
-without contacting a provider or assuming reuse of a failed native session.
+Office service fixture. The retry fixture verifies one scheduler call with the original task's
+instruction and preserved history. The delivery fixture verifies that a
+superseded wake never sends and reattachment never replays the prompt.
+These tests use local fixtures for the scheduler and agent boundaries.
 
 Specification catalog validation, specification lint, the specification
 linter tests and `git diff --check` passed.

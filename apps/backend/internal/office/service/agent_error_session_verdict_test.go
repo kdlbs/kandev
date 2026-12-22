@@ -16,8 +16,9 @@ import (
 )
 
 type verdictFixture struct {
-	svc *service.Service
-	eb  bus.EventBus
+	svc     *service.Service
+	eb      bus.EventBus
+	starter *mockTaskStarter
 }
 
 const (
@@ -29,7 +30,8 @@ const (
 
 func newVerdictFixture(t *testing.T, sessionState string) verdictFixture {
 	t.Helper()
-	svc := newTestService(t, service.ServiceOptions{TaskStarter: &mockTaskStarter{}})
+	starter := &mockTaskStarter{}
+	svc := newTestService(t, service.ServiceOptions{TaskStarter: starter})
 	svc.RepoForTest().ReaderDB().SetMaxOpenConns(1)
 	svc.SetSyncHandlers(true)
 	eb := bus.NewMemoryEventBus(logger.Default())
@@ -55,7 +57,7 @@ func newVerdictFixture(t *testing.T, sessionState string) verdictFixture {
 			context_snapshot, requested_at, claimed_at, session_id
 		) VALUES (?, ?, 'task_assigned', '{"task_id":"task-verdict"}', 'claimed', 1, '{}', ?, ?, ?)
 	`, verdictRunID, verdictAgentID, claimedAt, claimedAt, verdictSessionID)
-	return verdictFixture{svc: svc, eb: eb}
+	return verdictFixture{svc: svc, eb: eb, starter: starter}
 }
 
 func (f verdictFixture) publish(t *testing.T, subject string, data map[string]interface{}) {
@@ -665,6 +667,10 @@ func TestOfficeWakeAdmissionFailureSettlement(t *testing.T) {
 			f := newVerdictFixture(t, state)
 			ensureTaskSessionMessagesTable(t, f.svc)
 			setTestTaskAssignee(t, f.svc, verdictTaskID, verdictAgentID)
+			agent, err := f.svc.GetAgentInstance(ctx, verdictAgentID)
+			require.NoError(t, err)
+			agent.ExecutorPreference = `{"type":"worktree"}`
+			require.NoError(t, f.svc.UpdateAgentInstance(ctx, agent))
 			f.svc.ExecSQL(t, `INSERT INTO task_session_messages (id, task_session_id, type, author_type, content, created_at)
                 VALUES ('prior', ?, 'message', 'agent', 'prior reply', CURRENT_TIMESTAMP)`, verdictSessionID)
 			failure := map[string]any{"task_id": verdictTaskID, "session_id": verdictSessionID, "agent_profile_id": verdictAgentID,
@@ -680,10 +686,21 @@ func TestOfficeWakeAdmissionFailureSettlement(t *testing.T) {
 			require.Equal(t, runmodels.RunStatusFailed, run.Status)
 			require.Contains(t, run.ErrorMessage, reason)
 			require.NoError(t, f.svc.MarkAgentRunFailedFixed(ctx, "user-1", verdictRunID))
-			retry, err := f.svc.ClaimNextRun(ctx)
+			service.RunSchedulerTick(f.svc, ctx)
+			require.Equal(t, 1, f.starter.callCount())
+			call := f.starter.lastCall()
+			require.Equal(t, verdictTaskID, call.TaskID)
+			require.Contains(t, call.Prompt, service.RunReasonManualResumeAfterFailure)
+			require.Contains(t, call.Prompt, "Task scope: "+verdictTaskID)
+			runs, err := f.svc.ListRuns(ctx, "ws-1")
 			require.NoError(t, err)
-			require.NotNil(t, retry)
+			require.Len(t, runs, 2)
+			retry := runs[0]
+			if retry.ID == verdictRunID {
+				retry = runs[1]
+			}
 			require.NotEqual(t, verdictRunID, retry.ID)
+			require.Contains(t, call.Prompt, "Run ID: "+retry.ID)
 			require.Equal(t, verdictTaskID, taskIDFromPayload(t, retry.Payload))
 			f.svc.ExecSQL(t, `UPDATE runs SET session_id=? WHERE id=?`, verdictSessionID, retry.ID)
 			f.publish(t, events.AgentFailed, failure)

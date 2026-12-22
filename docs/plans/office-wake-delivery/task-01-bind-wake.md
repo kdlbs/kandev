@@ -77,6 +77,8 @@ changes, manual claim clearing or data migration.
   "apps/backend/internal/agent/runtime/lifecycle/manager_launch_metadata_test.go",
   "apps/backend/internal/agent/runtime/lifecycle/manager_passthrough_resume_reuse_test.go",
   "apps/backend/internal/agent/runtime/lifecycle/manager_startup.go",
+  "apps/backend/internal/agent/runtime/lifecycle/manager_startup_adoption_test.go",
+  "apps/backend/internal/agent/runtime/lifecycle/types.go",
   "apps/backend/internal/agent/runtime/lifecycle/manager_test.go",
   "apps/backend/internal/agent/runtime/lifecycle/org_secret_resolution.go",
   "apps/backend/internal/agent/runtime/lifecycle/persistence.go",
@@ -111,6 +113,11 @@ changes, manual claim clearing or data migration.
 
 ## Verification
 
+The fixup reproduces a delayed initial dispatch using the previous wake
+reservation. The replacement invalidates the reservation before SQL admission
+and transport. TestReuseExistingAdoptsWithoutInitialize reattaches to a peer
+with an Office wake submission and checks that no ACP action is sent.
+
 First run TestOfficeWakeRetainedExecutionDelivery in session_attachments_test.go
 against the original implementation. Require the second wake to hit the
 reported conflict, then verify both stored payloads and agent calls after
@@ -122,12 +129,14 @@ contending starts and retain the explicit admission ordering check. The losing s
 In TestOfficeWakeAdmissionFailureSettlement in agent_error_session_verdict_test.go,
 use the same event fields captured by the lifecycle regression. Read back
 the exact failed run, error, unchanged earlier record and subsequent claim.
-Exercise the Office inbox Mark fixed path and verify the prior conversation
-remains readable. Duplicate the stale failure after retry. Pause, reassignment
+Exercise the Office inbox Mark fixed path, tick the scheduler and assert one
+start call with the retry instruction. Verify the prior conversation remains
+readable. The scheduler uses a mock task starter. The lifecycle regression
+separately verifies delivery through the agentctl transport. Duplicate the stale failure after retry. Pause, reassignment
 and direct UI entry do not change scheduler eligibility in this fix.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/office/service ./internal/backendapp -run '^(TestOfficeWakeRetainedExecutionDelivery|TestInitialPromptDeliverySubmissionID.*|TestExistingWorkspaceStart_.*|TestOfficeWakeAdmissionFailureSettlement|TestAgentErrorSessionVerdict_.*|TestResumedOfficeWake.*|TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile|TestLifecycleAdapterExposesInitialDeliverySubmissionBinding|Test.*CausingRun.*|TestAutomationRunIDForLaunch|TestLaunchPreparedSession_ExistingWorkspace_.*|TestInitialPromptFailure.*)$')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/office/service ./internal/backendapp -run '^(TestOfficeWake.*|TestReuseExistingAdoptsWithoutInitialize|TestInitialPromptDeliverySubmissionID.*|TestExistingWorkspaceStart_.*|TestOfficeWakeAdmissionFailureSettlement|TestAgentErrorSessionVerdict_.*|TestResumedOfficeWake.*|TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile|TestLifecycleAdapterExposesInitialDeliverySubmissionBinding|Test.*CausingRun.*|TestAutomationRunIDForLaunch|TestLaunchPreparedSession_ExistingWorkspace_.*|TestInitialPromptFailure.*)$')
 git diff --check
 ```
 
@@ -260,6 +269,51 @@ Reuse the existing Office verdict and lifecycle dispatch fixtures.
       "~/.cache/kdev-control/runs/office-wake-800d6c335b69/final.txt": "162d68a395c5af31894d28bacb2268c27cdb97e1f895788eb53a30b3053101c9"
     },
     "resolution": "Compared typed run statuses and seeded the assigned participant."
+  },
+  {
+    "id": "retained",
+    "attempt": 4,
+    "revision": "5bb281b4f3bab652a8120e2f534604cf789f4515+working-tree",
+    "digest": "baseline before PR fixup",
+    "observed": "The superseded reservation reached transport after replacement.",
+    "verdict": "fail",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/red.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/red.txt": "02c1806b3925e913dfa9f0bd3063d88df33f974703d13ccff459f596aa47e8f5"
+    },
+    "resolution": "Added a delayed dispatch regression during PR review."
+  },
+  {
+    "id": "retained",
+    "attempt": 5,
+    "revision": "5bb281b4f3bab652a8120e2f534604cf789f4515+working-tree",
+    "digest": "2479f2098530434f16617f4c7eaadcc13b9f39d2b5de7f0a86ba5e56f8e50a6a",
+    "observed": "The focused suite passed. Replacement was refused during admission, a superseded reservation sent nothing, and reattachment preserved the Office submission with zero ACP actions.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/final-local.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/final-local.txt": "03f5de56a55a30319c66323aec6a289142f81d20f764a3f469ae03b5af433872"
+    },
+    "resolution": "Fenced reservation, admission and send against a wake binding."
+  },
+  {
+    "id": "settlement",
+    "attempt": 4,
+    "revision": "5bb281b4f3bab652a8120e2f534604cf789f4515+working-tree",
+    "digest": "2479f2098530434f16617f4c7eaadcc13b9f39d2b5de7f0a86ba5e56f8e50a6a",
+    "observed": "The focused suite passed. Both event orders settled the exact run. Mark fixed produced one scheduler task-starter invocation with the retry run ID and original task scope. History remained readable and the stale failure left the retry claimed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/final-local.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-pr-6094-2479f2098530/final-local.txt": "03f5de56a55a30319c66323aec6a289142f81d20f764a3f469ae03b5af433872"
+    },
+    "resolution": "Ran the scheduler with an executor fixture and asserted the emitted launch instruction."
   }
 ]
 ```

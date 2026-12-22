@@ -3838,11 +3838,24 @@ func (m *Manager) SetExecutionDescription(_ context.Context, executionID string,
 // BindOfficeWake replaces the previous launch's prompt only after the session start claim.
 func (m *Manager) BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error {
 	if runID == "" || turnID == "" {
-		return errors.New("Office wake requires a run and turn")
+		return errors.New("office wake requires a run and turn")
 	}
-	var execution *AgentExecution
+	execution, ok := m.executionStore.Get(executionID)
+	if !ok {
+		return ErrExecutionNotFound
+	}
+	if !execution.initialDispatchMu.TryLock() {
+		return errors.New("initial prompt dispatch is in progress")
+	}
+	defer execution.initialDispatchMu.Unlock()
+	bound := false
 	err := m.executionStore.WithPromptLifecycleLock(executionID, func(e *AgentExecution) {
-		execution = e
+		if e != execution {
+			return
+		}
+		bound = true
+		e.initialPromptReservation++
+		e.initialPromptPending = false
 		e.setOfficeRunIDsLocked(runID, runID)
 		e.promptTurnID = turnID
 		e.setMetadataValue("prompt_turn_id", turnID)
@@ -3856,6 +3869,9 @@ func (m *Manager) BindOfficeWake(ctx context.Context, executionID, runID, turnID
 	})
 	if err != nil {
 		return err
+	}
+	if !bound {
+		return ErrExecutionNotFound
 	}
 	return m.persistExecutorRunningResult(ctx, execution)
 }

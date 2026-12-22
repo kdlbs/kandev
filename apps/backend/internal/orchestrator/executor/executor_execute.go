@@ -2447,7 +2447,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			return nil, err
 		}
 		if startAgent && opts.CausingRunID != "" && opts.TurnID == "" {
-			return nil, errors.New("Office wake requires a bound turn")
+			return nil, errors.New("office wake requires a bound turn")
 		}
 		req.CausingRunID = opts.CausingRunID
 		req.TaskScope, err = e.resolveTaskLaunchScope(ctx, task.ID)
