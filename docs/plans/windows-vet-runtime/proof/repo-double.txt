@@ -1,0 +1,17 @@
+$ go test -trimpath -count=1 -v -run TestRepoDouble ./internal/orchestrator
+=== RUN   TestRepoDoubleIsTheOnlyRepositoryEmbedding
+--- PASS: TestRepoDoubleIsTheOnlyRepositoryEmbedding (0.20s)
+=== RUN   TestRepoDoubleGuardNamesEmbeddingTypes
+--- PASS: TestRepoDoubleGuardNamesEmbeddingTypes (0.00s)
+=== RUN   TestRepoDoubleForwardsOverrides
+--- PASS: TestRepoDoubleForwardsOverrides (0.00s)
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/misspelled
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/wrong_signature
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/not_forwarded
+--- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/misspelled (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/wrong_signature (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/not_forwarded (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	0.255s

@@ -20,7 +20,7 @@ func TestResumeCallerReportsActivationFailureAndRecoversSameExecution(t *testing
 	persistence := &failingRouteActivationRepo{Repository: repo}
 	resolver := newWorkflowDynamicProfileResolverWithCandidates(t, "dynamic-logical",
 		[]workflowDynamicCandidate{{executionProfileID: "candidate-1", enabled: true}},
-		dynamicruntime.WithPersistence(persistence), dynamicruntime.WithStateLoader(repo))
+		dynamicruntime.WithPersistence(newRepoDouble(persistence)), dynamicruntime.WithStateLoader(repo))
 	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo))
 	decision := seedClaimedDynamicRoute(t, ctx, repo, engine, "session1", "old-execution")
 	launches := 0

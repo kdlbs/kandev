@@ -56,7 +56,7 @@ type ownershipQueueDispatcher struct {
 }
 
 type ownershipUnreadableSessionsRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *ownershipUnreadableSessionsRepository) ListTaskSessions(context.Context, string) ([]*models.TaskSession, error) {
@@ -90,7 +90,7 @@ func TestDroppedLegacyInitialStartRequiresNoSessionEvidence(t *testing.T) {
 			svc := createTestService(base.repo, newMockStepGetter(), newMockTaskRepo())
 			svc.SetAutomationService(base.autoSvc)
 			if tc.unreadable {
-				svc.repo = &ownershipUnreadableSessionsRepository{Repository: base.repo}
+				svc.repo = newRepoDouble(&ownershipUnreadableSessionsRepository{Repository: base.repo})
 			}
 			task, err := base.repo.GetTask(ctx, run.TaskID)
 			require.NoError(t, err)

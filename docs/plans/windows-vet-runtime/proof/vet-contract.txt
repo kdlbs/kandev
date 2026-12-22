@@ -1,0 +1,6 @@
+$ python3 .github/scripts/backend-tests-workflow-contract_test.py
+..................................
+----------------------------------------------------------------------
+Ran 34 tests in 2.842s
+
+OK

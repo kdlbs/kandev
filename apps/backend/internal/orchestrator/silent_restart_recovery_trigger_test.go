@@ -11,8 +11,8 @@ import (
 )
 
 type restartInventoryRepository struct {
-	*sqliterepo.Repository
-	reads chan struct{}
+	Repository *sqliterepo.Repository
+	reads      chan struct{}
 }
 
 func (r *restartInventoryRepository) ListSilentRestoreCandidates(context.Context, string, int) ([]models.SilentRestoreCandidate, error) {
@@ -23,8 +23,8 @@ func (r *restartInventoryRepository) ListSilentRestoreCandidates(context.Context
 // @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.1
 func TestSilentRestoreRecoveryRescansOnTrigger(t *testing.T) {
 	service, repo := newServiceWithRealRepo(t)
-	service.repo = &restartInventoryRepository{Repository: repo, reads: make(chan struct{}, 3)}
-	store := service.repo.(*restartInventoryRepository)
+	service.repo = newRepoDouble(&restartInventoryRepository{Repository: repo, reads: make(chan struct{}, 3)})
+	store := service.repo.(*repoDouble).overrides.(*restartInventoryRepository)
 	service.SetStartupRecoveryOwnerContextResolver(func(ctx context.Context, _, _ string) (context.Context, error) { return ctx, nil })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

@@ -37,7 +37,7 @@ type guardRaceRouteRead struct {
 }
 
 type materializedRouteRaceRepo struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 
 	prepareRouteRead  chan guardRaceRouteRead
 	prepareReadResume chan struct{}
@@ -128,10 +128,10 @@ func newMaterializedRouteGuardRaceService(
 		barrierRepo.releasePreparationRead()
 		barrierRepo.releaseStartRead()
 	})
-	svc.repo = barrierRepo
+	svc.repo = newRepoDouble(barrierRepo)
 	engine := dynamicruntime.NewEngine(
-		dynamicruntime.WithPersistence(barrierRepo),
-		dynamicruntime.WithStateLoader(barrierRepo),
+		dynamicruntime.WithPersistence(newRepoDouble(barrierRepo)),
+		dynamicruntime.WithStateLoader(newRepoDouble(barrierRepo)),
 	)
 	svc.profileExecutionResolver = agentruntime.NewProfileExecutionResolver(
 		newMaterializedGuardRaceProfileStore(t), engine, true,

@@ -1,0 +1,9 @@
+$ GOMAXPROCS=4 go test -trimpath -p=1 -count=1 -coverprofile=... -v ./internal/orchestrator (Linux, default compiler flags)
+coverage: 79.1% of statements
+ok  	github.com/kandev/kandev/internal/orchestrator	371.559s	coverage: 79.1% of statements
+pass=6608 skip=13 fail=0
+compile peak RSS (compiler process):
+converted github.com/kandev/kandev/internal/orchestrator 3.88 GiB 24s
+converted github.com/kandev/kandev/internal/orchestrator_test 0.11 GiB 0s
+before the change, same package and flags: 17.5 GiB, 83s
+after this run: comment edits and interface{} -> any only; TestRepoDouble rerun in repo-double.txt

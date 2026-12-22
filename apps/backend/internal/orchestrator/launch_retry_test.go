@@ -208,9 +208,9 @@ func TestTransientLaunchRetry_DoesNotRetryReplacementFailure(t *testing.T) {
 }
 
 type retirementReplacementRepo struct {
-	*sqliterepo.Repository
-	once    sync.Once
-	replace func()
+	Repository *sqliterepo.Repository
+	once       sync.Once
+	replace    func()
 }
 
 func (r *retirementReplacementRepo) RemoveSessionMetadataKey(
@@ -261,7 +261,7 @@ func TestTransientLaunchRetry_RecordedFailureDoesNotRetryReplacement(t *testing.
 
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	replaced := false
-	svc.repo = &retirementReplacementRepo{
+	svc.repo = newRepoDouble(&retirementReplacementRepo{
 		Repository: repo,
 		replace: func() {
 			writeLaunchAttemptFailure(
@@ -269,7 +269,7 @@ func TestTransientLaunchRetry_RecordedFailureDoesNotRetryReplacement(t *testing.
 			)
 			replaced = true
 		},
-	}
+	})
 	svc.launchRetryDelay = 10 * time.Millisecond
 	started := make(chan string, 1)
 	svc.launchRetry = func(ctx context.Context, _, sessionID string) error {
@@ -308,7 +308,7 @@ func TestTransientLaunchRetry_ServiceFailureDoesNotAdoptReplacement(t *testing.T
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
 	svc.taskRepo = newTaskServiceStateRepository(repo, bus.NewMemoryEventBus(testLogger()))
 	replaced := false
-	svc.repo = &retirementReplacementRepo{
+	svc.repo = newRepoDouble(&retirementReplacementRepo{
 		Repository: repo,
 		replace: func() {
 			writeLaunchAttemptFailure(
@@ -316,7 +316,7 @@ func TestTransientLaunchRetry_ServiceFailureDoesNotAdoptReplacement(t *testing.T
 			)
 			replaced = true
 		},
-	}
+	})
 	svc.launchRetryDelay = 10 * time.Millisecond
 	started := make(chan string, 1)
 	svc.launchRetry = func(ctx context.Context, _, sessionID string) error {

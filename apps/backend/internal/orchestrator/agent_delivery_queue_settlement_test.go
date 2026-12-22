@@ -55,7 +55,7 @@ func TestDeliveryRetentionSettlesBeforeQueuedSuccessor(t *testing.T) {
 }
 
 type queueSettlementFailureRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *queueSettlementFailureRepository) RecordAgentDeliveryWorkflowOutcome(context.Context, string, *models.AgentDeliveryEffect) (bool, error) {
@@ -72,7 +72,7 @@ func TestDeliveryRetentionQueuedSettlementFailureRetainsInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service.repo = &queueSettlementFailureRepository{Repository: f.repo}
+	f.service.repo = newRepoDouble(&queueSettlementFailureRepository{Repository: f.repo})
 	ctx := withWorkflowEffect(f.ctx, f.effect)
 	if f.service.drainQueuedBeforeWorkflowTransition(ctx, f.taskID, f.session.ID, f.session) {
 		t.Fatal("successor dispatched after receipt write failed")

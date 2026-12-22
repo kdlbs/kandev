@@ -1,0 +1,6 @@
+$ python3 .github/scripts/ci-go-action-timings_test.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.130s
+
+OK

@@ -152,8 +152,8 @@ func TestHandleAgentRunningDoesNotInheritAnotherSessionGuard(t *testing.T) {
 }
 
 type passthroughContextCaptureRepository struct {
-	*sqliterepo.Repository
-	onRead func(context.Context)
+	Repository *sqliterepo.Repository
+	onRead     func(context.Context)
 }
 
 func (r *passthroughContextCaptureRepository) GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error) {
@@ -168,12 +168,12 @@ func TestHandleAgentRunningConsumesBorrowedOwnership(t *testing.T) {
 	guard := svc.lockCancelInFlightGuard("session1")
 	defer guard.release()
 	var reads int
-	svc.repo = &passthroughContextCaptureRepository{Repository: repo, onRead: func(ctx context.Context) {
+	svc.repo = newRepoDouble(&passthroughContextCaptureRepository{Repository: repo, onRead: func(ctx context.Context) {
 		reads++
 		require.False(t, cancelInFlightGuardHeld(ctx))
 		require.Empty(t, ctx.Value(cancelInFlightGuardSessionContextKey{}))
 		assertPassthroughAdmissionHeld(t, svc, "session1")
-	}}
+	}})
 	svc.handleAgentRunning(withCancelInFlightGuardHeldForSession(context.Background(), "session1"), watcher.AgentEventData{TaskID: "task1", SessionID: "session1"})
 	require.Positive(t, reads)
 }

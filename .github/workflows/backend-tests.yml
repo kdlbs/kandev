@@ -1518,11 +1518,15 @@ jobs:
         if: matrix.suite == 'compile'
         run: go build ./...
 
+      # One invocation: Go before 1.26.9 replays a dependency-only vet result,
+      # which holds no findings, for a later direct analysis (golang/go#81757).
+      # Unoptimized module packages keep compiler memory within the runner.
       - name: Vet
         if: matrix.suite == 'compile'
         shell: bash
         env:
           GOTMPDIR: ${{ runner.temp }}
+          GOGC: "50"
         run: |
           set -euo pipefail
           package_list="$(go list ./...)"
@@ -1530,12 +1534,20 @@ jobs:
             echo "::error::No Go packages found for Windows vet"
             exit 1
           fi
-          mapfile -t packages <<< "${package_list//$'\r'/}"
-          # Each invocation releases its temporary build files before the next batch.
-          batch_size=24
-          for ((start=0; start<${#packages[@]}; start+=batch_size)); do
-            go vet -p=2 "${packages[@]:start:batch_size}"
-          done
+          scripts="$GITHUB_WORKSPACE/.github/scripts"
+          action_graph="$RUNNER_TEMP/vet-actions.json"
+          pwsh -NoProfile -File "$scripts/ci-windows-vet-sample.ps1" &
+          sampler=$!
+          status=0
+          go vet -p=2 \
+            -gcflags="github.com/kandev/kandev/...=-N -l -dwarf=false" \
+            -debug-actiongraph="$action_graph" \
+            ./... || status=$?
+          kill "$sampler" 2>/dev/null || true
+          python "$scripts/ci-go-action-timings.py" "$action_graph" \
+            --selected "$(wc -l <<< "$package_list")" ||
+            echo "::warning::Vet timing summary failed"
+          exit "$status"
 
       - name: Test Windows process cohort runner
         if: matrix.suite == 'process'

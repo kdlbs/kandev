@@ -110,6 +110,7 @@ and repository-context identity.
 - [Prevent Host Sleep During Active Tasks](requirements/task-sleep-inhibition.md)
 - [Traditional Chinese locales (Taiwan and Hong Kong)](requirements/traditional-chinese-locales.md)
 - [Workspace Git Status](requirements/workspace-git-status.md)
+- [Windows static verification](requirements/windows-static-verification.md) (draft)
 
 ### System design
 
@@ -156,6 +157,7 @@ and repository-context identity.
 - [Browser Web Push](system-design/web-push.md) (draft)
 - [Provider Response-Attempt Recovery](system-design/provider-response-attempt-recovery.md)
 - [Workspace Git Status](system-design/workspace-git-status.md)
+- [Windows static verification](system-design/windows-static-verification.md) (draft)
 - [Go dev launcher and startup version](system-design/go-dev-launcher.md)
 - [SQLite File Hygiene](system-design/sqlite-file-hygiene.md)
 - [Startup database selection continuity](system-design/startup-database-selection-continuity.md)

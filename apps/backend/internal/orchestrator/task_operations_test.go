@@ -120,10 +120,10 @@ func TestStartSessionForWorkflowStepRejectsProfileMismatchBeforePrompt(t *testin
 // Executor reaches AgentManager.LaunchAgent. This models workspace-preparation
 // failures, which do not trigger the executor's launch-failure callback.
 type taskEnvironmentFailureRepo struct {
-	*sqliterepo.Repository
-	err    error
-	called chan struct{}
-	once   sync.Once
+	Repository *sqliterepo.Repository
+	err        error
+	called     chan struct{}
+	once       sync.Once
 }
 
 func (r *taskEnvironmentFailureRepo) GetTaskEnvironmentByTaskID(_ context.Context, _ string) (*models.TaskEnvironment, error) {
@@ -3864,10 +3864,10 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 		taskRepo := newMockTaskRepo()
 		taskRepo.tasks[taskID] = newTask()
 		agentMgr := &mockAgentManager{}
-		exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+		exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 		svc := &Service{
 			logger:             testLogger(),
-			repo:               failureRepo,
+			repo:               newRepoDouble(failureRepo),
 			workflowStepGetter: newMockStepGetter(),
 			taskRepo:           taskRepo,
 			agentManager:       agentMgr,
@@ -3909,10 +3909,10 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 		taskRepo := newMockTaskRepo()
 		taskRepo.tasks[taskID] = newTask()
 		agentMgr := &mockAgentManager{}
-		exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+		exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 		svc := &Service{
 			logger:             testLogger(),
-			repo:               failureRepo,
+			repo:               newRepoDouble(failureRepo),
 			workflowStepGetter: newMockStepGetter(),
 			taskRepo:           taskRepo,
 			agentManager:       agentMgr,
@@ -3998,10 +3998,10 @@ func TestPrepareTaskSession_TransientWorkspaceFailureDoesNotRetryAgent(t *testin
 	taskRepo := newMockTaskRepo()
 	taskRepo.tasks[taskID] = &v1.Task{ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", State: v1.TaskStateInProgress}
 	agentMgr := &mockAgentManager{}
-	exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+	exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 	svc := &Service{
 		logger:             testLogger(),
-		repo:               failureRepo,
+		repo:               newRepoDouble(failureRepo),
 		workflowStepGetter: newMockStepGetter(),
 		taskRepo:           taskRepo,
 		agentManager:       agentMgr,
@@ -4293,10 +4293,10 @@ func TestStartCreatedSession_PersistsEarlyCredentialFailure(t *testing.T) {
 		Title: "Test Task", Description: "start", State: v1.TaskStateScheduling,
 	}
 	agentMgr := &mockAgentManager{}
-	exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+	exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 	svc := &Service{
 		logger:             testLogger(),
-		repo:               failureRepo,
+		repo:               newRepoDouble(failureRepo),
 		workflowStepGetter: newMockStepGetter(),
 		taskRepo:           taskRepo,
 		agentManager:       agentMgr,

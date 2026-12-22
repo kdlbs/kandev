@@ -137,6 +137,9 @@ jobs:
       - name: Test backend tests workflow contract
         run: python3 .github/scripts/backend-tests-workflow-contract_test.py
 
+      - name: Test Go action timing summary
+        run: python3 .github/scripts/ci-go-action-timings_test.py
+
       - name: Check repository cohort coverage contract
         run: python3 .github/scripts/repository-test-shard_test.py
 
