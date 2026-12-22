@@ -512,10 +512,14 @@ describe("resumeWithSilentFallback", () => {
   });
 
   it("does not restore read-only workspace when another owner resumed the session", async () => {
-    mockRequest.mockRejectedValueOnce(new WebSocketRequestTimeoutError(LAUNCH_ACTION));
     const { setters, calls } = createSetters();
+    let liveState = "STARTING";
+    mockRequest.mockImplementationOnce(async () => {
+      liveState = "RUNNING";
+      throw new WebSocketRequestTimeoutError(LAUNCH_ACTION);
+    });
     setters.getLiveSession = () => ({
-      state: "RUNNING",
+      state: liveState,
       started_at: STARTED_AT,
       updated_at: LATER_AT,
     });
@@ -546,6 +550,47 @@ describe("resumeWithSilentFallback", () => {
     expect(calls.errors.at(-1)).toBeNull();
     expect(calls.notices.at(-1)).toBeNull();
     expect(calls.recoveryFailures.at(-1)).toBeNull();
+  });
+
+  it("keeps read-only fallback when a stale RUNNING session fails to resume", async () => {
+    mockRequest
+      .mockRejectedValueOnce(new WebSocketRequestTimeoutError(LAUNCH_ACTION))
+      .mockResolvedValueOnce({
+        success: true,
+        task_id: TASK_ID,
+        session_id: SESSION_ID,
+        state: "RUNNING",
+        agent_execution_id: RESTORE_EXECUTION_ID,
+      });
+    const { setters, calls } = createSetters();
+    setters.getLiveSession = () => ({
+      state: "RUNNING",
+      started_at: STARTED_AT,
+      updated_at: LATER_AT,
+    });
+
+    const restored = await resumeWithSilentFallback(
+      TASK_ID,
+      SESSION_ID,
+      { state: "RUNNING", started_at: STARTED_AT, updated_at: LATER_AT },
+      setters,
+    );
+
+    expect(restored).toBe(true);
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRequest).toHaveBeenNthCalledWith(
+      2,
+      LAUNCH_ACTION,
+      expect.objectContaining({ intent: "restore_workspace" }),
+      expect.any(Number),
+    );
+    expect(calls.notices.at(-1)).toBe("Workspace restored in read-only mode");
+    expect(calls.recoveryFailures.at(-1)).toEqual(
+      expect.objectContaining({
+        outcome: "workspace_read_only",
+        resumeError: expect.any(String),
+      }),
+    );
   });
 
   it("keeps workspace-only restore failures out of global recovery feedback", async () => {

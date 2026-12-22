@@ -51,10 +51,11 @@ the idle-suspension/resume-eligibility branches, inspect the existing
 leaving `is_agent_running=false`. After the attempt settles, status naturally
 falls through to the live execution or ordinary eligibility logic.
 
-`finishSilentResume` in the web resumption hook checks the live session before
-starting the `restore_workspace` fallback. If another owner has already made it
-`RUNNING`, it settles as running, clears transient recovery feedback, and skips
-restoration. A stale attempt cannot downgrade the authoritative live state.
+`finishSilentResume` in the web resumption hook compares the pre-attempt session
+state with the live session before starting `restore_workspace`. Only a session
+that newly reaches `RUNNING` from a non-running baseline settles as running,
+clears transient feedback, and skips restoration. A persisted stale `RUNNING`
+row still falls back; a late attempt cannot downgrade the authoritative state.
 
 ## Tests
 
@@ -63,8 +64,11 @@ restoration. A stale attempt cannot downgrade the authoritative live state.
   while active, then finishes the attempt and checks ordinary resume
   eligibility returns.
 - `does not restore read-only workspace when another owner resumed the session`
-  rejects the passive resume after the live session became `RUNNING` and
-  asserts no `restore_workspace` request or read-only feedback occurs.
+  rejects the passive resume after the live session transitions to `RUNNING`
+  and asserts no `restore_workspace` request or read-only feedback occurs.
+- `keeps read-only fallback when a stale RUNNING session fails to resume`
+  verifies that a persisted `RUNNING` state without a live owner still restores
+  the workspace in read-only mode.
 
 ## Work orders
 
@@ -73,7 +77,7 @@ restoration. A stale attempt cannot downgrade the authoritative live state.
 ## Verification results
 
 - Backend status and related eligibility tests pass.
-- Frontend resumption and workspace-restoration tests pass (67 tests).
+- Frontend resumption and workspace-restoration tests pass (68 tests).
 - Changed frontend lint and web typecheck pass.
 - Specification lint and documentation validation pass.
 - Work-order scenarios and evidence hashes are recorded in the task file.
@@ -81,6 +85,7 @@ restoration. A stale attempt cannot downgrade the authoritative live state.
 ## Risks
 
 A cancelled attempt is excluded from the status guard, so ownership can hand
-off to the next launch or recovery decision. The browser fallback deliberately
-uses only the authoritative `RUNNING` state, not the optimistic `STARTING`
-projection, so a genuine failed resume still retains its read-only fallback.
+off to the next launch or recovery decision. The browser fallback requires a
+non-running baseline and a newly `RUNNING` live session, not the optimistic
+`STARTING` projection, so a persisted stale `RUNNING` or genuine failed resume
+retains its read-only fallback.

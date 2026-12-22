@@ -14,5 +14,5 @@
 > @kandev/web@0.1.0 rich-output:check /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
 > tsx scripts/generate-rich-output-catalog.ts --check
 
-(node:30127) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:36852) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)

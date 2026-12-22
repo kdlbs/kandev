@@ -500,6 +500,7 @@ function settleSilentResumeWithoutFallback(
   context: ResumeLaunchContext,
   startingProjection: ResumeStartingProjection | null,
   resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
 ): SilentResumeSettlement {
   const { setters } = context;
   if (resumeAttempt.ok) {
@@ -513,7 +514,8 @@ function settleSilentResumeWithoutFallback(
     startingProjection?.rollback();
     return { settled: true, resumed: false };
   }
-  if (setters.getLiveSession?.(context.sessionId)?.state === "RUNNING") {
+  const liveState = setters.getLiveSession?.(context.sessionId)?.state;
+  if (priorSessionState && priorSessionState !== "RUNNING" && liveState === "RUNNING") {
     return { settled: true, resumed: finishConcurrentRunningResume(setters, startingProjection) };
   }
   return { settled: false, failure: resumeAttempt };
@@ -523,13 +525,19 @@ async function finishSilentResume(
   context: ResumeLaunchContext,
   startingProjection: ResumeStartingProjection | null,
   resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
 ): Promise<boolean> {
   const { setters, canContinue } = context;
   if (!canContinue()) {
     startingProjection?.rollback();
     return false;
   }
-  const settlement = settleSilentResumeWithoutFallback(context, startingProjection, resumeAttempt);
+  const settlement = settleSilentResumeWithoutFallback(
+    context,
+    startingProjection,
+    resumeAttempt,
+    priorSessionState,
+  );
   if (settlement.settled) return settlement.resumed;
   const { failure } = settlement;
   if (recoveryInspectionBusyDetails(failure.error))
@@ -556,6 +564,8 @@ export async function resumeWithSilentFallback(
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
+  const priorSessionState =
+    setters.getLiveSession?.(sessionId)?.state ?? session?.state ?? undefined;
   const startingProjection = markSessionStarting(taskId, sessionId, session, setters);
   setters.setResumptionState("resuming");
   setters.setRecoveryFailure?.(null);
@@ -566,7 +576,7 @@ export async function resumeWithSilentFallback(
     }).request,
     context,
   );
-  return finishSilentResume(context, startingProjection, resumeAttempt);
+  return finishSilentResume(context, startingProjection, resumeAttempt, priorSessionState);
 }
 
 /** Run a single launch attempt and retain its failure for the fallback notice. */

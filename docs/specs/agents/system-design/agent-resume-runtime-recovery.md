@@ -187,10 +187,10 @@ in-flight projection remains authoritative until its matching terminal event.
 While a non-cancelled resume attempt owns startup and no execution is live,
 `GetTaskSessionStatus` reports `needs_resume=false`, `is_idle_suspended=false`,
 `is_agent_running=false`, and `resume_reason=launch_in_progress`; resumability
-metadata remains. Once the attempt settles, status derives from the execution
-or normal eligibility. When a late passive resume fails, the web fallback skips
-`restore_workspace` and read-only feedback if another owner made the session
-`RUNNING`.
+metadata remains, then status derives from the settled execution or eligibility.
+After a late passive failure, the web fallback skips read-only restoration only
+if the live session newly reaches `RUNNING` from a non-running baseline; stale
+`RUNNING` still falls back.
 
 ## Recovery protocol
 

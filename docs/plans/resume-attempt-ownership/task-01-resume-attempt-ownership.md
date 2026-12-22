@@ -85,8 +85,8 @@ made the session `RUNNING`.
       "owner": "01-resume-attempt-ownership",
       "setup": "A passive resume request times out after another owner has made the live session RUNNING.",
       "action": "Finish the silent resume fallback with the live session in RUNNING state.",
-      "expected": "Only the initial resume request is sent, no workspace restoration starts, resumption settles as running, and error/read-only feedback stays clear.",
-      "check": "(cd apps/web && pnpm exec vitest run hooks/domains/session/use-session-resumption.test.ts -t 'does not restore read-only workspace when another owner resumed the session')",
+      "expected": "A session that newly reaches RUNNING from a non-running baseline sends only the initial resume request, starts no workspace restoration, settles as running, and leaves error/read-only feedback clear. A persisted stale RUNNING session still runs the read-only restore fallback.",
+      "check": "(cd apps/web && pnpm exec vitest run hooks/domains/session/use-session-resumption.test.ts -t 'resumeWithSilentFallback')",
       "surfaces": []
     }
   ]
@@ -148,25 +148,25 @@ workspace restoration and notice.
       "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt"
     ],
     "sha256": {
-      "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt": "88f045445f6fc49a938dd5b9dbc9ccef469aa2e1a323584b36aba95b03054c8f"
+      "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt": "e0614c3ae6f1d5d4f72cd127d4d0d9c5e171ab41e6dc7a43db742981c975cd9f"
     },
-    "digest": "05d885006417e8ad495cb9ea583bd49203cc6815ecaadf1eea422fe5de87fa29",
+    "digest": "d87517611941cf7aed09da2c9b883fb1eb5d459a1a1448f5fc6b136f0920c823",
     "verdict": "pass",
-    "revision": "954139563 dirty worktree inputs"
+    "revision": "3e59dca7c dirty worktree inputs"
   },
   {
     "id": "late-running-fallback",
     "attempt": 1,
-    "observed": "The frontend resumption and workspace-restoration suites pass; a timed-out passive resume on a live RUNNING session settles as running without restore_workspace or read-only feedback.",
+    "observed": "The frontend resumption and workspace-restoration suites pass. A newly RUNNING live session settles as running without restore_workspace or read-only feedback, while a persisted stale RUNNING session still uses the read-only fallback.",
     "evidence": [
       "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt"
     ],
     "sha256": {
-      "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt": "0c5d95f809885fa677e599c3ce6c26ebb0ea16b8443f8277220f4f69443a8219"
+      "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt": "3c5998f02fd20635551f8c567623c835854bc9185cf2f00f4a5916f4d79dfd80"
     },
-    "digest": "05d885006417e8ad495cb9ea583bd49203cc6815ecaadf1eea422fe5de87fa29",
+    "digest": "d87517611941cf7aed09da2c9b883fb1eb5d459a1a1448f5fc6b136f0920c823",
     "verdict": "pass",
-    "revision": "954139563 dirty worktree inputs"
+    "revision": "3e59dca7c dirty worktree inputs"
   }
 ]
 ```
