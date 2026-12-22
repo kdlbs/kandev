@@ -1,0 +1,1525 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+import { consumers } from "./ci-web-dependencies.mjs";
+import { createTimingSnapshot } from "./frontend-timings.mjs";
+import {
+  analyzeAmbiguousImports,
+  analyzeCandidate,
+  analyzeShardReports,
+  buildWebGraph,
+  collectNativeQueries,
+  extractJobEvidence,
+  loadShardArtifacts,
+  projectCosts,
+  runNativeQuery,
+  summarizeGroup,
+  verifyCumulativeCandidate,
+} from "./affected-vitest.mjs";
+
+const REPO_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const REAL_WEB_ROOT = path.join(REPO_ROOT, "apps", "web");
+const SHA_A = "a".repeat(64);
+const SHA_B = "a".repeat(64);
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function hashFile(file) {
+  return sha256(readFileSync(file));
+}
+
+function writeFile(file, content) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
+}
+
+function runGit(cwd, args) {
+  const result = spawnSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.org",
+      GIT_COMMITTER_NAME: "Fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.org",
+    },
+  });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function makeTemp(prefix) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // Best effort.
+  }
+  return dir;
+}
+
+function symlinkModules(webRoot, fixtureRoot) {
+  const nodeModules = path.join(webRoot, "node_modules");
+  mkdirSync(path.dirname(nodeModules), { recursive: true });
+  if (!existsSync(nodeModules)) {
+    symlinkSync(realpathSync(path.join(REAL_WEB_ROOT, "node_modules")), nodeModules, "dir");
+  }
+  const appsNodeModules = path.join(fixtureRoot, "apps", "node_modules");
+  mkdirSync(path.dirname(appsNodeModules), { recursive: true });
+  if (!existsSync(appsNodeModules)) {
+    symlinkSync(realpathSync(path.join(REPO_ROOT, "apps", "node_modules")), appsNodeModules, "dir");
+  }
+}
+
+function initFixtureGit(root, files) {
+  mkdirSync(root, { recursive: true });
+  runGit(root, ["init", "-q"]);
+  runGit(root, ["config", "user.name", "Fixture"]);
+  runGit(root, ["config", "user.email", "fixture@example.org"]);
+  for (const [relative, content] of Object.entries(files)) writeFile(path.join(root, relative), content);
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-qm", "base"]);
+  return runGit(root, ["rev-parse", "HEAD"]);
+}
+
+function makeMergeCommit(root, base, head, message = "merge") {
+  const tree = runGit(root, ["rev-parse", `${head}^{tree}`]);
+  return runGit(root, ["commit-tree", tree, "-p", base, "-p", head, "-m", message]);
+}
+
+function createMultiProjectFixture() {
+  const root = makeTemp("kandev-affected-vitest-native-");
+  const apps = path.join(root, "apps");
+  const web = path.join(apps, "web");
+  writeFile(path.join(apps, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext" } }, null, 2));
+  writeFile(path.join(web, "package.json"), JSON.stringify({ name: "fixture-web", private: true, type: "module" }, null, 2));
+  writeFile(
+    path.join(web, "tsconfig.json"),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "bundler",
+          strict: true,
+          noEmit: true,
+          resolveJsonModule: true,
+          allowJs: true,
+          jsx: "react-jsx",
+          baseUrl: ".",
+          paths: { "@/*": ["./*"] },
+        },
+        include: ["src/**/*.ts", "vitest.config.ts"],
+      },
+      null,
+      2,
+    ),
+  );
+  writeFile(
+    path.join(web, "vitest.config.ts"),
+    `import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { alias: { "@": new URL(".", import.meta.url).pathname } },
+  test: {
+    projects: [
+      { extends: true, test: { name: "node", include: ["src/**/*.node.test.ts"], environment: "node" } },
+      { extends: true, test: { name: "browser", include: ["src/**/*.browser.test.ts"], environment: "node" } },
+      { extends: true, test: { name: "browser-locales", include: ["src/**/*.locales.test.ts"], environment: "node" } },
+    ],
+  },
+});
+`,
+  );
+  symlinkModules(web, root);
+  const baseFiles = {
+    "apps/web/src/leaf.ts": "export const value = 1;\n",
+    "apps/web/src/middle.ts": 'import { value } from "./leaf";\nexport const middleValue = value + 1;\n',
+    "apps/web/src/old.ts": 'import { value } from "./leaf";\nexport const oldValue = value;\n',
+    "apps/web/src/alias.ts": 'export { value } from "@/src/leaf";\n',
+    "apps/web/src/lazy.ts": 'export function loadLeaf() {\n  return import("./leaf");\n}\n',
+    "apps/web/src/middle.node.test.ts": 'import { middleValue } from "./middle";\nit("middle", () => { expect(middleValue).toBeGreaterThan(0); });\n',
+    "apps/web/src/old.node.test.ts": 'import { oldValue } from "./old";\nit("old", () => { expect(oldValue).toBeGreaterThan(0); });\n',
+    "apps/web/src/alias.browser.test.ts": 'import { value } from "./alias";\nit("alias", () => { expect(value).toBeGreaterThan(0); });\n',
+    "apps/web/src/lazy.locales.test.ts": 'import { loadLeaf } from "./lazy";\nit("lazy", () => { expect(typeof loadLeaf).toBe("function"); });\n',
+    "apps/web/src/unrelated.node.test.ts": 'it("unrelated", () => { expect(true).toBe(true); });\n',
+  };
+  initFixtureGit(root, baseFiles);
+  const base = runGit(root, ["rev-parse", "HEAD"]);
+
+  // Update 1: change only the leaf source.
+  writeFile(path.join(root, "apps/web/src/leaf.ts"), "export const value = 2;\n");
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-qm", "update 1"]);
+  const head1 = runGit(root, ["rev-parse", "HEAD"]);
+  const merge1 = makeMergeCommit(root, base, head1, "merge 1");
+
+  // Update 2: change leaf again, remove the old edge, add and edit tests.
+  writeFile(path.join(root, "apps/web/src/leaf.ts"), "export const value = 3;\n");
+  writeFile(path.join(root, "apps/web/src/old.ts"), 'export const oldValue = 42;\n');
+  writeFile(path.join(root, "apps/web/src/leaf.node.test.ts"), 'import { value } from "./leaf";\nit("leaf", () => { expect(value).toBe(3); });\n');
+  writeFile(
+    path.join(root, "apps/web/src/middle.node.test.ts"),
+    'import { middleValue } from "./middle";\nit("middle updated", () => { expect(middleValue).toBeGreaterThan(0); });\n',
+  );
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-qm", "update 2"]);
+  const head2 = runGit(root, ["rev-parse", "HEAD"]);
+  const merge2 = makeMergeCommit(root, base, head2, "merge 2");
+  return { root, webRoot: web, base, head1, head2, merge1, merge2 };
+}
+
+function minimalCatalog(webRoot, pathsByProject) {
+  const entries = [];
+  for (const [project, paths] of Object.entries(pathsByProject)) {
+    for (const relative of paths) {
+      const absolute = path.join(webRoot, relative);
+      entries.push({
+        identity: `${project}:${relative}`,
+        project,
+        path: relative,
+        contentHash: hashFile(absolute),
+      });
+    }
+  }
+  entries.sort((left, right) => left.identity.localeCompare(right.identity));
+  return entries;
+}
+
+function makeCatalogFromTiming(pairs) {
+  const entries = new Map();
+  for (const pair of pairs) {
+    for (const item of pair?.timing?.allocation?.assigned ?? []) {
+      const [project, ...rest] = item.identity.split(":");
+      entries.set(item.identity, {
+        identity: item.identity,
+        project,
+        path: rest.join(":"),
+        contentHash: item.contentHash,
+      });
+    }
+  }
+  return [...entries.values()].sort((left, right) => left.identity.localeCompare(right.identity));
+}
+
+function makeSnapshot(overrides = {}) {
+  return {
+    schema: "kandev.frontend-timing-snapshot/v1",
+    sourceSha: "b".repeat(40),
+    runId: "100",
+    attempt: "1",
+    compatibilityHash: "c".repeat(64),
+    mode: "profile",
+    profile: null,
+    profileProducer: null,
+    digest: "d".repeat(64),
+    ...overrides,
+  };
+}
+
+test("native-candidate unions both trees per project and verifies cumulative merge identities", async () => {
+  const fixture = createMultiProjectFixture();
+  try {
+    const baseContentsFor = (base, changes) => {
+      const contents = {};
+      for (const change of changes) {
+        if (change.status === "A") continue;
+        const repoPath = change.oldPath ?? change.path;
+        contents[repoPath] = runGit(fixture.root, ["show", `${base}:${repoPath}`]);
+      }
+      return contents;
+    };
+    const expectedIdentity = (project, webPath) => `${project}:${webPath}`;
+
+    const event1 = {
+      pull_request: {
+        base: { sha: fixture.base },
+        head: { sha: fixture.head1 },
+        draft: true,
+      },
+    };
+    const candidateDraft1 = verifyCumulativeCandidate({
+      repoRoot: fixture.root,
+      eventName: "pull_request",
+      event: event1,
+      merge: fixture.merge1,
+    });
+    const event1Ready = structuredClone(event1);
+    event1Ready.pull_request.draft = false;
+    const candidateReady1 = verifyCumulativeCandidate({
+      repoRoot: fixture.root,
+      eventName: "pull_request",
+      event: event1Ready,
+      merge: fixture.merge1,
+    });
+    for (const candidate of [candidateDraft1, candidateReady1]) {
+      assert.equal(candidate.verified, true);
+      assert.equal(candidate.mode, "candidate");
+      assert.deepEqual(candidate.changedPaths, ["apps/web/src/leaf.ts"]);
+      assert.equal(candidate.tree, runGit(fixture.root, ["rev-parse", `${fixture.merge1}^{tree}`]));
+    }
+    assert.equal(candidateDraft1.draft, true);
+    assert.equal(candidateReady1.draft, false);
+
+    runGit(fixture.root, ["checkout", "-f", fixture.merge1]);
+    const baseContents1 = baseContentsFor(fixture.base, candidateDraft1.changes);
+    const native1 = await runNativeQuery({
+      webRoot: fixture.webRoot,
+      related: [path.join(fixture.webRoot, "src/leaf.ts")],
+      timeoutMs: 120_000,
+      maxOldSpaceMb: 2048,
+    });
+    assert.equal(native1.status, "ok", native1.error ?? "");
+    const catalog1 = native1.catalog;
+    assert.equal(catalog1.count, 5);
+    assert.deepEqual(catalog1.byProject, { node: 3, browser: 1, "browser-locales": 1 });
+    assert.equal(native1.queries[0].status, "ok");
+    assert.ok(native1.queries[0].related.every((value) => path.isAbsolute(value)));
+    const analysis1 = analyzeCandidate({
+      webRoot: fixture.webRoot,
+      candidate: candidateDraft1,
+      baseContents: baseContents1,
+      native: native1,
+    });
+    const expectedUpdate1 = [
+      expectedIdentity("node", "src/middle.node.test.ts"),
+      expectedIdentity("node", "src/old.node.test.ts"),
+      expectedIdentity("browser", "src/alias.browser.test.ts"),
+      expectedIdentity("browser-locales", "src/lazy.locales.test.ts"),
+    ].sort();
+    assert.deepEqual(analysis1.proposal.conservativeMatches, expectedUpdate1);
+    assert.deepEqual(analysis1.native.matches, expectedUpdate1);
+    assert.equal(analysis1.proposal.mode, "narrowed");
+    assert.deepEqual(analysis1.proposal.reasons, []);
+    assert.equal(analysis1.hostImporter.status, "proven-disjoint");
+    assert.deepEqual(analysis1.proposal.selected, expectedUpdate1);
+    const hashes1 = Object.fromEntries(analysis1.catalog.entries.map((entry) => [entry.identity, entry.contentHash]));
+    const expectedHashes1 = {
+      [expectedIdentity("node", "src/middle.node.test.ts")]: hashFile(path.join(fixture.webRoot, "src/middle.node.test.ts")),
+      [expectedIdentity("node", "src/old.node.test.ts")]: hashFile(path.join(fixture.webRoot, "src/old.node.test.ts")),
+      [expectedIdentity("node", "src/unrelated.node.test.ts")]: hashFile(path.join(fixture.webRoot, "src/unrelated.node.test.ts")),
+      [expectedIdentity("browser", "src/alias.browser.test.ts")]: hashFile(path.join(fixture.webRoot, "src/alias.browser.test.ts")),
+      [expectedIdentity("browser-locales", "src/lazy.locales.test.ts")]: hashFile(path.join(fixture.webRoot, "src/lazy.locales.test.ts")),
+    };
+    assert.deepEqual(hashes1, expectedHashes1);
+
+    const event2 = {
+      pull_request: {
+        base: { sha: fixture.base },
+        head: { sha: fixture.head2 },
+        draft: false,
+      },
+    };
+    const candidate2 = verifyCumulativeCandidate({
+      repoRoot: fixture.root,
+      eventName: "pull_request",
+      event: event2,
+      merge: fixture.merge2,
+    });
+    assert.equal(candidate2.verified, true);
+    assert.deepEqual(candidate2.changedPaths, [
+      "apps/web/src/leaf.node.test.ts",
+      "apps/web/src/leaf.ts",
+      "apps/web/src/middle.node.test.ts",
+      "apps/web/src/old.ts",
+    ]);
+    runGit(fixture.root, ["checkout", "-f", fixture.merge2]);
+    const baseContents2 = baseContentsFor(fixture.base, candidate2.changes);
+    const native2 = await runNativeQuery({
+      webRoot: fixture.webRoot,
+      related: candidate2.changedPaths
+        .filter((repoPath) => repoPath.startsWith("apps/web/"))
+        .map((repoPath) => path.join(fixture.root, repoPath)),
+      timeoutMs: 120_000,
+      maxOldSpaceMb: 2048,
+    });
+    assert.equal(native2.status, "ok", native2.error ?? "");
+    const analysis2 = analyzeCandidate({
+      webRoot: fixture.webRoot,
+      candidate: candidate2,
+      baseContents: baseContents2,
+      native: native2,
+    });
+    const expectedUpdate2 = [
+      expectedIdentity("node", "src/leaf.node.test.ts"),
+      expectedIdentity("node", "src/middle.node.test.ts"),
+      expectedIdentity("node", "src/old.node.test.ts"),
+      expectedIdentity("browser", "src/alias.browser.test.ts"),
+      expectedIdentity("browser-locales", "src/lazy.locales.test.ts"),
+    ].sort();
+    assert.deepEqual(analysis2.proposal.conservativeMatches, expectedUpdate2);
+    assert.deepEqual(analysis2.native.matches, expectedUpdate2);
+    assert.equal(analysis2.proposal.mode, "narrowed");
+    assert.deepEqual(analysis2.proposal.selected, expectedUpdate2);
+    assert.equal(analysis2.catalog.count, 6);
+    const hashByIdentity = Object.fromEntries(analysis2.catalog.entries.map((entry) => [entry.identity, entry.contentHash]));
+    assert.equal(
+      hashByIdentity[expectedIdentity("node", "src/middle.node.test.ts")],
+      hashFile(path.join(fixture.webRoot, "src/middle.node.test.ts")),
+    );
+    assert.equal(
+      hashByIdentity[expectedIdentity("node", "src/leaf.node.test.ts")],
+      hashFile(path.join(fixture.webRoot, "src/leaf.node.test.ts")),
+    );
+    assert.notEqual(
+      hashByIdentity[expectedIdentity("node", "src/middle.node.test.ts")],
+      expectedHashes1[expectedIdentity("node", "src/middle.node.test.ts")],
+    );
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+function sampleModule(identity, tests, options = {}) {
+  const failedTest = tests.some((entry) => entry.status === "failed");
+  return {
+    identity,
+    contentHash: options.contentHash ?? sha256(identity),
+    state: options.state ?? (failedTest ? "failed" : "passed"),
+    durationMs: options.durationMs ?? 10,
+    tests: tests.map((entry) => ({
+      fullName: entry.fullName,
+      status: entry.status,
+      retryCount: entry.retryCount ?? 0,
+      flaky: entry.flaky ?? false,
+    })),
+  };
+}
+
+function buildReportPairSet({
+  shards,
+  sourceSha = "b".repeat(40),
+  runId = "100",
+  attempt = "1",
+  snapshotDigest = "d".repeat(64),
+  profileProducer = { runId: "90", attempt: "1" },
+  planDigest = "e".repeat(64),
+  mode = "profile",
+  webRoot = "/workspace/apps/web",
+  timingReasons = null,
+  snapshotOverride = null,
+}) {
+  const catalogEntries = [];
+  const pairs = [1, 2].map((shard) => {
+    const modules = shards[shard] ?? [];
+    const assigned = modules.map((module) => {
+      const [project, ...rest] = module.identity.split(":");
+      const relativePath = rest.join(":");
+      catalogEntries.push({
+        identity: module.identity,
+        project,
+        path: relativePath,
+        contentHash: module.contentHash,
+      });
+      return {
+        identity: module.identity,
+        contentHash: module.contentHash,
+        estimateMs: module.durationMs,
+        estimateSource: "profile",
+        shard,
+      };
+    });
+    const completed = modules.map((module) => ({
+      identity: module.identity,
+      contentHash: module.contentHash,
+      state: module.state,
+      durationMs: module.durationMs,
+      tests: module.tests.map((testCase) => ({ ...testCase })),
+    }));
+    const failed = modules.some(
+      (module) =>
+        module.state === "failed" || module.tests.some((testCase) => testCase.status === "failed"),
+    );
+    const timingReason = timingReasons?.[shard] ?? (failed ? "failed" : "passed");
+    const timing = {
+      schema: "kandev.frontend-timing-report/v1",
+      sourceSha,
+      runId,
+      attempt,
+      shard,
+      shardCount: 2,
+      reason: timingReason,
+      snapshot: {
+        digest: snapshotDigest,
+        runId,
+        attempt,
+        profileProducer,
+      },
+      allocation: {
+        mode,
+        planDigest,
+        assigned,
+      },
+      completed,
+      unhandledErrorCount: 0,
+    };
+    const testResults = modules.map((module) => {
+      const relativePath = module.identity.split(":").slice(1).join(":");
+      const hasFailures =
+        module.state === "failed" || module.tests.some((testCase) => testCase.status === "failed");
+      return {
+        name: path.join(webRoot, relativePath),
+        status: hasFailures ? "failed" : "passed",
+        assertionResults: module.tests.map((testCase) => ({
+          fullName: testCase.fullName,
+          status: testCase.status,
+        })),
+      };
+    });
+    const native = {
+      success: !failed,
+      numFailedTests: modules.reduce(
+        (total, module) => total + module.tests.filter((testCase) => testCase.status === "failed").length,
+        0,
+      ),
+      numTotalTests: modules.reduce((total, module) => total + module.tests.length, 0),
+      testResults,
+    };
+    if (snapshotOverride && shard in snapshotOverride) {
+      timing.snapshot = { ...timing.snapshot, ...snapshotOverride[shard] };
+    }
+    return { timing, native };
+  });
+  const catalog = [...new Map(catalogEntries.map((entry) => [entry.identity, entry])).values()].sort(
+    (left, right) => left.identity.localeCompare(right.identity),
+  );
+  const snapshot = entrySnapshot({
+    sourceSha,
+    runId,
+    attempt,
+    snapshotDigest,
+    profileProducer,
+  });
+  return { pairs, catalog, snapshot };
+}
+
+function entrySnapshot({ sourceSha, runId, attempt, snapshotDigest, profileProducer }) {
+  return {
+    schema: "kandev.frontend-timing-snapshot/v1",
+    sourceSha,
+    runId,
+    attempt,
+    compatibilityHash: "c".repeat(64),
+    mode: "profile",
+    profile: null,
+    profileProducer,
+    digest: snapshotDigest,
+  };
+}
+
+test("seeded-misses preserves repeated failures, collection failures, recoveries and incomplete joins", () => {
+  const catalogEntries = [
+    "node:src/selected.test.ts",
+    "node:src/unrelated.test.ts",
+    "node:src/collect.test.ts",
+    "node:src/recovery.test.ts",
+    "node:src/skipped.test.ts",
+  ];
+  const shards = {
+    1: [
+      sampleModule("node:src/selected.test.ts", [
+        { fullName: "selected suite passes", status: "passed" },
+        { fullName: "selected suite skipped", status: "skipped" },
+      ]),
+      sampleModule("node:src/skipped.test.ts", [
+        { fullName: "todo case", status: "todo" },
+        { fullName: "pending case", status: "pending" },
+      ]),
+    ],
+    2: [
+      sampleModule("node:src/unrelated.test.ts", [
+        { fullName: "repeated title", status: "failed" },
+        { fullName: "repeated title", status: "failed" },
+        { fullName: "repeated title", status: "passed" },
+      ]),
+      sampleModule("node:src/collect.test.ts", [], { state: "failed" }),
+      sampleModule("node:src/recovery.test.ts", [
+        {
+          fullName: "recovered after retry",
+          status: "passed",
+          retryCount: 2,
+          flaky: true,
+        },
+      ]),
+    ],
+  };
+  const fixture = buildReportPairSet({ shards });
+  const selection = {
+    native: ["node:src/selected.test.ts"],
+    conservative: ["node:src/selected.test.ts"],
+  };
+  const expected = {};
+  const original = analyzeShardReports({
+    pairs: fixture.pairs,
+    snapshot: fixture.snapshot,
+    expected,
+    catalog: fixture.catalog,
+    selection,
+  });
+  assert.equal(original.complete, true, JSON.stringify(original.unknowns));
+  assert.equal(original.successful, false);
+  assert.equal(original.runFailed, true);
+  assert.equal(original.verdict, "missed-failure");
+  assert.equal(original.counts.failedModulesWithoutCases, 1);
+  assert.equal(original.counts.outcomes.failed, 2);
+  assert.equal(original.counts.outcomes.passed, 3);
+  assert.equal(original.counts.outcomes.skipped, 1);
+  assert.equal(original.counts.outcomes.pending, 1);
+  assert.equal(original.counts.outcomes.todo, 1);
+  assert.equal(original.missedFailures.length, 3);
+  assert.deepEqual(
+    original.missedFailures.map((item) => ({
+      identity: item.identity,
+      fullName: item.fullName,
+      status: item.status,
+      kind: item.kind ?? "test",
+    })),
+    [
+      { identity: "node:src/collect.test.ts", fullName: null, status: "failed", kind: "module" },
+      { identity: "node:src/unrelated.test.ts", fullName: "repeated title", status: "failed", kind: "test" },
+      { identity: "node:src/unrelated.test.ts", fullName: "repeated title", status: "failed", kind: "test" },
+    ],
+  );
+  assert.equal(original.excludedRecoveries.length, 1);
+  assert.equal(original.excludedRecoveries[0].fullName, "recovered after retry");
+  assert.equal(original.excludedRecoveries[0].retryCount, 2);
+  assert.equal(original.excludedRecoveries[0].flaky, true);
+  assert.deepEqual(original.proposals.native.missedTerminalFailures, original.proposals.conservative.missedTerminalFailures);
+  assert.equal(original.promotionEligible, false);
+
+  const invalidCases = [
+    {
+      name: "removed shard",
+      mutate: (pairs) => [pairs[0], null],
+      code: "missing-shard",
+    },
+    {
+      name: "missing shard",
+      mutate: (pairs) => [pairs[0]],
+      code: "missing-shard",
+    },
+    {
+      name: "duplicate shard",
+      mutate: (pairs) => [pairs[0], structuredClone(pairs[0])],
+      code: "duplicate-shard",
+    },
+    {
+      name: "mixed attempt",
+      mutate: (pairs) => {
+        const next = structuredClone(pairs);
+        next[1].timing.attempt = "2";
+        return next;
+      },
+      code: "stale-or-mixed-attempt",
+    },
+    {
+      name: "cancelled",
+      mutate: (pairs) => pairs,
+      metadata: { cancelled: true },
+      code: "cancelled-attempt",
+    },
+    {
+      name: "unhandled error",
+      mutate: (pairs) => {
+        const next = structuredClone(pairs);
+        next[1].timing.unhandledErrorCount = 1;
+        return next;
+      },
+      code: "unhandled-errors",
+    },
+    {
+      name: "timing mismatch",
+      mutate: (pairs) => {
+        const next = structuredClone(pairs);
+        next[1].native.testResults[0].assertionResults[0].status = "passed";
+        return next;
+      },
+      code: "native-timing-outcome-mismatch",
+    },
+    {
+      name: "stale snapshot",
+      mutate: (pairs) => {
+        const next = structuredClone(pairs);
+        next[0].timing.snapshot.digest = "f".repeat(64);
+        return next;
+      },
+      code: "snapshot-provenance-mismatch",
+    },
+    {
+      name: "content hash mismatch",
+      mutate: (pairs) => {
+        const next = structuredClone(pairs);
+        next[0].timing.completed[0].contentHash = "f".repeat(64);
+        return next;
+      },
+      code: "completed-not-assigned",
+    },
+  ];
+  for (const invalidCase of invalidCases) {
+    const pairs = invalidCase.mutate(structuredClone(fixture.pairs));
+    const result = analyzeShardReports({
+      pairs,
+      snapshot: fixture.snapshot,
+      expected,
+      catalog: fixture.catalog,
+      selection,
+      metadata: invalidCase.metadata,
+    });
+    assert.equal(result.complete, false, invalidCase.name);
+    assert.equal(result.verdict, "inconclusive", invalidCase.name);
+    assert.equal(result.missedFailures, null, invalidCase.name);
+    assert.equal(result.proposals.conservative.missedTerminalFailures, null, invalidCase.name);
+    assert.equal(result.proposals.native.missedTerminalFailures, null, invalidCase.name);
+    assert.ok(
+      result.unknowns.some((unknown) => unknown.code === invalidCase.code),
+      `${invalidCase.name}: ${JSON.stringify(result.unknowns)}`,
+    );
+  }
+
+  // Restoring the complete matching attempt resolves all uncertainty.
+  const restored = analyzeShardReports({
+    pairs: structuredClone(fixture.pairs),
+    snapshot: fixture.snapshot,
+    expected,
+    catalog: fixture.catalog,
+    selection,
+  });
+  assert.equal(restored.complete, true);
+  assert.deepEqual(restored.missedFailures, original.missedFailures);
+  assert.deepEqual(restored.excludedRecoveries, original.excludedRecoveries);
+});
+
+function costFixture() {
+  const shards = {
+    1: [
+      sampleModule("node:src/a.test.ts", [{ fullName: "a", status: "passed" }], { durationMs: 1200 }),
+      sampleModule("node:src/b.test.ts", [{ fullName: "b", status: "passed" }], { durationMs: 800 }),
+    ],
+    2: [
+      sampleModule("node:src/c.test.ts", [{ fullName: "c", status: "passed" }], { durationMs: 1000 }),
+      sampleModule("node:src/d.test.ts", [{ fullName: "d", status: "passed" }], { durationMs: 1000 }),
+    ],
+  };
+  const fixture = buildReportPairSet({ shards });
+  const run = {
+    id: 100,
+    run_attempt: 1,
+    event: "pull_request",
+    status: "completed",
+    conclusion: "success",
+    head_sha: "a".repeat(40),
+    head_branch: "feature/test",
+    html_url: "https://github.com/example/actions/runs/100",
+    name: "Frontend Tests",
+    created_at: "2026-12-22T00:00:00.000Z",
+    run_started_at: "2026-12-22T00:00:01.000Z",
+  };
+  const jobs = {
+    total_count: 2,
+    jobs: [1, 2].map((shard) => ({
+      id: 1000 + shard,
+      name: `Frontend Tests (${shard}/2)`,
+      status: "completed",
+      conclusion: "success",
+      started_at: "2026-12-22T00:00:10.000Z",
+      completed_at: "2026-12-22T00:03:50.000Z",
+      runner_name: `runner-${shard}`,
+      labels: ["ubuntu-latest"],
+      run_id: 100,
+      run_attempt: 1,
+      head_sha: "a".repeat(40),
+      steps: [
+        {
+          name: "Cache pnpm store",
+          status: "completed",
+          conclusion: "success",
+          started_at: "2026-12-22T00:00:11.000Z",
+          completed_at: "2026-12-22T00:00:13.000Z",
+        },
+        {
+          name: "Run tests",
+          status: "completed",
+          conclusion: "success",
+          started_at: "2026-12-22T00:00:20.000Z",
+          completed_at: "2026-12-22T00:03:40.000Z",
+        },
+      ],
+    })),
+  };
+  // Both shard jobs run 220 seconds; each has a 200 second test step and 20
+  // seconds of fixed setup.
+  jobs.jobs[0].completed_at = "2026-12-22T00:03:50.000Z";
+  jobs.jobs[1].completed_at = "2026-12-22T00:03:50.000Z";
+  return { fixture, run, jobs };
+}
+
+test("replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing", () => {
+  const { fixture, run, jobs } = costFixture();
+  const evidence = analyzeShardReports({
+    pairs: fixture.pairs,
+    snapshot: fixture.snapshot,
+    catalog: fixture.catalog,
+    selection: {
+      native: ["node:src/a.test.ts"],
+      conservative: ["node:src/a.test.ts"],
+    },
+  });
+  assert.equal(evidence.complete, true, JSON.stringify(evidence.unknowns));
+  assert.equal(evidence.successful, true);
+  assert.equal(evidence.verdict, "complete-no-misses");
+  assert.equal(evidence.reconcile.valid, true);
+  assert.equal(evidence.counts.completedModules, 4);
+  assert.equal(evidence.counts.cases, 4);
+  assert.deepEqual(
+    evidence.shards.map((shard) => ({
+      shard: shard.shard,
+      assigned: shard.assigned,
+      completed: shard.completed,
+      timingTests: shard.timingTests,
+      nativeFiles: shard.nativeFiles,
+      nativeAssertions: shard.nativeAssertions,
+    })),
+    [
+      { shard: 1, assigned: 2, completed: 2, timingTests: 2, nativeFiles: 2, nativeAssertions: 2 },
+      { shard: 2, assigned: 2, completed: 2, timingTests: 2, nativeFiles: 2, nativeAssertions: 2 },
+    ],
+  );
+  assert.equal(evidence.proposals.conservative.selectedModules, 1);
+  assert.equal(evidence.proposals.conservative.observedCases, 1);
+  assert.equal(evidence.proposals.conservative.excludedPasses.length, 3);
+  assert.equal(evidence.proposals.conservative.missedTerminalFailures.length, 0);
+  assert.equal(evidence.promotionEligible, true);
+
+  const jobEvidence = extractJobEvidence({ run, jobs });
+  assert.equal(jobEvidence.available, true);
+  assert.equal(jobEvidence.baselineRunnerSeconds, 440);
+  assert.equal(jobEvidence.baselineTestStepSeconds, 400);
+  assert.equal(jobEvidence.meanFixedSetupSeconds, 20);
+  assert.equal(jobEvidence.actualJobs.length, 2);
+  assert.equal(jobEvidence.actualJobs[0].runnerClass, "ubuntu-latest");
+  assert.ok(jobEvidence.cacheEvidence.every((entry) => entry.executionSeconds === 2));
+  assert.deepEqual(jobEvidence.actualJobs.map((job) => job.startedAt), [
+    "2026-12-22T00:00:10.000Z",
+    "2026-12-22T00:00:10.000Z",
+  ]);
+
+  const proposalFor = (selected, mode = "narrowed") => ({
+    mode,
+    selected,
+    catalog: { count: 4 },
+  });
+  const oneJob = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence,
+    jobEvidence,
+    analysisMs: 5000,
+    catalogCount: 4,
+  });
+  assert.equal(oneJob.modeled.jobs, 1);
+  assert.equal(oneJob.jobReduction, 1);
+  assert.equal(oneJob.modeled.retainedWeightByShardMs[1], 1200);
+  assert.equal(oneJob.modeled.retainedWeightByShardMs[2], 0);
+  assert.equal(oneJob.modeled.testStepSeconds, 120);
+  assert.equal(oneJob.modeled.fixedSetupSeconds, 20);
+  assert.equal(oneJob.modeled.analysisSeconds, 5);
+  assert.equal(oneJob.modeled.runnerSeconds, 145);
+  assert.equal(oneJob.runnerTimeReductionSeconds, 295);
+  assert.equal(oneJob.meaningfulReduction, true);
+  assert.equal(oneJob.noLiveJobsSaved, true);
+  assert.ok(oneJob.assumptions.some((assumption) => assumption.includes("average full workload")));
+
+  const twoJobs = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts", "node:src/c.test.ts"]),
+    evidence,
+    jobEvidence,
+    analysisMs: 5000,
+    catalogCount: 4,
+  });
+  assert.equal(twoJobs.modeled.jobs, 2);
+  assert.equal(twoJobs.jobReduction, 0);
+  assert.equal(twoJobs.modeled.testStepSeconds, 220);
+  assert.equal(twoJobs.modeled.fixedSetupSeconds, 40);
+  assert.equal(twoJobs.modeled.runnerSeconds, 265);
+  assert.equal(twoJobs.runnerTimeReductionSeconds, 175);
+  assert.equal(twoJobs.meaningfulReduction, true);
+
+  const negative = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence,
+    jobEvidence,
+    analysisMs: 350_000,
+    catalogCount: 4,
+  });
+  assert.equal(negative.modeled.jobs, 1);
+  assert.equal(negative.modeled.runnerSeconds, 490);
+  assert.equal(negative.runnerTimeReductionSeconds, -50);
+  assert.equal(negative.meaningfulReduction, false);
+  assert.match(negative.statement, /No meaningful reduction/);
+
+  const fullFallback = projectCosts({
+    proposal: proposalFor(fixture.catalog.map((entry) => entry.identity), "full"),
+    evidence,
+    jobEvidence,
+    analysisMs: 5000,
+    catalogCount: 4,
+  });
+  assert.equal(fullFallback.modeled.jobs, 2);
+  assert.equal(fullFallback.jobReduction, 0);
+  assert.equal(fullFallback.modeled.testStepSeconds, 400);
+  assert.equal(fullFallback.runnerTimeReductionSeconds, -5);
+  assert.equal(fullFallback.meaningfulReduction, false);
+  assert.match(fullFallback.statement, /full fallback/);
+
+  const unavailableEvidence = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence: null,
+    jobEvidence,
+    analysisMs: 5000,
+    catalogCount: 4,
+  });
+  assert.equal(unavailableEvidence.modeled.jobs, null);
+  assert.equal(unavailableEvidence.jobReduction, null);
+  assert.equal(unavailableEvidence.runnerTimeReductionSeconds, null);
+  assert.equal(unavailableEvidence.meaningfulReduction, null);
+  assert.match(unavailableEvidence.statement, /Savings remain unknown/);
+  assert.ok(unavailableEvidence.missingInputs.some((item) => item.includes("timing")));
+
+  const unavailableJobs = structuredClone(jobs);
+  unavailableJobs.jobs[1].steps = unavailableJobs.jobs[1].steps.filter((step) => step.name !== "Run tests");
+  const partialJobEvidence = extractJobEvidence({ run, jobs: unavailableJobs });
+  assert.equal(partialJobEvidence.available, false);
+  assert.ok(partialJobEvidence.missing.some((item) => item.includes("Run tests")));
+  const missingTiming = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence,
+    jobEvidence: partialJobEvidence,
+    analysisMs: 5000,
+    catalogCount: 4,
+  });
+  assert.equal(missingTiming.modeled.jobs, 1);
+  assert.equal(missingTiming.jobReduction, 1);
+  assert.equal(missingTiming.runnerTimeReductionSeconds, null);
+  assert.equal(missingTiming.meaningfulReduction, null);
+  assert.match(missingTiming.statement, /Savings remain unknown/);
+
+  const controls = [
+    {
+      id: "c1",
+      proposal: { mode: "full", reasons: [{ code: "host-importer-unbounded" }] },
+      hostImporter: { status: "sole" },
+      costs: { meaningfulReduction: false },
+    },
+    {
+      id: "c2",
+      proposal: { mode: "full", reasons: [{ code: "host-importer-unbounded" }] },
+      hostImporter: { status: "sole" },
+      costs: { meaningfulReduction: false },
+    },
+    {
+      id: "c3",
+      proposal: {
+        mode: "full",
+        reasons: [{ code: "shared-setup" }, { code: "host-importer-unbounded" }],
+      },
+      hostImporter: { status: "concurrent" },
+      costs: { meaningfulReduction: false },
+    },
+    {
+      id: "c4",
+      proposal: {
+        mode: "full",
+        reasons: [{ code: "project-configuration" }, { code: "host-importer-unbounded" }],
+      },
+      hostImporter: { status: "concurrent" },
+      costs: { meaningfulReduction: false },
+    },
+    {
+      id: "c5",
+      proposal: { mode: "narrowed", reasons: [] },
+      hostImporter: { status: "proven-disjoint" },
+      costs: { meaningfulReduction: null },
+    },
+  ];
+  const controlSummary = summarizeGroup(controls);
+  assert.equal(controlSummary.denominator, 5);
+  assert.deepEqual(controlSummary.modes, {
+    full: 4,
+    narrowed: 1,
+    unknown: 0,
+    ratios: { full: 4 / 5, narrowed: 1 / 5, unknown: 0 },
+  });
+  assert.equal(controlSummary.reasonCounts["host-importer-unbounded"], 4);
+  assert.equal(controlSummary.reasonCounts["shared-setup"], 1);
+  assert.equal(controlSummary.reasonCounts["project-configuration"], 1);
+  assert.deepEqual(controlSummary.hostImporter, {
+    sole: 2,
+    concurrent: 2,
+    "proven-disjoint": 1,
+    unassessed: 0,
+    denominator: 5,
+    ratios: { sole: 2 / 5, concurrent: 2 / 5, "proven-disjoint": 1 / 5, unassessed: 0 },
+  });
+  assert.deepEqual(controlSummary.meaningfulReduction, {
+    true: 0,
+    false: 4,
+    unknown: 1,
+    denominator: 5,
+  });
+
+  const realPrSummary = summarizeGroup([
+    {
+      id: "pr1",
+      proposal: { mode: "full", reasons: [{ code: "host-importer-unbounded" }] },
+      hostImporter: { status: "sole" },
+      costs: { meaningfulReduction: false },
+    },
+    {
+      id: "pr2",
+      blocked: [{ code: "missing-checkout", detail: "missing" }],
+    },
+  ]);
+  assert.equal(realPrSummary.denominator, 2);
+  assert.equal(realPrSummary.modes.full, 1);
+  assert.equal(realPrSummary.modes.unknown, 1);
+  assert.equal(realPrSummary.missingAssessments.length, 1);
+  assert.match(realPrSummary.statement, /Incomplete/);
+  assert.notEqual(controlSummary.denominator, realPrSummary.denominator);
+});
+
+function createPolicyFixture() {
+  const root = makeTemp("kandev-affected-vitest-policy-");
+  const apps = path.join(root, "apps");
+  const web = path.join(apps, "web");
+  writeFile(path.join(apps, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext" } }, null, 2));
+  writeFile(path.join(web, "package.json"), JSON.stringify({ name: "policy-fixture", private: true, type: "module" }, null, 2));
+  writeFile(
+    path.join(web, "tsconfig.json"),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "bundler",
+          strict: true,
+          noEmit: true,
+          jsx: "react-jsx",
+          baseUrl: ".",
+          paths: { "@/*": ["./*"] },
+        },
+        include: ["**/*.ts", "**/*.tsx"],
+      },
+      null,
+      2,
+    ),
+  );
+  writeFile(path.join(web, "vitest.config.ts"), "export default {};\n");
+  writeFile(path.join(web, "vitest.setup.ts"), "export {};\n");
+  writeFile(path.join(web, "lib/utils/branch-filter.ts"), "export const score = 0.95;\n");
+  writeFile(
+    path.join(web, "lib/utils/repo-filter.ts"),
+    'import { score } from "./branch-filter";\nexport const repoScore = score;\n',
+  );
+  writeFile(
+    path.join(web, "lib/utils/branch-filter.test.ts"),
+    'import { score } from "./branch-filter";\nit("branch", () => { expect(score).toBe(0.95); });\n',
+  );
+  writeFile(
+    path.join(web, "lib/utils/repo-filter.test.ts"),
+    'import { repoScore } from "./repo-filter";\nit("repo", () => { expect(repoScore).toBe(0.95); });\n',
+  );
+  writeFile(path.join(web, "lib/utils/ansi.ts"), "export const ansi = 1;\n");
+  writeFile(
+    path.join(web, "lib/utils/ansi.test.ts"),
+    'import { ansi } from "./ansi";\nit("ansi", () => { expect(ansi).toBe(1); });\n',
+  );
+  // Use the real computed importer verbatim; stub only its local imports.
+  writeFile(
+    path.join(web, "lib/plugins/host.ts"),
+    readFileSync(path.join(REAL_WEB_ROOT, "lib/plugins/host.ts"), "utf8"),
+  );
+  writeFile(path.join(web, "lib/config.ts"), "export const getBackendConfig = () => ({ apiBaseUrl: '' });\n");
+  writeFile(path.join(web, "lib/plugins/modal-manager.ts"), "export const pluginModalManager = {};\n");
+  writeFile(path.join(web, "lib/plugins/file-viewer-selection.ts"), "export const trackFileViewerLoad = () => {};\n");
+  writeFile(path.join(web, "lib/plugins/registry.ts"), "export const pluginRegistry = {};\n");
+  writeFile(path.join(web, "lib/plugins/host-runtime-resources.ts"), "export const generationFencedHost = (x: unknown) => x; export class PluginLoadResources {}\n");
+  writeFile(path.join(web, "lib/plugins/types.ts"), "export type ActivePlugin = Record<string, unknown>;\nexport type KandevPlugin = Record<string, unknown>;\nexport type PluginHostApi = Record<string, unknown>;\nexport type PluginRegistry = Record<string, unknown>;\n");
+  writeFile(
+    path.join(web, "lib/plugins/host.test.ts"),
+    'import { loadPlugins } from "./host";\nit("host", () => { expect(typeof loadPlugins).toBe("function"); });\n',
+  );
+  const pathsByProject = {
+    node: [
+      "lib/utils/branch-filter.test.ts",
+      "lib/utils/repo-filter.test.ts",
+      "lib/utils/ansi.test.ts",
+      "lib/plugins/host.test.ts",
+    ],
+  };
+  const catalogEntries = minimalCatalog(web, pathsByProject);
+  return { root, web, catalogEntries };
+}
+
+function syntheticCandidate(repoPaths) {
+  return {
+    verified: true,
+    mode: "candidate",
+    base: null,
+    head: null,
+    merge: null,
+    tree: null,
+    eventName: "synthetic-control",
+    draft: null,
+    reasons: [],
+    pathReasons: [],
+    changes: repoPaths.map((repoPath) => ({
+      path: repoPath,
+      oldPath: repoPath,
+      newPath: repoPath,
+      status: "M",
+      oldMode: "100644",
+      newMode: "100644",
+      oldSha: null,
+      newSha: null,
+    })),
+    changedPaths: [...repoPaths].sort(),
+    ignoredDocs: [],
+  };
+}
+
+function createAmbiguityFixture(loaderSource) {
+  const root = makeTemp("kandev-affected-vitest-ambiguity-");
+  const apps = path.join(root, "apps");
+  const web = path.join(apps, "web");
+  writeFile(path.join(apps, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext" } }, null, 2));
+  writeFile(path.join(web, "package.json"), JSON.stringify({ name: "ambiguity-fixture", private: true, type: "module" }, null, 2));
+  writeFile(
+    path.join(web, "tsconfig.json"),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "bundler",
+          strict: true,
+          noEmit: true,
+          baseUrl: ".",
+          paths: { "@/*": ["./*"] },
+        },
+        include: ["src/**/*.ts"],
+      },
+      null,
+      2,
+    ),
+  );
+  writeFile(path.join(web, "src/target-a.ts"), "export const targetA = 1;\n");
+  writeFile(path.join(web, "src/target-b.ts"), "export const targetB = 2;\n");
+  writeFile(path.join(web, "src/unrelated.ts"), "export const unrelated = 3;\n");
+  writeFile(path.join(web, "src/loader.ts"), loaderSource);
+  writeFile(path.join(web, "src/loader.test.ts"), 'import { load } from "./loader";\nit("loader", () => { expect(typeof load).toBe("function"); });\n');
+  writeFile(path.join(web, "src/unrelated.test.ts"), 'import { unrelated } from "./unrelated";\nit("unrelated", () => { expect(unrelated).toBe(3); });\n');
+  const catalogEntries = minimalCatalog(web, { node: ["src/loader.test.ts", "src/unrelated.test.ts"] });
+  return { root, web, catalogEntries };
+}
+
+function analyzeFixtureEdit(fixture, repoPath, editedContent, options = {}) {
+  const relative = repoPath.replace(/^apps\/web\//, "");
+  const file = path.join(fixture.web, relative);
+  const original = readFileSync(file, "utf8");
+  const catalog = options.catalog ?? fixture.catalogEntries;
+  const candidate = syntheticCandidate([repoPath]);
+  return analyzeCandidate({
+    webRoot: fixture.web,
+    candidate,
+    baseContents: { [repoPath]: original },
+    candidateOverrides: { [repoPath]: editedContent },
+    catalog,
+    native: options.native ?? {
+      status: "ok",
+      catalog: { entries: catalog },
+      matches: [catalog[0]?.identity].filter(Boolean),
+    },
+  });
+}
+
+test("broad-fallback audits unchanged host importer, five single-file edits and proof boundaries", () => {
+  const fixture = createPolicyFixture();
+  try {
+    const hostPath = path.join(fixture.web, "lib/plugins/host.ts");
+    const hostHash = hashFile(hostPath);
+    assert.equal(hostHash, hashFile(path.join(REAL_WEB_ROOT, "lib/plugins/host.ts")));
+    const fiveEdits = [
+      {
+        name: "branch-scorer",
+        path: "apps/web/lib/utils/branch-filter.ts",
+        edited: "export const score = 0.94;\n",
+      },
+      {
+        name: "ansi-utility",
+        path: "apps/web/lib/utils/ansi.ts",
+        edited: "export const ansi = 2;\n",
+      },
+      {
+        name: "branch-filter-test",
+        path: "apps/web/lib/utils/branch-filter.test.ts",
+        edited: `${readFileSync(path.join(fixture.web, "lib/utils/branch-filter.test.ts"), "utf8")}// A4 control test edit\n`,
+      },
+      {
+        name: "shared-setup",
+        path: "apps/web/vitest.setup.ts",
+        edited: "export {};\n// A4 control setup edit\n",
+      },
+      {
+        name: "config",
+        path: "apps/web/vitest.config.ts",
+        edited: "export default {};\n// A4 control config edit\n",
+      },
+    ];
+    const results = new Map();
+    for (const edit of fiveEdits) {
+      const result = analyzeFixtureEdit(fixture, edit.path, edit.edited);
+      assert.equal(hashFile(hostPath), hostHash, `${edit.name}: host.ts hash changed`);
+      assert.equal(result.proposal.mode, "full", edit.name);
+      assert.equal(result.proposal.selected.length, fixture.catalogEntries.length, edit.name);
+      assert.ok(result.ambiguousImports.some((edge) => edge.hostImporter && edge.source === "lib/plugins/host.ts"));
+      results.set(edit.name, result);
+    }
+    for (const name of ["branch-scorer", "ansi-utility", "branch-filter-test"]) {
+      const result = results.get(name);
+      assert.deepEqual(result.proposal.reasons.map((reason) => reason.code), ["host-importer-unbounded"], name);
+      assert.equal(result.hostImporter.status, "sole", name);
+      assert.ok(result.hostImporter.edges.length > 0, name);
+      assert.ok(
+        JSON.stringify(result.hostImporter.edges[0].evidence).includes("resolvePluginUrl"),
+        `${name}: host boundary evidence missing`,
+      );
+      assert.ok(typeof result.proposal.nativeMatches?.[0] === "string", `${name}: raw matches dropped`);
+    }
+    assert.equal(results.get("branch-scorer").proposal.conservativeMatches.includes("node:lib/utils/branch-filter.test.ts"), true);
+    assert.equal(results.get("branch-scorer").proposal.conservativeMatches.includes("node:lib/utils/repo-filter.test.ts"), true);
+    assert.equal(results.get("ansi-utility").proposal.conservativeMatches.includes("node:lib/utils/ansi.test.ts"), true);
+    assert.equal(results.get("branch-filter-test").proposal.conservativeMatches.includes("node:lib/utils/branch-filter.test.ts"), true);
+    for (const name of ["shared-setup", "config"]) {
+      const result = results.get(name);
+      assert.equal(result.hostImporter.status, "concurrent", name);
+      assert.deepEqual(
+        result.proposal.reasons.map((reason) => reason.code).sort(),
+        name === "shared-setup"
+          ? ["host-importer-unbounded", "shared-setup"]
+          : ["host-importer-unbounded", "project-configuration"],
+      );
+    }
+    const tally = { sole: 0, concurrent: 0 };
+    for (const result of results.values()) tally[result.hostImporter.status] += 1;
+    assert.deepEqual(tally, { sole: 3, concurrent: 2 });
+
+    // Constrained literal target set, proven disjoint from an unrelated edit.
+    const bounded = createAmbiguityFixture(
+      'const target = process.env.NODE_ENV === "test" ? "./target-a" : "./target-b";\nexport const load = () => import(target);\n',
+    );
+    try {
+      const disjoint = analyzeFixtureEdit(bounded, "apps/web/src/unrelated.ts", "export const unrelated = 4;\n", {
+        native: {
+          status: "ok",
+          catalog: { entries: bounded.catalogEntries },
+          matches: ["node:src/unrelated.test.ts"],
+        },
+      });
+      assert.equal(disjoint.ambiguousImports[0].status, "proven-disjoint");
+      assert.deepEqual(disjoint.ambiguousImports[0].targets, ["src/target-a.ts", "src/target-b.ts"]);
+      assert.equal(disjoint.proposal.reasons.some((reason) => reason.code.includes("ambiguous")), false);
+      assert.equal(disjoint.proposal.mode, "narrowed");
+      assert.deepEqual(disjoint.proposal.selected, ["node:src/unrelated.test.ts"]);
+      const reachable = analyzeFixtureEdit(bounded, "apps/web/src/target-a.ts", "export const targetA = 9;\n");
+      assert.equal(reachable.ambiguousImports[0].status, "proven-reachable");
+      assert.equal(reachable.proposal.mode, "full");
+      assert.ok(reachable.proposal.reasons.some((reason) => reason.code === "ambiguous-import-reachable"));
+    } finally {
+      rmSync(bounded.root, { recursive: true, force: true });
+    }
+
+    // An arbitrary target parameter keeps its unproven reason even for an
+    // otherwise isolated source edit.
+    const unbounded = createAmbiguityFixture("export const load = (target: string) => import(target);\n");
+    try {
+      const result = analyzeFixtureEdit(unbounded, "apps/web/src/unrelated.ts", "export const unrelated = 5;\n");
+      assert.equal(result.ambiguousImports[0].status, "unproven");
+      assert.equal(result.proposal.mode, "full");
+      assert.ok(result.proposal.reasons.some((reason) => reason.code === "ambiguous-import-unproven"));
+    } finally {
+      rmSync(unbounded.root, { recursive: true, force: true });
+    }
+    const missingDiscovery = analyzeCandidate({
+      webRoot: fixture.web,
+      candidate: syntheticCandidate(["apps/web/lib/utils/ansi.ts"]),
+      baseContents: { "apps/web/lib/utils/ansi.ts": "export const ansi = 1;\n" },
+      candidateOverrides: { "apps/web/lib/utils/ansi.ts": "export const ansi = 2;\n" },
+      catalog: null,
+      native: { status: "timeout", error: "budget exhausted" },
+    });
+    assert.equal(missingDiscovery.catalog.status, "unknown");
+    assert.equal(missingDiscovery.proposal.mode, "unknown");
+    assert.equal(missingDiscovery.proposal.selected, null);
+    assert.ok(missingDiscovery.proposal.reasons.some((reason) => reason.code === "discovery-unknown"));
+    assert.ok(missingDiscovery.proposal.reasons.some((reason) => reason.code === "native-timeout"));
+    const timeoutKnownCatalog = analyzeFixtureEdit(fixture, "apps/web/lib/utils/ansi.ts", "export const ansi = 2;\n", {
+      native: { status: "timeout", error: "budget exhausted" },
+    });
+    assert.equal(timeoutKnownCatalog.proposal.mode, "full");
+    assert.ok(timeoutKnownCatalog.proposal.reasons.some((reason) => reason.code === "native-timeout"));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("broad-fallback retains both move paths, deletion reasons and raw matches after injected identity failures", () => {
+  const root = makeTemp("kandev-affected-vitest-move-");
+  try {
+    const base = initFixtureGit(root, {
+      "apps/tsconfig.json": JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext" } }),
+      "apps/web/package.json": JSON.stringify({ name: "move-fixture", private: true, type: "module" }),
+      "apps/web/tsconfig.json": JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler", noEmit: true },
+        include: ["src/**/*.ts"],
+      }),
+      "apps/web/src/old.ts": "export const old = 1;\n",
+      "apps/web/src/delete-me.ts": "export const gone = 1;\n",
+      "apps/web/src/live.test.ts": 'it("live", () => { expect(true).toBe(true); });\n',
+    });
+    runGit(root, ["mv", "apps/web/src/old.ts", "apps/web/src/new.ts"]);
+    runGit(root, ["rm", "-q", "apps/web/src/delete-me.ts"]);
+    runGit(root, ["commit", "-qm", "move and delete"]);
+    const head = runGit(root, ["rev-parse", "HEAD"]);
+    const merge = makeMergeCommit(root, base, head, "merge move");
+    const event = { pull_request: { base: { sha: base }, head: { sha: head }, draft: false } };
+    const candidate = verifyCumulativeCandidate({
+      repoRoot: root,
+      eventName: "pull_request",
+      event,
+      merge,
+    });
+    assert.equal(candidate.verified, true);
+    assert.equal(candidate.mode, "candidate");
+    assert.deepEqual(candidate.changedPaths, [
+      "apps/web/src/delete-me.ts",
+      "apps/web/src/new.ts",
+      "apps/web/src/old.ts",
+    ]);
+    const byPath = Object.fromEntries(candidate.changes.map((change) => [change.path, change]));
+    assert.equal(byPath["apps/web/src/old.ts"].status, "D");
+    assert.equal(byPath["apps/web/src/delete-me.ts"].status, "D");
+    assert.equal(byPath["apps/web/src/new.ts"].status, "A");
+    const forced = verifyCumulativeCandidate({
+      repoRoot: root,
+      eventName: "pull_request",
+      event,
+      merge,
+      forceFull: true,
+    });
+    assert.equal(forced.mode, "full");
+    assert.equal(forced.reasons[0].code, "operator-override");
+    const wrongParents = verifyCumulativeCandidate({
+      repoRoot: root,
+      eventName: "pull_request",
+      event: { pull_request: { base: { sha: head }, head: { sha: base }, draft: false } },
+      merge,
+    });
+    assert.equal(wrongParents.mode, "full");
+    assert.equal(wrongParents.reasons[0].code, "unverified-parents");
+    const integration = verifyCumulativeCandidate({
+      repoRoot: root,
+      eventName: "workflow_dispatch",
+      event,
+      merge,
+    });
+    assert.equal(integration.mode, "full");
+    assert.equal(integration.reasons[0].code, "integration-event");
+
+    const web = path.join(root, "apps/web");
+    const catalogEntries = minimalCatalog(web, { node: ["src/live.test.ts"] });
+    const baseContents = {
+      "apps/web/src/old.ts": runGit(root, ["show", `${base}:apps/web/src/old.ts`]),
+      "apps/web/src/delete-me.ts": runGit(root, ["show", `${base}:apps/web/src/delete-me.ts`]),
+    };
+    const analysis = analyzeCandidate({
+      webRoot: web,
+      candidate,
+      baseContents,
+      catalog: catalogEntries,
+      native: { status: "ok", catalog: { entries: catalogEntries }, matches: ["node:src/live.test.ts"] },
+    });
+    assert.equal(analysis.proposal.mode, "full");
+    assert.ok(analysis.proposal.reasons.some((reason) => reason.code === "deleted-path"));
+    assert.ok(analysis.proposal.reasons.some((reason) => reason.code === "unsupported-change"));
+    assert.ok(analysis.candidate.changedPaths.includes("apps/web/src/old.ts"));
+    assert.ok(analysis.candidate.changedPaths.includes("apps/web/src/new.ts"));
+    assert.deepEqual(analysis.proposal.nativeMatches, ["node:src/live.test.ts"]);
+    assert.ok(analysis.proposal.selected.includes("node:src/live.test.ts"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test(
+  "isolated-source verifies unfiltered direct/transitive matches and retains conservative full fallback",
+  { timeout: 360_000 },
+  async () => {
+    const root = makeTemp("kandev-affected-vitest-isolated-");
+    try {
+      const apps = path.join(root, "apps");
+      const web = path.join(apps, "web");
+      mkdirSync(web, { recursive: true });
+      const skip = new Set(["node_modules", "dist", ".vite", ".cache"]);
+      cpSync(REAL_WEB_ROOT, web, {
+        recursive: true,
+        filter(current) {
+          const base = path.basename(current);
+          return !skip.has(base) &&
+            !/^test-results-[12]\.json$/.test(base) &&
+            !/^frontend-timing-[12]\.json$/.test(base);
+        },
+      });
+      for (const file of ["tsconfig.json", "package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]) {
+        const source = path.join(REPO_ROOT, "apps", file);
+        if (existsSync(source)) cpSync(source, path.join(apps, file));
+      }
+      writeFile(
+        path.join(root, ".github/scripts/frontend-timings.mjs"),
+        readFileSync(path.join(REPO_ROOT, ".github/scripts/frontend-timings.mjs"), "utf8"),
+      );
+      for (const dir of ["packages", "backend"]) {
+        const source = path.join(REPO_ROOT, "apps", dir);
+        if (existsSync(source)) symlinkSync(realpathSync(source), path.join(apps, dir), "dir");
+      }
+      symlinkModules(web, root);
+
+      // Assert the public collection helper never forwards filters to Vitest.
+      const branchSpec = { project: { name: "node" }, moduleId: path.join(REAL_WEB_ROOT, "lib/utils/branch-filter.test.ts") };
+      const repoSpec = { project: { name: "node" }, moduleId: path.join(REAL_WEB_ROOT, "lib/utils/repo-filter.test.ts") };
+      const ansiSpec = { project: { name: "node" }, moduleId: path.join(REAL_WEB_ROOT, "lib/utils/ansi.test.ts") };
+      const calls = [];
+      const fakeVitest = {
+        config: {},
+        async globTestSpecifications(...args) {
+          calls.push({ method: "globTestSpecifications", args });
+          return [branchSpec, repoSpec, ansiSpec];
+        },
+        async getRelevantTestSpecifications(...args) {
+          calls.push({ method: "getRelevantTestSpecifications", args });
+          return [branchSpec, repoSpec];
+        },
+      };
+      const mockCollected = await collectNativeQueries(
+        fakeVitest,
+        REAL_WEB_ROOT,
+        [[path.join(REAL_WEB_ROOT, "lib/utils/branch-filter.ts")]],
+      );
+      assert.equal(mockCollected.catalog.count, 3);
+      assert.equal(calls.length, 2);
+      assert.equal(calls.find((call) => call.method === "globTestSpecifications").args.length, 0);
+      assert.equal(calls.find((call) => call.method === "getRelevantTestSpecifications").args.length, 0);
+
+      const branchPath = path.join(web, "lib/utils/branch-filter.ts");
+      const originalSource = readFileSync(branchPath, "utf8");
+      const editedSource = originalSource.replace(
+        "const SCORE_LEAF_EXACT = 0.95;",
+        "const SCORE_LEAF_EXACT = 0.94;",
+      );
+      assert.notEqual(editedSource, originalSource);
+      writeFileSync(branchPath, editedSource);
+      const diff = originalSource
+        .split("\n")
+        .map((line, index) => [index + 1, line])
+        .filter(([lineNumber]) => /SCORE_LEAF_EXACT/.test(originalSource.split("\n")[lineNumber - 1]))
+        .map(([lineNumber]) => `${lineNumber}: SCORE_LEAF_EXACT changed 0.95 -> 0.94`)
+        .join("\n");
+      assert.match(diff, /SCORE_LEAF_EXACT changed/);
+
+      const native = await runNativeQuery({
+        webRoot: web,
+        related: [branchPath],
+        timeoutMs: 300_000,
+        maxOldSpaceMb: 12_288,
+      });
+      assert.equal(native.status, "ok", native.error ?? "");
+      assert.equal(native.queries[0].status, "ok", native.error ?? "");
+      assert.ok(native.catalog.count > 1000);
+      const catalogIdentities = new Set(native.catalog.entries.map((entry) => entry.identity));
+      for (const control of [
+        "node:lib/utils/branch-filter.test.ts",
+        "node:lib/utils/repo-filter.test.ts",
+        "node:lib/utils/ansi.test.ts",
+      ]) {
+        assert.ok(catalogIdentities.has(control), `missing discovered control ${control}`);
+      }
+      const matches = native.queries[0].matches;
+      assert.ok(matches.includes("node:lib/utils/branch-filter.test.ts"), "direct consumer missing");
+      assert.ok(matches.includes("node:lib/utils/repo-filter.test.ts"), "transitive consumer missing");
+      assert.ok(!matches.includes("node:lib/utils/ansi.test.ts"), "unrelated control matched");
+      assert.ok(matches.length < native.catalog.count, "native query selected the full catalog");
+      assert.ok(matches.length >= 2);
+      assert.equal(native.queries[0].related.length, 1);
+      assert.equal(native.queries[0].related[0], branchPath);
+
+      const graph = buildWebGraph({
+        webRoot: web,
+        extraFiles: ["lib/utils/branch-filter.ts"],
+        catalogPaths: native.catalog.entries.map((entry) => entry.path),
+      });
+      assert.equal(graph.complete, true, JSON.stringify(graph.unresolved.slice(0, 5)));
+      assert.deepEqual(graph.graph.get("lib/utils/branch-filter.test.ts"), ["lib/utils/branch-filter.ts"]);
+      assert.ok(graph.graph.get("lib/utils/repo-filter.ts").includes("lib/utils/branch-filter.ts"));
+      assert.ok(graph.graph.get("lib/utils/repo-filter.test.ts").includes("lib/utils/repo-filter.ts"));
+      const closure = consumers([graph.graph], ["lib/utils/branch-filter.ts"]);
+      assert.ok(closure.includes("lib/utils/branch-filter.test.ts"));
+      assert.ok(closure.includes("lib/utils/repo-filter.test.ts"));
+      assert.ok(!closure.includes("lib/utils/ansi.test.ts"));
+
+      const analysis = analyzeCandidate({
+        webRoot: web,
+        candidate: syntheticCandidate(["apps/web/lib/utils/branch-filter.ts"]),
+        baseContents: { "apps/web/lib/utils/branch-filter.ts": originalSource },
+        catalog: native.catalog,
+        native,
+      });
+      assert.deepEqual(analysis.native.matches, matches);
+      assert.ok(analysis.proposal.conservativeMatches.includes("node:lib/utils/branch-filter.test.ts"));
+      assert.ok(analysis.proposal.conservativeMatches.includes("node:lib/utils/repo-filter.test.ts"));
+      assert.ok(!analysis.proposal.conservativeMatches.includes("node:lib/utils/ansi.test.ts"));
+      assert.ok(analysis.proposal.conservativeMatches.length < native.catalog.count);
+      assert.equal(analysis.proposal.mode, "full");
+      assert.deepEqual(analysis.proposal.reasons.map((reason) => reason.code), ["host-importer-unbounded"]);
+      assert.equal(analysis.hostImporter.status, "sole");
+      assert.equal(analysis.proposal.selected.length, native.catalog.count);
+      const independentClosure = new Set(closure);
+      const expectedConservative = [...new Set([
+        ...native.catalog.entries
+          .filter((entry) => independentClosure.has(entry.path))
+          .map((entry) => entry.identity),
+        ...matches,
+      ])].sort();
+      assert.deepEqual(analysis.proposal.conservativeMatches, expectedConservative);
+      assert.equal(analysis.proposal.independentMatches.length, 267);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
