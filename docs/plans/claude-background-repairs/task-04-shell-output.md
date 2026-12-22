@@ -40,6 +40,7 @@ AC-AGENTS-BACKGROUND-WORK-010.10 — The job advertises stream and emits file by
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6078.json",
     "apps/backend/internal/agentctl/types/streams/tool_payload.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_shell_output.go",
@@ -124,6 +125,21 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/n0-background-1797931757/TestClaudeShellTerminalLaunch.txt": "079dcce532a3a57e969d797f7ef05eacac48c180cdbc0a8d5cb4c7654f1bf498"
+    },
+    "verdict": "pass"
+  },
+  {
+    "resolution": "Verified the PR release highlight and repeated the shell replay on the publication commit.",
+    "id": "shell-output",
+    "attempt": 3,
+    "revision": "5375f108ea + work order update",
+    "digest": "3490f83f050f285391430c3efd153b678df445ebe73dc74231fe9d5b49c1ed01",
+    "observed": "Both terminal launch replays originally returned none. Each now streams live and final file bytes, while foreign and malformed launches stay unavailable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/n0-background-1797931934/TestClaudeShellTerminalLaunch.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/n0-background-1797931934/TestClaudeShellTerminalLaunch.txt": "087e3989cdaed5ad3046bec8b14a5728ca179da6fe57ec8df29d2754d9f00fdb"
     },
     "verdict": "pass"
   }
