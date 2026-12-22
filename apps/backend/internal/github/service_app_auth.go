@@ -697,6 +697,11 @@ func (s *Service) StartAppInstallation(
 	if runtime == nil || runtime.appInstallationAuth == nil {
 		return AppInstallationStart{}, ErrGitHubNotConfigured
 	}
+	if len(options) > 0 && options[0].InstallationID != nil {
+		lock := s.workspaceConnectionMutationLock(workspaceID)
+		lock.Lock()
+		defer lock.Unlock()
+	}
 	return runtime.appInstallationAuth.Start(ctx, workspaceID, userID, options...)
 }
 

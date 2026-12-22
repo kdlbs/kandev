@@ -197,7 +197,9 @@ From the repository root, after trusting the local mise.toml, use a Python inter
 The first command is the early/new-behavior selection; do not repeat it separately at final verification if the combined run covers unchanged inputs. Required persistence checks, sequentially, with KANDEV_TEST_POSTGRES_DSN pointing only to a disposable isolated PostgreSQL test database:
 
 ```bash
-test -n "${KANDEV_TEST_POSTGRES_DSN:-}"
+set -euo pipefail
+: "${KANDEV_TEST_POSTGRES_DSN:?KANDEV_TEST_POSTGRES_DSN must point to a disposable PostgreSQL database}"
+export KANDEV_TEST_POSTGRES_DSN
 (cd apps/backend && mise exec -- go test -trimpath -race -tags fts5 ./internal/github -run '^Test(ExistingAppInstallationPersistence|PostgresStoreSchemaReplay|PostgresTeamManagedSchemaUpgradeAndReplay)$' -count=1 -timeout=10m)
 (cd apps/backend && mise exec -- go run ./cmd/sqlguard ./internal)
 (cd apps/backend && mise exec -- go test -trimpath -race -tags fts5 ./internal/persistence/storeconformance -count=1 -timeout=20m)
@@ -242,6 +244,8 @@ Real GitHub OAuth/callback delivery and managed task credentials remain unverifi
 - Root/scoped AGENTS.md, VERIFICATION.md and backend persistence guidance.
 
 ## Results
+
+The original results below are historical pre-publication evidence. PR #6092 is now published. The one AI-review correction batch refreshed the six scenario results using review-race.log (4.857s, real PostgreSQL, no skips); unchanged schema/store conformance and SQL-guard evidence is reused. See Task 02 for correction-specific results. Hosted checks and live acceptance remain separate.
 
 Implemented and locally verified on the task-owned dirty candidate against origin/main `8d164879`. All commands ran through mise where applicable. PostgreSQL ran in the task-owned disposable postgres:16 container with isolated per-test schemas; no live database was used. See verification-summary.json for exact commands/results and raw-log pointers.
 
@@ -350,6 +354,132 @@ No commit, push, PR publication, deployment or live configuration mutation was p
       "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "persisted-target",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
+  },
+  {
+    "id": "association-and-state",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
+  },
+  {
+    "id": "stale-and-revoked",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
+  },
+  {
+    "id": "upgrade-replay",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
+  },
+  {
+    "id": "legacy-and-host-policy",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
+  },
+  {
+    "id": "independent-workspaces",
+    "attempt": 2,
+    "revision": "08d3288f0046e1c2a545dd47668e31ef5d4a0639+task-owned-correction-diff",
+    "digest": "d943b7e64dcec3703a1b0e4ef69a485dd3ee74f9a29534a66c0aae48d53fb80f",
+    "observed": "Affected native GitHub race suite passed with real PostgreSQL/no skips; old scenario behavior retained. Unchanged persistence conformance and SQL guard reused.",
+    "evidence": [
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json"
+    ],
+    "sha256": {
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-race.log": "f37643062896b3de15aca0b77c8d7c985e8b9d9fd14a2df24954ee438a987ffd",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/review-verification-summary.json": "a46bb71b08900f57850f46517f515f7243fbd68c7f04198537d18119ba15646f",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/conformance.log": "c9adbd600e6429712dcfd7a005aca3631aef7f7ebfd688dc96ceda40cc66860d",
+      "/Users/sknape/.cache/kdev-control/runs/github-existing-installation/verification-summary.json": "3c0bf909ce8187db64d36955ab7f67c52a6ee58df28f767c8d282c7fb82f5898"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed affected race evidence after one consolidated AI-review correction; reused unchanged persistence/SQL evidence. Historical digests remain intact."
   }
 ]
 ```

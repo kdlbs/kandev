@@ -385,6 +385,8 @@ This procedure reuses the existing GitHub installation without reinstalling the 
 
 Leaving the browser flow unfinished preserves the current connection. Pending attempts expire after ten minutes and survive a backend restart. Failed or consumed attempts require a new start. Changing the destination connection or losing management permission while authorization is pending prevents the old attempt from replacing the current connection. Disconnecting one workspace leaves the other workspace connections and the GitHub installation intact.
 
+Use this procedure only when one compatible backend serves start, callback, and disconnect requests. Before reverting to a version without existing-installation onboarding while retaining the database, stop the backend and keep it stopped for at least ten minutes before starting the older version. Older versions cannot cancel these pending attempts on disconnect; waiting lets all unused attempts expire. After upgrading again, start fresh browser authorizations. If a browser result is missing, read back the workspace connection before retrying because the write may have completed before the redirect.
+
 Each registration uses its own ID in every public route. The UI supplies complete URLs; these path
 templates are useful when checking a proxy or GitHub setting:
 

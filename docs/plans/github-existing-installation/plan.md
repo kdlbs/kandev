@@ -60,6 +60,7 @@ End-to-end here means the registered backend HTTP boundary, persisted OAuth stat
 ## Work orders
 
 - [x] [Task 01: Existing-installation OAuth onboarding](task-01-existing-installation.md)
+- [x] [Task 02: One AI-review improvement pass](task-02-review-improvements.md)
 
 ## Verification ownership
 
@@ -75,6 +76,8 @@ Required-store conformance passed with `-race`, SQLite and isolated PostgreSQL i
 
 Two independent read-only reviewers examined correctness/integration and plan/evidence conformance. Their registration-test and disconnect-lifetime findings were reproduced or corrected, then accepted on targeted reassessment with the passing race evidence. No outstanding actionable findings remain. Real GitHub callback delivery, hosted CI, deployment and managed worker use are unverified. Nothing was committed, pushed, published, deployed or applied to live configuration.
 
+The single AI-review correction batch is locally verified: affected race suite passed in 4.857s with real PostgreSQL and no skips; backend build, correction-file lint (0 issues), DSN guard checks, and docs validators passed. Existing independent correctness and evidence reviewers accepted the delta. Previous persistence conformance and SQL-guard evidence remains applicable because those owners are unchanged. Hosted checks, new-head external review, and live GitHub/worker acceptance remain unverified. Task 02 records the correction receipts; Task 01 retains its historical attempts plus refreshed scenario evidence.
+
 ## Risks
 
 - Confusing target installation with the old connection expectation would permit wrong selection or break stale-write protection.
@@ -89,3 +92,13 @@ Two independent read-only reviewers examined correctness/integration and plan/ev
 2026-12-22: refreshed and fast-forwarded to origin/main `8d164879` before production edits. The intervening commit changes only workflow handoff guidance, not GitHub implementation. Implementation remains the agreed single vertical slice. Internal optional start options will carry team management and the target together; existing omitted-option callers retain legacy behavior.
 
 2026-12-22 review refinement: connection deletion resets the old row generation, so the native snapshot comparison alone cannot reject disconnected -> connected -> disconnected or delete/recreate histories. Retain a target-bound flow's row identity through verification; atomically invalidate those rows on native disconnect and check row existence at final commit under the existing workspace gate. This reuses durable auth-flow state instead of adding a workspace version table. Include callbacks already consumed and held at the provider. The original stale-attempt acceptance is unchanged. Fix the wrong-registration test to use a second configured runtime rather than corrupting state.
+
+## AI-review improvement pass
+
+The ready fork PR is [#6092](https://github.com/kdlbs/kandev/pull/6092), based on origin/main `857d68ce`. Task 01 results describe its historical pre-publication candidate. CodeRabbit and Greptile completed reviews of `08d3288f`; cubic exhausted its quota, OpenCode skipped, and Claude delivered no admitted report. The user authorized exactly one consolidated improvement batch.
+
+Task 02 closes the start/disconnect gap by holding the existing workspace mutation lock from targeted start's connection snapshot through flow insertion. Native disconnect and callback commit already use that lock; no new state or abstraction is needed. Mock runtimes must carry the stored registration client ID. Legacy starts retain their existing behavior. Verify both the lock boundary and registered mock OAuth completion.
+
+Older binaries cannot cancel targeted rows. Document a retained-database rollback procedure that stops the backend for the full ten-minute attempt lifetime before starting the older binary. Keep the single-backend assumption explicit. Correct the persistence command block to fail before Go executes when the DSN is absent and export the DSN when present. Preserve Task 01 receipts; task 02 owns the changed inputs and fresh proof. No schema, deployment, permission, workflow, or live setting changes are included.
+
+The summary-only Greptile lint allegation names no rule or location. Run the repository's changed-file lint on the correction inputs and classify it from actual output. No second improvement round or merge is authorized.
