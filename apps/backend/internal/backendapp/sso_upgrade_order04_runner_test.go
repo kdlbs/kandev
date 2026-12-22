@@ -1,6 +1,7 @@
 package backendapp
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -288,6 +289,28 @@ func (h *ssoUpgradeHarness) runSSOOrder04OrgunitFaults(
 	}
 }
 
+func compareSSOOrder04RollbackTables(baseline, current *ssoSnapshot, markerTable string) error {
+	for name, original := range baseline.Tables {
+		if name == markerTable {
+			continue
+		}
+		actual, ok := current.Tables[name]
+		if !ok {
+			return fmt.Errorf("pre-commit rollback removed table %s", name)
+		}
+		if err := compareSSOTableWithAdditions(name, original, actual, nil); err != nil {
+			return fmt.Errorf("pre-commit rollback changed %s: %w", name, err)
+		}
+		if err := compareSSOIndexSet(name, original.Indexes, actual.Indexes, nil); err != nil {
+			return fmt.Errorf("pre-commit rollback changed indexes on %s: %w", name, err)
+		}
+		if err := compareSSOForeignKeySet(name, original.ForeignKeys, actual.ForeignKeys, nil); err != nil {
+			return fmt.Errorf("pre-commit rollback changed foreign keys on %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func assertSSOOrder04MigrationRolledBack(t *testing.T, target *ssoUpgradeTarget, baseline *ssoSnapshot, scope string) {
 	t.Helper()
 	current := target.snapshot(t)
@@ -295,16 +318,7 @@ func assertSSOOrder04MigrationRolledBack(t *testing.T, target *ssoUpgradeTarget,
 	if scope == "orgunit" {
 		markerTable = "sso_unit_grant_schema_version"
 	}
-	for name, original := range baseline.Tables {
-		if name == markerTable {
-			continue
-		}
-		actual, ok := current.Tables[name]
-		require.True(t, ok, "pre-commit rollback removed table %s", name)
-		require.NoError(t, compareSSOTableWithAdditions(name, original, actual, nil), "pre-commit rollback changed %s", name)
-		require.NoError(t, compareSSOIndexSet(name, original.Indexes, actual.Indexes, nil), "pre-commit rollback changed indexes on %s", name)
-		require.NoError(t, compareSSOForeignKeySet(name, original.ForeignKeys, actual.ForeignKeys, nil), "pre-commit rollback changed foreign keys on %s", name)
-	}
+	require.NoError(t, compareSSOOrder04RollbackTables(baseline, current, markerTable))
 	for name := range ssoOrder04AddedTables {
 		require.NotContains(t, current.Tables, name, "pre-commit rollback retained %s", name)
 	}

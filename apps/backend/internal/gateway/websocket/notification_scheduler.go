@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 
@@ -27,6 +28,12 @@ type outboundNotification struct {
 	messageID string
 	lane      deliveryLane
 	trace     *deliveryFrameTrace
+	authorize func(context.Context) error
+}
+
+func (n outboundNotification) withAuthorizer(authorize func(context.Context) error) outboundNotification {
+	n.authorize = authorize
+	return n
 }
 
 type replaceableNotificationKey struct {

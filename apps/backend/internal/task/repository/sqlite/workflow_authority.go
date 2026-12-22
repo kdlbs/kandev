@@ -42,11 +42,16 @@ func (r *Repository) withAuthorizedWrite(
 			return err
 		}
 	}
+	if err := write(tx); err != nil {
+		return err
+	}
 	if r.managedWriteBeforeCommitHook != nil {
 		r.managedWriteBeforeCommitHook()
 	}
-	if err := write(tx); err != nil {
-		return err
+	if authorize != nil {
+		if err := authorize(db.WithAuthorityReader(ctx, r.ro, tx)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

@@ -297,7 +297,8 @@ func RetireSSOBindingInTransaction(
 	if err != nil {
 		return SSOProviderBinding{}, err
 	}
-	if current.Revision != expectedRevision || current.Revision <= 0 || current.Revision == math.MaxInt64 {
+	if current.Revision != expectedRevision || current.Revision <= 0 || current.Revision == math.MaxInt64 ||
+		current.PendingWriteID != "" {
 		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
 	}
 	nextRevision := current.Revision + 1

@@ -252,7 +252,21 @@ func organizationStatusChecker(orgs interface {
 		if err != nil {
 			return false, err
 		}
-		return record.Active(), nil
+		if !record.Active() {
+			return false, nil
+		}
+		if deleting, ok := orgs.(interface {
+			HasDeletionIntent(context.Context, string) (bool, error)
+		}); ok {
+			marked, err := deleting.HasDeletionIntent(ctx, orgID)
+			if err != nil {
+				return false, err
+			}
+			if marked {
+				return false, nil
+			}
+		}
+		return true, nil
 	}
 }
 

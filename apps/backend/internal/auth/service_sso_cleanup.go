@@ -79,6 +79,13 @@ func (s *Service) ClearRevokedLinkGrants(ctx context.Context, actor authn.Identi
 			return err
 		}
 		if ready {
+			authority, err := loadLinkAuthorityInTransaction(ctx, tx, link.ID)
+			if err != nil {
+				return err
+			}
+			if authority != nil && authority.LinkGeneration >= link.LinkGeneration {
+				return ErrSSOControlConflict
+			}
 			if err := orgunit.DeleteLinkGrantsAndAuthorityInTransaction(ctx, tx, link.ID); err != nil {
 				return err
 			}
@@ -217,8 +224,8 @@ func (s *Service) ReapproveSSOBinding(
 		if err != nil {
 			return err
 		}
-		configDigest, slotRevision, err := s.ssoLiveConfig(ctx, live)
-		if err != nil {
+		configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, live)
+		if err != nil || packageDigest != live.PackageDigest {
 			return ErrSSODenied
 		}
 		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {

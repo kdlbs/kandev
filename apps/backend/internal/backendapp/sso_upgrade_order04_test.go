@@ -357,14 +357,11 @@ func compareSSOOrder04Snapshots(
 	if err := compareSSOTableSet(expected.Tables, current.Tables, ssoOrder04AddedTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
-	for _, marker := range []struct {
-		table  string
-		engine string
-	}{
-		{"auth_sso_schema_version", ""},
-		{"sso_unit_grant_schema_version", ""},
-	} {
-		if err := validateSSOOrder04Marker(current, marker.table, 2); err != nil {
+	for _, marker := range []string{"auth_sso_schema_version", "sso_unit_grant_schema_version"} {
+		if err := validateSSOOrder04Marker(expected, marker, 1); err != nil {
+			return fmt.Errorf("expected %w", err)
+		}
+		if err := validateSSOOrder04Marker(current, marker, 2); err != nil {
 			return err
 		}
 	}
@@ -374,7 +371,7 @@ func compareSSOOrder04Snapshots(
 			return fmt.Errorf("table %s was removed", name)
 		}
 		additions := ssoOrder04AddedColumns[name]
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, additions); err != nil {
+		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err
 		}
 		if err := checkOrder04AddedColumnValues(name, actual, additions); err != nil {
@@ -543,6 +540,18 @@ func testSSOOrder04Comparator(t *testing.T) {
 		mutated.Tables["auth_sso_bindings"] = table
 		require.ErrorContains(t, compareSSOOrder04HistoricalToControl(historical, mutated, "prior", ssoUpgradeOrder04ControlRevision), "original rows changed")
 	})
+}
+
+func TestSSOOrder04StrictRollbackComparisonPreservesUnrelatedSchemaMarker(t *testing.T) {
+	_, baseline := ssoOrder04ComparisonFixture()
+	require.NoError(t, compareSSOOrder04RollbackTables(baseline, cloneSSOSnapshot(baseline), "auth_sso_schema_version"))
+	mutated := cloneSSOSnapshot(baseline)
+	table := mutated.Tables["sso_unit_grant_schema_version"]
+	table.Rows = nil
+	mutated.Tables["sso_unit_grant_schema_version"] = table
+	require.ErrorContains(t,
+		compareSSOOrder04RollbackTables(baseline, mutated, "auth_sso_schema_version"),
+		"original rows changed")
 }
 
 func ssoOrder04ComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {

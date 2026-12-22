@@ -104,7 +104,7 @@ func (s *Service) SSOProvidersForLogin(ctx context.Context) []SSOProvider {
 		}
 		redirect := ssoRedirectURI(binding.CanonicalOrigin, binding.ID)
 		snapshot, err := s.ssoAdapter.Resolve(ctx, binding, redirect)
-		if err != nil || !ssov2SnapshotMatches(snapshot, binding, redirect) {
+		if err != nil || !ssov2SnapshotMatches(snapshot, binding, redirect) || !s.ssov2LiveApproval(ctx, binding) {
 			continue
 		}
 		providers = append(providers, SSOProvider{

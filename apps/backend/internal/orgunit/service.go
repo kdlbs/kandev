@@ -54,6 +54,12 @@ func (s *Service) SetTenancyEnabled(enabled bool) { s.store.SetTenancyEnabled(en
 // SetNow injects the UTC clock used for managed authority validity checks.
 func (s *Service) SetNow(now func() time.Time) { s.store.SetNow(now) }
 
+// SetBindingApprovalChecker installs the live binding approval decision used
+// by managed projections.
+func (s *Service) SetBindingApprovalChecker(check ManagedBindingApprovalChecker) {
+	s.store.SetBindingApprovalChecker(check)
+}
+
 // EnsureRoot returns the organization's root unit, creating it when absent.
 // It is idempotent so that boot, migration, and organization creation can all
 // call it without coordinating.

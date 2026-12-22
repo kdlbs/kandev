@@ -30,11 +30,28 @@ func (s *Service) ssov2LiveApproval(ctx context.Context, binding store.SSOProvid
 	if s.ssoLiveConfig == nil {
 		return true
 	}
-	configDigest, slotRevision, err := s.ssoLiveConfig(ctx, binding)
+	configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, binding)
 	if err != nil {
 		return false
 	}
-	return configDigest != "" && configDigest == binding.ConfigSHA256 && slotRevision == binding.SlotRevision
+	return configDigest != "" && configDigest == binding.ConfigSHA256 &&
+		slotRevision == binding.SlotRevision && packageDigest == binding.PackageDigest
+}
+
+// SSOBindingLiveApproved applies the same live approval decision used by
+// sign-in discovery and reapproval to binding fields already read from the
+// authoritative binding row (including inside a guarded writer transaction).
+func (s *Service) SSOBindingLiveApproved(
+	ctx context.Context, bindingID, pluginID, packageDigest, configSHA256, approvedDigest, slotRevision string, revision int64,
+) bool {
+	if s.SSOMode() != store.SSOModeActive || bindingID == "" || revision <= 0 {
+		return false
+	}
+	return s.ssov2LiveApproval(ctx, store.SSOProviderBinding{
+		ID: bindingID, PluginID: pluginID, PackageDigest: packageDigest,
+		ConfigSHA256: configSHA256, ApprovedDigest: approvedDigest,
+		SlotRevision: slotRevision, Revision: revision, Enabled: true,
+	})
 }
 
 func (s *Service) tenantDeletionInProgress(ctx context.Context, orgID string) (bool, error) {
@@ -487,7 +504,14 @@ func (s *Service) revalidateUserIdentity(
 func (s *Service) populateManagedIdentity(
 	ctx context.Context, identity authn.Identity, user *usermodels.User, now time.Time,
 ) (authn.Identity, error) {
-	if s.SSOMode() == store.SSOModeActive {
+	if s.SSOMode() != store.SSOModeActive {
+		return identity, nil
+	}
+	ready, err := db.TableExistsContext(ctx, s.store.Reader(), "sso_unit_link_authority")
+	if err != nil {
+		return authn.Identity{}, fmt.Errorf("managed authority schema: %w", err)
+	}
+	if !ready {
 		mapped, err := s.store.HasMappedOrgAdminAt(ctx, user.ID, user.OrgID, now)
 		if err != nil {
 			return authn.Identity{}, fmt.Errorf("mapped admin: %w", err)
@@ -498,6 +522,26 @@ func (s *Service) populateManagedIdentity(
 			return authn.Identity{}, fmt.Errorf("deadline: %w", err)
 		}
 		identity.ManagedUntil = deadline
+		return identity, nil
 	}
+	authorities, err := s.store.ManagedBindingAuthorities(ctx, user.ID, user.OrgID, now)
+	if err != nil {
+		return authn.Identity{}, fmt.Errorf("managed authority: %w", err)
+	}
+	mapped := false
+	var earliest time.Time
+	for _, authority := range authorities {
+		if !s.ssov2LiveApproval(ctx, authority.Binding) {
+			continue
+		}
+		if authority.MappedOrgAdmin {
+			mapped = true
+		}
+		if earliest.IsZero() || authority.ValidUntil.Before(earliest) {
+			earliest = authority.ValidUntil.UTC()
+		}
+	}
+	identity.MappedOrgAdmin = mapped
+	identity.ManagedUntil = earliest
 	return identity, nil
 }

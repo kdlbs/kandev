@@ -81,6 +81,13 @@ func testSSORefreshTenantDeleteFence(t *testing.T, engine string) {
 	})
 
 	t.Run("deletion-first", func(t *testing.T) {
+		localUser := f.createUser("tenant-local", f.orgA.ID, usermodels.RoleMember, usermodels.StatusActive)
+		f.createLocalIdentity(localUser, "tenantpass123")
+		localToken, _, localIdentity := f.loginLocal(localUser.Email, "tenantpass123")
+		_, pat, err := f.auth.MintToken(f.ctx, localUser.ID, "tenant-pat", 0)
+		if err != nil {
+			t.Fatalf("mint tenant PAT: %v", err)
+		}
 		heldStart, err := f.auth.StartSSOV2(f.ctx, f.binding.ID, "", authn.Identity{})
 		if err != nil {
 			t.Fatalf("start held tenant callback: %v", err)
@@ -88,6 +95,18 @@ func testSSORefreshTenantDeleteFence(t *testing.T, engine string) {
 		heldState := f.adapter.state
 		f.exec(`INSERT INTO org_deletions (org_id, started_at, updated_at) VALUES (?, ?, ?)`, f.orgA.ID, f.now, f.now)
 		defer f.exec(`DELETE FROM org_deletions WHERE org_id = ?`, f.orgA.ID)
+		if _, _, _, _, err := f.auth.LoginWithBrowser(f.ctx, localUser.Email, "tenantpass123", "test", "127.0.0.1", ""); err == nil {
+			t.Fatal("password login succeeded during tenant deletion")
+		}
+		if _, ok, err := f.auth.ResolveSessionToken(f.ctx, localToken, "127.0.0.1"); err != nil || ok {
+			t.Fatalf("existing session during tenant deletion = ok %v err %v, want invalid", ok, err)
+		}
+		if _, ok, err := f.auth.ResolveBearer(f.ctx, pat); err != nil || ok {
+			t.Fatalf("PAT during tenant deletion = ok %v err %v, want invalid", ok, err)
+		}
+		if _, ok := f.auth.RevalidateIdentity(f.ctx, localIdentity); ok {
+			t.Fatal("live socket revalidation accepted deleting tenant")
+		}
 		if _, err := f.auth.FinishSSOV2(f.ctx, f.binding.ID, heldState, "held-deletion", heldStart.BrowserSecret, "test", "127.0.0.1", authn.Identity{}); err == nil {
 			t.Fatal("held callback succeeded after deletion intent")
 		}
@@ -131,6 +150,21 @@ func testSSORefreshTenantDeleteFence(t *testing.T, engine string) {
 		}
 		if err := f.auth.RevokeSSOLink(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, link.ID); err != nil {
 			t.Fatalf("revoke first link: %v", err)
+		}
+		// A fresh sign-in after revocation restores a current-generation snapshot;
+		// cleanup must not erase authority that is no longer a revoked remnant.
+		f.adapter.assertion.Subject = "refresh-subject"
+		f.adapter.assertion.Email = "member@example.com"
+		f.adapter.assertion.Groups = []string{"team"}
+		f.mustSignIn("", "tenant-fresh-after-revoke")
+		if err := f.auth.ClearRevokedLinkGrants(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, link.ID); !errors.Is(err, auth.ErrSSOControlConflict) {
+			t.Fatalf("clear current-generation snapshot = %v, want conflict", err)
+		}
+		if grants := f.managedGrants(link.ID); len(grants) != 1 {
+			t.Fatalf("stale cleanup removed live grants: %+v", grants)
+		}
+		if err := f.auth.RevokeSSOLink(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, link.ID); err != nil {
+			t.Fatalf("re-revoke first link: %v", err)
 		}
 		if err := f.auth.ClearRevokedLinkGrants(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, link.ID); err != nil {
 			t.Fatalf("clear revoked link grants: %v", err)

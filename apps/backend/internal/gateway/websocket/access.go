@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
+
+var errDeliveryDenied = errors.New("websocket delivery authorization denied")
 
 // Per-user scoping hooks for the WebSocket gateway (opt-in authentication).
 //
@@ -196,10 +199,11 @@ func (g *Gateway) resolvePortProxyCapability(c *gin.Context) bool {
 // traffic for the given owner. Synthetic identities (auth disabled) see
 // everything; unowned workspaces ("" owner) are visible to all.
 func clientMayReceive(client *Client, owner string) bool {
-	if owner == "" || client.identity.Synthetic || client.identity.UserID == "" {
+	identity := client.identitySnapshot()
+	if owner == "" || identity.Synthetic || identity.UserID == "" {
 		return true
 	}
-	return client.identity.UserID == owner
+	return identity.UserID == owner
 }
 
 // clientMayReceiveAny reports whether a client is one of the users allowed to
@@ -210,11 +214,90 @@ func clientMayReceive(client *Client, owner string) bool {
 // client receives only when its user is in the set, so a member who just lost
 // access stops receiving on the next broadcast rather than at disconnect.
 func clientMayReceiveAny(client *Client, allowed map[string]struct{}) bool {
-	if client.identity.Synthetic || client.identity.UserID == "" {
+	identity := client.identitySnapshot()
+	if identity.Synthetic || identity.UserID == "" {
 		return true
 	}
-	_, ok := allowed[client.identity.UserID]
+	_, ok := allowed[identity.UserID]
 	return ok
+}
+
+func (h *Hub) taskAuthorizer(taskID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Task == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Task(ctx, taskID)
+	}
+}
+
+func (h *Hub) sessionAuthorizer(sessionID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Session == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Session(ctx, sessionID)
+	}
+}
+
+func (h *Hub) runAuthorizer(runID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Run == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Run(ctx, runID)
+	}
+}
+
+func (h *Hub) executorAuthorizer(executorID, profileID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.ExecutorConfiguration == nil {
+			return errDeliveryDenied
+		}
+		return h.authPolicy.ExecutorConfiguration(ctx, executorID, profileID)
+	}
+}
+
+func (h *Hub) usersAuthorizer(allowed map[string]struct{}) func(context.Context) error {
+	return func(ctx context.Context) error {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return nil
+		}
+		if _, allowedUser := allowed[identity.UserID]; !allowedUser {
+			return errDeliveryDenied
+		}
+		return nil
+	}
+}
+
+func (h *Hub) ownerAuthorizer(owner string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if owner == "" {
+			return nil
+		}
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return nil
+		}
+		if identity.UserID != owner {
+			return errDeliveryDenied
+		}
+		return nil
+	}
+}
+
+func (h *Hub) identityAuthorizer(userID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return nil
+		}
+		if identity.UserID != userID {
+			return errDeliveryDenied
+		}
+		return nil
+	}
 }
 
 // Chat history is read from the manager-scoped endpoint. Its task and run

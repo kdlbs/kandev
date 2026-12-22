@@ -57,27 +57,26 @@ func (f *refreshFixture) restartAuthService() *auth.Service {
 	}
 	svc.SetNow(f.clockNow)
 	svc.SetSSOTenantGuard(org.ActiveInAuthTransaction)
-	svc.SetOrgStatusChecker(func(ctx context.Context, id string) (bool, error) {
-		tenant, err := f.orgs.Get(ctx, id)
-		if err != nil {
-			return false, err
-		}
-		return tenant.Status == string(org.StatusActive), nil
-	})
-	svc.SetSSOBindingLiveConfig(func(_ context.Context, binding authstore.SSOProviderBinding) (string, string, error) {
+	svc.SetOrgStatusChecker(organizationStatusChecker(f.orgs))
+	svc.SetSSOBindingLiveConfig(func(_ context.Context, binding authstore.SSOProviderBinding) (string, string, string, error) {
 		if f.liveErr != nil {
-			return "", "", f.liveErr
+			return "", "", "", f.liveErr
 		}
 		if (f.liveIssuer != "" && f.liveIssuer != binding.Issuer) ||
 			(f.liveEndpoint != "" && f.liveEndpoint != binding.AuthorizationEndpoint) ||
 			(f.liveClientID != "" && f.liveClientID != binding.ClientID) ||
 			(f.liveGroupClaim != "" && f.liveGroupClaim != binding.GroupClaim) ||
 			(f.liveRef != "" && f.liveRef != binding.ClientSecretRef) {
-			return "", "", errors.New("live binding metadata mismatch")
+			return "", "", "", errors.New("live binding metadata mismatch")
 		}
-		return f.liveDigest, f.liveSlot, nil
+		return f.liveDigest, f.liveSlot, f.livePackageDigest, nil
 	})
 	svc.SetSSOV2Adapter(f.adapter)
+	f.units.SetBindingApprovalChecker(func(ctx context.Context, approval orgunit.ManagedBindingApproval) bool {
+		return svc.SSOBindingLiveApproved(ctx, approval.BindingID, approval.PluginID,
+			approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
+			approval.SlotRevision, approval.BindingRevision)
+	})
 	return svc
 }
 
@@ -170,11 +169,30 @@ func testSSORefreshBindingConfig(t *testing.T, engine string) {
 			t.Fatalf("start before drift: %v", err)
 		}
 		f.liveDigest = "drifted-config"
+		assertManaged(t, managedToken, false)
+		if providers := f.auth.SSOProvidersForLogin(f.ctx); len(providers) != 0 {
+			t.Fatalf("discovery exposed providers while live approval mismatched: %+v", providers)
+		}
 		if _, err := f.auth.FinishSSOV2(f.ctx, f.binding.ID, f.adapter.state, "drifted-finish", started.BrowserSecret, "test", "127.0.0.1", authn.Identity{}); err == nil {
 			t.Fatal("finish succeeded with drifted live approval")
 		}
 		f.liveDigest = "config-digest"
+		assertManaged(t, managedToken, true)
+		if providers := f.auth.SSOProvidersForLogin(f.ctx); len(providers) != 1 {
+			t.Fatalf("discovery providers after live approval restored = %+v, want one", providers)
+		}
+		f.livePackageDigest = "other-package-digest"
+		assertManaged(t, managedToken, false)
+		if providers := f.auth.SSOProvidersForLogin(f.ctx); len(providers) != 0 {
+			t.Fatalf("discovery exposed providers while package digest mismatched: %+v", providers)
+		}
+		f.livePackageDigest = "package-digest"
+		assertManaged(t, managedToken, true)
 		f.liveErr = errors.New("vault unreadable")
+		assertManaged(t, managedToken, false)
+		if providers := f.auth.SSOProvidersForLogin(f.ctx); len(providers) != 0 {
+			t.Fatalf("discovery exposed providers while live config unreadable: %+v", providers)
+		}
 		if _, err := f.auth.StartSSOV2(f.ctx, f.binding.ID, "", authn.Identity{}); err == nil {
 			t.Fatal("start succeeded with unreadable live config")
 		}
@@ -188,6 +206,10 @@ func testSSORefreshBindingConfig(t *testing.T, engine string) {
 			t.Fatalf("start before slot rotation: %v", err)
 		}
 		f.liveSlot = "slot-2"
+		assertManaged(t, managedToken, false)
+		if providers := f.auth.SSOProvidersForLogin(f.ctx); len(providers) != 0 {
+			t.Fatalf("discovery exposed providers after slot rotation: %+v", providers)
+		}
 		if _, err := f.auth.StartSSOV2(f.ctx, f.binding.ID, "", authn.Identity{}); err == nil {
 			t.Fatal("start succeeded after same-slot value rotation")
 		}
@@ -335,6 +357,12 @@ func testSSORefreshBindingConfig(t *testing.T, engine string) {
 		if !binding.Suspended || binding.PendingWriteID != "write-5" {
 			t.Fatalf("failed write state = %+v", binding)
 		}
+		if _, err := f.auth.RetireSSOBinding(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, binding.Revision); !errors.Is(err, auth.ErrSSOControlConflict) {
+			t.Fatalf("retire with pending write = %v, want conflict", err)
+		}
+		if still := f.reloadBinding(); !still.Enabled || !still.Suspended || still.PendingWriteID != "write-5" || still.Revision != binding.Revision {
+			t.Fatalf("retire with pending write changed binding: %+v", still)
+		}
 		assertManaged(t, managedToken, false)
 		if _, err := f.auth.ReapproveSSOBinding(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, binding.Revision); !errors.Is(err, auth.ErrSSOControlConflict) {
 			t.Fatalf("reapprove with pending write = %v, want conflict", err)
@@ -383,6 +411,11 @@ func testSSORefreshBindingConfig(t *testing.T, engine string) {
 			t.Fatalf("stale live approval after restart = %v, want denial", err)
 		}
 		f.liveRef = ""
+		f.livePackageDigest = "other-package-digest"
+		if _, err := restarted.ReapproveSSOBinding(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, suspended.Revision); !errors.Is(err, auth.ErrSSODenied) {
+			t.Fatalf("reapprove with replacement package digest = %v, want denial", err)
+		}
+		f.livePackageDigest = "package-digest"
 		updated, err := restarted.ReapproveSSOBinding(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, suspended.Revision)
 		if err != nil || updated.Suspended {
 			t.Fatalf("fresh approval after restart = %+v err=%v", updated, err)

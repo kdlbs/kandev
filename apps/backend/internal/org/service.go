@@ -288,6 +288,11 @@ func (s *Service) Rename(ctx context.Context, id, name string) (*Org, error) {
 	return s.store.UpdateNameStatus(ctx, id, strings.TrimSpace(name), "")
 }
 
+// HasDeletionIntent reports whether the tenant has a durable deletion marker.
+func (s *Service) HasDeletionIntent(ctx context.Context, id string) (bool, error) {
+	return s.store.HasDeletionIntent(ctx, id)
+}
+
 // Delete removes an organization and all of its data. It requires the caller
 // to type the slug, refuses the last remaining organization, commits durable
 // deletion intent after a reference recheck, runs idempotent cleanup, and
@@ -362,7 +367,9 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	} else if err != nil {
 		return err
 	}
-	return s.store.WithTx(ctx, func(tx *sqlx.Tx) error {
+	var deleted bool
+	var deletedSlug string
+	if err := s.store.WithTx(ctx, func(tx *sqlx.Tx) error {
 		if err := LockTenantMutation(ctx, tx); err != nil {
 			return err
 		}
@@ -389,8 +396,16 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 		if err := s.store.DeleteTx(ctx, tx, id); err != nil {
 			return err
 		}
+		deleted = true
+		deletedSlug = current.Slug
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if deleted {
+		s.log.Info("organization deleted", zap.String("org_id", id), zap.String("slug", deletedSlug))
+	}
+	return nil
 }
 
 func (s *Service) orgHasManagedReferences(ctx context.Context, tx *sqlx.Tx, orgID string) (bool, error) {

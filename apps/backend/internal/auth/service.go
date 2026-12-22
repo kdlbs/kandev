@@ -136,7 +136,7 @@ type Service struct {
 	externalWorkspaceAccess *ExternalWorkspaceAccess
 
 	now                func() time.Time
-	ssoLiveConfig      func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision string, err error)
+	ssoLiveConfig      func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision, packageDigest string, err error)
 	ssoConfigFence     func(context.Context, string, func() error) error
 	revocationNotifier func(context.Context, string)
 }
@@ -195,9 +195,10 @@ func (s *Service) nowTime() time.Time {
 }
 
 // SetSSOBindingLiveConfig installs the host readback that computes the live
-// bound configuration digest and secret slot revision for approval checks.
+// bound configuration digest, secret slot revision and loaded package digest
+// for approval checks.
 func (s *Service) SetSSOBindingLiveConfig(
-	live func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision string, err error),
+	live func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision, packageDigest string, err error),
 ) {
 	s.ssoLiveConfig = live
 }

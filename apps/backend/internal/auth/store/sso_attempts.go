@@ -116,23 +116,33 @@ func createSSOAttemptInTransaction(ctx context.Context, tx *sqlx.Tx, attempt *SS
 		}
 		attempt.StartSequence = sequence
 	}
-	if err := expirePendingSSOAttempts(ctx, tx, attempt.BrowserSHA256); err != nil {
+	var newestPendingSequence int64
+	if err := tx.GetContext(ctx, &newestPendingSequence, tx.Rebind(`SELECT COALESCE(MAX(start_sequence), 0)
+		FROM auth_sso_attempts WHERE browser_sha256 = ? AND status IN ('pending', 'reserved')`),
+		attempt.BrowserSHA256); err != nil {
 		return err
+	}
+	if newestPendingSequence > attempt.StartSequence {
+		attempt.Status = "expired"
+	} else {
+		if err := expirePendingSSOAttempts(ctx, tx, attempt.BrowserSHA256, attempt.StartSequence); err != nil {
+			return err
+		}
+		attempt.Status = "pending"
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_attempts WHERE expires_at < ?`), now.Add(-24*time.Hour)); err != nil {
 		return err
 	}
 	attempt.BrowserGeneration = generation
-	attempt.Status = "pending"
 	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_attempts
 		(id, binding_id, state_sha256, browser_sha256, intent, binding_revision, package_digest, runtime_generation,
 		 nonce, expires_at, browser_generation, predecessor_session_id, predecessor_user_id, credential_revision,
 		 anonymous_marker, status, start_sequence)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`), attempt.ID, attempt.BindingID,
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), attempt.ID, attempt.BindingID,
 		attempt.StateSHA256, attempt.BrowserSHA256, attempt.Intent, attempt.BindingRevision, attempt.PackageDigest,
 		attempt.RuntimeGeneration, attempt.Nonce, attempt.ExpiresAt, attempt.BrowserGeneration,
 		attempt.PredecessorSessionID, attempt.PredecessorUserID, attempt.CredentialRevision, attempt.AnonymousMarker,
-		attempt.StartSequence)
+		attempt.Status, attempt.StartSequence)
 	return err
 }
 
@@ -147,9 +157,10 @@ func ensureSSOBrowserGeneration(ctx context.Context, tx *sqlx.Tx, browserSHA256 
 	return generation, err
 }
 
-func expirePendingSSOAttempts(ctx context.Context, tx *sqlx.Tx, browserSHA256 string) error {
+func expirePendingSSOAttempts(ctx context.Context, tx *sqlx.Tx, browserSHA256 string, sequence int64) error {
 	_, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_attempts SET status = 'expired'
-		WHERE browser_sha256 = ? AND status IN ('pending', 'reserved')`), browserSHA256)
+		WHERE browser_sha256 = ? AND status IN ('pending', 'reserved') AND start_sequence < ?`),
+		browserSHA256, sequence)
 	return err
 }
 

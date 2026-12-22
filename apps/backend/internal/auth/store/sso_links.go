@@ -148,6 +148,63 @@ func (s *Store) HasMappedOrgAdminAt(ctx context.Context, userID, orgID string, n
 
 const ssoManagedDeadline = 8 * time.Hour
 
+// ManagedBindingAuthority pairs one current link authority snapshot with its
+// persisted binding so callers can apply live approval before using it.
+type ManagedBindingAuthority struct {
+	Binding        SSOProviderBinding
+	VerifiedAt     time.Time
+	ValidUntil     time.Time
+	MappedOrgAdmin bool
+}
+
+// ManagedBindingAuthorities lists every binding whose persisted link authority
+// is currently valid for userID in orgID. Callers must still apply live
+// configuration approval before exposing managed projections.
+func (s *Store) ManagedBindingAuthorities(
+	ctx context.Context, userID, orgID string, now time.Time,
+) ([]ManagedBindingAuthority, error) {
+	if userID == "" || orgID == "" {
+		return nil, nil
+	}
+	var rows []struct {
+		BindingID      string    `db:"binding_id"`
+		VerifiedAt     time.Time `db:"verified_at"`
+		ValidUntil     time.Time `db:"valid_until"`
+		MappedOrgAdmin bool      `db:"mapped_org_admin"`
+	}
+	if err := s.ro.SelectContext(ctx, &rows, s.ro.Rebind(`SELECT b.id AS binding_id,
+		a.verified_at, a.valid_until, (l.mapped_org_admin AND a.mapped_org_admin) AS mapped_org_admin
+		FROM auth_sso_links l
+		JOIN auth_sso_bindings b ON b.id = l.binding_id
+		JOIN sso_unit_link_authority a ON a.link_id = l.id AND a.binding_id = l.binding_id
+		JOIN auth_sso_user_watermarks w ON w.user_id = l.user_id
+		JOIN auth_sso_mode m ON m.id = 1 AND m.mode = 'active'
+		WHERE l.user_id = ? AND b.enabled = TRUE AND b.suspended = FALSE
+		AND b.revision = a.binding_revision AND l.link_generation = a.link_generation
+		AND w.generation = a.user_generation AND a.valid_until IS NOT NULL
+		AND a.verified_at <= ? AND a.valid_until > ?
+		AND ((b.scope_kind = 'organization' AND b.org_id <> '' AND b.org_id = ?)
+			OR (b.scope_kind = 'instance' AND b.org_id = ''))
+		ORDER BY b.id`), userID, now.UTC(), now.UTC(), orgID); err != nil {
+		return nil, err
+	}
+	out := make([]ManagedBindingAuthority, 0, len(rows))
+	for _, row := range rows {
+		if !managedAuthorityDeadlineCurrent(row.VerifiedAt, row.ValidUntil, now) {
+			continue
+		}
+		binding, err := getSSOProviderBinding(ctx, s.ro, `b.id = ?`, row.BindingID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ManagedBindingAuthority{
+			Binding: binding, VerifiedAt: row.VerifiedAt.UTC(), ValidUntil: row.ValidUntil.UTC(),
+			MappedOrgAdmin: row.MappedOrgAdmin,
+		})
+	}
+	return out, nil
+}
+
 func managedAuthorityDeadlineCurrent(verifiedAt, validUntil, now time.Time) bool {
 	verifiedAt, validUntil, now = verifiedAt.UTC(), validUntil.UTC(), now.UTC()
 	if !validUntil.After(verifiedAt) || validUntil.Sub(verifiedAt) > ssoManagedDeadline {

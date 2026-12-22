@@ -26,7 +26,10 @@ func managedWriteRecheckNeeded(ctx context.Context) bool {
 	if !ok || identity.Synthetic {
 		return false
 	}
-	return identity.MappedOrgAdmin || !identity.ManagedUntil.IsZero()
+	// A credential captured before a later managed grant has no ManagedUntil
+	// yet; every real caller must still recheck current workspace authority in
+	// the writer transaction.
+	return identity.UserID != ""
 }
 
 // managedScopeAuthorizer returns an in-transaction authority recheck for

@@ -275,8 +275,11 @@ type managedGrantCandidate struct {
 	BindingSuspended         bool           `db:"binding_suspended"`
 	BindingOrgID             string         `db:"binding_org_id"`
 	BindingScopeKind         string         `db:"binding_scope_kind"`
+	BindingPluginID          string         `db:"binding_plugin_id"`
+	BindingPackageDigest     string         `db:"binding_package_digest"`
 	ConfigSHA256             string         `db:"config_sha256"`
 	ApprovedDigest           string         `db:"approved_digest"`
+	BindingSlotRevision      string         `db:"binding_slot_revision"`
 	UserStatus               string         `db:"user_status"`
 	UserOrgID                string         `db:"user_org_id"`
 	UserGeneration           int64          `db:"user_generation"`
@@ -293,8 +296,9 @@ const managedGrantBaseSQL = `SELECT g.binding_id, g.link_id, g.rule_id, g.user_i
 	a.verified_at, a.valid_until, a.link_generation AS authority_link_generation,
 	a.user_generation AS authority_user_generation,
 	b.revision AS current_binding_revision, b.enabled AS binding_enabled, b.suspended AS binding_suspended,
-	b.org_id AS binding_org_id, b.scope_kind AS binding_scope_kind,
-	rev.config_sha256, rev.approved_digest,
+	b.org_id AS binding_org_id, b.scope_kind AS binding_scope_kind, b.plugin_id AS binding_plugin_id,
+	b.package_digest AS binding_package_digest,
+	rev.config_sha256, rev.approved_digest, rev.slot_revision AS binding_slot_revision,
 	u.status AS user_status, u.org_id AS user_org_id,
 	ug.generation AS user_generation, o.status AS org_status,
 	un.org_id AS unit_org_id, un.kind AS unit_kind, un.path AS unit_path
@@ -351,7 +355,7 @@ func (s *Store) eligibleManagedCandidates(
 	if err != nil {
 		return nil, err
 	}
-	return filterEligibleManagedCandidates(candidates, now, tenancyEnabled, placement, units), nil
+	return s.filterEligibleManagedCandidates(ctx, candidates, now, tenancyEnabled, placement, units), nil
 }
 
 func managedCandidateNodeIDs(candidates []managedGrantCandidate, placement managedPlacement) []string {
@@ -367,16 +371,32 @@ func managedCandidateNodeIDs(candidates []managedGrantCandidate, placement manag
 	return uniqueStrings(ids)
 }
 
-func filterEligibleManagedCandidates(
-	candidates []managedGrantCandidate, now time.Time, tenancyEnabled bool, placement managedPlacement, units map[string]unitNode,
+func (s *Store) filterEligibleManagedCandidates(
+	ctx context.Context, candidates []managedGrantCandidate, now time.Time, tenancyEnabled bool,
+	placement managedPlacement, units map[string]unitNode,
 ) []managedGrantCandidate {
 	eligible := make([]managedGrantCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		if managedCandidateEligible(candidate, now, tenancyEnabled, placement, units) {
+		if s.managedCandidateEligible(ctx, candidate, now, tenancyEnabled, placement, units) {
 			eligible = append(eligible, candidate)
 		}
 	}
 	return eligible
+}
+
+func (s *Store) bindingApprovalCurrent(ctx context.Context, candidate managedGrantCandidate) bool {
+	s.mu.RLock()
+	check := s.bindingApproval
+	s.mu.RUnlock()
+	if check == nil {
+		return true
+	}
+	return check(ctx, ManagedBindingApproval{
+		BindingID: candidate.BindingID, PluginID: candidate.BindingPluginID,
+		PackageDigest: candidate.BindingPackageDigest, ConfigSHA256: candidate.ConfigSHA256,
+		ApprovedDigest: candidate.ApprovedDigest, SlotRevision: candidate.BindingSlotRevision,
+		BindingRevision: candidate.CurrentBindingRevision,
+	})
 }
 
 func uniqueStrings(values []string) []string {
@@ -392,14 +412,17 @@ func uniqueStrings(values []string) []string {
 	return out
 }
 
-func managedCandidateEligible(
-	candidate managedGrantCandidate, now time.Time, tenancyEnabled bool, placement managedPlacement, units map[string]unitNode,
+func (s *Store) managedCandidateEligible(
+	ctx context.Context, candidate managedGrantCandidate, now time.Time, tenancyEnabled bool,
+	placement managedPlacement, units map[string]unitNode,
 ) bool {
-	return managedCandidateBaseEligible(candidate, now, tenancyEnabled, units) &&
+	return s.managedCandidateBaseEligible(ctx, candidate, now, tenancyEnabled, units) &&
 		managedCandidatePlacementEligible(candidate, placement, units)
 }
 
-func managedCandidateBaseEligible(candidate managedGrantCandidate, now time.Time, tenancyEnabled bool, units map[string]unitNode) bool {
+func (s *Store) managedCandidateBaseEligible(
+	ctx context.Context, candidate managedGrantCandidate, now time.Time, tenancyEnabled bool, units map[string]unitNode,
+) bool {
 	if !managedAuthorityCurrent(candidate, now) {
 		return false
 	}
@@ -411,6 +434,9 @@ func managedCandidateBaseEligible(candidate managedGrantCandidate, now time.Time
 	}
 	unitOrg := candidate.UnitOrgID.String
 	if !managedCandidateBindingMatches(candidate, unitOrg, tenancyEnabled) {
+		return false
+	}
+	if !s.bindingApprovalCurrent(ctx, candidate) {
 		return false
 	}
 	return managedCandidateTargetValid(candidate, unitOrg, units)
@@ -533,7 +559,7 @@ func (s *Store) managedMembers(ctx context.Context, unitID string, now time.Time
 		return nil, err
 	}
 	placement := managedPlacement{provided: true, workspaceOrgID: destination.OrgID, unitID: destination.ID, unitPath: destination.Path}
-	return filterEligibleManagedCandidates(candidates, now, tenancyEnabled, placement, units), nil
+	return s.filterEligibleManagedCandidates(ctx, candidates, now, tenancyEnabled, placement, units), nil
 }
 
 func (s *Store) inheritedRolesForWorkspaces(
@@ -607,7 +633,7 @@ func (s *Store) managedCandidatesByUnit(
 	if err != nil {
 		return nil, err
 	}
-	eligible := filterEligibleManagedCandidates(candidates, now, tenancyEnabled, managedPlacement{}, units)
+	eligible := s.filterEligibleManagedCandidates(ctx, candidates, now, tenancyEnabled, managedPlacement{}, units)
 	byUnit := make(map[string][]managedGrantCandidate, len(ancestorIDs))
 	for _, candidate := range eligible {
 		byUnit[candidate.UnitID] = append(byUnit[candidate.UnitID], candidate)
@@ -794,8 +820,8 @@ func (s *Store) beginManagedRead(ctx context.Context, path, workspaceOrgID strin
 // managed reports whether managed grants can contribute to this read.
 func (r managedRead) managed() bool { return r.authOn && r.placement.provided }
 
-func (r managedRead) eligible(candidates []managedGrantCandidate) []managedGrantCandidate {
-	return filterEligibleManagedCandidates(candidates, r.now, r.tenancy, r.placement, r.units)
+func (r managedRead) eligible(ctx context.Context, s *Store, candidates []managedGrantCandidate) []managedGrantCandidate {
+	return s.filterEligibleManagedCandidates(ctx, candidates, r.now, r.tenancy, r.placement, r.units)
 }
 
 func (s *Store) ancestorRoles(
@@ -820,7 +846,7 @@ func (s *Store) ancestorRoles(
 	if err != nil {
 		return nil, err
 	}
-	for _, candidate := range read.eligible(candidates) {
+	for _, candidate := range read.eligible(ctx, s, candidates) {
 		out = append(out, candidate.Role)
 	}
 	return out, nil
@@ -877,7 +903,7 @@ func (s *Store) ancestorMemberIDs(
 	if err != nil {
 		return nil, err
 	}
-	for _, candidate := range read.eligible(candidates) {
+	for _, candidate := range read.eligible(ctx, s, candidates) {
 		if !seen[candidate.UserID] {
 			seen[candidate.UserID] = true
 			out = append(out, candidate.UserID)

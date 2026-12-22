@@ -141,7 +141,25 @@ func ActiveInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id string) (bool,
 		}
 		return false, err
 	}
-	return NormalizeStatus(status) == StatusActive, nil
+	if NormalizeStatus(status) != StatusActive {
+		return false, nil
+	}
+	hasMarkerTable, err := db.TableExistsContext(ctx, tx, "org_deletions")
+	if err != nil {
+		return false, err
+	}
+	if hasMarkerTable {
+		var deleting bool
+		if err := tx.GetContext(ctx, &deleting, tx.Rebind(`SELECT EXISTS (
+			SELECT 1 FROM org_deletions WHERE org_id = ?
+		)`), id); err != nil {
+			return false, err
+		}
+		if deleting {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // List returns every organization, default first then by name.

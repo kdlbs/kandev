@@ -704,6 +704,76 @@ func testSSORefreshInvalidation(t *testing.T, engine string) {
 		if workflows := f.countRows(`SELECT COUNT(*) FROM workflows WHERE workspace_id = 'ws-child' AND name = 'at-deadline'`); workflows != 0 {
 			t.Fatalf("deadline write persisted %d rows", workflows)
 		}
+
+		// The deadline can elapse after transaction admission while the auth
+		// guard is held; the commit recheck must reject the write.
+		fourth := f.mustSignIn("", "invalidation-protected-commit-deadline")
+		fourthIdentity, _, _ := f.auth.ResolveSessionToken(f.ctx, fourth.SessionToken, "127.0.0.1")
+		fourthCtx := authn.WithIdentity(f.ctx, fourthIdentity)
+		clock := f.now
+		f.harness.taskRepo.SetManagedWriteTestHooks(nil, func() {
+			f.now = f.now.Add(8 * time.Hour)
+		})
+		if err := create(fourthCtx, "deadline-crossed-before-commit"); err == nil {
+			t.Fatal("protected write succeeded when managed deadline elapsed before commit")
+		}
+		f.harness.taskRepo.SetManagedWriteTestHooks(nil, nil)
+		f.now = clock
+		if workflows := f.countRows(`SELECT COUNT(*) FROM workflows WHERE workspace_id = 'ws-child' AND name = 'deadline-crossed-before-commit'`); workflows != 0 {
+			t.Fatalf("deadline-crossed write persisted %d rows", workflows)
+		}
+
+		// A local credential captured before a later managed grant has a zero
+		// ManagedUntil; it must still recheck newly granted authority inside the
+		// write transaction and reject a write after that grant is revoked.
+		zeroUser := f.createUser("zero-managed-member", f.orgA.ID, usermodels.RoleMember, usermodels.StatusActive)
+		f.createLocalIdentity(zeroUser, "zeropass123")
+		_, zeroBrowser, zeroIdentity := f.loginLocal(zeroUser.Email, "zeropass123")
+		if !zeroIdentity.ManagedUntil.IsZero() {
+			t.Fatalf("pre-grant identity unexpectedly carried managed deadline: %+v", zeroIdentity)
+		}
+		f.adapter.assertion = auth.SSOV2Assertion{
+			Issuer: "https://idp.example", Subject: "zero-managed-subject", Email: zeroUser.Email,
+			EmailVerified: true, DisplayName: "Zero", Groups: []string{"team"},
+		}
+		connectStart, err := f.auth.StartSSOV2Connect(f.ctx, f.binding.ID, zeroBrowser, "zeropass123", zeroIdentity)
+		if err != nil {
+			t.Fatalf("start zero-managed connect: %v", err)
+		}
+		if _, err := f.auth.FinishSSOV2(f.ctx, f.binding.ID, f.adapter.state, "zero-managed-connect",
+			connectStart.BrowserSecret, "test", "127.0.0.1", zeroIdentity); err != nil {
+			t.Fatalf("finish zero-managed connect: %v", err)
+		}
+		f.mustSignIn("", "zero-managed-signin")
+		if role := f.workspaceRole(zeroIdentity, "ws-child"); role != "maintainer" {
+			t.Fatalf("later managed grant role = %q, want maintainer", role)
+		}
+		zeroLink, err := f.authStore.LookupUserSSOLink(f.ctx, f.binding.ID, zeroUser.ID)
+		if err != nil {
+			t.Fatalf("lookup zero-managed link: %v", err)
+		}
+		zeroAdmissionEntered := make(chan struct{}, 1)
+		zeroAdmissionRelease := make(chan struct{})
+		f.harness.taskRepo.SetManagedWriteTestHooks(func() {
+			zeroAdmissionEntered <- struct{}{}
+			<-zeroAdmissionRelease
+		}, nil)
+		writeDone = make(chan error, 1)
+		go func() {
+			writeDone <- create(authn.WithIdentity(f.ctx, zeroIdentity), "zero-managed-revoked")
+		}()
+		<-zeroAdmissionEntered
+		if err := f.auth.RevokeSSOLink(f.ctx, f.adminIdentity, "adminpass123", f.binding.ID, zeroLink.ID); err != nil {
+			t.Fatalf("revoke zero-managed grant: %v", err)
+		}
+		close(zeroAdmissionRelease)
+		if err := <-writeDone; err == nil {
+			t.Fatal("protected write with zero-ManagedUntil context succeeded after later grant revocation")
+		}
+		f.harness.taskRepo.SetManagedWriteTestHooks(nil, nil)
+		if workflows := f.countRows(`SELECT COUNT(*) FROM workflows WHERE workspace_id = 'ws-child' AND name = 'zero-managed-revoked'`); workflows != 0 {
+			t.Fatalf("zero-ManagedUntil revoked write persisted %d rows", workflows)
+		}
 	})
 
 	t.Run("missed-notification", func(t *testing.T) {

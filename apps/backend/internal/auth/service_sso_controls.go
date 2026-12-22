@@ -59,6 +59,16 @@ type SSOControlBinding struct {
 	ApprovedDigest        string              `json:"approved_digest"`
 }
 
+// SSOControlLink is the redacted link readback exposed to local operators.
+type SSOControlLink struct {
+	ID             string `json:"id"`
+	BindingID      string `json:"binding_id"`
+	UserID         string `json:"user_id"`
+	LinkGeneration int64  `json:"link_generation"`
+	MappedOrgAdmin bool   `json:"mapped_org_admin"`
+	ManagedGrants  int    `json:"managed_grants"`
+}
+
 // SSOControlBindings returns only the redacted configuration visible to an
 // independent local password authority.
 func (s *Service) SSOControlBindings(ctx context.Context, actor authn.Identity) ([]SSOControlBinding, error) {
@@ -80,6 +90,50 @@ func (s *Service) SSOControlBindings(ctx context.Context, actor authn.Identity) 
 		return nil, err
 	}
 	return bindings, nil
+}
+
+// SSOControlLinks returns redacted link and managed-grant readback for one
+// binding after the same local authority check as binding listing.
+func (s *Service) SSOControlLinks(
+	ctx context.Context, actor authn.Identity, bindingID string,
+) ([]SSOControlLink, error) {
+	links := make([]SSOControlLink, 0)
+	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		if err := s.checkSSOControlAuthority(ctx, tx, actor, "", false); err != nil {
+			return err
+		}
+		if _, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID); err != nil {
+			return err
+		}
+		var stored []store.SSOLink
+		if err := tx.SelectContext(ctx, &stored, tx.Rebind(`SELECT id, binding_id, issuer, subject, user_id,
+			mapped_org_admin, credential_provenance, created_at, link_generation, last_sequence
+			FROM auth_sso_links WHERE binding_id = ? ORDER BY id`), bindingID); err != nil {
+			return err
+		}
+		ready, err := unitAuthorityTablesReady(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, link := range stored {
+			count := 0
+			if ready {
+				if err := tx.GetContext(ctx, &count, tx.Rebind(`SELECT COUNT(*) FROM sso_unit_grants WHERE link_id = ?`), link.ID); err != nil {
+					return err
+				}
+			}
+			links = append(links, SSOControlLink{
+				ID: link.ID, BindingID: link.BindingID, UserID: link.UserID,
+				LinkGeneration: link.LinkGeneration, MappedOrgAdmin: link.MappedOrgAdmin,
+				ManagedGrants: count,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return links, nil
 }
 
 // WithSSOControlMutation runs one control write under the shared account

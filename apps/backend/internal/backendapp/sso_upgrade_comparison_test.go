@@ -112,7 +112,7 @@ func compareSSOHistoricalToControl(historical, control *ssoSnapshot, historicalR
 	for name, original := range historical.Tables {
 		upgraded := control.Tables[name]
 		allowedColumns := ssoMainlineAddedColumns[name]
-		if err := compareSSOTableWithAdditions(name, original, upgraded, allowedColumns); err != nil {
+		if err := compareSSOComparisonTable(name, original, upgraded, allowedColumns); err != nil {
 			return err
 		}
 		allowedIndexes := map[string]bool(nil)
@@ -178,7 +178,7 @@ func compareSSOUpgradeSnapshots(
 				allowedColumns = ssoCandidateUsageColumns
 			}
 		}
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowedColumns); err != nil {
+		if err := compareSSOComparisonTable(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}
 		if authV2 && name == "auth_sso_audit_events" {
@@ -227,7 +227,35 @@ func compareSSOUpgradeSnapshots(
 	return nil
 }
 
+// compareSSOComparisonTable ignores only the outer kandev_meta version marker
+// row, whose two values are validated explicitly by the caller before this
+// row comparison. Auth and orgunit marker rows stay strict unless a dedicated
+// upgrade comparator validates both marker values first.
+func compareSSOComparisonTable(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
+) error {
+	if name == "kandev_meta" {
+		return compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expected, actual, additions)
+	}
+	return compareSSOTableWithAdditions(name, expected, actual, additions)
+}
+
 func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation) error {
+	return compareSSOTableWithAdditionsRows(name, expected, actual, additions, false)
+}
+
+// compareSSOTableWithAdditionsIgnoringSchemaMarkers is reserved for upgrade
+// comparisons that explicitly validate both marker values. Strict rollback
+// comparisons use compareSSOTableWithAdditions so a removed marker row fails.
+func compareSSOTableWithAdditionsIgnoringSchemaMarkers(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
+) error {
+	return compareSSOTableWithAdditionsRows(name, expected, actual, additions, true)
+}
+
+func compareSSOTableWithAdditionsRows(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation, ignoreMarkers bool,
+) error {
 	allowed := make(map[string]bool, len(additions))
 	for column := range additions {
 		allowed[column] = true
@@ -254,7 +282,10 @@ func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, ad
 			return err
 		}
 	}
-	if !reflect.DeepEqual(ssoProjectedRows(name, expected, expected.Columns), ssoProjectedRows(name, actual, expected.Columns)) {
+	if !reflect.DeepEqual(
+		ssoProjectedRows(name, expected, expected.Columns, ignoreMarkers),
+		ssoProjectedRows(name, actual, expected.Columns, ignoreMarkers),
+	) {
 		return fmt.Errorf("table %s original rows changed", name)
 	}
 	if len(actualSchema) != len(expectedSchema)+len(additions) {
@@ -316,7 +347,7 @@ func ssoColumnSchemaByName(columns []ssoColumnSchema) map[string]ssoColumnSchema
 	return byName
 }
 
-func ssoProjectedRows(table string, data ssoTableData, columns []string) [][]ssoCellValue {
+func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreMarkers bool) [][]ssoCellValue {
 	positions := make([]int, len(columns))
 	byName := make(map[string]int, len(data.Columns))
 	for index, column := range data.Columns {
@@ -327,7 +358,7 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string) [][]sso
 	}
 	rows := make([][]ssoCellValue, 0, len(data.Rows))
 	for _, row := range data.Rows {
-		if ssoIsSchemaVersionRow(table, data.Columns, row) {
+		if ignoreMarkers && ssoIsSchemaVersionRow(table, data.Columns, row) {
 			continue
 		}
 		projected := make([]ssoCellValue, len(positions))

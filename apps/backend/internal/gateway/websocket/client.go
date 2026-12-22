@@ -115,14 +115,18 @@ func NewClient(id string, identity authn.Identity, conn *websocket.Conn, hub *Hu
 	}
 }
 
+func (c *Client) identitySnapshot() authn.Identity {
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	return identity
+}
+
 // dispatchContext returns the hub's lifetime context carrying this client's
 // identity and server-assigned connection ID. The latter is used by
 // connection-bound queue edit leases and never comes from the request payload.
 func (c *Client) dispatchContext() context.Context {
-	c.mu.RLock()
-	identity := c.identity
-	c.mu.RUnlock()
-	return c.dispatchContextFor(identity)
+	return c.dispatchContextFor(c.identitySnapshot())
 }
 
 func (c *Client) dispatchContextFor(identity authn.Identity) context.Context {
@@ -141,9 +145,7 @@ func (c *Client) revalidateIdentity() bool {
 	if c.hub == nil || c.hub.authPolicy.Revalidate == nil {
 		return true
 	}
-	c.mu.RLock()
-	identity := c.identity
-	c.mu.RUnlock()
+	identity := c.identitySnapshot()
 	updated, ok := c.hub.authPolicy.Revalidate(c.dispatchContextFor(identity), identity)
 	if !ok {
 		return false
@@ -329,7 +331,7 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	if err := c.authorizeAction(dispatchCtx, msg.Action, msg.Payload); err != nil {
 		c.logger.Debug("denied out-of-scope action",
 			zap.String("action", msg.Action),
-			zap.String("user_id", c.identity.UserID),
+			zap.String("user_id", c.identitySnapshot().UserID),
 			zap.Error(err))
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
 		return
@@ -407,8 +409,9 @@ type SessionSubscribeRequest struct {
 // authenticated user, or the pre-auth default user for anonymous/synthetic
 // connections (today's single-user behavior).
 func (c *Client) ownUserTopic() string {
-	if c.identity.UserID != "" && !c.identity.Synthetic {
-		return c.identity.UserID
+	identity := c.identitySnapshot()
+	if identity.UserID != "" && !identity.Synthetic {
+		return identity.UserID
 	}
 	return store.DefaultUserID
 }
@@ -538,7 +541,7 @@ func (c *Client) sendSessionData(sessionID string) {
 			c.logger.Error("Failed to marshal session data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -563,7 +566,7 @@ func (c *Client) sendSessionGitData(sessionID string) {
 			c.logger.Error("Failed to marshal session git data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -800,7 +803,7 @@ func (c *Client) handleSessionGitRefresh(msg *ws.Message) {
 			c.logger.Error("failed to marshal session git snapshot", zap.Error(marshalErr))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(req.SessionID))
 	}
 }
 
@@ -881,6 +884,10 @@ func (c *Client) sendMessage(msg *ws.Message) {
 
 func (c *Client) sendBytes(data []byte) bool {
 	return c.enqueueNotification(newOutboundNotification(data, ""))
+}
+
+func (c *Client) sendBytesAuthorized(data []byte, authorize func(context.Context) error) bool {
+	return c.enqueueNotification(newOutboundNotification(data, "").withAuthorizer(authorize))
 }
 
 // sendNotification queues a pre-marshalled notification with its typed action
@@ -1008,9 +1015,7 @@ func (c *Client) WritePump() {
 		return c.revalidateIdentity()
 	}
 	deadlineCh := func() (<-chan time.Time, *time.Timer) {
-		c.mu.RLock()
-		until := c.identity.ManagedUntil
-		c.mu.RUnlock()
+		until := c.identitySnapshot().ManagedUntil
 		if until.IsZero() {
 			return nil, nil
 		}
@@ -1031,6 +1036,16 @@ func (c *Client) WritePump() {
 	writeMessage := func(frame outboundNotification) bool {
 		if !authValid() {
 			return false
+		}
+		if frame.authorize != nil {
+			identity := c.identitySnapshot()
+			if err := frame.authorize(c.dispatchContextFor(identity)); err != nil {
+				c.logger.Debug("dropped unauthorized queued frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
 		}
 		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
@@ -1163,6 +1178,9 @@ func (c *Client) WritePump() {
 		case <-managedCh:
 			if !authValid() {
 				return
+			}
+			if c.hub != nil {
+				c.hub.pruneUnauthorizedSubscriptions(c)
 			}
 			stopManaged()
 			managedCh, managedTimer = deadlineCh()

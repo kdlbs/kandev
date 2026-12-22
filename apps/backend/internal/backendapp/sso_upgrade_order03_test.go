@@ -404,7 +404,7 @@ func compareSSOOrder03Snapshots(
 				}
 			}
 		}
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowed); err != nil {
+		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, allowed); err != nil {
 			return err
 		}
 		if err := checkOrder04AddedColumnValues(name, actual, allowed); err != nil {
@@ -428,6 +428,13 @@ func compareSSOOrder03Snapshots(
 		}
 		if err := validateSSOOrder03AddedTable(name, data, current.Engine); err != nil {
 			return err
+		}
+	}
+	for _, marker := range []string{"auth_sso_schema_version", "sso_unit_grant_schema_version"} {
+		if _, ok := expected.Tables[marker]; ok {
+			if err := validateSSOOrder04Marker(expected, marker, 1); err != nil {
+				return fmt.Errorf("expected %w", err)
+			}
 		}
 	}
 	if _, ok := current.Tables["auth_sso_schema_version"]; ok {

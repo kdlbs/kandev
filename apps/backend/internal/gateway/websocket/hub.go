@@ -457,7 +457,7 @@ func (h *Hub) broadcastToUsers(userIDs []string, msg *ws.Message) {
 		}
 	}
 	h.mu.RUnlock()
-	h.sendToClients(data, recipients, msg.Action)
+	h.sendToClientsAuthorized(data, recipients, msg.Action, h.usersAuthorizer(allowed))
 }
 
 // BroadcastToWorkspaceOrDrop is the fail-closed sibling of
@@ -510,7 +510,7 @@ func (h *Hub) broadcastToOwner(owner string, msg *ws.Message) {
 		}
 	}
 	h.mu.RUnlock()
-	h.sendToClients(data, recipients, msg.Action)
+	h.sendToClientsAuthorized(data, recipients, msg.Action, h.ownerAuthorizer(owner))
 }
 
 // workspaceScopeEnforced reports whether per-user auth is currently on.
@@ -533,7 +533,13 @@ func (h *Hub) getSubscribersLocked(m map[string]map[*Client]bool, id string) []*
 
 // sendToClients delivers a pre-marshalled message to a list of clients.
 func (h *Hub) sendToClients(data []byte, clients []*Client, action string) int {
-	frame := newOutboundNotification(data, action)
+	return h.sendToClientsAuthorized(data, clients, action, nil)
+}
+
+func (h *Hub) sendToClientsAuthorized(
+	data []byte, clients []*Client, action string, authorize func(context.Context) error,
+) int {
+	frame := newOutboundNotification(data, action).withAuthorizer(authorize)
 	queued := 0
 	for _, client := range clients {
 		if client.sendNotificationFrame(frame) {
@@ -564,7 +570,7 @@ func (h *Hub) BroadcastToTask(taskID string, msg *ws.Message) {
 		zap.String("task_id", taskID),
 		zap.String("action", msg.Action),
 		zap.Int("subscriber_count", len(clients)))
-	h.sendToClients(data, clients, msg.Action)
+	h.sendToClientsAuthorized(data, clients, msg.Action, h.taskAuthorizer(taskID))
 }
 
 // getSessionRecipientsLocked returns the deduped set of clients that should
@@ -612,7 +618,7 @@ func (h *Hub) BroadcastToSession(sessionID string, msg *ws.Message) {
 		zap.String("session_id", sessionID),
 		zap.String("action", msg.Action),
 		zap.Int("recipient_count", len(clients)))
-	h.sendToClients(data, clients, msg.Action)
+	h.sendToClientsAuthorized(data, clients, msg.Action, h.sessionAuthorizer(sessionID))
 }
 
 func (h *Hub) authorizedTaskRecipients(taskID string) []*Client {
@@ -684,7 +690,8 @@ func (h *Hub) partitionAuthorized(
 
 // RevalidateUser rechecks every live connection owned by userID after an
 // authority change or delayed revocation notification. Connections whose
-// refreshed authority remains current stay open.
+// refreshed authority remains current stay open; lost topic subscriptions are
+// removed so queued and future frames cannot outlive managed authority.
 func (h *Hub) RevalidateUser(userID string) {
 	if userID == "" || h.authPolicy.Revalidate == nil {
 		return
@@ -692,10 +699,7 @@ func (h *Hub) RevalidateUser(userID string) {
 	h.mu.RLock()
 	clients := make([]*Client, 0)
 	for client := range h.clients {
-		client.mu.RLock()
-		matches := client.identity.UserID == userID
-		client.mu.RUnlock()
-		if matches {
+		if client.identitySnapshot().UserID == userID {
 			clients = append(clients, client)
 		}
 	}
@@ -703,8 +707,89 @@ func (h *Hub) RevalidateUser(userID string) {
 	for _, client := range clients {
 		if !client.revalidateIdentity() {
 			client.closeSend()
+			continue
+		}
+		h.pruneUnauthorizedSubscriptions(client)
+	}
+}
+
+func (h *Hub) pruneUnauthorizedSubscriptions(client *Client) {
+	if client == nil {
+		return
+	}
+	identity := client.identitySnapshot()
+	ctx := client.dispatchContextFor(identity)
+	h.mu.RLock()
+	tasks := mapKeys(client.subscriptions)
+	sessions := mapKeys(client.sessionSubscriptions)
+	for sessionID := range client.sessionFocus {
+		if !client.sessionSubscriptions[sessionID] {
+			sessions = append(sessions, sessionID)
 		}
 	}
+	runs := mapKeys(client.runSubscriptions)
+	h.mu.RUnlock()
+
+	deniedTasks := deniedSubscriptionKeys(ctx, tasks, h.authPolicy.Subscriptions.Task)
+	deniedSessions := deniedSubscriptionKeys(ctx, sessions, h.authPolicy.Subscriptions.Session)
+	deniedRuns := deniedSubscriptionKeys(ctx, runs, h.authPolicy.Subscriptions.Run)
+	if len(deniedTasks)+len(deniedSessions)+len(deniedRuns) == 0 {
+		return
+	}
+	h.mu.Lock()
+	h.removeDeniedSubscriptionsLocked(client, deniedTasks, deniedSessions, deniedRuns)
+	h.mu.Unlock()
+	for _, sessionID := range deniedSessions {
+		h.recomputeSessionMode(sessionID)
+	}
+}
+
+func deniedSubscriptionKeys(
+	ctx context.Context, keys []string, check func(context.Context, string) error,
+) []string {
+	if check == nil {
+		return nil
+	}
+	var denied []string
+	for _, key := range keys {
+		if check(ctx, key) != nil {
+			denied = append(denied, key)
+		}
+	}
+	return denied
+}
+
+func (h *Hub) removeDeniedSubscriptionsLocked(
+	client *Client, deniedTasks, deniedSessions, deniedRuns []string,
+) {
+	for _, taskID := range deniedTasks {
+		if client.subscriptions[taskID] {
+			removeClientFromSubscriberMap(h.taskSubscribers, taskID, client)
+			delete(client.subscriptions, taskID)
+		}
+	}
+	for _, sessionID := range deniedSessions {
+		if client.sessionSubscriptions[sessionID] || client.sessionFocus[sessionID] {
+			removeClientFromSubscriberMap(h.sessionSubscribers, sessionID, client)
+			removeClientFromSubscriberMap(h.sessionMode.focusByClient, sessionID, client)
+			delete(client.sessionSubscriptions, sessionID)
+			delete(client.sessionFocus, sessionID)
+		}
+	}
+	for _, runID := range deniedRuns {
+		if client.runSubscriptions[runID] {
+			removeClientFromSubscriberMap(h.runSubscribers, runID, client)
+			delete(client.runSubscriptions, runID)
+		}
+	}
+}
+
+func mapKeys(values map[string]bool) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	return keys
 }
 
 // BroadcastToUser sends a notification to clients subscribed to a specific user
@@ -719,7 +804,7 @@ func (h *Hub) BroadcastToUser(userID string, msg *ws.Message) bool {
 		zap.String("user_id", userID),
 		zap.String("action", msg.Action),
 		zap.Int("subscriber_count", len(clients)))
-	return h.sendToClients(data, clients, msg.Action) > 0
+	return h.sendToClientsAuthorized(data, clients, msg.Action, h.identityAuthorizer(userID)) > 0
 }
 
 // SendToIdentity sends a notification to every connected client belonging to
@@ -736,7 +821,7 @@ func (h *Hub) SendToIdentity(userID string, msg *ws.Message) int {
 	h.mu.RLock()
 	clients := make([]*Client, 0)
 	for client := range h.clients {
-		if client.identity.UserID == userID {
+		if client.identitySnapshot().UserID == userID {
 			clients = append(clients, client)
 		}
 	}
@@ -745,7 +830,7 @@ func (h *Hub) SendToIdentity(userID string, msg *ws.Message) int {
 		zap.String("user_id", userID),
 		zap.String("action", msg.Action),
 		zap.Int("recipient_count", len(clients)))
-	return h.sendToClients(data, clients, msg.Action)
+	return h.sendToClientsAuthorized(data, clients, msg.Action, h.identityAuthorizer(userID))
 }
 
 // SubscribeToTask subscribes a client to task notifications
@@ -860,7 +945,7 @@ func (h *Hub) BroadcastToRun(runID string, msg *ws.Message) {
 		zap.String("run_id", runID),
 		zap.String("action", msg.Action),
 		zap.Int("subscriber_count", len(clients)))
-	h.sendToClients(data, clients, msg.Action)
+	h.sendToClientsAuthorized(data, clients, msg.Action, h.runAuthorizer(runID))
 }
 
 func (h *Hub) BroadcastToSystemMetrics(msg *ws.Message) {
