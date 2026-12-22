@@ -98,7 +98,7 @@ Keep attribution rejection explicit. Never show a placeholder zero.
 
 ## Verification
 
-Use create-kandev-plugin and the pinned SDK. Extend TestUsageHistoryCanonicalCursorRPCPreparingRefreshDoesNotStartTokscale and bundle timer cases. Trace unrelated decoy files on cold and warm opens. Reject broad fallback even for Refresh. Check desktop and phone rendering in order 03. Bind every attempt to sibling HEAD, complete diff and untracked source hashes plus package SHA-256 in a private receipt. Recheck before integration and independent review because plan.py only hashes core paths. Run in isolated HOME with synthetic sources and preconfigured tool caches.
+Use create-kandev-plugin and the pinned SDK. The recorded pass used the pinned preview SDK at `.kandev-preview-ref` (`646780c2ebfc1aee72c57e29e9b9678f1246d198`) materialized under `.build/preview-646780c2ebfc1aee72c57e29e9b9678f1246d198/pluginsdk` with a temporary `go.mod` replace to the sibling `kandev/pluginsdk`, then ran `make check-format preview-check` and the package assembly commands recorded in the evidence. Extend TestUsageHistoryCanonicalCursorRPCPreparingRefreshDoesNotStartTokscale and bundle timer cases. Trace unrelated decoy files on cold and warm opens. Reject broad fallback even for Refresh. Check desktop and phone rendering in order 03. Bind every attempt to sibling HEAD, complete diff and untracked source hashes plus package SHA-256 in a private receipt. Recheck before integration and independent review because plan.py only hashes core paths. Run in isolated HOME with synthetic sources and preconfigured tool caches.
 
 ```bash
 set -eu

@@ -67,17 +67,21 @@ deadlines report failures with actionable retry, never preparation, and only
 retain an authorized completed saved result. Resolve the exact current target
 through resolveUsageTarget, respect binding and quarantine, check membership and
 revalidate before returning. Pending eligibility is insufficient. Off uses the
-existing verified action and Host recheck, through the same bounded single
-transcript reader rather than an unfiltered CLI report; directory enumeration is
-bounded and decoy payloads are never read. Use only a matching in-memory result
-or a bounded single-transcript read in the action deadline. Check the embedded
-reader's actual file access. Exclude global toolbar.Request loads, broad CLI
-fallback, ownership refresh, imports, submissions and scans. Cancel a
-request-owned read with its caller. Avoid starting another read on every poll:
-bound estimate cache age and size, reuse fresh observations without minting new
-observation times, and refresh stale or explicitly refreshed entries once.
-Unsupported or ambiguous input yields specific availability feedback. Never
-widen access to obtain an estimate.
+existing verified action and Host recheck. For a supported local Codex source it
+uses the same bounded single transcript reader rather than an unfiltered CLI
+report; directory enumeration is bounded, incomplete or ambiguous discovery
+fails closed, and decoy payloads are never read. A custom configured command
+does not disable that scoped reader. If no Codex transcript matches (for example
+another local agent client), keep the existing live-only command path and its
+setup guidance. Use only a matching in-memory result or a bounded
+single-transcript read in the action deadline. Check the embedded reader's
+actual file access. Exclude global toolbar.Request loads, broad CLI fallback,
+ownership refresh, imports, submissions and scans for supported scoped
+estimates. Cancel a request-owned read with its caller. Avoid starting another
+read on every poll: bound estimate cache age and size, reuse fresh observations
+without minting new observation times, and refresh stale or explicitly refreshed
+entries once. Unsupported or ambiguous input yields specific availability
+feedback. Never widen access to obtain an estimate.
 
 Keep saved=false and canonical_pending=true for provisional pending amounts.
 Use an additive explicit estimate indicator in the plugin response and validate

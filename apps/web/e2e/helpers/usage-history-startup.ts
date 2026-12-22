@@ -414,13 +414,55 @@ async function createSeededTranscriptTask(
 }
 async function openSessionCost(page: Page, touch: boolean) {
   const trigger = page.locator("#session-cost-action");
-  if (touch && !(await trigger.isVisible().catch(() => false))) {
-    const more = page.getByRole("button", { name: "More actions", exact: true }).first();
-    await expect(more).toBeVisible({ timeout: 15_000 });
-    await more.tap();
+  const more = page.getByRole("button", { name: "More actions", exact: true });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (await trigger.isVisible().catch(() => false)) {
+      await activate(trigger, touch);
+      return;
+    }
+    const waitMs = attempt === 0 ? 15_000 : 30_000;
+    if (touch) {
+      const moreVisible = await more
+        .waitFor({ state: "visible", timeout: waitMs })
+        .then(() => true)
+        .catch(() => false);
+      if (moreVisible) {
+        await activate(more, true);
+        if (
+          await trigger
+            .waitFor({ state: "visible", timeout: 15_000 })
+            .then(() => true)
+            .catch(() => false)
+        ) {
+          await activate(trigger, touch);
+          return;
+        }
+      }
+    } else if (
+      await trigger
+        .waitFor({ state: "visible", timeout: waitMs })
+        .then(() => true)
+        .catch(() => false)
+    ) {
+      await activate(trigger, touch);
+      return;
+    }
+    // A rare mobile reload can leave a blank document before hydration. Reload
+    // once and wait for the app shell again instead of spending the test on an
+    // empty body.
+    if (attempt === 0) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+    }
   }
   await expect(trigger).toBeVisible({ timeout: 30_000 });
   await activate(trigger, touch);
+}
+
+async function uniqueRefreshControl(page: Page) {
+  const refresh = page.locator("#session-cost-refresh:visible");
+  await expect(refresh).toHaveCount(1, { timeout: 15_000 });
+  await expect(refresh).toBeVisible({ timeout: 15_000 });
+  return refresh;
 }
 
 export function sessionCostPackagePath(): string | undefined {
@@ -509,8 +551,7 @@ export async function exercisePluginRestartScenario(options: {
     await waitForWorkspaceProjectionReady(page, scratch.workspaceId);
     await page.reload();
     await openSessionCost(page, touch);
-    const refresh = page.locator("#session-cost-refresh:visible").first();
-    await expect(refresh).toBeVisible({ timeout: 15_000 });
+    const refresh = await uniqueRefreshControl(page);
     await expect(refresh).toHaveAccessibleName("Refresh");
     await activate(refresh, touch);
     await expect(page.locator("body")).not.toContainText("Live estimate", { timeout: 30_000 });
@@ -557,7 +598,7 @@ export async function exercisePluginRestartScenario(options: {
       { timeout: 20_000 },
     );
     await expect(page.locator("body")).not.toContainText("Saved usage is preparing.");
-    const failedRetry = page.locator("#session-cost-refresh:visible").first();
+    const failedRetry = await uniqueRefreshControl(page);
     await expect(failedRetry).toHaveAccessibleName("Retry");
     await shot(page, testInfo, `${prefix}-failed`);
     await page.unroute(actionRoute);
@@ -567,9 +608,7 @@ export async function exercisePluginRestartScenario(options: {
       { timeout: 30_000 },
     );
     await expect(page.locator("body")).toContainText("$0.02", { timeout: 30_000 });
-    await expect(page.locator("#session-cost-refresh:visible").first()).toHaveAccessibleName(
-      "Refresh",
-    );
+    await expect(await uniqueRefreshControl(page)).toHaveAccessibleName("Refresh");
 
     await page.route(actionRoute, async (route) => {
       await injectLatency(15_000, "exceed the Session Cost action request timeout");
@@ -594,8 +633,7 @@ export async function exercisePluginRestartScenario(options: {
     });
     await shot(page, testInfo, `${prefix}-timeout`);
     await page.unroute(actionRoute);
-    const retry = page.locator("#session-cost-refresh:visible").first();
-    await expect(retry).toBeVisible({ timeout: 15_000 });
+    const retry = await uniqueRefreshControl(page);
     await expect(retry).toHaveAccessibleName("Retry");
     await activate(retry, touch);
     await expect(page.locator("body")).not.toContainText("The session cost request took too long", {
@@ -606,7 +644,7 @@ export async function exercisePluginRestartScenario(options: {
     await expect(page.locator("body")).not.toContainText("Saved usage is updating.", {
       timeout: 30_000,
     });
-    const recoveredRefresh = page.locator("#session-cost-refresh:visible").first();
+    const recoveredRefresh = await uniqueRefreshControl(page);
     await expect(recoveredRefresh).toHaveAccessibleName("Refresh");
     await expect(recoveredRefresh).toBeEnabled({ timeout: 30_000 });
     await shot(page, testInfo, `${prefix}-recovered`);

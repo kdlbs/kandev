@@ -25,8 +25,8 @@ The effective setting has one precedence after a restart: an explicit environmen
 Saving the toggle in Settings does not change running behavior until the next restart.
 After upgrading, restart once with Usage history enabled; Kandev resumes interrupted adoption and publishes surviving eligible history without a toggle cycle, manual data repair, or plugin reinstall.
 Missing source data and erased history remain unavailable.
-While saved preparation is pending, the Session Cost toolbar prefers a still-authorized last saved result and otherwise may show a clearly labeled live estimate that never becomes a saved charge.
-If saved usage is unavailable or times out, the toolbar says so and offers a bounded retry instead of appearing to prepare indefinitely.
+While saved preparation is pending, the Session Cost toolbar prefers a still-authorized last saved result. With a compatible Session Cost plugin release that supports preparation estimates, it may otherwise show a clearly labeled live estimate that never becomes a saved charge; the automatic saved-history recovery described above does not require that plugin release.
+If saved usage is unavailable or times out, a compatible Session Cost plugin release says so and offers a bounded retry instead of appearing to prepare indefinitely.
 
 Live estimates with Usage History off become available when Kandev and the
 Session Cost plugin both ship support for verified live sources. With those

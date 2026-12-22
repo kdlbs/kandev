@@ -264,19 +264,8 @@ func TestUsageHistoryStartupChild(t *testing.T) {
 		writeResult(&usageStartupObservation{Error: err.Error(), ErrorPhase: "provideRepositories"})
 		return
 	}
-	closed := false
-	closeRepos := func() {
-		if closed {
-			return
-		}
-		closed = true
-		for i := len(cleanups) - 1; i >= 0; i-- {
-			if cleanups[i] != nil {
-				_ = cleanups[i]()
-			}
-		}
-	}
-	defer closeRepos()
+	closeRepos := registerRepositoryCleanups(t, cleanups)
+	defer func() { _ = closeRepos.close() }()
 
 	observation := &usageStartupObservation{Worker: repos.usageHistoryControl != nil}
 	id := strings.ReplaceAll(uuid.NewString(), "-", "")
@@ -342,10 +331,8 @@ func usageHistoryRowCount(t *testing.T, pool *db.Pool, table, column, value stri
 func usageHistoryDBRowCount(t *testing.T, conn *sqlx.DB, table, column, value string) int {
 	t.Helper()
 	var count int
-	if err := conn.GetContext(context.Background(), &count,
-		conn.Rebind(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = ?`, table, column)), value); err != nil {
-		return 0
-	}
+	require.NoError(t, conn.GetContext(context.Background(), &count,
+		conn.Rebind(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = ?`, table, column)), value))
 	return count
 }
 

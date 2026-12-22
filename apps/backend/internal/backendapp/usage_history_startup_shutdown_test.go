@@ -346,18 +346,17 @@ func TestUsageHistoryStartupShutdown(t *testing.T) {
 		cfg := engine.freshConfig(startupBoolPtr(true))
 		pool, repos, cleanups, err := provideRepositories(ctx, cfg, nil, "startup-shutdown")
 		require.NoError(t, err)
+		cleanup := registerRepositoryCleanups(t, cleanups)
 		require.NotNil(t, repos.usageHistoryControl)
 		<-fake.store.started
 		require.Greater(t, len(cleanups), 1)
 		// The worker stop is appended last so the reverse cleanup order joins it first.
-		require.NoError(t, cleanups[len(cleanups)-1]())
+		require.NoError(t, cleanup.run(len(cleanups)-1))
 		requireStartupClosed(t, fake.store.joined, "restore must join the active projection worker")
 		var one int
 		require.NoError(t, pool.Writer().GetContext(ctx, &one, `SELECT 1`), "pool must remain open until after the worker joins")
 		for i := len(cleanups) - 2; i >= 0; i-- {
-			if cleanups[i] != nil {
-				require.NoError(t, cleanups[i]())
-			}
+			require.NoError(t, cleanup.run(i))
 		}
 		require.Equal(t, 1, seam.cleanupCalls)
 		require.Error(t, pool.Writer().GetContext(ctx, &one, `SELECT 1`), "pool must close after cleanup")
@@ -373,6 +372,7 @@ func TestUsageHistoryStartupShutdown(t *testing.T) {
 		cfg := engine.freshConfig(startupBoolPtr(true))
 		_, repos, cleanups, err := provideRepositories(ctx, cfg, nil, "startup-shutdown")
 		require.NoError(t, err)
+		cleanup := registerRepositoryCleanups(t, cleanups)
 		control := repos.usageHistoryControl
 		require.NotNil(t, control)
 		<-fake.store.started
@@ -387,9 +387,7 @@ func TestUsageHistoryStartupShutdown(t *testing.T) {
 		require.ErrorIs(t, control.resume(), context.Canceled)
 		require.Equal(t, 1, fake.store.runCount(), "a late E2E resume cannot resurrect a closed projection")
 		for i := len(cleanups) - 1; i >= 0; i-- {
-			if cleanups[i] != nil {
-				require.NoError(t, cleanups[i]())
-			}
+			require.NoError(t, cleanup.run(i))
 		}
 		require.Equal(t, 1, seam.cleanupCalls)
 		restoreAnalytics()
