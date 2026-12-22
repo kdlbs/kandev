@@ -5788,6 +5788,7 @@ func TestStartTaskWithLaunchContextPassesCausingRunID(t *testing.T) {
 		},
 	}
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc.SetTurnService(newServiceBackedMessageCreator(repo).svc)
 	_, err = svc.StartTaskWithLaunchContext(ctx, task.ID, "profile-1", executor.LaunchContext{
 		CausingRunID: "office-run-1",
 		Prompt:       "Run the Office step",
@@ -5795,6 +5796,11 @@ func TestStartTaskWithLaunchContextPassesCausingRunID(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, launchReq)
 	require.Equal(t, "office-run-1", launchReq.CausingRunID)
+	require.NotEmpty(t, launchReq.TurnID)
+	turn, err := repo.GetTurn(ctx, launchReq.TurnID)
+	require.NoError(t, err)
+	require.NotNil(t, turn)
+	require.Equal(t, launchReq.SessionID, turn.TaskSessionID)
 }
 
 func TestStartTaskRecordsDirectWorkflowSourceBindingBeforeLaunch(t *testing.T) {

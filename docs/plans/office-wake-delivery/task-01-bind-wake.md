@@ -104,7 +104,11 @@ changes, manual claim clearing or data migration.
   "apps/backend/internal/orchestrator/executor/executor_resume_clone_transport_test.go",
   "apps/backend/internal/orchestrator/executor/executor_start_ownership_test.go",
   "apps/backend/internal/orchestrator/executor/executor_test.go",
-  "apps/backend/internal/task/repository/sqlite/agent_delivery.go"
+  "apps/backend/internal/task/repository/sqlite/agent_delivery.go",
+  "apps/backend/internal/orchestrator/ceiling_deferred_settlement_test.go",
+  "apps/backend/internal/orchestrator/ceiling_replay_launch_invalid_test.go",
+  "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
+  "apps/backend/internal/orchestrator/task_operations_test.go"
 ],"scenarios":[
 {"id":"retained","ac":["AC-OFFICE-TASKS-001.16"],"owner":"01-bind-wake","setup":"Retain a durable execution, generation, session and one settled instruction","action":"Start a different Office run and turn with changed text, then replay each attempt","expected":"Two immutable rows, one dispatch per wake and no duplicate on replay or recovery","check":"Go executor and lifecycle tests for retained admission and adoption","surfaces":[],"risk":"high","cadence":"early"},
 {"id":"settlement","ac":["AC-OFFICE-TASKS-001.17"],"owner":"01-bind-wake","setup":"Claim a second run on a session with an earlier terminal cause","action":"Force same-ID different bytes before dispatch, deliver FAILED and agent failure in both orders, then retry via Office and replay the old failure","expected":"No conflicting send, exact claim failed with reason, history retained and successor receives one instruction","check":"Go lifecycle failure event and Office service persisted run verdict integration tests","surfaces":[],"cadence":"focused"}
@@ -112,6 +116,10 @@ changes, manual claim clearing or data migration.
 ```
 
 ## Verification
+
+The CI follow-up uses the production turn service in the Office launch and
+deferred replay fixtures. It checks that the launch carries a persisted turn
+and that a workspace failure settles the claimed Office run.
 
 The fixup reproduces a delayed initial dispatch using the previous wake
 reservation. The replacement invalidates the reservation before SQL admission
@@ -137,6 +145,8 @@ and direct UI entry do not change scheduler eligibility in this fix.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./internal/office/service ./internal/backendapp -run '^(TestOfficeWake.*|TestReuseExistingAdoptsWithoutInitialize|TestInitialPromptDeliverySubmissionID.*|TestExistingWorkspaceStart_.*|TestOfficeWakeAdmissionFailureSettlement|TestAgentErrorSessionVerdict_.*|TestResumedOfficeWake.*|TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile|TestLifecycleAdapterExposesInitialDeliverySubmissionBinding|Test.*CausingRun.*|TestAutomationRunIDForLaunch|TestLaunchPreparedSession_(ExistingWorkspace_.*|Success|CommandlessExistingWorkspace_PromotesBeforeStart)|TestInitialPromptFailure.*)$')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/orchestrator ./internal/orchestrator/executor -run '^(TestCeilingReplayWorkspaceFailureFailsBoundOfficeRunAndClearsDeferral|TestStartTaskWithLaunchContextPassesCausingRunID|TestExistingWorkspaceStart_.*|TestLaunchPreparedSession_(ExistingWorkspace_.*|Success|CommandlessExistingWorkspace_PromotesBeforeStart))$')
+(cd apps/backend && golangci-lint run --enable-only nestif --new-from-rev="$(git merge-base HEAD origin/main)" ./internal/orchestrator/executor)
 git diff --check
 ```
 
@@ -344,6 +354,44 @@ Reuse the existing Office verdict and lifecycle dispatch fixtures.
       "~/.cache/kdev-control/runs/office-wake-ci-6094-e7108c99f115/focused-suite.txt": "a84cdd61ad6e6e512e05c450ee10819ae7e9ad83c43e87428c4dbca7a4d56649"
     },
     "resolution": "Restored the original non-Office preparation order and supplied a bound turn to the cold Office launch fixture."
+  },
+  {
+    "id": "retained",
+    "attempt": 7,
+    "revision": "cd75c8726807e3494513b3caef881bff71d2787b+working-tree",
+    "digest": "4dbbde5b59b652de1b372dd6a46255d59f4c30e42e5c71d6aa2dba5493f20aeb",
+    "observed": "The cold Office launch forwarded a persisted turn for the correct session. Retained workspace and promotion tests passed. The focused nestif check passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-tests.log",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-nestif.log",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-ci-fix-local.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-tests.log": "41d92dfa80cbe917afe3436340d679fbc36cc4e5248b85288a9d36b9a9b1bc3d",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-nestif.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-ci-fix-local.log": "a84cdd61ad6e6e512e05c450ee10819ae7e9ad83c43e87428c4dbca7a4d56649"
+    },
+    "resolution": "Wired the turn service into the failing orchestrator fixtures and extracted the existing workspace description update."
+  },
+  {
+    "id": "settlement",
+    "attempt": 6,
+    "revision": "cd75c8726807e3494513b3caef881bff71d2787b+working-tree",
+    "digest": "4dbbde5b59b652de1b372dd6a46255d59f4c30e42e5c71d6aa2dba5493f20aeb",
+    "observed": "The deferred Office replay settled the bound run and cleared its deferral when workspace setup failed. The earlier Office retry and stale-event evidence still applies.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-tests.log",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-nestif.log",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-ci-fix-local.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-tests.log": "41d92dfa80cbe917afe3436340d679fbc36cc4e5248b85288a9d36b9a9b1bc3d",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-round3-nestif.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/office-wake-ci-6094-4dbbde5b59b6/6094-ci-fix-local.log": "a84cdd61ad6e6e512e05c450ee10819ae7e9ad83c43e87428c4dbca7a4d56649"
+    },
+    "resolution": "Wired the turn service into the failing orchestrator fixtures and extracted the existing workspace description update."
   }
 ]
 ```

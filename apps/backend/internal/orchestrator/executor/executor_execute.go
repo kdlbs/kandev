@@ -3902,16 +3902,7 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 			return fmt.Errorf("bind Office wake: %w", err)
 		}
 	} else {
-		// Update the task description in the existing execution so StartAgentProcess picks it up
-		if prompt != "" {
-			if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
-				e.logger.Warn("failed to set execution description for existing workspace",
-					zap.String("session_id", session.ID),
-					zap.String("agent_execution_id", executionID),
-					zap.Error(err))
-				// Non-fatal: agent may start without description
-			}
-		}
+		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
 		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
 	}
 	if request.InitialDeliverySubmissionID != "" {
@@ -3926,6 +3917,18 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 		}
 	}
 	return nil
+}
+
+func (e *Executor) setWorkspacePromptDescription(ctx context.Context, sessionID, executionID, prompt string) {
+	if prompt == "" {
+		return
+	}
+	if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
+		e.logger.Warn("failed to set execution description for existing workspace",
+			zap.String("session_id", sessionID),
+			zap.String("agent_execution_id", executionID),
+			zap.Error(err))
+	}
 }
 
 func admitPreparedWorkspacePrompt(ctx context.Context, executionID, prompt string, request *LaunchAgentRequest) error {
