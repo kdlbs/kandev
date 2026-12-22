@@ -68,6 +68,8 @@ See the [full preview](plan.md#ascii-ui-preview).
     "apps/web/hooks/use-resizable-clarification-overlay.ts",
     "apps/web/hooks/use-resizable-input.ts",
     "apps/web/e2e/tests/chat/mobile-clarification.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts",
+    "apps/web/e2e/tests/task/claude-monitor-lifecycle.helpers.ts",
     "apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts"
   ],
   "scenarios": [
@@ -156,6 +158,8 @@ Short-viewport QA on PR #6079 exposed a 2px question panel at 360 × 800 and a 0
 The localization hook flagged the inline CSS expression. Moved the identical value into a named style constant and repeated the focused unit and browser runs.
 
 Extracted the docked reservation choice to meet the task panel complexity limit. Repeated the 91 unit tests and nine mobile browser cases on the resulting code.
+
+PR #6079 CI follow-up covers the Monitor summary drawer and Copilot restart prompt. Both mobile tests passed three consecutive runs with retries disabled. The full-chat viewport checks and focused unit tests also passed.
 
 ```json
 [
@@ -426,6 +430,64 @@ Extracted the docked reservation choice to meet the task panel complexity limit.
     "review": {
       "phone": {
         "capture": "/root/.cache/kdev-control/runs/compact-dock/short-extracted/360-draft.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The draft and toolbar fit above the simulated keyboard. Dismissing it restores space to the transcript."
+      }
+    }
+  },
+  {
+    "id": "question",
+    "attempt": 6,
+    "resolution": "Rechecked the composer after stabilizing the mobile CI tests.",
+    "revision": "9741ad1e962be7659ca0226119536a3ca58c4b2e (working tree)",
+    "digest": "eb5867baf33f80adee35d7f1f3f7a668ed742c2b95a63c654a7a8ffa23e4ccbb",
+    "observed": "At 330px and 350px visible height the panel retained 48px. The answer and Send were reachable after dismissal and reopening, and submission succeeded.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/unit.log",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/ci.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/320-open.png": "8993d6de80cd265de032209f538e208d7cfc1c68246427b8fa15c016f8e2c75d",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/suite.log": "3667a557c0341b25f221cbccca38ddc4369bb7b855342c31dd32c5f4023ccd57",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/unit.log": "1582f1c8ebd37791fd5960138071f6f2d645399121a44fca34bb1957bfd206b5",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/ci.log": "c909d23d709e431eec07f4bbfe0e419a3467da41aea6d5b534cbc54322cd3089"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/ci-repair/320-open.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can type and send directly without manually scrolling back to the answer.",
+        "visual_verdict": "pass",
+        "visual": "The answer row clears the status controls and the compact queue input. More options fit when the keyboard takes less space."
+      }
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 6,
+    "resolution": "Rechecked the composer after stabilizing the mobile CI tests.",
+    "revision": "9741ad1e962be7659ca0226119536a3ca58c4b2e (working tree)",
+    "digest": "eb5867baf33f80adee35d7f1f3f7a668ed742c2b95a63c654a7a8ffa23e4ccbb",
+    "observed": "The dock remained compact at default text size, fit the editor and toolbar at 20px root text, and preserved the draft through panning and dismissal.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/suite.log",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/unit.log",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/ci.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/360-draft.png": "e4dad1717b4b2664d74de02ad700c20bd563524905e8a21150b88907ebce6be3",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/suite.log": "3667a557c0341b25f221cbccca38ddc4369bb7b855342c31dd32c5f4023ccd57",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/unit.log": "1582f1c8ebd37791fd5960138071f6f2d645399121a44fca34bb1957bfd206b5",
+      "/root/.cache/kdev-control/runs/compact-dock/ci-repair/ci.log": "c909d23d709e431eec07f4bbfe0e419a3467da41aea6d5b534cbc54322cd3089"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/compact-dock/ci-repair/360-draft.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing Send and model controls stay in the same row without extra steps.",
         "visual_verdict": "pass",

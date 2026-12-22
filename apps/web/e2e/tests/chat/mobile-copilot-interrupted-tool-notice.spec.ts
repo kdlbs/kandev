@@ -77,7 +77,10 @@ test.describe("Copilot interrupted tool notice on mobile", () => {
       const initialACP = await waitForCopilotInterruptionACPStartup(fixture.tracePath);
 
       await backend.restart();
-      await testPage.reload();
+      const recovery = testPage.getByTestId("backend-reload-required-alert");
+      await expect(recovery).toBeVisible({ timeout: 30_000 });
+      await recovery.getByRole("button", { name: "Reload page" }).tap();
+      await expect(recovery).toBeHidden({ timeout: 30_000 });
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       await expectFreshCopilotSessionLoad(
