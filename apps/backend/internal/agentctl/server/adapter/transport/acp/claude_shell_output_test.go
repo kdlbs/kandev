@@ -38,6 +38,8 @@ func checkClaudeShellOutputStream(t *testing.T, version string, viaTerminal bool
 	a.backgroundWorkEnabled = true
 	a.normalizer = NewNormalizerWithBackgroundWork(claudeAgentID, true)
 	a.claudeShellOutput.interval = time.Hour
+	var now atomic.Int64
+	a.claudeShellOutput.now = func() time.Time { return time.Unix(0, now.Load()) }
 
 	toolCallID := "toolu_background_output"
 	outputPath := filepath.Join(t.TempDir(), "session-claude", "tasks", "task-output.output")
@@ -83,15 +85,17 @@ func checkClaudeShellOutputStream(t *testing.T, version string, viaTerminal bool
 	require.Equal(t, int64(0), liveOutput.BackgroundWorkOutput.Offset)
 	require.Equal(t, "live output\n", liveOutput.BackgroundWorkOutput.Chunk)
 
+	now.Add(int64(31 * time.Minute))
+	a.claudeShellOutput.pollOnce()
 	require.NoError(t, os.WriteFile(outputPath, []byte("live output\nfinal output"), 0o600))
 	terminal := a.convertToolCallResultUpdate("session-claude", claudeTerminalExitUpdate(toolCallID, nil, nil))
 	require.NotNil(t, terminal)
 	a.sendUpdate(*terminal)
 	finalOutput := receiveClaudeShellAgentEvent(t, a.updatesCh)
-	terminalEvent := receiveClaudeShellAgentEvent(t, a.updatesCh)
 	require.Equal(t, streams.EventTypeBackgroundWorkOutput, finalOutput.Type)
 	require.Equal(t, int64(len("live output\n")), finalOutput.BackgroundWorkOutput.Offset)
 	require.Equal(t, "final output", finalOutput.BackgroundWorkOutput.Chunk)
+	terminalEvent := receiveClaudeShellAgentEvent(t, a.updatesCh)
 	require.Equal(t, streams.EventTypeToolUpdate, terminalEvent.Type)
 	require.Equal(t, streams.RunStateEnded, terminalEvent.BackgroundWork.State)
 }
@@ -425,12 +429,113 @@ func TestClaudeShellOutputFollowerLimits(t *testing.T) {
 	follower.mu.Lock()
 	remaining := len(follower.jobs)
 	follower.mu.Unlock()
-	require.Zero(t, remaining, "jobs with no growth for 30 minutes must leave the map")
+	require.Equal(t, 1, remaining, "only the activated stream should survive silence")
+	follower.finish("session-claude", "work-0")
+	require.Empty(t, events, "finish must not replay the initial chunk")
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("the poller should exit when its job map becomes empty")
 	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-010.10
+func TestClaudeShellOutputFollowerResumesAfterSilence(t *testing.T) {
+	events := make(chan AgentEvent, 8)
+	follower := newClaudeShellOutputFollower(t.Context(), func(event AgentEvent) { events <- event })
+	follower.interval = time.Hour
+	var now atomic.Int64
+	follower.now = func() time.Time { return time.Unix(0, now.Load()) }
+	t.Cleanup(func() {
+		follower.clear()
+		follower.wait()
+	})
+
+	root := t.TempDir()
+	quiet := filepath.Join(root, "quiet.output")
+	active := filepath.Join(root, "active.output")
+	for _, path := range []string{quiet, active} {
+		require.True(t, follower.follow("session", path, path))
+		require.True(t, follower.activate("session", path))
+	}
+	now.Add(int64(29 * time.Minute))
+	require.NoError(t, os.WriteFile(active, []byte("a"), 0o600))
+	follower.pollOnce()
+	require.Equal(t, "a", receiveClaudeShellOutputEvent(t, events).Chunk)
+	now.Add(int64(time.Minute))
+	follower.pollOnce()
+
+	require.NoError(t, os.WriteFile(quiet, []byte("late"), 0o600))
+	require.NoError(t, os.WriteFile(active, []byte("ab"), 0o600))
+	now.Add(int64(2 * time.Second))
+	follower.pollOnce()
+	require.Equal(t, "b", receiveClaudeShellOutputEvent(t, events).Chunk)
+	require.Empty(t, events)
+	// The quiet stream becomes eligible one minute after the idle check.
+	now.Add(int64(58 * time.Second))
+	follower.pollOnce()
+	require.Equal(t, "late", receiveClaudeShellOutputEvent(t, events).Chunk)
+
+	require.NoError(t, os.WriteFile(quiet, []byte("later"), 0o600))
+	now.Add(int64(2 * time.Second))
+	follower.pollOnce()
+	chunk := receiveClaudeShellOutputEvent(t, events)
+	require.Equal(t, "r", chunk.Chunk)
+	require.Equal(t, int64(4), chunk.Offset)
+
+	now.Add(int64(30 * time.Minute))
+	follower.pollOnce()
+	require.NoError(t, os.WriteFile(quiet, []byte("later still"), 0o600))
+	now.Add(int64(2 * time.Second))
+	follower.pollOnce()
+	require.Empty(t, events)
+	follower.clear()
+	follower.finish("session", quiet)
+	require.Empty(t, events, "a cleared stream must ignore a late exit")
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-010.10
+func TestClaudeShellOutputFollowerRejectsReplacedFile(t *testing.T) {
+	for _, mode := range []string{"poll", "exit"} {
+		t.Run(mode, func(t *testing.T) {
+			checkClaudeShellOutputReplacement(t, mode)
+		})
+	}
+}
+
+func checkClaudeShellOutputReplacement(t *testing.T, mode string) {
+	t.Helper()
+	events := make(chan AgentEvent, 4)
+	follower := newClaudeShellOutputFollower(t.Context(), func(event AgentEvent) { events <- event })
+	follower.interval = time.Hour
+	var now atomic.Int64
+	follower.now = func() time.Time { return time.Unix(0, now.Load()) }
+	t.Cleanup(func() {
+		follower.clear()
+		follower.wait()
+	})
+
+	path := filepath.Join(t.TempDir(), "job.output")
+	require.NoError(t, os.WriteFile(path, []byte("start"), 0o600))
+	require.True(t, follower.follow("session", "job", path))
+	require.True(t, follower.activate("session", "job"))
+	follower.pollOnce()
+	require.Equal(t, "start", receiveClaudeShellOutputEvent(t, events).Chunk)
+	now.Add(int64(31 * time.Minute))
+	follower.pollOnce()
+
+	require.NoError(t, os.Rename(path, path+".old"))
+	require.NoError(t, os.WriteFile(path, []byte("different file"), 0o600))
+	if mode == "poll" {
+		now.Add(int64(time.Minute))
+		follower.pollOnce()
+		// Invalidation must also prevent the original file from reattaching.
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.Rename(path+".old", path))
+		require.NoError(t, os.WriteFile(path, []byte("start after invalidation"), 0o600))
+	}
+	follower.finish("session", "job")
+	require.Empty(t, events, "a replaced file invalidates the stream")
 }
 
 func TestClaudeShellOutputFollowerExpiresUnactivatedJobs(t *testing.T) {
