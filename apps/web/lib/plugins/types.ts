@@ -175,8 +175,9 @@ export interface IntegrationSettingsRegistration {
  * "plugin-personal-settings" (a member-visible personal contribution on the
  * plugin's own settings page, before shortcuts and installation settings —
  * receives `PluginPersonalSettingsSlotProps` as `slotProps`) and
- * "plugin-settings" (administrator-only inline UI alongside the settings form.
- * Receives `{ pluginId: string; status: PluginStatus; savedRevision: number }`). Both slots are owner-scoped: the host renders only the
+ * "plugin-settings" (legacy administrator-only inline UI, above the
+ * schema-driven settings form — receives `{ pluginId: string; status:
+ * PluginStatus }`). Both slots are owner-scoped: the host renders only the
  * component registered by the plugin being viewed, so a plugin never appears on
  * another plugin's page and authors don't gate on the current id themselves.
  * "task-card-indicators" (small icon/badge rendered beside the PR status icon
