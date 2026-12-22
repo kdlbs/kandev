@@ -161,6 +161,101 @@ func TestResolverKeepsSecretValuesOutOfDecisionsAndUsesDeliveryOnly(t *testing.T
 	}
 }
 
+func TestResolverExpandsSecretBindingPlaceholdersInHeaders(t *testing.T) {
+	catalogRepo := newCatalogRepositoryFake()
+	catalog := NewCatalogService(catalogRepo)
+	definition, err := catalog.Create(context.Background(), CreateDefinitionInput{
+		WorkspaceID: "workspace-1", RuntimeName: "atlassian", DisplayName: "Atlassian",
+		ExecutionMode: ExecutionModeRemote, Transport: ServerTypeStreamableHTTP,
+		Configuration: MCPServerConfiguration{
+			URL: "https://mcp.example.test/v2/mcp",
+			Headers: map[string]string{
+				"Authorization": "Bearer ${ACCESS_TOKEN}",
+				"X-Combined":    "${ACCESS_TOKEN}:${OTHER_TOKEN}",
+				"X-Undeclared":  "${NOT_BOUND}",
+			},
+		},
+		SecretBindings: []MCPSecretBinding{
+			{InputName: "ACCESS_TOKEN", SecretID: "secret-1"},
+			{InputName: "OTHER_TOKEN", SecretID: "secret-2"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create definition: %v", err)
+	}
+	selectionRepo := newSelectionRepositoryFake()
+	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
+	resolver := NewResolver(catalogRepo, selectionRepo)
+	resolver.SetSecretResolver(func(_ context.Context, request MCPSecretRequest) (string, error) {
+		switch request.InputName {
+		case "ACCESS_TOKEN":
+			return "header-secret-${OTHER_TOKEN}", nil
+		default:
+			return "other-secret", nil
+		}
+	})
+	result, err := resolver.Resolve(context.Background(), ResolutionContext{
+		WorkspaceID: "workspace-1", ProfileID: "profile-1",
+	}, Policy{AllowStreamableHTTP: true})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	headers := result.Servers[0].Headers
+	if headers["Authorization"] != "Bearer header-secret-${OTHER_TOKEN}" {
+		t.Fatalf("Authorization = %q, want single-pass expansion", headers["Authorization"])
+	}
+	if headers["X-Combined"] != "header-secret-${OTHER_TOKEN}:other-secret" {
+		t.Fatalf("X-Combined = %q", headers["X-Combined"])
+	}
+	if headers["X-Undeclared"] != "${NOT_BOUND}" {
+		t.Fatalf("X-Undeclared = %q, want unresolved placeholder preserved", headers["X-Undeclared"])
+	}
+	for _, key := range []string{"ACCESS_TOKEN", "OTHER_TOKEN"} {
+		if _, exists := headers[key]; exists {
+			t.Fatalf("referenced binding %q must not be injected as a separate header: %#v", key, headers)
+		}
+	}
+}
+
+func TestResolverExpandsSecretBindingPlaceholdersInStdioEnv(t *testing.T) {
+	catalogRepo := newCatalogRepositoryFake()
+	catalog := NewCatalogService(catalogRepo)
+	definition, err := catalog.Create(context.Background(), CreateDefinitionInput{
+		WorkspaceID: "workspace-1", RuntimeName: "tools", DisplayName: "Tools",
+		ExecutionMode: ExecutionModeExistingExecutable, Transport: ServerTypeStdio,
+		Configuration: MCPServerConfiguration{
+			Command: "tools-mcp",
+			Env: map[string]string{
+				"API_AUTH": "Bearer ${API_TOKEN}",
+				"PLAIN":    "value",
+			},
+		},
+		SecretBindings: []MCPSecretBinding{{InputName: "API_TOKEN", SecretID: "secret-1"}},
+	})
+	if err != nil {
+		t.Fatalf("create definition: %v", err)
+	}
+	selectionRepo := newSelectionRepositoryFake()
+	selectionRepo.values[selectionRepo.key(SelectionScopeProfile, "workspace-1", "profile-1")] = []string{definition.ID}
+	resolver := NewResolver(catalogRepo, selectionRepo)
+	resolver.SetSecretResolver(func(context.Context, MCPSecretRequest) (string, error) {
+		return "env-secret", nil
+	})
+	result, err := resolver.Resolve(context.Background(), ResolutionContext{
+		WorkspaceID: "workspace-1", ProfileID: "profile-1",
+	}, Policy{AllowStdio: true})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	env := result.Servers[0].Env
+	if env["API_AUTH"] != "Bearer env-secret" || env["PLAIN"] != "value" {
+		t.Fatalf("env = %#v", env)
+	}
+	if _, exists := env["API_TOKEN"]; exists {
+		t.Fatalf("referenced binding must not be injected as a separate env var: %#v", env)
+	}
+}
+
 func TestResolverDoesNotDuplicateTypedSelectionDuringLegacyFallback(t *testing.T) {
 	catalogRepo := newCatalogRepositoryFake()
 	catalog := NewCatalogService(catalogRepo)

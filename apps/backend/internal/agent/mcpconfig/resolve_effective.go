@@ -352,6 +352,10 @@ func serverForDefinition(definition *MCPServerDefinition) (ServerDef, error) {
 }
 
 func (r *Resolver) resolveSecretBindings(ctx context.Context, rc ResolutionContext, definition *MCPServerDefinition, server *ResolvedServer) error {
+	if len(definition.SecretBindings) == 0 {
+		return nil
+	}
+	values := make(map[string]string, len(definition.SecretBindings))
 	for _, binding := range definition.SecretBindings {
 		if r.secretResolve == nil || secrets.IsInternalID(binding.SecretID) {
 			return &MCPSecretResolutionError{
@@ -365,22 +369,77 @@ func (r *Resolver) resolveSecretBindings(ctx context.Context, rc ResolutionConte
 		if err != nil {
 			return &MCPSecretResolutionError{RuntimeName: definition.RuntimeName, InputName: binding.InputName, cause: err}
 		}
-		if rc.ValidateOnly {
-			continue
-		}
-		if definition.Transport == ServerTypeStdio {
-			if server.Env == nil {
-				server.Env = make(map[string]string)
-			}
-			server.Env[binding.InputName] = value
-		} else {
-			if server.Headers == nil {
-				server.Headers = make(map[string]string)
-			}
-			server.Headers[binding.InputName] = value
+		values[binding.InputName] = value
+	}
+	if rc.ValidateOnly {
+		return nil
+	}
+	if definition.Transport == ServerTypeStdio {
+		server.Env = applySecretBindingValues(server.Env, values)
+		return nil
+	}
+	server.Headers = applySecretBindingValues(server.Headers, values)
+	return nil
+}
+
+// applySecretBindingValues expands ${INPUT_NAME} placeholders inside configured
+// header or environment values and injects unreferenced bindings directly under
+// their input name. Expansion is single-pass so a resolved secret containing
+// placeholder syntax is never expanded again.
+func applySecretBindingValues(destination, values map[string]string) map[string]string {
+	used := make(map[string]bool, len(values))
+	if destination == nil {
+		destination = make(map[string]string)
+	}
+	for key, raw := range destination {
+		expanded, referenced := expandSecretPlaceholders(raw, values)
+		destination[key] = expanded
+		for name := range referenced {
+			used[name] = true
 		}
 	}
-	return nil
+	for name, value := range values {
+		if used[name] {
+			continue
+		}
+		destination[name] = value
+	}
+	return destination
+}
+
+func expandSecretPlaceholders(template string, values map[string]string) (string, map[string]bool) {
+	if !strings.Contains(template, "${") {
+		return template, nil
+	}
+	var referenced map[string]bool
+	var builder strings.Builder
+	remaining := template
+	for {
+		start := strings.Index(remaining, "${")
+		if start < 0 {
+			builder.WriteString(remaining)
+			break
+		}
+		end := strings.IndexByte(remaining[start+2:], '}')
+		if end < 0 {
+			builder.WriteString(remaining)
+			break
+		}
+		name := remaining[start+2 : start+2+end]
+		value, ok := values[name]
+		builder.WriteString(remaining[:start])
+		if ok {
+			builder.WriteString(value)
+			if referenced == nil {
+				referenced = make(map[string]bool)
+			}
+			referenced[name] = true
+		} else {
+			builder.WriteString(remaining[start : start+2+end+1])
+		}
+		remaining = remaining[start+2+end+1:]
+	}
+	return builder.String(), referenced
 }
 
 func legacyDefinition(id string, rc ResolutionContext, server ServerDef) *MCPServerDefinition {
