@@ -118,17 +118,17 @@ Use the paired protocol and existing evidence in plan.md. Preserve the measured 
 
 ```json
 {
-  "progress": "Corrected PR validation handoff on head 6238743 and updated baseline historical notice/task private-output command. Fresh isolation test, full 10-test suite and repository validation pass on the updated inputs; recorded three current-head corrected-baseline attempts that all stopped safely before cold-test with scratch removed.",
-  "files": "docs/plans/go-build-diagnostics/baseline.md, task-01-measure.md, plan.md, evidence/16-20, PR #6095 body.",
-  "evidence": "docs/plans/go-build-diagnostics/evidence/16-go-baseline-r4.txt, 17-isolation-r4.txt, 18-attribution-r4.txt, 19-validation-r4.txt, 20-pr-handoff-r4.txt; private run evidence under /root/.cache/kandev/go-build-diagnostics/run-20261222T175841Z-93de798cdd05, run-20261222T180609Z-1fa8075c4c68 and run-20261222T180925Z-589f8615000d.",
-  "remaining": "Corrected full-matrix baseline remains unresolved because shared Go locks, peer build activity and host load above the quiet threshold block admission/boundaries; disk is adequate (~96 GiB on the scratch mount, /tmp is not the scratch mount). Historical baseline rows are preserved with explicit limitations and not relabelled. No retry should run under current contention. Hosted checks for the correction push are pending.",
-  "next": "Coordinate a genuinely quiet window, then run python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 from the repository root (owned private output), verify report/traces/cleanup, and publish only through the explicit guarded --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output path; refresh evidence and implementation handoff. Do not bypass checks, clear shared space or overlap another owner."
+  "progress": "Recorded the remote 16 GB Sprite pilot trial on dedicated Sprite kandev-go-diag-6095: host limits/settings verified, orchestrator pilot stopped safely at unsafe memory pressure before completion, partial evidence retained privately, dedicated Sprite destroyed. Updated baseline notice/task/plan and re-ran isolation, full 10-test suite and validation.",
+  "files": "docs/plans/go-build-diagnostics/baseline.md, task-01-measure.md, plan.md, evidence/21-24, PR #6095 body.",
+  "evidence": "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt, 22-isolation-r5.txt, 23-attribution-r5.txt, 24-validation-r5.txt; private raw evidence under /root/.cache/kandev/go-build-diagnostics/remote-sprite-6095/.",
+  "remaining": "Corrected full-matrix baseline remains unresolved: the 16 GB Sprite orchestrator pilot reached unsafe memory pressure during cold build before completion (MemAvailable 402 MiB, cgroup peak 6.84 GiB, max individual process RSS 6.83 GB, no OOM/swap; owned scratch removed). Full matrix was not started; historical baseline limitations remain preserved without relabelling; dedicated Sprite was released. Hosted checks for the correction push are pending.",
+  "next": "Report the memory-pressure blocker and request a memory-safe configuration or different authorized resource from parent/reviewer; do not retry blindly, bypass safeguards, or start heavy shared-host work. If authorized, run the corrected private-output command with appropriate settings, verify warm removal vs unchanged retention, fixture recipes/lists, actual variant invalidations vs consumers, and same vs changed timestamp link traces, then publish through the guarded output path and refresh evidence/handoff."
 }
 ```
 
 ## Results
 
-Original implementation attempt and review correction attempts are preserved below; correction pass 4 is appended. The PR validation handoff was corrected on head `6238743` via GitHub REST PATCH, preserving user edits and all walkthrough/cubic/preview markers: it now records the current head, ten passing tests, explicit historical timing limitations, the unresolved corrected baseline and reproducible private-output command. The baseline historical notice and task verification command were corrected to match: disk is adequate (~96 GiB on the scratch mount; `/tmp` is not the scratch mount), and shared Go locks, peer activity and load above the quiet threshold blocked the three current-head attempts (`20261222T175841Z-93de798cdd05`, `20261222T180609Z-1fa8075c4c68`, `20261222T180925Z-589f8615000d`), all safely stopped before the cold test with partial evidence retained privately and owned scratch removed. Corrected full-matrix rows remain open rather than fabricated or relabelled; no retry was started under current contention. Raw traces, logs and partial observations remain private outside Git.
+Original implementation attempt and review correction attempts are preserved below; correction pass 5 is appended. The parent-endorsed remote 16 GB Sprite trial ran on a dedicated isolated Sprite (`kandev-go-diag-6095`) and verified host limits, toolchain, clean head `372e921f74ec8586e2b2acf72a00fc0069d186bc`, subprocess flags/environment and module cache before timing. The orchestrator-only pilot stopped safely on unsafe memory pressure during the cold build (MemAvailable 402 MiB below the 512 MiB monitor threshold; cgroup peak 6.84 GiB; max individual process RSS 6.83 GB; no OOM events or swap; build elapsed 509.79s, exit 143), with owned scratch removed and partial evidence retained privately. The full matrix was not started, so corrected full-matrix rows remain open and no rows were fabricated or relabelled; the historical baseline limitations remain explicit and the constrained Sprite attempt is not directly comparable with historical local timings. The dedicated Sprite was destroyed after evidence pull. Fresh isolation and full 10-test suite pass; repository validation evidence is in `evidence/24-validation-r5.txt`.
 
 ```json
 [
@@ -334,6 +334,54 @@ Original implementation attempt and review correction attempts are preserved bel
     "verdict": "blocked",
     "proof_kind": "local",
     "resolution": "Corrected PR validation handoff and baseline/task documentation verified; corrected full-matrix baseline remains open because shared Go locks, peer activity and host load block admission/boundaries despite adequate disk. Coordinate a genuinely quiet window without bypass or overlap."
+  },
+  {
+    "id": "isolation",
+    "attempt": 5,
+    "revision": "review correction r5 + remote Sprite trial evidence inputs",
+    "digest": "d51f5043cd807f1e4284dd473446c6a0efcb76b7818cfa9501a2eea12b02703c",
+    "observed": "Correction pass 5 passed focused isolation test after recording the remote Sprite trial evidence and updating the historical baseline notice; full 10-test suite and repository validation passed on the updated inputs.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/22-isolation-r5.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/22-isolation-r5.txt": "be57b4e0c75d7c336c7fec8645f8bee9bcabca57c2282a407a50bba2cd7d8b30"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran isolation proof after remote Sprite trial evidence update; isolation test passed."
+  },
+  {
+    "id": "attribution",
+    "attempt": 5,
+    "revision": "review correction r5 + remote Sprite trial evidence inputs",
+    "digest": "d51f5043cd807f1e4284dd473446c6a0efcb76b7818cfa9501a2eea12b02703c",
+    "observed": "Correction pass 5 full suite passed 10 tests on the updated inputs including remaining-budget boundary, attribution, dual-target, group-lifetime, output-integrity, boundary and timestamp regressions.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/23-attribution-r5.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/23-attribution-r5.txt": "ca71db46a222e955c44682aaa944ebb2ac5df8e18cd1b9613d9600ff0a7127ab"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran full suite after remote Sprite trial evidence update; 10 tests passed."
+  },
+  {
+    "id": "go-baseline",
+    "attempt": 5,
+    "revision": "review correction r5 + remote Sprite trial evidence inputs",
+    "digest": "d51f5043cd807f1e4284dd473446c6a0efcb76b7818cfa9501a2eea12b02703c",
+    "observed": "Parent-endorsed remote 16 GB Sprite trial ran on dedicated Sprite kandev-go-diag-6095 (8 CPU, ~16 GB RAM, no swap, 99 GiB overlay scratch, Go 1.26.0 linux/amd64 CGO=1, clean head 372e921f74ec8586e2b2acf72a00fc0069d186bc) with effective GOFLAGS=-p=1 -trimpath -mod=readonly, GOMAXPROCS=2, GOMEMLIMIT=10GiB verified in actual subprocess environment. Orchestrator-only pilot (run 20261222T200304Z-8bf2826e9bd5) stopped safely at unsafe memory pressure during cold build: MemAvailable 402 MiB below 512 MiB monitor threshold, cgroup peak 6.84 GiB, max individual process RSS 6.83 GB, no OOM events, no swap, build elapsed 509.79s, exit 143, children_exited=true, owned scratch removed, partial evidence retained privately. Full matrix was not started; corrected full-matrix rows remain open and no relabelled rows produced. Dedicated Sprite destroyed after evidence pull; sanitized evidence and hashes recorded in evidence/21.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/21-remote-sprite-pilot.txt": "164289bb8fb6687c8a944dfe6b69b6f2d90627b4b465e717be5eb37011cf709a"
+    },
+    "verdict": "blocked",
+    "proof_kind": "local",
+    "resolution": "Remote 16 GB Sprite pilot stopped safely on unsafe memory pressure before completion; corrected full matrix remains unresolved and requires a memory-safe configuration or different authorized resource, not a blind retry or bypass."
   }
 ]
 ```
