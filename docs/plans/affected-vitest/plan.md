@@ -160,6 +160,16 @@ and isolate global/system Git configuration. Evidence files 07 and 08 preserve
 the second red/green regression run, and the replay summary is refreshed after
 the fixes.
 
+Third review correction: promotion eligibility now requires the conservative
+selection to be a verified, nonempty strict subset of the current discovery
+catalog; full fallback (all discovered modules selected, zero excluded cases),
+empty selections and selections containing identities outside discovery are
+ineligible, while the legitimate narrow strict subset remains eligible.
+Evidence files 10 and 11 preserve the third red/green regression run, and 12
+records the refreshed offline replay showing all three full-fallback PR
+samples at `promotionEligible=false` with no missed failures and no meaningful
+reduction.
+
 ## Risks
 
 Native traversal may exhaust memory or omit runtime imports. Distinguish an

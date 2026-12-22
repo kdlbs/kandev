@@ -208,11 +208,20 @@ runner savings; Git helpers clear every inherited `GIT_*` override and isolate
 global/system Git configuration. Evidence files 07 and 08 preserve the second
 red/green regression run, and 09 records the refreshed replay.
 
+Third review correction: promotion eligibility requires a verified, nonempty
+strict subset of the full discovery catalog for the conservative selection.
+Full fallback with zero excluded cases, empty selections and selections with
+identities outside discovery return `promotionEligible=false`; a narrower
+native result with full conservative selection is negative, while a
+legitimate narrow strict subset remains positive. Evidence files 10 and 11
+preserve the third red/green regression run, and 12 records the refreshed
+offline replay with all three PR samples at `promotionEligible=false`.
+
 ### Hashed receipts
 
 Preserved first failures and TDD red/green evidence are under
 `docs/plans/affected-vitest/evidence/`. The current receipt digest is
-`456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410` and covers all five scenarios with final verdict `pass`.
+`dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085` and covers all five scenarios with final verdict `pass`.
 
 ```json
 [
@@ -467,6 +476,95 @@ Preserved first failures and TDD red/green evidence are under
       "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
       "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a",
       "docs/plans/affected-vitest/evidence/09-review2-replay-summary.txt": "7d466ce5812666d6f6f7ef040d9c5d46fb6879131b99718d6362ff1373558fd4"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolated-source",
+    "attempt": 4,
+    "revision": "e0c67f9a2ff + third review selection guard working tree",
+    "digest": "dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085",
+    "observed": "Full affected-vitest and timing suite passed with the strict catalog-subset promotion guard; isolated-source still matched direct and transitive consumers, excluded ANSI, stayed a strict subset of 3,862 modules and retained conservative full fallback.",
+    "resolution": "Reran the complete affected-vitest and timing suite and workflow contract after the promotion guard.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt": "60f2e94857fb9d4e293d04e386a411e0373e745ebc379e646da5c934be3ee79c",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "native-candidate",
+    "attempt": 4,
+    "revision": "e0c67f9a2ff + third review selection guard working tree",
+    "digest": "dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085",
+    "observed": "Draft and ready multi-project merges retained earlier consumers, aliases, literal lazy imports and changed test instances; the strict subset guard did not alter discovery selection.",
+    "resolution": "Reran the complete affected-vitest and timing suite and workflow contract after the promotion guard.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt": "60f2e94857fb9d4e293d04e386a411e0373e745ebc379e646da5c934be3ee79c",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "broad-fallback",
+    "attempt": 4,
+    "revision": "e0c67f9a2ff + third review selection guard working tree",
+    "digest": "dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085",
+    "observed": "Broad fallback, host-importer counts, proof boundaries, checkout verification, worker isolation and Git override clearing remain unchanged; full tests passed.",
+    "resolution": "Reran the complete affected-vitest and timing suite and workflow contract after the promotion guard.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt": "60f2e94857fb9d4e293d04e386a411e0373e745ebc379e646da5c934be3ee79c",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "seeded-misses",
+    "attempt": 4,
+    "revision": "e0c67f9a2ff + third review selection guard working tree",
+    "digest": "dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085",
+    "observed": "Repeated failures, hook-only module failures, excluded recoveries and incomplete shards remain distinct and block promotion; the strict subset guard preserves legitimate narrow selections.",
+    "resolution": "Reran the complete affected-vitest and timing suite and workflow contract after the promotion guard.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt": "60f2e94857fb9d4e293d04e386a411e0373e745ebc379e646da5c934be3ee79c",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replay-cost",
+    "attempt": 4,
+    "revision": "e0c67f9a2ff + third review selection guard working tree",
+    "digest": "dfcce392251a1b04e27700d4f82d7ac87f2e01865fba356a1ea7f65b5d097085",
+    "observed": "Promotion eligibility now rejects full conservative selection with a narrower native result, empty selections and selections outside discovery, while a legitimate narrow strict subset remains eligible. Refreshed offline replay kept 3 PR samples complete with no missed failures and all at promotionEligible=false (selectedModules=3862, excludedCases=0), 5 controls full fallback, host sole 3/concurrent 2, and no meaningful reduction.",
+    "resolution": "Required a verified, nonempty strict subset of full discovery for conservative promotion eligibility, explicitly excluded full fallback, added red/green regressions and refreshed the offline replay summary.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/10-review3-red.txt",
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt",
+      "docs/plans/affected-vitest/evidence/12-review3-replay-summary.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/10-review3-red.txt": "d59af6851070457b827975b57080fbce8dbc164cd21f25ac208f14a208b534e5",
+      "docs/plans/affected-vitest/evidence/11-review3-green.txt": "60f2e94857fb9d4e293d04e386a411e0373e745ebc379e646da5c934be3ee79c",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a",
+      "docs/plans/affected-vitest/evidence/12-review3-replay-summary.txt": "3c51ac14bf087d310683f4cd4bd5f0c232057495a0df2fc2dc004292827af805"
     },
     "verdict": "pass"
   }

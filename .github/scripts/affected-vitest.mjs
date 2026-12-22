@@ -3099,6 +3099,16 @@ export function analyzeShardReports({
   const nativeProposal = compareSelection(nativeSelection, "native");
   const conservativeProposal = compareSelection(conservativeSelection, "conservative");
   const completeWithProposals = complete && conservativeProposal.available;
+  const catalogIdentities = new Set((normalizedCatalog?.entries ?? []).map((entry) => entry.identity));
+  const conservativeSelectionSet = Array.isArray(conservativeSelection) ? new Set(conservativeSelection) : null;
+  const conservativeStrictCatalogSubset = Boolean(
+    completeWithProposals &&
+    normalizedCatalog &&
+    conservativeSelectionSet &&
+    conservativeSelectionSet.size > 0 &&
+    conservativeSelectionSet.size < catalogIdentities.size &&
+    [...conservativeSelectionSet].every((identity) => catalogIdentities.has(identity)),
+  );
   const missedFailures = completeWithProposals ? conservativeProposal.missedTerminalFailures : null;
   const excludedRecoveryUnion = completeWithProposals
     ? (() => {
@@ -3170,7 +3180,7 @@ export function analyzeShardReports({
     excludedTerminalFailures: completeWithProposals ? conservativeProposal.excludedTerminalFailures : null,
     excludedRecoveries: excludedRecoveryUnion,
     promotionEligible: completeWithProposals && !runFailed && missedFailures.length === 0 &&
-      !hasExcludedRecovery &&
+      !hasExcludedRecovery && conservativeStrictCatalogSubset &&
       nativeProposal.available && nativeProposal.missedTerminalFailures.length === 0,
   };
 }

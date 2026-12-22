@@ -1188,6 +1188,52 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
   assert.equal(blockedSummary.inconclusive.count, 1);
 });
 
+test("promotion eligibility requires a verified nonempty strict subset of full discovery", () => {
+  const { fixture } = costFixture();
+  const catalogIdentities = fixture.catalog.map((entry) => entry.identity);
+  const analyze = (selection) => analyzeShardReports({
+    pairs: fixture.pairs,
+    snapshot: fixture.snapshot,
+    catalog: fixture.catalog,
+    selection,
+  });
+
+  const narrow = analyze({
+    native: [catalogIdentities[0]],
+    conservative: [catalogIdentities[0]],
+  });
+  assert.equal(narrow.complete, true, JSON.stringify(narrow.unknowns));
+  assert.equal(narrow.verdict, "complete-no-misses");
+  assert.equal(narrow.proposals.conservative.excludedCases, 3);
+  assert.equal(narrow.promotionEligible, true);
+
+  const fullFallback = analyze({
+    native: [catalogIdentities[0]],
+    conservative: catalogIdentities,
+  });
+  assert.equal(fullFallback.complete, true, JSON.stringify(fullFallback.unknowns));
+  assert.equal(fullFallback.verdict, "complete-no-misses");
+  assert.equal(fullFallback.proposals.conservative.selectedModules, catalogIdentities.length);
+  assert.equal(fullFallback.proposals.conservative.excludedCases, 0);
+  assert.equal(fullFallback.proposals.conservative.missedTerminalFailures.length, 0);
+  assert.equal(fullFallback.promotionEligible, false);
+
+  const emptySelection = analyze({
+    native: [catalogIdentities[0]],
+    conservative: [],
+  });
+  assert.equal(emptySelection.complete, true, JSON.stringify(emptySelection.unknowns));
+  assert.equal(emptySelection.proposals.conservative.excludedCases, 4);
+  assert.equal(emptySelection.promotionEligible, false);
+
+  const unverifiedSelection = analyze({
+    native: [catalogIdentities[0]],
+    conservative: [catalogIdentities[0], "node:src/not-in-discovery.test.ts"],
+  });
+  assert.equal(unverifiedSelection.complete, true, JSON.stringify(unverifiedSelection.unknowns));
+  assert.equal(unverifiedSelection.promotionEligible, false);
+});
+
 function createPolicyFixture() {
   const root = makeTemp("kandev-affected-vitest-policy-");
   const apps = path.join(root, "apps");
