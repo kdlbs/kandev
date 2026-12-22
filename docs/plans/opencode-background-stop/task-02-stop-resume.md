@@ -482,3 +482,19 @@ artifacts and strict WebSocket checks. Captures are private local evidence.
   }
 ]
 ```
+
+## PR review follow-up
+
+The scheduled ACP v1 owner now receives Stop while it holds the prompt gate.
+ACP v2 treats resume failure as a retryable admission failure. The runtime
+rejects stale control requests after a foreground prompt, and automatic queue
+drain preserves a pause tied to the latest manual stop. A mutation requires
+provider confirmation before the UI changes state.
+
+Focused Go checks also cover `adapter/transport/acpv2`,
+`adapter/transport/shared`, `agent/runtime/lifecycle` and `task/service`.
+The cancellation proof combines adapter acknowledgement, orchestrator waiter
+and settlement checks, and native CLI interruption. Recovery proof combines
+repository stop identity, queue tests, and an isolated CLI process restart.
+There is no single end-to-end test that reopens both stores and replays the
+whole queue while the native provider restarts.

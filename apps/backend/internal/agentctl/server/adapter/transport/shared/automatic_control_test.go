@@ -43,6 +43,10 @@ func TestWakeupControlOwnerAndResume(t *testing.T) {
 	failed = false
 	require.NoError(t, c.BeforeUserPrompt(ctx, b))
 	require.Equal(t, "enabled", state)
+	state = "available"
+	got, err := act("stop", "inspect")
+	require.NoError(t, err)
+	require.Equal(t, "none", got)
 	_, err = act("stop", "paused")
 	require.Error(t, err)
 }

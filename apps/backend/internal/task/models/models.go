@@ -2641,6 +2641,8 @@ const (
 // String returns the underlying string value for the review status.
 func (r ReviewStatus) String() string { return string(r) }
 
+const OpenCodeWakeupMetadataKey = "opencode_wakeups"
+
 // TaskSessionState represents the state of an agent session
 type TaskSessionState string
 

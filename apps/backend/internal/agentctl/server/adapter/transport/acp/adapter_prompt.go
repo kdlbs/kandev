@@ -788,20 +788,12 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
 	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
-		select {
-		case a.promptGate <- struct{}{}:
-			handled, err := a.InterruptAutomatic(ctx, b)
-			if handled && err == nil {
-				a.cancelAsyncTurnComplete(b.NativeSessionID)
-				a.prepareSessionCancel(b.NativeSessionID)
-				a.cancelActiveToolCalls(b.NativeSessionID)
-			}
-			<-a.promptGate
-			if handled {
+		if a.OpenCodePluginScheduledTurnActive() {
+			if handled, err := a.InterruptAutomatic(ctx, b); handled {
 				return err
 			}
-		default:
-			return errors.New("foreground prompt admission in progress")
+		} else if handled, err := a.cancelUnpromptedOpenCode(ctx, b); handled {
+			return err
 		}
 	}
 	a.mu.RLock()

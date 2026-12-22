@@ -961,8 +961,10 @@ var AutomaticControl = class {
     }
   }
   async pendingWake(id) {
-    if ([...this.shells.values()].includes(id)) return true;
+    const liveShell = () => [...this.shells.values()].includes(id);
+    if (liveShell()) return true;
     const jobs = await this.runtime.experimental?.automation?.list({ sessionID: id }).catch(() => void 0);
+    if (liveShell()) return true;
     return jobs?.some(
       (job) => job.sessionID === id && job.status === "active" && job.action?.type === "prompt" && (job.action.to === void 0 || job.action.to.session === id) && typeof job.nextDueAt === "number"
     );
@@ -1000,10 +1002,8 @@ var AutomaticControl = class {
     }
   }
   async check(id, source, callID) {
-    const restored = !this.binding && await this.runtime.storage.get("pause:" + id) === true;
-    if (restored && !this.binding) this.activePause = id;
+    if (this.activePause !== id && await this.runtime.storage.get("pause:" + id) !== true) return;
     const b = this.binding;
-    if (this.activePause !== id && !(restored && !b)) return;
     if (source === "model") this.lastBlocked = id;
     if (b?.nativeSessionId === id) this.emit(b, "control.blocked", source);
     throw new Error(callID ? marker + ":" + callID : marker);

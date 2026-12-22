@@ -85,11 +85,6 @@ func (p *admittedPrompt) run(ctx context.Context) error {
 	defer p.cleanup()
 	a := p.adapter
 	turn := p.turn
-	if b, ok := a.OpenCodePluginScheduledBinding(); ok {
-		if err := a.BeforeUserPrompt(ctx, b); err != nil {
-			return a.rejectPrompt(turn, err)
-		}
-	}
 	if token := a.beginContextWindowTurn(string(turn.session), turn.generation); token != 0 {
 		a.mu.Lock()
 		turn.contextTurnToken = token
@@ -148,6 +143,12 @@ func (a *Adapter) AdmitPrompt(
 	}
 	admitted := &admittedPrompt{
 		adapter: a, turn: turn, blocks: blocks, releaseForeground: releaseForeground,
+	}
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			admitted.cleanup()
+			return nil, nil, fmt.Errorf("%w: OpenCode wakeup resume: %v", streams.ErrPromptAdmissionDeferred, err)
+		}
 	}
 	return admitted.run, admitted.abort, nil
 }

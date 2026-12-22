@@ -282,8 +282,6 @@ func (s *Service) executeWakeupAction(ctx context.Context, sessionID string, req
 	return s.dispatchWakeupChange(ctx, reader, session, stop, req)
 }
 
-const wakeupKey = "opencode_wakeups"
-
 type wakeupRepository interface {
 	LatestManualStop(context.Context, string) (string, error)
 	SetSessionMetadataKeyIfAbsent(context.Context, string, string, any) (bool, error)
@@ -293,7 +291,7 @@ type wakeupRepository interface {
 // Inspection uses the cancellation message ID. Mutations echo the last
 // confirmed revision so another tab cannot replay a superseded choice.
 func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepository, session *models.TaskSession, stop string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
-	previous, _ := session.Metadata[wakeupKey].(map[string]any)
+	previous, _ := session.Metadata[models.OpenCodeWakeupMetadataKey].(map[string]any)
 	revision := stop
 	if previous["stop"] == stop {
 		revision, _ = previous["revision"].(string)
@@ -310,9 +308,9 @@ func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepositor
 		var stored bool
 		var err error
 		if previous == nil {
-			stored, err = repo.SetSessionMetadataKeyIfAbsent(ctx, session.ID, wakeupKey, pending)
+			stored, err = repo.SetSessionMetadataKeyIfAbsent(ctx, session.ID, models.OpenCodeWakeupMetadataKey, pending)
 		} else {
-			stored, err = repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, wakeupKey, previous, pending)
+			stored, err = repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, models.OpenCodeWakeupMetadataKey, previous, pending)
 		}
 		if !stored || err != nil {
 			return rejected, err
@@ -335,7 +333,7 @@ func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepositor
 		pending = previous
 	}
 	applied := map[string]any{"revision": revision, "stop": stop, "mode": resp.Wakeups}
-	updated, err := repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, wakeupKey, pending, applied)
+	updated, err := repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, models.OpenCodeWakeupMetadataKey, pending, applied)
 	if !updated || err != nil {
 		resp.Success = false
 		resp.Uncertain = true

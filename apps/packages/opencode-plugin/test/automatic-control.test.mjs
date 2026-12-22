@@ -82,3 +82,43 @@ test("an active prompt schedule counts only in its target session", async () => 
   assert.deepEqual(seen, ["none", "available", "none"]);
   guard.dispose();
 });
+
+test("the first interrupt binding preserves a persisted pause", async () => {
+  const hooks = new Map();
+  const hook = async (name, fn) => {
+    hooks.set(name, fn);
+    return { dispose: async () => hooks.delete(name) };
+  };
+  let paused = true;
+  const guard = productionBehaviors("2.5.1", {
+    runtime: {
+      storage: {
+        get: async (key) => key === "pause:root" && paused,
+        remove: async () => {
+          paused = false;
+        },
+      },
+      session: { hook, interrupt: async () => ({ interrupted: false }) },
+      tool: { hook },
+    },
+  }).find((b) => b.id === "automatic-control");
+  await guard.start({ signal: new AbortController().signal, emit() {}, log() {} });
+  const control = (mode, revision) =>
+    guard.configure({
+      version: 1,
+      data: { nativeSessionId: "root", nativeGeneration: 1, revision, mode },
+    });
+  const interrupt = control("interrupt", 1);
+  await assert.rejects(
+    () => hooks.get("model.request")({ sessionID: "root" }),
+    /kandev-wakeup-paused/,
+  );
+  await interrupt;
+  await assert.rejects(
+    () => hooks.get("execute.before")({ sessionID: "root" }),
+    /kandev-wakeup-paused/,
+  );
+  await control("enabled", 2);
+  await hooks.get("model.request")({ sessionID: "root" });
+  guard.dispose();
+});

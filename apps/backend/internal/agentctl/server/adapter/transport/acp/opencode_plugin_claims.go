@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -483,4 +484,20 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 		a.clearCopilotSkillBudgetWarningEchoLocked()
 	}
 	return retiredWatches
+}
+
+func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.ScheduledTurnBinding, req streams.BackgroundWorkActionRequest) (string, error) {
+	select {
+	case a.promptGate <- struct{}{}:
+		defer func() { <-a.promptGate }()
+	default:
+		return "", errors.New("OpenCode prompt or scheduled turn owns admission")
+	}
+	a.promptTurnMu.Lock()
+	pending := a.pendingPromptAdmissions > 0
+	a.promptTurnMu.Unlock()
+	if pending {
+		return "", errors.New("OpenCode foreground admission is pending")
+	}
+	return a.AutomaticControl.ControlWakeups(ctx, b, req)
 }

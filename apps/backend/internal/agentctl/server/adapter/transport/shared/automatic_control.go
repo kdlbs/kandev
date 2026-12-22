@@ -10,12 +10,13 @@ import (
 )
 
 type AutomaticControl struct {
-	mu         sync.Mutex
-	send       func(context.Context, string, uint64, string) (string, error)
-	owner      string
-	generation uint64
-	stop       string
-	paused     bool
+	mu          sync.Mutex
+	send        func(context.Context, string, uint64, string) (string, error)
+	owner       string
+	generation  uint64
+	stop        string
+	retiredStop string
+	paused      bool
 }
 
 func (c *AutomaticControl) SetAutomaticControl(send func(context.Context, string, uint64, string) (string, error)) {
@@ -23,6 +24,7 @@ func (c *AutomaticControl) SetAutomaticControl(send func(context.Context, string
 	defer c.mu.Unlock()
 	c.send = send
 	c.owner = ""
+	c.retiredStop = ""
 	c.stop = ""
 	c.paused = false
 }
@@ -55,6 +57,9 @@ func (c *AutomaticControl) BeforeUserPrompt(ctx context.Context, b opencodeplugi
 	if c.send == nil {
 		return nil
 	}
+	if c.stop != "" {
+		c.retiredStop = c.stop
+	}
 	c.stop = ""
 	if c.owner == b.NativeSessionID && c.generation == b.NativeGeneration && !c.paused {
 		return nil
@@ -81,6 +86,13 @@ func (c *AutomaticControl) ControlWakeups(ctx context.Context, b opencodeplugin.
 		return "none", nil
 	}
 	id := b.NativeSessionID
+	if c.retiredStop != "" && c.retiredStop == req.RunID {
+		if req.Data == "inspect" {
+			return "none", nil
+		}
+		return "", errors.New("stale wakeup control")
+	}
+
 	if req.Data != "inspect" && (c.owner != id || c.generation != b.NativeGeneration || c.stop != req.RunID) {
 		return "", errors.New("stale wakeup control")
 	}

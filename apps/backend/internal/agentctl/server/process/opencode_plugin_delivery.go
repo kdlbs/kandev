@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"go.uber.org/zap"
@@ -91,6 +92,9 @@ func (m *Manager) SetOpenCodePluginHost(host *opencodeplugin.Host) {
 func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generation uint64, mode string) (string, error) {
 	host := m.openCodePlugin()
 	if !host.SupportsControl() {
+		if mode == "interrupt" && m.expectsAutomaticControl() {
+			return "", fmt.Errorf("OpenCode interruption unconfirmed")
+		}
 		return "", nil
 	}
 	source, ok := m.GetAdapter().(openCodePluginScheduledBindingSource)
@@ -112,7 +116,7 @@ func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generatio
 }
 
 func (m *Manager) ControlWakeups(ctx context.Context, req streams.BackgroundWorkActionRequest) streams.BackgroundWorkActionResponse {
-	resp := streams.BackgroundWorkActionResponse{WorkID: req.WorkID, RunID: req.RunID, Action: req.Action, Success: true, Wakeups: "none"}
+	resp := streams.BackgroundWorkActionResponse{WorkID: req.WorkID, RunID: req.RunID, Action: req.Action, Success: req.Data == "inspect", Wakeups: "none"}
 	a, ok := m.GetAdapter().(interface {
 		openCodePluginScheduledBindingSource
 		OpenCodePluginScheduledTurnActive() bool
@@ -131,6 +135,7 @@ func (m *Manager) ControlWakeups(ctx context.Context, req streams.BackgroundWork
 		resp.Error = err.Error()
 		return resp
 	}
+	resp.Success = req.Data == "inspect" || state != "none"
 	resp.Wakeups = state
 	return resp
 }

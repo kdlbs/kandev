@@ -402,3 +402,16 @@ func (m *Manager) OpenCodePluginReady() bool {
 	host := m.openCodePlugin()
 	return host != nil && host.Ready()
 }
+
+func (m *Manager) expectsAutomaticControl() bool {
+	runtime, _ := m.openCodePluginRuntime()
+	if runtime == nil || !m.cfg.AgentBackgroundWorkEnabled {
+		return false
+	}
+	switch runtime.Version {
+	case "2.4.2", "2.5.1", "2.6.3":
+		return true
+	default:
+		return false
+	}
+}

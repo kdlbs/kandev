@@ -339,6 +339,7 @@ func TestQueuedPromptOwnershipWaiterUnblocksOnAdapterClose(t *testing.T) {
 
 func TestOpenCodeAutomaticCancel(t *testing.T) {
 	a := newTestAdapter()
+	t.Cleanup(func() { _ = a.Close() })
 	a.agentID = openCodeAgentID
 	a.sessionID = "native"
 	a.nativeGeneration = 1

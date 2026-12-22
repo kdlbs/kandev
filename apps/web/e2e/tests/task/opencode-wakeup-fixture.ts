@@ -69,6 +69,7 @@ export async function exerciseWakeupChip(page: Page, taskId: string, phone: bool
     await pause.click();
   }
   await expect(resume).toBeVisible();
+  expect(paused).toBe(true);
   await expect(editor).toContainText(draft);
   await page.reload();
   await expect(resume).toBeVisible({ timeout: 20000 });
@@ -85,6 +86,7 @@ export async function exerciseWakeupChip(page: Page, taskId: string, phone: bool
     await resume.click();
   }
   await expect(pause).toBeVisible();
+  expect(paused).toBe(false);
   await expect(editor).toContainText(draft);
   if (phone) await session.tapSubmitWhenReady();
   else await session.clickSubmitWhenReady();

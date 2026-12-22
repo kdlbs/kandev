@@ -111,9 +111,10 @@ A bounded probe or reconnect can also leave a job unknown. Unknown activity is n
 
 #### Pause OpenCode wakeups
 
-**Stop** interrupts the current response. A background command can still finish
-and wake the agent again. On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin
-offers **Pause wakeups** after a manual stop when it detects a live shell or
+On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin verifies that
+**Stop** interrupts the current response. Other versions use ordinary ACP
+cancellation, which may leave automatic interruption unconfirmed. A background
+command can still finish and wake the agent again. The supported plugin offers **Pause wakeups** after a manual stop when it detects a live shell or
 an upcoming scheduled prompt in that session.
 
 Hover over the chip or focus it for details. On a phone, tap it to review

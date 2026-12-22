@@ -176,3 +176,24 @@ func TestOpenCodeACPv2AutomaticCancel(t *testing.T) {
 	require.NoError(t, a.Cancel(f.ctx))
 	require.ErrorIs(t, scope.ctx.Err(), context.Canceled)
 }
+
+func TestOpenCodeResumeFailureLeavesPromptAdmissionRetryable(t *testing.T) {
+	f := newWireFixture(t)
+	a := f.adapter
+	a.cfg.AgentID = openCodeAgentID
+	f.initialize()
+	f.newSession(fixtureSession)
+	fail := true
+	a.SetAutomaticControl(func(_ context.Context, _ string, _ uint64, _ string) (string, error) {
+		if fail {
+			return "", context.DeadlineExceeded
+		}
+		return "enabled", nil
+	})
+	_, _, err := a.AdmitPrompt(f.ctx, "Continue", nil, 1)
+	require.ErrorIs(t, err, streams.ErrPromptAdmissionDeferred)
+	fail = false
+	_, abort, err := a.AdmitPrompt(f.ctx, "Continue", nil, 2)
+	require.NoError(t, err)
+	abort()
+}

@@ -100,10 +100,12 @@ export class AutomaticControl implements Behavior {
   }
 
   private async pendingWake(id: string) {
-    if ([...this.shells.values()].includes(id)) return true;
+    const liveShell = () => [...this.shells.values()].includes(id);
+    if (liveShell()) return true;
     const jobs = await this.runtime.experimental?.automation
       ?.list({ sessionID: id })
       .catch(() => undefined);
+    if (liveShell()) return true;
     return jobs?.some(
       (job) =>
         job.sessionID === id &&
@@ -148,10 +150,8 @@ export class AutomaticControl implements Behavior {
 
   private async check(id: string, source: string, callID?: string) {
     // A replacement process may receive inbox work before host configuration.
-    const restored = !this.binding && (await this.runtime.storage.get("pause:" + id)) === true;
-    if (restored && !this.binding) this.activePause = id;
+    if (this.activePause !== id && (await this.runtime.storage.get("pause:" + id)) !== true) return;
     const b = this.binding;
-    if (this.activePause !== id && !(restored && !b)) return;
     if (source === "model") this.lastBlocked = id;
     if (b?.nativeSessionId === id) this.emit(b, "control.blocked", source);
     throw new Error(callID ? marker + ":" + callID : marker);
