@@ -165,21 +165,23 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "f5e385c16d4403c24f2ec4bc4d841ec1740c8fe13170d05f7f978b841bd6473e"
     }
   },
   {
     "id": "replay",
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupReplay passed on SQLite (7.99s) and PostgreSQL (15.61s), including interrupted adoption/between-page cancellation, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. TestUsageHistoryStartupRestartWithoutPriming also passed on both engines with 411 native events, duplicate rejection and erased scope recovered by an ordinary enabled restart with no manual migration priming. File-length suppression was removed; the regression suite is split across test files under the 800-line limit. Existing projection/toggle and focused analytics/ownership/live-source suites passed; go lint and git diff --check clean.",
+    "observed": "TestUsageHistoryStartupReplay passed on SQLite (7.99s) and PostgreSQL (15.61s), including interrupted adoption/between-page cancellation, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. TestUsageHistoryStartupRestartWithoutPriming also passed on both engines with 411 native events, duplicate rejection and erased scope recovered by an ordinary enabled restart with no manual migration priming. File-length suppression was removed; the regression suite is split across test files under the 800-line limit. Existing projection/toggle and focused analytics/ownership/live-source suites passed; go lint and git diff --check clean. A synthetic merge of the current origin/main with this branch applied cleanly and passed focused SQLite/PostgreSQL startup tests.",
     "digest": "ebd22510aa5e3920a31d2889066add752564f7c8f7f8651a3042cbf70189edfd",
     "verdict": "pass",
     "proof_kind": "local",
@@ -188,14 +190,16 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "f5e385c16d4403c24f2ec4bc4d841ec1740c8fe13170d05f7f978b841bd6473e"
     }
   },
   {
@@ -211,14 +215,16 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "f5e385c16d4403c24f2ec4bc4d841ec1740c8fe13170d05f7f978b841bd6473e"
     }
   }
 ]

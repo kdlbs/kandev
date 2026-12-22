@@ -244,7 +244,8 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-failed.png",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-failed.png",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-ready.png",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "cc403a3310fc3dab254ec179cba48e033203a4209fa4e6f453ec6381e1650e65",
@@ -253,7 +254,7 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/features-contract.txt": "673a357ccc0d26afacba50159874e276c071ef12a6ba437b8c4703bb0c287e5a",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "e2a84fa37feb088762112d0e2f48ae47333ff7a27d07088de84309a788d7547d",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "29d97438b15ce5ba52e6f0c5b5d10dbbbe8427a55c2250345590129543465da2",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-recovered.png": "0237b290eafc35a09d7ae33f6f4be138bb06246bff29cd3ebe35170bdbb02846",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-recovered.png": "4507b72b353e7f77692c8a1ff374765a027142d0ba233ddba047c17f32e63da4",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-baseline-saved.png": "220ebcf851237afd809d15b9071c331172f84b348f87accad5d24383ddbcea8c",
@@ -279,7 +280,8 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-failed.png": "eb38c14d427e932d4b1fb7647caa5144d4df64d5d6979339638639307121fd84",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-failed.png": "a3c97f5e037985930886d4c1585cf21f16d4db956eb35e8ddd2dc9380e94c2d4",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-ready.png": "83cfc48ad29074e5ada5ad39b2130a255ce1c9192cc8ab93ae16917ece8e042a",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png": "fd42b9429a7e213c8b52509d8f6e6d64b21f2d90b01d7ab806f8954d129e3330"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png": "fd42b9429a7e213c8b52509d8f6e6d64b21f2d90b01d7ab806f8954d129e3330",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "f5e385c16d4403c24f2ec4bc4d841ec1740c8fe13170d05f7f978b841bd6473e"
     },
     "review": {
       "desktop/settings": {
@@ -381,7 +383,8 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-failed.png",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-failed.png",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-ready.png",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt"
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "cc403a3310fc3dab254ec179cba48e033203a4209fa4e6f453ec6381e1650e65",
@@ -390,7 +393,7 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/features-contract.txt": "673a357ccc0d26afacba50159874e276c071ef12a6ba437b8c4703bb0c287e5a",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "e2a84fa37feb088762112d0e2f48ae47333ff7a27d07088de84309a788d7547d",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "29d97438b15ce5ba52e6f0c5b5d10dbbbe8427a55c2250345590129543465da2",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-recovered.png": "0237b290eafc35a09d7ae33f6f4be138bb06246bff29cd3ebe35170bdbb02846",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-recovered.png": "4507b72b353e7f77692c8a1ff374765a027142d0ba233ddba047c17f32e63da4",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-baseline-saved.png": "220ebcf851237afd809d15b9071c331172f84b348f87accad5d24383ddbcea8c",
@@ -416,7 +419,8 @@ sequential
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-failed.png": "eb38c14d427e932d4b1fb7647caa5144d4df64d5d6979339638639307121fd84",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-failed.png": "a3c97f5e037985930886d4c1585cf21f16d4db956eb35e8ddd2dc9380e94c2d4",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/desktop-ready.png": "83cfc48ad29074e5ada5ad39b2130a255ce1c9192cc8ab93ae16917ece8e042a",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png": "fd42b9429a7e213c8b52509d8f6e6d64b21f2d90b01d7ab806f8954d129e3330"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/captures/phone-ready.png": "fd42b9429a7e213c8b52509d8f6e6d64b21f2d90b01d7ab806f8954d129e3330",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "f5e385c16d4403c24f2ec4bc4d841ec1740c8fe13170d05f7f978b841bd6473e"
     },
     "review": {
       "desktop/live": {
