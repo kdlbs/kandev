@@ -173,7 +173,8 @@ export const dockerTest = backendFixture.extend<
     { scope: "worker", timeout: 120_000 },
   ],
 
-  testPage: async ({ browser, backend, apiClient, seedData }, use) => {
+  testPage: async ({ browser, backend, apiClient, seedData, sourceCoverage }, use) => {
+    await sourceCoverage.bindBrowser(browser);
     await backend.ensureReady();
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -190,6 +191,7 @@ export const dockerTest = backendFixture.extend<
     });
     const context = await browser.newContext({ baseURL: backend.frontendUrl });
     const page = await context.newPage();
+    await sourceCoverage.armPage(page);
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -199,8 +201,15 @@ export const dockerTest = backendFixture.extend<
         backendPort: String((backend as BackendContext).port),
       },
     );
-    await use(page);
-    await context.close();
+    try {
+      await use(page);
+    } finally {
+      try {
+        await sourceCoverage.flushPage(page);
+      } finally {
+        await context.close();
+      }
+    }
   },
 });
 

@@ -40,13 +40,15 @@ class BlobDownloadTests(unittest.TestCase):
             stage = self.seed(command)
             self.seed(command, "blob-report-containers-1", "report-containers-1-0.zip")
             (stage / "blob-report-1" / "shard-normal-1-metadata.json").write_bytes(b'{"shard":1}\n')
+            (stage / "blob-report-1" / "coverage-normal-1-metadata.json").write_bytes(b'{"version":1}\n')
             self.assertTrue(kwargs["check"])
 
         with mock.patch.object(self.module.subprocess, "run", side_effect=run), mock.patch.object(self.module.time, "sleep") as sleep:
-            self.assertEqual(self.download(), 3)
-        self.assertEqual(sorted(p.name for p in self.output.iterdir()), ["report-containers-1-0.zip", "report-normal-1-1-0.zip", "shard-normal-1-metadata.json"])
+            self.assertEqual(self.download(), 4)
+        self.assertEqual(sorted(p.name for p in self.output.iterdir()), ["coverage-normal-1-metadata.json", "report-containers-1-0.zip", "report-normal-1-1-0.zip", "shard-normal-1-metadata.json"])
         self.assertEqual((self.output / "report-normal-1-1-0.zip").read_bytes(), b"\x00\xffnative blob\x00")
         self.assertEqual((self.output / "shard-normal-1-metadata.json").read_bytes(), b'{"shard":1}\n')
+        self.assertEqual((self.output / "coverage-normal-1-metadata.json").read_bytes(), b'{"version":1}\n')
         sleep.assert_not_called()
 
     def test_retry_uses_fresh_staging_without_publishing_partial_files(self):

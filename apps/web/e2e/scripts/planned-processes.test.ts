@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlaywrightArgs, executeSubshards } from "./planned-processes";
 import type { ShardManifest } from "./plan-shards";
+import { writeCoverageEnvelope } from "./source-index";
 
 const directories: string[] = [];
 afterEach(() => {
@@ -131,6 +132,49 @@ function fixture(count = 2) {
     const reportDir = options.env.PLAYWRIGHT_BLOB_OUTPUT_DIR!;
     fs.mkdirSync(reportDir, { recursive: true });
     fs.writeFileSync(path.join(reportDir, "report.zip"), `part-${children.length}`);
+    const scratch = options.env.E2E_SOURCE_SCRATCH;
+    if (scratch) {
+      fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
+      writeCoverageEnvelope(scratch, {
+        version: 1,
+        producer: {
+          cohort: options.env.E2E_SOURCE_COHORT!,
+          shard: Number(options.env.E2E_SOURCE_SHARD),
+          partition: Number(options.env.E2E_SOURCE_PARTITION),
+          attempt: Number(options.env.E2E_SOURCE_ATTEMPT),
+        },
+        build: {
+          repository: "kdlbs/kandev",
+          revision: "a".repeat(40),
+          digest: "d".repeat(64),
+          lookupBytes: 10,
+        },
+        record: {
+          version: 1,
+          project: "chromium",
+          testId: `case-${children.length}`,
+          repeat: 0,
+          retry: 0,
+          declaredFile: "tests/example.spec.ts",
+          status: "passed",
+          expectedStatus: "passed",
+          complete: true,
+          reasons: [],
+          counts: {
+            mapped: 0,
+            unmapped: 0,
+            excluded: 0,
+            total: 0,
+            evaluation: 0,
+            activity: 0,
+            pages: 0,
+          },
+          sources: [],
+          collectionMs: 1,
+          profilerMs: 0,
+        },
+      });
+    }
     return child as ChildProcess;
   });
   vi.stubEnv("CI", "1");
@@ -212,6 +256,47 @@ describe("planned shard process supervision", () => {
     expect(
       calls.flatMap((call) => call[1].filter((arg) => arg.endsWith(".spec.ts"))).sort(),
     ).toEqual([...current.shard.files].sort());
+  });
+
+  it("isolates shard coverage scratch and compacts one optional sidecar after children exit", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+    vi.stubEnv("KANDEV_E2E_SHARD_PRODUCER_ATTEMPT", "3");
+    const current = fixture(2);
+    const pending = current.start();
+    const calls = current.spawn.mock.calls;
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_COHORT)).toEqual(["normal", "normal"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_SHARD)).toEqual(["7", "7"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_PARTITION)).toEqual(["1", "2"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_ATTEMPT)).toEqual(["3", "3"]);
+    const scratchDirs = calls.map((call) => call[2].env.E2E_SOURCE_SCRATCH!);
+    expect(scratchDirs.every((dir) => dir && !dir.startsWith(current.dir))).toBe(true);
+    expect(new Set(scratchDirs).size).toBe(2);
+    expect(scratchDirs.every((dir) => fs.existsSync(dir))).toBe(true);
+    for (const child of current.children) child.emit("close", 0);
+    expect(await pending).toBe(0);
+    expect(scratchDirs.every((dir) => !fs.existsSync(dir))).toBe(true);
+    expect(scratchDirs.every((dir) => !fs.existsSync(path.dirname(dir)))).toBe(true);
+    const metadata = JSON.parse(
+      fs.readFileSync(path.join(current.dir, "coverage-normal-7-metadata.json"), "utf8"),
+    );
+    expect(metadata).toMatchObject({
+      version: 1,
+      cohort: "normal",
+      shard: 7,
+      shardCount: 14,
+      attempt: 3,
+      complete: true,
+      reasons: [],
+      partitions: [
+        { partition: 1, attempt: 3, records: 1 },
+        { partition: 2, attempt: 3, records: 1 },
+      ],
+    });
+    expect(
+      metadata.envelopes.map(
+        (item: { producer: { partition: number } }) => item.producer.partition,
+      ),
+    ).toEqual([1, 2]);
   });
 
   it("fails when a nominally successful child omits its blob report", async () => {

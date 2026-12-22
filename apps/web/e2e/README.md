@@ -400,6 +400,109 @@ pnpm exec tsx e2e/scripts/retry-summary.ts --input <blob-dir> --output /tmp/retr
 pnpm exec tsx e2e/scripts/flake-report.ts --summary /tmp/retry-summary.json
 ```
 
+### Playwright source coverage observations
+
+Source coverage is an observational extension of the E2E harness. It is
+disabled by default, never changes test assertions, shard plans, retries,
+worker limits or required gates, and is not read by timing, retry or selection
+tools. Ordinary and release builds are unchanged.
+
+For a local comparison, request hidden source maps with source content
+excluded and build the pseudo-locale E2E bundle:
+
+```bash
+export KANDEV_E2E_SOURCE_MAPS=1
+make build-web-e2e
+test -z "$(find apps/web/dist -name '*.map' -print -quit)"
+```
+
+The build consumes the maps before writing `dist`, writes a private
+`apps/web/source-map-lookup.json` keyed by generated asset path and SHA-256 of
+the final JS bytes, removes map assets and `sourceMappingURL` comments, and
+verifies the result against the final bytes. On instrumentation failure it
+discards incomplete output and reruns the ordinary build with observation
+disabled; ordinary build failures remain fatal. The lookup is bounded to
+64 MiB and contains only generated UTF-16 offsets, source IDs, the normalized
+tracked TS/TSX path dictionary, byte lengths and build identity. Untrusted
+paths, symlinks, traversal, protocols and ambiguous encodings are rejected or
+classified as vendor, virtual, generated or excluded. Keep both
+`KANDEV_E2E_SOURCE_MAPS=1` on the build and `E2E_SOURCE_COVERAGE=1` on a run
+to compare the same bytes with the profiler off and on:
+
+```bash
+sample=$(mktemp -d)
+for mode in 0 1; do
+  time E2E_SOURCE_COVERAGE=$mode E2E_SOURCE_OUTPUT="$sample/$mode" \
+    scripts/run-quiet e2e --summary -- \
+    pnpm --dir apps/web e2e:run --host --reuse-build --project chromium \
+    tests/system/storage-analysis-bars.spec.ts \
+    tests/task/task-create-workflow-step-previews.spec.ts \
+    tests/plugins/sidebar-plugin-write-ordering.spec.ts \
+    -- --grep "Storage analysis bars|loads every workflow preview|concurrent overwrite transfers"
+done
+E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT="$sample/mobile" \
+  scripts/run-quiet e2e --summary -- \
+  pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome \
+  tests/system/mobile-storage-analysis-bars.spec.ts
+(cd apps/web && pnpm exec tsx e2e/scripts/source-index.ts --local "$sample")
+```
+
+Collection is test-scoped and shared through `backendFixture`. Each owned
+blank page is armed before navigation (Chromium CDP precise block coverage),
+flushed before close, and finalized once per attempt. First document load
+separates startup from later activity; reloads and extra tracked pages are
+observed, and explicitly created pages use the awaited
+`sourceCoverage.newPage(context)` helper plus `flushPage`. Late pages, crashes,
+unclosed boundaries, unsupported browsers, missing or mismatched lookups,
+unknown scripts and invalid offsets produce fixed reason codes and an unknown
+attempt. Nested zero counts exclude uncalled code inside positive parents;
+script evaluation is tracked separately from positive function/block activity;
+loaded-only code contributes only to loaded counts. Raw URLs, source text,
+range payloads and error messages are discarded immediately.
+
+Planned shards pass cohort, shard, partition and attempt to children and write
+atomic attempt records into a private per-invocation scratch outside report
+and test output directories. After child exit the supervisor compacts them
+into one optional `coverage-{cohort}-{shard}-metadata.json` beside shard
+metadata and removes the scratch. Records are bounded: attempt 256 KiB, shard
+8 MiB, lookup 64 MiB and final index 16 MiB uncompressed. Malformed or
+overflowing input becomes unknown rather than truncated valid data. The report
+job validates the native catalog snapshot and ungrouped ZIP observations
+before retry-summary deduplication, reading only original ZIPs (JSONL copies
+from `merge-reports` are ignored), and requires matching manifests, shard
+counts, exit status, partition ZIP hashes, project/file/native test IDs,
+contiguous retries, attempt statuses, build digest and revision.
+
+Only a trusted successful full `main` push run can write an attempt-qualified
+`e2e-source-coverage-index-{run_id}-{attempt}` artifact (7-day retention).
+Draft, ready, merge-group, dispatch and selected runs cannot publish, and
+partial reruns retain identities for diagnostics only. Failed mandatory
+evidence, cancelled jobs and collection faults leave the required gate and
+test outcomes unchanged. Consumers must independently confirm the run is a
+successfully completed `E2E Tests` workflow on `refs/heads/main`, with exact
+run ID, attempt, revision and build digest, and reject expired, unavailable,
+partial, mismatched or unknown index versions as unknown. The index never
+carries older edges forward or feeds planner inputs.
+
+Index v1 records state (`complete` or `partial`), source lineage, sorted
+producers, cases, sources and metrics. Cases are sorted by project, owning
+file and native test ID and list their producer, ordered attempts with retry,
+status, completeness, fixed reasons and counts. Only complete first-try passes
+contribute primary startup, post-load and loaded postings; skips, failures,
+recovered retries and incomplete observations remain identifiable unknowns
+with separate reason counts, and never union failed attempts into a passing
+retry. Sources are sorted repository paths with sorted unique zero-based case
+indexes for startup and post-load plus loaded postings. Metrics report
+eligible versus expected cases, mapped/unmapped/excluded/total executed UTF-16
+units, mapped fraction (unknown when the denominator is zero), lookup/shard/
+index bytes, collection and merge time, per-project shared frequency
+(ubiquitous paths are listed separately at >= 80% of eligible cases), and
+loaded/post-load intersections, differences and Jaccard overlap across
+distinct journeys after removing common startup; low separation is reported
+honestly. Local readback is always labeled untrusted and never grants release
+trust. Hosted wall time, artifact transfer cost and whole-catalog completeness
+are unmeasured until observed in a hosted run.
+
 ### `pnpm e2e:run` — the managed runner (build + run + teardown)
 
 `e2e/scripts/run-e2e.sh` (aliased as `pnpm e2e:run`) handles the build, the run, and cleanup so you don't have to assemble the steps by hand. It **auto-selects docker vs host**, runs a resource-bounded number of shards concurrently, enforces one Playwright worker per shard, strict WS accounting by default (`KANDEV_E2E_WS_ASSERT=1`, matching CI), and never leaves root-owned artifacts behind.

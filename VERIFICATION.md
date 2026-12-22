@@ -113,3 +113,27 @@ Use manual dispatch for full verification of a specific ref. To disable the
 pilot globally set the Actions variable `KANDEV_CI_FORCE_FULL=true` before
 a new run. This preserves existing irrelevant-path and independent Go test
 exemptions. No burst setting changes are required.
+
+## Playwright source coverage evidence
+
+Playwright source coverage is an optional observation layer for maintainers.
+It never selects tests, changes assertions or gates, or feeds timing, retry or
+selection readers. Full `main` pushes opt in through the existing build and
+shard jobs; local comparison uses `KANDEV_E2E_SOURCE_MAPS=1` on
+`make build-web-e2e` and `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>` on the
+E2E runner. Disabling collection means omitting those variables (or removing
+the opt-in from the workflow); an ordinary build produces no lookup and an
+unopted run writes no output.
+
+Local reproduction and index interpretation are documented in
+[apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
+Use `source-index.ts --local <sample>` for untrusted local readback and compare
+collection disabled and enabled on the same build bytes. Hosted transfer cost,
+wall time and whole-catalog completeness remain unmeasured locally. Only a
+successfully completed full `main` run can publish the attempt-qualified
+candidate artifact
+`e2e-source-coverage-index-{run_id}-{attempt}` for seven days; PR, dispatch,
+merge-group, selected and local runs never publish. Consumers must
+independently confirm exact workflow, run, attempt, revision, build digest and
+complete state before use, and reject expired, partial, mismatched or unknown
+indexes. Partial reruns retain identities for diagnostics only.

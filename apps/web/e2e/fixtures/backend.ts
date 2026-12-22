@@ -8,6 +8,7 @@ import { prepareCompactRuntimeFixture, type CompactRuntimeFixture } from "./comp
 import { E2E_DOCKER_SCOPE } from "./docker-probe";
 import { dwell } from "../helpers/causal-waits";
 import { killProcessGroup } from "./process-group";
+import { SourceCoverageController } from "./source-coverage";
 import { writeGitShimLauncher } from "./git-shim-launcher";
 import { backendPorts } from "../helpers/backend-ports";
 
@@ -383,7 +384,21 @@ function spawnBackendProcess(
  * directory. Browser traffic hits that same backend, which serves the
  * Vite assets and route-aware boot payload.
  */
-export const backendFixture = base.extend<object, { backend: BackendContext }>({
+export const backendFixture = base.extend<
+  { sourceCoverage: SourceCoverageController },
+  { backend: BackendContext }
+>({
+  sourceCoverage: [
+    async ({ backend }, use, testInfo) => {
+      const controller = new SourceCoverageController({ backendFrontendUrl: backend.frontendUrl });
+      try {
+        await use(controller);
+      } finally {
+        await controller.finalize(testInfo);
+      }
+    },
+    { auto: true },
+  ],
   backend: [
     async ({ browserName: _browserName }, use, workerInfo) => {
       const { backendPort, standaloneAgentctlPort, agentctlPortBase, agentctlPortMax } =

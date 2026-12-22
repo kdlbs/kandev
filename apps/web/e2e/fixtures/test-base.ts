@@ -361,7 +361,8 @@ export const test = backendFixture.extend<
   // Resets user settings to the E2E workspace/workflow before each test so that
   // SSR always resolves to the correct workspace regardless of what commitSettings
   // may have written during previous tests.
-  testPage: async ({ browser, backend, apiClient, seedData }, use, testInfo) => {
+  testPage: async ({ browser, backend, apiClient, seedData, sourceCoverage }, use, testInfo) => {
+    await sourceCoverage.bindBrowser(browser);
     await backend.ensureReady();
     // A suite-level test may restart the worker backend after the worker-scoped
     // seed fixture ran. Health only proves that the listener is serving; it does
@@ -478,6 +479,7 @@ export const test = backendFixture.extend<
       baseURL: backend.frontendUrl,
     });
     const page = await context.newPage();
+    await sourceCoverage.armPage(page);
     if (process.env.E2E_BROWSER_CONSOLE === "1") {
       page.on("console", (msg) => {
         console.log(`[browser:${msg.type()}]`, msg.text());
@@ -487,7 +489,11 @@ export const test = backendFixture.extend<
       await setupPage(page, backend);
       await use(page);
     } finally {
-      await context.close();
+      try {
+        await sourceCoverage.flushPage(page);
+      } finally {
+        await context.close();
+      }
       const video = capturePilot && page.video();
       if (video) {
         await testInfo.attach("video", { path: await video.path(), contentType: "video/webm" });
@@ -495,26 +501,33 @@ export const test = backendFixture.extend<
     }
   },
 
-  desktopTestPage: async ({ browser, backend, testPage }, use) => {
+  desktopTestPage: async ({ browser, backend, testPage, sourceCoverage }, use) => {
     // Share the test's backend reset while observing it from a desktop context.
     void testPage;
+    await sourceCoverage.bindBrowser(browser);
     const context = await browser.newContext({
       ...devices["Desktop Chrome"],
       baseURL: backend.frontendUrl,
     });
+    const page = await context.newPage();
+    await sourceCoverage.armPage(page);
     try {
-      const page = await context.newPage();
       await setupPage(page, backend);
       await use(page);
     } finally {
-      await context.close();
+      try {
+        await sourceCoverage.flushPage(page);
+      } finally {
+        await context.close();
+      }
     }
   },
 
-  tabletTestPage: async ({ browser, backend, testPage }, use) => {
+  tabletTestPage: async ({ browser, backend, testPage, sourceCoverage }, use) => {
     // Depend on testPage so its per-test backend and settings reset runs before
     // this specialized context is created.
     void testPage;
+    await sourceCoverage.bindBrowser(browser);
     const context = await browser.newContext({
       baseURL: backend.frontendUrl,
       viewport: { width: 900, height: 900 },
@@ -522,13 +535,22 @@ export const test = backendFixture.extend<
       isMobile: false,
     });
     const page = await context.newPage();
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+    await sourceCoverage.armPage(page);
+    try {
+      await setupPage(page, backend);
+      await use(page);
+    } finally {
+      try {
+        await sourceCoverage.flushPage(page);
+      } finally {
+        await context.close();
+      }
+    }
   },
 
-  coarseDesktopTestPage: async ({ browser, backend, testPage }, use) => {
+  coarseDesktopTestPage: async ({ browser, backend, testPage, sourceCoverage }, use) => {
     void testPage;
+    await sourceCoverage.bindBrowser(browser);
     const context = await browser.newContext({
       baseURL: backend.frontendUrl,
       viewport: { width: 1280, height: 900 },
@@ -536,9 +558,17 @@ export const test = backendFixture.extend<
       isMobile: false,
     });
     const page = await context.newPage();
-    await setupPage(page, backend);
-    await use(page);
-    await context.close();
+    await sourceCoverage.armPage(page);
+    try {
+      await setupPage(page, backend);
+      await use(page);
+    } finally {
+      try {
+        await sourceCoverage.flushPage(page);
+      } finally {
+        await context.close();
+      }
+    }
   },
 
   // PR asset capture — gated behind CAPTURE_PR_ASSETS env var.
