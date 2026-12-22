@@ -83,7 +83,7 @@ Lifecycle `Manager.EnvironmentReloadEligibility(ctx, sessionID)` returns `availa
 | `passthrough` | The execution runs a passthrough terminal agent |
 | `unsupported_executor` | The executor type is not `local` or `worktree` |
 | `cannot_restore` | The agent does not declare `NativeSessionResume` and `SupportsRecovery()`, or the running agent did not negotiate `session/load` or `session/resume` |
-| `mcp_applied` | The execution carries a provider MCP binding, a pending provider MCP operation, or closed provider MCP effects. Applying saved MCP packages in place moves agentctl to the provider replacement protocol, which refuses a plain agent restart for the rest of the execution. Reset environment or session recovery starts a new execution that can reload again |
+| `mcp_applied` | The execution carries a provider MCP binding, a pending provider MCP operation, or closed provider MCP effects. Applying saved MCP packages in place moves agentctl to the provider replacement protocol, which refuses a plain agent restart for the rest of the execution. Restart agent, Reset environment, or session recovery starts a new execution that can reload again |
 
 `wsTaskEnvironmentPending` adds `reload: {available, reason}` to its response, computed with the
 same session request. The web therefore reads eligibility from the shared freshness result, and
@@ -193,19 +193,35 @@ lost response or a missed event ends in a verified state. The WebSocket response
 Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload`.
 
 - **Chat warning.** When `chatFreshnessNoticeMode` is `pending` and `reload.available`, the warning
-  uses reload copy and offers **Reload environment** before **View environment**. In `unverified`
-  mode or when reload is unavailable it keeps the existing copy and link.
+  uses reload copy and offers **Reload environment** before **View environment**. When `pending`
+  and reload is unavailable it replaces the copy with the reason row and its fix action. In
+  `unverified` mode it keeps the existing copy and link.
 - **Environment panel.** When the apply notice lists keys and `reload.available`, it offers
-  **Reload environment**. Otherwise it shows the localized reason for `reload.reason` under the
-  key list.
+  **Reload environment**. Otherwise it shows the reason row and its fix action under the key list.
+- **Unavailable reason.** The reason row uses foreground text with a warning icon so it reads with
+  the same weight as the action it replaces. The fix action depends on `reload.reason`:
+
+  | Reason | Fix action |
+  | --- | --- |
+  | `mcp_applied` | **Restart agent**: the existing session restart, which stops the execution and resumes the conversation in a new one with the saved values |
+  | `cannot_restore`, `passthrough`, `unsupported_executor` | **Reset environment…**: opens the existing reset confirmation |
+  | `not_running` | None; the composer's start or resume action applies the new values |
+
+- **Execution identity.** The freshness identity and the reload request use the live execution
+  from `sessionAgentctl` (agentctl events), falling back to the session snapshot, because session
+  state events do not carry `agent_execution_id`. A new execution therefore drops the previous
+  execution's warning, and the freshness query runs again when the session leaves `STARTING`.
+  A resumed execution has no launch record, so after **Restart agent** the panel reports the
+  environment as unknown until the next fresh launch or reload.
+
 - **Progress and result.** While the latest event is `running` or the request is in flight, both
   actions show a spinner, read "Reloading environment", and are disabled. Both actions are
   disabled while the session state is not `WAITING_FOR_INPUT`. A failure shows a localized
   message for its code, naming the key when present, and the action stays enabled for a retry. A
   success shows a toast that open terminals keep their previous environment and new terminals use
   the reloaded values.
-- **Phone.** The chat warning wraps its two actions to full-width rows with 44px targets. The panel
-  notice places the action below the key list at full width.
+- **Phone.** The chat warning wraps its actions to full-width rows with 44px targets. The panel
+  notice places the action or fix below the key list at full width.
 
 Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `reset_active`,
 `not_running`, `passthrough`, `unsupported_executor`, `cannot_restore`, `mcp_applied`, `conflict`,

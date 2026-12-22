@@ -140,15 +140,20 @@ illustrative; final copy is localized.
 +-----------------------------------------------------------+
 ```
 
-### UI-04 · Ineligible session (panel only; chat keeps its existing copy and link)
+### UI-04 · Ineligible session (chat warning and panel show the reason and its fix)
 
 ```text
-+-----------------------------------------------------------+
-| ~ The agent needs a fresh environment.                    |
-|   1 change is not in this session: NPM_TOKEN (added)      |
-|   Reload isn't available: this runtime doesn't support it.|
-+-----------------------------------------------------------+
++-----------------------------------------------------------------------------+
+| ! Reload isn't available: MCP changes were applied to this running agent.    |
+|   Restart the agent to use the new values. Restarting keeps the              |
+|   conversation and files.                [Restart agent] [View environment]  |
++-----------------------------------------------------------------------------+
+| ! Reload isn't available: this agent can't restore its conversation. Reset   |
+|   the environment to use the new values.  [Reset environment…] [View env…]   |
++-----------------------------------------------------------------------------+
 ```
+
+The panel shows the same reason row and fix under the key list. Phone stacks the fix full width.
 
 ### UI-05 · Progress, failure, and success (both surfaces)
 
@@ -168,14 +173,15 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 | AC-001.6 | `lifecycle/manager_environment_reload_test.go` / `TestReloadWritesRecordForSameExecution`, `TestReloadKeepsRotationDuringReloadPending` |
 | AC-001.2, AC-001.4, AC-001.7, AC-001.8 | `orchestrator/environment_reload_test.go`, `orchestrator/environment_reload_reset_test.go`, `task/service/service_task_environment_reset_race_test.go` |
 | AC-001.9 | `orchestrator/environment_reload_logging_test.go` |
-| AC-002.1 to AC-002.3 | `composer-status-notices.test.tsx`, `environment-apply-notice.test.tsx`, `environment-reload.test.ts` |
+| AC-002.1 to AC-002.3 | `composer-status-notices.test.tsx`, `environment-apply-notice.test.tsx`, `environment-reload-fix.test.tsx`, `environment-reload.test.ts` |
+| AC-002.2 restart follow-up | `task-environment-freshness.test.ts` / restarted execution, `environment-live-refresh.test.ts` / agent restart |
 
 ## E2E tests
 
 | Flow | Criteria | Playwright |
 | --- | --- | --- |
 | Rotate and remove a binding, reload from chat, check the agent and a new terminal, the dirty worktree, and the conversation | AC-001.1, AC-001.2, AC-002.1, AC-002.3 | `apps/web/e2e/tests/task/task-environment-reload.spec.ts`, project `chromium` |
-| Same from the phone panel, plus an ineligible session's reason | AC-002.2, AC-002.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
+| Same from the phone panel, plus an ineligible session's reason and its Reset environment fix | AC-002.2, AC-002.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
 
 ## Work orders
 

@@ -109,9 +109,14 @@ and repository bindings remain owned by
   agent and keeps the conversation and files. Kandev shall not offer reload while the freshness
   check is loading, unknown, current, or without an environment.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.2:** When a verified pending change exists for a session
-  that is not eligible, the Environment panel's apply notice shall state the localized reason:
-  unsupported runtime, provider cannot restore the conversation, passthrough agent, MCP changes
-  applied to the running agent, or agent not running. The chat warning shall keep its existing copy and link.
+  that is not eligible, the chat warning and the Environment panel's apply notice shall state the
+  localized reason as a warning: unsupported runtime, provider cannot restore the conversation,
+  passthrough agent, MCP changes applied to the running agent, or agent not running. Each surface
+  shall offer the action that applies the new values: **Restart agent** when MCP changes were
+  applied, stating that it keeps the conversation and files; **Reset environment…**, opening the
+  existing reset confirmation, for an unsupported runtime, a provider that cannot restore, or a
+  passthrough agent. When the agent is not running, the existing start or resume action applies
+  the new values. After a restart, neither surface shall keep the warning from the previous agent.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.3:** While a reload runs, both surfaces shall show it in
   progress and disable the action. After success, Kandev shall state that terminals that were
   already open keep their previous environment and that new terminals use the reloaded values.

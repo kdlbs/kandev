@@ -17,6 +17,10 @@ import {
   EnvironmentReloadButton,
   EnvironmentReloadFailure,
 } from "@/components/task/environment/environment-reload-action";
+import {
+  EnvironmentReloadFixButton,
+  EnvironmentReloadUnavailableReason,
+} from "@/components/task/environment/environment-reload-fix";
 import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migration-notice";
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
@@ -60,6 +64,7 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
   const mode = chatFreshnessNoticeMode(pending, fallbackPending);
   if (mode === "none") return null;
   const offerReload = mode === "pending" && reload.available;
+  const unavailableReason = mode === "pending" ? reload.unavailableReason : undefined;
 
   return (
     <div
@@ -68,7 +73,21 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
       data-testid="env-chat-warning"
       data-state={mode}
     >
-      <span className="min-w-0 flex-1">{t(chatNoticeCopy(mode, offerReload))}</span>
+      {unavailableReason ? (
+        <>
+          <EnvironmentReloadUnavailableReason
+            reason={unavailableReason}
+            testId="env-chat-warning-reason"
+          />
+          <EnvironmentReloadFixButton
+            sessionId={sessionId}
+            reason={unavailableReason}
+            testId="env-chat-warning-fix"
+          />
+        </>
+      ) : (
+        <span className="min-w-0 flex-1">{t(chatNoticeCopy(mode, offerReload))}</span>
+      )}
       {offerReload && <EnvironmentReloadButton control={reload} testId="env-chat-warning-reload" />}
       <Button
         type="button"
@@ -76,7 +95,7 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
         size="sm"
         className={cn(
           "min-h-7 cursor-pointer px-1 max-md:min-h-11 pointer-coarse:min-h-11",
-          offerReload && "max-md:w-full",
+          (offerReload || unavailableReason) && "max-md:w-full",
         )}
         data-testid="env-chat-warning-open"
         onClick={() => {

@@ -19,7 +19,7 @@ import {
 } from "./task-environment-reload-helpers";
 
 test.describe("Mobile task environment reload", () => {
-  test("offers touch-sized reload, retries a refusal, and explains ineligible sessions", async ({
+  test("offers touch-sized reload, retries a refusal, and offers a fix for ineligible sessions", async ({
     testPage,
     apiClient,
     seedData,
@@ -72,13 +72,26 @@ test.describe("Mobile task environment reload", () => {
       await openTaskSession(testPage, ineligible.taskId);
       await expect(testPage.getByTestId("env-chat-warning")).toBeVisible({ timeout: 30_000 });
       await expect(testPage.getByTestId("env-chat-warning-reload")).toHaveCount(0);
+      await expect(testPage.getByTestId("env-chat-warning-reason")).toContainText(
+        "can't restore its conversation",
+      );
+      const chatFix = testPage.getByTestId("env-chat-warning-fix");
+      await expect(chatFix).toHaveAttribute("data-fix", "reset");
+      await expectTouchAction(chatFix, testPage.getByTestId("env-chat-warning"));
       const ineligiblePanel = await openPhoneEnvironmentPanel(testPage);
       await expect(
         ineligiblePanel.getByTestId("env-apply-notice-reload-unavailable"),
       ).toContainText("can't restore its conversation");
       await expect(ineligiblePanel.getByTestId("env-apply-notice-reload")).toHaveCount(0);
+      const panelFix = ineligiblePanel.getByTestId("env-apply-notice-reload-fix");
+      await expectTouchAction(panelFix, ineligiblePanel.getByTestId("env-apply-notice"));
+      await panelFix.tap();
+      const resetDialog = testPage.getByRole("alertdialog");
+      await expect(resetDialog).toContainText("Reset environment?");
       await expectNoHorizontalOverflow(testPage);
-      await captureReloadSurface(testPage, "phone/unavailable", "Reason line without an action.");
+      await captureReloadSurface(testPage, "phone/unavailable", "Reason with Reset environment.");
+      await resetDialog.getByRole("button", { name: "Cancel" }).tap();
+      await expect(resetDialog).toBeHidden();
     } finally {
       await cleanupReloadFixture(apiClient, seedData, fixture);
     }

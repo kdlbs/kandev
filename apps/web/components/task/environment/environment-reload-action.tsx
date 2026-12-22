@@ -6,14 +6,11 @@ import { Button } from "@kandev/ui/button";
 import { cn } from "@/lib/utils";
 import type { EnvironmentReloadOutcome } from "@/lib/types/task-environment";
 import type { EnvironmentReloadControl } from "@/hooks/domains/session/use-environment-reload";
-
-const UNAVAILABLE_KEYS: Record<string, string> = {
-  not_running: "task:envReloadUnavailableNotRunning",
-  passthrough: "task:envReloadUnavailablePassthrough",
-  unsupported_executor: "task:envReloadUnavailableUnsupportedExecutor",
-  cannot_restore: "task:envReloadUnavailableCannotRestore",
-  mcp_applied: "task:envReloadUnavailableMcpApplied",
-};
+import {
+  EnvironmentReloadFixButton,
+  EnvironmentReloadUnavailableReason,
+  UNAVAILABLE_KEYS,
+} from "./environment-reload-fix";
 
 const FAILURE_KEYS: Record<string, string> = {
   ...UNAVAILABLE_KEYS,
@@ -30,11 +27,6 @@ const FAILURE_KEYS: Record<string, string> = {
   restore_failed: "task:envReloadFailedRestoreFailed",
   record_failed: "task:envReloadFailedRecordFailed",
 };
-
-/** Localization key for why a session cannot reload in place. */
-export function environmentReloadUnavailableKey(reason: string): string {
-  return UNAVAILABLE_KEYS[reason] ?? UNAVAILABLE_KEYS.not_running;
-}
 
 const UNNAMED_FAILURE_KEYS: Record<string, string> = {
   conflict: "task:envReloadFailedConflictUnnamed",
@@ -96,9 +88,14 @@ export function EnvironmentReloadFailure({ failure }: { failure?: EnvironmentRel
   );
 }
 
-/** Panel footer: the action when reload is available, otherwise the reason it is not. */
-export function EnvironmentReloadPanelFooter({ control }: { control: EnvironmentReloadControl }) {
-  const { t } = useTranslation();
+/** Panel footer: the action when reload is available, otherwise the reason and its fix. */
+export function EnvironmentReloadPanelFooter({
+  control,
+  sessionId,
+}: {
+  control: EnvironmentReloadControl;
+  sessionId: string;
+}) {
   if (control.available) {
     return (
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -109,8 +106,17 @@ export function EnvironmentReloadPanelFooter({ control }: { control: Environment
   }
   if (!control.unavailableReason) return null;
   return (
-    <p className="text-muted-foreground" data-testid="env-apply-notice-reload-unavailable">
-      {t(environmentReloadUnavailableKey(control.unavailableReason))}
-    </p>
+    <div className="flex flex-wrap items-start justify-end gap-2 border-t border-warning/30 pt-2">
+      <EnvironmentReloadUnavailableReason
+        reason={control.unavailableReason}
+        testId="env-apply-notice-reload-unavailable"
+        className="basis-60"
+      />
+      <EnvironmentReloadFixButton
+        sessionId={sessionId}
+        reason={control.unavailableReason}
+        testId="env-apply-notice-reload-fix"
+      />
+    </div>
   );
 }

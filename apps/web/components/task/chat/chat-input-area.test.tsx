@@ -20,6 +20,7 @@ const mockState = {
   environmentApplyPending: {},
   environmentReloadBySession: {},
   taskSessions: { items: {} as Record<string, unknown> },
+  sessionAgentctl: { itemsBySessionId: {} },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },

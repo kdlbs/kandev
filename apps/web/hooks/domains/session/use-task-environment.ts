@@ -370,7 +370,7 @@ async function fetchLiveEnvironment(
   };
 }
 
-function useEnvironmentReset(taskId: string | null | undefined, clear: () => void) {
+export function useEnvironmentReset(taskId: string | null | undefined, clear: () => void) {
   const [isResetting, setIsResetting] = useState(false);
 
   const reset = useCallback(

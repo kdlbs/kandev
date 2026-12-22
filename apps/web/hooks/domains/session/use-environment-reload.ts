@@ -6,7 +6,10 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useOptionalToast } from "@/components/toast-provider";
 import { hasRecord } from "@/components/task/environment/environment-pending";
 import { currentEnvironmentReload } from "@/lib/state/slices/ui/environment-reload";
-import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
+import {
+  currentAgentExecutionId,
+  retryTaskEnvironmentFreshness,
+} from "@/lib/state/task-environment-freshness";
 import type {
   EnvironmentReloadOutcome,
   TaskEnvironmentPendingView,
@@ -50,10 +53,12 @@ export function useEnvironmentReload(
   const session = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId] : undefined,
   );
+  const executionId = useAppStore((state) =>
+    sessionId ? currentAgentExecutionId(state, sessionId) : undefined,
+  );
   const pending = useAppStore((state) =>
     sessionId ? state.environmentFreshnessBySession[sessionId] : undefined,
   );
-  const executionId = session?.agent_execution_id;
   const outcome = useAppStore((state) =>
     sessionId
       ? currentEnvironmentReload(state.environmentReloadBySession[sessionId], executionId)

@@ -213,7 +213,7 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
         data-testid="env-panel-scroll"
       >
         <EnvironmentApplyNotice pending={sources.pending}>
-          <EnvironmentReloadPanelFooter control={reloadControl} />
+          <EnvironmentReloadPanelFooter control={reloadControl} sessionId={sessionId} />
         </EnvironmentApplyNotice>
         <PanelNotices sources={sources} />
         <EnvironmentViewContext.Provider value={view}>

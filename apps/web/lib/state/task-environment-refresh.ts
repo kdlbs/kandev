@@ -3,7 +3,7 @@ import type { WebSocketClient } from "@/lib/ws/client";
 export type RefreshEventSource = Pick<WebSocketClient, "on">;
 
 export type RefreshTargets = {
-  /** A reload result for this session changes its applied environment. */
+  /** A reload result or a newly started agent for this session changes its applied environment. */
   sessionId?: string;
   workspaceId?: string;
   repositoryIds?: string[];
@@ -78,6 +78,11 @@ export function subscribeEnvironmentRefresh(
     const finished = payload?.state === "succeeded" || payload?.state === "failed";
     if (finished && targets.sessionId && payload?.session_id === targets.sessionId) schedule();
   };
+  const forStarted = (message: { payload: unknown }) => {
+    const payload = payloadRecord(message.payload);
+    if (!targets.sessionId || payload?.session_id !== targets.sessionId) return;
+    if (payload.old_state === "STARTING" && payload.new_state !== "STARTING") schedule();
+  };
   const executor = forProfile(targets.executorProfileId);
   const agent = forProfile(targets.agentProfileId);
   const unsubscribes = [
@@ -88,6 +93,7 @@ export function subscribeEnvironmentRefresh(
     client.on("agent.profile.deleted", agent),
     client.on("secret.changed", forSecret),
     client.on("session.environment_reload", forReload),
+    client.on("session.state_changed", forStarted),
   ];
   return () => {
     if (timer) clearTimeout(timer);

@@ -11,6 +11,7 @@ const ws = vi.hoisted(() => ({ request: vi.fn(), retry: vi.fn(async () => {}), t
 
 vi.mock("@/components/toast-provider", () => ({
   useOptionalToast: () => ({ toast: ws.toast }),
+  useToast: () => ({ toast: ws.toast, updateToast: vi.fn(), dismissToast: vi.fn() }),
 }));
 
 vi.mock("@/lib/ws/connection", async (importOriginal) => ({
@@ -106,12 +107,19 @@ describe("ComposerStatusNotices environment freshness", () => {
     expect(dockview.addEnvironmentPanel).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the existing copy and offers no reload for an ineligible session", () => {
-    renderNotice({ reload: { available: false, reason: "cannot_restore" } });
+  it.each([
+    ["cannot_restore", "can't restore its conversation", "reset"],
+    ["mcp_applied", "MCP changes were applied", "restart"],
+  ])("states why %s sessions cannot reload and offers the fix", (reason, copy, fix) => {
+    renderNotice({ reload: { available: false, reason } });
 
-    expect(screen.getByTestId(WARNING_ID).textContent).toContain(
+    const reasonRow = screen.getByTestId("env-chat-warning-reason");
+    expect(reasonRow.getAttribute("data-reason")).toBe(reason);
+    expect(reasonRow.textContent).toContain(copy);
+    expect(screen.getByTestId(WARNING_ID).textContent).not.toContain(
       "The agent needs a fresh environment",
     );
+    expect(screen.getByTestId("env-chat-warning-fix").getAttribute("data-fix")).toBe(fix);
     expect(screen.queryByTestId(RELOAD_ID)).toBeNull();
   });
 

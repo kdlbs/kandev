@@ -60,7 +60,7 @@ describe("EnvironmentApplyNotice reload footer", () => {
   it("offers Reload environment for an eligible session", () => {
     render(
       <EnvironmentApplyNotice pending={pending}>
-        <EnvironmentReloadPanelFooter control={reloadControl} />
+        <EnvironmentReloadPanelFooter control={reloadControl} sessionId="session-1" />
       </EnvironmentApplyNotice>,
     );
 
@@ -72,6 +72,7 @@ describe("EnvironmentApplyNotice reload footer", () => {
   it("shows progress and the localized failure while keeping retry", () => {
     const { rerender } = render(
       <EnvironmentReloadPanelFooter
+        sessionId="session-1"
         control={{ ...reloadControl, reloading: true, disabled: true }}
       />,
     );
@@ -81,6 +82,7 @@ describe("EnvironmentApplyNotice reload footer", () => {
 
     rerender(
       <EnvironmentReloadPanelFooter
+        sessionId="session-1"
         control={{
           ...reloadControl,
           failure: {
@@ -94,32 +96,6 @@ describe("EnvironmentApplyNotice reload footer", () => {
     );
     expect(screen.getByTestId("env-reload-failure").textContent).toContain("NPM_TOKEN");
     expect((screen.getByTestId(RELOAD_ID) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("states why reload is unavailable without an action", () => {
-    render(
-      <EnvironmentReloadPanelFooter
-        control={{ ...reloadControl, available: false, unavailableReason: "cannot_restore" }}
-      />,
-    );
-
-    expect(screen.queryByTestId(RELOAD_ID)).toBeNull();
-    expect(screen.getByTestId("env-apply-notice-reload-unavailable").textContent).toContain(
-      "can't restore its conversation",
-    );
-  });
-
-  it("names MCP changes applied in place as the reason reload is unavailable", () => {
-    render(
-      <EnvironmentReloadPanelFooter
-        control={{ ...reloadControl, available: false, unavailableReason: "mcp_applied" }}
-      />,
-    );
-
-    expect(screen.queryByTestId(RELOAD_ID)).toBeNull();
-    expect(screen.getByTestId("env-apply-notice-reload-unavailable").textContent).toContain(
-      "MCP changes were applied",
-    );
   });
 });
 

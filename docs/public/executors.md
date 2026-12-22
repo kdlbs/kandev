@@ -255,7 +255,11 @@ On **Local** and **Worktree** sessions, the chat warning and the panel's change 
 - If a binding conflicts or a secret cannot be read, the agent keeps running on its old values and the notice names the key. Fix the source, then reload again.
 - If the agent stops but cannot restore its conversation, Kandev reports the failure and keeps the conversation's resume identity. Use the session's **Resume** action to recover it.
 
-The panel explains why reload is unavailable for a passthrough agent, an agent that cannot restore its conversation, an agent that is not running, or another executor. Use **Reset Environment** in those cases.
+When reload is unavailable, the chat warning and the panel state why and offer the action that applies the new values:
+
+- **MCP changes were applied to the running agent:** **Restart agent** restarts the agent and resumes the same conversation with the new values. Like reload, it keeps files, open terminals, and running workspace processes; open terminals keep their previous values.
+- **Passthrough agent, an agent that cannot restore its conversation, or another executor:** **Reset environment…** opens the reset confirmation.
+- **Agent not running:** start or resume the agent from the composer.
 
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 

@@ -126,6 +126,32 @@ describe("subscribeEnvironmentRefresh", () => {
   });
 });
 
+describe("subscribeEnvironmentRefresh after an agent restart", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const targets = { workspaceId: WORKSPACE_ID, sessionId: "session-1" };
+
+  it("refreshes once the session's agent finishes starting", () => {
+    const reload = vi.fn();
+    const { client, emit } = fakeClient();
+    subscribeEnvironmentRefresh(client, targets, reload);
+    const changed = (sessionId: string, from: string, to: string) =>
+      emit("session.state_changed", { session_id: sessionId, old_state: from, new_state: to });
+
+    changed("session-1", "WAITING_FOR_INPUT", "CANCELLED");
+    changed("session-1", "CANCELLED", "STARTING");
+    changed("session-other", "STARTING", "WAITING_FOR_INPUT");
+    changed("session-1", "RUNNING", "WAITING_FOR_INPUT");
+    vi.advanceTimersByTime(300);
+    expect(reload).not.toHaveBeenCalled();
+
+    changed("session-1", "STARTING", "WAITING_FOR_INPUT");
+    vi.advanceTimersByTime(300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("environmentReloadKey", () => {
   const idle = { sessionState: "WAITING_FOR_INPUT", taskEnvironmentId: "env-1" };
 

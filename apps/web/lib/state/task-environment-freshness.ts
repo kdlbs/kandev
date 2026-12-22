@@ -33,12 +33,20 @@ function removeOwner(owner: FreshnessOwner): void {
   if (owners.size === 0) ownersByStore.delete(owner.store);
 }
 
+/** The session's live agent execution; agentctl events report a restart before a session snapshot does. */
+export function currentAgentExecutionId(state: AppState, sessionId: string): string | undefined {
+  return (
+    state.sessionAgentctl.itemsBySessionId[sessionId]?.agentExecutionId ??
+    state.taskSessions.items[sessionId]?.agent_execution_id
+  );
+}
+
 export function taskEnvironmentIdentity(state: AppState, sessionId: string): string {
   const session = state.taskSessions.items[sessionId];
   return JSON.stringify([
     sessionId,
     session?.task_environment_id ?? state.environmentIdBySessionId[sessionId] ?? null,
-    session?.agent_execution_id ?? null,
+    currentAgentExecutionId(state, sessionId) ?? null,
   ]);
 }
 
