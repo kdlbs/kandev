@@ -113,7 +113,17 @@ func (c *AutomaticControl) ControlWakeups(ctx context.Context, b opencodeplugin.
 }
 
 func (c *AutomaticControl) changeWakeupsLocked(ctx context.Context, b opencodeplugin.ScheduledTurnBinding, mode, state string) (string, error) {
-	if !(mode == streams.WakeupPaused && state == streams.WakeupAvailable || mode == streams.WakeupEnabled && state == streams.WakeupPaused) {
+	// Only change a state that the provider just confirmed.
+	var requiredState string
+	switch mode {
+	case streams.WakeupPaused:
+		requiredState = streams.WakeupAvailable
+	case streams.WakeupEnabled:
+		requiredState = streams.WakeupPaused
+	default:
+		return "", errors.New("invalid wakeup mode")
+	}
+	if state != requiredState {
 		return "", errors.New("wakeup state changed")
 	}
 	c.paused = true
