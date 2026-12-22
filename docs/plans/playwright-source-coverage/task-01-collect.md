@@ -178,7 +178,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "apps/web/e2e/scripts/source-map.test.ts": "275493a2e75f4f5b89c6f5d5779f9503e4a5e78d34bb55e8cd92ebe25e81e7a8",
       "apps/web/e2e/scripts/source-map.ts": "f01794728b9e162ca07436849bc472e362e43ec5b26741b9aef2d1ce9759a416",
       "apps/web/vite.config.ts": "ed0819ebbc16245a0171522d3fba59c5f754d72539e4aa0356c4dba6de32c19a",
-      "apps/web/source-map-lookup.json": "49ec7758fa6ef7ff631d79f02b824ecbf1999ea9219df4e17243642546d30771",
+      "apps/web/source-map-lookup.json": "f1f17579957d91e253125e405b8d9ae606543407c3082f34ff21444477d0f854",
       ".github/scripts/verify-source-map-lookup.mjs": "4ea7e79048d0ebea6ecbe9e6fbb1a3b4843ca3090fc690a1b82190828ca7bc8f",
       "apps/web/e2e/scripts/source-coverage-format.ts": "018b43bc21515737990c166c954b5146794fbc26baa445035bed29adbf9984d9"
     }

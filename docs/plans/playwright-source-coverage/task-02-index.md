@@ -233,7 +233,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
 - Follow-up lifecycle pass closed the two missed-lifecycle P1 cases and impossible zero-page records: built-in Playwright page and cross-context `browser.newContext` lifecycles are armed before navigation and flushed before close, API-only tests create no browser and remain zero-page zero-execution valid, and `counts.pages=0` with positive counts, sources or postings is rejected in both attempt and compact shard schemas. Real Chromium rechecks: cross-step built-in page complete pages=1 total=5,431,194 mapped=1,738,489 sources=3,518; plugin cross-context complete pages=2 total=11,368,006 mapped=4,784,430 sources=4,484; API-only complete pages=0 total=0 sources=0; original sidebar two-page and desktop/mobile flows complete.
 - Review correction pass closed all six blockers: report budget uses workflow seconds with a 2-minute step timeout and internal deadline, removes stale output and gates a non-fatal upload on fresh successful output; shard metadata uses a path dictionary plus adaptive compressed postings (base64 bitset/run encoding), binds each partition to its ZIP SHA-256 and caps overlap comparisons at 24 journeys (276 pairs) per project; the collector registers contexts before arming, awaits explicit new pages, flushes every page, revalidates script IDs on reload and bounds detach; missing maps are only exempt for proven empty facade or virtual chunks; traversal/attempt/count/lineage/ZIP-digest validation and explicit expected skips are enforced; scratch failures disable only coverage, fixture work has independent timeouts and ordinary builds remove stale lookups; local readback reports per-project and per-journey loaded/post-load overlap after removing common startup with null zero-denominator results.
 - Full-catalog replay probe (`5832` synthetic catalog cases: `28` normal shards x `202` plus `176` containers cases, `4484` tracked source paths): every shard compacted under the `8 MiB` bound (max raw attempts `29,838,095` bytes, max compacted metadata `5,885,663` bytes), total metadata `169,958,374` bytes, compactor elapsed `~43.8s`; final index `7,922,865` bytes under the `16 MiB` bound with state `complete`, `5832/5832` eligible, build elapsed `~22.5s`, overlap sampled `24/5656` chromium and `24/176` containers journeys (`276` pairs each).
-- `source-index.test.ts` (`lineage`): verified deterministic canonical JSON across shuffled ZIP/sidecar inputs; only complete first-try passes produce primary startup/post-load postings; failed retry then pass, explicit expected skips without envelopes and missing records stay identifiable unknowns; missing passing records produce partial state while expected skips keep complete; duplicate retries, dropped partitions, swapped producer/attempt/build/revision/source, ZIP digest swaps, invented tracked paths, inconsistent counts/postings, oversized metadata and ineligible events/gates reject publication; CLI publication consumes workflow seconds-form start time, removes stale output and rejects PR or low-budget runs; attempt overflow becomes a bounded unknown record without truncating valid data; 202 large attempts compact under the shard bound; local readback reports per-journey overlap and unknown empty unions.
+- `source-index.test.ts` (`lineage`): verified deterministic canonical JSON across shuffled ZIP/sidecar inputs; only complete first-try passes produce primary startup/post-load postings; failed retry then pass, explicit expected skips without envelopes and missing records stay identifiable unknowns; missing passing records produce partial state while expected skips keep complete; duplicate retries, dropped partitions, swapped producer/attempt/build/revision/source, ZIP digest swaps, invented tracked paths, inconsistent counts/postings, oversized metadata and ineligible events/gates reject publication; the test fixture writes a self-contained stored ZIP without depending on the container's external `zip` utility; CLI publication consumes workflow seconds-form start time, removes stale output and rejects PR or low-budget runs; attempt overflow becomes a bounded unknown record without truncating valid data; 202 large attempts compact under the shard bound; local readback reports per-journey overlap and unknown empty unions.
 - `planned-processes.test.ts`: verified child cohort/shard/partition/attempt propagation into private scratch, ZIP SHA-256 stored in partition metadata, atomic compaction into one optional `coverage-{cohort}-{shard}-metadata.json`, scratch removal after child exit, and injected scratch allocation, partition directory and cleanup failures leaving test launch and shard exits unchanged. `download-e2e-blobs_test.py` preserves coverage sidecars beside ZIPs.
 - Workflow contracts (`test_coverage_gates`, `ci-gates_test.py`, `download-e2e-blobs_test.py`, existing workflow contracts): 29 + 7 + 8 tests passed; shared lookup verifier: 5 Node tests passed. Opt-in is restricted to full main pushes; one tested verifier checks build/shard producer identity, revision, digest, bytes and raw-map absence and disables observation on mismatch without failing tests; the optional report step runs after required evidence/comparison with a 2-minute timeout and `continue-on-error`, removes stale output and gates upload on success and a fresh file; upload is `continue-on-error`; candidate artifact is attempt-qualified with 7-day retention; failed/cancelled evidence and observer faults do not flip required gates.
 - Targeted Vitest batch: 8 files / 97 tests passed (`source-map`, `source-coverage`, `source-index`, `planned-processes`, `native-catalog`, `plan-shards`, `retry-summary`, `e2e-timings`). Typecheck and targeted Oxlint passed. Mapped build: 620 assets, 4917 paths, 527492-byte lookup, 0 raw maps; ordinary rebuild removed stale lookup and `host-build.py` receipt verified.
@@ -253,9 +253,9 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
   {
     "id": "lineage",
     "attempt": 1,
-    "observed": "source-index.test.ts lineage passed; deterministic canonical JSON, lineage/count/source/ZIP-digest validation, expected skips, seconds budget, zero-page positive-execution rejection and bounded compaction verified; 5832-case replay index 7922865 bytes and max shard 5885663 bytes",
+    "observed": "source-index.test.ts lineage passed; deterministic canonical JSON, lineage/count/source/ZIP-digest validation, expected skips, seconds budget, zero-page positive-execution rejection, self-contained ZIP fixture and bounded compaction verified; 5832-case replay index 7922865 bytes and max shard 5885663 bytes",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
+    "digest": "9af23498fc5ac586a570975449afd0bc99e53fc26373b1cc371d4a28cb6a34d6",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -267,7 +267,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-full-catalog.log"
     ],
     "sha256": {
-      "apps/web/e2e/scripts/source-index.test.ts": "43f848b94a18dcd0e9645e9e0a30fca2c83bea479699407bed8e81cafd2a8e3d",
+      "apps/web/e2e/scripts/source-index.test.ts": "05dd643949aeddf4d85e9642ef9acf154e65d74851f0b7350ee74bea904bd267",
       "apps/web/e2e/scripts/source-index.ts": "d0f995e14474563db5216c4d078a4de2a750997ae4e191542977e256753c155c",
       "apps/web/e2e/scripts/source-coverage-format.ts": "018b43bc21515737990c166c954b5146794fbc26baa445035bed29adbf9984d9",
       "apps/web/e2e/scripts/planned-processes.ts": "a66510a123a6b0d463e0806da60cffea8bdc4a054cf1e93553e2f8d6678533f0",
@@ -280,7 +280,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
     "attempt": 1,
     "observed": "test_coverage_gates, shared lookup verifier, ci-gates_test.py and download-e2e-blobs_test.py passed; full-main opt-in, stale-output removal, success-gated nonfatal upload and timeout/deadline preserved",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
+    "digest": "9af23498fc5ac586a570975449afd0bc99e53fc26373b1cc371d4a28cb6a34d6",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -305,7 +305,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
     "attempt": 1,
     "observed": "paired local runs passed disabled 4 (16.9s), desktop 4 (34.0s, 4/4 complete, pages 1/1/2/1) and mobile 3 (13.8s, 3/3 complete); built-in page/cross-context/API-only/reload probes verified; untrusted readback reports per-journey overlap after common-startup removal",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
+    "digest": "9af23498fc5ac586a570975449afd0bc99e53fc26373b1cc371d4a28cb6a34d6",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
