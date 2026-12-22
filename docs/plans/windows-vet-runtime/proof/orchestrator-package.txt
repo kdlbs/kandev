@@ -6,4 +6,5 @@ compile peak RSS (compiler process):
 converted github.com/kandev/kandev/internal/orchestrator 3.88 GiB 24s
 converted github.com/kandev/kandev/internal/orchestrator_test 0.11 GiB 0s
 before the change, same package and flags: 17.5 GiB, 83s
-after this run: comment edits and interface{} -> any only; TestRepoDouble rerun in repo-double.txt
+Measured on the tree committed as bbae69f521c1. Later test edits touch comments, the any
+spelling, and the guard test; hosted shards on ad22510c55c5 pass the whole package.

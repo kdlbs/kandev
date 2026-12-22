@@ -1,6 +1,54 @@
+revision ad22510c55c55d7c58a6aa2c24413c23e3853c0e
 $ python3 .github/scripts/backend-tests-workflow-contract_test.py
-..................................
+................E..E..............
+======================================================================
+ERROR: test_postgres_scale_filter_preserves_other_sqlite_and_all_postgres_cases (__main__.BackendTestsWorkflowContractTest.test_postgres_scale_filter_preserves_other_sqlite_and_all_postgres_cases)
 ----------------------------------------------------------------------
-Ran 34 tests in 2.842s
+Traceback (most recent call last):
+  File "/root/.kandev/tasks/investigate-and-fix_g138rjrq/kdlbs-kandev/.github/scripts/backend-tests-workflow-contract_test.py", line 669, in test_postgres_scale_filter_preserves_other_sqlite_and_all_postgres_cases
+    result = subprocess.run(
+        ["go", "test", "-json", "-count=1", "-skip", skip, "./"],
+        cwd=root, capture_output=True, text=True, timeout=60,
+    )
+  File "/usr/lib/python3.13/subprocess.py", line 556, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['go', 'test', '-json', '-count=1', '-skip', '^TestDeliveryRetentionStorage(ProtectedGap)?$/SQLite$', './']' timed out after 60 seconds
 
-OK
+======================================================================
+ERROR: test_sidebar_memory_partitions_preserve_every_leaf_including_future_sort_keys (__main__.BackendTestsWorkflowContractTest.test_sidebar_memory_partitions_preserve_every_leaf_including_future_sort_keys)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/root/.kandev/tasks/investigate-and-fix_g138rjrq/kdlbs-kandev/.github/scripts/backend-tests-workflow-contract_test.py", line 1071, in test_sidebar_memory_partitions_preserve_every_leaf_including_future_sort_keys
+    result = subprocess.run(["bash", "-c", script], cwd=root, capture_output=True,
+                            text=True, timeout=60,
+                            env={**os.environ, "SIDEBAR_RESOURCE_MODE": mode})
+  File "/usr/lib/python3.13/subprocess.py", line 556, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['bash', '-c', 'set -euo pipefail\ncase "$SIDEBAR_RESOURCE_MODE" in\n  memory-1)\n    selection=(-run \'^TestSidebarQuery(PreparationMemory|PoolMemoryPlateau|MaximumInputMemory)$\'\n      -skip \'^TestSidebarQueryPoolMemoryPlateau$/(state|updatedAt|createdAt|title|custom)$\') ;;\n  memory-2)\n    selection=(-run \'^TestSidebarQueryPoolMemoryPlateau$/(state|updatedAt)$\') ;;\n  memory-3)\n    selection=(-run \'^TestSidebarQueryPoolMemoryPlateau$/(createdAt|title|custom)$\') ;;\n  *) echo "Unknown memory group: $SIDEBAR_RESOURCE_MODE" >&2; exit 1 ;;\nesac\ngo test -tags sqlite_fts5 -p 1 ./internal/task/repository/sqlite \\\n  "${selection[@]}" -timeout 45m -count=1 -json 2>&1 | tee sidebar-memory.log']' timed out after 60 seconds
+
+----------------------------------------------------------------------
+Ran 34 tests in 122.728s
+
+FAILED (errors=2)

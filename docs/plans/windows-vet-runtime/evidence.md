@@ -114,4 +114,6 @@ from the graph and the reproduced behavior, not from injected errors.
 
 The type checker found 90 embedding doubles, four more than the source scan.
 The converted orchestrator test package compiles at a 3.88 GiB peak with default
-flags (17.5 GiB before) and passes. Hosted Windows figures are pending.
+flags (17.5 GiB before) and passes. Hosted Windows: Vet took 331 s with no compile cache (run 51172003767) and 166 s
+with one (run 51185457465), against a 15.9 min median before. Free memory in the
+one-minute samples stayed at 9.8 GiB or more. Samples can miss the peak.

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-22
-status: draft
+status: implemented
 requirements:
   - REQ-PLATFORM-WINDOWS-VET-001
   - REQ-PLATFORM-WINDOWS-VET-002
@@ -70,12 +70,15 @@ gives the command, the cache reasoning, and the double contract.
 
 ## Work orders
 
-- [ ] [Task 01: Complete and bounded Vet](task-01-complete-bounded-vet.md)
-- [ ] [Task 02: One repository double](task-02-one-repository-double.md)
+- [x] [Task 01: Complete and bounded Vet](task-01-complete-bounded-vet.md)
+- [x] [Task 02: One repository double](task-02-one-repository-double.md)
 
 ## Verification results
 
-Pending.
+On the pull request, Windows Vet took 331 s without a compile cache and 166 s
+with one, and analyzed 476 of 476 packages. Orchestrator outcomes matched the
+baseline apart from the new guard tests, and coverage did not drop. Two runs do
+not yet show that runner-to-runner variance is gone.
 
 ## Risks
 

@@ -2,7 +2,7 @@
 id: "01-complete-bounded-vet"
 specification_version: 1
 title: "Complete and bounded Vet"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -113,7 +113,10 @@ None.
 
 ## Results
 
-Local scenarios passed. `hosted-windows-vet` is pending the pull request run. The PowerShell sampler has no local run.
+All scenarios passed. Review fixes changed the summary script, the sampler, and
+the Vet step, so local scenarios were run again as attempt 2. Attempt 1 receipts
+name the base revision, but ran on the then uncommitted tree committed as
+`bbae69f521c1`.
 
 ```json
 [
@@ -158,6 +161,66 @@ Local scenarios passed. `hosted-windows-vet` is pending the pull request run. Th
     "sha256": {
       "docs/plans/windows-vet-runtime/proof/timing-summary.txt": "f3a55d4ceaa2a48474bf6df576b8fc554a02d8f6746501b81120b571b02eaf50"
     }
+  },
+  {
+    "id": "vet-contract",
+    "attempt": 2,
+    "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
+    "observed": "34 workflow contract tests passed.",
+    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/windows-vet-runtime/proof/vet-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/windows-vet-runtime/proof/vet-contract.txt": "5d790a910c449735d88454a3cf40ef0045ffca2e3c4bb5aef670fdb7243cca4f"
+    },
+    "resolution": "Rerun or restated after review fixes changed inputs."
+  },
+  {
+    "id": "cached-findings",
+    "attempt": 2,
+    "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
+    "observed": "The previous flags missed a cached dependency finding; the step flags reported it.",
+    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/windows-vet-runtime/proof/cached-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/windows-vet-runtime/proof/cached-findings.txt": "adf904c7c10d4e9b0605f03f237a1aea04dce3bebd0936de8734e90b1425d2e4"
+    },
+    "resolution": "Rerun or restated after review fixes changed inputs."
+  },
+  {
+    "id": "timing-summary",
+    "attempt": 2,
+    "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
+    "observed": "4 summary tests passed, including no analyzed count after a failed Vet.",
+    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/windows-vet-runtime/proof/timing-summary.txt"
+    ],
+    "sha256": {
+      "docs/plans/windows-vet-runtime/proof/timing-summary.txt": "8f9d88ede779aec28b904bd5d1601a8e9cc5b3a0e3757eb39348f93cec55d156"
+    },
+    "resolution": "Rerun or restated after review fixes changed inputs."
+  },
+  {
+    "id": "hosted-windows-vet",
+    "attempt": 1,
+    "revision": "ad22510c55c55d7c58a6aa2c24413c23e3853c0e",
+    "observed": "Vet passed in 166 s (331 s without a compile cache), analyzed 476 of 476 packages, and logged samples with page file size.",
+    "digest": "e1a836de84fd632997e38238057e05caa2c7372997b5abfb66c4f5c7665c9477",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/windows-vet-runtime/proof/hosted-vet.txt"
+    ],
+    "sha256": {
+      "docs/plans/windows-vet-runtime/proof/hosted-vet.txt": "89a462720fa8f2b84191f01e35ab0cc5463d528448cd1a1875a56a120a339e85"
+    },
+    "proof_kind": "hosted"
   }
 ]
 ```

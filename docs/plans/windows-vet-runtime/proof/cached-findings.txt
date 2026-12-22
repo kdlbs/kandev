@@ -1,6 +1,8 @@
-Go 1.26.0 linux/amd64, two-package module (user imports dep; dep has a printf error), isolated GOCACHE.
-1. go vet -trimpath ./user                  (cache filled as an earlier batch did)  exit 0
-2. go vet -trimpath ./...                   (control, previous flags)               exit 0, finding MISSED
-3. GOGC=50 go vet -trimpath -p=2 -gcflags="github.com/kandev/kandev/...=-N -l -dwarf=false" ./...
-   dep/dep.go:5:24: fmt.Printf format %d has arg "x" of wrong type string           exit 1
-4. command 3 repeated                       same finding                            exit 1
+revision ad22510c55c55d7c58a6aa2c24413c23e3853c0e; go version go1.26.0 linux/amd64; module and commands as in task 01 Verification; empty GOCACHE
+$ go vet -trimpath ./user
+exit 0
+$ go vet -trimpath ./...   (control, previous flags)
+exit 0
+$ step flags ./...
+dep/dep.go:5:24: fmt.Printf format %d has arg "x" of wrong type string
+exit 1
