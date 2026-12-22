@@ -403,6 +403,8 @@ func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 // errMistralVibeKeyringUnconsultable.
 const mistralVibeKeyringLookupTimeout = 5 * time.Second
 
+const osLinux = "linux"
+
 // mistralVibePlatformKeyringLookup dispatches to the platform store Vibe
 // writes to (vibe/utils/keyring.py: darwin uses /usr/bin/security, other
 // platforms use the Python keyring library, which on linux is SecretService).
@@ -410,9 +412,9 @@ func mistralVibePlatformKeyringLookup(ctx context.Context, service, account stri
 	switch runtime.GOOS {
 	case "darwin":
 		return mistralVibeSecurityLookup(ctx, service, account)
-	case "linux":
+	case osLinux:
 		return mistralVibeSecretToolLookup(ctx, service, account)
-	case "windows":
+	case osWindows:
 		return mistralVibeWindowsLookup(ctx, service, account)
 	default:
 		return "", errMistralVibeKeyringUnsupported
