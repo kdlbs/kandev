@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	claudeShellOutputPrefix     = "Output is being written to: "
-	claudeShellOutputPollPeriod = 2 * time.Second
-	claudeShellOutputIdleLimit  = 30 * time.Minute
-	claudeShellOutputMaxJobs    = 20
-	claudeShellOutputMaxBytes   = 200 * 1024
+	claudeShellOutputPrefix      = "Output is being written to: "
+	claudeShellOutputPollPeriod  = 2 * time.Second
+	claudeShellOutputIdleLimit   = 30 * time.Minute
+	claudeShellOutputQuietPeriod = time.Minute
+	claudeShellOutputMaxJobs     = 20
+	claudeShellOutputMaxBytes    = 200 * 1024
 )
 
 var claudeShellOutputPathPattern = regexp.MustCompile(`(^|[/\\])tasks[/\\][^/\\]+\.output`)
@@ -124,6 +125,7 @@ type claudeShellOutputJob struct {
 	outputOffset     int64
 	lastObservedSize int64
 	lastGrowth       time.Time
+	nextPoll         time.Time
 	ready            bool
 	existed          bool
 }
@@ -319,7 +321,7 @@ func (f *claudeShellOutputFollower) readAndSend(job *claudeShellOutputJob, final
 }
 
 func (f *claudeShellOutputFollower) readJobLocked(job *claudeShellOutputJob, final bool) *AgentEvent {
-	if !final && !job.active.Load() {
+	if !final && (!job.active.Load() || f.now().Before(job.nextPoll)) {
 		return nil
 	}
 	file, size, ok := f.openOutputFile(job)
@@ -342,7 +344,9 @@ func (f *claudeShellOutputFollower) readJobLocked(job *claudeShellOutputJob, fin
 func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*os.File, int64, bool) {
 	info, err := os.Lstat(job.path)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) || job.existed || f.now().Sub(job.lastGrowth) >= claudeShellOutputIdleLimit {
+		if errors.Is(err, os.ErrNotExist) && !job.existed {
+			f.observeIdle(job)
+		} else {
 			f.remove(job)
 		}
 		return nil, 0, false
@@ -362,6 +366,7 @@ func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*
 		f.remove(job)
 		return nil, 0, false
 	}
+	job.existed = true
 	return file, opened.Size(), true
 }
 
@@ -373,12 +378,24 @@ func (f *claudeShellOutputFollower) observeOutputSize(job *claudeShellOutputJob,
 	if size > job.lastObservedSize {
 		job.lastObservedSize = size
 		job.lastGrowth = f.now()
-		job.existed = true
-	} else if !final && f.now().Sub(job.lastGrowth) >= claudeShellOutputIdleLimit {
-		f.remove(job)
-		return false
+		job.nextPoll = time.Time{}
+	} else if !final {
+		f.observeIdle(job)
 	}
 	return true
+}
+
+func (f *claudeShellOutputFollower) observeIdle(job *claudeShellOutputJob) {
+	now := f.now()
+	if now.Sub(job.lastGrowth) < claudeShellOutputIdleLimit {
+		return
+	}
+	if !job.ready {
+		f.remove(job)
+		return
+	}
+	// A quiet command can still produce output up to its terminal exit.
+	job.nextPoll = now.Add(claudeShellOutputQuietPeriod)
 }
 
 func (f *claudeShellOutputFollower) emitAvailableOutput(
