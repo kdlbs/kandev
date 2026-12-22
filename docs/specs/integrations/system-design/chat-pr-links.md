@@ -101,6 +101,12 @@ confirmed work URLs individually and reconcile get_task_change_requests_kandev
 before reporting. Ignore background links. Report incomplete registration
 without blocking PR creation or claiming a missing link succeeded.
 
+For AC-INTEGRATIONS-CHAT-PR-002.1 the repository PR and fixup instructions
+repeat the observation step when each work URL is confirmed. Compare every
+expected URL with the calling task's active links before the final report.
+A chat badge or one successful association cannot establish completeness.
+This guidance does not infer work from transcript links or authorize backfill.
+
 ## Persistence and recovery
 
 Use github_task_prs with a distinct observation source, preserving prior source

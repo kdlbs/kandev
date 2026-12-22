@@ -7,7 +7,7 @@ requirements:
   - REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-001
   - REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-HEALTH-001
 created: 2026-09-11
-updated: 2026-11-16
+updated: 2026-12-22
 owners:
   - kandev
 ---
@@ -21,6 +21,22 @@ below. `REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-HEALTH-001` maps to failure state,
 admission, projection, and recovery. Integration services own both outcomes.
 Existing workspace authentication and frontend synchronization coordination
 remain authoritative for credential selection and consumer leases.
+
+## Resolve checkout identity before discovery
+
+For discovery ACs .1 and .4, the orchestrator resolves a named git event
+against the originating session's active worktrees before interpreting the
+tag as a repository name. Match the directory basename exactly and use the
+unique repository ID still attached to that task. Read provider coordinates
+from that repository. The event supplies the live branch independently of
+the directory suffix, which can survive a branch switch.
+
+Use the same resolution for push, branch switch and status reconciliation.
+An ambiguous mapping, failed inventory read or detached match cannot select
+a sibling. Keep primary routing for an empty tag. For legacy events without
+a matching checkout, preserve exact repository names and unambiguous branch
+directory matches. Never infer a named event's identity from checkout count.
+Keep watch admission, retry and task ownership rules downstream of resolution.
 
 ## Query validation and association
 

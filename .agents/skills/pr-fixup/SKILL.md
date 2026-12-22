@@ -48,9 +48,9 @@ all new or edited top-level PR comments using the
 [discussion pass](references/review-evidence.md#discussion-pass). This includes
 Claude and other bots even when no review threads or actionable counts appear.
 Carry unresolved findings across commits until verified against current code.
-For cross-repository PRs, use the snapshot's delivery fields as the push target.
-
-Then run `gh pr view <PR> --json state,baseRefName,headRefOid,mergeable,mergeStateStatus,reviewDecision`.
+For cross-repository PRs, use the snapshot's delivery fields as the push target
+and follow [task registration](../pr/references/task-registration.md). Then run
+`gh pr view <PR> --json state,baseRefName,headRefOid,mergeable,mergeStateStatus,reviewDecision`.
 Require matching head SHAs before triage. Verify the base SHA against the
 current base-ref tip. Refresh mismatched metadata before attributing failures.
 If the PR is merged or closed, stop. For a merge, report

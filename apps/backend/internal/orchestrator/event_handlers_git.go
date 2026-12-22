@@ -652,20 +652,16 @@ func (s *Service) syncPRWatchBranch(ctx context.Context, taskID, sessionID, repo
 		return
 	}
 	_, _, repositoryID := s.resolvePushRepo(ctx, sessionID, taskID, repositoryName)
-	if watchForRepoBranch(watches, repositoryID, liveBranch) != nil {
-		return
+	if repositoryName == "" || repositoryID != "" {
+		if watchForRepoBranch(watches, repositoryID, liveBranch) != nil ||
+			s.repointSearchingPRWatch(ctx, watches, sessionID, repositoryID, liveBranch, "git status") {
+			return
+		}
 	}
-	if !s.repointSearchingPRWatch(ctx, watches, sessionID, repositoryID, liveBranch, "git status") {
-		// Reached only when the session has a searching watch but none for
-		// this repository — most often because resolvePushRepo could not
-		// resolve repositoryName and returned "". Silent here made "the PR
-		// for branch X was never picked up" indistinguishable from a failed
-		// reset; push detection and the poller still cover the branch.
-		s.logger.Debug("no searching PR watch to re-point for branch",
-			zap.String("session_id", sessionID),
-			zap.String("repository_id", repositoryID),
-			zap.String("branch", liveBranch))
-	}
+	s.logger.Debug("no searching PR watch to re-point for branch",
+		zap.String("session_id", sessionID),
+		zap.String("repository_id", repositoryID),
+		zap.String("branch", liveBranch))
 }
 
 func anySearchingPRWatch(watches []*github.PRWatch) bool {
@@ -1426,6 +1422,14 @@ func (s *Service) updateBranchSwitchWorktreeSnapshot(ctx context.Context, sessio
 }
 
 func matchingBranchSwitchWorktrees(worktrees []*models.TaskEnvironmentRepo, repositoryName string) map[string]string {
+	matched := worktreesByBasename(worktrees, repositoryName)
+	if len(matched) == 0 && len(worktrees) == 1 && worktrees[0] != nil {
+		matched[worktrees[0].RepositoryID] = worktrees[0].WorktreeID
+	}
+	return matched
+}
+
+func worktreesByBasename(worktrees []*models.TaskEnvironmentRepo, repositoryName string) map[string]string {
 	matched := make(map[string]string)
 	for _, worktree := range worktrees {
 		if worktree == nil || worktree.RepositoryID == "" {
@@ -1434,9 +1438,6 @@ func matchingBranchSwitchWorktrees(worktrees []*models.TaskEnvironmentRepo, repo
 		if filepath.Base(filepath.Clean(worktree.WorktreePath)) == repositoryName {
 			matched[worktree.RepositoryID] = worktree.WorktreeID
 		}
-	}
-	if len(matched) == 0 && len(worktrees) == 1 && worktrees[0] != nil {
-		matched[worktrees[0].RepositoryID] = worktrees[0].WorktreeID
 	}
 	return matched
 }
@@ -1488,6 +1489,9 @@ func (s *Service) resetPRWatchForBranchSwitch(ctx context.Context, taskID, sessi
 		return
 	}
 	owner, repoName, repositoryID := s.resolvePushRepo(ctx, sessionID, taskID, repositoryName)
+	if repositoryName != "" && repositoryID == "" {
+		return
+	}
 	if watchForRepoBranch(watches, repositoryID, newBranch) != nil {
 		return
 	}
