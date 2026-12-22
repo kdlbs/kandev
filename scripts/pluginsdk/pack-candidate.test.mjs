@@ -71,8 +71,57 @@ test("packs one standalone artifact with a verified byte integrity and complete 
       }),
       /npm 0.0.0/,
     );
-    const result = await checkPackedConsumer(candidate);
+    const linkedConsumerSource = [
+      "import type { PluginRegistry } from '@kdlbs/plugin-sdk';",
+      "declare const registry: PluginRegistry;",
+      "registry.registerNavItem({ id: 'linked', label: 'Linked', path: '/linked', section: 'integrations', integrationId: 'linked' });",
+      "",
+    ].join("\n");
+    const workspacePanelConsumerSource = `import type {
+  PluginTaskPanelContext, PluginTaskPanelProps, TaskPanelRegistration,
+} from '@kdlbs/plugin-sdk';
+declare const panelContext: PluginTaskPanelContext;
+declare const panelProps: PluginTaskPanelProps;
+const contextWorkspace: string = panelContext.workspaceId;
+const propsWorkspace: string = panelProps.workspaceId;
+const legacyPanel: TaskPanelRegistration = {
+  id: 'legacy',
+  title: 'Legacy',
+  Component: (props) => { const taskId: string = props.taskId; return taskId; },
+};
+const scopedPanel: TaskPanelRegistration = {
+  id: 'scoped',
+  title: 'Scoped',
+  mobileEnabled: true,
+  Component: (props) => props.workspaceId,
+  visible: (context) => context.workspaceId.length > 0,
+};
+`;
+    const result = await checkPackedConsumer(candidate, undefined, {
+      additionalConsumers: [
+        {
+          fileName: "range-viewer.ts",
+          source: `import type { PluginRegistry, RangeFileViewerProps } from '@kdlbs/plugin-sdk';
+declare const registry: PluginRegistry;
+declare const props: RangeFileViewerProps;
+const data: Promise<ArrayBuffer> = props.readRange(0, 1, new AbortController().signal);
+registry.registerFileViewer({ id: "data", readMode: "range", Component: () => null });
+`,
+        },
+        { fileName: "linked-consumer.ts", source: linkedConsumerSource },
+        {
+          fileName: "workspace-panel-consumer.ts",
+          source: workspacePanelConsumerSource,
+        },
+      ],
+    });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
+    assert.deepEqual(result.consumerFiles, [
+      "consumer.ts",
+      "range-viewer.ts",
+      "linked-consumer.ts",
+      "workspace-panel-consumer.ts",
+    ]);
   } finally {
     await rm(output, { recursive: true, force: true });
   }

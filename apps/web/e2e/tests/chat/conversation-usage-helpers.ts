@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
 const TURN_ID = "e2e-usage-turn";
@@ -70,7 +71,7 @@ const responseDetails = {
   responses: [response],
 };
 
-function totals(sessionId: string) {
+export function totals(sessionId: string) {
   return {
     scope: "session",
     scope_id: sessionId,
@@ -122,13 +123,19 @@ async function installUsageRoutes(page: Page, taskId: string, sessionId: string)
   );
 }
 
+type OpenConversationUsageTaskOptions = {
+  description?: string;
+  beforeNavigate?: (sessionId: string, watcher: WsWatcher) => Promise<unknown> | undefined;
+};
+
 export async function openConversationUsageTask(
   page: Page,
   apiClient: ApiClient,
   seedData: SeedData,
   title: string,
-  description = "/e2e:simple-message",
+  options: OpenConversationUsageTaskOptions = {},
 ) {
+  const { description = "/e2e:simple-message", beforeNavigate } = options;
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     title,
@@ -143,9 +150,112 @@ export async function openConversationUsageTask(
   const sessionId = task.session_id ?? task.primary_session_id;
   if (!sessionId) throw new Error("The usage scenario task has no session");
   await installUsageRoutes(page, task.id, sessionId);
+  const beforeNavigation = beforeNavigate?.(sessionId, watchWs(page));
   await page.goto(`/t/${task.id}`);
+  await beforeNavigation;
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });
   return { taskId: task.id, sessionId, session };
+}
+
+export type LiveUsageStage = "loading" | "partial" | "refreshed";
+
+export type LiveUsageController = {
+  setStage: (stage: LiveUsageStage) => void;
+  releaseLoading: () => void;
+};
+
+function livePartialTotals(sessionId: string) {
+  return {
+    ...totals(sessionId),
+    unpriced_event_count: 1,
+  };
+}
+
+function livePartialTurn() {
+  return {
+    ...turn,
+    completeness: "partial",
+    cost_sources: ["unpriced"],
+  };
+}
+
+/**
+ * Opens an isolated conversation whose usage fetch can be held in the existing
+ * loading state, released as known partial pricing, then reloaded as refreshed
+ * totals. Only synthetic route payloads are used.
+ */
+export async function openLiveUsageRecoveryTask(
+  page: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  title: string,
+): Promise<{
+  taskId: string;
+  sessionId: string;
+  session: SessionPage;
+  controller: LiveUsageController;
+}> {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    title,
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  const sessionId = task.session_id ?? task.primary_session_id;
+  if (!sessionId) throw new Error("The live usage scenario task has no session");
+  let stage: LiveUsageStage = "loading";
+  let releaseLoading!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseLoading = resolve;
+  });
+  const root = `/api/v1/tasks/${task.id}/sessions/${sessionId}/usage`;
+  await page.route(
+    (url) => url.pathname.startsWith(root),
+    async (route) => {
+      await gate;
+      const pathname = new URL(route.request().url()).pathname;
+      let payload: unknown = null;
+      if (pathname === root) {
+        payload = stage === "refreshed" ? totals(sessionId) : livePartialTotals(sessionId);
+      } else if (pathname === `${root}/turns`) {
+        payload = {
+          session_id: sessionId,
+          turns: [stage === "refreshed" ? turn : livePartialTurn()],
+        };
+      } else if (pathname === `${root}/turns/${TURN_ID}`) {
+        payload = responseDetails;
+      }
+      if (!payload) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+    },
+  );
+  await page.goto(`/t/${task.id}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  await session.waitForChatIdle({ timeout: 30_000 });
+  return {
+    taskId: task.id,
+    sessionId,
+    session,
+    controller: {
+      setStage: (next) => {
+        stage = next;
+      },
+      releaseLoading,
+    },
+  };
 }

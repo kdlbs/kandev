@@ -4,6 +4,9 @@ package authz
 type Subject struct {
 	UserID  string
 	OrgRole OrgRole
+	// MappedOrgAdmin contributes organization scopes without changing the
+	// stored account role or workspace and instance authority.
+	MappedOrgAdmin bool
 	// OrgID is the caller's tenant, empty when organizations are off.
 	OrgID string
 	// TenancyEnforced mirrors features.multiTenancy. When it is on, a subject
@@ -103,7 +106,13 @@ func SubjectOrgScopes(subject Subject) Set {
 	if subject.Unscoped {
 		return orgScopeSet()
 	}
-	return OrgScopes(subject.OrgRole)
+	scopes := OrgScopes(subject.OrgRole)
+	if subject.MappedOrgAdmin && subject.OrgID != "" {
+		for scope := range OrgScopes(OrgRoleAdmin) {
+			scopes[scope] = struct{}{}
+		}
+	}
+	return scopes
 }
 
 func orgScopeSet() Set {
@@ -133,4 +142,9 @@ func crossOrg(subject Subject, ref WorkspaceRef) bool {
 		return false
 	}
 	return subject.OrgID != ref.OrgID
+}
+
+// CanManageTeamResource preserves owner authority and restricts maintainers to team resources.
+func CanManageTeamResource(decision Decision, teamManaged bool) bool {
+	return decision.CanRead() && (decision.Has(ScopeSecretManage) || (teamManaged && decision.Has(ScopeTeamConfigManage)))
 }

@@ -22,6 +22,7 @@ export type { CompletedModelConfiguration, ModelCatalogNavigation };
 export type { CatalogGroupEntry } from "@/lib/model-catalog-selection";
 import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 
 export type ModelSelectorOption = {
@@ -74,7 +75,10 @@ export function isModelConfigOption(option: Pick<DynamicConfigOption, "id" | "ca
 }
 
 export function isModeConfigOption(option: Pick<DynamicConfigOption, "id" | "category">): boolean {
-  return option.id === MODE_CONFIG_CATEGORY || option.category === MODE_CONFIG_CATEGORY;
+  return (
+    option.category === MODE_CONFIG_CATEGORY ||
+    (option.id === MODE_CONFIG_CATEGORY && option.category !== "thought_level")
+  );
 }
 
 export function usableConfigOptions(
@@ -203,6 +207,7 @@ function triggerDetails(
 }
 
 export type ModelConfigSelectorProps = {
+  renderPhoneOptions?: (close: () => void) => ReactNode;
   modelOptions: ModelSelectorOption[];
   currentModel: string | null;
   configOptions?: DynamicConfigOption[];
@@ -223,6 +228,7 @@ export type ModelConfigSelectorProps = {
   disabled?: boolean;
   placeholder?: string;
   ariaLabel?: string;
+  pickerTitle?: string;
   variant?: "compact" | "field";
   /** Aligns the picker with the trigger edge for context-specific settings surfaces. */
   popoverAlign?: "start" | "center" | "end";
@@ -259,14 +265,82 @@ type ModelConfigSelectorTriggerProps = Pick<
   label: string;
   details?: TriggerDetail[];
   expanded?: boolean;
+  isLoading?: boolean;
   onOpen?: () => void;
   triggerRef?: Ref<HTMLButtonElement>;
 };
+
+function ModelConfigTriggerLoading({ compact }: { compact: boolean }) {
+  const { t } = useTranslation();
+  if (compact) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center"
+        data-testid="model-config-resolution-loading"
+        role="status"
+      >
+        <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+        <span className="sr-only">{t("agents:resolvingModelOptions")}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+      data-testid="model-config-resolution-loading"
+      role="status"
+    >
+      <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+      <span className="hidden sm:inline">{t("agents:loadingModelOptionsShort")}</span>
+      <span className="sr-only sm:hidden">{t("agents:resolvingModelOptions")}</span>
+    </span>
+  );
+}
+
+function triggerBaseClassName(compact: boolean): string {
+  if (compact) {
+    return "h-7 max-w-[min(18rem,70vw)] cursor-pointer gap-1 px-2 text-xs hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
+  }
+  return settingsControlClassName("w-full justify-between font-normal cursor-pointer");
+}
+
+function triggerButtonAppearance(compact: boolean) {
+  if (compact) return { variant: "ghost" as const, size: "sm" as const };
+  return { variant: "outline" as const, size: "default" as const };
+}
+
+function triggerLoadingClassName(isLoading: boolean): string | undefined {
+  if (!isLoading) return undefined;
+  return "border-primary/50 bg-muted/25 dark:bg-primary/10 transition-colors duration-150";
+}
+
+function triggerLoadingAttributes(isLoading: boolean) {
+  if (!isLoading) return {};
+  return { "aria-busy": true, "data-loading": "true" };
+}
+
+function ModelConfigSelectorTrailing({
+  compact,
+  isLoading,
+}: {
+  compact: boolean;
+  isLoading: boolean;
+}) {
+  if (!isLoading) return <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />;
+  if (compact) return <ModelConfigTriggerLoading compact />;
+  return (
+    <>
+      <ModelConfigTriggerLoading compact={false} />
+      <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+    </>
+  );
+}
 
 function ModelConfigSelectorTrigger({
   ariaLabel,
   details,
   disabled,
+  isLoading = false,
   label,
   placeholder,
   triggerClassName,
@@ -278,17 +352,20 @@ function ModelConfigSelectorTrigger({
   triggerRef,
 }: ModelConfigSelectorTriggerProps) {
   const compact = variant === "compact";
-  const baseClassName = compact
-    ? "h-7 max-w-[min(18rem,70vw)] cursor-pointer gap-1 px-2 text-xs hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-    : settingsControlClassName("w-full justify-between font-normal cursor-pointer");
+  const appearance = triggerButtonAppearance(compact);
   const button = (
     <Button
       ref={triggerRef}
       type="button"
-      variant={compact ? "ghost" : "outline"}
-      size={compact ? "sm" : "default"}
-      className={cn(baseClassName, triggerClassName)}
+      variant={appearance.variant}
+      size={appearance.size}
+      className={cn(
+        triggerBaseClassName(compact),
+        triggerLoadingClassName(isLoading),
+        triggerClassName,
+      )}
       aria-label={ariaLabel}
+      {...triggerLoadingAttributes(isLoading)}
       data-testid="model-config-trigger"
       aria-expanded={expanded}
       aria-haspopup={onOpen ? "dialog" : undefined}
@@ -298,7 +375,7 @@ function ModelConfigSelectorTrigger({
     >
       {providerIcon}
       <span className="truncate">{label || placeholder}</span>
-      <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+      <ModelConfigSelectorTrailing compact={compact} isLoading={isLoading} />
     </Button>
   );
   const trigger = onOpen ? button : <PopoverTrigger asChild>{button}</PopoverTrigger>;
@@ -481,6 +558,7 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
     disabled,
     placeholder,
     ariaLabel,
+    pickerTitle,
     variant = "field",
     popoverAlign = "end",
     popoverSide = "bottom",
@@ -531,6 +609,7 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
       ariaLabel={ariaLabel ?? t("agents:modelSettings")}
       details={details}
       disabled={disabled}
+      isLoading={configOptionsLoading}
       label={label}
       placeholder={placeholder ?? t("agents:selectModel")}
       triggerClassName={customTriggerClassName}
@@ -549,11 +628,20 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
-      content={content}
+      content={
+        isMobile && props.renderPhoneOptions ? (
+          <>
+            {props.renderPhoneOptions(() => onOpenChange(false))}
+            {content}
+          </>
+        ) : (
+          content
+        )
+      }
       triggerRef={triggerRef}
       align={popoverAlign}
       side={popoverSide}
-      title={t("agents:modelSettings")}
+      title={pickerTitle ?? t("agents:modelSettings")}
     />
   );
 });

@@ -132,6 +132,20 @@ type SessionCapabilityProvider interface {
 	SupportsSessionLoad() bool
 }
 
+// ACPProtocolVersion returns the adapter's reported ACP version, or zero if unavailable.
+func ACPProtocolVersion(adpt AgentAdapter) uint16 {
+	if reporter, ok := adpt.(interface{ ACPProtocolVersion() uint16 }); ok {
+		return reporter.ACPProtocolVersion()
+	}
+	return 0
+}
+
+// SessionOperationAuthMethodsProvider exposes the initialize method snapshot
+// for a typed session-operation failure response.
+type SessionOperationAuthMethodsProvider interface {
+	GetSessionOperationAuthMethods() []streams.AuthMethodInfo
+}
+
 // StderrProviderSetter is an optional interface implemented by adapters that can use
 // stderr output for error context. The process manager checks for this interface
 // and calls SetStderrProvider if available.
@@ -149,6 +163,13 @@ type ModeSettableAdapter interface {
 // support changing the session model (e.g., ACP adapters with session/set_model).
 type ModelSettableAdapter interface {
 	SetModel(ctx context.Context, modelID string) error
+}
+
+// ModelConfigurationResultAdapter reports only values read from the response
+// to the model change request. Session update notifications remain useful for
+// selector state, but are not evidence for the request that caused them.
+type ModelConfigurationResultAdapter interface {
+	SetModelWithResult(ctx context.Context, modelID string) (streams.ConfigurationResult, error)
 }
 
 // SessionModelStateProvider exposes the model catalog returned by the most
@@ -188,11 +209,25 @@ type ConfigOptionSettableAdapter interface {
 	SetConfigOption(ctx context.Context, key, value string) error
 }
 
+// ConfigOptionResultAdapter exposes the value returned by the correlated ACP
+// set_config_option response when the provider includes it.
+type ConfigOptionResultAdapter interface {
+	SetConfigOptionWithResult(ctx context.Context, key, value string) (streams.ConfigurationResult, error)
+}
+
 // SessionResettableAdapter is an optional interface implemented by adapters that
 // can reset context by creating a new session on the same connection, without
 // restarting the agent subprocess. Only ACP adapters support this.
 type SessionResettableAdapter interface {
 	ResetSession(ctx context.Context, mcpServers []types.McpServer) (string, error)
+}
+
+// ProjectWorkspaceAdapter is implemented by ACP adapters that accept the
+// server-granted project context and repository roots on session transitions.
+type ProjectWorkspaceAdapter interface {
+	NewSessionWithAdditionalDirectories(ctx context.Context, mcpServers []types.McpServer, directories []string) (string, error)
+	LoadSessionWithAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, directories []string) error
+	ResetSessionWithAdditionalDirectories(ctx context.Context, mcpServers []types.McpServer, directories []string) (string, error)
 }
 
 // ForkableSession is an optional capability for providers that can fork a
@@ -303,6 +338,24 @@ type AgentAdapter interface {
 	RequiresProcessKill() bool
 }
 
+// MCPAttachmentEventPublisher routes best-effort attachment diagnostics through
+// the adapter's ordered event queue when one is available.
+type MCPAttachmentEventPublisher interface {
+	TryPublishMCPAttachmentEvent(AgentEvent, func(AgentEvent) (AgentEvent, error)) (bool, error)
+}
+
+// MCPAttachmentEventPersisterSetter lets an adapter commit its own attachment
+// events through the same ordered journal path used for observations.
+type MCPAttachmentEventPersisterSetter interface {
+	SetMCPAttachmentEventPersister(func(AgentEvent) (AgentEvent, error))
+}
+
+// OpenCodePluginContextObserverSetter lets the process manager publish a
+// foreground context binding as soon as the adapter binds or revokes it.
+type OpenCodePluginContextObserverSetter interface {
+	SetOpenCodePluginContextObserver(func())
+}
+
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
 	// Name is the human-readable name of the MCP server
@@ -328,14 +381,32 @@ type McpServerConfig struct {
 
 // Config holds configuration for creating adapters
 type Config struct {
+	// ACPProtocolVersion requests a specific wire version for an ACP launch.
+	// Zero uses the legacy v1 transport.
+	ACPProtocolVersion uint16
+
 	// WorkDir is the working directory for the agent
 	WorkDir string
+
+	// ClaudeConfigDir is the effective Claude Code data root from the launch
+	// environment. The ACP transport uses it only for qualified Monitor
+	// completion evidence.
+	ClaudeConfigDir string
 
 	// AutoApprove automatically approves permission requests
 	AutoApprove bool
 
+	// PermissionTimeout bounds provider permission callbacks. Zero uses the
+	// transport default.
+	PermissionTimeout time.Duration
+
 	// McpServers is a list of MCP servers to configure for the agent
 	McpServers []McpServerConfig
+
+	// ProjectMCPDelivery is execution-bound evidence that the host materialized
+	// the bound built-in packages into a project configuration file. It is
+	// accepted only from the authenticated configure request.
+	ProjectMCPDelivery *types.ProjectMCPDelivery
 
 	// AgentID is the agent identifier from the registry (e.g., "auggie", "amp", "claude-code").
 	// Used for logging and debug capture. Adapters should use this instead of hardcoded names.
@@ -395,6 +466,18 @@ type Config struct {
 	// PromptSuggestions asks an agent with native next-prompt suggestions to emit them.
 	PromptSuggestions bool
 
+	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
+	// attributed usage notifications for this launch.
+	CopilotNativeSessionEvents bool
+
+	// UsageAccountID and UsageCounterEpoch carry verified provider connection
+	// identity into durable cumulative counters. Empty withholds cumulative
+	// counters as an explicit gap instead of sharing a default namespace.
+	UsageAccountID    string
+	UsageCounterEpoch string
+
+	SessionNotices bool
+
 	// OuterSandboxEnforced is true only when agentctl was started with an
 	// enforced node launch wrapper (see launchwrapper.Node.Enforced).
 	OuterSandboxEnforced bool
@@ -418,9 +501,14 @@ func (c *Config) ToSharedConfig() *shared.Config {
 	}
 	return &shared.Config{
 		WorkDir:                    c.WorkDir,
+		ClaudeConfigDir:            c.ClaudeConfigDir,
 		AutoApprove:                c.AutoApprove,
+		PermissionTimeout:          c.PermissionTimeout,
 		McpServers:                 mcpServers,
+		ProjectMCPDelivery:         c.ProjectMCPDelivery.Clone(),
 		AgentID:                    c.AgentID,
+		UsageAccountID:             c.UsageAccountID,
+		UsageCounterEpoch:          c.UsageCounterEpoch,
 		AgentName:                  c.AgentName,
 		BaseURL:                    c.BaseURL,
 		AuthHeader:                 c.AuthHeader,
@@ -437,6 +525,8 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		AuthPolicy:                 c.AuthPolicy,
 		PromptSuggestions:          c.PromptSuggestions,
 		OuterSandboxEnforced:       c.OuterSandboxEnforced,
+		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
+		SessionNotices:             c.SessionNotices,
 	}
 }
 
@@ -460,4 +550,18 @@ type SteerablePrompter interface {
 		attachments []v1.MessageAttachment,
 		promptGeneration uint64,
 	) error
+}
+
+// PromptAdmitter lets an adapter complete prompt admission before agentctl
+// acknowledges the prompt request, so an admission deferral can be returned as
+// a distinct refusal instead of an asynchronous prompt failure. On success the
+// caller must either run the returned callback or call abort; run owns the
+// admitted turn's cleanup.
+type PromptAdmitter interface {
+	AdmitPrompt(
+		ctx context.Context,
+		message string,
+		attachments []v1.MessageAttachment,
+		promptGeneration uint64,
+	) (run func(context.Context) error, abort func(), err error)
 }

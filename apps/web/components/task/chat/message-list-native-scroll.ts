@@ -1,6 +1,10 @@
 /* eslint-disable max-lines -- pagination, scroll anchoring, and retry state share one boundary. */
 
-import { cancelChatScrollMotion } from "./chat-scroll-motion";
+import {
+  cancelChatScrollMotion,
+  isNestedVerticalScrollInput,
+  type VerticalScrollDirection,
+} from "./chat-scroll-motion";
 import { useChatScrollMotion } from "./use-chat-scroll-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDockviewStore, type PendingChatScrollRestore } from "@/lib/state/dockview-store";
@@ -27,6 +31,8 @@ import {
 import { scheduleClampedScrollRestore } from "./clamped-scroll-restore";
 import { useTranscriptViewportResize } from "./transcript-viewport-resize";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
+import type { ScrollToMessageOptions } from "./message-list-types";
+import type { TranscriptInspectionRequest } from "./chat-motion";
 
 const paginationDebug = createDebugLogger("messages:pagination");
 const placementDebug = createDebugLogger("messages:scroll-placement");
@@ -36,6 +42,7 @@ export const TRANSCRIPT_SENTINEL_ROOT_MARGIN = "200px 0px 0px 0px";
 // INT32_MAX: WebKit resolves Number.MAX_SAFE_INTEGER to 0 (not bottom).
 const NATIVE_BOTTOM_SCROLL_TOP = 2_147_483_647;
 const USER_SCROLL_INTENT_WINDOW_MS = 250;
+const PENDING_REFLOW_GEOMETRY_LIMIT = 4;
 const LATER_SCROLL_KEYS = new Set(["End", "PageDown", "ArrowDown"]);
 const SCROLL_KEYS = new Set([
   "ArrowDown",
@@ -49,11 +56,179 @@ const SCROLL_KEYS = new Set([
   " ",
 ]);
 
+function scrollDirectionForKey(key: string, shiftKey: boolean): VerticalScrollDirection | null {
+  if (key === "ArrowUp" || key === "PageUp" || key === "Home") return "up";
+  if (key === "ArrowDown" || key === "PageDown" || key === "End") return "down";
+  if (key === " ") return shiftKey ? "up" : "down";
+  return null;
+}
+
+function isNestedWheelEvent(event: WheelEvent, transcript: HTMLElement): boolean {
+  if (event.ctrlKey || event.deltaY === 0) return false;
+  return isNestedVerticalScrollInput(event.target, transcript, event.deltaY < 0 ? "up" : "down");
+}
+
+function handleTranscriptScrollKey(
+  event: KeyboardEvent,
+  element: HTMLElement,
+  onIntent: () => void,
+  clearPendingUpward: () => void,
+): void {
+  const target = event.target;
+  if (
+    event.defaultPrevented ||
+    (target instanceof Element &&
+      target !== element &&
+      target.closest(
+        'button, input, select, textarea, a[href], [role="button"], [contenteditable]:not([contenteditable="false"])',
+      ))
+  )
+    return;
+  const direction = scrollDirectionForKey(event.key, event.shiftKey);
+  if (direction && isNestedVerticalScrollInput(target, element, direction)) return;
+  if (LATER_SCROLL_KEYS.has(event.key) || (event.key === " " && !event.shiftKey)) {
+    clearPendingUpward();
+  }
+  if (SCROLL_KEYS.has(event.key)) onIntent();
+}
+
 /** Writes a clamped maximum so the browser resolves the native bottom without
  * forcing a synchronous scrollHeight layout read. */
 export function scrollNativeToBottom(element: HTMLElement): void {
   cancelChatScrollMotion(element);
   element.scrollTop = NATIVE_BOTTOM_SCROLL_TOP;
+}
+
+export function resolveActivityInspectionScrollTop(params: {
+  scrollTop: number;
+  maxScrollTop: number;
+  anchorTopBefore: number;
+  anchorTopAfter: number;
+  revealOverflow: number;
+}): number {
+  const delta =
+    params.revealOverflow > 0
+      ? params.revealOverflow
+      : params.anchorTopAfter - params.anchorTopBefore;
+  return Math.max(0, Math.min(params.maxScrollTop, params.scrollTop + delta));
+}
+
+type PendingActivityInspection = {
+  frame: number;
+  cleanup: () => void;
+};
+
+function cancelActivityInspectionOnReaderInput(root: HTMLElement, cancel: () => void) {
+  const onReaderInput = () => cancel();
+  root.addEventListener("wheel", onReaderInput, { capture: true, passive: true });
+  root.addEventListener("touchstart", onReaderInput, { capture: true, passive: true });
+  root.addEventListener("pointerdown", onReaderInput, { capture: true, passive: true });
+  root.addEventListener("keydown", onReaderInput, true);
+  return () => {
+    root.removeEventListener("wheel", onReaderInput, true);
+    root.removeEventListener("touchstart", onReaderInput, true);
+    root.removeEventListener("pointerdown", onReaderInput, true);
+    root.removeEventListener("keydown", onReaderInput, true);
+  };
+}
+
+function useActivityInspectionScroll(params: {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  sessionId: string | null;
+  isVisible: boolean;
+  initialPlacementPending: boolean;
+  isProgrammaticScrollLocked: () => boolean;
+  pauseMotion: () => void;
+  resyncIsNearBottom: () => void;
+  noteInternalTranscriptScroll: (scrollTop: number) => void;
+  syncOwnedScrollTop: (scrollTop: number) => void;
+}) {
+  const pendingRef = useRef<PendingActivityInspection | null>(null);
+  const sessionRef = useRef(params.sessionId);
+  const paramsRef = useRef(params);
+  sessionRef.current = params.sessionId;
+  paramsRef.current = params;
+
+  const cancel = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    cancelAnimationFrame(pending.frame);
+    pending.cleanup();
+    pendingRef.current = null;
+  }, []);
+
+  useEffect(() => cancel, [cancel, params.scrollRef, params.sessionId]);
+
+  const inspect = useCallback(
+    (request: TranscriptInspectionRequest) => {
+      cancel();
+      const root = params.scrollRef.current;
+      if (!root || !root.isConnected || !root.contains(request.anchor)) return;
+      params.pauseMotion();
+      const anchorTopBefore = request.anchor.getBoundingClientRect().top;
+      const sessionId = params.sessionId;
+      const cleanup = cancelActivityInspectionOnReaderInput(root, cancel);
+      const pending: PendingActivityInspection = {
+        frame: 0,
+        cleanup,
+      };
+      pendingRef.current = pending;
+      pending.frame = requestAnimationFrame(() => {
+        if (pendingRef.current !== pending) return;
+        pendingRef.current = null;
+        pending.cleanup();
+        const latest = paramsRef.current;
+        if (
+          latest.scrollRef.current !== root ||
+          !root.isConnected ||
+          sessionRef.current !== sessionId ||
+          !latest.isVisible ||
+          latest.initialPlacementPending ||
+          latest.isProgrammaticScrollLocked() ||
+          !request.anchor.isConnected ||
+          !root.contains(request.anchor)
+        ) {
+          return;
+        }
+        const anchorTopAfter = request.anchor.getBoundingClientRect().top;
+        let revealOverflow = 0;
+        if (request.revealGroup) {
+          const row = request.anchor.closest<HTMLElement>('[id^="msg-"]');
+          if (!row || !root.contains(row)) return;
+          revealOverflow = Math.max(
+            0,
+            row.getBoundingClientRect().bottom - root.getBoundingClientRect().bottom,
+          );
+        }
+        const nextScrollTop = resolveActivityInspectionScrollTop({
+          scrollTop: root.scrollTop,
+          maxScrollTop: Math.max(0, root.scrollHeight - root.clientHeight),
+          anchorTopBefore,
+          anchorTopAfter,
+          revealOverflow,
+        });
+        if (Math.abs(nextScrollTop - root.scrollTop) > 0.1) {
+          latest.noteInternalTranscriptScroll(nextScrollTop);
+          root.scrollTop = nextScrollTop;
+          latest.syncOwnedScrollTop(nextScrollTop);
+        }
+        latest.resyncIsNearBottom();
+      });
+    },
+    [
+      cancel,
+      params.scrollRef,
+      params.pauseMotion,
+      params.sessionId,
+      params.isVisible,
+      params.initialPlacementPending,
+      params.isProgrammaticScrollLocked,
+      params.noteInternalTranscriptScroll,
+      params.syncOwnedScrollTop,
+      params.resyncIsNearBottom,
+    ],
+  );
+  return { inspect, cancel };
 }
 
 type PaginationRequest = {
@@ -104,6 +279,19 @@ export function shouldPreserveFollowOnScroll(
   return (
     (contentDelta > 0 || (contentDelta < 0 && scrollTopDelta < 0)) &&
     Math.abs(scrollTopDelta) <= Math.abs(contentDelta) + 2
+  );
+}
+
+function shouldPreserveFollowOnReconciliation(params: {
+  enabled: boolean;
+  isNearBottom: boolean;
+  userReading: boolean;
+  candidates: Array<TranscriptScrollGeometry | null>;
+  current: TranscriptScrollGeometry;
+}): boolean {
+  if (!params.enabled || !params.isNearBottom || params.userReading) return false;
+  return params.candidates.some(
+    (candidate) => candidate !== null && shouldPreserveFollowOnScroll(candidate, params.current),
   );
 }
 
@@ -396,11 +584,101 @@ export function findMessageRow(
   itemKey: string | null,
 ): HTMLElement | null {
   if (!itemKey) return null;
-  const expectedId = `msg-${itemKey}`;
-  for (const candidate of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
-    if (candidate.id === expectedId) return candidate;
+  const exact = scrollRoot.querySelector<HTMLElement>(`[id="msg-${CSS.escape(itemKey)}"]`);
+  if (exact) return exact;
+  const member = (id: string) =>
+    scrollRoot.querySelector<HTMLElement>(`[data-activity-members~="${CSS.escape(id)}"]`);
+  return (
+    member(itemKey) ??
+    (itemKey.startsWith("turn-group-") ? member(itemKey.slice("turn-group-".length)) : null)
+  );
+}
+
+export type ReadingAnchorSnapshot = {
+  childId?: string;
+  key: string;
+  offset: number;
+};
+
+function isStableMessageAnchor(item: RenderItem): boolean {
+  return item.type === "message" || item.type === "turn_group";
+}
+
+function visibleActivityChild(row: HTMLElement, root: DOMRect, key: string) {
+  for (const child of row.querySelectorAll<HTMLElement>("[data-activity-entry]")) {
+    const rect = child.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > root.top && rect.top < root.bottom) {
+      return { key, childId: child.dataset.activityEntry, offset: rect.top - root.top };
+    }
   }
   return null;
+}
+
+export function captureVisibleReadingAnchor(
+  scrollRoot: HTMLElement,
+  previousItems: readonly RenderItem[],
+  nextItems: readonly RenderItem[],
+): ReadingAnchorSnapshot | null {
+  const rootRect = scrollRoot.getBoundingClientRect();
+  if (rootRect.height <= 0) return null;
+  const nextKeys = new Set<string>();
+  for (const item of nextItems) {
+    if (isStableMessageAnchor(item)) nextKeys.add(getItemKey(item));
+  }
+  const rowsById = new Map<string, HTMLElement>();
+  for (const row of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
+    rowsById.set(row.id, row);
+  }
+  for (const item of previousItems) {
+    if (!isStableMessageAnchor(item)) continue;
+    const key = getItemKey(item);
+    if (!nextKeys.has(key)) continue;
+    const row = rowsById.get(`msg-${key}`);
+    if (!row) continue;
+    const rect = row.getBoundingClientRect();
+    if (rect.height <= 0) continue;
+    const offset = rect.top - rootRect.top;
+    if (rect.bottom - rootRect.top <= 0 || offset >= rootRect.height) continue;
+    const child = offset < 0 ? visibleActivityChild(row, rootRect, key) : null;
+    return child ?? { key, offset };
+  }
+  return null;
+}
+
+export function measureReadingAnchorCorrection(
+  scrollRoot: HTMLElement,
+  snapshot: ReadingAnchorSnapshot,
+): number | null {
+  const row = findMessageRow(scrollRoot, snapshot.key);
+  const anchor = snapshot.childId
+    ? Array.from(row?.querySelectorAll<HTMLElement>("[data-activity-entry]") ?? []).find(
+        (child) => child.dataset.activityEntry === snapshot.childId,
+      )
+    : row;
+  if (!anchor) return null;
+  const rootRect = scrollRoot.getBoundingClientRect();
+  const nextOffset = anchor.getBoundingClientRect().top - rootRect.top;
+  const delta = nextOffset - snapshot.offset;
+  if (!Number.isFinite(delta) || Math.abs(delta) < 0.01) return null;
+  const maxScrollTop = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight);
+  const nextScrollTop = Math.min(maxScrollTop, Math.max(0, scrollRoot.scrollTop + delta));
+  if (Math.abs(nextScrollTop - scrollRoot.scrollTop) < 0.01) return null;
+  return nextScrollTop;
+}
+
+type SilentTranscriptScroll = { target: number; token: number; expiresAt: number };
+
+function isSilentTranscriptScroll(
+  silent: React.MutableRefObject<SilentTranscriptScroll | null>,
+  scrollTop: number,
+): boolean {
+  const marker = silent.current;
+  if (!marker) return false;
+  if (Date.now() > marker.expiresAt) {
+    silent.current = null;
+    return false;
+  }
+  return Math.abs(scrollTop - marker.target) <= 1;
 }
 
 function capturePrependScrollState(scrollRoot: HTMLElement, anchorKey: string | null) {
@@ -505,16 +783,27 @@ function useLazyLoadSentinel(params: {
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
   }, [scrollRef]);
+  // A tool-only page can fit inside preload before initial placement settles.
+  // Restoring a panel must not count as a request for older activity.
+  const navigationEpoch = useRef<number | null>(null);
+  const waitingForNavigation = useCallback(
+    () =>
+      navigationEpoch.current !== sessionEpochRef.current &&
+      itemsRef.current.length > 0 &&
+      itemsRef.current.every((item) => item.type === "turn_group"),
+    [sessionEpochRef],
+  );
   const isCurrentGeometryEligible = useCallback(() => {
     const scrollRoot = scrollRef.current;
     const sentinel = sentinelNodeRef.current;
+    if (waitingForNavigation()) return false;
     return Boolean(
       hasMoreRef.current &&
       scrollRoot &&
       sentinel &&
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
-  }, [scrollRef]);
+  }, [scrollRef, waitingForNavigation]);
 
   const sharedSentinel = useSharedLazyLoadSentinel(
     scrollRef,
@@ -543,15 +832,22 @@ function useLazyLoadSentinel(params: {
     },
     [sharedSentinel.sentinelRef],
   );
-  const onUserGesture = useCallback(() => {
-    if (!showRecoveryRef.current) sharedSentinel.onUserGesture();
-  }, [sharedSentinel.onUserGesture]);
   const recheck = useCallback(() => {
     if (!showRecoveryRef.current) sharedSentinel.recheck();
   }, [sharedSentinel.recheck]);
+  const onHardTopInput = useCallback(() => {
+    navigationEpoch.current = sessionEpochRef.current;
+    recheck();
+  }, [recheck, sessionEpochRef]);
+  const onUserGesture = useCallback(() => {
+    if (showRecoveryRef.current) return;
+    if (waitingForNavigation()) onHardTopInput();
+    else sharedSentinel.onUserGesture();
+  }, [sharedSentinel.onUserGesture, waitingForNavigation, onHardTopInput]);
 
   return {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: sharedSentinel.retry,
     recheck,
@@ -570,6 +866,7 @@ function useRetryPaginationOnUpwardScroll(
   onUserGesture: () => void,
   recheck: () => void,
   isProgrammaticScrollLocked: () => boolean,
+  isInternalScroll?: (scrollTop: number) => boolean,
 ) {
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -582,14 +879,25 @@ function useRetryPaginationOnUpwardScroll(
       const nextScrollTop = scroller.scrollTop;
       const movedUp = nextScrollTop < previousScrollTop;
       previousScrollTop = nextScrollTop;
-      if (movedUp && !isProgrammaticScrollLocked()) onUserGesture();
+      if (movedUp && !isInternalScroll?.(nextScrollTop) && !isProgrammaticScrollLocked())
+        onUserGesture();
     };
     const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0 && canRecheckHardTop()) recheck();
+      if (
+        event.deltaY < 0 &&
+        !isNestedVerticalScrollInput(event.target, scroller, "up") &&
+        canRecheckHardTop()
+      )
+        recheck();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const movesUp = event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home";
-      if (movesUp && canRecheckHardTop()) recheck();
+      if (
+        movesUp &&
+        !isNestedVerticalScrollInput(event.target, scroller, "up") &&
+        canRecheckHardTop()
+      )
+        recheck();
     };
     const onTouchStart = (event: TouchEvent) => {
       touchStartY = event.touches[0]?.clientY ?? null;
@@ -602,6 +910,7 @@ function useRetryPaginationOnUpwardScroll(
         touchStartY !== null &&
         nextY !== undefined &&
         nextY > touchStartY &&
+        !isNestedVerticalScrollInput(event.target, scroller, "up") &&
         canRecheckHardTop()
       ) {
         touchHandled = true;
@@ -620,7 +929,7 @@ function useRetryPaginationOnUpwardScroll(
       scroller.removeEventListener("touchstart", onTouchStart);
       scroller.removeEventListener("touchmove", onTouchMove);
     };
-  }, [isProgrammaticScrollLocked, onUserGesture, recheck, scrollRef]);
+  }, [isInternalScroll, isProgrammaticScrollLocked, onUserGesture, recheck, scrollRef]);
 }
 
 /** Rechecks pagination after Dockview restores a hidden panel's scroll offset.
@@ -675,7 +984,12 @@ function useUpwardScrollIntent({ scrollRef, sessionId, onUserScrollIntent }: Aut
     };
     const onTouchMove = (event: TouchEvent) => {
       const y = event.touches[0]?.clientY;
-      if (touchY !== undefined && y !== undefined && y < touchY) {
+      if (
+        touchY !== undefined &&
+        y !== undefined &&
+        y < touchY &&
+        !isNestedVerticalScrollInput(event.target, element, "down")
+      ) {
         pendingUpwardScrollRef.current = null;
       }
       touchY = y;
@@ -688,6 +1002,41 @@ function useUpwardScrollIntent({ scrollRef, sessionId, onUserScrollIntent }: Aut
     };
   }, [scrollRef, sessionId]);
   return { pendingUpwardScrollRef, markUpwardScrollIntent };
+}
+
+/**
+ * Retains bounded pre-reflow evidence while tracking the latest measured
+ * geometry. Native restoration can move the viewport after one or more resizes
+ * in either direction, so reconciliation needs the immediately prior state,
+ * the pre-reflow baseline, and recent peaks.
+ */
+function trackContentReflowEvidence(
+  element: HTMLElement,
+  lastScrollGeometryRef: React.MutableRefObject<TranscriptScrollGeometry | null>,
+  pendingReflowBaselineRef: React.MutableRefObject<TranscriptScrollGeometry | null>,
+  peakReflowGeometryRef: React.MutableRefObject<TranscriptScrollGeometry | null>,
+  recentReflowGeometriesRef: React.MutableRefObject<TranscriptScrollGeometry[]>,
+): void {
+  const next = readTranscriptScrollGeometry(element);
+  const previous = lastScrollGeometryRef.current;
+  if (previous && next.scrollHeight !== previous.scrollHeight) {
+    pendingReflowBaselineRef.current ??= previous;
+    const peak = peakReflowGeometryRef.current;
+    if (!peak || previous.scrollHeight > peak.scrollHeight) {
+      peakReflowGeometryRef.current = previous;
+    }
+    const currentPeak = peakReflowGeometryRef.current;
+    if (!currentPeak || next.scrollHeight > currentPeak.scrollHeight) {
+      peakReflowGeometryRef.current = next;
+    }
+    const recent = recentReflowGeometriesRef.current;
+    const lastCandidate = recent[recent.length - 1];
+    if (!lastCandidate || lastCandidate.scrollHeight !== previous.scrollHeight) {
+      recent.push(previous);
+      if (recent.length > PENDING_REFLOW_GEOMETRY_LIMIT) recent.shift();
+    }
+  }
+  lastScrollGeometryRef.current = next;
 }
 
 /**
@@ -727,12 +1076,20 @@ function useFollowIntent({
   cancelMotion: () => void;
 }) {
   const lastScrollGeometryRef = useRef<TranscriptScrollGeometry | null>(null);
+  const pendingReflowBaselineRef = useRef<TranscriptScrollGeometry | null>(null);
+  const peakReflowGeometryRef = useRef<TranscriptScrollGeometry | null>(null);
+  const recentReflowGeometriesRef = useRef<TranscriptScrollGeometry[]>([]);
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const recordGeometry = () => {
-      lastScrollGeometryRef.current = readTranscriptScrollGeometry(element);
-    };
+    const recordGeometry = () =>
+      trackContentReflowEvidence(
+        element,
+        lastScrollGeometryRef,
+        pendingReflowBaselineRef,
+        peakReflowGeometryRef,
+        recentReflowGeometriesRef,
+      );
     recordGeometry();
     const observer = new ResizeObserver(recordGeometry);
     const content = element.querySelector("[data-chat-content]");
@@ -745,15 +1102,23 @@ function useFollowIntent({
       if (!el || !isVisibleRef.current || isAnimating()) return;
       const currentGeometry = readTranscriptScrollGeometry(el);
       const previousGeometry = lastScrollGeometryRef.current;
+      const pendingBaseline = pendingReflowBaselineRef.current;
+      const peakReflow = peakReflowGeometryRef.current;
+      const recentReflowGeometries = recentReflowGeometriesRef.current;
       lastScrollGeometryRef.current = currentGeometry;
+      pendingReflowBaselineRef.current = null;
+      peakReflowGeometryRef.current = null;
+      recentReflowGeometriesRef.current = [];
       // Content reflow cannot revoke bottom-follow without reader input.
       // Explicit navigation releases still reconcile against the actual geometry.
       if (
-        preserveFollow &&
-        isNearBottomRef.current &&
-        !userReading.current &&
-        previousGeometry &&
-        shouldPreserveFollowOnScroll(previousGeometry, currentGeometry)
+        shouldPreserveFollowOnReconciliation({
+          enabled: preserveFollow,
+          isNearBottom: isNearBottomRef.current,
+          userReading: userReading.current,
+          candidates: [previousGeometry, pendingBaseline, peakReflow, ...recentReflowGeometries],
+          current: currentGeometry,
+        })
       ) {
         return;
       }
@@ -803,8 +1168,120 @@ type AutoScrollParams = {
   isProgrammaticScrollLocked: () => boolean;
   isVisible?: boolean;
   initialPlacementPending?: boolean;
+  preserveLatestResponseOnResize?: boolean;
   onUserScrollIntent?: () => void;
+  isInternalScroll?: (scrollTop: number) => boolean;
 };
+
+function useTranscriptFollowMotion(params: {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  motionEnabled: boolean;
+  enabled: boolean;
+  isVisible: boolean;
+  sessionId: string | null;
+  isNearBottomRef: React.MutableRefObject<boolean>;
+  pendingUpwardScrollRef: React.MutableRefObject<PendingUpwardScroll | null>;
+  wheelBottomRef: React.MutableRefObject<number | null>;
+  motionBlocked: boolean;
+  initialPlacementPending: boolean;
+  isProgrammaticScrollLockedRef: React.MutableRefObject<() => boolean>;
+  markUpwardScrollIntent: () => void;
+  preserveLatestResponseOnResize: boolean;
+}) {
+  const {
+    scrollRef,
+    motionEnabled,
+    enabled,
+    isVisible,
+    sessionId,
+    isNearBottomRef,
+    pendingUpwardScrollRef,
+    wheelBottomRef,
+    motionBlocked,
+    initialPlacementPending,
+    isProgrammaticScrollLockedRef,
+    markUpwardScrollIntent,
+    preserveLatestResponseOnResize,
+  } = params;
+  const isVisibleRef = useRef(isVisible);
+  const sessionIdRef = useRef(sessionId);
+  isVisibleRef.current = isVisible;
+  sessionIdRef.current = sessionId;
+  const {
+    followBottom,
+    requestResizeFollow,
+    pauseForInspection: pauseMotion,
+    cancel: cancelMotion,
+    isAnimating,
+    userReading,
+  } = useChatScrollMotion({
+    scrollRef,
+    motionEnabled,
+    enabled,
+    isVisible,
+    sessionId,
+    isNearBottomRef,
+    preserveLatestResponseOnResize,
+    instant: scrollNativeToBottom,
+    onUserScrollIntent: markUpwardScrollIntent,
+    isBlocked: () =>
+      motionBlocked ||
+      initialPlacementPending ||
+      isProgrammaticScrollLockedRef.current() ||
+      useDockviewStore.getState().pendingChatScrollTop !== null ||
+      useDockviewStore.getState().isRestoringLayout,
+  });
+  const { resyncIsNearBottom, markNotNearBottom } = useFollowIntent({
+    scrollRef,
+    isVisibleRef,
+    isAnimating,
+    userReading,
+    pendingUpwardScrollRef,
+    sessionIdRef,
+    isNearBottomRef,
+    wheelBottomRef,
+    cancelMotion,
+  });
+  const pauseForInspection = useCallback(() => {
+    pauseMotion();
+    wheelBottomRef.current = null;
+    pendingUpwardScrollRef.current = null;
+  }, [pauseMotion, wheelBottomRef, pendingUpwardScrollRef]);
+  const isReadingPaused = useCallback(
+    () => userReading.current && !isNearBottomRef.current,
+    [isNearBottomRef, userReading],
+  );
+  return {
+    followBottom,
+    requestResizeFollow,
+    userReading,
+    resyncIsNearBottom,
+    markNotNearBottom,
+    pauseForInspection,
+    isReadingPaused,
+  };
+}
+
+function useAutoScrollFollowMotion(
+  params: AutoScrollParams,
+  refs: {
+    isNearBottomRef: React.MutableRefObject<boolean>;
+    pendingUpwardScrollRef: React.MutableRefObject<PendingUpwardScroll | null>;
+    wheelBottomRef: React.MutableRefObject<number | null>;
+    isProgrammaticScrollLockedRef: React.MutableRefObject<() => boolean>;
+    markUpwardScrollIntent: () => void;
+  },
+) {
+  return useTranscriptFollowMotion({
+    ...params,
+    ...refs,
+    motionEnabled: params.motionEnabled ?? false,
+    isVisible: params.isVisible ?? true,
+    motionBlocked: params.motionBlocked ?? false,
+    initialPlacementPending: params.initialPlacementPending ?? false,
+    preserveLatestResponseOnResize: params.preserveLatestResponseOnResize ?? false,
+  });
+}
 
 export function useAutoScroll(params: AutoScrollParams) {
   const {
@@ -813,8 +1290,6 @@ export function useAutoScroll(params: AutoScrollParams) {
     isWorking,
     sessionId,
     enabled,
-    motionEnabled = false,
-    motionBlocked = false,
     hasUnreadDivider,
     isProgrammaticScrollLocked,
     isVisible = true,
@@ -838,38 +1313,24 @@ export function useAutoScroll(params: AutoScrollParams) {
 
   const {
     followBottom,
-    cancel: cancelMotion,
-    isAnimating,
-    userReading,
-  } = useChatScrollMotion({
-    scrollRef,
-    motionEnabled,
-    enabled,
-    isVisible,
-    sessionId,
+    requestResizeFollow,
+    resyncIsNearBottom,
+    markNotNearBottom,
+    pauseForInspection,
+    isReadingPaused,
+  } = useAutoScrollFollowMotion(params, {
     isNearBottomRef,
-    instant: scrollNativeToBottom,
-    onUserScrollIntent: markUpwardScrollIntent,
-    isBlocked: () =>
-      motionBlocked ||
-      initialPlacementPending ||
-      isProgrammaticScrollLockedRef.current() ||
-      useDockviewStore.getState().pendingChatScrollTop !== null ||
-      useDockviewStore.getState().isRestoringLayout,
-  });
-  const { resyncIsNearBottom, markNotNearBottom } = useFollowIntent({
-    scrollRef,
-    isVisibleRef,
-    isAnimating,
-    userReading,
     pendingUpwardScrollRef,
-    sessionIdRef,
-    isNearBottomRef,
     wheelBottomRef,
-    cancelMotion,
+    isProgrammaticScrollLockedRef,
+    markUpwardScrollIntent,
   });
-
-  useTranscriptViewportResize({ ...params, isVisible, initialPlacementPending });
+  useTranscriptViewportResize({
+    ...params,
+    isVisible,
+    initialPlacementPending,
+    requestFollow: requestResizeFollow,
+  });
 
   const syncOwnedScrollTop = usePersistedTranscriptScroll({
     ...params,
@@ -908,8 +1369,14 @@ export function useAutoScroll(params: AutoScrollParams) {
     isProgrammaticScrollLockedRef,
     initialPlacementPending,
   });
-
-  return { isNearBottomRef, resyncIsNearBottom, markNotNearBottom, syncOwnedScrollTop };
+  return {
+    isNearBottomRef,
+    resyncIsNearBottom,
+    markNotNearBottom,
+    pauseForInspection,
+    syncOwnedScrollTop,
+    isReadingPaused,
+  };
 }
 
 // eslint-disable-next-line max-lines-per-function -- persisted placement coordinates user intent, session resets, and layout recovery.
@@ -927,6 +1394,7 @@ function usePersistedTranscriptScroll({
   isVisibleRef,
   messages,
   initialPlacementPending,
+  isInternalScroll,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   sessionId: string | null;
@@ -941,6 +1409,7 @@ function usePersistedTranscriptScroll({
   isVisibleRef: React.RefObject<boolean>;
   messages: Message[];
   initialPlacementPending: boolean;
+  isInternalScroll?: (scrollTop: number) => boolean;
 }) {
   const frozenScrollTopRef = useRef<{ sessionId: string | null; scrollTop: number } | null>(null);
   const lastScrollTopBySessionRef = useRef(new Map<string, number>());
@@ -970,6 +1439,7 @@ function usePersistedTranscriptScroll({
     if (!el) return;
     wheelBottomRef.current = null;
     const markUserScrollIntent = (event?: Event) => {
+      if (event instanceof WheelEvent && isNestedWheelEvent(event, el)) return;
       userScrollIntentUntilRef.current = Date.now() + USER_SCROLL_INTENT_WINDOW_MS;
       wheelBottomRef.current = null;
       if (
@@ -989,21 +1459,10 @@ function usePersistedTranscriptScroll({
       userScrollIntentUntilRef.current = 0;
       wheelBottomRef.current = null;
     };
-    const markScrollKeyIntent = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (
-        event.defaultPrevented ||
-        (target instanceof Element &&
-          target !== el &&
-          target.closest(
-            'button, input, select, textarea, a[href], [role="button"], [contenteditable]:not([contenteditable="false"])',
-          ))
-      )
-        return;
-      if (LATER_SCROLL_KEYS.has(event.key) || (event.key === " " && !event.shiftKey))
+    const markScrollKeyIntent = (event: KeyboardEvent) =>
+      handleTranscriptScrollKey(event, el, markUserScrollIntent, () => {
         pendingUpwardScrollRef.current = null;
-      if (SCROLL_KEYS.has(event.key)) markUserScrollIntent();
-    };
+      });
     /** Persists the container's current scrollTop for the session (used when
      * auto-scroll is disabled). */
     const captureScrollTop = () => {
@@ -1028,20 +1487,23 @@ function usePersistedTranscriptScroll({
     const onScroll = () => {
       if (!isVisibleRef.current || latestSessionIdRef.current !== sessionId) return;
       const hasUserScrollIntent = userScrollIntentUntilRef.current >= Date.now();
-      const wheelBottom = wheelBottomRef.current;
-      // Resume only a recent wheel that reached its observed edge.
-      if (hasUserScrollIntent && wheelBottom !== null && wheelBottom - el.scrollTop < 3) {
-        wheelBottomRef.current = null;
-        followBottom();
-      } else {
-        resyncIsNearBottom(enabled);
-      }
-      // A layout change can clamp a disabled transcript's scrollTop and emit a
-      // native scroll event. Only adopt an offset when a recent user gesture
-      // explains the movement; otherwise the layout effect must restore the
-      // frozen offset on the next render.
-      if (!enabled && hasUserScrollIntent) {
-        frozenScrollTopRef.current = { sessionId, scrollTop: el.scrollTop };
+      const internalScroll = isInternalScroll?.(el.scrollTop) ?? false;
+      if (!internalScroll) {
+        const wheelBottom = wheelBottomRef.current;
+        // Resume only a recent wheel that reached its observed edge.
+        if (hasUserScrollIntent && wheelBottom !== null && wheelBottom - el.scrollTop < 3) {
+          wheelBottomRef.current = null;
+          followBottom();
+        } else {
+          resyncIsNearBottom(enabled);
+        }
+        // A layout change can clamp a disabled transcript's scrollTop and emit a
+        // native scroll event. Only adopt an offset when a recent user gesture
+        // explains the movement; otherwise the layout effect must restore the
+        // frozen offset on the next render.
+        if (!enabled && hasUserScrollIntent) {
+          frozenScrollTopRef.current = { sessionId, scrollTop: el.scrollTop };
+        }
       }
       if (sessionId && (enabled || hasUserScrollIntent)) {
         rememberSessionScrollTop(sessionId, el.scrollTop);
@@ -1093,6 +1555,7 @@ function usePersistedTranscriptScroll({
     frozenScrollTopRef,
     userScrollIntentUntilRef,
     initialPlacementPending,
+    isInternalScroll,
   ]);
 
   // Own the disabled offset across every transcript layout update. Sending a
@@ -1380,13 +1843,12 @@ function useCatchUpOnReEnable(
  * prompt) against `useAutoScroll`'s follow-bottom behavior firing mid-flight
  * — e.g. the agent streams a new message while the scroll is still animating,
  * which would otherwise snap the transcript back to the bottom and silently
- * cancel the user's action. Held until the scroll settles (native `scrollend`
- * where supported, a bounded timeout fallback otherwise), then resyncs the
+ * cancel the user's action. Held until the requested alignment is verified,
+ * with a bounded timeout fallback, then resyncs the
  * near-bottom state from the ACTUAL scroll position — never assumed — before
  * releasing.
  */
 function useProgrammaticScrollGuard(
-  scrollRef: React.RefObject<HTMLDivElement | null>,
   lockedRef: React.RefObject<boolean>,
   resyncIsNearBottom: () => void,
   onRelease: () => void,
@@ -1407,17 +1869,16 @@ function useProgrammaticScrollGuard(
     (performScroll: () => void) => {
       cleanupRef.current?.();
       lockedRef.current = true;
-      performScroll();
-
-      const timeoutId = window.setTimeout(release, PROGRAMMATIC_SCROLL_GUARD_MS);
-      const el = scrollRef.current;
-      el?.addEventListener("scrollend", release, { once: true });
-      cleanupRef.current = () => {
-        window.clearTimeout(timeoutId);
-        el?.removeEventListener("scrollend", release);
+      const finish = () => {
+        if (cleanupRef.current === cleanup) release();
       };
+      const timeoutId = window.setTimeout(finish, PROGRAMMATIC_SCROLL_GUARD_MS);
+      const cleanup = () => window.clearTimeout(timeoutId);
+      cleanupRef.current = cleanup;
+      performScroll();
+      return finish;
     },
-    [scrollRef, lockedRef, release],
+    [lockedRef, release],
   );
 
   useEffect(() => () => cleanupRef.current?.(), []);
@@ -1425,18 +1886,43 @@ function useProgrammaticScrollGuard(
   return { runGuardedScroll, releaseProgrammaticScroll: release };
 }
 
+function getScrollAlignmentDelta(
+  elementRect: DOMRect,
+  containerRect: DOMRect,
+  margin: number,
+  alignStart: boolean,
+) {
+  if (alignStart) return elementRect.top - containerRect.top - margin;
+  return (
+    elementRect.top +
+    elementRect.height / 2 -
+    (containerRect.top + containerRect.height / 2) -
+    margin / 2
+  );
+}
+
+function findScrollTarget(
+  scrollElement: HTMLDivElement | null,
+  messageId: string,
+  target: ScrollToMessageOptions["target"],
+) {
+  const row = scrollElement && findMessageRow(scrollElement, messageId);
+  return target === "agent-response"
+    ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
+    : row;
+}
+
 /**
  * Returns a `scrollToMessage(messageId, options?)` callback and its cancel
- * operation. The callback scrolls the message's row into view (start- or
- * center-aligned) under the programmatic scroll guard, then watches the
- * animation and force-lands the alignment if the browser settles misaligned.
+ * operation. The callback scrolls the message row or agent response into view
+ * under the programmatic scroll guard, then verifies the requested alignment.
  * It returns false when the row isn't rendered yet; a superseding request
  * invalidates in-flight verification. When the requested alignment exceeds
  * the scroll range, the nearest reachable position is accepted.
  */
 export function useScrollToMessage(
   scrollRef: React.RefObject<HTMLDivElement | null>,
-  runGuardedScroll: (performScroll: () => void) => void,
+  runGuardedScroll: (performScroll: () => void) => (() => void) | void,
   motionEnabled = true,
   startAlignedTargetRef?: React.MutableRefObject<string | null>,
   onPositionClaim?: () => void,
@@ -1461,20 +1947,27 @@ export function useScrollToMessage(
   }, [cancel, motionEnabled, scrollRef]);
   useEffect(() => () => cancel(), [cancel]);
   const scrollToMessage = useCallback(
-    (messageId: string, options?: { align?: "start" | "center"; behavior?: "smooth" | "auto" }) => {
+    (
+      messageId: string,
+      options?: {
+        align?: "start" | "center";
+        behavior?: "smooth" | "auto";
+        target?: "message" | "agent-response";
+      },
+    ) => {
       // Advance the generation BEFORE the lookup: a superseding request whose
       // row is not rendered yet still returns false, but must invalidate any
       // in-flight verifier so it can never force-land on a stale prompt.
       const generation = ++generationRef.current;
       if (startAlignedTargetRef) startAlignedTargetRef.current = null;
-      const selector = `[id="msg-${CSS.escape(messageId)}"]`;
-      const el = scrollRef.current?.querySelector<HTMLElement>(selector);
+      const el = findScrollTarget(scrollRef.current, messageId, options?.target);
       if (!el) return false;
       onPositionClaim?.();
       const alignStart = options?.align === "start";
       if (alignStart && startAlignedTargetRef) startAlignedTargetRef.current = messageId;
       if (scrollRef.current) cancelChatScrollMotion(scrollRef.current);
-      runGuardedScroll(() => {
+      let finishScroll: (() => void) | undefined;
+      const finishGuard = runGuardedScroll(() => {
         el.scrollIntoView({
           block: alignStart ? "start" : "center",
           behavior: motionEnabled ? (options?.behavior ?? "smooth") : "auto",
@@ -1503,15 +1996,13 @@ export function useScrollToMessage(
           // The anchored bar can resize during this jump, changing scroll-margin-top.
           const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
           const containerRect = container.getBoundingClientRect();
-          const delta = alignStart
-            ? elementRect.top - containerRect.top - margin
-            : elementRect.top +
-              elementRect.height / 2 -
-              (containerRect.top + containerRect.height / 2) -
-              margin / 2;
+          const delta = getScrollAlignmentDelta(elementRect, containerRect, margin, alignStart);
           const absDelta = Math.abs(delta);
           if (absDelta <= 2) {
-            if (alignedFrames > 0) return; // aligned across consecutive frames
+            if (alignedFrames > 0) {
+              finishScroll?.();
+              return; // aligned across consecutive frames
+            }
             alignedFrames = 1;
             requestAnimationFrame(verify);
             return;
@@ -1532,13 +2023,17 @@ export function useScrollToMessage(
           const nextScrollTop = hasScrollMetrics
             ? Math.min(maxScrollTop, Math.max(0, desiredScrollTop))
             : desiredScrollTop;
-          if (hasScrollMetrics && nextScrollTop === container.scrollTop) return;
+          if (hasScrollMetrics && nextScrollTop === container.scrollTop) {
+            finishScroll?.();
+            return;
+          }
           container.scrollTop = nextScrollTop;
           lastAbsDelta = Infinity;
           requestAnimationFrame(verify);
         };
         requestAnimationFrame(verify);
       });
+      if (typeof finishGuard === "function") finishScroll = finishGuard;
       return true;
     },
     [onPositionClaim, runGuardedScroll, scrollRef, motionEnabled, startAlignedTargetRef],
@@ -2202,6 +2697,7 @@ function useNativePagination(
   initialPlacementPending: boolean,
   isProgrammaticScrollLocked: () => boolean,
   beginOlderLoad: () => void,
+  isInternalScroll: (scrollTop: number) => boolean,
 ) {
   const {
     scrollRef,
@@ -2219,6 +2715,7 @@ function useNativePagination(
   }, [beginOlderLoad, loadMore]);
   const {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: retryLoadMore,
     recheck,
@@ -2232,20 +2729,24 @@ function useNativePagination(
     isLoadingMore,
     loadMore: loadMoreWithPrependBaseline,
   });
-  useRetryPaginationOnUpwardScroll(scrollRef, onUserGesture, recheck, isProgrammaticScrollLocked);
+  useRetryPaginationOnUpwardScroll(
+    scrollRef,
+    onUserGesture,
+    onHardTopInput,
+    isProgrammaticScrollLocked,
+    isInternalScroll,
+  );
   useRecheckPaginationOnVisible(isVisible, recheck);
   return { sentinelRef, retryLoadMore, showRecovery };
 }
 
 function useNativeProgrammaticScrollOwnership(params: {
-  scrollRef: React.RefObject<HTMLDivElement | null>;
   programmaticScrollLockRef: React.RefObject<boolean>;
   resyncIsNearBottom: () => void;
   onPlacementReleased: () => void;
 }) {
-  const { scrollRef, programmaticScrollLockRef, resyncIsNearBottom, onPlacementReleased } = params;
+  const { programmaticScrollLockRef, resyncIsNearBottom, onPlacementReleased } = params;
   const { runGuardedScroll, releaseProgrammaticScroll } = useProgrammaticScrollGuard(
-    scrollRef,
     programmaticScrollLockRef,
     resyncIsNearBottom,
     onPlacementReleased,
@@ -2265,15 +2766,35 @@ function useNativePaginationAndInitialPlacement(
     envSwitchPlacementToken: number | null;
     isRestoringLayout: boolean;
     placementLatches: InitialPlacementLatches;
+    cancelScrollToMessage: () => void;
+    releaseProgrammaticScroll: () => void;
+    syncOwnedScrollTop: (scrollTop: number) => void;
+    beginOlderLoad: () => void;
+    resyncIsNearBottom: () => void;
   },
-  beginOlderLoad: () => void,
+  isInternalScroll: (scrollTop: number) => boolean,
 ) {
+  const prepareOlderPage = useCallback(() => {
+    placement.beginOlderLoad();
+    placement.resyncIsNearBottom();
+  }, [placement.beginOlderLoad, placement.resyncIsNearBottom]);
   const { sentinelRef, retryLoadMore, showRecovery } = useNativePagination(
     params,
     placement.initialPlacementPending,
     placement.isProgrammaticScrollLocked,
-    beginOlderLoad,
+    prepareOlderPage,
+    isInternalScroll,
   );
+  const scrollToLatest = useScrollToLatestAction({
+    scrollRef: params.scrollRef,
+    sessionId: params.sessionId,
+    cancelScrollToMessage: placement.cancelScrollToMessage,
+    releaseProgrammaticScroll: placement.releaseProgrammaticScroll,
+    placementLatches: placement.placementLatches,
+    envSwitchPlacementToken: placement.envSwitchPlacementToken,
+    isNearBottomRef: placement.isNearBottomRef,
+    syncOwnedScrollTop: placement.syncOwnedScrollTop,
+  });
   useInitialScrollPosition({
     scrollRef: params.scrollRef,
     itemCount: params.items.length,
@@ -2291,7 +2812,104 @@ function useNativePaginationAndInitialPlacement(
     isProgrammaticScrollLocked: placement.isProgrammaticScrollLocked,
     placementLatches: placement.placementLatches,
   });
-  return { sentinelRef, retryLoadMore, showRecovery };
+  return { sentinelRef, retryLoadMore, showRecovery, scrollToLatest };
+}
+
+type NativeScrollPolicyOptions = {
+  isProgrammaticScrollLocked: () => boolean;
+  initialPlacementPending: boolean;
+  motionEnabled: boolean;
+  onUserScrollIntent: () => void;
+};
+
+function useNativeScrollPolicy(
+  params: NativeScrollManagementParams,
+  options: NativeScrollPolicyOptions,
+) {
+  const { isInternalScroll, noteInternalTranscriptScroll } = useInternalScrollMarker();
+  const automatic = useAutoScroll({
+    ...params,
+    hasUnreadDivider: params.hasUnreadDivider,
+    isProgrammaticScrollLocked: options.isProgrammaticScrollLocked,
+    initialPlacementPending: options.initialPlacementPending,
+    motionEnabled: options.motionEnabled,
+    motionBlocked: params.messagesLoading || params.historyRefreshPending || params.isLoadingMore,
+    onUserScrollIntent: options.onUserScrollIntent,
+    isInternalScroll,
+  });
+  const inspection = useActivityInspectionScroll({
+    scrollRef: params.scrollRef,
+    sessionId: params.sessionId,
+    isVisible: params.isVisible,
+    initialPlacementPending: options.initialPlacementPending,
+    isProgrammaticScrollLocked: options.isProgrammaticScrollLocked,
+    pauseMotion: automatic.pauseForInspection,
+    resyncIsNearBottom: automatic.resyncIsNearBottom,
+    noteInternalTranscriptScroll,
+    syncOwnedScrollTop: automatic.syncOwnedScrollTop,
+  });
+  return {
+    ...automatic,
+    ...inspection,
+    isInternalScroll,
+    noteInternalTranscriptScroll,
+  };
+}
+
+type NativeScrollNavigationOptions = {
+  isProgrammaticScrollLocked: () => boolean;
+  runGuardedScroll: (performScroll: () => void) => void;
+  motionEnabled: boolean;
+  onPositionClaim: () => void;
+  startAlignedTargetRef: React.MutableRefObject<string | null>;
+  cancelTranscriptInspection: () => void;
+  isInternalScroll: (scrollTop: number) => boolean;
+  placement: Omit<
+    Parameters<typeof useNativePaginationAndInitialPlacement>[1],
+    "cancelScrollToMessage" | "beginOlderLoad" | "isProgrammaticScrollLocked"
+  >;
+};
+
+function useNativeScrollNavigation(
+  params: NativeScrollManagementParams,
+  options: NativeScrollNavigationOptions,
+) {
+  const {
+    handleScrollToMessage: scrollToMessage,
+    beginOlderLoad,
+    cancelScrollToMessage,
+  } = usePrependAwareMessageScroll({
+    scrollRef: params.scrollRef,
+    items: params.items,
+    isLoadingMore: params.isLoadingMore,
+    isProgrammaticScrollLocked: options.isProgrammaticScrollLocked,
+    runGuardedScroll: options.runGuardedScroll,
+    motionEnabled: options.motionEnabled,
+    onPositionClaim: options.onPositionClaim,
+    startAlignedTargetRef: options.startAlignedTargetRef,
+  });
+  const pagination = useNativePaginationAndInitialPlacement(
+    params,
+    {
+      ...options.placement,
+      isProgrammaticScrollLocked: options.isProgrammaticScrollLocked,
+      cancelScrollToMessage,
+      beginOlderLoad,
+    },
+    options.isInternalScroll,
+  );
+  const handleScrollToMessage = useCallback(
+    (messageId: string, navigation?: { align?: "start" | "center" }) => {
+      options.cancelTranscriptInspection();
+      return scrollToMessage(messageId, navigation);
+    },
+    [options.cancelTranscriptInspection, scrollToMessage],
+  );
+  const scrollToLatest = useCallback(() => {
+    options.cancelTranscriptInspection();
+    return pagination.scrollToLatest();
+  }, [options.cancelTranscriptInspection, pagination.scrollToLatest]);
+  return { ...pagination, handleScrollToMessage, scrollToLatest };
 }
 
 function useScrollToLatestAction(params: {
@@ -2358,6 +2976,56 @@ function useReaderClaimWithTarget(
   }, [claimPosition, startAlignedTargetRef]);
 }
 
+function usePausedReadingGuard(
+  isPaused: () => boolean,
+  explicitPositionOwnedRef: React.MutableRefObject<boolean>,
+) {
+  return useCallback(
+    () => !explicitPositionOwnedRef.current && isPaused(),
+    [explicitPositionOwnedRef, isPaused],
+  );
+}
+
+function useNativeReaderPositionClaims(
+  startAlignedTargetRef: React.MutableRefObject<string | null>,
+  claimProgrammaticPosition: () => void,
+) {
+  const explicitPositionOwnedRef = useRef(false);
+  const claimExplicitProgrammaticPosition = useCallback(() => {
+    explicitPositionOwnedRef.current = true;
+    claimProgrammaticPosition();
+  }, [claimProgrammaticPosition]);
+  const claimUserPosition = useCallback(() => {
+    explicitPositionOwnedRef.current = false;
+    claimProgrammaticPosition();
+  }, [claimProgrammaticPosition]);
+  const claimReaderPosition = useReaderClaimWithTarget(startAlignedTargetRef, claimUserPosition);
+  return {
+    explicitPositionOwnedRef,
+    claimExplicitProgrammaticPosition,
+    claimReaderPosition,
+  };
+}
+
+function useInternalScrollMarker() {
+  const silentScrollRef = useRef<SilentTranscriptScroll | null>(null);
+  const silentScrollTokenRef = useRef(0);
+  const isInternalScroll = useCallback(
+    (scrollTop: number) => isSilentTranscriptScroll(silentScrollRef, scrollTop),
+    [],
+  );
+  const noteInternalTranscriptScroll = useCallback((target: number) => {
+    const token = ++silentScrollTokenRef.current;
+    silentScrollRef.current = { target, token, expiresAt: Date.now() + 250 };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (silentScrollRef.current?.token === token) silentScrollRef.current = null;
+      });
+    }
+  }, []);
+  return { isInternalScroll, noteInternalTranscriptScroll };
+}
+
 /**
  * Composes every native-renderer scroll behavior — auto-follow-bottom (honoring
  * the session's auto-scroll toggle, with position persistence and re-enable
@@ -2368,15 +3036,7 @@ function useReaderClaimWithTarget(
  * container, item list, and the auto-scroll preference through it.
  */
 export function useNativeScrollManagement(params: NativeScrollManagementParams) {
-  const {
-    scrollRef,
-    sessionId,
-    motionEnabled = false,
-    hasUnreadDivider,
-    messagesLoading,
-    historyRefreshPending = false,
-    isLoadingMore,
-  } = params;
+  const { sessionId, motionEnabled = false } = params;
   const {
     envSwitchPlacementToken,
     placementLatches,
@@ -2390,68 +3050,55 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     onPlacementReleased,
   } = useNativePlacementOwnership(sessionId);
   const { startAlignedTargetRef } = placementLatches;
-  const claimReaderPosition = useReaderClaimWithTarget(
-    startAlignedTargetRef,
-    claimProgrammaticPosition,
-  );
+  const { explicitPositionOwnedRef, claimExplicitProgrammaticPosition, claimReaderPosition } =
+    useNativeReaderPositionClaims(startAlignedTargetRef, claimProgrammaticPosition);
   const programmaticScrollLockRef = useRef(false);
   const isProgrammaticScrollLocked = useCallback(() => programmaticScrollLockRef.current, []);
-  const { isNearBottomRef, resyncIsNearBottom, markNotNearBottom, syncOwnedScrollTop } =
-    useAutoScroll({
-      ...params,
-      hasUnreadDivider,
-      isProgrammaticScrollLocked,
-      initialPlacementPending,
-      motionEnabled,
-      motionBlocked: messagesLoading || historyRefreshPending || isLoadingMore,
-      onUserScrollIntent: claimReaderPosition,
-    });
+  const {
+    isNearBottomRef,
+    resyncIsNearBottom,
+    markNotNearBottom,
+    syncOwnedScrollTop,
+    isReadingPaused: autoPaused,
+    inspect: handleTranscriptInspection,
+    cancel: cancelTranscriptInspection,
+    isInternalScroll,
+    noteInternalTranscriptScroll,
+  } = useNativeScrollPolicy(params, {
+    isProgrammaticScrollLocked,
+    initialPlacementPending,
+    motionEnabled,
+    onUserScrollIntent: claimReaderPosition,
+  });
   const { runGuardedScroll, releaseProgrammaticScroll } = useNativeProgrammaticScrollOwnership({
-    scrollRef,
     programmaticScrollLockRef,
     resyncIsNearBottom,
     onPlacementReleased,
   });
-  const { handleScrollToMessage, beginOlderLoad, cancelScrollToMessage } =
-    usePrependAwareMessageScroll({
-      scrollRef,
-      items: params.items,
-      isLoadingMore,
+  const isReadingPaused = usePausedReadingGuard(autoPaused, explicitPositionOwnedRef);
+  const { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery, scrollToLatest } =
+    useNativeScrollNavigation(params, {
       isProgrammaticScrollLocked,
       runGuardedScroll,
       motionEnabled,
-      onPositionClaim: claimProgrammaticPosition,
+      onPositionClaim: claimExplicitProgrammaticPosition,
       startAlignedTargetRef,
+      cancelTranscriptInspection,
+      isInternalScroll,
+      placement: {
+        initialPlacementPending,
+        isNearBottomRef,
+        pendingChatScrollTop,
+        completedChatScrollRestore,
+        placementRevision,
+        envSwitchPlacementToken,
+        isRestoringLayout,
+        placementLatches,
+        releaseProgrammaticScroll,
+        syncOwnedScrollTop,
+        resyncIsNearBottom,
+      },
     });
-  const prepareOlderPage = useCallback(() => {
-    beginOlderLoad();
-    resyncIsNearBottom();
-  }, [beginOlderLoad, resyncIsNearBottom]);
-  const scrollToLatest = useScrollToLatestAction({
-    scrollRef,
-    sessionId,
-    cancelScrollToMessage,
-    releaseProgrammaticScroll,
-    placementLatches,
-    envSwitchPlacementToken,
-    isNearBottomRef,
-    syncOwnedScrollTop,
-  });
-  const { sentinelRef, retryLoadMore, showRecovery } = useNativePaginationAndInitialPlacement(
-    params,
-    {
-      initialPlacementPending,
-      isProgrammaticScrollLocked,
-      isNearBottomRef,
-      pendingChatScrollTop,
-      completedChatScrollRestore,
-      placementRevision,
-      envSwitchPlacementToken,
-      isRestoringLayout,
-      placementLatches,
-    },
-    prepareOlderPage,
-  );
 
   return {
     handleScrollToMessage,
@@ -2461,7 +3108,11 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     sentinelRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection: handleTranscriptInspection,
     isProgrammaticScrollLocked,
+    isReadingPaused,
+    noteInternalTranscriptScroll,
+    initialPlacementPending,
     retryLoadMore,
     showRecovery,
   };

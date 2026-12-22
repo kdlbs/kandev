@@ -109,6 +109,38 @@ func TestCleanupConflictsExposeEveryAffectedResource(t *testing.T) {
 	}
 }
 
+func TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity(t *testing.T) {
+	service, repository, logs := newCleanupConflictTestService(t)
+	job := &models.TaskResourceCleanupJob{
+		ID: "job-task-directory-conflict", TaskID: "task-directory-conflict",
+		Trigger: models.TaskResourceCleanupTriggerArchive, Attempts: 2,
+	}
+	cleanupErr := &worktree.CleanupInspectionError{
+		Stage:            worktree.CleanupInspectionStageOwnership,
+		Reason:           worktree.CleanupInspectionReasonTaskDirectoryIdentityMismatch,
+		Comparison:       worktree.CleanupComparisonRecordedDirectoryIdentity,
+		Action:           worktree.CleanupInspectionActionInspectTaskDirectory,
+		RecordedEvidence: true, ObservedEvidence: true,
+		Err: errors.New("underlying filesystem identity details are not public diagnostics"),
+	}
+
+	require.Error(t, service.retryTaskResourceCleanupJob(context.Background(), job, cleanupErr))
+	require.Equal(t, models.TaskResourceCleanupStateRetryWait, repository.state)
+	require.NotNil(t, repository.next)
+	entries := logs.FilterMessage("task resource cleanup requires reconciliation").All()
+	require.Len(t, entries, 1)
+	fields := entries[0].ContextMap()
+	require.Equal(t, job.ID, fields["job_id"])
+	require.Equal(t, job.TaskID, fields["task_id"])
+	require.Equal(t, worktree.CleanupInspectionStageOwnership, fields["stage"])
+	require.Equal(t, worktree.CleanupInspectionReasonTaskDirectoryIdentityMismatch, fields["reason"])
+	require.Equal(t, worktree.CleanupComparisonRecordedDirectoryIdentity, fields["comparison"])
+	require.Equal(t, worktree.CleanupInspectionActionInspectTaskDirectory, fields["action"])
+	require.Equal(t, true, fields["recorded_evidence"])
+	require.Equal(t, true, fields["observed_evidence"])
+	require.NotContains(t, fmt.Sprint(fields), "underlying filesystem identity details")
+}
+
 // @covers AC-TASKS-RUNTIME-CLEANUP-001.9
 // @covers AC-TASKS-RUNTIME-CLEANUP-001.32
 // @covers AC-TASKS-WORKTREE-INVENTORY-REPAIR-002.5

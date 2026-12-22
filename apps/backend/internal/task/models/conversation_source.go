@@ -1,6 +1,10 @@
 package models
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
 
 // ErrConversationCursorStale indicates that a page boundary no longer exists
 // in the current source state and the caller must restart reconciliation.
@@ -39,7 +43,24 @@ type ConversationMutationOperation struct {
 	// HadOutput is populated only on a turn-completion operation. It keeps the
 	// live core projection equivalent to the ordered turn.completed event
 	// without persisting a transient UI-only fact in the turn row.
-	HadOutput *bool `json:"had_output,omitempty"`
+	HadOutput                  *bool                               `json:"had_output,omitempty"`
+	ConfigurationCommandResult *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
+}
+
+// TurnCompletionRequest carries normalized transport evidence into the
+// atomic turn-completion transaction. The configuration result is ephemeral
+// presentation data, never persisted.
+type TurnCompletionRequest struct {
+	ReplyDisposition    streams.ReplyDisposition
+	ConfigurationResult *streams.ConfigurationCommandResult
+}
+
+// TurnCompletionResult reports the committed completion facts. HadOutput is
+// the transient event boolean; ReplyOutcome is the durable metadata value.
+type TurnCompletionResult struct {
+	HadOutput           bool
+	ReplyOutcome        string
+	ConfigurationResult *streams.ConfigurationCommandResult
 }
 
 // ConversationMutationReceipt describes a complete revision interval for

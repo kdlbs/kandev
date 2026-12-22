@@ -375,6 +375,14 @@ func TestUsageObservationUsesItsPromptGenerationTurnID(t *testing.T) {
 	if event.TurnID != "turn-a" {
 		t.Fatalf("usage turn ID = %q, want turn-a for prompt generation %d", event.TurnID, generationA)
 	}
+
+	execution.dispatchedPromptPending.Store(true)
+	unbound := manager.handleAgentEventState(execution, agentctl.AgentEvent{
+		Type: streams.EventTypeUsageObservation, OperationID: "older-provider-turn",
+	})
+	if unbound.TurnID != "" {
+		t.Fatalf("unbound usage resolved to %q while another prompt was active", unbound.TurnID)
+	}
 }
 
 // TestHandleAgentEvent_CompleteCarriesActingAgentOfficeIdentity pins that the

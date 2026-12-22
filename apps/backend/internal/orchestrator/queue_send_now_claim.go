@@ -355,12 +355,23 @@ func sendNowClaimTranscriptSourceIDs(claim *messagequeue.SendNowClaim) []string 
 	return sourceIDs
 }
 
+func (s *Service) acknowledgeSendNowClaim(ctx context.Context, claim *messagequeue.SendNowClaim) error {
+	if err := s.messageQueue.AcknowledgeSendNowClaim(ctx, claim); err != nil {
+		return err
+	}
+	// A combined dispatch can include several independently tracked project events.
+	for i := range claim.Sources {
+		s.recordProjectQueueConsumed(ctx, &claim.Sources[i])
+	}
+	return nil
+}
+
 func (s *Service) acknowledgeSendNowClaimWithRetry(
 	ctx context.Context,
 	claim *messagequeue.SendNowClaim,
 ) error {
 	return s.retrySendNowClaimMutation(ctx, func(recoveryCtx context.Context) error {
-		return s.messageQueue.AcknowledgeSendNowClaim(recoveryCtx, claim)
+		return s.acknowledgeSendNowClaim(recoveryCtx, claim)
 	})
 }
 
@@ -469,6 +480,18 @@ func (s *Service) restorePendingSendNowClaimsForRecovery(ctx context.Context, se
 	claims, err := s.messageQueue.ListPendingSendNowClaims(ctx)
 	if err != nil {
 		return fmt.Errorf("list pending Send Now claims for recovery: %w", err)
+	}
+	for i := range claims {
+		if claims[i].Claim.Dispatch.SessionID == sessionID {
+			unsupportedOpenBlock, err := s.hasUnsupportedOpenSessionRecoveryBlock(ctx, sessionID)
+			if err != nil {
+				return err
+			}
+			if unsupportedOpenBlock {
+				return nil
+			}
+			break
+		}
 	}
 	for i := range claims {
 		pending := &claims[i]

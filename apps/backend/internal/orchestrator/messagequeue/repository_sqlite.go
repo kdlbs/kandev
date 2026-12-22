@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
 	internaldb "github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 )
@@ -26,6 +27,12 @@ type sqliteRepository struct {
 
 	mu           sync.Mutex
 	sessionLocks map[string]*sync.Mutex
+
+	// statusGenerations orders queue snapshots on SQLite without writing
+	// queue_session_state.status_generation on every read. It is floored by the
+	// persisted value and evicted when a session or task is purged.
+	statusGenerationsMu sync.Mutex
+	statusGenerations   map[string]int64
 
 	// tasksTablePresent is whether the owning tasks table exists, resolved at
 	// construction. The queue repository's isolated tests create only queue
@@ -43,7 +50,12 @@ type sqliteRepository struct {
 // NewSQLiteRepository creates a SQLite-backed Repository. The supplied writer
 // and reader are taken from the shared DB pool. initSchema runs idempotently.
 func NewSQLiteRepository(writer, reader *sqlx.DB) (Repository, error) {
-	r := &sqliteRepository{db: writer, ro: reader, sessionLocks: make(map[string]*sync.Mutex)}
+	r := &sqliteRepository{
+		db:                writer,
+		ro:                reader,
+		sessionLocks:      make(map[string]*sync.Mutex),
+		statusGenerations: make(map[string]int64),
+	}
 	if err := r.initSchema(); err != nil {
 		return nil, fmt.Errorf("messagequeue: init schema: %w", err)
 	}
@@ -52,6 +64,12 @@ func NewSQLiteRepository(writer, reader *sqlx.DB) (Repository, error) {
 	}
 	if err := r.ensureEditLeaseSchema(context.Background()); err != nil {
 		return nil, fmt.Errorf("messagequeue: init edit lease schema: %w", err)
+	}
+	if err := r.ensureQueueDispatchRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init dispatch recovery schema: %w", err)
+	}
+	if err := r.ensureSendNowClaimRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init Send Now recovery schema: %w", err)
 	}
 	var present bool
 	var err error
@@ -238,6 +256,25 @@ func (r *sqliteRepository) guardActiveTaskTx(ctx context.Context, tx *sqlx.Tx, t
 		return fmt.Errorf("guard active task rows affected: %w", err)
 	}
 	if affected == 0 {
+		return ErrTaskInactive
+	}
+	return nil
+}
+
+// guardActiveTaskReadTx rejects snapshots whose owning task is not live. Unlike
+// guardActiveTaskTx it takes no task-row write lock, so it can run inside a
+// read-only snapshot transaction.
+func (r *sqliteRepository) guardActiveTaskReadTx(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+	if !r.tasksTablePresent {
+		return nil
+	}
+	var active bool
+	if err := tx.GetContext(ctx, &active, r.db.Rebind(`
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE id = ? AND archived_at IS NULL)
+	`), taskID); err != nil {
+		return fmt.Errorf("guard active task for queue snapshot: %w", err)
+	}
+	if !active {
 		return ErrTaskInactive
 	}
 	return nil
@@ -643,7 +680,8 @@ func (r *sqliteRepository) initSchema() error {
 		instance_key TEXT NOT NULL DEFAULT '',
 		generation BIGINT NOT NULL DEFAULT 0
 	);
-	CREATE INDEX IF NOT EXISTS idx_queued_messages_session_position ON queued_messages(session_id, position);
+	DROP INDEX IF EXISTS idx_queued_messages_session_position;
+	CREATE INDEX IF NOT EXISTS idx_queued_messages_session_order ON queued_messages(session_id, position, id);
 	CREATE INDEX IF NOT EXISTS idx_queued_messages_task_activity ON queued_messages(task_id, queued_by, queued_at);
 
 	CREATE TABLE IF NOT EXISTS lifecycle_queue_generations (
@@ -829,7 +867,7 @@ func (r *sqliteRepository) InsertForSessionWithPolicy(
 	msg *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy AutoMergePolicy,
+	policy AdmissionPolicy,
 ) error {
 	if msg == nil || msg.SessionID != identity.SessionID || msg.TaskID != identity.TaskID {
 		return ErrSessionIdentityMismatch
@@ -844,7 +882,7 @@ func (r *sqliteRepository) InsertForSessionWithWorkflowEntry(
 	msg *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) error {
 	if msg == nil || msg.SessionID != identity.SessionID || msg.TaskID != identity.TaskID {
 		return ErrSessionIdentityMismatch
@@ -858,7 +896,7 @@ func (r *sqliteRepository) insert(
 	msg *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 	workflowEntry *WorkflowEntryIdentity,
 ) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
@@ -935,7 +973,7 @@ func (r *sqliteRepository) validateAutoMergePolicyTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	identity *QueueSessionIdentity,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) error {
 	if identity == nil || policy == nil {
 		return nil
@@ -948,7 +986,7 @@ func (r *sqliteRepository) validateAutoMergePolicyTx(
 		WHERE session_id = ? AND session_incarnation_id = ?
 	`), identity.SessionID, identity.SessionIncarnationID).Scan(&enabled, &revision)
 	if errors.Is(err, sql.ErrNoRows) {
-		if policy.Source == AutoMergeSourceGlobal {
+		if policy.AutoMerge.Source == AutoMergeSourceGlobal {
 			return nil
 		}
 		return ErrAutoMergePolicyChanged
@@ -956,13 +994,13 @@ func (r *sqliteRepository) validateAutoMergePolicyTx(
 	if err != nil {
 		return fmt.Errorf("validate queue Auto-merge policy: %w", err)
 	}
-	switch policy.Source {
+	switch policy.AutoMerge.Source {
 	case AutoMergeSourceGlobal:
 		if enabled.Valid {
 			return ErrAutoMergePolicyChanged
 		}
 	case AutoMergeSourceSession:
-		if !enabled.Valid || enabled.Int64 != int64(boolToInt(policy.Enabled)) || revision != policy.Revision {
+		if !enabled.Valid || enabled.Int64 != int64(boolToInt(policy.AutoMerge.Enabled)) || revision != policy.AutoMerge.Revision {
 			return ErrAutoMergePolicyChanged
 		}
 	default:
@@ -1174,7 +1212,11 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.lockSessionTx(ctx, tx, msg.SessionID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	// Reserved deliveries keep their row and are owned by its reservation
+	// token, not by an ordinary dispatch claim; the release below checks it.
+	ordinaryDispatch := msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() &&
+		!msg.IsReservedDelivery()
+	if ordinaryDispatch {
 		if err := r.validatePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -1182,7 +1224,7 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.guardSessionTx(ctx, tx, msg.SessionID, msg.TaskID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	if ordinaryDispatch {
 		if err := r.deletePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -1904,6 +1946,7 @@ func (r *sqliteRepository) SessionGeneration(ctx context.Context, sessionID stri
 
 // PurgeTask removes all task rows and advances its generation.
 func (r *sqliteRepository) PurgeTask(ctx context.Context, taskID string) (int, error) {
+	sessionIDs := r.discoverTaskSessionIDs(ctx, taskID)
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin lifecycle queue purge: %w", err)
@@ -1916,7 +1959,51 @@ func (r *sqliteRepository) PurgeTask(ctx context.Context, taskID string) (int, e
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	for _, sessionID := range sessionIDs {
+		r.evictStatusGeneration(sessionID)
+	}
 	return removed, nil
+}
+
+// discoverTaskSessionIDs lists every session that may hold queue state for a
+// task. It runs on the reader pool and is best-effort: a table that is absent
+// in an isolated fixture just contributes no IDs.
+func (r *sqliteRepository) discoverTaskSessionIDs(ctx context.Context, taskID string) []string {
+	if taskID == "" {
+		return nil
+	}
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	seen := make(map[string]struct{})
+	collect := func(query string) {
+		rows, err := reader.QueryxContext(ctx, reader.Rebind(query), taskID)
+		if err != nil {
+			return
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var sessionID string
+			if err := rows.Scan(&sessionID); err != nil {
+				return
+			}
+			seen[sessionID] = struct{}{}
+		}
+	}
+	if r.taskSessionsTablePresent && r.taskSessionsTaskIDPresent {
+		collect(`SELECT id FROM task_sessions WHERE task_id = ?`)
+	}
+	if r.queuedMessagesTaskIDPresent {
+		collect(`SELECT DISTINCT session_id FROM queued_messages WHERE task_id = ?`)
+	}
+	collect(`SELECT DISTINCT session_id FROM pending_moves WHERE task_id = ?`)
+	ids := make([]string, 0, len(seen))
+	for sessionID := range seen {
+		ids = append(ids, sessionID)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // lifecycleGenerationInTx reads the lifecycle generation inside an existing transaction.
@@ -2023,6 +2110,13 @@ func DeleteSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, i
 	if identity.TaskID == "" || identity.SessionID == "" || identity.SessionIncarnationID == "" {
 		return ErrSessionIdentityMismatch
 	}
+	available, err := sessionQueueSchemaAvailable(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if !available {
+		return nil
+	}
 	if err := lockSessionTxIn(ctx, tx, db, identity.SessionID); err != nil {
 		return err
 	}
@@ -2031,7 +2125,7 @@ func DeleteSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, i
 	if db.DriverName() == "pgx" {
 		query += postgresForUpdateSuffix
 	}
-	err := tx.GetContext(ctx, &incarnationID, db.Rebind(query), identity.SessionID, identity.TaskID)
+	err = tx.GetContext(ctx, &incarnationID, db.Rebind(query), identity.SessionID, identity.TaskID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSessionIdentityMismatch
 	}
@@ -2157,14 +2251,12 @@ func PurgeTaskInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, taskI
 // caller must hold the session lock and must commit the surrounding
 // transaction after this function returns successfully.
 func PurgeSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, sessionID string) (int, error) {
-	for _, table := range []string{"queued_messages", "queue_session_locks"} {
-		present, err := internaldb.TableExists(tx, table)
-		if err != nil {
-			return 0, fmt.Errorf("check %s table: %w", table, err)
-		}
-		if !present {
-			return 0, nil
-		}
+	available, err := sessionQueueSchemaAvailable(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if !available {
+		return 0, nil
 	}
 
 	if err := ensureTaskPurgeRecoverySchemas(ctx, tx); err != nil {
@@ -2220,6 +2312,19 @@ func PurgeSessionInTransaction(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, se
 		return 0, fmt.Errorf("purge session dispatch claims: %w", err)
 	}
 	return int(removed), nil
+}
+
+func sessionQueueSchemaAvailable(ctx context.Context, tx *sqlx.Tx) (bool, error) {
+	for _, table := range []string{"queued_messages", "queue_session_locks"} {
+		present, err := internaldb.TableExistsContext(ctx, tx, table)
+		if err != nil {
+			return false, fmt.Errorf("check %s table: %w", table, err)
+		}
+		if !present {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // replaceCoalesced overwrites the existing coalesced row with msg inside the transaction.
@@ -2375,7 +2480,7 @@ func (r *sqliteRepository) ListBySession(ctx context.Context, sessionID string) 
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list queued: %w", err)
@@ -2400,6 +2505,18 @@ func (r *sqliteRepository) Snapshot(
 	unlock := r.withSessionLock(identity.SessionID)
 	defer unlock()
 
+	if dialect.IsPostgres(r.db.DriverName()) {
+		return r.snapshotTransactional(ctx, identity)
+	}
+	return r.snapshotReadOnly(ctx, identity)
+}
+
+// snapshotTransactional keeps status generation in the writer transaction so
+// PostgreSQL replicas sharing one queue database observe one ordering.
+func (r *sqliteRepository) snapshotTransactional(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+) (RepositorySnapshot, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return RepositorySnapshot{}, fmt.Errorf("begin queue snapshot tx: %w", err)
@@ -2444,12 +2561,7 @@ func (r *sqliteRepository) Snapshot(
 	`), identity.SessionID, identity.SessionIncarnationID).Scan(&enabled, &revision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		snapshot.AutoMergeError = fmt.Errorf("get queue snapshot Auto-merge override: %w", err)
-		if commitErr := tx.Commit(); commitErr != nil {
-			return RepositorySnapshot{}, commitErr
-		}
-		return snapshot, nil
-	}
-	if err == nil && enabled.Valid {
+	} else if err == nil && enabled.Valid {
 		snapshot.AutoMergeOverride = &AutoMergeOverride{
 			Enabled: enabled.Int64 != 0, Revision: revision,
 		}
@@ -2458,6 +2570,115 @@ func (r *sqliteRepository) Snapshot(
 		return RepositorySnapshot{}, err
 	}
 	return snapshot, nil
+}
+
+// snapshotReadOnly runs the identity-guarded queue read on the reader pool so a
+// SQLite snapshot never waits for the single writer. It issues no writes:
+// status-generation ordering lives in statusGenerations.
+func (r *sqliteRepository) snapshotReadOnly(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+) (RepositorySnapshot, error) {
+	reader := r.ro
+	if reader == nil {
+		reader = r.db
+	}
+	tx, err := reader.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return RepositorySnapshot{}, fmt.Errorf("begin read-only queue snapshot tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.guardActiveTaskReadTx(ctx, tx, identity.TaskID); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	if err := guardSessionTransferTx(ctx, tx, r.db, identity.SessionID); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	if err := r.validateSessionIdentityTx(ctx, tx, identity); err != nil {
+		return RepositorySnapshot{}, err
+	}
+
+	entries, err := r.listBySessionTx(ctx, tx, identity.SessionID)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	pendingMove, err := r.getPendingMoveTx(ctx, tx, identity.SessionID)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	snapshot := RepositorySnapshot{Entries: entries, PendingMove: pendingMove, AutoRun: true}
+	autoRun, override, persistedGeneration, err := r.readQueueSessionStateReadTx(ctx, tx, identity)
+	if err != nil {
+		return RepositorySnapshot{}, err
+	}
+	snapshot.AutoRun = autoRun
+	snapshot.AutoMergeOverride = override
+	snapshot.StatusGeneration = r.advanceStatusGeneration(identity.SessionID, persistedGeneration)
+	if err := tx.Commit(); err != nil {
+		return RepositorySnapshot{}, err
+	}
+	return snapshot, nil
+}
+
+// readQueueSessionStateReadTx returns the effective queue policy without
+// binding the queue state row to the current incarnation, which only mutations
+// do. A missing row uses defaults. A non-empty different incarnation is stale
+// and uses defaults while still returning its persisted status generation as
+// the ordering floor. An empty legacy incarnation is treated as current,
+// matching getAutoRunTx's bind-on-read behavior without writing.
+func (r *sqliteRepository) readQueueSessionStateReadTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	identity QueueSessionIdentity,
+) (bool, *AutoMergeOverride, int64, error) {
+	var (
+		enabled             int
+		storedIncarnationID string
+		persistedGeneration int64
+		override            sql.NullInt64
+		revision            int64
+	)
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT auto_run, session_incarnation_id, status_generation,
+		       auto_merge_override, auto_merge_revision
+		  FROM queue_session_state
+		 WHERE session_id = ?
+	`), identity.SessionID).Scan(&enabled, &storedIncarnationID, &persistedGeneration, &override, &revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil, 0, nil
+	}
+	if err != nil {
+		return false, nil, 0, fmt.Errorf("get queue snapshot state: %w", err)
+	}
+	if storedIncarnationID != "" && storedIncarnationID != identity.SessionIncarnationID {
+		return true, nil, persistedGeneration, nil
+	}
+	policy := enabled != 0
+	if !override.Valid {
+		return policy, nil, persistedGeneration, nil
+	}
+	return policy, &AutoMergeOverride{Enabled: override.Int64 != 0, Revision: revision}, persistedGeneration, nil
+}
+
+// advanceStatusGeneration returns a strictly increasing generation for the
+// session, floored by the persisted value so a restart cannot order a snapshot
+// behind one that was already delivered.
+func (r *sqliteRepository) advanceStatusGeneration(sessionID string, persisted int64) int64 {
+	r.statusGenerationsMu.Lock()
+	defer r.statusGenerationsMu.Unlock()
+	generation := r.statusGenerations[sessionID]
+	if persisted > generation {
+		generation = persisted
+	}
+	generation++
+	r.statusGenerations[sessionID] = generation
+	return generation
+}
+
+func (r *sqliteRepository) evictStatusGeneration(sessionID string) {
+	r.statusGenerationsMu.Lock()
+	delete(r.statusGenerations, sessionID)
+	r.statusGenerationsMu.Unlock()
 }
 
 func (r *sqliteRepository) nextStatusGenerationTx(
@@ -2548,7 +2769,7 @@ func (r *sqliteRepository) listBySessionTx(
 		       attachments_json, metadata_json, queued_at, queued_by
 		  FROM queued_messages
 		 WHERE session_id = ?
-		 ORDER BY position ASC
+		 ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list queued snapshot: %w", err)
@@ -2573,7 +2794,7 @@ func (r *sqliteRepository) ListDurableLifecycleEntries(ctx context.Context) ([]Q
 		SELECT id, session_id, task_id, position, content, model, plan_mode,
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
-		ORDER BY session_id ASC, position ASC
+		ORDER BY session_id ASC, position ASC, id ASC
 	`))
 	if err != nil {
 		return nil, fmt.Errorf("list durable lifecycle queued: %w", err)
@@ -2620,7 +2841,7 @@ func (r *sqliteRepository) ListDurableDeliveryEntries(ctx context.Context) ([]Qu
 		SELECT id, session_id, task_id, position, content, model, plan_mode,
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
-		ORDER BY session_id ASC, position ASC
+		ORDER BY session_id ASC, position ASC, id ASC
 	`))
 	if err != nil {
 		return nil, fmt.Errorf("list durable delivery queued: %w", err)
@@ -2768,7 +2989,7 @@ func (r *sqliteRepository) TakeHead(ctx context.Context, sessionID string) (*Que
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 		LIMIT 1
 		`), sessionID)
 		msg, err = scanQueuedRow(row)
@@ -2922,58 +3143,6 @@ func (r *sqliteRepository) GetAutoMergeOverride(
 		return nil, nil
 	}
 	return &AutoMergeOverride{Enabled: enabled.Int64 != 0, Revision: revision}, nil
-}
-
-func (r *sqliteRepository) SetAutoMergeOverride(
-	ctx context.Context,
-	identity QueueSessionIdentity,
-	enabled bool,
-) (AutoMergeOverride, error) {
-	unlock := r.withSessionLock(identity.SessionID)
-	defer unlock()
-	tx, err := r.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return AutoMergeOverride{}, fmt.Errorf("begin set Auto-merge override: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := r.guardActiveTaskTx(ctx, tx, identity.TaskID); err != nil {
-		return AutoMergeOverride{}, err
-	}
-	if err := r.lockSessionTx(ctx, tx, identity.SessionID); err != nil {
-		return AutoMergeOverride{}, err
-	}
-	if err := r.validateSessionIdentityTx(ctx, tx, identity); err != nil {
-		return AutoMergeOverride{}, err
-	}
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO queue_session_state (
-			session_id, session_incarnation_id, auto_merge_override, auto_merge_revision
-		) VALUES (?, ?, ?, 1)
-		ON CONFLICT(session_id) DO UPDATE SET
-			session_incarnation_id = excluded.session_incarnation_id,
-			auto_merge_override = excluded.auto_merge_override,
-			auto_merge_revision = queue_session_state.auto_merge_revision + 1
-		WHERE queue_session_state.session_incarnation_id = ''
-		   OR queue_session_state.session_incarnation_id = excluded.session_incarnation_id
-	`), identity.SessionID, identity.SessionIncarnationID, boolToInt(enabled)); err != nil {
-		return AutoMergeOverride{}, fmt.Errorf("set queue Auto-merge override: %w", err)
-	}
-	var result AutoMergeOverride
-	var storedEnabled int
-	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
-		SELECT auto_merge_override, auto_merge_revision
-		  FROM queue_session_state
-		 WHERE session_id = ? AND session_incarnation_id = ?
-	`), identity.SessionID, identity.SessionIncarnationID).Scan(&storedEnabled, &result.Revision); errors.Is(err, sql.ErrNoRows) {
-		return AutoMergeOverride{}, ErrSessionIdentityMismatch
-	} else if err != nil {
-		return AutoMergeOverride{}, fmt.Errorf("read written queue Auto-merge override: %w", err)
-	}
-	result.Enabled = storedEnabled != 0
-	if err := tx.Commit(); err != nil {
-		return AutoMergeOverride{}, err
-	}
-	return result, nil
 }
 
 // PauseAutoRunIfPending persists OFF only when a visible pending row exists.
@@ -3252,7 +3421,7 @@ func (r *sqliteRepository) reserveHeadTx(
 			       attachments_json, metadata_json, queued_at, queued_by
 			FROM queued_messages
 			WHERE session_id = ?
-			ORDER BY position ASC
+			ORDER BY position ASC, id ASC
 			LIMIT 1
 		`), sessionID)
 		msg, storedMetadataJSON, err := scanQueuedRowWithMetadataJSON(row)
@@ -4016,11 +4185,19 @@ func lifecycleGenerationsForSourcesTx(
 
 // ClaimSendNow atomically claims the exact ordered source snapshot for a send-now dispatch.
 func (r *sqliteRepository) ClaimSendNow(ctx context.Context, sessionID string, expected []QueuedMessage) (*SendNowClaim, error) {
-	return r.claimSendNow(ctx, nil, sessionID, expected)
+	return r.claimSendNow(ctx, nil, sessionID, expected, false)
 }
 
 func (r *sqliteRepository) ClaimSendNowForSession(ctx context.Context, identity QueueSessionIdentity, expected []QueuedMessage) (*SendNowClaim, error) {
-	return r.claimSendNow(ctx, &identity, identity.SessionID, expected)
+	return r.claimSendNow(ctx, &identity, identity.SessionID, expected, false)
+}
+
+func (r *sqliteRepository) ClaimSendNowForSessionPreservingAutoRun(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+) (*SendNowClaim, error) {
+	return r.claimSendNow(ctx, &identity, identity.SessionID, expected, true)
 }
 
 func queueSessionIdentityValue(identity *QueueSessionIdentity) QueueSessionIdentity {
@@ -4030,7 +4207,13 @@ func queueSessionIdentityValue(identity *QueueSessionIdentity) QueueSessionIdent
 	return *identity
 }
 
-func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSessionIdentity, sessionID string, expected []QueuedMessage) (*SendNowClaim, error) {
+func (r *sqliteRepository) claimSendNow(
+	ctx context.Context,
+	identity *QueueSessionIdentity,
+	sessionID string,
+	expected []QueuedMessage,
+	preserveAutoRun bool,
+) (*SendNowClaim, error) {
 	if len(expected) == 0 {
 		return nil, ErrSendNowEmpty
 	}
@@ -4060,52 +4243,17 @@ func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSess
 		return nil, err
 	}
 
-	ordered, storedByID, err := r.listOrderedStoredSessionEntries(ctx, tx, sessionID)
+	claim, storedByID, err := r.buildSendNowClaimTx(ctx, tx, identity, sessionID, requested, expected)
 	if err != nil {
 		return nil, err
 	}
-	sources, err := selectSQLiteSendNowSources(ordered, storedByID, requested, expected)
-	if err != nil {
+	if err := r.applySQLiteSendNowClaim(ctx, tx, identity, sessionID, claim.Sources, storedByID); err != nil {
 		return nil, err
 	}
-	for _, source := range sources {
-		blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, source.ID)
-		if err != nil {
+	if !preserveAutoRun {
+		if err := r.setAutoRunTx(ctx, tx, identity, sessionID, true); err != nil {
 			return nil, err
 		}
-		if blocked {
-			return nil, ErrEditConflict
-		}
-	}
-	claimIdentity := queueSessionIdentityValue(identity)
-	bindSendNowDeliveryReservations(sources, claimIdentity)
-	envelope, err := BuildSendNowEnvelope(sources)
-	if err != nil {
-		return nil, err
-	}
-	sessionGeneration, err := r.getSendNowGenerationTx(ctx, tx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	generations, err := lifecycleGenerationsForSourcesTx(ctx, tx, r.db, sources)
-	if err != nil {
-		return nil, err
-	}
-	claim := &SendNowClaim{
-		ClaimID:           uuid.NewString(),
-		Identity:          claimIdentity,
-		Sources:           sources,
-		Dispatch:          *envelope,
-		SourceGenerations: generations,
-		SessionGeneration: sessionGeneration,
-	}
-	claim.setDeliverySubmission(DeliveryProtocolPending, "send-now:"+claim.ClaimID, "")
-
-	if err := r.applySQLiteSendNowClaim(ctx, tx, identity, sessionID, sources, storedByID); err != nil {
-		return nil, err
-	}
-	if err := r.setAutoRunTx(ctx, tx, identity, sessionID, true); err != nil {
-		return nil, err
 	}
 	operationGeneration, err := incrementSendNowGenerationTx(ctx, tx, r.db, sessionID)
 	if err != nil {
@@ -4120,6 +4268,57 @@ func (r *sqliteRepository) claimSendNow(ctx context.Context, identity *QueueSess
 		return nil, err
 	}
 	return claim, nil
+}
+
+func (r *sqliteRepository) buildSendNowClaimTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	identity *QueueSessionIdentity,
+	sessionID string,
+	requested map[string]struct{},
+	expected []QueuedMessage,
+) (*SendNowClaim, map[string]storedQueueEntry, error) {
+	ordered, storedByID, err := r.listOrderedStoredSessionEntries(ctx, tx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	sources, err := selectSQLiteSendNowSources(ordered, storedByID, requested, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, source := range sources {
+		blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, source.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if blocked {
+			return nil, nil, ErrEditConflict
+		}
+	}
+	claimIdentity := queueSessionIdentityValue(identity)
+	bindSendNowDeliveryReservations(sources, claimIdentity)
+	envelope, err := BuildSendNowEnvelope(sources)
+	if err != nil {
+		return nil, nil, err
+	}
+	sessionGeneration, err := r.getSendNowGenerationTx(ctx, tx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	generations, err := lifecycleGenerationsForSourcesTx(ctx, tx, r.db, sources)
+	if err != nil {
+		return nil, nil, err
+	}
+	claim := &SendNowClaim{
+		ClaimID:           uuid.NewString(),
+		Identity:          claimIdentity,
+		Sources:           sources,
+		Dispatch:          *envelope,
+		SourceGenerations: generations,
+		SessionGeneration: sessionGeneration,
+	}
+	claim.setDeliverySubmission(DeliveryProtocolPending, "send-now:"+claim.ClaimID, "")
+	return claim, storedByID, nil
 }
 
 const sendNowRestoreAction = "restore"
@@ -4385,7 +4584,7 @@ func (r *sqliteRepository) listOrderedStoredSessionEntries(ctx context.Context, 
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list stored send-now entries: %w", err)
@@ -4934,7 +5133,7 @@ func (r *sqliteRepository) mergeIntoAbove(ctx context.Context, identity *QueueSe
 		return nil, err
 	}
 
-	target, err := readMergeTarget(ctx, r, tx, sessionID, source.Position)
+	target, err := readMergeTarget(ctx, r, tx, sessionID, source.Position, source.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -4989,7 +5188,7 @@ func (r *sqliteRepository) AutoMergeIntoAboveForSessionWithPolicy(
 	ctx context.Context,
 	identity QueueSessionIdentity,
 	sourceID string,
-	policy AutoMergePolicy,
+	policy AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
 	return r.autoMergeIntoAbove(ctx, &identity, identity.SessionID, sourceID, &policy)
 }
@@ -4998,7 +5197,7 @@ func (r *sqliteRepository) autoMergeIntoAbove(
 	ctx context.Context,
 	identity *QueueSessionIdentity,
 	sessionID, sourceID string,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
 	unlock := r.withSessionLock(sessionID)
 	defer unlock()
@@ -5028,25 +5227,19 @@ func (r *sqliteRepository) autoMergeIntoAbove(
 	if err != nil {
 		return nil, false, err
 	}
-	target, err := readMergeTarget(ctx, r, tx, sessionID, source.Position)
-	if errors.Is(err, ErrNoMergeTarget) {
-		return source, false, nil
-	}
+	target, values, err := r.readAutoFoldTargetTx(ctx, tx, source, policy)
 	if err != nil {
 		return nil, false, err
 	}
-	values, compatible := buildAutoMergedEntry(target, source)
-	if !compatible {
+	if values == nil {
 		return source, false, nil
 	}
-	for _, entryID := range []string{source.ID, target.ID} {
-		blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, entryID)
-		if err != nil {
-			return nil, false, err
-		}
-		if blocked {
-			return nil, false, ErrEditConflict
-		}
+	blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, sessionID, source.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if blocked {
+		return nil, false, ErrEditConflict
 	}
 	if err := applyMergeWrites(ctx, r, tx, target, source, values.content, values.attachments, values.metadata, sessionID); err != nil {
 		if errors.Is(err, ErrEntryNotFound) {
@@ -5095,7 +5288,7 @@ func (r *sqliteRepository) AutoMergeCandidateIntoAboveForSessionWithPolicy(
 	identity QueueSessionIdentity,
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
-	policy AutoMergePolicy,
+	policy AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
 	if candidate == nil || candidate.SessionID != identity.SessionID || candidate.TaskID != identity.TaskID {
 		return nil, false, ErrSessionIdentityMismatch
@@ -5109,7 +5302,7 @@ func (r *sqliteRepository) AutoMergeCandidateIntoAboveForSessionWithWorkflowEntr
 	entry WorkflowEntryIdentity,
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
 	if candidate == nil || candidate.SessionID != identity.SessionID || candidate.TaskID != identity.TaskID {
 		return nil, false, ErrSessionIdentityMismatch
@@ -5123,7 +5316,7 @@ func (r *sqliteRepository) autoMergeCandidateIntoAbove(
 	identity *QueueSessionIdentity,
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 	workflowEntry *WorkflowEntryIdentity,
 ) (*QueuedMessage, bool, error) {
 	unlock := r.withSessionLock(candidate.SessionID)
@@ -5158,30 +5351,15 @@ func (r *sqliteRepository) autoMergeCandidateIntoAbove(
 		return nil, false, err
 	}
 
-	target, storedContent, storedAttachmentsJSON, storedMetadataJSON, err := r.scanTailWithRawJSON(ctx, tx, candidate.SessionID)
+	fold, err := r.readCandidateFoldTx(ctx, tx, candidate, policy)
 	if err != nil {
 		return nil, false, err
 	}
-	if target == nil {
+	if fold == nil {
 		return nil, false, nil
 	}
-	// The tail scan already captured the exact stored bytes for the
-	// compare-and-swap below. The CAS compares raw storage bytes, not
-	// re-marshalled structs: metadata values round-trip through JSON as maps
-	// whose key order differs from the struct field order used at write time,
-	// so re-marshalling would never match. Comparing the raw strings keeps the
-	// guard exact.
-	values, compatible := buildAutoMergedEntry(target, candidate)
-	if !compatible {
-		return nil, false, nil
-	}
-	blocked, err := r.editLeaseBlocksEntryTx(ctx, tx, candidate.SessionID, target.ID)
-	if err != nil {
-		return nil, false, err
-	}
-	if blocked {
-		return nil, false, ErrEditConflict
-	}
+	target, values := fold.target, fold.values
+	storedContent, storedAttachmentsJSON, storedMetadataJSON := fold.rawContent, fold.rawAttachments, fold.rawMetadata
 	if err := claimOptionalMessageAttachmentsTx(
 		ctx, tx, identity, claim, candidate.TaskID, candidate.SessionID,
 	); err != nil {
@@ -5250,7 +5428,7 @@ func (r *sqliteRepository) readReorderEntriesTx(
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("read reorder rows: %w", err)
@@ -5393,15 +5571,17 @@ func readMergeSource(ctx context.Context, r *sqliteRepository, tx *sqlx.Tx, sess
 
 // readMergeTarget loads the entry with the greatest position strictly below
 // the source, mapping a missing row to ErrNoMergeTarget.
-func readMergeTarget(ctx context.Context, r *sqliteRepository, tx *sqlx.Tx, sessionID string, sourcePosition int64) (*QueuedMessage, error) {
+// readMergeTarget reads the row directly above (sourcePosition, sourceID) in
+// the queue's total (position, id) order; positions alone can tie.
+func readMergeTarget(ctx context.Context, r *sqliteRepository, tx *sqlx.Tx, sessionID string, sourcePosition int64, sourceID string) (*QueuedMessage, error) {
 	row := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT id, session_id, task_id, position, content, model, plan_mode,
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
-		WHERE session_id = ? AND position < ?
-		ORDER BY position DESC
+		WHERE session_id = ? AND (position, id) < (?, ?)
+		ORDER BY position DESC, id DESC
 		LIMIT 1
-	`), sessionID, sourcePosition)
+	`), sessionID, sourcePosition, sourceID)
 	target, err := scanQueuedRow(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -5569,7 +5749,7 @@ func listQueuedMessagesBySessionTx(
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list retained queue entries: %w", err)
@@ -5738,6 +5918,7 @@ func (r *sqliteRepository) PurgeSession(ctx context.Context, sessionID string) (
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	r.evictStatusGeneration(sessionID)
 	return int(removed), nil
 }
 
@@ -5760,7 +5941,7 @@ func cancellationCandidates(
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list queued cancellation candidates: %w", err)
@@ -6702,7 +6883,7 @@ func (r *sqliteRepository) scanTail(ctx context.Context, tx *sqlx.Tx, sessionID 
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position DESC
+		ORDER BY position DESC, id DESC
 		LIMIT 1
 	`), sessionID)
 	msg, err := scanQueuedRow(row)
@@ -6727,7 +6908,7 @@ func (r *sqliteRepository) scanTailWithRawJSON(ctx context.Context, tx *sqlx.Tx,
 		       content, attachments_json, metadata_json
 		FROM queued_messages
 		WHERE session_id = ?
-		ORDER BY position DESC
+		ORDER BY position DESC, id DESC
 		LIMIT 1
 	`), sessionID)
 	msg, rawContent, rawAttachments, rawMetadata, err := scanQueuedRowWithRawJSON(row)
@@ -6766,7 +6947,7 @@ func (r *sqliteRepository) findCoalesced(
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
 		WHERE session_id = ? AND queued_by = ?
-		ORDER BY position ASC
+		ORDER BY position ASC, id ASC
 	`), sessionID, queuedBy)
 	if err != nil {
 		return nil, false, fmt.Errorf("scan coalesced queued: %w", err)

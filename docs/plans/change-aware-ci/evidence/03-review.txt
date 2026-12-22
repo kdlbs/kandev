@@ -1,0 +1,12 @@
+set -e
+(cd apps/web && pnpm exec vitest run e2e/scripts/plan-shards.test.ts e2e/scripts/run-planned-shard.test.ts e2e/scripts/retry-summary.test.ts)
+
+Exit 0
+
+ RUN  v4.1.11 ./apps/web
+
+
+ Test Files  3 passed (3)
+      Tests  30 passed (30)
+   Start at  17:00:46
+   Duration  1.09s (transform 176ms, setup 37ms, import 221ms, tests 888ms, environment 1ms)

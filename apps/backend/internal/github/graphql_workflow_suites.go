@@ -330,10 +330,7 @@ func convertWorkflowSuiteRun(
 }
 
 func workflowSuiteNeedsJobCount(run WorkflowRun, owner, repo string) bool {
-	return strings.EqualFold(run.Conclusion, workflowConclusionActionRequired) &&
-		strings.EqualFold(run.Event, workflowEventPullRequest) &&
-		strings.EqualFold(run.Status, workflowStatusCompleted) &&
-		isForkWorkflowRun(run, owner, repo)
+	return isForkWorkflowRun(run, owner, repo) && isForkApprovalGate(run)
 }
 
 func workflowSuiteTargetKey(owner, repo string, number int) string {

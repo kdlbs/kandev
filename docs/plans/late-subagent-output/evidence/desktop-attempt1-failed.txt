@@ -1,0 +1,64 @@
+Command: (cd apps/web && pnpm e2e:run --host --project chromium tests/chat/subagent.spec.ts --grep 'late subagent')
+Attempt: 1
+Result: FAIL — expect.poll matcher used non-Playwright .not.to("")
+
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0mcomponents/integrations/change-request-detail.tsx is dynamically imported by lib/plugins/host-api.ts but also statically imported by components/github/pr-detail-panel.tsx, dynamic import will not move module into another chunk.
+
+✓ built in 19.17s
+[36m[e2e][0m building and packaging e2e fixture plugin
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-xH3AJw/repos/e2e-remote.git
+ * [new branch]      main -> main
+[failed backend log: /tmp/kandev-e2e-0-xH3AJw]
+Backend logs: /tmp/kandev-e2e-0-xH3AJw/.kandev/logs/backend-logs.log
+2026-12-19T02:00:04.243Z	WARN	logger/logger.go:245	unable to discover host gh account	{"workspace_id": "1a1ac416-829d-4320-ab4a-0bc8741ae764", "error": "list gh accounts: gh auth failed: exit status 1"}
+2026-12-19T02:00:04.567Z	WARN	logger/logger.go:245	server is reachable on non-loopback interfaces WITHOUT authentication; enable the Authentication feature toggle (Settings > System > Feature Toggles) or set KANDEV_FEATURES_AUTH=true	{"binds": ["192.168.1.133"]}
+2026-12-19T02:00:06.692Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.692Z","caller":"logger/logger.go:245","msg":"could not discover submodules","component":"process-manager","error_class":"repository_context_unavailable","operation":"submodule_discovery","exit_code":128}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.695Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.694Z","caller":"logger/logger.go:245","msg":"could not discover submodules","component":"process-manager","error_class":"repository_context_unavailable","operation":"submodule_discovery","exit_code":128}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.695Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.694Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.695Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.695Z","caller":"logger/logger.go:245","msg":"no valid git repository found, git polling not started","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.695Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.695Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.695Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T02:00:06.695Z","caller":"logger/logger.go:245","msg":"no valid git repository found, git polling not started","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T02:00:06.903Z	WARN	logger/logger.go:245	jira: secret delete failed	{"error": "secret not found: jira:7d2a76cb-efb7-44c9-82b4-44dff2be3a30:token"}
+2026-12-19T02:00:06.903Z	WARN	logger/logger.go:245	jira: oauth access token delete failed	{"error": "secret not found: jira:7d2a76cb-efb7-44c9-82b4-44dff2be3a30:oauth_access_token"}
+2026-12-19T02:00:06.903Z	WARN	logger/logger.go:245	jira: oauth refresh token delete failed	{"error": "secret not found: jira:7d2a76cb-efb7-44c9-82b4-44dff2be3a30:oauth_refresh_token"}
+2026-12-19T02:00:06.919Z	WARN	logger/logger.go:245	linear: secret delete failed	{"error": "secret not found: linear:7d2a76cb-efb7-44c9-82b4-44dff2be3a30:token"}
+2026-12-19T02:00:06.964Z	WARN	logger/logger.go:245	jira: secret delete failed	{"error": "secret not found: jira:1a1ac416-829d-4320-ab4a-0bc8741ae764:token"}
+2026-12-19T02:00:06.964Z	WARN	logger/logger.go:245	jira: oauth access token delete failed	{"error": "secret not found: jira:1a1ac416-829d-4320-ab4a-0bc8741ae764:oauth_access_token"}
+2026-12-19T02:00:06.964Z	WARN	logger/logger.go:245	jira: oauth refresh token delete failed	{"error": "secret not found: jira:1a1ac416-829d-4320-ab4a-0bc8741ae764:oauth_refresh_token"}
+2026-12-19T02:00:06.975Z	WARN	logger/logger.go:245	linear: secret delete failed	{"error": "secret not found: linear:1a1ac416-829d-4320-ab4a-0bc8741ae764:token"}
+2026-12-19T02:00:07.001Z	WARN	logger/logger.go:245	http	{"server": "kandev", "method": "DELETE", "path": "/api/v1/gitlab/mock/reset", "status": 503, "duration_ms": 0, "bytes": 52}
+
+  ✘  1 [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity (600ms)
+
+
+  1) [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity 
+
+    TypeError: _testBase.expect.poll(...).not.to is not a function
+
+       at chat/subagent-background-work-helpers.ts:123
+
+      121 |       { message: "mock-agent should be registered", timeout: 30_000 },
+      122 |     )
+    > 123 |     .not.to("");
+          |          ^
+      124 |
+      125 |   const profile = await apiClient.createAgentProfile(agentId, `Late subagent E2E ${Date.now()}`, {
+      126 |     model: "mock-fast",
+        at createLateSubagentProfile (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/tests/chat/subagent-background-work-helpers.ts:123:10)
+        at expectLateSubagentReadyAfterChild (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/tests/chat/subagent-background-work-helpers.ts:183:27)
+        at /root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/tests/chat/subagent.spec.ts:243:46
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    e2e/test-results/chat-subagent-Subagent-car-15c99-ate-subagent-child-activity-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: e2e/test-results/chat-subagent-Subagent-car-15c99-ate-subagent-child-activity-chromium/error-context.md
+
+  1 failed
+    [chromium] › e2e/tests/chat/subagent.spec.ts:231:7 › Subagent card › stays ready after late subagent child activity 
+ ELIFECYCLE  Command failed with exit code 1.

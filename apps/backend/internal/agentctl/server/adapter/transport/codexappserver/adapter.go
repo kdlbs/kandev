@@ -78,6 +78,8 @@ type Adapter struct {
 	mu                       sync.RWMutex
 	client                   *protocol.Client
 	info                     *AgentInfo
+	providerVersion          string
+	providerTurnStart        time.Time
 	threadID                 string
 	turnID                   string
 	promptPending            bool
@@ -97,6 +99,12 @@ type Adapter struct {
 	backgroundCancel         context.CancelFunc
 	latestTokenTotals        map[string]protocol.TokenUsageBreakdown
 	latestContextWindows     map[string]int64
+	threadActiveTurn         map[string]string
+	threadTurnOrder          map[string][]string
+	turnSnapshots            map[string]protocol.TokenUsageBreakdown
+	turnReportedStarts       map[string]protocol.TokenUsageBreakdown
+	turnBoundaryInvalid      map[string]bool
+	responseSeen             map[string]bool
 	turnTokenBaselines       map[string]protocol.TokenUsageBreakdown
 	turnHasTokenBaseline     map[string]bool
 	turnModels               map[string]string
@@ -108,6 +116,7 @@ type Adapter struct {
 	updatesDone              chan struct{}
 	updatesMu                sync.RWMutex
 	updatesOnce              sync.Once
+	noticeBinding            sessionNoticeBinding
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
@@ -124,6 +133,12 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		backgrounds:            make(map[string]protocol.BackgroundTerminal),
 		latestTokenTotals:      make(map[string]protocol.TokenUsageBreakdown),
 		latestContextWindows:   make(map[string]int64),
+		threadActiveTurn:       make(map[string]string),
+		threadTurnOrder:        make(map[string][]string),
+		turnSnapshots:          make(map[string]protocol.TokenUsageBreakdown),
+		turnReportedStarts:     make(map[string]protocol.TokenUsageBreakdown),
+		turnBoundaryInvalid:    make(map[string]bool),
+		responseSeen:           make(map[string]bool),
 		turnTokenBaselines:     make(map[string]protocol.TokenUsageBreakdown),
 		turnHasTokenBaseline:   make(map[string]bool),
 		turnModels:             make(map[string]string),
@@ -180,6 +195,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	}
 	a.mu.Lock()
 	a.info = &AgentInfo{Name: name, Version: serverVersion}
+	a.providerVersion = response.UserAgent
 	a.models = models
 	a.mu.Unlock()
 	return nil
@@ -227,6 +243,9 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 		Config:         codexConfig(servers),
 	}
 	var response protocol.ThreadStartResponse
+	a.beginNoticeBinding()
+	noticeThreadID := ""
+	defer func() { a.finishNoticeBinding(noticeThreadID) }()
 	if err := client.Call(ctx, protocol.MethodThreadStart, params, &response); err != nil {
 		return "", fmt.Errorf("start Codex thread: %w", err)
 	}
@@ -246,6 +265,7 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 		a.modelID = response.Model
 	}
 	a.mu.Unlock()
+	noticeThreadID = response.Thread.ID
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: response.Thread.ID, SessionStatus: streams.SessionStatusNew})
 	a.emitModelState()
 	return response.Thread.ID, nil
@@ -272,6 +292,9 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 		Config:         codexConfig(servers),
 	}
 	var response protocol.ThreadStartResponse
+	a.beginNoticeBinding()
+	noticeThreadID := ""
+	defer func() { a.finishNoticeBinding(noticeThreadID) }()
 	if err := client.Call(ctx, protocol.MethodThreadResume, params, &response); err != nil {
 		return fmt.Errorf("resume Codex thread %q: %w", threadID, err)
 	}
@@ -286,6 +309,7 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 		a.modelID = response.Model
 	}
 	a.mu.Unlock()
+	noticeThreadID = threadID
 	a.restoreThreadBindings(ctx, threadID)
 	a.refreshBackgroundTerminals(ctx, threadID)
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: threadID, SessionStatus: streams.SessionStatusResumed})
@@ -346,6 +370,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 	a.activeGeneration = generation
 	a.promptPending = true
+	a.providerTurnStart = time.Now()
 	a.mu.Unlock()
 	input := []protocol.UserInput{{Type: "text", Text: message}}
 	params := protocol.TurnStartParams{ThreadID: threadID, Input: input}
@@ -358,14 +383,14 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 			if flushErr := client.FlushInbound(context.Background()); flushErr != nil {
 				a.log.Warn("failed to flush Codex events before turn error", zap.Error(flushErr))
 			}
-			a.emitTerminal(threadID, "", generation, err.Error())
+			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded)
 			return
 		}
 		if isTerminal(response.Turn.Status) {
 			if err := client.FlushInbound(context.Background()); err != nil {
 				a.log.Warn("failed to flush Codex events before turn completion", zap.Error(err))
 			}
-			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn))
+			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status))
 		}
 	}()
 	return nil
@@ -501,6 +526,17 @@ func (a *Adapter) emitModelState() {
 }
 
 func (a *Adapter) handleNotification(_ context.Context, method string, raw json.RawMessage) {
+	if method == "warning" {
+		a.handleSessionWarning(raw)
+		return
+	}
+	// Usage frames can arrive after another prompt starts. They never own
+	// prompt progress or the active turn used for interruption.
+	switch method {
+	case protocol.NotificationTokenUsage, protocol.NotificationRawResponse:
+		a.handleUsageNotification(method, raw)
+		return
+	}
 	var params map[string]any
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return
@@ -514,12 +550,6 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 	}
 	isRootThread := threadID == activeThreadID
 	rootThreadID, parentToolCallID, _ := a.eventScope(threadID)
-	if turnID != "" && isRootThread {
-		a.mu.Lock()
-		a.turnID = turnID
-		a.promptPending = false
-		a.mu.Unlock()
-	}
 	switch method {
 	case "turn/started":
 		a.handleTurnStarted(threadID, rootThreadID, turnID, isRootThread)
@@ -533,10 +563,6 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 		a.emitItem(params, rootThreadID, threadID, parentToolCallID, turnID, true)
 	case "turn/completed":
 		a.handleTurnCompleted(params, threadID, rootThreadID, turnID, isRootThread)
-	case protocol.NotificationTokenUsage:
-		a.handleTokenUsageNotification(params)
-	case protocol.NotificationRawResponse:
-		a.handleRawResponseCompleted(params)
 	}
 }
 
@@ -552,9 +578,13 @@ func (a *Adapter) handleTurnStarted(threadID, rootThreadID, turnID string, isRoo
 		a.emitChildStatus(threadID, childStatusRunning)
 		return
 	}
-	a.mu.RLock()
+	a.mu.Lock()
 	generation := a.activeGeneration
-	a.mu.RUnlock()
+	if a.promptPending && turnID != "" {
+		a.turnID = turnID
+		a.promptPending = false
+	}
+	a.mu.Unlock()
 	a.emit(streams.AgentEvent{Type: streams.EventTypeTurnStarted, SessionID: rootThreadID, OperationID: turnID, PromptGeneration: generation})
 }
 
@@ -582,7 +612,7 @@ func (a *Adapter) handleTurnCompleted(params map[string]any, threadID, rootThrea
 		a.emitChildStatus(threadID, turn.Status)
 		return
 	}
-	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn))
+	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status))
 	go a.refreshBackgroundTerminals(context.Background(), rootThreadID)
 }
 
@@ -639,7 +669,7 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 	_ = sourceThreadID
 }
 
-func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string) {
+func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string, disposition streams.ReplyDisposition) {
 	a.mu.Lock()
 	if generation == 0 {
 		generation = a.activeGeneration
@@ -662,9 +692,25 @@ func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, messa
 	}
 	a.mu.Unlock()
 	if message != "" {
-		a.emit(streams.AgentEvent{Type: streams.EventTypeError, SessionID: threadID, OperationID: turnID, PromptGeneration: generation, Error: message})
+		a.emit(streams.AgentEvent{
+			Type: streams.EventTypeError, SessionID: threadID, OperationID: turnID,
+			PromptGeneration: generation, Error: message, ReplyDisposition: streams.ReplyDispositionExcluded,
+		})
 	}
-	a.emit(streams.AgentEvent{Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID, PromptGeneration: generation})
+	a.emit(streams.AgentEvent{
+		Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID,
+		PromptGeneration: generation, ReplyDisposition: disposition,
+	})
+}
+
+// codexReplyDisposition preserves the root turn's native status as presentation
+// evidence. Only an ordinary completed turn establishes success; interrupted,
+// failed, cancelled and unknown statuses are excluded even without error text.
+func codexReplyDisposition(status string) streams.ReplyDisposition {
+	if strings.EqualFold(status, "completed") {
+		return streams.ReplyDispositionCompleted
+	}
+	return streams.ReplyDispositionExcluded
 }
 
 func (a *Adapter) emit(event streams.AgentEvent) {

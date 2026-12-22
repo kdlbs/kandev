@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { linkToTask } from "@/lib/links";
 
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -234,7 +235,7 @@ test.describe("Session resume (ACP mode)", () => {
 
       // Drain earlier detail reads and hold later ones while the list refresh is tested.
       holdDetailReads = true;
-      await Promise.all([...pendingDetailReads]);
+      await Promise.all(pendingDetailReads);
       await waitForTaskSessionsSettled(testPage, task.id);
       await testPage.route(matchesSessions, holdSessionResponse);
       const refreshRequested = testPage.waitForRequest(
@@ -246,7 +247,9 @@ test.describe("Session resume (ACP mode)", () => {
       // Hold authoritative hydration while installing the missed-event projection.
       await seedActiveSessionForegroundActivity(testPage, "background", sessionId);
       await waitForActiveSessionForegroundActivity(testPage, "background", sessionId);
-      await expect(session.agentStatus()).toHaveAccessibleName("Background work is running");
+      await expect(session.backgroundWorkStatus()).toHaveAccessibleName(
+        "Background work is running",
+      );
       const refreshedSessions = testPage.waitForResponse(
         (response) =>
           response.request().method() === "GET" && matchesSessions(new URL(response.url())),
@@ -733,7 +736,7 @@ test.describe("Session resume (multi-session)", () => {
       )
       .toBe(true);
 
-    await testPage.goto(`/t/${task.id}`);
+    await testPage.goto(linkToTask(task.id, { sessionId: firstSessionId }));
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect(session.sessionTabBySessionId(firstSessionId)).toContainText("Mock Smart", {
@@ -748,7 +751,8 @@ test.describe("Session resume (multi-session)", () => {
 
     await recordSessionTabHistory(testPage);
     await backend.restart();
-    await testPage.reload();
+    // Open on the sibling so the first tab initially uses its saved model summary.
+    await testPage.goto(linkToTask(task.id, { sessionId: secondSessionId }));
     await session.waitForLoad();
 
     await expect(session.sessionTabBySessionId(firstSessionId)).toContainText("Mock Smart", {

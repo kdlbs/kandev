@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect, useRef } from "react";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -9,6 +10,11 @@ import { matchesShortcut } from "@/lib/keyboard/utils";
 import { getShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import type { DockviewApi } from "dockview-react";
 import { t } from "@/lib/i18n";
+import {
+  captureUserShellPublicationOwner,
+  isActiveUserShellPublicationOwner,
+  makeUserShellScope,
+} from "@/lib/state/user-shell-scope";
 
 function handleTabNavigation(e: KeyboardEvent, api: DockviewApi) {
   const activePanel = api.activePanel;
@@ -33,9 +39,8 @@ function handleTabNavigation(e: KeyboardEvent, api: DockviewApi) {
 function handleTerminalToggle(
   e: KeyboardEvent,
   api: DockviewApi,
+  appStore: ReturnType<typeof useAppStoreApi>,
   previousPanelIdRef: React.MutableRefObject<string | null>,
-  getEnvironmentId: () => string | null,
-  getTaskID: () => string | null,
 ) {
   e.preventDefault();
   e.stopPropagation();
@@ -61,13 +66,29 @@ function handleTerminalToggle(
     return;
   }
 
-  const environmentId = getEnvironmentId();
+  const state = appStore.getState();
+  const activeSessionId = state.tasks.activeSessionId;
+  const environmentId = activeSessionId
+    ? (state.environmentIdBySessionId[activeSessionId] ?? null)
+    : null;
   if (!environmentId) return;
-  const taskID = getTaskID();
+  const taskID = state.tasks?.activeTaskId ?? null;
+  const scope = makeUserShellScope(environmentId, taskID);
+  if (!scope) return;
+  const owner = captureUserShellPublicationOwner(appStore.getState(), scope);
 
   createUserShell(environmentId, { taskId: taskID ?? undefined })
     .then((result) => {
       const title = result.displayName ?? result.label ?? t("common:terminal");
+      appStore.getState().addUserShell(scope, {
+        ...result,
+        kind: result.kind,
+        state: result.state ?? "open",
+        label: title,
+        closable: result.closable ?? true,
+        running: result.ptyStatus === "running",
+      });
+      if (!isActiveUserShellPublicationOwner(appStore.getState(), owner)) return;
       useDockviewStore
         .getState()
         .addTerminalPanel(result.terminalId, undefined, environmentId, taskID ?? undefined, title);
@@ -96,15 +117,16 @@ function handleBottomTerminal(
 
     if (!isOpen) {
       // Opening: save the currently focused element to restore later
-      previousFocusRef.current = document.activeElement;
+      const target = e.target as Node | null;
+      previousFocusRef.current = (target?.ownerDocument ?? document).activeElement;
     }
 
     appStore.getState().toggleBottomTerminal();
 
     if (isOpen) {
       // Closing: restore focus to the previously focused element
-      const prev = previousFocusRef.current;
-      if (prev instanceof HTMLElement && prev.isConnected) {
+      const prev = previousFocusRef.current as HTMLElement | null;
+      if (prev?.isConnected && prev.ownerDocument.defaultView && typeof prev.focus === "function") {
         prev.focus({ preventScroll: true });
       } else {
         // Fallback: focus the chat panel
@@ -131,6 +153,7 @@ function handleBottomTerminal(
  * (mounted near the root), not here, so it works on every route.
  */
 export function useEditorKeybinds() {
+  const shortcutTargets = useShortcutTargets();
   const previousPanelIdRef = useRef<string | null>(null);
   const previousFocusRef = useRef<Element | null>(null);
   const appStore = useAppStoreApi();
@@ -161,17 +184,7 @@ export function useEditorKeybinds() {
       const isTerminalToggle = e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === "Backquote";
 
       if (isTerminalToggle) {
-        handleTerminalToggle(
-          e,
-          api,
-          previousPanelIdRef,
-          () => {
-            const state = appStore.getState();
-            const sid = state.tasks.activeSessionId;
-            return sid ? (state.environmentIdBySessionId[sid] ?? null) : null;
-          },
-          () => appStore.getState().tasks?.activeTaskId ?? null,
-        );
+        handleTerminalToggle(e, api, appStore, previousPanelIdRef);
         return;
       }
 
@@ -179,7 +192,6 @@ export function useEditorKeybinds() {
     };
 
     // Use capture phase so we receive events before xterm.js
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [appStore]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [appStore, shortcutTargets]);
 }

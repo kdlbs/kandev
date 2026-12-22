@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "stage": "scale_restart_resume",
+  "api": {
+    "http_status": 200,
+    "projection_pending": false,
+    "rows": 427,
+    "has_more": false
+  },
+  "import_counts": {
+    "expected": {
+      "sessions_found": 324,
+      "sessions_imported": 323,
+      "sessions_missing": 0,
+      "sessions_skipped": 0,
+      "sessions_unverified": 1
+    },
+    "observed": {
+      "sessions_found": 324,
+      "sessions_imported": 323,
+      "sessions_missing": 0,
+      "sessions_skipped": 0,
+      "sessions_unverified": 1
+    },
+    "mismatch_fields": []
+  },
+  "token_totals": {
+    "expected": {
+      "input_tokens": 220754230,
+      "output_tokens": 10312329,
+      "cache_read_tokens": 6802302407,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 7053036,
+      "total_tokens": 7040422002
+    },
+    "observed": {
+      "input_tokens": 220754230,
+      "output_tokens": 10312329,
+      "cache_read_tokens": 6802302407,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 7053036,
+      "total_tokens": 7040422002
+    },
+    "mismatch_fields": [],
+    "matched": true
+  },
+  "cost": {
+    "expected_subcents": 28798,
+    "observed_subcents": null,
+    "coverage": "partial",
+    "basis": "other",
+    "matched": false
+  },
+  "per_session": {
+    "selected_sessions": 324,
+    "expected_usage_sessions": 320,
+    "observed_usage_sessions": 320,
+    "unmapped_selected_sources": 0,
+    "unmapped_api_rows": 0,
+    "invalid_amounts": 0,
+    "mismatched_sources": 0,
+    "matched": true
+  },
+  "replay_siblings": {
+    "sibling_sources": 6,
+    "expected_zero_amount_sources": 3,
+    "unmapped_sources": 0,
+    "nonzero_or_invalid_sources": 0,
+    "output_rows": 0,
+    "matched": true
+  },
+  "priced_replay": {
+    "expected_sources": 0,
+    "covered_sources": 0,
+    "missing_amounts": 0,
+    "uncovered_sources": 0,
+    "delta_failures": 0,
+    "expected_subcents": 0,
+    "observed_subcents": 0,
+    "matched": false
+  },
+  "one_round_cost": {
+    "message_count": 400,
+    "input_tokens": 400,
+    "per_message_subcents": 0,
+    "individually_rounded_subcents": 0,
+    "oracle_subcents": 0,
+    "observed_subcents": 0,
+    "complete_coverage": false,
+    "matched": false
+  }
+}

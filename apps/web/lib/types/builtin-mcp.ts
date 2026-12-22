@@ -4,9 +4,12 @@ export type BuiltinMCPPackage =
   | "rich-output"
   | "walkthroughs"
   | "diagnostics";
-export type BuiltinMCPSurface = "kanban-task" | "office-task" | "configuration";
+export type BuiltinMCPSurface = "kanban-task" | "office-task" | "configuration" | "automation";
 export type BuiltinMCPManifest = {
-  version: 1;
+  version: 1 | 2;
+  automation_id?: string;
+  automation_revision?: number;
+  automation_definition_ids?: string[];
   catalog_version: 1;
   workspace_id: string;
   task_id: string;
@@ -14,7 +17,7 @@ export type BuiltinMCPManifest = {
   workspace_revision: number;
   task_revision: number;
   packages: BuiltinMCPPackage[];
-  origins: Partial<Record<BuiltinMCPPackage, "required" | "task" | "workspace">>;
+  origins: Partial<Record<BuiltinMCPPackage, "required" | "task" | "workspace" | "automation">>;
 };
 
 export type BuiltinMCPAcceptedBinding = {
@@ -72,6 +75,10 @@ export type BuiltinMCPCreateDraft = {
   preferences: BuiltinMCPInitialPreferences;
 };
 export type BuiltinMCPSessionView = {
+  application?: BuiltinMCPApplication;
+  provider_binding?: BuiltinMCPProviderBinding;
+  provider_available?: boolean;
+  can_retry_application?: boolean;
   workspace_id: string;
   task_id: string;
   session_id: string;
@@ -81,4 +88,39 @@ export type BuiltinMCPSessionView = {
   binding_state: "unknown" | "accepted" | "legacy";
   history?: import("@/lib/state/slices/session-runtime/types").MCPAttachmentHistory;
   walkthrough_availability: "unknown" | "available" | "unavailable";
+};
+
+export type BuiltinMCPApplication = {
+  session_id: string;
+  task_id: string;
+  workspace_id: string;
+  target_revision: number;
+  request_id: string;
+  row_version: number;
+  stage:
+    | "pending"
+    | "preparing"
+    | "retiring"
+    | "starting"
+    | "verifying"
+    | "accepting"
+    | "applied"
+    | "failed"
+    | "superseded";
+  reason?: string;
+};
+export type BuiltinMCPProviderBinding = {
+  session_id: string;
+  scope: {
+    binding_id: string;
+    execution_id: string;
+    helper_id: string;
+    process_generation: number;
+    harness_generation: number;
+    profile_digest: string;
+  };
+  manifest: BuiltinMCPManifest;
+  catalog: Record<string, string[]>;
+  catalog_unverified?: boolean;
+  accepted_at: string;
 };

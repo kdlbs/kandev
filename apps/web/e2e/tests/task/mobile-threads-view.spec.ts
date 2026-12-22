@@ -16,6 +16,7 @@ import {
   captureThreadSettings,
   capturePresentation,
   expectTwoRows,
+  openFullThreadView,
   seedThreadPresentation,
   startPresentationThread,
 } from "./threads-presentation-helpers";
@@ -66,6 +67,53 @@ test.describe("Mobile Threads view", () => {
     );
     previousViewSettings = null;
     expect(restored.ok).toBe(true);
+  });
+
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.19, AC-UI-THREADS-SAVED-VIEWS-003.20
+  test("sorts a newly created task and keeps the reader on a surviving chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    previousViewSettings = await captureThreadSettings(apiClient);
+    const { board, column, bravoId, expectOrder, createThread } = await openFullThreadView(
+      testPage,
+      apiClient,
+      seedData,
+    );
+    const picker = testPage.getByTestId("thread-picker-sheet");
+    const trigger = (id: string) => column(id).getByTestId("thread-picker-trigger");
+    const row = (id: string) => picker.getByTestId(`thread-picker-row-${id}`);
+    const expectCurrent = async (id: string, position: number) => {
+      await expect(testPage.getByTestId("thread-swipe-cue")).toHaveText(`${position}/2`);
+      await expect(column(id)).toBeInViewport({ ratio: 0.95 });
+      await expect(column(id).getByTestId("session-chat")).toBeVisible();
+      await expect(board.getByTestId("session-chat")).toHaveCount(1);
+    };
+    await expectCurrent(bravoId, 1);
+    const alphaId = await createThread("Alpha");
+    await expectOrder(alphaId, bravoId);
+    await expectCurrent(bravoId, 2);
+    await capturePresentation(testPage, testInfo, "phone-sorted");
+
+    await trigger(bravoId).tap();
+    await expect(picker.getByTestId(/^thread-picker-row-/)).toContainText(["Alpha", "Bravo"]);
+    await expect(row(bravoId)).toHaveAttribute("aria-current", "true");
+    await capturePresentation(testPage, testInfo, "phone-picker");
+    await row(alphaId).tap();
+    await expect(trigger(alphaId)).toBeFocused();
+    await expectCurrent(alphaId, 1);
+    await capturePresentation(testPage, testInfo, "phone-selected");
+
+    await trigger(alphaId).tap();
+    await row(bravoId).tap();
+    await expect(trigger(bravoId)).toBeFocused();
+    await expectCurrent(bravoId, 2);
+    const aardvarkId = await createThread("Aardvark");
+    await expectOrder(aardvarkId, alphaId);
+    await expectCurrent(alphaId, 2);
+    await assertNoHorizontalOverflow(testPage, "phone after thread replacement");
+    await capturePresentation(testPage, testInfo, "phone-recovery");
   });
 
   // @covers AC-UI-THREADS-DECK-004.4, AC-UI-THREADS-DECK-004.6, AC-UI-THREADS-DECK-004.8
@@ -505,7 +553,10 @@ test.describe("Mobile Threads view", () => {
     await drawer.getByTestId("threads-task-picker-search").fill("Mobile saved");
     await expect(drawer.getByTestId("threads-task-picker-row")).toHaveCount(2);
     await expect(
-      drawer.getByTestId("threads-task-picker-row").first().getByRole("img", { name: "Review" }),
+      drawer
+        .getByTestId("threads-task-picker-row")
+        .first()
+        .getByRole("img", { name: "Turn finished, awaiting instruction" }),
     ).toBeVisible();
     await expect(
       drawer.getByTestId("threads-task-picker-row").first().getByTestId("threads-task-picker-step"),

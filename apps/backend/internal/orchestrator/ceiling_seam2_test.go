@@ -103,6 +103,19 @@ func TestAdmitOrDeferSeam2AdmitsManualOverCeiling(t *testing.T) {
 	}
 }
 
+func TestSeam2StartCreatedPayloadPreservesInitialCreateAndOmitsEmptyOrigin(t *testing.T) {
+	payload := seam2StartCreatedPayload(
+		"session", "profile", "prompt", false, false, false, nil, nil, "",
+		startCreatedSessionOptions{initialCreatePrompt: true},
+	)
+	if payload["initial_create_prompt"] != true {
+		t.Fatalf("initial_create_prompt = %v, want true", payload["initial_create_prompt"])
+	}
+	if _, exists := payload["origin"]; exists {
+		t.Fatalf("empty origin must not change the canonical form of legacy payloads: %+v", payload)
+	}
+}
+
 // TestSeam2ReservationRekeyMovesThePopulationUnit pins AC-4e: the redirect to
 // an already-active session must move the reservation, not release-then-admit
 // a second unit for the same launch.
@@ -115,7 +128,9 @@ func TestSeam2ReservationRekeyMovesThePopulationUnit(t *testing.T) {
 	}
 	reservation := &sessionKeyedCeilingReservation{controller: controller, key: decision.reservationKey}
 
-	reservation.rekeyToSession(ctx, "redirect-session")
+	if err := reservation.rekeyToSession(ctx, "redirect-session"); err != nil {
+		t.Fatal(err)
+	}
 	if reservation.key != "redirect-session" {
 		t.Fatalf("reservation key = %q, want %q", reservation.key, "redirect-session")
 	}

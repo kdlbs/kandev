@@ -14,8 +14,8 @@ describe("resolveSettingsRedirect", () => {
     );
 
     expect(
-      resolveSettingsRedirect("/settings/system/data-storage?tab=database#setting-system-backups"),
-    ).toBe("/settings/system/data-storage?filter=recent&tab=database#setting-system-backups");
+      resolveSettingsRedirect("/settings/system/data-storage?tab=backups#setting-system-backups"),
+    ).toBe("/settings/system/data-storage?filter=recent&tab=backups#setting-system-backups");
   });
 
   it("drops a conflicting current hash when the destination selects a tab", () => {
@@ -25,4 +25,13 @@ describe("resolveSettingsRedirect", () => {
       "/settings/system/storage?tab=office-retention",
     );
   });
+});
+
+it("preserves SSH bookmark context and fragment on relocation", () => {
+  const query =
+    "?tab=identities&id=key%2Fa&new=1&adopt_executor=e&adopt_digest=d&adopt_connection=c&return_connection=b#key";
+  window.history.replaceState({}, "", `/settings/ssh-connections${query}`);
+  expect(resolveSettingsRedirect("/settings/executors/ssh-connections")).toBe(
+    `/settings/executors/ssh-connections${query}`,
+  );
 });

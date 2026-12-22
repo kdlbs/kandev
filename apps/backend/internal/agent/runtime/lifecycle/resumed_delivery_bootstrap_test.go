@@ -41,7 +41,7 @@ func TestResumedDeliveryBootstrapWaitsForFirstGeneration(t *testing.T) {
 	repo := &retentionBootstrapRepository{firstRead: make(chan struct{})}
 	execution, event := retentionBootstrapOwner()
 	execution.deliveryBootstrap.Store(false)
-	execution.ACPSessionID = "bootstrap-native"
+	execution.setACPSessionID("bootstrap-native")
 	execution.agentctl = client
 	processed := make(chan error, 1)
 	manager := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
@@ -58,11 +58,7 @@ func TestResumedDeliveryBootstrapWaitsForFirstGeneration(t *testing.T) {
 				_, err := manager.prepareAgentEvent(ctx, execution, nil, repo, event)
 				processed <- err
 			}()
-			select {
-			case <-repo.firstRead:
-			case <-ctx.Done():
-				return nil
-			}
+			// The setup event waits for native initialization, not the reverse.
 			response, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "session_id": "bootstrap-native"})
 			return response
 		}

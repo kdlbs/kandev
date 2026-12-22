@@ -58,6 +58,7 @@ type UseChatInputContainerParams = {
   hasContextComments: boolean;
   showRequestChangesTooltip: boolean;
   onRequestChangesTooltipDismiss: (() => void) | undefined;
+  keyboardDocked?: boolean;
   onSubmit: (payload: ChatSubmitPayload) => ChatSubmitResult;
 };
 
@@ -85,6 +86,20 @@ function useInputHandle(
       getAttachments,
     }),
     [inputRef, getAttachments, clearAcceptedPayload, restoreStagedAttachments, focusInput],
+  );
+}
+
+function useClearAcceptedPayload(
+  clearAcceptedPayloadFromState: (
+    payload: Pick<ChatSubmitPayload, "message" | "attachments">,
+    resetHeight: () => void,
+  ) => boolean,
+  resetHeight: () => void,
+) {
+  return useCallback(
+    (payload: Pick<ChatSubmitPayload, "message" | "attachments">) =>
+      clearAcceptedPayloadFromState(payload, resetHeight),
+    [clearAcceptedPayloadFromState, resetHeight],
   );
 }
 
@@ -268,6 +283,10 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
   const { height, resetHeight, autoExpand, containerRef, resizeHandleProps } = useResizableInput(
     sessionId ?? undefined,
     getContentElement,
+    {
+      preserveTranscriptPosition: params.keyboardDocked ?? false,
+      autoExpandEnabled: !(params.keyboardDocked ?? false),
+    },
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -286,11 +305,7 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
 
   useSyncTipTapRef(tiptapRef, inputRef);
 
-  const clearAcceptedPayload = useCallback(
-    (payload: Parameters<NonNullable<ChatInputContainerHandle["clearAcceptedPayload"]>>[0]) =>
-      clearAcceptedPayloadFromState(payload, resetHeight),
-    [clearAcceptedPayloadFromState, resetHeight],
-  );
+  const clearAcceptedPayload = useClearAcceptedPayload(clearAcceptedPayloadFromState, resetHeight);
   useInputHandle(ref, inputRef, getAttachments, clearAcceptedPayload, restoreStagedAttachments);
   const addFilesWithHold = useComposerInputPresentation({
     inputRef,

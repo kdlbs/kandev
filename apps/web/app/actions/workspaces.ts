@@ -199,6 +199,7 @@ export async function updateWorkflowAction(
     description?: string;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
   },
 ) {
   return fetchJson<Workflow>(`${apiBaseUrl}/api/v1/workflows/${id}`, {
@@ -229,6 +230,51 @@ export async function listRepositoriesAction(
   const queryString = searchParams.toString();
   const url = `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/repositories${queryString ? `?${queryString}` : ""}`;
   return fetchJson<ListRepositoriesResponse>(url);
+}
+
+export type RemoteRepositorySelectionInput = {
+  remote_url: string;
+  provider: string;
+  provider_host?: string;
+  provider_scope?: string;
+  provider_repo_id?: string;
+  provider_owner?: string;
+  provider_name?: string;
+  default_branch?: string;
+};
+
+export type VerifiedRemoteRepositorySelection = Required<
+  Pick<
+    RemoteRepositorySelectionInput,
+    | "remote_url"
+    | "provider"
+    | "provider_repo_id"
+    | "provider_owner"
+    | "provider_name"
+    | "default_branch"
+  >
+> &
+  Pick<RemoteRepositorySelectionInput, "provider_host" | "provider_scope">;
+
+export async function inspectRemoteRepositorySelectionAction(
+  workspaceId: string,
+  selection: RemoteRepositorySelectionInput,
+  signal?: AbortSignal,
+): Promise<VerifiedRemoteRepositorySelection> {
+  return fetchJson<VerifiedRemoteRepositorySelection>(
+    `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/repositories/remote-selection/inspect`,
+    { method: "POST", body: JSON.stringify(selection), signal },
+  );
+}
+
+export async function registerRemoteRepositorySelectionAction(
+  workspaceId: string,
+  selection: RemoteRepositorySelectionInput,
+): Promise<Repository> {
+  return fetchJson<Repository>(
+    `${apiBaseUrl}/api/v1/workspaces/${workspaceId}/repositories/remote-selection`,
+    { method: "POST", body: JSON.stringify(selection) },
+  );
 }
 
 // Path-based branch listing moved to lib/api/domains/workspace-api.ts as a
@@ -282,6 +328,7 @@ export async function createRepositoryAction(payload: {
   provider: string;
   provider_repo_id: string;
   provider_host?: string;
+  provider_scope?: string;
   provider_owner: string;
   provider_name: string;
   default_branch: string;
@@ -305,6 +352,7 @@ export async function createRepositoryAction(payload: {
         provider: payload.provider,
         provider_repo_id: payload.provider_repo_id,
         provider_host: payload.provider_host,
+        provider_scope: payload.provider_scope,
         provider_owner: payload.provider_owner,
         provider_name: payload.provider_name,
         default_branch: payload.default_branch,
@@ -327,6 +375,10 @@ export async function createRepositoryAction(payload: {
  * inspection for plugin providers) and answers with the existing repository
  * when the workspace already has one with that provider identity.
  */
+export type RegisterRemoteRepositoryActionResult =
+  | { ok: true; repository: Repository }
+  | { ok: false; errorCode?: string; message: string };
+
 export async function registerRemoteRepositoryAction(
   workspaceId: string,
   payload: {
@@ -339,14 +391,39 @@ export async function registerRemoteRepositoryAction(
     provider_owner?: string;
     provider_name?: string;
   },
-) {
-  return fetchJson<Repository>(
-    `${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/repositories/remote`,
-    { method: "POST", body: JSON.stringify(payload) },
-  );
+): Promise<RegisterRemoteRepositoryActionResult> {
+  try {
+    const repository = await fetchJson<Repository>(
+      `${apiBaseUrl}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/repositories/remote`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+    return { ok: true, repository };
+  } catch (error) {
+    const body = (error as { body?: unknown } | undefined)?.body;
+    const errorCode =
+      body &&
+      typeof body === "object" &&
+      "error_code" in body &&
+      typeof (body as { error_code?: unknown }).error_code === "string"
+        ? (body as { error_code: string }).error_code
+        : undefined;
+    return {
+      ok: false,
+      errorCode,
+      message: error instanceof Error ? error.message : "",
+    };
+  }
 }
 
-export async function updateRepositoryAction(id: string, payload: Partial<Repository>) {
+export async function getRepositoryAction(id: string) {
+  return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`);
+}
+
+/** `expected_updated_at` rejects the update with a repository version conflict if the repository changed since that read. */
+export async function updateRepositoryAction(
+  id: string,
+  payload: Partial<Repository> & { expected_updated_at?: string },
+) {
   return fetchJson<Repository>(`${apiBaseUrl}/api/v1/repositories/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),

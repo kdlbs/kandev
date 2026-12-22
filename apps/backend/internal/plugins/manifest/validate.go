@@ -31,6 +31,7 @@ var validCategories = map[string]bool{
 	"tools":      true,
 	"analytics":  true,
 	"canvas":     true,
+	"theme":      true,
 }
 
 // validUISurfaces are the allowed values for UIPage.Surface.
@@ -131,24 +132,32 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateRuntimeType()...)
 	if m.IsManaged() {
 		errs = append(errs, m.validateManagedRuntime()...)
-	} else {
+	} else if !m.IsThemeDistribution() {
 		errs = append(errs, m.validateEndpoints()...)
 	}
 	errs = append(errs, m.validateCategories()...)
 	errs = append(errs, m.validateRepoURL()...)
 	errs = append(errs, m.validateUIPages()...)
 	errs = append(errs, m.validateUIBundle()...)
+	errs = append(errs, m.validateFileViewers()...)
 	errs = append(errs, m.validateWebApps()...)
 	errs = append(errs, m.validateUIKeybindings()...)
+	errs = append(errs, m.validateAuthContract()...)
 	errs = append(errs, m.validateWebhooks()...)
 	errs = append(errs, m.validateActions()...)
+	errs = append(errs, m.validateNotificationFormatters()...)
+	errs = append(errs, m.validateSidebarGroupings()...)
 	errs = append(errs, m.validateAutomationConditions()...)
 	errs = append(errs, m.validateCapabilityMinimumVersions()...)
 	errs = append(errs, m.validateRepositoryProviders()...)
 	errs = append(errs, m.validateExecutorProviders()...)
+	errs = append(errs, m.validateSourceIssueProviders()...)
 	errs = append(errs, m.validateReferenceSources()...)
 	errs = append(errs, m.validateAgentTools()...)
 	errs = append(errs, m.validateDistribution()...)
+	if len(m.Themes) > 0 && !m.IsThemeDistribution() {
+		errs = append(errs, errors.New("themes require distribution.kind theme"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -214,30 +223,89 @@ func validateAgentTool(prefix string, tool AgentTool, seen map[string]struct{}) 
 
 func validateAgentToolInvocationScope(prefix string, tool AgentTool) []error {
 	scope := tool.NormalizedInvocationScope()
-	if scope != AgentToolInvocationScopeTask && scope != AgentToolInvocationScopeInstance {
-		return []error{fmt.Errorf("%s.invocation_scope must be %q or %q", prefix, AgentToolInvocationScopeTask, AgentToolInvocationScopeInstance)}
+	if scope != AgentToolInvocationScopeTask && scope != AgentToolInvocationScopeInstance &&
+		scope != AgentToolInvocationScopeWorkspace {
+		return []error{fmt.Errorf("%s.invocation_scope must be %q, %q, or %q",
+			prefix, AgentToolInvocationScopeTask, AgentToolInvocationScopeInstance, AgentToolInvocationScopeWorkspace)}
 	}
-	instanceSurface := declaredInstanceOnlySurface(tool.Surfaces)
-	if instanceSurface == "" {
+	switch scope {
+	case AgentToolInvocationScopeTask:
+		return validateTaskScopeSurfaces(prefix, tool.Surfaces)
+	case AgentToolInvocationScopeInstance:
+		return validateInstanceScopeReadOnly(prefix, tool)
+	default:
+		return validateWorkspaceScopeDeclaration(prefix, tool)
+	}
+}
+
+// validateTaskScopeSurfaces rejects surfaces that can never bind a task.
+func validateTaskScopeSurfaces(prefix string, surfaces []string) []error {
+	if declaresCoordinatorSurface(surfaces) {
+		return []error{fmt.Errorf("%s.surfaces requires invocation_scope: %s", prefix, AgentToolInvocationScopeInstance)}
+	}
+	if declaresExternalSurface(surfaces) {
+		return []error{fmt.Errorf("%s.surfaces requires invocation_scope: %s or %s",
+			prefix, AgentToolInvocationScopeInstance, AgentToolInvocationScopeWorkspace)}
+	}
+	return nil
+}
+
+// validateInstanceScopeReadOnly applies the read-only rule shared by the
+// instance-only contexts.
+func validateInstanceScopeReadOnly(prefix string, tool AgentTool) []error {
+	if !declaresCoordinatorSurface(tool.Surfaces) && !declaresExternalSurface(tool.Surfaces) {
 		return nil
 	}
-	var errs []error
-	if scope != AgentToolInvocationScopeInstance {
-		errs = append(errs, fmt.Errorf("%s.surfaces requires invocation_scope: %s", prefix, AgentToolInvocationScopeInstance))
-	}
 	if tool.Annotations.ReadOnlyHint == nil || !*tool.Annotations.ReadOnlyHint {
+		return []error{fmt.Errorf("%s.surfaces requires annotations.read_only_hint: true", prefix)}
+	}
+	return nil
+}
+
+// validateWorkspaceScopeDeclaration restricts workspace reads to the surfaces
+// that can supply a workspace and reserves the injected argument name.
+func validateWorkspaceScopeDeclaration(prefix string, tool AgentTool) []error {
+	var errs []error
+	for _, surface := range tool.Surfaces {
+		if surface == AgentToolSurfaceAutomation || surface == AgentToolSurfaceCoordinator ||
+			surface == AgentToolSurfaceManaged {
+			errs = append(errs, fmt.Errorf("%s.surfaces contains %q, which is not supported with invocation_scope: %s",
+				prefix, surface, AgentToolInvocationScopeWorkspace))
+		}
+	}
+	if declaresExternalSurface(tool.Surfaces) &&
+		(tool.Annotations.ReadOnlyHint == nil || !*tool.Annotations.ReadOnlyHint) {
 		errs = append(errs, fmt.Errorf("%s.surfaces requires annotations.read_only_hint: true", prefix))
+	}
+	if tool.InputSchema["type"] != executorSchemaTypeObject {
+		errs = append(errs, fmt.Errorf("%s.input_schema must declare top-level type: object with invocation_scope: %s",
+			prefix, AgentToolInvocationScopeWorkspace))
+	}
+	if properties, ok := tool.InputSchema["properties"].(map[string]any); ok {
+		if _, reserved := properties[AgentToolWorkspaceArgument]; reserved {
+			errs = append(errs, fmt.Errorf("%s.input_schema must not declare the reserved property %q",
+				prefix, AgentToolWorkspaceArgument))
+		}
 	}
 	return errs
 }
 
-func declaredInstanceOnlySurface(surfaces []string) string {
+func declaresCoordinatorSurface(surfaces []string) bool {
 	for _, surface := range surfaces {
-		if surface == AgentToolSurfaceCoordinator || surface == AgentToolSurfaceExternal {
-			return surface
+		if surface == AgentToolSurfaceCoordinator {
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+func declaresExternalSurface(surfaces []string) bool {
+	for _, surface := range surfaces {
+		if surface == AgentToolSurfaceExternal {
+			return true
+		}
+	}
+	return false
 }
 
 func validateAgentToolIdentity(prefix, name string, seen map[string]struct{}) []error {
@@ -658,6 +726,23 @@ func parseKeybindingCombo(combo string) error {
 	return nil
 }
 
+func (m *Manifest) validateAuthContract() []error {
+	if m.AuthContract == 0 {
+		return nil
+	}
+	if m.AuthContract != AuthContractV2 {
+		return []error{fmt.Errorf("auth_contract %d is unsupported; omit it for legacy auth or set %d", m.AuthContract, AuthContractV2)}
+	}
+	var errs []error
+	if !m.Capabilities.Auth {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires capabilities.auth", AuthContractV2))
+	}
+	if !m.IsManaged() {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires runtime.type binary", AuthContractV2))
+	}
+	return errs
+}
+
 // validateWebhooks checks for duplicate webhook keys.
 func (m *Manifest) validateWebhooks() []error {
 	seen := make(map[string]bool, len(m.Webhooks))
@@ -697,7 +782,7 @@ func (m *Manifest) validateActions() []error {
 		}
 		seen[action.Key] = true
 		if action.ResourceScope != ActionScopeWorkspace && action.ResourceScope != ActionScopeTask &&
-			action.ResourceScope != ActionScopeRepository {
+			action.ResourceScope != ActionScopeRepository && action.ResourceScope != ActionScopeNotificationProvider {
 			errs = append(errs, fmt.Errorf("action %q has invalid scope %q", action.Key, action.ResourceScope))
 		}
 		if access := action.EffectiveAccess(); access != ActionAccessAuthenticated && access != ActionAccessAdmin {
@@ -712,8 +797,18 @@ func (m *Manifest) validateActions() []error {
 		if action.MaxBodyBytes <= 0 || action.MaxBodyBytes > MaxActionBodyBytes {
 			errs = append(errs, fmt.Errorf("action %q max_body_bytes must be between 1 and %d", action.Key, MaxActionBodyBytes))
 		}
+		if action.LiveUsageSource {
+			errs = append(errs, m.validateLiveUsageAction(action)...)
+		}
 	}
 	return errs
+}
+
+func (m *Manifest) validateLiveUsageAction(action Action) []error {
+	if action.ResourceScope == ActionScopeTask && m.CanRead("session_usage") {
+		return nil
+	}
+	return []error{fmt.Errorf("action %q live_usage_source requires task scope and api_read: session_usage", action.Key)}
 }
 
 func (m *Manifest) validateRepositoryProviders() []error {

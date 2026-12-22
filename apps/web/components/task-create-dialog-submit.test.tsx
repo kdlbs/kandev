@@ -134,7 +134,12 @@ vi.mock("@/components/task-create-dialog-fresh-branch-consent", () => ({
   }),
 }));
 
-import { taskSubmitErrorMessage, useTaskSubmitHandlers } from "./task-create-dialog-submit";
+import {
+  taskSubmitErrorMessage,
+  useRecoveryDiscard,
+  useTaskSubmitHandlers,
+} from "./task-create-dialog-submit";
+import { useTaskCreationRecovery } from "./task-create-dialog-recovery";
 import {
   readQueuedTaskCreateLastUsedState,
   resetTaskCreateLastUsedSync,
@@ -266,6 +271,99 @@ function submitEdit(handlers: ReturnType<typeof useTaskSubmitHandlers>, start: b
     ? handlers.handleSubmit({ preventDefault: vi.fn() } as never)
     : handlers.handleUpdateWithoutAgent();
 }
+
+const RECOVERY_ARGS = {
+  enabled: true,
+  open: true,
+  userId: "user-1",
+  workspaceId: "ws-1",
+  draftId: "task",
+};
+
+function discardPayload() {
+  return {
+    workspace_id: "ws-1",
+    workflow_id: "wf-1",
+    title: "Discard confirmation task",
+    description: "Task brief",
+    state: "IN_PROGRESS",
+    start_agent: true,
+  } as never;
+}
+
+describe("useRecoveryDiscard close and reopen", () => {
+  it("closes the confirmation for a receipt that survives a close and reopen", () => {
+    window.sessionStorage.clear();
+    const { result, rerender } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, () => undefined) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    const submissionId = result.current.recovery.receipt!.submissionId;
+
+    rerender({ ...RECOVERY_ARGS, open: false });
+    expect(result.current.discard.confirming).toBe(false);
+
+    rerender({ ...RECOVERY_ARGS, open: true });
+    expect(result.current.discard.confirming).toBe(false);
+    expect(result.current.recovery.receipt?.submissionId).toBe(submissionId);
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(result.current.discard.confirming).toBe(true);
+    window.sessionStorage.clear();
+  });
+
+  it("prepares fresh attachments only when discard confirms", () => {
+    window.sessionStorage.clear();
+    const prepare = vi.fn();
+    const { result } = renderHook(
+      (args: typeof RECOVERY_ARGS) => {
+        const recovery = useTaskCreationRecovery(args);
+        return { recovery, discard: useRecoveryDiscard(recovery, prepare) };
+      },
+      { initialProps: RECOVERY_ARGS },
+    );
+    act(() => {
+      result.current.recovery.beginSubmission(discardPayload());
+    });
+    act(() => {
+      result.current.recovery.applyLookupMiss(result.current.recovery.receipt!);
+    });
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    act(() => {
+      result.current.discard.cancel();
+    });
+    expect(prepare).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.discard.begin();
+    });
+    act(() => {
+      result.current.discard.discard();
+    });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(result.current.recovery.receipt).toBeNull();
+    window.sessionStorage.clear();
+  });
+});
 
 describe("task edit MCP save transaction", () => {
   it.each([false, true])(
@@ -493,10 +591,38 @@ describe("useTaskSubmitHandlers — started task edits", () => {
     });
 
     expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, {
-      description: ORIGINAL_PROMPT,
       repositories: [],
     });
     expect(buildRepositoriesPayloadMock).toHaveBeenCalled();
+  });
+
+  it("blocks every edit submit entry point before canonical hydration completes", async () => {
+    const onOpenChange = vi.fn();
+    const deps = makeDeps({
+      isEditMode: true,
+      taskName: RENAMED_TITLE,
+      editingTask: {
+        id: TASK_ID,
+        title: ORIGINAL_TITLE,
+        description: ORIGINAL_PROMPT,
+        workflowStepId: "step-1",
+        state: TODO_STATE,
+      },
+      descriptionInputRef: makeRef(UPDATED_PROMPT),
+      editCanonicalReady: false,
+      onOpenChange,
+    });
+    const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+    await act(async () => {
+      await result.current.handleUpdateWithoutAgent();
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as never);
+      await result.current.handleCreateWithPlanMode();
+    });
+
+    expect(updateTaskMock).not.toHaveBeenCalled();
+    expect(launchSessionMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("uses the update-only path when the started edit form is submitted", async () => {
@@ -849,6 +975,11 @@ describe("useTaskSubmitHandlers — repository selection edit failures", () => {
     {
       code: "repository_selection_invalid",
       description: "The selected repository could not be verified.",
+    },
+    {
+      code: "repository_selection_insecure_http",
+      description:
+        "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it.",
     },
     {
       code: "repository_selection_not_found",

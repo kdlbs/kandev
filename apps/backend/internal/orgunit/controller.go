@@ -157,7 +157,7 @@ func (c *Controller) setMember(ctx *gin.Context) {
 	}
 	role := authz.NormalizeWorkspaceRole(req.Role)
 	if role == authz.WorkspaceRoleNone {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "role must be owner, collaborator, or viewer"})
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "role must be owner, maintainer, collaborator, or viewer"})
 		return
 	}
 	actor, _ := authn.FromGin(ctx)
@@ -211,6 +211,8 @@ func (c *Controller) fail(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrUnitNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrManagedReferences):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": "managed_references_present"})
 	case errors.Is(err, ErrNotEmpty), errors.Is(err, ErrCycle),
 		errors.Is(err, ErrProtectedUnit), errors.Is(err, ErrPersonalNoMember),
 		errors.Is(err, ErrCrossOrgParent), errors.Is(err, ErrNameRequired),

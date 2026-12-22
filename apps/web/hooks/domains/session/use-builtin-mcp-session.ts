@@ -4,11 +4,15 @@ import { getBuiltinMCPSession } from "@/lib/api/domains/builtin-mcp-api";
 import type { BuiltinMCPSessionView } from "@/lib/types/builtin-mcp";
 import { getBackendConfig } from "@/lib/config";
 
+/**
+ * Load and refresh MCP evidence only for the current workspace, task, and session owner.
+ */
 export function useBuiltinMCPSession(
   taskId: string | null,
   sessionId: string | null,
   workspaceId: string,
-  enabled: boolean,
+  enabled: boolean | "background",
+  refreshKey?: object,
 ) {
   const history = useAppStore((state) =>
     sessionId ? state.sessionMcpStatus.bySessionId[sessionId] : undefined,
@@ -23,12 +27,13 @@ export function useBuiltinMCPSession(
     auth,
     getBackendConfig().apiBaseUrl,
     history?.current.execution_id,
-    history?.current.updated_at,
+    history?.current.attachment_attempt_id,
   ]);
   const current = useRef({ key, sequence: 0 });
   if (current.current.key !== key) current.current = { key, sequence: 0 };
   const [loaded, setLoaded] = useState<{
     key: string;
+    receipt?: object;
     view?: BuiltinMCPSessionView;
     error?: unknown;
   }>();
@@ -46,20 +51,98 @@ export function useBuiltinMCPSession(
         view.workspace_id !== workspaceId
       )
         return;
-      setLoaded({ key, view });
+      setLoaded({ key, view, receipt: refreshKey });
     } catch (error) {
-      if (live()) setLoaded({ key, error });
+      if (live())
+        setLoaded((previous) => ({
+          key,
+          receipt: previous?.key === key ? previous.receipt : undefined,
+          error,
+          view:
+            previous?.key === key && previous.view
+              ? { ...previous.view, provider_available: false }
+              : unavailableView(taskId, sessionId, workspaceId),
+        }));
     }
-  }, [enabled, key, taskId, sessionId, workspaceId]);
+  }, [enabled, key, taskId, sessionId, workspaceId, refreshKey]);
   useEffect(() => {
     void refresh();
     return () => {
       current.current.sequence += 1;
     };
   }, [refresh]);
+  const latest = loaded?.key === key ? loaded : undefined;
+  const awaitingReceipt = !!refreshKey && latest?.receipt !== refreshKey;
+  // Never reuse a previous save's success, Retry authority or active catalog.
+  const view = awaitingReceipt ? unavailableView(taskId, sessionId, workspaceId) : latest?.view;
+  useApplicationPolling(enabled, view?.application, awaitingReceipt && !!latest?.error, refresh);
   return {
-    view: enabled && loaded?.key === key ? loaded.view : undefined,
-    error: loaded?.key === key ? loaded.error : undefined,
+    owner: key,
+    awaitingReceipt,
+    view: enabled ? view : undefined,
+    error: latest?.error,
     refresh,
   };
+}
+
+function unavailableView(
+  taskId: string | null,
+  sessionId: string | null,
+  workspaceId: string,
+): BuiltinMCPSessionView | undefined {
+  if (!taskId || !sessionId) return undefined;
+  return {
+    task_id: taskId,
+    session_id: sessionId,
+    workspace_id: workspaceId,
+    binding_state: "unknown",
+    walkthrough_availability: "unknown",
+    provider_available: false,
+  };
+}
+
+function useApplicationPolling(
+  enabled: boolean | "background",
+  application: BuiltinMCPSessionView["application"],
+  retryRead: boolean,
+  refresh: () => Promise<void>,
+) {
+  useEffect(() => {
+    if (
+      !enabled ||
+      application?.reason === "acceptance_unconfirmed" ||
+      (!application && !retryRead) ||
+      (application && ["applied", "failed", "superseded"].includes(application.stage)) ||
+      (enabled === "background" &&
+        application?.stage === "pending" &&
+        [
+          "unsupported_resume",
+          "helper_update_required",
+          "access_changed",
+          "policy_changed",
+        ].includes(application.reason ?? ""))
+    )
+      return;
+    let busy = false;
+    const poll = async () => {
+      if (busy || document.visibilityState === "hidden") return;
+      busy = true;
+      try {
+        await refresh();
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(() => {
+      void poll();
+    }, 2000);
+    const foreground = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    document.addEventListener("visibilitychange", foreground);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", foreground);
+    };
+  }, [enabled, application?.stage, application?.reason, retryRead, refresh]);
 }

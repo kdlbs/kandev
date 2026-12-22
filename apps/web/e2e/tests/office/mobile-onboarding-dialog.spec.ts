@@ -7,7 +7,9 @@ import { test, expect } from "../../fixtures/test-base";
 test.describe("First-run onboarding availability — mobile", () => {
   test("keeps the tour off phones without consuming it, including resize transitions", async ({
     testPage,
+    prCapture,
   }) => {
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
     // Undo the test-base init script that pre-marks onboarding completed —
     // otherwise the dialog never opens on `/`.
     await testPage.addInitScript(() => {
@@ -33,6 +35,7 @@ test.describe("First-run onboarding availability — mobile", () => {
 
     const agentTrigger = testPage.getByRole("button", { name: /^Mock / });
     await expect(agentTrigger).toBeVisible();
+    await prCapture.screenshot("first-run-reduced-motion-tablet");
     await agentTrigger.tap();
     const agentRow = testPage.getByTestId("onboarding-agent-setup-fields");
     await expect(agentRow).toBeVisible();

@@ -23,6 +23,39 @@ func (f *fakeReviewRunner) Launch(_ context.Context, req review.RunRequest) (*ta
 	return &taskmodels.TaskReviewRun{ID: "run-1", TaskID: req.TaskID, Status: taskmodels.ReviewRunPending}, nil
 }
 
+type workflowReviewNoticeMessageStore struct {
+	MessageCreator
+	message       *taskmodels.Message
+	messageID     string
+	messageTaskID string
+	sessionID     string
+	writes        int
+}
+
+func (s *workflowReviewNoticeMessageStore) GetSessionMessage(_ context.Context, messageID string) (*taskmodels.Message, error) {
+	if s.message == nil || s.message.ID != messageID {
+		return nil, nil
+	}
+	return s.message, nil
+}
+
+func (s *workflowReviewNoticeMessageStore) CreateSessionLifecycleMessageIdempotent(
+	_ context.Context,
+	messageID, taskID, _ string, sessionID, messageType string,
+	metadata map[string]interface{},
+) error {
+	s.writes++
+	s.messageID = messageID
+	s.messageTaskID = taskID
+	s.sessionID = sessionID
+	s.message = &taskmodels.Message{
+		ID: messageID, TaskID: taskID, TaskSessionID: sessionID,
+		AuthorType: taskmodels.MessageAuthorAgent, Type: taskmodels.MessageType(messageType),
+		Metadata: metadata,
+	}
+	return nil
+}
+
 func reviewCallbackInput(profileID string) engine.ActionInput {
 	in := engine.ActionInput{
 		Trigger: engine.TriggerOnEnter,
@@ -101,6 +134,86 @@ func TestRunCodeReviewCallback_FailureDoesNotBlockStepEntry(t *testing.T) {
 			}
 			if result.DataPatch != nil {
 				t.Fatalf("expected no workflow data patch, got %+v", result.DataPatch)
+			}
+		})
+	}
+}
+
+func TestRunCodeReviewCallback_ReplayedSkipDoesNotLaunchAndNewEntryDoes(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step-review")
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	runner := &fakeReviewRunner{err: &review.NoChangesError{SessionID: "s-resolved"}}
+	store := &workflowReviewNoticeMessageStore{}
+	svc.reviewRunner = runner
+	svc.messageCreator = store
+	callback := &runCodeReviewCallback{svc: svc}
+	in := reviewCallbackInput("")
+	in.EntryID = "entry-42"
+
+	if _, err := callback.Execute(context.Background(), in); err != nil {
+		t.Fatalf("initial Execute returned error: %v", err)
+	}
+	if store.writes != 1 || store.sessionID != "s-resolved" {
+		t.Fatalf("notice writes = %d, session = %q; want one notice on resolved session", store.writes, store.sessionID)
+	}
+	if store.messageID != "workflow-review-no-changes:t1:entry-42" {
+		t.Fatalf("notice id = %q, want stable entry identity", store.messageID)
+	}
+
+	// The diff can change after the skipped notice is committed. A redelivery
+	// of this entry must not launch review inference against that new diff.
+	runner.err = nil
+	if _, err := callback.Execute(context.Background(), in); err != nil {
+		t.Fatalf("replayed Execute returned error: %v", err)
+	}
+	if len(runner.requests) != 1 {
+		t.Fatalf("replayed entry launches = %d, want only the original attempt", len(runner.requests))
+	}
+
+	// A later arrival has a different durable entry ID and can launch normally.
+	in.EntryID = "entry-43"
+	if _, err := callback.Execute(context.Background(), in); err != nil {
+		t.Fatalf("new-entry Execute returned error: %v", err)
+	}
+	if len(runner.requests) != 2 || runner.requests[1].EntryID != "entry-43" {
+		t.Fatalf("new-entry launch requests = %+v, want one launch for entry-43", runner.requests)
+	}
+}
+
+func TestRunCodeReviewCallback_FailsClosedForMismatchedNoticeReplay(t *testing.T) {
+	for name, mutate := range map[string]func(*taskmodels.Message){
+		"different task": func(message *taskmodels.Message) { message.TaskID = "other-task" },
+		"different author": func(message *taskmodels.Message) {
+			message.AuthorType = taskmodels.MessageAuthorUser
+		},
+		"different kind": func(message *taskmodels.Message) {
+			message.Metadata["kind"] = "other_status"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "t1", "s1", "step-review")
+			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+			runner := &fakeReviewRunner{}
+			store := &workflowReviewNoticeMessageStore{message: &taskmodels.Message{
+				ID: "workflow-review-no-changes:t1:entry-42", TaskID: "t1", TaskSessionID: "s1",
+				AuthorType: taskmodels.MessageAuthorAgent, Type: taskmodels.MessageTypeStatus,
+				Metadata: map[string]interface{}{
+					"kind": "workflow_review_skipped", "workflow_entry_id": "entry-42", "workflow_step_id": "step-review",
+				},
+			}}
+			mutate(store.message)
+			svc.reviewRunner = runner
+			svc.messageCreator = store
+
+			in := reviewCallbackInput("")
+			in.EntryID = "entry-42"
+			if _, err := (&runCodeReviewCallback{svc: svc}).Execute(context.Background(), in); err != nil {
+				t.Fatalf("Execute returned error: %v", err)
+			}
+			if len(runner.requests) != 0 {
+				t.Fatalf("mismatched notice launched a review: %+v", runner.requests)
 			}
 		})
 	}

@@ -29,6 +29,7 @@ type WorkflowExport struct {
 // AgentProfilePortable stores enough agent profile info for cross-workspace matching.
 type AgentProfilePortable struct {
 	AgentName      string             `json:"agent_name" yaml:"agent_name"`
+	ProfileName    string             `json:"profile_name,omitempty" yaml:"profile_name,omitempty"`
 	Model          string             `json:"model,omitempty" yaml:"model,omitempty"`
 	Mode           string             `json:"mode,omitempty" yaml:"mode,omitempty"`
 	ConfigOptions  *map[string]string `json:"config_options,omitempty" yaml:"config_options,omitempty"`
@@ -77,6 +78,9 @@ func (p *AgentProfilePortable) UnmarshalYAML(node *yaml.Node) error {
 func validatePortableProfile(p *AgentProfilePortable, version int) error {
 	if p == nil {
 		return nil
+	}
+	if p.ProfileName != "" && strings.TrimSpace(p.ProfileName) == "" {
+		return fmt.Errorf("profile_name must not be blank")
 	}
 	if version < ProfileOptionsExportVersion {
 		if p.optionsPresent || p.ConfigOptions != nil {
@@ -723,12 +727,16 @@ func ConvertReviewProfileToPortable(events StepEvents, resolveProfile AgentProfi
 		if portable == nil {
 			return nil, false
 		}
-		return map[string]any{
+		descriptor := map[string]any{
 			"agent_name":     portable.AgentName,
 			"model":          portable.Model,
 			"mode":           portable.Mode,
 			"config_options": *portable.ConfigOptions,
-		}, true
+		}
+		if portable.ProfileName != "" {
+			descriptor["profile_name"] = portable.ProfileName
+		}
+		return descriptor, true
 	})
 }
 

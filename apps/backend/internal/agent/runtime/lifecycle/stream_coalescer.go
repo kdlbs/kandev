@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/kandev/kandev/internal/task/models"
 	"sync"
 	"time"
 )
@@ -10,12 +11,14 @@ const defaultStreamCoalesceWindow = 100 * time.Millisecond
 type coalescedStreamChunk struct {
 	eventType           string
 	messageID           string
+	parentToolCallID    string
 	attemptID           string
 	content             string
 	isAppend            bool
 	diagnostic          bool
 	promptGeneration    uint64
 	canonicalProjection bool
+	conversationReceipt *models.ConversationMutationReceipt
 }
 
 // streamCoalescer combines adjacent append chunks for one execution. The
@@ -33,6 +36,7 @@ type streamCoalescer struct {
 	publish                 func(coalescedStreamChunk)
 	lastEventType           string
 	lastMessageID           string
+	lastParentToolCallID    string
 	lastAttemptID           string
 	lastDiagnostic          bool
 	lastPromptGeneration    uint64
@@ -75,7 +79,7 @@ func (c *streamCoalescer) add(chunk coalescedStreamChunk) {
 	// Prompt-generation and attempt-ID changes are correlation-key changes.
 	// Combining across either boundary would relabel content.
 	sameAsLast := c.lastEventType == chunk.eventType && c.lastMessageID == chunk.messageID &&
-		c.lastAttemptID == chunk.attemptID &&
+		c.lastParentToolCallID == chunk.parentToolCallID && c.lastAttemptID == chunk.attemptID &&
 		c.lastDiagnostic == chunk.diagnostic && c.lastPromptGeneration == chunk.promptGeneration &&
 		c.lastCanonicalProjection == chunk.canonicalProjection
 	immediate := !chunk.isAppend || c.forceImmediate || !sameAsLast
@@ -85,10 +89,11 @@ func (c *streamCoalescer) add(chunk coalescedStreamChunk) {
 		ready = c.detachLocked(ready)
 		ready = append(ready, chunk)
 	case c.pending != nil && c.pending.eventType == chunk.eventType && c.pending.messageID == chunk.messageID &&
-		c.pending.attemptID == chunk.attemptID &&
+		c.pending.parentToolCallID == chunk.parentToolCallID && c.pending.attemptID == chunk.attemptID &&
 		c.pending.diagnostic == chunk.diagnostic && c.pending.promptGeneration == chunk.promptGeneration &&
 		c.pending.canonicalProjection == chunk.canonicalProjection:
 		c.pending.content += chunk.content
+		c.pending.conversationReceipt = mergeCanonicalConversationReceipts(c.pending.conversationReceipt, chunk.conversationReceipt)
 		c.coalesced++
 	default:
 		ready = c.detachLocked(ready)
@@ -99,6 +104,7 @@ func (c *streamCoalescer) add(chunk coalescedStreamChunk) {
 	}
 	c.lastEventType = chunk.eventType
 	c.lastMessageID = chunk.messageID
+	c.lastParentToolCallID = chunk.parentToolCallID
 	c.lastAttemptID = chunk.attemptID
 	c.lastPromptGeneration = chunk.promptGeneration
 	c.lastCanonicalProjection = chunk.canonicalProjection

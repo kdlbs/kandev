@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
 
 // AgentDeliveryRetentionBatchOptions bounds one repository-owned retention
 // transaction. Zero values select the default limit; requested limits are
@@ -42,6 +46,7 @@ type AgentDeliveryRetentionBatchResult struct {
 	PayloadBytesRead         int64
 	PayloadBytesPruned       int64
 	PromptPayloadBytesPruned int64
+	ProtectedAccountingSkips int
 }
 
 // AgentDeliveryRetirementBatchOptions bounds one transaction that purges a
@@ -73,6 +78,9 @@ type AgentDeliveryOrphanBatchResult struct {
 }
 
 const (
+	DeliveryWorkflowOutcomeApplied               = "applied"
+	DeliveryWorkflowOutcomeNoAutomaticTransition = "no_automatic_transition"
+	DeliveryWorkflowOutcomeNotRequired           = "not_required"
 	// DeliveryEffectPending means an effect has been recorded but its
 	// authoritative consumer has not committed the state transition yet.
 	DeliveryEffectPending = "pending"
@@ -81,8 +89,9 @@ const (
 	DeliveryEffectBlockResolved = "block_resolved"
 	// DeliveryEffectCompleted means the effect key was committed together with
 	// the authoritative state transition.
-	DeliveryEffectCompleted    = "completed"
-	DeliveryTerminalEffectType = "agent_delivery.terminal_settlement"
+	DeliveryEffectCompleted                = "completed"
+	DeliveryTerminalEffectType             = "agent_delivery.terminal_settlement"
+	DeliveryWorkflowOutcomeStoppedRecovery = "stopped_recovery"
 )
 
 // DeliverySubmissionState is the durable state of one immutable prompt
@@ -149,9 +158,14 @@ type AgentDeliveryEvent struct {
 	ProjectedAt        *time.Time `json:"projected_at,omitempty"`
 }
 
-// AgentDeliveryCursor stores the two independent backend watermarks. A
-// received event is safe to acknowledge after its inbox transaction commits;
-// projection may lag and must never move the received cursor backward.
+// CopilotManagedPluginsWarningProjection reports the warning-specific durable
+// projection. FirstRecorded is true only when the conditional session write
+// committed this event's timestamp.
+type CopilotManagedPluginsWarningProjection struct {
+	FirstRecorded bool
+	CommittedAt   time.Time
+}
+
 type AgentDeliveryCursor struct {
 	SessionID                      string    `json:"session_id"`
 	IncarnationID                  string    `json:"incarnation_id"`
@@ -170,10 +184,19 @@ type AgentDeliveryCursor struct {
 type CanonicalAgentDeliveryProjectionResult struct {
 	CanonicalMessageID string
 	Appended           bool
+	// Unresolved reports that ownership could not be proven, so the event was
+	// preserved without writing a transcript row or notifying clients.
+	Unresolved bool
 	// AlreadyProjected reports that the inbox row was projected before this
 	// call. The canonical message identity is still returned so a caller can
 	// acknowledge the cursor without notifying the UI again.
 	AlreadyProjected bool
+	// ContextCompactionCount is the committed lifetime count after applying a
+	// native compaction observation. Nil means this event did not change it.
+	ContextCompactionCount *int64
+	// ContextCompactionReporting is the committed reporting metadata after
+	// applying a native observation. Nil means this event did not change it.
+	ContextCompactionReporting *streams.ContextCompactionReporting
 }
 
 // AgentDeliveryEffect is a durable idempotency key for a projected workflow
@@ -198,4 +221,40 @@ type AgentDeliveryEffect struct {
 	WorkflowID              string     `json:"-"`
 	WorkflowStepID          string     `json:"-"`
 	WorkflowPolicyUpdatedAt *time.Time `json:"-"`
+}
+
+// AgentDeliverySessionStateOutcome is the closed result of one conditional
+// coarse session-state correction. Only changed represents a committed write.
+type AgentDeliverySessionStateOutcome string
+
+const (
+	AgentDeliverySessionStateChanged           AgentDeliverySessionStateOutcome = "changed"
+	AgentDeliverySessionStateAlreadyConsistent AgentDeliverySessionStateOutcome = "already_consistent"
+	AgentDeliverySessionStateSuperseded        AgentDeliverySessionStateOutcome = "superseded"
+	AgentDeliverySessionStateUnavailable       AgentDeliverySessionStateOutcome = "unavailable"
+)
+
+// AgentDeliverySessionStateRequest identifies the exact settled terminal whose
+// stale STARTING or RUNNING session state may be corrected. Every identity is
+// revalidated inside the writer transaction.
+type AgentDeliverySessionStateRequest struct {
+	SessionID         string
+	TaskID            string
+	ExecutionID       string
+	IncarnationID     string
+	HarnessGeneration int64
+	StreamID          string
+	Sequence          int64
+	SubmissionID      string
+	TurnID            string
+	Outcome           string
+}
+
+// AgentDeliverySessionStateResult reports the conditional correction result and
+// the committed state identity. UpdatedAt is set only for changed.
+type AgentDeliverySessionStateResult struct {
+	Outcome   AgentDeliverySessionStateOutcome
+	OldState  TaskSessionState
+	NewState  TaskSessionState
+	UpdatedAt time.Time
 }

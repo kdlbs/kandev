@@ -140,14 +140,15 @@ func (f *pluginExecutorInventoryStoreFake) CheckpointPluginExecutorInventory(_ c
 		return err
 	}
 	inventory.Revision = record.ExpectedPluginExecutorRevision + 1
-	data, err = json.Marshal(map[string]interface{}{MetadataKeyPluginExecutor: inventory})
+	data, err = json.Marshal(inventory)
 	if err != nil {
 		return err
 	}
-	copy.Metadata = make(map[string]interface{})
-	if err := json.Unmarshal(data, &copy.Metadata); err != nil {
+	var envelope map[string]interface{}
+	if err := json.Unmarshal(data, &envelope); err != nil {
 		return err
 	}
+	copy.Metadata[MetadataKeyPluginExecutor] = envelope
 	f.record = &copy
 	record.UpdatedAt = copy.UpdatedAt
 	record.Metadata = copy.Metadata
@@ -286,17 +287,24 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		record:  pluginExecutorRecoveryRecord(t, "ready", resource),
 		session: &models.TaskSession{ID: "session-plugin-recovery", TaskID: "task-plugin-recovery", State: models.TaskSessionStateRunning},
 	}
+	const nativeRuntimeIdentity = "native-runtime-plugin-recovery"
+	inventory, err := decodePluginExecutorInventory(store.record.Metadata)
+	if err != nil {
+		t.Fatalf("decode plugin recovery inventory: %v", err)
+	}
+	inventory.RuntimeIdentity = nativeRuntimeIdentity
+	store.record.Metadata[MetadataKeyPluginExecutor] = inventory
 	runtime := NewPluginRemoteExecutor(operations, newTestLogger())
 	runtime.SetRecoveryDependencies(loader, store)
-	setPluginRecoveredInstanceInfoFixture(t, runtime)
-	runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string) (*agentctl.Client, error) {
-		if executionID != "execution-plugin-recovery" || token != "agentctl-secret" {
+	setPluginRecoveredInstanceInfoFixture(t, runtime, nativeRuntimeIdentity)
+	runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string, scopedMCPRoutes bool) (*agentctl.Client, error) {
+		if executionID != nativeRuntimeIdentity || token != "agentctl-secret" {
 			t.Fatalf("recovered client identity = %q token=%q", executionID, token)
 		}
 		if _, err := resolver(ctx); err != nil {
 			return nil, err
 		}
-		return agentctl.NewClient("unused", 0, log, agentctl.WithExecutionID(executionID), agentctl.WithAuthToken(token)), nil
+		return agentctl.NewClient("unused", 0, log, agentctl.WithExecutionID(executionID), agentctl.WithAuthToken(token), agentctl.WithBuiltinMCPScopedRoutes(scopedMCPRoutes)), nil
 	}
 	runtime.ready = func(_ context.Context, client *agentctl.Client) error {
 		if client.AuthToken() != "agentctl-secret" {
@@ -313,6 +321,15 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		t.Fatalf("recovered instances = %#v", instances)
 	}
 	defer instances[0].Client.Close()
+	if remote, _ := instances[0].Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("recovered instance metadata %q = %v, want true", MetadataKeyIsRemote, instances[0].Metadata[MetadataKeyIsRemote])
+	}
+	if remote, _ := store.record.Metadata[MetadataKeyIsRemote].(bool); !remote {
+		t.Fatalf("stored record metadata %q = %v, want true", MetadataKeyIsRemote, store.record.Metadata[MetadataKeyIsRemote])
+	}
+	if !instances[0].CopilotNativeSessionEvents {
+		t.Fatal("recovered plugin instance lost the adopted native subscription state")
+	}
 	if instances[0].WorkspacePath != pluginExecutorWorkspacePath ||
 		!slices.Equal(instances[0].WorkspaceSourceRoots, []string{"/workspace", "/workspace/src"}) ||
 		instances[0].Env["KANDEV_RUN_ID"] != "run-plugin-recovery" {
@@ -322,7 +339,7 @@ func TestPluginExecutorRestartRecovery(t *testing.T) {
 		t.Fatalf("recorded profile snapshot was not restored: called=%v config=%v refs=%v", loader.called, loader.config, loader.refs)
 	}
 	if operations.attachRequest == nil || operations.attachRequest.GetResource().GetResourceHandle() != "resource-recovery" ||
-		operations.attachRequest.GetExpectedRuntimeIdentity() != "execution-plugin-recovery" {
+		operations.attachRequest.GetExpectedRuntimeIdentity() != nativeRuntimeIdentity {
 		t.Fatalf("attach request = %#v", operations.attachRequest)
 	}
 	if len(operations.inspectRequests) != 2 || store.checkpoints < 3 {
@@ -347,7 +364,7 @@ func TestPluginExecutorRecoveredClientRequiresRecordedInstancePort(t *testing.T)
 	var clientFactoryCalled bool
 	operations := &pluginExecutorOperationsFake{}
 	runtime := NewPluginRemoteExecutor(operations, newTestLogger())
-	runtime.newAgentctlClient = func(context.Context, agentctl.ConnectionLeaseResolver, *logger.Logger, string, string) (*agentctl.Client, error) {
+	runtime.newAgentctlClient = func(context.Context, agentctl.ConnectionLeaseResolver, *logger.Logger, string, string, bool) (*agentctl.Client, error) {
 		clientFactoryCalled = true
 		return nil, errors.New("unexpected client creation")
 	}
@@ -401,6 +418,36 @@ func TestPluginExecutorUnknownOperation(t *testing.T) {
 	if operations.provisionRequest != nil || operations.attachRequest != nil || store.deleted || store.checkpoints != 0 {
 		t.Fatalf("unknown allocation outcome mutated inventory or retried allocation: %#v", operations)
 	}
+}
+
+func TestAcceptRecoveredPluginExecutorResourceIntersectsCapabilities(t *testing.T) {
+	provider := testPluginExecutorLaunchProvider()
+	provider.Capabilities.EmbeddedEditor = true
+	profile := models.ExecutorProviderLaunchProfile{Provider: provider, ProfileID: "profile-plugin-recovery"}
+	resource := &pluginsdk.ExecutorResourceDescriptor{
+		ResourceHandle: "resource-recovery", StateJson: `{}`, StateVersion: 1,
+		Capabilities: &pluginsdk.ExecutorProviderCapabilities{Terminal: true, Files: true, Git: true},
+	}
+	record := pluginExecutorRecoveryRecord(t, pluginExecutorPhaseAllocating, nil)
+	inventory, err := decodePluginExecutorInventory(record.Metadata)
+	require.NoError(t, err)
+	inventory.Capabilities = provider.Capabilities
+	record.Metadata[MetadataKeyPluginExecutor] = inventory
+	store := &pluginExecutorInventoryStoreFake{record: record}
+	runtime := NewPluginRemoteExecutor(&pluginExecutorOperationsFake{}, newTestLogger())
+	runtime.SetRecoveryDependencies(nil, store)
+	state := &pluginExecutorRecoveryState{inventory: inventory, profile: &profile}
+
+	got, continued, err := runtime.acceptRecoveredPluginExecutorResource(context.Background(), record, state, resource)
+	require.NoError(t, err)
+	require.True(t, continued)
+	require.Same(t, resource, got)
+	require.False(t, state.inventory.Capabilities.EmbeddedEditor, "recovery must apply the provider's effective capability set")
+
+	recovered, err := decodePluginExecutorInventory(store.record.Metadata)
+	require.NoError(t, err)
+	require.Equal(t, pluginExecutorPhaseProvisioned, recovered.Phase)
+	require.False(t, recovered.Capabilities.EmbeddedEditor, "checkpoint must not restore manifest-only capability")
 }
 
 func TestPluginExecutorPreHandshakeRecoveryCleansKnownResources(t *testing.T) {
@@ -516,15 +563,15 @@ func TestPluginExecutorPostHandshakeRecoveryAttachesEveryCheckpointPhase(t *test
 			}
 			runtime := NewPluginRemoteExecutor(operations, newTestLogger())
 			runtime.SetRecoveryDependencies(loader, store)
-			setPluginRecoveredInstanceInfoFixture(t, runtime)
-			runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string) (*agentctl.Client, error) {
+			setPluginRecoveredInstanceInfoFixture(t, runtime, "execution-plugin-recovery")
+			runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string, scopedMCPRoutes bool) (*agentctl.Client, error) {
 				if executionID != "execution-plugin-recovery" || token != "agentctl-secret" {
 					t.Fatalf("recovered client execution=%q token=%q", executionID, token)
 				}
 				if _, err := resolver(ctx); err != nil {
 					return nil, err
 				}
-				return agentctl.NewClient("unused", 0, log, agentctl.WithExecutionID(executionID), agentctl.WithAuthToken(token)), nil
+				return agentctl.NewClient("unused", 0, log, agentctl.WithExecutionID(executionID), agentctl.WithAuthToken(token), agentctl.WithBuiltinMCPScopedRoutes(scopedMCPRoutes)), nil
 			}
 			runtime.ready = func(_ context.Context, client *agentctl.Client) error {
 				if client.AuthToken() != "agentctl-secret" {
@@ -549,10 +596,10 @@ func TestPluginExecutorPostHandshakeRecoveryAttachesEveryCheckpointPhase(t *test
 	}
 }
 
-func setPluginRecoveredInstanceInfoFixture(t *testing.T, runtime *PluginRemoteExecutor) {
+func setPluginRecoveredInstanceInfoFixture(t *testing.T, runtime *PluginRemoteExecutor, expectedIdentity string) {
 	t.Helper()
 	runtime.recoveredAgentctlInfoReader = func(_ context.Context, _ agentctl.ConnectionLeaseResolver, _ *logger.Logger, executionID, token string) (*agentctl.InstanceInfo, error) {
-		if executionID != "execution-plugin-recovery" || token != "agentctl-secret" {
+		if executionID != expectedIdentity || token != "agentctl-secret" {
 			t.Fatalf("instance metadata read identity = %q token=%q", executionID, token)
 		}
 		return &agentctl.InstanceInfo{
@@ -560,6 +607,7 @@ func setPluginRecoveredInstanceInfoFixture(t *testing.T, runtime *PluginRemoteEx
 			Port: testPluginExecutorInstancePort, WorkspacePath: pluginExecutorWorkspacePath,
 			Env:                  map[string]string{"KANDEV_RUN_ID": "run-plugin-recovery"},
 			WorkspaceSourceRoots: []string{"/workspace", "/workspace/src"}, ProviderSessionID: "native-plugin-session",
+			CopilotNativeSessionEvents: true,
 		}, nil
 	}
 }
@@ -592,6 +640,7 @@ func TestPluginRecoveredInstanceMetadataUsesAuthenticatedControlReader(t *testin
 			Port: testPluginExecutorInstancePort, WorkspacePath: pluginExecutorWorkspacePath,
 			Env:                  map[string]string{"KANDEV_RUN_ID": "run-plugin-recovery"},
 			WorkspaceSourceRoots: []string{"/workspace/src"}, ProviderSessionID: "native-plugin-session",
+			CopilotNativeSessionEvents: true,
 		}, nil
 	}
 	record := pluginExecutorRecoveryRecord(t, pluginExecutorPhaseReady, &pluginsdk.ExecutorResourceDescriptor{ResourceHandle: "resource-recovery"})
@@ -602,7 +651,9 @@ func TestPluginRecoveredInstanceMetadataUsesAuthenticatedControlReader(t *testin
 		},
 		operationContext: &pluginsdk.ExecutorProviderRequestContext{},
 	}
-	info, err := runtime.readRecoveredAgentctlInstance(context.Background(), record, state)
+	info, err := runtime.readRecoveredAgentctlInstance(
+		context.Background(), record, state, record.AgentExecutionID, record.TransientAuthToken,
+	)
 	require.NoError(t, err)
 	require.Equal(t, "execution-plugin-recovery", gotExecutionID)
 	require.Equal(t, "agentctl-secret", gotAuthToken)
@@ -610,7 +661,9 @@ func TestPluginRecoveredInstanceMetadataUsesAuthenticatedControlReader(t *testin
 	require.Equal(t, "run-plugin-recovery", info.Env["KANDEV_RUN_ID"])
 	require.Equal(t, []string{"/workspace/src"}, info.WorkspaceSourceRoots)
 	responseSession = "different-session"
-	_, err = runtime.readRecoveredAgentctlInstance(context.Background(), record, state)
+	_, err = runtime.readRecoveredAgentctlInstance(
+		context.Background(), record, state, record.AgentExecutionID, record.TransientAuthToken,
+	)
 	require.Error(t, err, "a control endpoint must not hydrate metadata from a different task session")
 }
 

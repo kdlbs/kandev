@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { openComposerMCP } from "./mcp-composer";
+import { expect, test, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
@@ -20,7 +21,7 @@ async function openPackages(page: Page, api: ApiClient, seed: SeedData, touch: b
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle();
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await expect(page.getByTestId("builtin-mcp-package-configuration")).toBeVisible();
   return task;
@@ -45,8 +46,9 @@ export async function checkBuiltinPendingAddition(
   expect((await saved).ok()).toBe(true);
   await activate(page.getByTestId("mcp-connections-tab"), touch);
   const pending = page.getByTestId("builtin-mcp-pending-configuration");
-  await expect(pending).toContainText("Configuration");
-  await expect(pending).toContainText("Add");
+  await expect(page.getByTestId("builtin-mcp-pending-changes")).toContainText("Saved selection");
+  await expect(pending.getByText("Configuration", { exact: true })).toBeVisible();
+  await expect(pending.getByText("Selected", { exact: true })).toBeVisible();
   await expect(page.getByTestId("mcp-server-row-kandev-configuration")).toHaveCount(0);
   await activate(pending, touch);
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
@@ -82,7 +84,9 @@ export async function checkBuiltinDirtyFeedback(
     );
   }
   await activate(reset, touch);
-  await expect(field).toContainText("Inherit workspace policy");
+  await expect(page.getByTestId("builtin-mcp-source-configuration")).toContainText(
+    "Inherited from workspace: Off",
+  );
   await expect(field).toHaveAttribute("data-settings-dirty", "false");
   await expect(bar).toHaveCount(0);
   await chooseBuiltin(page, "configuration", "On", touch);
@@ -90,7 +94,7 @@ export async function checkBuiltinDirtyFeedback(
   await expect(bar).toHaveCount(0);
   await expect(field).toHaveAttribute("data-settings-dirty", "false");
   await activate(page.getByRole("button", { name: "Back to packages", exact: true }), touch);
-  await expect(page.getByTestId("builtin-mcp-package-configuration")).toContainText("On");
+  await expect(page.getByTestId("builtin-mcp-package-configuration-row")).toContainText("On");
 }
 
 // @covers AC-AGENTS-BUILTIN-MCP-004.2, AC-AGENTS-BUILTIN-MCP-004.4
@@ -113,7 +117,7 @@ export async function checkBuiltinPackageDetail(
   await expect(back).toBeVisible();
   await expect(
     detail.getByText(
-      "Applies when a new agent process starts. Running or resumed agents keep their current tools.",
+      "Saved task changes apply automatically when a supported agent can resume safely. Other agents keep their current tools until their next normal process start.",
       { exact: true },
     ),
   ).toHaveCount(1);
@@ -167,11 +171,62 @@ export async function checkBuiltinUnavailableAcceptance(
       "Configuration",
     );
     await expect(page.getByTestId("builtin-mcp-pending-configuration")).toContainText("Selected");
-    await expect(page.getByTestId("builtin-mcp-pending-changes")).toContainText(
-      "Current agent packages are unknown",
+    await expect(page.getByTestId("builtin-mcp-pending-changes")).toContainText("Saved selection");
+    await expect(page.getByTestId("builtin-mcp-application")).toHaveAttribute(
+      "data-state",
+      "pending",
     );
     await expect(page.getByTestId("mcp-server-row-kandev-configuration")).toHaveCount(0);
   } finally {
     await page.unroute(path);
   }
+}
+
+// @covers AC-AGENTS-BUILTIN-MCP-005.2, AC-AGENTS-BUILTIN-MCP-005.5
+export async function checkBuiltinInheritance(
+  page: Page,
+  api: ApiClient,
+  seed: SeedData,
+  touch: boolean,
+) {
+  if (!touch) await page.setViewportSize({ width: 1280, height: 1000 });
+  const task = await openPackages(page, api, seed, touch);
+  await expect(page.getByTestId("builtin-mcp-detail")).toHaveCount(0);
+  const source = page.getByTestId("builtin-mcp-source-diagnostics");
+  const control = page.getByTestId("builtin-mcp-choice-diagnostics");
+  const toggle = control.getByRole("switch");
+  await expect(source).toHaveText("Inherited from workspace: On");
+  await expect(toggle).toBeChecked();
+  if (touch) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(toggle).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(source).toContainText("Task override: On");
+  await activate(page.getByTestId("builtin-mcp-save"), touch);
+  await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
+  const getChoice = async () => {
+    const response = await api.rawRequest("GET", `/api/v1/tasks/${task.id}/mcp-built-in`);
+    return (await response.json()).preferences.packages.diagnostics;
+  };
+  await expect.poll(getChoice).toBe("on");
+  await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
+    path: test.info().outputPath(`list-task-override-${touch ? "phone" : "desktop"}.png`),
+  });
+  const inherit = page.getByTestId("builtin-mcp-inherit-diagnostics");
+  if (touch) await inherit.tap();
+  else {
+    await inherit.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toBeChecked();
+  await expect(source).toHaveText("Inherited from workspace: On");
+  await expect(control).toHaveAttribute("data-settings-dirty", "true");
+  await activate(page.getByTestId("builtin-mcp-save"), touch);
+  await expect.poll(getChoice).toBeUndefined();
+  await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
+  await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
+    path: test.info().outputPath(`list-task-inherited-${touch ? "phone" : "desktop"}.png`),
+  });
 }

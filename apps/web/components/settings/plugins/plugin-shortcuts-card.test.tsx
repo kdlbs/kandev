@@ -23,6 +23,10 @@ vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => storeMocks.state }),
 }));
 
+vi.mock("@/hooks/use-nav-availability", () => ({
+  useNavIntegrationPolicy: () => ({ hideDisabled: false, scopedWorkspaceId: null }),
+}));
+
 vi.mock("@kandev/ui/kbd", () => ({
   Kbd: ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>,
 }));
@@ -43,7 +47,6 @@ function plugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "disabled",
     install_path: "",
-    signed: true,
     installed_at: "",
     restart_count: 0,
     ui: {
@@ -97,6 +100,7 @@ function deferredResponse() {
   }>((resolvePromise) => {
     resolve = resolvePromise;
   });
+
   return { promise, resolve };
 }
 

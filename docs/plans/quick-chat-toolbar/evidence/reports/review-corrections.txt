@@ -1,0 +1,20 @@
+Review correction: CodeRabbit findings on draft PR #6044
+2026-12-20
+Reviewed head before correction: 802f9883660a730bf37a1f68823a097a5d88f281
+Renewal correction head: a713963e3dbba5eb58eca6c5ea461479b463a1ef
+Correction: working tree on the reviewed head.
+
+Findings addressed:
+- Inactive executor profiles: added parent executor active-status gating to the shared environment usability predicate. An active Worktree alternative is chosen when an inactive executor owns the named profile; all-inactive required host executors produce unavailable recovery guidance. New component tests in quick-chat-setup-environment.test.tsx reproduced failures before the fix and pass afterward.
+- Hidden-selector recovery guidance: updated the ambiguous and unavailable host-profile messages and all locales to reference Settings > Executors recovery actions. The ambiguous message was refined for same-executor ambiguity: it asks users to keep one matching profile in Settings > Executors, or choose a default executor with exactly one eligible profile in Workspace settings. Component and model tests cover two eligible profiles on the same default Worktree executor remaining blocked with that guidance. Matching component expectations and i18n parity pass.
+- Focus requirement wording: AC-TASKS-QUICK-CHAT-SETUP-003.8 and AC-TASKS-QUICK-CHAT-SETUP-004.6 now require focus return on keyboard dismissal and selection while preserving focus at an outside pointer destination; the system design records the same exception.
+- Public guidance: executors.md and use-kandev.md now state that choosing Local for a repository draft requires the Environment chooser; a host-only catalog keeps repository drafts on Worktree.
+- Work order verification block: adds pnpm --dir apps install --frozen-lockfile before the first package command.
+- Plugin executor cleanup: mobile and desktop plugin executor tests mark the installation attempt before the fallible helper and attempt uninstall in finally on every path, including readiness or discovery failure.
+- 320px hit targets: the narrow fine-pointer test checks elementFromPoint() at each control center with Send enabled, then opens the source trigger at 320px without horizontal overflow and verifies Escape focus return.
+
+Final verification:
+- Focused Vitest: 44 files, 318 tests passed.
+- Desktop Chromium managed E2E: 14 passed (1.4m).
+- Mobile Chrome managed E2E: 10 passed (1.9m).
+- Web lint, typecheck, i18n, public docs validation, list-docs validation, specification lint, and git diff --check passed.

@@ -1,6 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
-import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { waitForFiniteAnimations } from "../../helpers/animations";
+import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { SessionPage } from "../../pages/session-page";
 
 type SessionModeStoreWindow = Window & {
@@ -54,9 +55,11 @@ test.describe("session mode mismatch on mobile", () => {
     }, sessionId);
 
     const leftActions = testPage.getByTestId("mobile-chat-toolbar-left-actions");
-    const trigger = leftActions.getByTestId("session-mode-selector");
-    await expect(trigger).toContainText("Default");
+    const trigger = leftActions.getByTestId("model-config-trigger");
     await trigger.tap();
+    const mode = testPage.getByTestId("session-mode-selector");
+    await expect(mode).toContainText("Default");
+    await mode.tap();
 
     const picker = testPage.getByRole("dialog");
     await expect(picker).toBeVisible();
@@ -66,11 +69,9 @@ test.describe("session mode mismatch on mobile", () => {
 
     const close = picker.getByRole("button", { name: "Close" });
     await waitForFiniteAnimations(picker);
-    const closeBounds = await close.boundingBox();
-    expect(closeBounds?.height).toBeGreaterThanOrEqual(44);
-    expect(closeBounds?.width).toBeGreaterThanOrEqual(44);
+    await expectTouchSquareControl(close);
     await prCapture.screenshot("phone-session-mode-close-target", {
-      caption: "Phone permission-mode picker with a 48px close target.",
+      caption: "Phone permission-mode picker with a touch-sized close target.",
     });
     await close.tap();
     await expect(picker).not.toBeVisible();
@@ -86,7 +87,8 @@ test.describe("session mode mismatch on mobile", () => {
       });
     });
     await trigger.tap();
-    const scrollArea = picker.getByTestId("session-mode-picker-scroll");
+    await mode.tap();
+    const scrollArea = picker.getByTestId("model-config-sheet-scroll");
     await expect(scrollArea).toBeVisible();
     await waitForFiniteAnimations(picker);
     const scrollStyle = await scrollArea.evaluate((element) => ({
@@ -97,7 +99,8 @@ test.describe("session mode mismatch on mobile", () => {
     expect(scrollStyle.paddingBottom).toBeGreaterThan(0);
 
     const alternateMode = picker.getByRole("button", { name: "Bypass Permissions" });
-    expect((await alternateMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await waitForFiniteAnimations(picker);
+    await expectTouchControl(alternateMode);
     await alternateMode.tap();
     await expect(picker).not.toBeVisible();
     await expect(trigger).toBeFocused();

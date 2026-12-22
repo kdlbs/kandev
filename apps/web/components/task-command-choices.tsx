@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CommandItem } from "@/lib/commands/types";
 import { useSetTaskColor, useTaskColor } from "@/hooks/use-task-color";
 import { useUpdateTaskPriority } from "@/hooks/use-update-task-priority";
+import { usePaletteNestTasks } from "@/hooks/use-palette-nest-tasks";
 import { useNestTask } from "@/hooks/use-nest-task";
 import { useAppStore } from "./state-provider";
 import { TASK_COLORS, TASK_COLOR_LABEL_KEYS, TASK_COLOR_BAR_CLASS } from "@/lib/task-colors";
@@ -32,6 +33,7 @@ type ChoiceOptions = {
   workflows: TaskMoveWorkflow[];
   stepsByWorkflowId: Record<string, TaskMoveStep[]>;
   linkHandlers: TaskLinkHandlers;
+  nestingOpen?: boolean;
   openMoveOptions: (step: TaskMoveStep) => void;
   moveImmediately: (step: TaskMoveStep) => void;
   onChangeWorkflow?: () => void;
@@ -133,12 +135,12 @@ export function useTaskCommandChoices(options: ChoiceOptions) {
     priorities,
     links,
     plugins,
-    nesting: useTaskNestChoices(task),
+    nesting: useTaskNestChoices(task, options.nestingOpen),
     ...useTaskMoveChoices(options),
   };
 }
 
-function useTaskNestChoices(task: TaskSwitcherItem): CommandItem[] {
+function useTaskNestChoices(task: TaskSwitcherItem, nestingOpen = false): CommandItem[] {
   const { t } = useTranslation();
   const nestTask = useNestTask();
   const tasks = useAppStore((state) =>
@@ -148,7 +150,14 @@ function useTaskNestChoices(task: TaskSwitcherItem): CommandItem[] {
       : undefined,
   );
   const group = t("task:nestUnder");
-  const candidates = computeNestCandidates(tasks ?? [], task.id);
+  const missing = nestingOpen && !tasks?.some((candidate) => candidate.id === task.id);
+  const remote = usePaletteNestTasks(missing ? task.workspaceId : undefined, task.workflowId);
+  if (missing && !remote.tasks) {
+    if (remote.tasks === null)
+      return [{ id: "retry", group, label: t("task:retry"), action: remote.retry }];
+    return [{ id: "loading", group, label: t("task:loading"), disabled: true }];
+  }
+  const candidates = computeNestCandidates(missing ? (remote.tasks ?? []) : (tasks ?? []), task.id);
   const items: CommandItem[] = candidates.map((candidate) => ({
     id: `task-nest-${candidate.id}`,
     label: candidate.title,
@@ -205,7 +214,7 @@ export function useTaskMoveChoices({
     ? [
         {
           id: "task-change-workflow",
-          label: t("task:changeWorkflow"),
+          label: t("task:moveToDifferentWorkflow"),
           group,
           icon: <IconLogicBuffer className="size-3.5" />,
           action: onChangeWorkflow,

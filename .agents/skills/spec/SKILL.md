@@ -99,6 +99,12 @@ Each requirement document must contain:
 - At least one `AC-*` acceptance criterion for each requirement.
 - Observable behavior and explicit exclusions.
 
+State observable failure and recovery behavior, including what happens when a
+required resource is unavailable. Identify external prerequisites early.
+Verification phases, proof kinds and deferral approvals belong in work-order
+scenarios. Do not request new credentials or describe an unavailable check as
+passing.
+
 Use user stories only when they clarify a natural actor and outcome. Do not put
 files, functions, database queries, or implementation sequences in a
 requirement.
@@ -108,6 +114,9 @@ UI requirements for the same feature. Split only when actors, lifecycles, or
 contracts are independent.
 
 ### 4. Write system design
+
+Apply the [solution simplicity (KISS) rules](../plan/SKILL.md#solution-simplicity-kiss)
+to technical choices.
 
 Create or update this file when the change needs a technical design:
 

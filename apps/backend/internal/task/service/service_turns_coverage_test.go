@@ -336,7 +336,7 @@ func TestPersistSessionRuntimeModeStoresOverrideAndMetadata(t *testing.T) {
 	svc, _, repo := newMessageTestService(t)
 	ctx := context.Background()
 
-	if err := svc.PersistSessionRuntimeMode(ctx, "sess-msg", ""); err != nil {
+	if err := svc.PersistSessionRuntimeMode(ctx, "sess-msg", "", models.SessionRuntimeConfigOwner{}); err != nil {
 		t.Fatalf("empty mode must be a no-op, got %v", err)
 	}
 	session, err := repo.GetTaskSession(ctx, "sess-msg")
@@ -347,7 +347,11 @@ func TestPersistSessionRuntimeModeStoresOverrideAndMetadata(t *testing.T) {
 		t.Fatalf("metadata = %v, want no mode written for an empty mode", session.Metadata)
 	}
 
-	if err := svc.PersistSessionRuntimeMode(ctx, "sess-msg", "plan"); err != nil {
+	owner := models.SessionRuntimeConfigOwner{
+		ExecutionProfileID: session.ExecutionProfileID,
+		RouteGeneration:    session.RouteGeneration,
+	}
+	if err := svc.PersistSessionRuntimeMode(ctx, "sess-msg", "plan", owner); err != nil {
 		t.Fatalf("PersistSessionRuntimeMode: %v", err)
 	}
 	session, err = repo.GetTaskSession(ctx, "sess-msg")
@@ -362,7 +366,7 @@ func TestPersistSessionRuntimeModeStoresOverrideAndMetadata(t *testing.T) {
 		t.Fatalf("runtime overrides = %+v, want mode plan", overrides)
 	}
 
-	if err := svc.PersistSessionRuntimeMode(ctx, "sess-unknown", "plan"); err == nil {
+	if err := svc.PersistSessionRuntimeMode(ctx, "sess-unknown", "plan", models.SessionRuntimeConfigOwner{}); err == nil {
 		t.Fatal("persisting a mode on an unknown session must fail")
 	}
 }

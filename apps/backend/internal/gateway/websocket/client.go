@@ -10,6 +10,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/wskeepalive"
 	"github.com/kandev/kandev/internal/user/store"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -19,13 +20,13 @@ const maxConcurrentSessionGitRefreshes = 4
 
 const (
 	// Time allowed to write a message to the peer
-	writeWait = 10 * time.Second
+	writeWait = wskeepalive.DefaultWriteWait
 
 	// Time allowed to read the next pong message from the peer
-	pongWait = 60 * time.Second
+	pongWait = wskeepalive.DefaultPongWait
 
 	// Send pings to peer with this period (must be less than pongWait)
-	pingPeriod = (pongWait * 9) / 10
+	pingPeriod = wskeepalive.DefaultPingPeriod
 
 	// Maximum message size allowed from peer
 	// Increased to support image attachments (base64 encoded images are ~33% larger)
@@ -52,8 +53,8 @@ type Client struct {
 	identity                  authn.Identity
 	conn                      *websocket.Conn
 	hub                       *Hub
-	send                      chan []byte
-	controlSend               chan []byte
+	send                      chan outboundNotification
+	controlSend               chan outboundNotification
 	subscriptions             map[string]bool // Task IDs this client is subscribed to
 	sessionSubscriptions      map[string]bool // Session IDs this client is subscribed to
 	sessionFocus              map[string]bool // Session IDs this client has focused (a strict subset of subscriptions, conceptually — see hub_session_mode.go)
@@ -97,8 +98,8 @@ func NewClient(id string, identity authn.Identity, conn *websocket.Conn, hub *Hu
 		identity:                  identity,
 		conn:                      conn,
 		hub:                       hub,
-		send:                      make(chan []byte, 256),
-		controlSend:               make(chan []byte, controlSendBufferSize),
+		send:                      make(chan outboundNotification, 256),
+		controlSend:               make(chan outboundNotification, controlSendBufferSize),
 		subscriptions:             make(map[string]bool),
 		sessionSubscriptions:      make(map[string]bool),
 		sessionFocus:              make(map[string]bool),
@@ -147,6 +148,7 @@ func (c *Client) ReadPump(_ context.Context) {
 		c.logger.Debug("failed to set read deadline", zap.Error(err))
 	}
 	c.conn.SetPongHandler(func(string) error {
+		c.noteKeepalive(deliveryStagePong, "received", 0)
 		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
 
@@ -157,9 +159,11 @@ func (c *Client) ReadPump(_ context.Context) {
 			// CloseGoingAway (1001): Client navigating away
 			// CloseNoStatusReceived (1005): Client closed without status (normal browser close)
 			// CloseAbnormalClosure (1006): Abnormal close (network drop)
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseNoStatusReceived, websocket.CloseAbnormalClosure) {
+			outcome := classifyReadClose(err)
+			if outcome != deliveryOutcomeNormal {
 				c.logger.Error("WebSocket read error", zap.Error(err))
 			}
+			c.noteKeepalive(deliveryStageClose, outcome, 0)
 			break
 		}
 
@@ -171,12 +175,22 @@ func (c *Client) ReadPump(_ context.Context) {
 			continue
 		}
 
-		if !c.handleSessionMembershipMessage(&msg) {
-			// Independent requests remain concurrent so long-running handlers
-			// do not block other requests.
-			go c.handleMessage(&msg)
+		traceID, started := c.beginInboundTrace(len(message), msg.Action, msg.ID)
+		if c.handleSessionMembershipMessage(&msg) {
+			c.noteInboundResult(traceID, msg.Action, started, "done")
+			continue
 		}
+		// Independent requests remain concurrent so long-running handlers
+		// do not block other requests.
+		go c.handleMessageWithTrace(&msg, traceID, started)
 	}
+}
+
+// handleMessageWithTrace keeps the diagnostic handoff out of the request
+// execution path and records the handler return when it completes.
+func (c *Client) handleMessageWithTrace(msg *ws.Message, traceID uint64, started time.Time) {
+	c.handleMessage(msg)
+	c.noteInboundResult(traceID, msg.Action, started, "done")
 }
 
 // Session membership changes follow socket order. Snapshot loading does not
@@ -827,7 +841,7 @@ func (c *Client) sendMessage(msg *ws.Message) {
 		c.logger.Error("Failed to marshal message", zap.Error(err))
 		return
 	}
-	c.sendControlBytes(data)
+	c.sendControlAction(data, msg.Action, msg.ID)
 }
 
 func (c *Client) sendBytes(data []byte) bool {
@@ -849,35 +863,54 @@ func (c *Client) sendNotificationFrame(frame outboundNotification) bool {
 // frames from dropping the ACK for a user action. It remains bounded so a
 // stalled peer cannot grow memory without limit.
 func (c *Client) sendControlBytes(data []byte) bool {
+	return c.sendControlAction(data, "", "")
+}
+
+func (c *Client) sendControlAction(data []byte, action, requestID string) bool {
+	frame := outboundNotification{data: data, action: action, lane: deliveryLaneControl}
+
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed {
+		c.mu.Unlock()
+		c.recordDelivery(
+			deliveryStageEnqueue, frame.lane, action, len(data), 0, 0, "closed", 0,
+		)
 		return false
 	}
+	frame.trace = c.beginFrameTraceForRequest(requestID)
+	var accepted bool
 	if c.controlSend == nil {
 		// Keep zero-value/in-package test clients safe while all production
 		// clients use the dedicated control queue.
+		depth := len(c.send) + 1
 		select {
-		case c.send <- data:
-			return true
+		case c.send <- frame:
+			accepted = true
+			c.recordFrameEnqueue(frame, depth, "queued")
 		default:
 			if c.logger != nil {
 				c.logger.Warn("Client control send buffer full; closing connection")
 			}
 			c.closeSendLocked()
-			return false
+			c.recordFrameEnqueue(frame, depth, "rejected")
 		}
+		c.mu.Unlock()
+		return accepted
 	}
+	depth := len(c.controlSend) + 1
 	select {
-	case c.controlSend <- data:
-		return true
+	case c.controlSend <- frame:
+		accepted = true
+		c.recordFrameEnqueue(frame, depth, "queued")
 	default:
 		if c.logger != nil {
 			c.logger.Warn("Client control send buffer full; closing connection")
 		}
 		c.closeSendLocked()
-		return false
+		c.recordFrameEnqueue(frame, depth, "rejected")
 	}
+	c.mu.Unlock()
+	return accepted
 }
 
 // sendError sends an error message to the client
@@ -933,11 +966,19 @@ func (c *Client) WritePump() {
 	semanticCh := c.send
 	semanticSinceReplaceable := 0
 
-	writeMessage := func(message []byte) bool {
+	writeMessage := func(frame outboundNotification) bool {
+		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
-		if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+		started := time.Now()
+		err := c.conn.WriteMessage(websocket.TextMessage, frame.data)
+		outcome := "ok"
+		if err != nil {
+			outcome = responseErrorKey
+		}
+		c.noteFrameWrite(frame, started, outcome)
+		if err != nil {
 			c.logger.Debug("failed to write websocket message", zap.Error(err))
 			return false
 		}
@@ -947,18 +988,24 @@ func (c *Client) WritePump() {
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
+		outcome := "ok"
 		if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
+			outcome = responseErrorKey
 			c.logger.Debug("failed to write close message", zap.Error(err))
 		}
+		c.noteKeepalive(deliveryStageClose, outcome, 0)
 	}
 	writePing := func() bool {
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
 		}
+		started := time.Now()
 		if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+			c.noteKeepalive(deliveryStagePing, responseErrorKey, time.Since(started))
 			c.logger.Debug("failed to write websocket ping", zap.Error(err))
 			return false
 		}
+		c.noteKeepalive(deliveryStagePing, "ok", time.Since(started))
 		return true
 	}
 
@@ -990,7 +1037,7 @@ func (c *Client) WritePump() {
 		if semanticSinceReplaceable >= semanticPriorityBurst {
 			if frame, ok := c.popNextReplaceable(); ok {
 				semanticSinceReplaceable = 0
-				if !writeMessage(frame.data) {
+				if !writeMessage(frame) {
 					return
 				}
 				continue
@@ -1015,7 +1062,7 @@ func (c *Client) WritePump() {
 
 		if frame, ok := c.popNextReplaceable(); ok {
 			semanticSinceReplaceable = 0
-			if !writeMessage(frame.data) {
+			if !writeMessage(frame) {
 				return
 			}
 			continue

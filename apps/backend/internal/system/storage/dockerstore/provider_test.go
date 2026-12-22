@@ -32,7 +32,7 @@ func TestAnalysisJSONUsesStorageAPISnakeCase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal Analysis: %v", err)
 	}
-	want := `{"available":true,"managed_container_count":1,"managed_container_bytes":2,"image_layer_bytes":0,"build_cache_bytes":3,"unused_image_bytes":4,"warnings":["warn"]}`
+	want := `{"available":true,"managed_container_count":1,"managed_container_bytes":2,"managed_volume_count":0,"managed_volume_bytes":0,"image_layer_bytes":0,"build_cache_bytes":3,"unused_image_bytes":4,"warnings":["warn"]}`
 	if string(encoded) != want {
 		t.Fatalf("Analysis JSON = %s, want %s", encoded, want)
 	}
@@ -87,13 +87,19 @@ func TestAnalyzeIsReadOnlyAndReportsUnavailableWithoutError(t *testing.T) {
 				{ID: "old-unused", SizeBytes: 300, Containers: 0, CreatedAt: time.Unix(1, 0)},
 				{ID: "used", SizeBytes: 400, Containers: 1, CreatedAt: time.Unix(1, 0)},
 			},
+			Volumes: []agentdocker.VolumeUsage{
+				{Name: "state-a", UsageBytes: 40, Labels: map[string]string{"kandev.managed": "true"}},
+				{Name: "state-unknown", UsageBytes: -1, Labels: map[string]string{"kandev.managed": "true"}},
+				{Name: "user-volume", UsageBytes: 100, Labels: map[string]string{"owner": "user"}},
+			},
 		}}
 		provider := NewProvider(docker, &fakeInventory{}, staticSettings(storage.DefaultSettings()))
 		provider.now = func() time.Time { return time.Unix(2000000, 0) }
 
 		got := provider.Analyze(context.Background())
 		if !got.Available || got.ImageLayerBytes != 150 || got.BuildCacheBytes != 200 || got.UnusedImageBytes != 300 ||
-			got.ManagedContainerCount != 2 || got.ManagedContainerBytes != 25 {
+			got.ManagedContainerCount != 2 || got.ManagedContainerBytes != 25 ||
+			got.ManagedVolumeCount != 2 || got.ManagedVolumeBytes != 40 {
 			t.Fatalf("analysis = %#v", got)
 		}
 		if docker.buildPrunes != 0 || docker.imagePrunes != 0 || len(docker.removed) != 0 {

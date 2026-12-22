@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { IconPlus } from "@tabler/icons-react";
 import { PortForwardingManager } from "./port-forward-dialog";
 import { TaskTopBar } from "@/components/task/task-top-bar";
+import { ForkReviewTaskStart } from "@/components/task/fork-review-task-start";
 import { TaskLayout } from "@/components/task/task-layout";
 import { DebugOverlay } from "@/components/debug-overlay";
 import { type Repository, type RepositoryScript, type Task } from "@/lib/types/http";
@@ -11,11 +13,8 @@ import { isDebugUI } from "@/lib/config";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
 import type { UseEnsureTaskSessionResult } from "@/hooks/domains/session/use-ensure-task-session";
-import {
-  getSessionRecoveryRetry,
-  SessionRecoveryFeedback,
-} from "@/components/task/ensure-session-error";
 import type { Layout } from "react-resizable-panels";
+import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import { TaskArchivedProvider } from "./task-archived-context";
 import { TaskCommands } from "@/components/task-commands";
 import { SessionCommands } from "@/components/session-commands";
@@ -24,7 +23,7 @@ import { useEmbeddedVscodeSupport } from "@/components/task/task-page-editor-cap
 import { VcsDialogsProvider } from "@/components/vcs/vcs-dialogs";
 import { PortForwardingVisibilityProvider } from "@/components/task/port-forwarding-visibility-provider";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
-import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
+import { TaskPageRecoveryFeedback } from "@/components/task/task-page-feedback";
 import { TaskSharedError } from "@/components/task/task-shared-error";
 import {
   buildArchivedValue,
@@ -33,6 +32,7 @@ import {
   useTaskActionsMenuBoardRow,
   selectWorkspaceRepositories,
   shouldReservePageLevelMobileFeedbackOffset,
+  shouldShowTaskPageBootstrapRecoveryCard,
 } from "@/components/task/task-page-content-helpers";
 import {
   buildTaskLayoutProps,
@@ -41,7 +41,6 @@ import {
   resolveRemoteExecutor,
   type RemoteExecutorStatus,
 } from "./task-page-inner-helpers";
-import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { useSessionAgentctl } from "@/hooks/domains/session/use-session-agentctl";
 import type {
   useWorkflowStepsMapped,
@@ -49,6 +48,8 @@ import type {
   useMergedAgentState,
 } from "./task-page-content";
 import { useTranslation } from "react-i18next";
+import { AgentProjectTaskProvider } from "./agent-project-task-context";
+import { AgentProjectReportDialog } from "@/components/agent-projects/agent-project-report-dialog";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import type { TaskCanvasesLoadStatus } from "@/hooks/domains/task/use-task-canvases";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
@@ -57,8 +58,14 @@ import {
   type TaskNavigationReadRecovery,
 } from "@/components/task/task-navigation-read-feedback";
 import { TaskPageEntryFeedback } from "@/components/task/task-page-entry-feedback";
-
 import { useAutomaticRecoveryChatOwner } from "@/hooks/domains/session/use-automatic-recovery-chat-owner";
+import { useWorkspaceScope } from "@/components/workspace-scope-provider";
+import { useInOffice } from "@/hooks/use-in-office";
+import { useRegisterCommands } from "@/hooks/use-register-commands";
+import { IMPROVE_KANDEV_WORKSPACE_NAME } from "@/components/improve-kandev-dialog-model";
+import { searchKeywords } from "@/lib/commands/search-keywords";
+import type { CommandItem } from "@/lib/commands/types";
+import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 
 const PAGE_LEVEL_MOBILE_FEEDBACK_STYLE = {
   paddingTop: "calc(3.5rem + 1px + env(safe-area-inset-top, 0px))",
@@ -96,49 +103,41 @@ function TaskDebugOverlay({ entries }: { entries: ReturnType<typeof maybeBuildDe
   return <DebugOverlay title={t("task:taskDebug")} entries={entries} />;
 }
 
-function TaskPageRecoveryFeedback({
-  ownedByChat,
-  taskId,
-  sessionId,
-  resumption,
-  bootstrapRecoveryError,
-  workspaceId,
-  isPassthrough,
-}: {
-  taskId: string;
-  sessionId: string | null;
-  resumption: TaskPageInnerProps["resumption"];
-  ownedByChat: boolean;
-  bootstrapRecoveryError: ReturnType<typeof resolveTaskPageBootstrapRecoveryError>;
-  workspaceId: string | null;
-  isPassthrough: boolean;
-}) {
-  if (bootstrapRecoveryError && sessionId && isPassthrough) {
-    return (
-      <SessionBootstrapRecoveryCard
-        taskId={taskId}
-        sessionId={sessionId}
-        workspaceId={workspaceId}
-        error={bootstrapRecoveryError}
-        automaticRecovery={resumption}
-      />
-    );
-  }
-  if (bootstrapRecoveryError) {
-    return null;
-  }
+function useWaitingChatLayout(
+  layoutProps: ReturnType<typeof buildTaskLayoutProps>,
+  task: Task | null,
+  status: UseEnsureTaskSessionResult["status"],
+  workflowSteps: TaskPageInnerProps["workflowSteps"],
+) {
+  const sessionlessChatContent = useMemo(
+    () =>
+      task && status === "manual_start_required" ? (
+        <ForkReviewTaskStart key={task.id} task={task} workflowSteps={workflowSteps} />
+      ) : null,
+    [task, status, workflowSteps],
+  );
+  return sessionlessChatContent ? { ...layoutProps, sessionlessChatContent } : layoutProps;
+}
+
+function AgentProjectTaskScope({ task, children }: { task: Task; children: ReactNode }) {
   return (
-    <SessionRecoveryFeedback
-      ownedByChat={ownedByChat}
-      error={resumption.error}
-      notice={resumption.notice}
-      recoveryFailure={resumption.recoveryFailure}
-      onRetry={getSessionRecoveryRetry(resumption)}
-      retryDisabled={
-        resumption.resumptionState === "checking" || resumption.resumptionState === "resuming"
+    <AgentProjectTaskProvider
+      value={
+        task.agent_project_id && task.agent_project_tier
+          ? {
+              taskId: task.id,
+              projectId: task.agent_project_id,
+              workspaceId: task.workspace_id,
+              tier: task.agent_project_tier,
+            }
+          : null
       }
-      workspaceId={workspaceId}
-    />
+    >
+      {children}
+      {task.agent_project_id && (
+        <AgentProjectReportDialog task={task} projectId={task.agent_project_id} />
+      )}
+    </AgentProjectTaskProvider>
   );
 }
 
@@ -147,7 +146,7 @@ function TaskPageLayoutFeedback({
   isMobile,
   hasPageLevelMobileFeedback,
 }: {
-  layoutProps: ReturnType<typeof buildTaskLayoutProps>;
+  layoutProps: React.ComponentProps<typeof TaskLayout>;
   isMobile: boolean;
   hasPageLevelMobileFeedback: boolean;
 }) {
@@ -176,6 +175,30 @@ function TaskPageCommandSurfaces({
   isPassthrough: boolean;
   isArchived: boolean;
 }) {
+  const { t } = useTranslation();
+  const { workspace } = useWorkspaceScope();
+  const inOffice = useInOffice();
+  const canCreateTask =
+    !!workspace && !inOffice && workspace.name !== IMPROVE_KANDEV_WORKSPACE_NAME;
+  const commands = useMemo<CommandItem[]>(
+    () =>
+      canCreateTask
+        ? [
+            {
+              id: "task-create",
+              label: t("common:commandCreateNewTask"),
+              group: t("common:commandGroupTasks"),
+              icon: <IconPlus className="size-3.5" />,
+              keywords: searchKeywords(t, "common:commandCreateNewTaskKeywords"),
+              action: requestNewTaskCreation,
+              priority: 0,
+            },
+          ]
+        : [],
+    [canCreateTask, t],
+  );
+  useRegisterCommands(commands);
+
   return (
     <>
       <SessionCommands
@@ -244,14 +267,18 @@ function useTaskPageRecoveryFeedback(
     effectiveSessionId,
     activeSessionMetadata,
   );
+  const hasBootstrapRecoveryCard = shouldShowTaskPageBootstrapRecoveryCard(
+    bootstrapRecoveryError,
+    effectiveSessionId,
+    sessionPanel.isSessionPassthrough,
+  );
   const hasPageLevelMobileFeedback = shouldReservePageLevelMobileFeedbackOffset({
     isMobile,
     hasTaskMoveError: taskMoveError !== null,
     hasEnsureSessionError: ensureSession.status === "error",
     hasBootstrapRecoveryError: bootstrapRecoveryError !== null,
+    hasBootstrapRecoveryCard,
     hasTaskReadRecovery: Boolean(taskReadRecovery?.exhausted),
-    effectiveSessionId,
-    isSessionPassthrough: sessionPanel.isSessionPassthrough,
     hasComposerRecoveryOwner: automaticRecoveryOwnedByChat,
     hasResumptionError: Boolean(resumption.error),
     hasResumptionNotice: Boolean(resumption.notice),
@@ -365,22 +392,27 @@ function useTaskPageDerivedProps(
     taskProps,
     debugEntries,
     topBarProps,
-    layoutProps,
+    layoutProps: useWaitingChatLayout(layoutProps, task, ensureSession.status, workflowSteps),
     bootstrapRecoveryError,
     automaticRecoveryOwnedByChat,
     hasPageLevelMobileFeedback,
   };
 }
 
-export function TaskPageInner(props: TaskPageInnerProps) {
-  const { effectiveSessionId, task, merged, sessionPanel, archivedValue, isMobile, ensureSession } =
-    props;
+function useTaskMoveError(taskId?: string) {
   const [taskMoveError, setTaskMoveError] = useState<unknown>(null);
   const clearTaskMoveError = useCallback(() => setTaskMoveError(null), []);
   const reportTaskMoveError = useCallback((error: unknown) => setTaskMoveError(error), []);
   useEffect(() => {
     setTaskMoveError(null);
-  }, [task?.id]);
+  }, [taskId]);
+  return { taskMoveError, clearTaskMoveError, reportTaskMoveError };
+}
+
+export function TaskPageInner(props: TaskPageInnerProps) {
+  const { effectiveSessionId, task, merged, sessionPanel, archivedValue, isMobile, ensureSession } =
+    props;
+  const { taskMoveError, clearTaskMoveError, reportTaskMoveError } = useTaskMoveError(task?.id);
   const {
     taskProps,
     debugEntries,
@@ -430,9 +462,9 @@ export function TaskPageInner(props: TaskPageInnerProps) {
                 onMoveError={reportTaskMoveError}
               />
               <TaskPageEntryFeedback
+                workspaceId={task.workspace_id ?? null}
                 taskMoveError={taskMoveError}
                 ensureSession={ensureSession}
-                workspaceId={task.workspace_id ?? null}
               />
               <TaskNavigationReadFeedback recovery={props.taskReadRecovery} />
               <TaskArchivedProvider value={archivedValue}>
@@ -458,11 +490,13 @@ export function TaskPageInner(props: TaskPageInnerProps) {
                     workspaceId={task?.workspace_id ?? null}
                     isPassthrough={sessionPanel.isSessionPassthrough}
                   />
-                  <TaskPageLayoutFeedback
-                    layoutProps={layoutProps}
-                    isMobile={isMobile}
-                    hasPageLevelMobileFeedback={hasPageLevelMobileFeedback}
-                  />
+                  <AgentProjectTaskScope task={task}>
+                    <TaskPageLayoutFeedback
+                      layoutProps={layoutProps}
+                      isMobile={isMobile}
+                      hasPageLevelMobileFeedback={hasPageLevelMobileFeedback}
+                    />
+                  </AgentProjectTaskScope>
                 </TaskLaunchErrorProvider>
               </TaskArchivedProvider>
             </div>

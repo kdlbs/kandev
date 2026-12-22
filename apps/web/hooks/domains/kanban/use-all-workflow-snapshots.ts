@@ -22,6 +22,7 @@ import { acceptWorkflowSnapshotOverview } from "./workflow-snapshot-overviews";
 import type { TaskCoverage, WorkflowSnapshot } from "@/lib/types/http";
 import { getWorkflowSnapshotReads } from "@/lib/state/workflow-snapshot-reads";
 import { raceSharedRead } from "@/lib/state/shared-resource-reads";
+import { preserveLiveMarkerFields } from "./workflow-snapshot-live-markers";
 import {
   canUseBootSnapshots,
   isEmptyWorkflowInventoryReady,
@@ -58,36 +59,6 @@ function hasNewerLiveStatusSummary(
   return existingRevision > (fetchStart.statusSummary?.revision ?? -1);
 }
 
-function hasNewerLiveAutoStartFailed(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  return existing.autoStartFailed !== fetchStart.autoStartFailed;
-}
-
-function hasNewerLiveInterrupted(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  if (
-    existing.interruptedGeneration !== undefined ||
-    fetchStart.interruptedGeneration !== undefined
-  ) {
-    return existing.interruptedGeneration !== fetchStart.interruptedGeneration;
-  }
-  return existing.interrupted !== fetchStart.interrupted;
-}
-
-function hasNewerLiveWorkspaceOrphaned(
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): boolean {
-  if (!fetchStart) return true;
-  return existing.workspaceOrphaned !== fetchStart.workspaceOrphaned;
-}
-
 function hasNewerLiveExecutor(existing: KanbanTask, fetchStart: KanbanTask | undefined): boolean {
   if (!fetchStart) return true;
   return (
@@ -96,30 +67,6 @@ function hasNewerLiveExecutor(existing: KanbanTask, fetchStart: KanbanTask | und
     existing.primaryExecutorName !== fetchStart.primaryExecutorName ||
     existing.isRemoteExecutor !== fetchStart.isRemoteExecutor
   );
-}
-
-function preserveLiveMarkerFields(
-  merged: KanbanTask,
-  existing: KanbanTask,
-  fetchStart: KanbanTask | undefined,
-): void {
-  // A task.updated event can set or clear either marker while the snapshot
-  // is in flight. Preserve the newer live value instead of rolling it back.
-  if (merged.interrupted === undefined || hasNewerLiveInterrupted(existing, fetchStart)) {
-    merged.interrupted = existing.interrupted;
-  }
-  if (existing.interruptedGeneration !== undefined) {
-    merged.interruptedGeneration = existing.interruptedGeneration;
-  }
-  if (merged.autoStartFailed === undefined || hasNewerLiveAutoStartFailed(existing, fetchStart)) {
-    merged.autoStartFailed = existing.autoStartFailed;
-  }
-  if (
-    merged.workspaceOrphaned === undefined ||
-    hasNewerLiveWorkspaceOrphaned(existing, fetchStart)
-  ) {
-    merged.workspaceOrphaned = existing.workspaceOrphaned;
-  }
 }
 
 function preserveLiveExecutorBinding(
@@ -388,7 +335,12 @@ function safeErrorMessage(error: unknown): string {
 
 function mapSnapshotTask(task: Task, stepIds: Set<string>): KanbanTask | null {
   if (!task.workflow_step_id || !stepIds.has(task.workflow_step_id)) return null;
-  return toKanbanTask(task);
+  const mapped = toKanbanTask(task, { defaultProjection: "full" });
+  return {
+    ...mapped,
+    interrupted: task.interrupted ?? false,
+    interruptionStamp: task.interruption_stamp ?? "",
+  };
 }
 
 export function useWorkflowSnapshotById(

@@ -8,6 +8,16 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 )
 
+func TestInitializeAdvertisesAdditionalDirectorySupport(t *testing.T) {
+	response, err := (&mockAgent{}).Initialize(context.Background(), acp.InitializeRequest{})
+	if err != nil {
+		t.Fatalf("Initialize() error = %v", err)
+	}
+	if response.AgentCapabilities.SessionCapabilities.AdditionalDirectories == nil {
+		t.Fatal("Initialize() did not advertise additionalDirectories support")
+	}
+}
+
 func TestSetSessionConfigOptionReturnsAuthoritativeState(t *testing.T) {
 	sessionID := acp.SessionId("session-config-test")
 	agent := &mockAgent{
@@ -221,6 +231,54 @@ func TestPromptUsesCurrentSessionModel(t *testing.T) {
 	texts := updater.textMessages()
 	if len(texts) == 0 || texts[len(texts)-1] != "utility profile model: "+modelSmart {
 		t.Fatalf("utility profile response = %v, want final response %q", texts, "utility profile model: "+modelSmart)
+	}
+}
+
+func TestConfigurationCommandFeedbackPrompt(t *testing.T) {
+	updater := newCapturingUpdater()
+	agent := &mockAgent{
+		model:           modelFast,
+		conn:            updater,
+		sessions:        make(map[acp.SessionId]bool),
+		promptCancels:   make(map[acp.SessionId]context.CancelFunc),
+		sessionConfig:   make(map[acp.SessionId][]acp.SessionConfigOption),
+		commandsEmitted: make(map[acp.SessionId]bool),
+	}
+	session, err := agent.NewSession(context.Background(), acp.NewSessionRequest{})
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+
+	response, err := agent.Prompt(context.Background(), acp.PromptRequest{
+		SessionId: session.SessionId,
+		Prompt:    []acp.ContentBlock{acp.TextBlock("/model " + modelSmart)},
+	})
+	if err != nil {
+		t.Fatalf("Prompt: %v", err)
+	}
+	if response.StopReason != acp.StopReasonEndTurn {
+		t.Fatalf("stop reason = %q, want end_turn", response.StopReason)
+	}
+	if len(updater.textMessages()) != 0 {
+		t.Fatalf("command emitted text output: %v", updater.textMessages())
+	}
+
+	updater.mu.Lock()
+	notifications := append([]acp.SessionNotification(nil), updater.notes...)
+	updater.mu.Unlock()
+	var observedModel string
+	for _, note := range notifications {
+		if note.Update.ConfigOptionUpdate == nil {
+			continue
+		}
+		for _, option := range note.Update.ConfigOptionUpdate.ConfigOptions {
+			if option.Select != nil && option.Select.Id == modelConfigID {
+				observedModel = string(option.Select.CurrentValue)
+			}
+		}
+	}
+	if observedModel != modelSmart {
+		t.Fatalf("reported model = %q, want %q", observedModel, modelSmart)
 	}
 }
 

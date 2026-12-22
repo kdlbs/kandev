@@ -5,7 +5,15 @@ import { MobileTaskSearchAction } from "./mobile-task-search-action";
 import { useArchivedTaskState } from "@/components/task/task-archived-context";
 import { useOptionalPortForwardingVisibility } from "@/components/task/port-forwarding-visibility-provider";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { MobileWorkspaceActionsSection } from "@/components/app-sidebar/app-sidebar-workspace-actions";
 import { AppSidebarWorkspacePicker } from "@/components/app-sidebar/app-sidebar-workspace-picker";
@@ -21,6 +29,7 @@ import { MobileAutomationsSection } from "./mobile-automations-section";
 import { MobileCoordinatorsSection } from "./mobile-coordinators-section";
 import { AppNavTrigger } from "./app-nav-trigger";
 import { AppNavSurface } from "./app-nav-surface";
+import { ProjectsSection } from "@/components/app-sidebar/sections/projects-section";
 
 import { useMobileTaskNavigationOutlet } from "./mobile-task-navigation-provider";
 import { useWorkbenchTaskSelection } from "@/components/task/mobile/task-sheet-selection-context";
@@ -34,11 +43,31 @@ type AppNavSheetProps = {
   /** Page-scoped plugin controls grouped with plugin navigation on phones. */
   pluginActions?: ReactNode;
   /** Task-scoped controls grouped with task navigation on phones. */
-  taskActions?: ReactNode;
+  taskActions?: ReactNode | ((close: () => void) => ReactNode);
   omitDestinations?: string[];
   /** Reuse a workbench's existing task picker and selection controller. */
   onOpenTaskViews?: () => void;
+  /** Open a selected task disclosure after the navigation focus trap releases. */
+  onMenuClosed?: (opener: HTMLButtonElement | null) => void;
 };
+
+function renderScopedSlot(
+  slot: ReactNode | ((close: () => void) => ReactNode),
+  close: () => void,
+): ReactNode {
+  return typeof slot === "function" ? slot(close) : slot;
+}
+
+function useRenderedSlots(
+  pageNav: AppNavSheetProps["pageNav"],
+  taskActions: AppNavSheetProps["taskActions"],
+  close: () => void,
+) {
+  return {
+    pageNav: renderScopedSlot(pageNav, close),
+    taskActions: renderScopedSlot(taskActions, close),
+  };
+}
 
 /** Shared phone app navigation; wider page shells retain their side sheet. */
 export function AppNavSheet(props: AppNavSheetProps) {
@@ -52,7 +81,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
   const restoreFocus = useRef(true);
   const close = useCallback(() => setOpen(false), []);
   const controls = useAppNavDialogs(close, onOpenTaskViews);
-  const renderedPageNav = typeof pageNav === "function" ? pageNav(close) : pageNav;
+  const rendered = useRenderedSlots(pageNav, taskActions, close);
   const currentPage = listingPageForPath(pathname);
   const closeMenu = (focus = false) => {
     restoreFocus.current = focus;
@@ -73,72 +102,121 @@ export function AppNavSheet(props: AppNavSheetProps) {
           if (restoreFocus.current && opener.current?.isConnected)
             opener.current.focus({ preventScroll: true });
           controls.onMenuCloseAutoFocus?.(event);
+          props.onMenuClosed?.(opener.current);
         }}
         trigger={<AppNavTrigger ref={opener} aria-expanded={open} />}
       >
-        {isMobile && (
-          <div className="shrink-0 px-4 pb-3">
-            <NavigationWorkspacePicker close={close} />
-          </div>
-        )}
-        <nav
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:gap-6"
-          onClick={(event) => closeMenuOnLinkClick(event, close)}
-        >
-          <AppNavigationMode close={close}>
-            {isMobile && <MobileTaskSearchAction closeMenu={closeMenu} />}
-            {!isMobile && renderedPageNav}
-            <AppNavSections
-              onNavigate={close}
-              phoneNavigation={isMobile}
-              omitDestinations={navigationOmissions(isMobile, omitDestinations)}
-              quickActions={
-                <NavigationQuickActions
-                  isMobile={isMobile}
-                  workspaceId={workspace?.id}
-                  returnFocusRef={opener}
-                  closeMenu={closeMenu}
-                />
-              }
-              taskNavigation={
-                isMobile ? (
-                  <MobileNavigationExtras
-                    localNav={renderedPageNav}
-                    taskActions={taskActions}
-                    workspaceId={workspace?.id}
-                    showTasks={open && !inOffice}
-                    close={close}
-                  />
-                ) : undefined
-              }
-              workspaceActions={
-                <>
-                  <NavigationAutomations
-                    isMobile={isMobile}
-                    open={open}
-                    inOffice={inOffice}
-                    workspaceId={workspace?.id}
-                    close={close}
-                  />
-                  <MobileWorkspaceActionsSection
-                    includePluginActions={!isMobile}
-                    collapseCanvases={isMobile}
-                  />
-                </>
-              }
-              pluginActions={pluginActions}
-              pluginWorkspaceContext={
-                isMobile
-                  ? { workspaceId: workspace?.id, workspaceLabel: workspace?.name, currentPage }
-                  : undefined
-              }
-              resources={isMobile && <NavigationMetrics open={open} />}
-              controls={isMobile ? { ...controls, openTaskViews: undefined } : controls}
-            />
-          </AppNavigationMode>
-        </nav>
+        <AppNavMenuContents
+          isMobile={isMobile}
+          open={open}
+          currentPage={currentPage}
+          inOffice={inOffice}
+          workspace={workspace}
+          rendered={rendered}
+          close={close}
+          closeMenu={closeMenu}
+          omitDestinations={omitDestinations}
+          pluginActions={pluginActions}
+          controls={controls}
+          returnFocusRef={opener}
+        />
       </AppNavSurface>
       {controls.dialogs}
+    </>
+  );
+}
+
+function AppNavMenuContents({
+  isMobile,
+  open,
+  currentPage,
+  inOffice,
+  workspace,
+  rendered,
+  close,
+  closeMenu,
+  omitDestinations,
+  pluginActions,
+  controls,
+  returnFocusRef,
+}: {
+  isMobile: boolean;
+  open: boolean;
+  currentPage: ReturnType<typeof listingPageForPath>;
+  inOffice: boolean;
+  workspace: ReturnType<typeof useActiveNavigationWorkspace>;
+  rendered: ReturnType<typeof useRenderedSlots>;
+  close: () => void;
+  closeMenu: (focus?: boolean) => void;
+  omitDestinations?: string[];
+  pluginActions?: ReactNode;
+  controls: ReturnType<typeof useAppNavDialogs>;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
+}) {
+  return (
+    <>
+      {isMobile && (
+        <div className="shrink-0 px-4 pb-3 pt-4" data-testid="mobile-navigation-workspace-section">
+          <NavigationWorkspacePicker close={close} />
+        </div>
+      )}
+      <nav
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:gap-6"
+        onClick={(event) => closeMenuOnLinkClick(event, close)}
+      >
+        <AppNavigationMode close={close}>
+          {isMobile && <MobileTaskSearchAction closeMenu={closeMenu} />}
+          {!isMobile && rendered.pageNav}
+          <AppNavSections
+            onNavigate={close}
+            phoneNavigation={isMobile}
+            omitDestinations={navigationOmissions(isMobile, omitDestinations)}
+            quickActions={
+              <NavigationQuickActions
+                isMobile={isMobile}
+                workspaceId={workspace?.id}
+                returnFocusRef={returnFocusRef}
+                closeMenu={closeMenu}
+              />
+            }
+            taskNavigation={
+              isMobile ? (
+                <MobileNavigationExtras
+                  localNav={rendered.pageNav}
+                  taskActions={rendered.taskActions}
+                  workspaceId={workspace?.id}
+                  showTasks={open && !inOffice}
+                  listContext={currentPage === "tasks"}
+                  close={close}
+                />
+              ) : undefined
+            }
+            workspaceActions={
+              <>
+                <NavigationAutomations
+                  isMobile={isMobile}
+                  open={open}
+                  inOffice={inOffice}
+                  workspaceId={workspace?.id}
+                  close={close}
+                />
+                <MobileWorkspaceActionsSection
+                  includePluginActions={!isMobile}
+                  collapseCanvases={isMobile}
+                />
+              </>
+            }
+            pluginActions={pluginActions}
+            pluginWorkspaceContext={
+              isMobile
+                ? { workspaceId: workspace?.id, workspaceLabel: workspace?.name, currentPage }
+                : undefined
+            }
+            resources={isMobile && <NavigationMetrics open={open} />}
+            controls={isMobile ? { ...controls, openTaskViews: undefined } : controls}
+          />
+        </AppNavigationMode>
+      </nav>
     </>
   );
 }
@@ -211,12 +289,14 @@ function MobileNavigationExtras({
   taskActions,
   workspaceId,
   showTasks,
+  listContext,
   close,
 }: {
   localNav: ReactNode;
   taskActions?: ReactNode;
   workspaceId?: string;
   showTasks: boolean;
+  listContext: boolean;
   close: () => void;
 }) {
   const { t } = useTranslation();
@@ -234,7 +314,10 @@ function MobileNavigationExtras({
           {taskActions}
         </section>
       )}
-      {showTasks && workspaceId && <MobileTaskOutlet key={workspaceId} close={close} />}
+      <ProjectsSection collapsed={false} onNavigate={close} />
+      {showTasks && workspaceId && (
+        <MobileTaskOutlet key={workspaceId} close={close} listContext={listContext} />
+      )}
     </>
   );
 }
@@ -245,7 +328,7 @@ function listingPageForPath(pathname: string) {
   return "kanban";
 }
 
-function MobileTaskOutlet({ close }: { close: () => void }) {
+function MobileTaskOutlet({ close, listContext }: { close: () => void; listContext: boolean }) {
   const register = useMobileTaskNavigationOutlet();
   const archivedState = useArchivedTaskState();
   const portForwarding = useOptionalPortForwardingVisibility();
@@ -269,9 +352,10 @@ function MobileTaskOutlet({ close }: { close: () => void }) {
         selection,
         archivedState,
         portForwarding,
+        listContext,
       });
     return () => register(null);
-  }, [register, close, navigate, selection, archivedState, portForwarding]);
+  }, [register, close, navigate, selection, archivedState, portForwarding, listContext]);
   return <section ref={element} data-testid="mobile-navigation-tasks" />;
 }
 

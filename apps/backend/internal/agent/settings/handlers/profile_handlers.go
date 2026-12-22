@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -164,6 +165,9 @@ func (h *Handlers) httpCreateProfile(c *gin.Context) {
 	}
 	resp, err := h.controller.CreateProfile(c.Request.Context(), controller.CreateProfileRequestFromDTO(body))
 	if err != nil {
+		if writeClaudeExactModelAliasConflict(c, err) {
+			return
+		}
 		if errors.Is(err, controller.ErrDynamicAgentRoutingDisabled) || errors.Is(err, controller.ErrAgentFeatureDisabled) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
@@ -222,6 +226,9 @@ func (h *Handlers) httpUpdateProfile(c *gin.Context) {
 }
 
 func writeProfileUpdateError(c *gin.Context, err error) bool {
+	if writeClaudeExactModelAliasConflict(c, err) {
+		return true
+	}
 	switch {
 	case err == controller.ErrAgentProfileNotFound:
 		c.JSON(http.StatusNotFound, gin.H{"error": "agent profile not found"})
@@ -261,7 +268,8 @@ func isInvalidDynamicProfileUpdateError(err error) bool {
 }
 
 func isProfileUpdateConflictError(err error) bool {
-	return errors.Is(err, controller.ErrDynamicAgentRoutingDisabled) ||
+	return errors.Is(err, taskmodels.ErrProfileCredentialSourcesChanged) ||
+		errors.Is(err, controller.ErrDynamicAgentRoutingDisabled) ||
 		errors.Is(err, controller.ErrDynamicProfileVersionConflict)
 }
 

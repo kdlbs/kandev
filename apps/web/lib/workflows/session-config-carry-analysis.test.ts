@@ -84,6 +84,17 @@ describe("analyzeSessionConfigCarryForward", () => {
       analyzeSessionConfigCarryForward(
         [
           base,
+          step("restore-user", 1, {
+            rules: [{ agent_name: "codex", operation: "restore_user_settings" }],
+          }),
+        ],
+        "restore-user",
+      ),
+    ).toEqual([]);
+    expect(
+      analyzeSessionConfigCarryForward(
+        [
+          base,
           step("set", 1, {
             rules: [
               {
@@ -98,7 +109,9 @@ describe("analyzeSessionConfigCarryForward", () => {
       ),
     ).toEqual([]);
   });
+});
 
+describe("analyzeSessionConfigCarryForward path behavior", () => {
   it("keeps a warning when another family is configured because the original family may still be active", () => {
     expect(
       analyzeSessionConfigCarryForward(

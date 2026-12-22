@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -105,6 +106,21 @@ func (r *taskServiceStateRepository) UpdateTaskStateIfSessionState(
 	state v1.TaskState,
 ) (bool, error) {
 	return r.service.UpdateTaskStateIfSessionState(
+		ctx,
+		taskID,
+		sessionID,
+		expectedSessionState,
+		state,
+	)
+}
+
+func (r *taskServiceStateRepository) UpdateTaskStateIfPrimarySessionState(
+	ctx context.Context,
+	taskID, sessionID string,
+	expectedSessionState models.TaskSessionState,
+	state v1.TaskState,
+) (bool, error) {
+	return r.service.UpdateTaskStateIfPrimarySessionState(
 		ctx,
 		taskID,
 		sessionID,
@@ -321,6 +337,31 @@ func (m *serviceBackedMessageCreator) CreateSessionMessageIdempotent(
 		Type:          messageType,
 		Metadata:      metadata,
 		RequestsInput: requestsInput,
+	})
+	return err
+}
+
+func (m *serviceBackedMessageCreator) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := m.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
+}
+
+func (m *serviceBackedMessageCreator) CreateSessionLifecycleMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, sessionID, messageType string,
+	metadata map[string]interface{},
+) error {
+	_, err := m.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+		TaskSessionID: sessionID,
+		TaskID:        taskID,
+		CompletedTurn: true,
+		Content:       content,
+		AuthorType:    "agent",
+		Type:          messageType,
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -1024,7 +1065,10 @@ func TestPersistNativeCodexTurnIDBindsProviderTurnToActiveKandevTurn(t *testing.
 	seedSession(t, repo, "t1", "s1", "step1")
 	session, err := repo.GetTaskSession(ctx, "s1")
 	require.NoError(t, err)
-	session.AgentProfileSnapshot = map[string]interface{}{"agent_id": "codex-app-server"}
+	session.AgentProfileSnapshot = map[string]interface{}{
+		"agent_id":   testCodexNativeAgentID,
+		"agent_name": "codex-app-server",
+	}
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.config.CodexAppServerEnabled = true
@@ -1586,7 +1630,7 @@ func TestCompleteStreamFromCompletedExecutionPublishesTerminalTurn(t *testing.T)
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"],
 		"late terminal complete publish must identify the completed turn")
@@ -1956,9 +2000,17 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-native-usage", "session-native-usage", "")
+	turn := &models.Turn{
+		ID: "turn-kandev-1", TaskID: "task-native-usage", TaskSessionID: "session-native-usage",
+		StartedAt: time.Now().UTC(), CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateTurn(ctx, turn))
+	_, err := repo.DB().ExecContext(ctx, `UPDATE task_session_turns SET usage_binding_id = ? WHERE id = ?`, "binding-native-1", turn.ID)
+	require.NoError(t, err)
 	eb := &recordingEventBus{}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.eventBus = eb
+	svc.turnService = &repoTurnService{repo: repo}
 	cacheWrite := int64(7)
 	observation := &streams.NativeUsageObservation{
 		SchemaVersion: 1, Source: "response", ProviderThreadID: "native-root",
@@ -1969,7 +2021,7 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	frame := &lifecycle.AgentStreamEventPayload{
 		TaskID: "task-native-usage", SessionID: "session-native-usage", ExecutionID: "execution-1",
 		Data: &lifecycle.AgentStreamEventData{
-			Type: streams.EventTypeUsageObservation, TurnID: "turn-kandev-1",
+			Type: streams.EventTypeUsageObservation, TurnID: turn.ID,
 			Usage: &streams.PromptUsage{InputTokens: 10, OutputTokens: 5}, UsageObservation: observation,
 		},
 	}
@@ -1983,7 +2035,10 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	if first.UsageEventID == "" || first.UsageEventID != second.UsageEventID {
 		t.Fatalf("usage event IDs = %q and %q, want stable non-empty ID", first.UsageEventID, second.UsageEventID)
 	}
-	if first.TurnID != "turn-kandev-1" || first.Model != "gpt-5-codex" || first.UsageObservation != observation || !first.Usage.PriceSuppressed {
+	if first.UsageBindingID != "binding-native-1" || second.UsageBindingID != first.UsageBindingID {
+		t.Fatalf("native usage binding IDs = %q and %q, want the same admitted turn binding", first.UsageBindingID, second.UsageBindingID)
+	}
+	if first.TurnID != turn.ID || first.UsageBindingID != "binding-native-1" || first.Model != "gpt-5-codex" || first.UsageObservation != observation || !first.Usage.PriceSuppressed {
 		t.Fatalf("published native usage payload = %#v", first)
 	}
 	if eb.events[0].subject != events.BuildSessionPromptUsageSubject("session-native-usage") {
@@ -1998,11 +2053,13 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	childFrame := *frame
 	childData := *frame.Data
 	childData.UsageObservation = &child
+	childData.ParentToolCallID = "parent-tool-call"
 	childData.CurrentModelID = "must-not-infer"
 	childFrame.Data = &childData
 	svc.publishNativeUsageObservation(ctx, &childFrame)
+	require.Len(t, eb.events, 3)
 	third := eb.events[2].event.Data.(lifecycle.SessionPromptUsageEventPayload)
-	if third.Model != "" || third.UsageEventID == first.UsageEventID {
+	if third.Model != "" || third.UsageEventID == first.UsageEventID || third.UsageBindingID != first.UsageBindingID {
 		t.Fatalf("child usage attribution model/id = %q/%q, want no inferred parent model and distinct identity", third.Model, third.UsageEventID)
 	}
 }
@@ -2032,6 +2089,10 @@ func TestPublishPromptUsage_RepublishedCompletionReusesUsageEventID(t *testing.T
 
 	_, err := svc.turnService.StartTurn(ctx, "s1")
 	require.NoError(t, err)
+	var turnID string
+	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT id FROM task_session_turns WHERE task_session_id = ?`, "s1").Scan(&turnID))
+	_, err = repo.DB().ExecContext(ctx, `UPDATE task_session_turns SET usage_binding_id = ? WHERE id = ?`, "binding-prompt-1", turnID)
+	require.NoError(t, err)
 	svc.markExecutionCompleted("s1", "exec-1")
 	svc.completeTurnForSession(ctx, "s1")
 
@@ -2058,6 +2119,10 @@ func TestPublishPromptUsage_RepublishedCompletionReusesUsageEventID(t *testing.T
 	require.NotEmpty(t, published[0].UsageEventID)
 	require.Equal(t, published[0].UsageEventID, published[1].UsageEventID,
 		"republishing the same completion must reuse the same usage_event_id so the DB unique index catches the duplicate")
+	require.Equal(t, "binding-prompt-1", published[0].UsageBindingID,
+		"prompt usage must resolve the immutable binding persisted with its turn")
+	require.Equal(t, published[0].UsageBindingID, published[1].UsageBindingID,
+		"republished prompt usage must preserve its turn binding")
 }
 
 // TestPublishPromptUsage_RepublishedCompletionWithoutPromptGenerationMintsDistinctUsageEventIDs
@@ -2943,8 +3008,7 @@ func TestSetSessionStartingCanDeferTaskInProgress(t *testing.T) {
 	require.Empty(t, taskRepo.stateWrites)
 }
 
-// recordingTaskUpdatedPublisher captures task.updated publishes so tests can
-// assert the interrupted-marker clear republishes the task.
+// recordingTaskUpdatedPublisher captures task.updated publishes for marker tests.
 type recordingTaskUpdatedPublisher struct {
 	updatedTaskIDs []string
 }
@@ -3016,7 +3080,7 @@ func TestSessionStartKeepsInterruptedMarkerUntilRecovery(t *testing.T) {
 			"the launch attempt must not publish a marker-clearing task.updated")
 	})
 
-	t.Run("confirmed boot recovery clears and republishes", func(t *testing.T) {
+	t.Run("confirmed boot recovery retains the marker until prompt acceptance", func(t *testing.T) {
 		repo := setupTestRepo(t)
 		seedSession(t, repo, "t1", "s1", "step1")
 		seedInterruptedMarker(t, repo, "t1")
@@ -3036,9 +3100,9 @@ func TestSessionStartKeepsInterruptedMarkerUntilRecovery(t *testing.T) {
 		task, err = repo.GetTask(ctx, "t1")
 		require.NoError(t, err)
 		_, marked := task.Metadata[models.MetaKeyInterruptedAt]
-		require.False(t, marked, "successful boot recovery must clear the marker")
-		require.Equal(t, []string{"t1"}, publisher.updatedTaskIDs,
-			"successful boot recovery must publish the marker-clearing task.updated")
+		require.True(t, marked, "successful boot recovery must retain the marker until a prompt is accepted")
+		require.Empty(t, publisher.updatedTaskIDs,
+			"successful boot recovery must not publish a marker-clearing task.updated")
 	})
 
 	t.Run("stale recovery preserves a newer interruption marker", func(t *testing.T) {

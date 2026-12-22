@@ -30,10 +30,12 @@ type WorkflowDTO struct {
 	Style string `json:"style,omitempty"`
 	// Source records where the workflow definition came from ("manual" |
 	// "github"); SourcePath is the repo-relative file for synced workflows.
-	Source     string    `json:"source,omitempty"`
-	SourcePath string    `json:"source_path,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	Source     string `json:"source,omitempty"`
+	SourcePath string `json:"source_path,omitempty"`
+	// AutoApproveForkCI is the workflow-scoped GitHub Actions approval opt-in.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type WorkspaceDTO struct {
@@ -68,6 +70,9 @@ type RepositoryDTO struct {
 	Name                   string                       `json:"name"`
 	SourceType             string                       `json:"source_type"`
 	LocalPath              string                       `json:"local_path"`
+	LastUsedAt             *time.Time                   `json:"last_used_at,omitempty"`
+	ManagedClone           bool                         `json:"managed_clone"`
+	TaskWorktree           bool                         `json:"task_worktree"`
 	Provider               string                       `json:"provider"`
 	ProviderRepoID         string                       `json:"provider_repo_id"`
 	ProviderHost           string                       `json:"provider_host"`
@@ -160,21 +165,22 @@ type ExecutorDTO struct {
 }
 
 type ExecutorProfileDTO struct {
-	OwnerUserID   string                   `json:"owner_user_id"`
-	ID            string                   `json:"id"`
-	ExecutorID    string                   `json:"executor_id"`
-	ExecutorType  string                   `json:"executor_type,omitempty"`
-	ExecutorName  string                   `json:"executor_name,omitempty"`
-	Name          string                   `json:"name"`
-	McpPolicy     string                   `json:"mcp_policy,omitempty"`
-	Config        map[string]string        `json:"config,omitempty"`
-	SecretFields  map[string]bool          `json:"secret_fields,omitempty"`
-	Provider      *models.ExecutorProvider `json:"provider,omitempty"`
-	PrepareScript string                   `json:"prepare_script"`
-	CleanupScript string                   `json:"cleanup_script"`
-	EnvVars       []models.ProfileEnvVar   `json:"env_vars,omitempty"`
-	CreatedAt     time.Time                `json:"created_at"`
-	UpdatedAt     time.Time                `json:"updated_at"`
+	OwnerUserID      string                   `json:"owner_user_id"`
+	ID               string                   `json:"id"`
+	ExecutorID       string                   `json:"executor_id"`
+	ExecutorType     string                   `json:"executor_type,omitempty"`
+	ExecutorName     string                   `json:"executor_name,omitempty"`
+	Name             string                   `json:"name"`
+	McpPolicy        string                   `json:"mcp_policy,omitempty"`
+	Config           map[string]string        `json:"config,omitempty"`
+	SecretFields     map[string]bool          `json:"secret_fields,omitempty"`
+	Provider         *models.ExecutorProvider `json:"provider,omitempty"`
+	RecoveryEstimate *RecoveryEstimateDTO     `json:"recovery_estimate,omitempty"`
+	PrepareScript    string                   `json:"prepare_script"`
+	CleanupScript    string                   `json:"cleanup_script"`
+	EnvVars          []models.ProfileEnvVar   `json:"env_vars,omitempty"`
+	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
 }
 
 type ListExecutorProfilesResponse struct {
@@ -196,35 +202,43 @@ type EnvironmentDTO struct {
 }
 
 type TaskDTO struct {
-	ID                          string                         `json:"id"`
-	WorkspaceID                 string                         `json:"workspace_id"`
-	InitialWorkspaceLayout      string                         `json:"initial_workspace_layout,omitempty"`
-	WorkflowID                  string                         `json:"workflow_id"`
-	WorkflowStepID              string                         `json:"workflow_step_id"`
-	WorkflowAgentOverrides      *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                       string                         `json:"title"`
-	Description                 string                         `json:"description"`
-	State                       v1.TaskState                   `json:"state"`
-	Priority                    string                         `json:"priority"`
-	WIPAdmitted                 bool                           `json:"wip_admitted"`
-	QueuedForStepID             string                         `json:"queued_for_step_id,omitempty"`
-	QueuedAt                    *time.Time                     `json:"queued_at,omitempty"`
-	Repositories                []TaskRepositoryDTO            `json:"repositories,omitempty"`
-	WorkspaceFolders            []TaskWorkspaceFolderDTO       `json:"workspace_folders,omitempty"`
-	Position                    int                            `json:"position"`
-	PrimarySessionID            *string                        `json:"primary_session_id,omitempty"`
-	SessionCount                *int                           `json:"session_count,omitempty"`
-	ReviewStatus                models.ReviewStatus            `json:"review_status,omitempty"`
-	PrimaryExecutorID           *string                        `json:"primary_executor_id,omitempty"`
-	PrimaryExecutorProfileID    *string                        `json:"primary_executor_profile_id,omitempty"`
-	PrimaryExecutorType         *string                        `json:"primary_executor_type,omitempty"`
-	PrimaryExecutorName         *string                        `json:"primary_executor_name,omitempty"`
-	PrimaryAgentName            *string                        `json:"primary_agent_name,omitempty"`
-	PrimaryAgentProfileID       *string                        `json:"primary_agent_profile_id,omitempty"`
-	PrimaryWorkingDirectory     *string                        `json:"primary_working_directory,omitempty"`
-	PrimarySessionState         *string                        `json:"primary_session_state,omitempty"`
-	PrimarySessionPendingAction *string                        `json:"primary_session_pending_action"`
-	TaskPendingAction           *string                        `json:"task_pending_action"`
+	ExecutionGrade         string                         `json:"execution_grade"`
+	ID                     string                         `json:"id"`
+	WorkspaceID            string                         `json:"workspace_id"`
+	InitialWorkspaceLayout string                         `json:"initial_workspace_layout,omitempty"`
+	WorkflowID             string                         `json:"workflow_id"`
+	WorkflowStepID         string                         `json:"workflow_step_id"`
+	WorkflowAgentOverrides *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
+	Title                  string                         `json:"title"`
+	Description            string                         `json:"description"`
+	// Projection is "summary" only on bounded list projections. It is omitted
+	// on canonical single-task records.
+	Projection string `json:"projection,omitempty"`
+	// DescriptionTruncated is true only when Projection is "summary" and the
+	// 512-rune description prefix omitted characters.
+	DescriptionTruncated        bool                     `json:"description_truncated,omitempty"`
+	FlagNote                    string                   `json:"flag_note"`
+	State                       v1.TaskState             `json:"state"`
+	Priority                    string                   `json:"priority"`
+	WIPAdmitted                 bool                     `json:"wip_admitted"`
+	QueuedForStepID             string                   `json:"queued_for_step_id,omitempty"`
+	QueuedAt                    *time.Time               `json:"queued_at,omitempty"`
+	Repositories                []TaskRepositoryDTO      `json:"repositories,omitempty"`
+	WorkspaceFolders            []TaskWorkspaceFolderDTO `json:"workspace_folders,omitempty"`
+	Position                    int                      `json:"position"`
+	PrimarySessionID            *string                  `json:"primary_session_id,omitempty"`
+	SessionCount                *int                     `json:"session_count,omitempty"`
+	ReviewStatus                models.ReviewStatus      `json:"review_status,omitempty"`
+	PrimaryExecutorID           *string                  `json:"primary_executor_id,omitempty"`
+	PrimaryExecutorProfileID    *string                  `json:"primary_executor_profile_id,omitempty"`
+	PrimaryExecutorType         *string                  `json:"primary_executor_type,omitempty"`
+	PrimaryExecutorName         *string                  `json:"primary_executor_name,omitempty"`
+	PrimaryAgentName            *string                  `json:"primary_agent_name,omitempty"`
+	PrimaryAgentProfileID       *string                  `json:"primary_agent_profile_id,omitempty"`
+	PrimaryWorkingDirectory     *string                  `json:"primary_working_directory,omitempty"`
+	PrimarySessionState         *string                  `json:"primary_session_state,omitempty"`
+	PrimarySessionPendingAction *string                  `json:"primary_session_pending_action"`
+	TaskPendingAction           *string                  `json:"task_pending_action"`
 	// ForegroundActivity is the task-level MOST-ACTIVE-WINS activity aggregate
 	// across the task's sessions: "generating" when
 	// any session is generating, "background" when none is generating but at
@@ -237,6 +251,8 @@ type TaskDTO struct {
 	ActiveSubagentCount int                    `json:"active_subagent_count"`
 	IsRemoteExecutor    bool                   `json:"is_remote_executor,omitempty"`
 	ParentID            string                 `json:"parent_id,omitempty"`
+	AgentProjectID      string                 `json:"agent_project_id,omitempty"`
+	AgentProjectTier    string                 `json:"agent_project_tier,omitempty"`
 	Autopilot           bool                   `json:"autopilot"`
 	ArchivedAt          *time.Time             `json:"archived_at,omitempty"`
 	CreatedAt           time.Time              `json:"created_at"`
@@ -245,7 +261,10 @@ type TaskDTO struct {
 	// Interrupted reports that the task's session was mid-turn when the backend
 	// died and has not been resumed since. Derived from the interrupted_at
 	// metadata key at DTO conversion time (see FromTaskWithSessionInfo).
-	Interrupted bool `json:"interrupted,omitempty"`
+	Interrupted bool `json:"interrupted"`
+	// InterruptionStamp identifies the warning read by the caller so dismissal
+	// cannot clear a later interruption that replaced it.
+	InterruptionStamp string `json:"interruption_stamp"`
 	// AutoStartFailed reports that a workflow step's auto_start_agent on_enter
 	// action failed to launch a run for this task. Derived from the
 	// auto_start_failed metadata key at DTO conversion time (see
@@ -268,7 +287,8 @@ type TaskDTO struct {
 	DependsOn []TaskDependencyRefDTO `json:"depends_on,omitempty"`
 	// Blocks lists direct dependents so the dependency chip can render both
 	// directions without a second round trip.
-	Blocks []TaskDependencyRefDTO `json:"blocks,omitempty"`
+	Blocks  []TaskDependencyRefDTO `json:"blocks,omitempty"`
+	Related []TaskDependencyRefDTO `json:"related,omitempty"`
 	// StartWhenUnblocked reports that a launch intent is waiting on dependency
 	// resolution. Read-only here; set through the create request or the picker.
 	StartWhenUnblocked bool `json:"start_when_unblocked,omitempty"`
@@ -411,31 +431,44 @@ type SessionRecoveryBlockDTO struct {
 }
 
 type TaskSessionDTO struct {
-	ID                 string `json:"id"`
-	TaskID             string `json:"task_id"`
-	QueueIncarnationID string `json:"queue_incarnation_id"`
+	DefaultSessionID            string `json:"default_session_id,omitempty"`
+	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
+	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
+	ID                          string `json:"id"`
+	TaskID                      string `json:"task_id"`
+	QueueIncarnationID          string `json:"queue_incarnation_id"`
 	// Name is the user-supplied session tab label. Serialized without
 	// omitempty so a cleared name ("") overwrites stale client state.
-	Name               string `json:"name"`
-	AgentExecutionID   string `json:"agent_execution_id,omitempty"`
-	ContainerID        string `json:"container_id,omitempty"`
-	AgentProfileID     string `json:"agent_profile_id,omitempty"`
-	ExecutionProfileID string `json:"execution_profile_id,omitempty"`
-	RouteGeneration    int64  `json:"route_generation,omitempty"`
-	RouteState         string `json:"route_state,omitempty"`
-	RouteReason        string `json:"route_reason,omitempty"`
-	ExecutorID         string `json:"executor_id,omitempty"`
-	ExecutorProfileID  string `json:"executor_profile_id,omitempty"`
-	EnvironmentID      string `json:"environment_id,omitempty"`
-	RepositoryID       string `json:"repository_id,omitempty"`
-	BaseBranch         string `json:"base_branch,omitempty"`
-	BaseCommitSHA      string `json:"base_commit_sha,omitempty"`
-	WorktreeID         string `json:"worktree_id,omitempty"`
-	WorktreePath       string `json:"worktree_path,omitempty"`
-	WorktreeBranch     string `json:"worktree_branch,omitempty"`
+	Name             string `json:"name"`
+	AgentExecutionID string `json:"agent_execution_id,omitempty"`
+	ContainerID      string `json:"container_id,omitempty"`
+	// ExecutionRuntime is the observed runtime recorded for the same
+	// executors_running row as AgentExecutionID/ContainerID. Null means
+	// unknown; it is never inferred from the selected executor.
+	ExecutionRuntime      *string `json:"execution_runtime"`
+	AgentProfileID        string  `json:"agent_profile_id,omitempty"`
+	ExecutionProfileID    string  `json:"execution_profile_id,omitempty"`
+	RuntimeAdapterVersion string  `json:"runtime_adapter_version,omitempty"`
+	RouteGeneration       int64   `json:"route_generation,omitempty"`
+	RouteState            string  `json:"route_state,omitempty"`
+	RouteReason           string  `json:"route_reason,omitempty"`
+	ExecutorID            string  `json:"executor_id,omitempty"`
+	ExecutorName          string  `json:"executor_name,omitempty"`
+	ExecutorProfileID     string  `json:"executor_profile_id,omitempty"`
+	ExecutorProfileName   string  `json:"executor_profile_name,omitempty"`
+	EnvironmentID         string  `json:"environment_id,omitempty"`
+	RepositoryID          string  `json:"repository_id,omitempty"`
+	BaseBranch            string  `json:"base_branch,omitempty"`
+	BaseCommitSHA         string  `json:"base_commit_sha,omitempty"`
+	WorktreeID            string  `json:"worktree_id,omitempty"`
+	WorktreePath          string  `json:"worktree_path,omitempty"`
+	WorktreeBranch        string  `json:"worktree_branch,omitempty"`
 	// WorkspacePath is the effective task root used by Files and chat links;
 	// WorktreePath remains the flattened primary repository path.
 	WorkspacePath string `json:"workspace_path,omitempty"`
+	// AgentWorkspacePath is the confirmed native-session working directory used
+	// as the base for repository-relative chat links. Null means unknown.
+	AgentWorkspacePath *string `json:"agent_workspace_path"`
 	// Worktrees lists all session worktrees (one per repo on multi-repo tasks);
 	// the flattened Worktree* fields above carry only the first for backward
 	// compatibility. Entries use the stable session-worktree wire shape
@@ -477,6 +510,9 @@ type TaskSessionDTO struct {
 	// RuntimeStorageHealth mirrors the lifecycle-owned advisory capacity
 	// projection. It is never persisted and stays absent for older sources.
 	RuntimeStorageHealth *RuntimeStorageHealthDTO `json:"runtime_storage_health,omitempty"`
+	// RecoverySummary mirrors the verified remote continuity projection. It is
+	// revisioned by backend generation and never persisted in this shape.
+	RecoverySummary *RecoverySummaryDTO `json:"recovery_summary,omitempty"`
 	// SupportsSteering is true when a send right now would be delivered into the
 	// still-generating turn (mid-turn steering) rather than blocked/queued.
 	// Derived live at serialization from the connected agent's negotiated
@@ -492,6 +528,11 @@ type TaskSessionDTO struct {
 	// the newest message the frontend has marked as read. Used by the
 	// transcript to position the unread ("New") divider.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning. Omitted when never observed so a
+	// partial session merge never clears a live value.
+	CopilotManagedPluginsWarningAt *time.Time             `json:"copilot_managed_plugins_warning_at,omitempty"`
+	SessionNotices                 []models.SessionNotice `json:"session_notices,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -563,6 +604,9 @@ func EnrichSessionRecoveryBlocks(
 	if generation == nil || generation.Generation < 1 {
 		return nil
 	}
+	if generation.AdapterVersion != "" {
+		result.RuntimeAdapterVersion = generation.AdapterVersion
+	}
 	blocks, err := reader.ListOpenSessionRecoveryBlocks(ctx, session.ID, incarnationID, generation.Generation)
 	if err != nil {
 		return err
@@ -611,31 +655,44 @@ func WorkspaceRecoveryFromOperation(
 // TaskSessionSummaryDTO is a lightweight version of TaskSessionDTO without snapshot fields.
 // Used for list endpoints where snapshots are not needed, reducing response size by ~40-60%.
 type TaskSessionSummaryDTO struct {
-	ID                 string `json:"id"`
-	TaskID             string `json:"task_id"`
-	QueueIncarnationID string `json:"queue_incarnation_id"`
+	DefaultSessionID            string `json:"default_session_id"`
+	AdmittedExecutionGrade      string `json:"admitted_execution_grade"`
+	AdmittedExecutionGradeKnown bool   `json:"admitted_execution_grade_known"`
+	ID                          string `json:"id"`
+	TaskID                      string `json:"task_id"`
+	QueueIncarnationID          string `json:"queue_incarnation_id"`
 	// Name is the user-supplied session tab label. Serialized without
 	// omitempty so a cleared name ("") overwrites stale client state.
-	Name               string `json:"name"`
-	AgentExecutionID   string `json:"agent_execution_id,omitempty"`
-	ContainerID        string `json:"container_id,omitempty"`
-	AgentProfileID     string `json:"agent_profile_id,omitempty"`
-	ExecutionProfileID string `json:"execution_profile_id,omitempty"`
-	RouteGeneration    int64  `json:"route_generation,omitempty"`
-	RouteState         string `json:"route_state,omitempty"`
-	RouteReason        string `json:"route_reason,omitempty"`
-	ExecutorID         string `json:"executor_id,omitempty"`
-	ExecutorProfileID  string `json:"executor_profile_id,omitempty"`
-	EnvironmentID      string `json:"environment_id,omitempty"`
-	RepositoryID       string `json:"repository_id,omitempty"`
-	BaseBranch         string `json:"base_branch,omitempty"`
-	BaseCommitSHA      string `json:"base_commit_sha,omitempty"`
-	WorktreeID         string `json:"worktree_id,omitempty"`
-	WorktreePath       string `json:"worktree_path,omitempty"`
-	WorktreeBranch     string `json:"worktree_branch,omitempty"`
+	Name             string `json:"name"`
+	AgentExecutionID string `json:"agent_execution_id,omitempty"`
+	ContainerID      string `json:"container_id,omitempty"`
+	// ExecutionRuntime is the observed runtime recorded for the same
+	// executors_running row as AgentExecutionID/ContainerID. Null means
+	// unknown; it is never inferred from the selected executor.
+	ExecutionRuntime      *string `json:"execution_runtime"`
+	AgentProfileID        string  `json:"agent_profile_id,omitempty"`
+	ExecutionProfileID    string  `json:"execution_profile_id,omitempty"`
+	RuntimeAdapterVersion string  `json:"runtime_adapter_version,omitempty"`
+	RouteGeneration       int64   `json:"route_generation,omitempty"`
+	RouteState            string  `json:"route_state,omitempty"`
+	RouteReason           string  `json:"route_reason,omitempty"`
+	ExecutorID            string  `json:"executor_id,omitempty"`
+	ExecutorName          string  `json:"executor_name,omitempty"`
+	ExecutorProfileID     string  `json:"executor_profile_id,omitempty"`
+	ExecutorProfileName   string  `json:"executor_profile_name,omitempty"`
+	EnvironmentID         string  `json:"environment_id,omitempty"`
+	RepositoryID          string  `json:"repository_id,omitempty"`
+	BaseBranch            string  `json:"base_branch,omitempty"`
+	BaseCommitSHA         string  `json:"base_commit_sha,omitempty"`
+	WorktreeID            string  `json:"worktree_id,omitempty"`
+	WorktreePath          string  `json:"worktree_path,omitempty"`
+	WorktreeBranch        string  `json:"worktree_branch,omitempty"`
 	// WorkspacePath is the effective task root used by Files and chat links;
 	// WorktreePath remains the flattened primary repository path.
 	WorkspacePath string `json:"workspace_path,omitempty"`
+	// AgentWorkspacePath is the confirmed native-session working directory used
+	// as the base for repository-relative chat links. Null means unknown.
+	AgentWorkspacePath *string `json:"agent_workspace_path"`
 	// Worktrees lists all session worktrees (one per repo on multi-repo tasks);
 	// the flattened Worktree* fields above carry only the first for backward
 	// compatibility. Entries use the stable session-worktree wire shape.
@@ -662,6 +719,8 @@ type TaskSessionSummaryDTO struct {
 	// RuntimeStorageHealth mirrors the lifecycle-owned advisory capacity
 	// projection. It is never persisted and stays absent for older sources.
 	RuntimeStorageHealth *RuntimeStorageHealthDTO `json:"runtime_storage_health,omitempty"`
+	// RecoverySummary mirrors the revisioned remote continuity projection.
+	RecoverySummary *RecoverySummaryDTO `json:"recovery_summary,omitempty"`
 	// SupportsSteering mirrors TaskSessionDTO.SupportsSteering for list endpoints.
 	SupportsSteering bool `json:"supports_steering,omitempty"`
 	// PendingAction is the compact per-session projection used when the
@@ -830,6 +889,17 @@ type LocalRepositoryStatusResponse struct {
 	DirtyFiles    []string `json:"dirty_files"`
 }
 
+// LocalRepositoryCloneSourceResponse is the safe, read-only origin inspection
+// used before a local checkout is offered to a remote executor.
+type LocalRepositoryCloneSourceResponse struct {
+	Ready         bool        `json:"ready"`
+	Origin        string      `json:"origin,omitempty"`
+	Reason        string      `json:"reason,omitempty"`
+	CurrentBranch string      `json:"current_branch,omitempty"`
+	DefaultBranch string      `json:"default_branch,omitempty"`
+	Branches      []BranchDTO `json:"branches"`
+}
+
 type LocalRepositoryDTO struct {
 	Path          string `json:"path"`
 	Name          string `json:"name"`
@@ -888,19 +958,20 @@ func FromWorkflow(workflow *models.Workflow) WorkflowDTO {
 	}
 
 	return WorkflowDTO{
-		ID:             workflow.ID,
-		WorkspaceID:    workflow.WorkspaceID,
-		Name:           workflow.Name,
-		Description:    description,
-		Prompt:         prompt,
-		AgentProfileID: workflow.AgentProfileID,
-		SortOrder:      workflow.SortOrder,
-		Hidden:         workflow.Hidden,
-		Style:          workflow.Style,
-		Source:         workflow.Source,
-		SourcePath:     workflow.SourcePath,
-		CreatedAt:      workflow.CreatedAt,
-		UpdatedAt:      workflow.UpdatedAt,
+		ID:                workflow.ID,
+		WorkspaceID:       workflow.WorkspaceID,
+		Name:              workflow.Name,
+		Description:       description,
+		Prompt:            prompt,
+		AgentProfileID:    workflow.AgentProfileID,
+		SortOrder:         workflow.SortOrder,
+		Hidden:            workflow.Hidden,
+		Style:             workflow.Style,
+		Source:            workflow.Source,
+		SourcePath:        workflow.SourcePath,
+		AutoApproveForkCI: workflow.AutoApproveForkCI,
+		CreatedAt:         workflow.CreatedAt,
+		UpdatedAt:         workflow.UpdatedAt,
 	}
 }
 
@@ -951,6 +1022,9 @@ func FromRepository(repository *models.Repository) RepositoryDTO {
 		Name:                   repository.Name,
 		SourceType:             repository.SourceType,
 		LocalPath:              repository.LocalPath,
+		LastUsedAt:             repository.LastUsedAt,
+		ManagedClone:           repository.ManagedClone,
+		TaskWorktree:           repository.TaskWorktree,
 		Provider:               repository.Provider,
 		ProviderRepoID:         repository.ProviderRepoID,
 		ProviderHost:           repository.ProviderHost,
@@ -1055,6 +1129,9 @@ func FromExecutorProfileWithExecutor(profile *models.ExecutorProfile, executor *
 		d.ExecutorType = string(executor.Type)
 		d.ExecutorName = executor.Name
 		d.Provider = executor.Provider
+	}
+	if profile != nil {
+		d.RecoveryEstimate = RecoveryEstimateFor(profile, executor)
 	}
 	return d
 }
@@ -1173,8 +1250,10 @@ func FromTaskWithSessionInfo(
 		WorkflowAgentOverrides:      workflowAgentOverrides,
 		Title:                       task.Title,
 		Description:                 task.Description,
+		FlagNote:                    task.FlagNote,
 		State:                       task.State,
 		Priority:                    task.Priority,
+		ExecutionGrade:              task.ExecutionGrade,
 		WIPAdmitted:                 task.WIPAdmitted,
 		QueuedForStepID:             task.QueuedForStepID,
 		QueuedAt:                    task.QueuedAt,
@@ -1195,12 +1274,15 @@ func FromTaskWithSessionInfo(
 		PrimarySessionPendingAction: primarySessionPendingAction,
 		IsRemoteExecutor:            primaryExecutorType != nil && models.IsRemoteExecutorType(models.ExecutorType(*primaryExecutorType)),
 		ParentID:                    task.ParentID,
+		AgentProjectID:              task.AgentProjectID,
+		AgentProjectTier:            task.AgentProjectTier,
 		Autopilot:                   task.Autopilot,
 		ArchivedAt:                  task.ArchivedAt,
 		CreatedAt:                   task.CreatedAt,
 		UpdatedAt:                   task.UpdatedAt,
 		Metadata:                    models.PublicTaskMetadata(task.Metadata),
 		Interrupted:                 task.Metadata[models.MetaKeyInterruptedAt] != nil,
+		InterruptionStamp:           models.TaskInterruptionStamp(task.ID, task.Metadata),
 		AutoStartFailed:             task.Metadata[models.MetaKeyAutoStartFailed] != nil,
 		WorkspaceOrphaned:           models.WorkspaceOrphaned(task.Metadata),
 		// RunnerEditable/RunnerIneligibleReason default fail-closed: a caller
@@ -1224,38 +1306,64 @@ func FromTaskWithSessionInfo(
 	}
 }
 
+// agentWorkspacePathPtr projects an empty native-workspace projection as an
+// explicit null so a full response can clear a stale client value.
+func agentWorkspacePathPtr(path string) *string {
+	if path == "" {
+		return nil
+	}
+	return &path
+}
+
+// observedExecutionRuntimePtr projects an unknown observed runtime as an
+// explicit null. It is never derived from the selected executor.
+func observedExecutionRuntimePtr(runtime string) *string {
+	if runtime == "" {
+		return nil
+	}
+	return &runtime
+}
+
 // FromTaskSessionSummary converts a session model to a summary DTO (no snapshot fields).
 func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 	result := TaskSessionSummaryDTO{
-		ID:                 session.ID,
-		TaskID:             session.TaskID,
-		QueueIncarnationID: session.QueueIncarnationID,
-		Name:               session.Name,
-		AgentExecutionID:   session.AgentExecutionID,
-		ContainerID:        session.ContainerID,
-		AgentProfileID:     session.AgentProfileID,
-		ExecutionProfileID: session.ExecutionProfileID,
-		RouteGeneration:    session.RouteGeneration,
-		RouteState:         session.RouteState,
-		RouteReason:        session.RouteReason,
-		ExecutorID:         session.ExecutorID,
-		ExecutorProfileID:  session.ExecutorProfileID,
-		EnvironmentID:      session.EnvironmentID,
-		RepositoryID:       session.RepositoryID,
-		BaseBranch:         session.BaseBranch,
-		BaseCommitSHA:      session.BaseCommitSHA,
-		WorkspacePath:      session.WorkspacePath,
-		State:              session.State,
-		ErrorMessage:       session.ErrorMessage,
-		Metadata:           session.Metadata,
-		StartedAt:          session.StartedAt,
-		CompletedAt:        session.CompletedAt,
-		UpdatedAt:          session.UpdatedAt,
-		IsPrimary:          session.IsPrimary,
-		IsPassthrough:      session.IsPassthrough,
-		ReviewStatus:       session.ReviewStatus,
-		TaskEnvironmentID:  session.TaskEnvironmentID,
-		LastReadMessageID:  session.LastReadMessageID,
+		DefaultSessionID:            session.DefaultSessionID,
+		ID:                          session.ID,
+		TaskID:                      session.TaskID,
+		QueueIncarnationID:          session.QueueIncarnationID,
+		Name:                        session.Name,
+		AgentExecutionID:            session.AgentExecutionID,
+		ContainerID:                 session.ContainerID,
+		ExecutionRuntime:            observedExecutionRuntimePtr(session.ExecutionRuntime),
+		AgentProfileID:              session.AgentProfileID,
+		ExecutionProfileID:          session.ExecutionProfileID,
+		RuntimeAdapterVersion:       models.ACPAdapterVersionForNativeSession(session.Metadata, session.DownstreamACPSessionID),
+		RouteGeneration:             session.RouteGeneration,
+		RouteState:                  session.RouteState,
+		RouteReason:                 session.RouteReason,
+		ExecutorID:                  session.ExecutorID,
+		ExecutorName:                sessionExecutorSnapshotName(session, "executor_name"),
+		ExecutorProfileID:           session.ExecutorProfileID,
+		ExecutorProfileName:         sessionExecutorSnapshotName(session, "executor_profile_name"),
+		EnvironmentID:               session.EnvironmentID,
+		RepositoryID:                session.RepositoryID,
+		BaseBranch:                  session.BaseBranch,
+		BaseCommitSHA:               session.BaseCommitSHA,
+		WorkspacePath:               session.WorkspacePath,
+		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
+		State:                       session.State,
+		ErrorMessage:                session.ErrorMessage,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
+		StartedAt:                   session.StartedAt,
+		CompletedAt:                 session.CompletedAt,
+		UpdatedAt:                   session.UpdatedAt,
+		IsPrimary:                   session.IsPrimary,
+		IsPassthrough:               session.IsPassthrough,
+		ReviewStatus:                session.ReviewStatus,
+		TaskEnvironmentID:           session.TaskEnvironmentID,
+		LastReadMessageID:           session.LastReadMessageID,
+		AdmittedExecutionGrade:      session.AdmittedExecutionGrade,
+		AdmittedExecutionGradeKnown: session.AdmittedExecutionGradeKnown,
 	}
 	if worktrees := session.WorktreesAPI(); len(worktrees) > 0 {
 		result.WorktreeID = session.Worktrees[0].WorktreeID
@@ -1266,6 +1374,14 @@ func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 	return result
 }
 
+func sessionExecutorSnapshotName(session *models.TaskSession, key string) string {
+	if session == nil || session.ExecutorSnapshot == nil {
+		return ""
+	}
+	name, _ := session.ExecutorSnapshot[key].(string)
+	return name
+}
+
 // FromTaskSessionSummaryObservation converts a bounded repository projection
 // to the existing compact session DTO without widening it with rich fields.
 func FromTaskSessionSummaryObservation(observation *models.TaskSessionSummaryObservation) TaskSessionSummaryDTO {
@@ -1274,45 +1390,52 @@ func FromTaskSessionSummaryObservation(observation *models.TaskSessionSummaryObs
 
 func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 	result := TaskSessionDTO{
-		ID:                   session.ID,
-		TaskID:               session.TaskID,
-		QueueIncarnationID:   session.QueueIncarnationID,
-		Name:                 session.Name,
-		AgentExecutionID:     session.AgentExecutionID,
-		ContainerID:          session.ContainerID,
-		AgentProfileID:       session.AgentProfileID,
-		ExecutionProfileID:   session.ExecutionProfileID,
-		RouteGeneration:      session.RouteGeneration,
-		RouteState:           session.RouteState,
-		RouteReason:          session.RouteReason,
-		ExecutorID:           session.ExecutorID,
-		ExecutorProfileID:    session.ExecutorProfileID,
-		EnvironmentID:        session.EnvironmentID,
-		RepositoryID:         session.RepositoryID,
-		BaseBranch:           session.BaseBranch,
-		BaseCommitSHA:        session.BaseCommitSHA,
-		WorkspacePath:        session.WorkspacePath,
-		State:                session.State,
-		ErrorMessage:         session.ErrorMessage,
-		Metadata:             session.Metadata,
-		AgentProfileSnapshot: session.AgentProfileSnapshot,
-		ExecutorSnapshot:     session.ExecutorSnapshot,
-		EnvironmentSnapshot:  session.EnvironmentSnapshot,
-		RepositorySnapshot:   session.RepositorySnapshot,
-		StartedAt:            session.StartedAt,
-		CompletedAt:          session.CompletedAt,
-		UpdatedAt:            session.UpdatedAt,
+		ID:                          session.ID,
+		TaskID:                      session.TaskID,
+		QueueIncarnationID:          session.QueueIncarnationID,
+		Name:                        session.Name,
+		AgentExecutionID:            session.AgentExecutionID,
+		ContainerID:                 session.ContainerID,
+		ExecutionRuntime:            observedExecutionRuntimePtr(session.ExecutionRuntime),
+		AgentProfileID:              session.AgentProfileID,
+		ExecutionProfileID:          session.ExecutionProfileID,
+		RouteGeneration:             session.RouteGeneration,
+		RouteState:                  session.RouteState,
+		RouteReason:                 session.RouteReason,
+		ExecutorID:                  session.ExecutorID,
+		ExecutorName:                sessionExecutorSnapshotName(session, "executor_name"),
+		ExecutorProfileID:           session.ExecutorProfileID,
+		ExecutorProfileName:         sessionExecutorSnapshotName(session, "executor_profile_name"),
+		EnvironmentID:               session.EnvironmentID,
+		RepositoryID:                session.RepositoryID,
+		BaseBranch:                  session.BaseBranch,
+		BaseCommitSHA:               session.BaseCommitSHA,
+		WorkspacePath:               session.WorkspacePath,
+		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
+		State:                       session.State,
+		ErrorMessage:                session.ErrorMessage,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
+		AgentProfileSnapshot:        session.AgentProfileSnapshot,
+		ExecutorSnapshot:            session.ExecutorSnapshot,
+		EnvironmentSnapshot:         session.EnvironmentSnapshot,
+		RepositorySnapshot:          session.RepositorySnapshot,
+		StartedAt:                   session.StartedAt,
+		CompletedAt:                 session.CompletedAt,
+		UpdatedAt:                   session.UpdatedAt,
+		AdmittedExecutionGrade:      session.AdmittedExecutionGrade,
+		AdmittedExecutionGradeKnown: session.AdmittedExecutionGradeKnown,
 		// Workflow fields
-		IsPrimary:             session.IsPrimary,
-		IsPassthrough:         session.IsPassthrough,
-		ReviewStatus:          session.ReviewStatus,
-		TaskEnvironmentID:     session.TaskEnvironmentID,
-		SessionRecoveryBlocks: []SessionRecoveryBlockDTO{},
-		LastReadMessageID:     session.LastReadMessageID,
-		CostSubcents:          session.CostSubcents,
-		TokensIn:              session.TokensIn,
-		TokensCachedIn:        session.TokensCachedIn,
-		TokensOut:             session.TokensOut,
+		IsPrimary:                      session.IsPrimary,
+		IsPassthrough:                  session.IsPassthrough,
+		ReviewStatus:                   session.ReviewStatus,
+		TaskEnvironmentID:              session.TaskEnvironmentID,
+		SessionRecoveryBlocks:          []SessionRecoveryBlockDTO{},
+		LastReadMessageID:              session.LastReadMessageID,
+		CopilotManagedPluginsWarningAt: session.CopilotManagedPluginsWarningAt,
+		CostSubcents:                   session.CostSubcents,
+		TokensIn:                       session.TokensIn,
+		TokensCachedIn:                 session.TokensCachedIn,
+		TokensOut:                      session.TokensOut,
 	}
 	if worktrees := session.WorktreesAPI(); len(worktrees) > 0 {
 		result.WorktreeID = session.Worktrees[0].WorktreeID
@@ -1463,11 +1586,12 @@ type StepActionDTO struct {
 
 // MoveTaskResponse includes the task and the target workflow step info
 type MoveTaskResponse struct {
-	Task                  TaskDTO                    `json:"task"`
-	WorkflowStep          WorkflowStepDTO            `json:"workflow_step"`
-	WorkflowEntryIdentity string                     `json:"workflow_entry_identity,omitempty"`
-	MoveID                string                     `json:"move_id,omitempty"`
-	EntryOptions          *workflowmove.EntryOptions `json:"entry_options,omitempty"`
+	Task                     TaskDTO                    `json:"task"`
+	WorkflowStep             WorkflowStepDTO            `json:"workflow_step"`
+	WorkflowEntryIdentity    string                     `json:"workflow_entry_identity,omitempty"`
+	WorkflowFocusDisposition string                     `json:"workflow_focus_disposition,omitempty"`
+	MoveID                   string                     `json:"move_id,omitempty"`
+	EntryOptions             *workflowmove.EntryOptions `json:"entry_options,omitempty"`
 	// Disposition reports how an MCP move_task call was resolved: "applied" when
 	// the move committed immediately, or "deferred" when it was recorded to run
 	// at the source session's turn-end. It lets an agent distinguish deferred
@@ -1528,16 +1652,17 @@ func TaskPlanFromModel(plan *models.TaskPlan) *TaskPlanDTO {
 
 // TaskPlanCommentDTO is pending feedback attached to a task's current plan.
 type TaskPlanCommentDTO struct {
-	ID           string    `json:"id"`
-	TaskID       string    `json:"task_id"`
-	PlanID       string    `json:"plan_id"`
-	Body         string    `json:"body"`
-	SelectedText string    `json:"selected_text"`
-	AnchorFrom   int       `json:"anchor_from"`
-	AnchorTo     int       `json:"anchor_to"`
-	Version      int64     `json:"version"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	Attachments  []v1.MessageAttachment `json:"attachments,omitempty"`
+	ID           string                 `json:"id"`
+	TaskID       string                 `json:"task_id"`
+	PlanID       string                 `json:"plan_id"`
+	Body         string                 `json:"body"`
+	SelectedText string                 `json:"selected_text"`
+	AnchorFrom   int                    `json:"anchor_from"`
+	AnchorTo     int                    `json:"anchor_to"`
+	Version      int64                  `json:"version"`
+	CreatedAt    time.Time              `json:"created_at"`
+	UpdatedAt    time.Time              `json:"updated_at"`
 }
 
 // TaskPlanCommentSnapshotDTO is a complete, versioned replacement snapshot.
@@ -1559,7 +1684,8 @@ func TaskPlanCommentSnapshotFromModel(snapshot *models.TaskPlanCommentSnapshot) 
 	}
 	for _, comment := range snapshot.Comments {
 		out.Comments = append(out.Comments, &TaskPlanCommentDTO{
-			ID: comment.ID, TaskID: comment.TaskID, PlanID: comment.PlanID,
+			Attachments: comment.Attachments,
+			ID:          comment.ID, TaskID: comment.TaskID, PlanID: comment.PlanID,
 			Body: comment.Body, SelectedText: comment.SelectedText,
 			AnchorFrom: comment.AnchorFrom, AnchorTo: comment.AnchorTo, Version: comment.Version,
 			CreatedAt: comment.CreatedAt, UpdatedAt: comment.UpdatedAt,

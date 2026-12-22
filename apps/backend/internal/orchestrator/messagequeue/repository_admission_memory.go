@@ -31,15 +31,42 @@ func (r *memoryRepository) LookupQueueAdmission(
 	return r.replayAdmissionLocked(key, fingerprint)
 }
 
-func (r *memoryRepository) AdmitQueueMessage(
+func (r *memoryRepository) LookupQueueAdmissionReceipt(
 	_ context.Context,
+	identity QueueSessionIdentity,
+	clientQueueID string,
+) (*QueueAdmissionReceipt, error) {
+	if err := validateQueueAdmissionReceiptInput(identity, clientQueueID); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// Receipt polling must not bind a session identity. A missing receipt is a
+	// read observation, not an admission that can influence a later send.
+	if existing, ok := r.identities[identity.SessionID]; ok && existing != identity {
+		return nil, ErrSessionIdentityMismatch
+	}
+	key := queueAdmissionKey{
+		TaskID: identity.TaskID, SessionID: identity.SessionID,
+		SessionIncarnationID: identity.SessionIncarnationID, ClientQueueID: clientQueueID,
+	}
+	receipt, ok := r.admissionReceipts[key]
+	if !ok {
+		return nil, nil
+	}
+	return queueAdmissionReceiptProjection(identity, clientQueueID, &receipt), nil
+}
+
+func (r *memoryRepository) AdmitQueueMessage(
+	ctx context.Context,
 	identity QueueSessionIdentity,
 	clientQueueID string,
 	candidate *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 	workflowEntry *WorkflowEntryIdentity,
+	allowedSessionStates []string,
 ) (*QueuedMessage, bool, error) {
 	if workflowEntry != nil {
 		return nil, false, ErrQueueAdmissionUnavailable
@@ -63,6 +90,9 @@ func (r *memoryRepository) AdmitQueueMessage(
 	if replay, found, err := r.replayAdmissionLocked(key, fingerprint); found {
 		return replay, true, err
 	}
+	if err := r.validateRequiredSessionStateLocked(ctx, identity, allowedSessionStates); err != nil {
+		return nil, false, err
+	}
 	if r.queueIDExistsLocked(clientQueueID) {
 		return nil, false, ErrQueueIDConflict
 	}
@@ -71,6 +101,29 @@ func (r *memoryRepository) AdmitQueueMessage(
 	return r.admitNewAdmissionLocked(
 		identity, key, fingerprint, message, claim, maxPerSession, policy,
 	)
+}
+
+func (r *memoryRepository) validateRequiredSessionStateLocked(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	allowedSessionStates []string,
+) error {
+	if len(allowedSessionStates) == 0 {
+		return nil
+	}
+	if r.sessionState == nil {
+		return ErrQueueAdmissionUnavailable
+	}
+	state, err := r.sessionState(ctx, identity.TaskID, identity.SessionID)
+	if err != nil {
+		return err
+	}
+	for _, allowed := range allowedSessionStates {
+		if state == allowed {
+			return nil
+		}
+	}
+	return ErrSessionStateNotAdmissible
 }
 
 func (r *memoryRepository) replayAdmissionLocked(
@@ -105,8 +158,13 @@ func (r *memoryRepository) admitNewAdmissionLocked(
 	message *QueuedMessage,
 	claim *QueueAttachmentClaim,
 	maxPerSession int,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
+	if policy != nil {
+		if err := r.validateAutoMergePolicyLocked(identity, *policy); err != nil {
+			return nil, false, err
+		}
+	}
 	if message.QueuedAt.IsZero() {
 		message.QueuedAt = time.Now().UTC()
 	}
@@ -133,12 +191,12 @@ func (r *memoryRepository) admitFullAdmissionLocked(
 	key queueAdmissionKey,
 	fingerprint string,
 	message *QueuedMessage,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, bool, error) {
-	if policy == nil || !policy.Enabled {
+	if policy == nil || !policy.AutoMerge.Enabled {
 		return nil, false, ErrQueueFull
 	}
-	merged, didMerge, err := r.autoMergeCandidateIntoAboveLocked(message)
+	merged, didMerge, err := r.autoMergeCandidateIntoAboveLocked(message, policy)
 	if err != nil {
 		return nil, false, err
 	}
@@ -151,12 +209,12 @@ func (r *memoryRepository) admitFullAdmissionLocked(
 func (r *memoryRepository) mergeInsertedAdmissionLocked(
 	sessionID string,
 	message *QueuedMessage,
-	policy *AutoMergePolicy,
+	policy *AdmissionPolicy,
 ) (*QueuedMessage, error) {
-	if policy == nil || !policy.Enabled {
+	if policy == nil || !policy.AutoMerge.Enabled {
 		return message, nil
 	}
-	merged, didMerge, err := r.autoMergeIntoAboveLocked(sessionID, message.ID)
+	merged, didMerge, err := r.autoMergeIntoAboveLocked(sessionID, message.ID, policy)
 	if err != nil {
 		return nil, err
 	}
@@ -177,4 +235,34 @@ func (r *memoryRepository) rememberAdmissionLocked(
 	snapshot := queueAdmissionResponseSnapshot(message)
 	r.admissionReceipts[key] = queueAdmissionReceipt{Fingerprint: fingerprint, Message: snapshot}
 	return cloneQueuedMessage(message), false, nil
+}
+
+// The memory repository has no shared task transaction. Its identity-free
+// fallback still folds under the captured admission policy, so in-process edit
+// leases and sorted sender folds apply exactly as they do in SQLite.
+var _ legacyAutoMergePolicyRepository = (*memoryRepository)(nil)
+
+func (r *memoryRepository) autoMergeIntoAbove(_ context.Context, identity *QueueSessionIdentity, sessionID, sourceID string, policy *AdmissionPolicy) (*QueuedMessage, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if identity != nil {
+		if err := r.bindIdentityLocked(*identity); err != nil {
+			return nil, false, err
+		}
+	}
+	return r.autoMergeIntoAboveLocked(sessionID, sourceID, policy)
+}
+
+func (r *memoryRepository) autoMergeCandidateIntoAbove(_ context.Context, identity *QueueSessionIdentity, candidate *QueuedMessage, _ *QueueAttachmentClaim, policy *AdmissionPolicy, workflowEntry *WorkflowEntryIdentity) (*QueuedMessage, bool, error) {
+	if workflowEntry != nil {
+		return nil, false, ErrQueueAdmissionUnavailable
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if identity != nil {
+		if err := r.bindIdentityLocked(*identity); err != nil {
+			return nil, false, err
+		}
+	}
+	return r.autoMergeCandidateIntoAboveLocked(candidate, policy)
 }

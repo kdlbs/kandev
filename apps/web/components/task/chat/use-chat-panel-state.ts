@@ -39,10 +39,15 @@ import type {
 import type { ActiveDocument } from "@/lib/state/slices/ui/types";
 import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
+import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
+import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
+import { readReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
+import { useTaskDescriptionEligibility } from "./use-task-description-eligibility";
 import { hasPendingClarification } from "./types";
+import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
 const EMPTY_CONTEXT_FILES: ContextFile[] = [];
 const PLAN_CONTEXT_PATH = "plan:context";
@@ -352,18 +357,63 @@ export function useCommentsState(
   };
 }
 
+function useConfigurationFeedbackMessages(sessionId: string | null, taskId: string | null) {
+  const rows = useAppStore((state) =>
+    sessionId ? state.configurationFeedback.bySessionId[sessionId] : undefined,
+  );
+  return useMemo(() => {
+    if (!sessionId || !taskId || !rows?.length) return undefined;
+    return rows.map(
+      (row): Message => ({
+        id: row.id,
+        session_id: toSessionId(sessionId),
+        task_id: toTaskId(taskId),
+        author_type: "agent",
+        type: "status",
+        created_at: row.createdAt,
+        content: "",
+        metadata: { configuration_picker_feedback: true },
+      }),
+    );
+  }, [rows, sessionId, taskId]);
+}
+
+function useTurnReplyOutcomes(
+  turns:
+    | Array<{ id: string; metadata?: Record<string, unknown>; completed_at?: string }>
+    | undefined,
+) {
+  return useMemo(() => {
+    if (!turns?.length) return undefined;
+    const outcomes = turns.flatMap((turn) => {
+      const replyOutcome = readReplyOutcome(turn.metadata);
+      return replyOutcome
+        ? [{ turnId: turn.id, replyOutcome, completedAt: turn.completed_at }]
+        : [];
+    });
+    return outcomes.length > 0 ? outcomes : undefined;
+  }, [turns]);
+}
+
+type SessionDataOptions = {
+  taskId: string | null;
+  taskDescription: string | null;
+  detailActive: boolean;
+  isEphemeralSurface: boolean;
+};
+
 function useSessionData(
   resolvedSessionId: string | null,
   session: ReturnType<typeof useSessionState>["session"],
-  taskId: string | null,
-  taskDescription: string | null,
-  detailActive: boolean,
+  options: SessionDataOptions,
 ) {
+  const { taskId, taskDescription, detailActive, isEphemeralSurface } = options;
   const {
     messages,
     isLoading: messagesLoading,
     isInitialMessagesLoading,
     historyRefreshPending,
+    cachedHistoryRefreshPending,
     historyInitialized,
     hasMore: hasOlderMessages,
     historyStatus,
@@ -373,6 +423,7 @@ function useSessionData(
   const turns = useAppStore((state) =>
     resolvedSessionId ? state.turns.bySession[resolvedSessionId] : undefined,
   );
+  const turnReplyOutcomes = useTurnReplyOutcomes(turns);
   const activeTurnId = useAppStore((state) =>
     resolvedSessionId ? (state.turns.activeBySession[resolvedSessionId] ?? null) : null,
   );
@@ -386,23 +437,41 @@ function useSessionData(
     return turns.find((turn) => turn.id === currentTurnId)?.completed_at != null;
   }, [currentTurnId, turns]);
   const lastAgentError = useMemo(() => readLastAgentError(session?.metadata), [session?.metadata]);
+  const isPassthrough = isPassthroughSession(session);
+  const configurationStatusMessages = useConfigurationFeedbackMessages(
+    isPassthrough ? null : resolvedSessionId,
+    taskId,
+  );
+  const noticeSession = isPassthrough ? undefined : (session ?? undefined);
+  const sessionNotices = useSessionNoticeStatusMessages(noticeSession);
+  const localStatusMessages = useMemo(() => {
+    const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
+    return combined.length > 0 ? combined : undefined;
+  }, [configurationStatusMessages, sessionNotices]);
+  const agentCommands = useAppStore((state) =>
+    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
+  );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
+    compactActivity: !isPassthrough,
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
+    taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,
     hasOlderMessages,
+    isPassthrough,
     lastAgentError,
     currentTurnId,
     currentTurnCompleted,
     pendingAction: session?.pending_action,
+    localStatusMessages,
+    turnReplyOutcomes,
+    availableCommands: agentCommands,
+    isEphemeralSurface,
   });
   const { sessionModel, activeModel } = useSessionModel(
     resolvedSessionId,
     session?.agent_profile_id,
   );
   const chatSubmitKey = useAppStore((state) => state.userSettings.chatSubmitKey);
-  const agentCommands = useAppStore((state) =>
-    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
-  );
   const {
     clearAll: clearQueue,
     editEntry: editQueueEntry,
@@ -416,6 +485,7 @@ function useSessionData(
     messagesLoading,
     isInitialMessagesLoading,
     historyRefreshPending,
+    cachedHistoryRefreshPending: messages.length > 0 ? cachedHistoryRefreshPending : undefined,
     historyStatus,
     historyError,
     retryHistory,
@@ -464,6 +534,8 @@ export type UseChatPanelStateOptions = {
   sessionId: string | null;
   taskId?: string | null;
   detailActive?: boolean;
+  /** Quick-chat, config-chat and automation-run surfaces own their feedback. */
+  isEphemeralSurface?: boolean;
   /** Disable Dockview and plan-layout mutations for embedded multi-panel hosts. */
   disableWorkbenchEffects?: boolean;
   onOpenFile?: (path: string, repo?: string) => void;
@@ -474,6 +546,7 @@ export function useChatPanelState({
   sessionId,
   taskId: taskIdHint = null,
   detailActive = true,
+  isEphemeralSurface = false,
   disableWorkbenchEffects = false,
   onOpenFile,
   onOpenFileAtLine,
@@ -516,13 +589,12 @@ export function useChatPanelState({
 
   const contextFilesState = useContextFiles(resolvedSessionId);
   const { contextFiles, removeContextFile, unpinFile } = contextFilesState;
-  const sessionData = useSessionData(
-    resolvedSessionId,
-    sessionState.session,
+  const sessionData = useSessionData(resolvedSessionId, sessionState.session, {
     taskId,
-    sessionState.taskDescription,
+    taskDescription: sessionState.taskDescription,
     detailActive,
-  );
+    isEphemeralSurface,
+  });
   const comments = useCommentsState(resolvedSessionId, taskId);
   const previewFeedbackState = usePreviewFeedback(taskId);
   const planCommentMigration = usePlanCommentMigration(taskId);

@@ -61,7 +61,9 @@ export type SessionEntryRecoveryProxy = {
     message: string,
     scope?: { sessionId?: string },
   ) => void;
+  rejectNextRequest: (action: string, message: string, scope?: { sessionId?: string }) => void;
   releaseRejectedResponses: (action: string) => void;
+  releaseRejectedResponsesOnClick: (action: string, testId: string) => Promise<void>;
   requestCount: (action: string) => number;
   delayedResponseCount: (action: string) => number;
   droppedResponseCount: (action: string) => number;
@@ -213,6 +215,8 @@ function interceptServerResponse(
     return true;
   }
 
+  if (consumeDropRule(context, state.dropRules, state.droppedCounts)) return true;
+
   if (context && consumeHoldRule(context, state.holdRules, state.heldCounts)) {
     const messages = state.heldMessages.get(context.action) ?? [];
     messages.push(message);
@@ -235,7 +239,6 @@ function interceptServerResponse(
     return true;
   }
 
-  if (consumeDropRule(context, state.dropRules, state.droppedCounts)) return true;
   return consumeDelayRule(
     context?.action,
     message,
@@ -269,6 +272,54 @@ function forwardServerMessage(
   }
 }
 
+function rejectionForRequest(
+  context: RequestContext,
+  rules: Map<string, RejectRule>,
+): string | undefined {
+  const rule = rules.get(context.action);
+  if (!rule || (rule.sessionId && rule.sessionId !== context.sessionId)) return undefined;
+  return rule.message;
+}
+
+function refuseClientRequest(
+  socket: WebSocketRoute,
+  requestId: string,
+  context: RequestContext,
+  rules: Map<string, RejectRule>,
+): boolean {
+  const message = rejectionForRequest(context, rules);
+  if (!message) return false;
+  rules.delete(context.action);
+  socket.send(
+    JSON.stringify({
+      id: requestId,
+      action: context.action,
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message },
+    }),
+  );
+  return true;
+}
+
+async function releaseRejectionAfterClick(
+  page: Page,
+  action: string,
+  rules: { releaseOnClick: Set<string>; rejectRules: Map<string, RejectRule> },
+): Promise<void> {
+  if (!rules.releaseOnClick.has(action)) return;
+  const clicked = await page.evaluate((action) => {
+    const flags = (
+      window as Window & {
+        __e2eHistoryRetryClicks?: Record<string, boolean>;
+      }
+    ).__e2eHistoryRetryClicks;
+    return flags?.[action] === true;
+  }, action);
+  if (!clicked) return;
+  rules.rejectRules.delete(action);
+  rules.releaseOnClick.delete(action);
+}
+
 /**
  * Fail, delay, drop, or hold selected gateway responses while forwarding other frames.
  * Rules correlate replies by request id, so the test never relies on
@@ -285,6 +336,7 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
   const rules = new Map<string, DelayRule>();
   const dropRules = new Map<string, DropRule>();
   const rejectRules = new Map<string, RejectRule>();
+  const requestRejectRules = new Map<string, RejectRule>();
   const holdRules = new Map<string, HoldRule>();
   const heldMessages = new Map<string, string[]>();
   const failureMessages = new Map<string, string>();
@@ -303,42 +355,47 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     delayRules: rules,
     delayedCounts,
   };
+  const releaseOnClick = new Set<string>();
 
   await page.routeWebSocket(/\/ws$/, (ws) => {
     sendHeldMessage = (message) => ws.send(message);
     const server = ws.connectToServer();
 
-    ws.onMessage((message) => {
-      if (typeof message === "string") {
-        for (const part of message.split("\n")) {
-          const frame = parseFrame(part.trim());
-          if (
-            frame?.type === "request" &&
-            typeof frame.id === "string" &&
-            typeof frame.action === "string"
-          ) {
-            const context: RequestContext = {
-              action: frame.action,
-              sessionId:
-                typeof frame.payload?.session_id === "string"
-                  ? frame.payload.session_id
-                  : undefined,
-            };
-            const rejectRule = rejectRules.get(context.action);
-            // Keep fault injection stable for requests that are already in flight.
-            if (
-              !rejectRule ||
-              (rejectRule.sessionId && rejectRule.sessionId !== context.sessionId)
-            ) {
-              requestContexts.set(frame.id, context);
-            } else {
-              requestContexts.set(frame.id, { ...context, rejectionMessage: rejectRule.message });
-            }
-            requestCounts.set(frame.action, (requestCounts.get(frame.action) ?? 0) + 1);
-          }
-        }
+    ws.onMessage(async (message) => {
+      if (typeof message !== "string") {
+        server.send(message);
+        return;
       }
-      server.send(message);
+      const forwarded: string[] = [];
+      for (const part of message.split("\n")) {
+        const frame = parseFrame(part.trim());
+        if (
+          frame?.type === "request" &&
+          typeof frame.id === "string" &&
+          typeof frame.action === "string"
+        ) {
+          const context: RequestContext = {
+            action: frame.action,
+            sessionId:
+              typeof frame.payload?.session_id === "string" ? frame.payload.session_id : undefined,
+          };
+          requestCounts.set(frame.action, (requestCounts.get(frame.action) ?? 0) + 1);
+          if (refuseClientRequest(ws, frame.id, context, requestRejectRules)) continue;
+          if (releaseOnClick.has(context.action)) {
+            await releaseRejectionAfterClick(page, context.action, {
+              releaseOnClick,
+              rejectRules,
+            });
+          }
+          // Capture the fault before forwarding, including responses received after release.
+          requestContexts.set(frame.id, {
+            ...context,
+            rejectionMessage: rejectionForRequest(context, rejectRules),
+          });
+        }
+        forwarded.push(part);
+      }
+      if (forwarded.some((part) => part.trim())) server.send(forwarded.join("\n"));
     });
 
     server.onMessage((message) => forwardServerMessage(message, ws, responseState));
@@ -357,6 +414,9 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     rejectResponsesUntilReleased: (action, message, scope) => {
       if (!message) throw new Error("rejectResponsesUntilReleased requires an error message");
       rejectRules.set(action, { message, sessionId: scope?.sessionId });
+    },
+    rejectNextRequest: (action, message, scope) => {
+      requestRejectRules.set(action, { message, sessionId: scope?.sessionId });
     },
     releaseRejectedResponses: (action) => rejectRules.delete(action),
     rejectedResponseCount: (action) => rejectedCounts.get(action) ?? 0,
@@ -377,6 +437,31 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     },
     pendingRequestCount: (action) =>
       [...requestContexts.values()].filter((context) => context.action === action).length,
+    releaseRejectedResponsesOnClick: async (action, testId) => {
+      await page.evaluate(
+        ({ action, testId }) => {
+          const testWindow = window as Window & {
+            __e2eHistoryRetryClicks?: Record<string, boolean>;
+          };
+          testWindow.__e2eHistoryRetryClicks ??= {};
+          testWindow.__e2eHistoryRetryClicks[action] = false;
+          document.addEventListener(
+            "click",
+            (event) => {
+              if (
+                event.target instanceof Element &&
+                event.target.closest(`[data-testid="${testId}"]`)
+              ) {
+                testWindow.__e2eHistoryRetryClicks![action] = true;
+              }
+            },
+            { capture: true },
+          );
+        },
+        { action, testId },
+      );
+      releaseOnClick.add(action);
+    },
     requestCount: (action) => requestCounts.get(action) ?? 0,
     delayedResponseCount: (action) => delayedCounts.get(action) ?? 0,
     droppedResponseCount: (action) => droppedCounts.get(action) ?? 0,

@@ -1,0 +1,92 @@
+# Implementation
+
+Confirm authorization for the reviewed scope. Read the work orders, current
+diff and any Resume checkpoint. Follow [spec-driven development](../../spec-driven-development/SKILL.md)
+and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
+code, apply the test-value gate. Group expensive failing cases by shared
+inputs and preserve the first failure. Use the [batch checkpoint](../../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
+to continue independent coding before the grouped green run.
+
+Use `python3 scripts/plan.py context <package> --json` for navigation.
+Read the selected order, applicable criteria and missing guidance. Reuse
+unchanged sections already in context. Start searches with scoped paths,
+file names or counts. Open only relevant line ranges. Keep verbose command
+output in private logs, preserve exit status and inspect failures selectively.
+Use the [Go queue budget](ci.md#local-go-queue-budget) for contention.
+Wait for active builds and reuse outputs only after checking their inputs.
+Refresh context on a change of scope, blocker or interruption. Avoid polling,
+repeated package validation and broad audits after every local edit.
+
+Use the selected scenario's advisory `evidence` field on resume. Inspect
+`current` results before reuse. Run `missing` checks by their assigned gate.
+Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
+invalidates every result bound to it. For explicitly independent scenarios
+use the [scoped digest](../../../../docs/specs/guide/plans-and-work-orders.md#focused-receipts). Never skip mandatory checks, independent
+review or the final handoff based on this hint.
+
+Before a costly integrated run, reproduce the failure with a focused test
+and check related paths sharing the same state or decision. For timing bugs,
+vary event order, partial loads, local edits and delayed replies. Check other
+writers and readers, including compact responses and recovery. Fix related
+in-scope failures together, then run the required journeys on stable inputs.
+
+For changed GitHub Actions workflows run `python3 scripts/check-workflows.py`
+with the changed YAML paths before the expensive checks. Run the corresponding
+`.github/scripts/*-workflow-contract_test.py` tests in a trusted environment.
+Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
+Batch compatible browser specs by project and environment. Follow
+[resource safety](../../e2e/references/resource-safety.md) for checked reuse.
+
+Before expensive checks or final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
+Include new tests and helpers. After formatting, refresh any affected
+generated or embedded artifacts before capturing proof or hashing inputs.
+Repeat after relevant edits.
+
+Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
+
+1. Run the exact checks due at Implement. Run cheap checks and high-risk
+   prerequisites early. Before handoff prove the affected build or runnable
+   path once. Reuse passing checks with equivalent coverage. For guidance
+   or non-executable changes run relevant validation instead. Leave approved
+   Review journeys and Delivery checks to their owners. For nonvisual changes, prove behavior
+   at the affected boundary. For CLI changes check command output, exit
+   status and side effects in isolation. For rendered proof due now use
+   [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
+   to prove the outcome in the running app. Check persistence or recovery
+   where applicable. Stop disposable instances after use.
+2. When rendered proof is due now, capture it and check usability at the
+   rendered journey. The initial reviewer owns full design QA. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
+   and phone views. Record simplicity and visual quality separately or explain
+   why neither applies.
+3. Keep the first failure. Fix authorized issues and repeat failed and
+   adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
+   On a blocker, record observed proof and a Resume checkpoint, recompute
+   `plan.py next <package> --json` across the authorized scope, and continue
+   every safe independent ready order without prompting. Do not reselect
+   blocked work or rewrite dependencies. Ask the original planner through an
+   authorized existing channel when diagnostics identify an unnecessary
+   start dependency. Finish independent checks even if one remains blocked.
+4. Include new helpers and fixtures in the inputs. Update Results and the
+   manifest. Mark only verified orders `done` and check their manifest items.
+   For incomplete work, leave its item unchecked, record the blocker and next
+   safe action in Resume, and stop that order without signaling completion.
+   Continue other safe authorized ready orders.
+5. Immediately before handing off the versioned package, run the full
+   [implementation check](evidence-handoff.md#implementation-check).
+   Include `--check-format` in trusted implementation environments.
+   Require exit zero and `action=complete`. Neither `validate` nor `next`
+   proves completion. If the check fails, keep Implement open. Include
+   the command, action, base and identity in a successful handoff.
+   When a later step owns publication, say it is deferred to that step.
+   Pass on explicit user limits separately. An uncommitted candidate or
+   unrun hosted CI describes current state only.
+
+Own repairs to blocked builds and QA environments. For other findings,
+combine accepted corrections and recheck affected paths once. If authorized
+to update the open PR during Review, use normal hooks, push one batch and
+report the verified new head. Never race a reviewer editing the checkout.
+When correcting a review finding, reproduce it first. Add regression
+coverage when appropriate, refresh affected evidence and send the new
+identity and evidence to the requesting reviewer in the same task when
+authorized. Confirm acceptance and yield without signaling. The implementer
+cannot approve the fix. For corrections during PR use [renewal](renewal.md).

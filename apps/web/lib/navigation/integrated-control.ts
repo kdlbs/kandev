@@ -1,4 +1,6 @@
 export const INTEGRATED_CONTROL_HREF = "/control";
+/** Workspace overview opened from the workspace picker. */
+export const WORKSPACE_OVERVIEW_HREF = `${INTEGRATED_CONTROL_HREF}/workspace-overview`;
 export const CONTROL_VIEWS = [
   "overview",
   "activity",
@@ -17,6 +19,10 @@ export const CONTROL_VIEW_LABEL_KEYS = {
 
 export function isIntegratedControlPath(pathname: string): boolean {
   return pathname === INTEGRATED_CONTROL_HREF || pathname.startsWith(`${INTEGRATED_CONTROL_HREF}/`);
+}
+
+export function isWorkspaceOverviewPath(pathname: string): boolean {
+  return pathname.replace(/\/$/, "") === WORKSPACE_OVERVIEW_HREF;
 }
 
 export function controlView(pathname: string): ControlView {

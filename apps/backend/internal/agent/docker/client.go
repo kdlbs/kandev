@@ -51,7 +51,10 @@ type ContainerConfig struct {
 	// "<key>=<value>" string accepted by the Docker daemon, such as
 	// "seccomp=<profile>" or "apparmor=<profile>". A nil or empty slice
 	// leaves SecurityOpt unset (nil), preserving Docker defaults.
-	SecurityOpt []string
+	SecurityOpt    []string
+	TmpfsSizeBytes int64
+	LogMaxSize     string
+	LogMaxFiles    string
 	// NetworkEndpoint configures the endpoint the container is created on.
 	// Nil means the container is created with no EndpointsConfig at all,
 	// which is the only way to leave Docker's own endpoint defaults alone.
@@ -85,26 +88,42 @@ type PortBindingConfig struct {
 	HostPort      string
 }
 
-// MountConfig holds mount configuration.
+// MountConfig holds mount configuration. Volume mounts name a daemon-owned
+// volume instead of a host path. NoCopy keeps image content out of the volume
+// and is ignored unless Volume is set.
 type MountConfig struct {
-	Source   string // Host path
+	Source   string // Host path or Docker volume name
 	Target   string // Container path
 	ReadOnly bool
+	Volume   bool
+	NoCopy   bool
+}
+
+// MountInfo is the inspected mount identity of a running container. Source is
+// the host path or volume mountpoint; Name is the Docker volume name.
+type MountInfo struct {
+	Type        string
+	Name        string
+	Source      string
+	Destination string
+	Driver      string
+	ReadWrite   bool
 }
 
 // ContainerInfo holds information about a running container.
 type ContainerInfo struct {
-	ID         string
-	Name       string
-	Image      string
-	State      string // created, running, paused, restarting, removing, exited, dead
-	Status     string // Human-readable status
-	StartedAt  time.Time
-	FinishedAt time.Time
-	ExitCode   int
-	Health     string
-	Labels     map[string]string
-	Mounts     []string
+	ID           string
+	Name         string
+	Image        string
+	State        string // created, running, paused, restarting, removing, exited, dead
+	Status       string // Human-readable status
+	StartedAt    time.Time
+	FinishedAt   time.Time
+	ExitCode     int
+	Health       string
+	Labels       map[string]string
+	Mounts       []string
+	MountDetails []MountInfo
 }
 
 // Client wraps the Docker client.
@@ -339,12 +358,19 @@ func (c *Client) CreateContainer(ctx context.Context, cfg ContainerConfig) (stri
 func buildDockerMounts(configs []MountConfig) []mount.Mount {
 	mounts := make([]mount.Mount, 0, len(configs))
 	for _, m := range configs {
-		mounts = append(mounts, mount.Mount{
+		item := mount.Mount{
 			Type:     mount.TypeBind,
 			Source:   m.Source,
 			Target:   m.Target,
 			ReadOnly: m.ReadOnly,
-		})
+		}
+		if m.Volume {
+			item.Type = mount.TypeVolume
+			if m.NoCopy {
+				item.VolumeOptions = &mount.VolumeOptions{NoCopy: true}
+			}
+		}
+		mounts = append(mounts, item)
 	}
 	return mounts
 }
@@ -366,6 +392,7 @@ func buildHostConfig(cfg ContainerConfig, mounts []mount.Mount, portBindings net
 	if len(cfg.SecurityOpt) > 0 {
 		hc.SecurityOpt = cfg.SecurityOpt
 	}
+	applyContainerStorageOverrides(hc, mounts, cfg.TmpfsSizeBytes, cfg.LogMaxSize, cfg.LogMaxFiles)
 	return hc
 }
 
@@ -573,6 +600,11 @@ func (c *Client) GetContainerInfo(ctx context.Context, containerID string) (*Con
 	}
 	for _, containerMount := range inspect.Mounts {
 		info.Mounts = append(info.Mounts, containerMount.Source)
+		info.MountDetails = append(info.MountDetails, MountInfo{
+			Type: string(containerMount.Type), Name: containerMount.Name,
+			Source: containerMount.Source, Destination: containerMount.Destination,
+			Driver: containerMount.Driver, ReadWrite: containerMount.RW,
+		})
 	}
 	applyContainerState(info, inspect.State)
 
@@ -860,6 +892,11 @@ func (c *Client) ListContainers(ctx context.Context, labels map[string]string) (
 		}
 		for _, containerMount := range ctr.Mounts {
 			info.Mounts = append(info.Mounts, containerMount.Source)
+			info.MountDetails = append(info.MountDetails, MountInfo{
+				Type: string(containerMount.Type), Name: containerMount.Name,
+				Source: containerMount.Source, Destination: containerMount.Destination,
+				Driver: containerMount.Driver, ReadWrite: containerMount.RW,
+			})
 		}
 		infos = append(infos, info)
 	}

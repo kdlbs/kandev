@@ -1,3 +1,5 @@
+import type { WorkspaceResourceAuthority } from "./workspace-resource-authority";
+
 export type MCPExecutionMode = "remote" | "managed_package" | "existing_executable";
 export type MCPDefinitionSource = "curated" | "registry" | "custom" | "legacy_import";
 export type MCPTransport = "stdio" | "http" | "sse" | "streamable_http";
@@ -23,7 +25,7 @@ export type MCPSecretBinding = {
   secret_id: string;
 };
 
-export type MCPServerDefinition = {
+export type MCPServerDefinition = WorkspaceResourceAuthority & {
   id: string;
   workspace_id: string;
   runtime_name: string;
@@ -44,6 +46,7 @@ export type MCPServerDefinition = {
 };
 
 export type MCPDefinitionInput = {
+  team_managed?: boolean;
   runtime_name: string;
   display_name: string;
   description?: string;
@@ -63,12 +66,13 @@ export type MCPDefinitionPatch = Partial<MCPDefinitionInput> & {
 export type MCPSelectionScope = "profile" | "repository" | "task" | "task_session";
 
 export type MCPSelectionOrigin = {
-  scope: MCPSelectionScope;
+  scope: MCPSelectionScope | "automation";
   workspace_id: string;
   owner_id: string;
 };
 
 export type MCPSelectionImpact = {
+  automation?: number;
   profile: number;
   repository: number;
   task: number;

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -49,6 +50,101 @@ func requireMemberForbidden(t *testing.T, recStatus int, responseBody string) {
 	t.Helper()
 	if recStatus != http.StatusForbidden {
 		t.Errorf("status = %d, want 403, body=%s", recStatus, responseBody)
+	}
+}
+
+func TestPluginManagementUsesIndependentSSOAuthority(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	svc.SetSSOControlGuard(func(_ context.Context, identity authn.Identity) (bool, bool, error) {
+		allowed := identity.SessionID == "local-operator" && identity.Instance &&
+			identity.TokenID == "" && !identity.MappedOrgAdmin && identity.CredentialProvenance == "local_password"
+		return true, allowed, nil
+	})
+	paths := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/plugins/install", "{}"},
+		{http.MethodPost, "/api/plugins/sync", ""},
+		{http.MethodPut, "/api/plugins/settings", `{"auto_update_default":true}`},
+		{http.MethodPatch, "/api/plugins/plugin", `{"config":{}}`},
+		{http.MethodPut, "/api/plugins/plugin/auto-update", `{"enabled":true}`},
+		{http.MethodPut, "/api/plugins/plugin/insecure-http", `{"enabled":true}`},
+		{http.MethodPost, "/api/plugins/plugin/enable", ""},
+		{http.MethodPost, "/api/plugins/plugin/disable", ""},
+		{http.MethodDelete, "/api/plugins/plugin", ""},
+		{http.MethodPost, "/api/plugins/marketplace/refresh", ""},
+		{http.MethodPost, "/api/plugins/marketplace/sources", `{"name":"x","url":"https://example.test"}`},
+		{http.MethodPost, "/api/plugins/themes/prepare", "{}"},
+		{http.MethodDelete, "/api/plugins/themes/test?version=1.0.0&installation_id=test", ""},
+	}
+	identities := []authn.Identity{
+		{UserID: "mapped", Role: authn.RoleAdmin, MappedOrgAdmin: true, SessionID: "mapped", CredentialProvenance: "sso"},
+		{UserID: "pat", Role: authn.RoleAdmin, TokenID: "pat-1", CredentialProvenance: "pat"},
+		{UserID: "linked", Role: authn.RoleAdmin, SessionID: "linked", CredentialProvenance: "local_password"},
+		{UserID: "tenant-admin", Role: authn.RoleAdmin, SessionID: "tenant-admin", CredentialProvenance: "local_password"},
+	}
+	for _, identity := range identities {
+		for _, route := range paths {
+			router := registerPluginRoutesWithIdentity(t, svc, identity)
+			response := doRequest(router, route.method, route.path, route.body, nil)
+			if response.Code != http.StatusForbidden {
+				t.Errorf("identity %+v %s %s = %d, want 403; body=%s", identity, route.method, route.path,
+					response.Code, response.Body.String())
+			}
+		}
+	}
+
+	operator := authn.Identity{
+		UserID: "operator", Role: authn.RoleMember, Instance: true, OrgID: "home-org",
+		SessionID: "local-operator", CredentialProvenance: "local_password",
+	}
+	response := doRequest(registerPluginRoutesWithIdentity(t, svc, operator), http.MethodPost, "/api/plugins/plugin/enable", "", nil)
+	if response.Code == http.StatusForbidden {
+		t.Fatalf("verified local operator was rejected: %d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestUpdateConfigRechecksSSOAuthorityUnderPluginLock(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	installTestPlugin(t, svc, "kandev-plugin-slack")
+	beforeRecord, err := svc.Get("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	checks := 0
+	svc.SetSSOControlGuard(func(_ context.Context, _ authn.Identity) (bool, bool, error) {
+		checks++
+		// First check is requireNativeAdmin middleware; second check runs under
+		// UpdateConfig's plugin locks after simulated concurrent revocation.
+		return true, checks == 1, nil
+	})
+	operator := authn.Identity{
+		UserID: "operator", Role: authn.RoleMember, Instance: true, OrgID: "home-org",
+		SessionID: "local-operator", CredentialProvenance: "local_password",
+	}
+	router := registerPluginRoutesWithIdentity(t, svc, operator)
+	rec := doRequest(router, http.MethodPatch, "/api/plugins/kandev-plugin-slack", `{"config":{"default_channel":"#revoked"}}`, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("revoked UpdateConfig status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if checks != 2 {
+		t.Fatalf("SSO authority guard checks = %d, want 2 (middleware + under lock)", checks)
+	}
+	afterRecord, err := svc.Get("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("Get after denial: %v", err)
+	}
+	if afterRecord.AgentToolPolicyVersion != beforeRecord.AgentToolPolicyVersion {
+		t.Fatalf("denied UpdateConfig rotated policy version %q -> %q", beforeRecord.AgentToolPolicyVersion, afterRecord.AgentToolPolicyVersion)
+	}
+	cfg, err := svc.GetMaskedConfig("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("GetMaskedConfig: %v", err)
+	}
+	if len(cfg) != 0 {
+		t.Fatalf("denied UpdateConfig persisted config: %v", cfg)
 	}
 }
 

@@ -36,6 +36,7 @@ stages delivery through public contracts and independent plugin consumers.
 - **AC-AGENTS-MANAGED-TOOL-POLICY-002.1:** The system shall advertise restricted execution support only for adapters that enforce the complete tool policy; an unsupported provider shall fail before launch without falling back to ordinary task tools.
 - **AC-AGENTS-MANAGED-TOOL-POLICY-002.2:** Resumed, recovered, and retried managed turns shall receive the same validated policy and current execution generation; persisted metadata alone shall not grant authority.
 - **AC-AGENTS-MANAGED-TOOL-POLICY-002.3:** The system shall expose typed policy failures and auditable denied operations without logging prompts, credentials, or token values.
+- **AC-AGENTS-MANAGED-TOOL-POLICY-002.4:** When a managed conversation is ensured or receives input with an agent profile whose provider does not advertise restricted execution support, or whose profile can route to another provider, the system shall reject the request with a typed unsupported-agent result; it shall not create or reconfigure the conversation, accept the input, or attempt a launch.
 
 ## Related documents
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -32,4 +33,16 @@ func promptErrorDetails(err error) map[string]interface{} {
 		return nil
 	}
 	return map[string]interface{}{"storage": diagnostic}
+}
+
+// promptAdmissionErrorDetails keeps storage evidence authoritative: only a
+// refusal without storage evidence is marked as a transient recovery state.
+func promptAdmissionErrorDetails(err error) map[string]interface{} {
+	if details := promptErrorDetails(err); details != nil {
+		return details
+	}
+	if process.IsDeliveryRecovering(err) {
+		return map[string]interface{}{"kind": streams.PromptRefusalDeliveryRecovering}
+	}
+	return nil
 }

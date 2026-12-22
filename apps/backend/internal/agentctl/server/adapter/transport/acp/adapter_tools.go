@@ -4,10 +4,12 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 	"go.uber.org/zap"
 )
 
@@ -114,6 +116,11 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	tc *acp.SessionUpdateToolCall,
 	promptGeneration uint64,
 ) *AgentEvent {
+	if a.agentID == openCodeAgentID && !a.opencodeChildConversion.Load() {
+		if event, handled := a.handleOpenCodeSubagentCallFrame(sessionID, tc, promptGeneration); handled {
+			return event
+		}
+	}
 	args := map[string]any{}
 
 	if tc.Kind != "" {
@@ -138,14 +145,24 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 
 	toolKind := string(tc.Kind)
-	toolName := toolKind
-	normalizedPayload := a.normalizer.NormalizeToolCall(toolKind, args)
+	toolName := resolveToolCallIdentity(toolKind, tc.Name, tc.Meta)
+	normalizedPayload := a.normalizer.NormalizeToolCall(toolName, args)
 	if frame, ok := a.dialect.parseMCPToolCall(tc.Meta, tc.RawInput); ok {
 		toolName = frame.name
 		normalizedPayload = streams.NewMCPTool(frame.name, frame.arguments)
 	}
+	normalizedPayload.SetToolName(toolName)
+	mergeToolCallFileContents(normalizedPayload, tc.Content)
+	if statusFailed(tc.Status) && normalizedPayload != nil && normalizedPayload.ModifyFile() != nil {
+		streams.ClearModifyFileTotals(normalizedPayload.ModifyFile())
+		if text := toolErrorText(tc.RawOutput, a.convertToolCallContents(tc.Content)); text != "" {
+			normalizedPayload.ModifyFile().Error = text
+		}
+	}
 
 	toolCallID := string(tc.ToolCallId)
+	a.recordToolCallName(sessionID, toolCallID, toolName)
+	a.stampClaudeSubagentWorkID(normalizedPayload, toolCallID)
 	normalizedPayload, eventType, codexSignal, emittedToolCallID, codexParentToolCallID, suppress := a.trackToolCallPayload(
 		sessionID,
 		toolCallID,
@@ -154,6 +171,9 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	)
 	if suppress {
 		return nil
+	}
+	if _, isMonitorCall := recognizeMonitorTaskCall(tc); isMonitorCall {
+		a.startClaudeMonitorCompletionReader(sessionID, nil)
 	}
 	a.mu.Lock()
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, normalizedPayload)
@@ -191,9 +211,38 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 		ToolName:          toolName,
 		ToolTitle:         tc.Title,
 		ToolStatus:        status,
-		NormalizedPayload: normalizedPayload,
+		NormalizedPayload: normalizedPayload.Snapshot(),
 		ToolCallContents:  a.convertToolCallContents(tc.Content),
 	}
+}
+
+func codexMCPStartupWarningEvent(agentID, sessionID string, call *acp.SessionUpdateToolCall) (*AgentEvent, bool) {
+	if call == nil || !acpcompat.IsCodexMCPStartupReport(
+		agentID,
+		string(call.ToolCallId),
+		call.Title,
+		string(call.Kind),
+		string(call.Status),
+	) {
+		return nil, false
+	}
+
+	var details []string
+	for _, item := range call.Content {
+		if item.Content != nil && item.Content.Content.Text != nil {
+			details = append(details, item.Content.Content.Text.Text)
+		}
+	}
+	message := streams.SanitizeProviderMessage(strings.Join(details, "\n"))
+	if message == "" {
+		message = streams.SanitizeProviderMessage(call.Title)
+	}
+	return &AgentEvent{
+		Type:       streams.EventTypeMCPStartupWarning,
+		SessionID:  sessionID,
+		ToolCallID: string(call.ToolCallId),
+		Text:       message,
+	}, true
 }
 
 func (a *Adapter) trackToolCallPayload(
@@ -215,10 +264,14 @@ func (a *Adapter) trackToolCallPayload(
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.isStaleClaudeNativeToolFrameLocked(sessionID) {
+		return nil, "", signal, "", "", true
+	}
 	if signal == codexSubagentSignalNone {
 		a.trackCodexSubagentControlLocked(sessionID, toolCallID, payload)
 		a.trackCopilotSubagentCallLocked(sessionID, toolCallID, payload)
 		a.applyPendingCursorTaskMetaLocked(sessionID, toolCallID, payload)
+		a.trackAntigravityPermissionToolNameLocked(sessionID, call)
 		a.activeToolCalls[toolCallID] = payload
 		return payload, eventType, signal, toolCallID, "", false
 	}
@@ -705,9 +758,15 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	tcu *acp.SessionToolCallUpdate,
 	promptGeneration uint64,
 ) *AgentEvent {
+	if a.agentID == openCodeAgentID && !a.opencodeChildConversion.Load() {
+		if event, handled := a.handleOpenCodeSubagentResultFrame(sessionID, tcu, promptGeneration); handled {
+			return event
+		}
+	}
 	toolCallID := string(tcu.ToolCallId)
 	convertedContents := a.convertToolCallContents(tcu.Content)
 	status := ""
+	statusMissing := tcu.Status == nil
 	if tcu.Status != nil {
 		status = string(*tcu.Status)
 	}
@@ -741,8 +800,25 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	isAsyncLaunchedSub := isSubagentAsyncLaunched(tcu.Meta)
 	supplemental := toolCallUpdateSupplemental(tcu)
 	pluginPromptGeneration := promptGeneration
+	agentName, agentVersion := a.connectedAgentIdentity()
+	outputPath, outputPathValid := "", false
+	if a.backgroundWorkEnabled && status == toolStatusComplete &&
+		verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
+		outputPath, outputPathValid = claudeShellOutputPath(
+			normalizeFinalShellResult(tcu.RawOutput).stdout,
+			sessionID,
+		)
+	}
 
 	a.mu.Lock()
+	if a.isStaleClaudeNativeToolFrameLocked(sessionID) {
+		a.mu.Unlock()
+		return nil
+	}
+	if a.claudeMonitorToolCallSettledLocked(sessionID, toolCallID) {
+		a.mu.Unlock()
+		return nil
+	}
 	updateTitle := ""
 	if tcu.Title != nil {
 		updateTitle = *tcu.Title
@@ -760,7 +836,21 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		return nil
 	}
 	monitorCommand := ""
+	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
+		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
+		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {
+		if frame, ok := a.dialect.parseMCPToolCall(tcu.Meta, tcu.RawInput); ok {
+			promoted := streams.NewMCPTool(frame.name, frame.arguments)
+			promoted.Generic().Output = payload.Generic().Output
+			payload = promoted
+			a.activeToolCalls[emittedToolCallID] = promoted
+		}
+	}
 	canonicalMCPUpdate := payload != nil && payload.IsMCPTool() && payload.Generic() != nil
+	updateToolName := a.resolveUpdateToolNameLocked(sessionID, toolCallID, payload, tcu.Name, tcu.Meta)
+	if payload != nil && updateToolName != "" {
+		payload.SetToolName(updateToolName)
+	}
 	if payload != nil && !canonicalMCPUpdate && (tcu.RawInput != nil || len(tcu.Locations) > 0) {
 		a.normalizer.UpdatePayloadInput(payload, tcu.RawInput, supplemental)
 	}
@@ -782,13 +872,24 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			status,
 		)
 	}
+	var earlyMonitorCompletion *claudeMonitorCompletion
+	if isMonitorRegistration {
+		if completion, ok := a.takePendingClaudeMonitorCompletionLocked(sessionID, monitorTaskID, toolCallID); ok {
+			status, _ = claudeMonitorToolStatus(completion.State)
+			statusMissing = false
+			earlyMonitorCompletion = &completion
+		}
+	}
+	var earlyMonitorSettlement *claudeMonitorSettlement
+	var taskStopMonitorSettlement *claudeMonitorSettlement
 
 	// A terminal tool_call_update for an already-tracked Monitor (the agent
 	// proactively ended the watch). NormalizeToolResult would otherwise stomp
 	// the `{monitor: …}` view in Generic.Output with the raw string body, so
 	// we suppress the normalize call and let the closing-out logic below mark
 	// the view as ended instead.
-	isTrackedMonitorTerminal := !isMonitorRegistration && isMonitorMeta(tcu.Meta) && a.isTrackedMonitorLocked(sessionID, toolCallID)
+	isTrackedMonitor := !isMonitorRegistration && isMonitorMeta(tcu.Meta) && a.isTrackedMonitorLocked(sessionID, toolCallID)
+	isTrackedMonitorTerminal := isTrackedMonitor && isTerminalToolUpdateStatus(status)
 
 	// Recognize claude-acp's async-launched subagent envelope: the Task tool
 	// successfully dispatched a background subagent. The dispatch IS terminal
@@ -808,11 +909,30 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	// terminal updates so Generic.Output stays the structured `{monitor: …}`
 	// view rather than getting clobbered by the rawOutput string.
 	recognizedShellUpdate := false
+	var claudeTerminalObservation *streams.WorkloadRunObservation
+	claudeOutputFinishID := ""
 	if payload != nil && payload.Kind() == streams.ToolKindShellExec {
 		recognizedShellUpdate = a.normalizer.NormalizeShellToolUpdate(payload, tcu.Meta, convertedContents, tcu.RawOutput)
 		a.normalizer.confirmBackgroundLaunch(payload, tcu.RawOutput)
+		if status == toolStatusComplete && verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) &&
+			payload.IsDetachedBackgroundLaunch() && payload.IsVerifiedBackgroundWork() &&
+			payload.BackgroundWork().WorkID == "" {
+			background := payload.BackgroundWork()
+			payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
+		}
+		a.registerClaudeShellOutputLocked(sessionID, payload, outputPath, outputPathValid)
 		a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
-	} else if tcu.RawOutput != nil && payload != nil && !isTrackedMonitorTerminal {
+		if claudeBackgroundTerminalExit(
+			a.agentID, agentName, agentVersion, tcu.Meta, toolCallID, payload,
+		) {
+			background := payload.BackgroundWork()
+			payload.SetBackgroundWorkIdentity(background.Kind, background.WorkID, background.Detached, true)
+			claudeTerminalObservation = claudeBackgroundTerminalObservation(
+				payload, emittedToolCallID, time.Now().UTC(),
+			)
+			claudeOutputFinishID = background.WorkID
+		}
+	} else if tcu.RawOutput != nil && payload != nil && !isTrackedMonitor {
 		result := tcu.RawOutput
 		if canonicalMCPUpdate {
 			if normalizedResult, ok := a.dialect.normalizeMCPToolResult(tcu.RawOutput); ok {
@@ -838,9 +958,21 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if shellExitCode != nil && payload != nil && payload.ShellExec() != nil {
 		if background := payload.BackgroundWork(); background != nil && background.Kind == streams.BackgroundWorkKindShell {
 			payload.SetBackgroundWorkIdentity(background.Kind, background.WorkID, background.Detached, true)
+			if verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
+				claudeOutputFinishID = background.WorkID
+			}
 		}
 	}
+	if claudeTerminalObservation != nil {
+		status = toolStatusComplete
+		statusMissing = false
+	}
 	isTerminal := status == toolStatusComplete || status == toolStatusError || status == toolStatusCancelled
+	if (a.agentID == claudeAgentID || a.agentID == mockAgentID) && status == toolStatusComplete && isTaskStopMeta(tcu.Meta) {
+		if taskID, confirmed := recognizeTaskStopCompletedTaskID(tcu.Meta, tcu.RawOutput, tcu.RawInput, payload); confirmed {
+			taskStopMonitorSettlement = a.settleTrackedMonitorFromTaskStopLocked(sessionID, taskID)
+		}
+	}
 
 	// Subagent (Task) result metadata is split across meta (Claude) and
 	// rawOutput (OpenCode/Cursor); enrich the stored payload from both.
@@ -857,30 +989,37 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		)
 	}
 
-	// Seed the Monitor view AFTER NormalizeToolResult so we overwrite the
-	// banner string the normalizer just stuffed into Generic.Output. The
-	// Monitor card detects itself by `output.monitor` presence — the banner
-	// would shadow it and the frontend would render this as a generic
-	// tool_call instead.
-	if isMonitorRegistration && payload != nil {
+	// Preserve and mark-ended the Monitor view on tracked-Monitor terminal
+	// updates so the card flips from "watching" to "ended" without losing
+	// the accumulated event count or recent-events tail.
+	var claudeMonitorObservation *streams.WorkloadRunObservation
+	switch {
+	case isMonitorRegistration && earlyMonitorCompletion != nil && payload != nil:
 		seedMonitorView(payload, monitorTaskID, monitorCommand)
 		if a.agentID == claudeAgentID || a.agentID == mockAgentID {
 			payload.SetMonitorIdentity(monitorTaskID, false)
 		}
+		earlyMonitorSettlement = a.settleClaudeMonitorLocked(sessionID, *earlyMonitorCompletion, payload)
+	case isMonitorRegistration && payload != nil:
+		seedMonitorView(payload, monitorTaskID, monitorCommand)
+		if a.agentID == claudeAgentID || a.agentID == mockAgentID {
+			payload.SetMonitorIdentity(monitorTaskID, false)
+		}
+	case isTrackedMonitorTerminal && isTerminal && payload != nil:
+		claudeMonitorObservation = a.settleTrackedMonitorFromACPUpdateLocked(sessionID, toolCallID, status, payload)
 	}
 
-	// Preserve and mark-ended the Monitor view on tracked-Monitor terminal
-	// updates so the card flips from "watching" to "ended" without losing
-	// the accumulated event count or recent-events tail.
-	if isTrackedMonitorTerminal && payload != nil {
-		markMonitorEnded(payload, "exited")
-	}
-
-	// Enrich modify_file payload from tool_call_contents.
-	// Claude ACP sends path and content in tool_call_update, not in the initial tool_call.
+	// Merge provider content diffs into modify_file after rawInput evidence so
+	// confirmed diffs can supersede previews and multiple targets stay separate.
 	if payload != nil && payload.Kind() == streams.ToolKindModifyFile {
 		if mf := payload.ModifyFile(); mf != nil {
-			enrichModifyFileFromContents(mf, tcu.Content)
+			mergeModifyFileContents(mf, tcu.Content)
+			if statusFailedStatus(status) {
+				streams.ClearModifyFileTotals(mf)
+				if text := toolErrorText(tcu.RawOutput, convertedContents); text != "" {
+					mf.Error = text
+				}
+			}
 		}
 	}
 
@@ -900,8 +1039,12 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 
 	if isTerminal {
+		delete(a.antigravityPermissionToolNames, permissionToolNameKey{
+			sessionID: sessionID, toolCallID: toolCallID,
+		})
 		if payload == nil || !payload.IsActiveBackgroundWork() {
 			delete(a.activeToolCalls, emittedToolCallID)
+			a.deleteToolCallNameLocked(sessionID, toolCallID)
 			a.forgetPromptHandoffToolLocked(emittedToolCallID)
 		}
 		// Also drop tracked Monitor: this terminal update is the
@@ -913,6 +1056,11 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 	emittedPayload := cloneSubagentPayload(payload)
 	a.mu.Unlock()
+	if claudeOutputFinishID != "" && a.claudeShellOutput != nil {
+		a.claudeShellOutput.finish(sessionID, claudeOutputFinishID)
+	}
+	earlyMonitorSettlement.sendBackgroundWork(a)
+	taskStopMonitorSettlement.send(a)
 	a.trackToolCallLineage(emittedToolCallID, parentToolCallID)
 
 	// ScheduleWakeup tracking: tool_call_update is where rawInput.prompt and
@@ -926,7 +1074,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	// above-input todo indicator updates without a separate UI path. Emitted
 	// after the adapter lock is released because sendUpdate takes a read lock
 	// and sync.RWMutex is not reentrant.
-	if tcu.RawOutput != nil {
+	if tcu.RawOutput != nil && !a.opencodeChildConversion.Load() {
 		if entries, ok := planEntriesFromTodosResult(tcu.RawOutput); ok {
 			a.sendUpdate(AgentEvent{
 				Type:        streams.EventTypePlan,
@@ -938,7 +1086,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 
 	// When a switch_mode tool carries a plan (e.g. ExitPlanMode), emit it
 	// as an agent_plan event so the orchestrator creates a visible plan message.
-	if tcu.RawInput != nil {
+	if tcu.RawInput != nil && !a.opencodeChildConversion.Load() {
 		if inputMap, ok := tcu.RawInput.(map[string]any); ok {
 			if planContent, ok := inputMap["plan"].(string); ok && planContent != "" {
 				a.sendUpdate(AgentEvent{
@@ -964,10 +1112,37 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		ParentToolCallID:  parentToolCallID,
 		ToolTitle:         title,
 		ToolStatus:        status,
-		ToolStatusMissing: tcu.Status == nil,
+		ToolStatusMissing: statusMissing,
 		NormalizedPayload: emittedPayload,
 		ToolCallContents:  convertedContents,
+		BackgroundWork:    selectWorkloadObservation(claudeTerminalObservation, claudeMonitorObservation),
 	}
+}
+
+// registerClaudeShellOutputLocked registers a validated Claude output file and
+// advertises streaming for its verified detached shell workload.
+func (a *Adapter) registerClaudeShellOutputLocked(
+	sessionID string,
+	payload *streams.NormalizedPayload,
+	outputPath string,
+	outputPathValid bool,
+) bool {
+	if !outputPathValid || outputPath == "" || payload == nil || a.claudeShellOutput == nil ||
+		a.sessionID != sessionID || !payload.IsDetachedBackgroundLaunch() || !payload.IsVerifiedBackgroundWork() {
+		return false
+	}
+	background := payload.BackgroundWork()
+	if background == nil || background.WorkID == "" ||
+		!a.claudeShellOutput.follow(sessionID, background.WorkID, outputPath) {
+		return false
+	}
+	capabilities := streams.InspectionOnlyWorkloadCapabilities()
+	if background.Capabilities != nil {
+		capabilities = *background.Capabilities
+	}
+	capabilities.Output = "stream"
+	payload.SetBackgroundWorkCapabilities(capabilities)
+	return true
 }
 
 func (a *Adapter) enrichSubagentResultLocked(
@@ -990,10 +1165,26 @@ func (a *Adapter) enrichSubagentResultLocked(
 	if payload.BackgroundWork() != nil && !resumedClaudeSubagent {
 		stampSubagentBackgroundWork(payload, a.agentID)
 	}
+	a.stampClaudeSubagentWorkID(payload, emittedToolCallID)
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, payload)
 	if isTerminal && a.agentID == codexAgentID && codexSubagentPayloadTerminal(payload) {
 		a.markCodexSubagentTerminalLocked(sessionID, emittedToolCallID)
 	}
+}
+
+// stampClaudeSubagentWorkID anchors a Claude/mock subagent's durable workload
+// identity to the launch tool call. The normalizer creates the identity before
+// the provider reports the child agent ID, so the tool call ID is the only
+// stable key available at every frame.
+func (a *Adapter) stampClaudeSubagentWorkID(payload *streams.NormalizedPayload, toolCallID string) {
+	if !isClaudeSubagentLifecycleAgent(a.agentID) || payload == nil || toolCallID == "" {
+		return
+	}
+	background := payload.BackgroundWork()
+	if background == nil || background.Kind != streams.BackgroundWorkKindSubagent || background.WorkID != "" {
+		return
+	}
+	payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
 }
 
 func snapshotClaudeBackgroundWork(
@@ -1037,36 +1228,249 @@ func (a *Adapter) markCodexSubagentTerminalLocked(sessionID, emittedToolCallID s
 	a.pruneCodexCompletedCorrelationsLocked()
 }
 
-// enrichModifyFileFromContents updates a ModifyFilePayload with data from
-// tool_call_contents. Claude ACP sends file path and content in tool_call_update
-// events rather than in the initial tool_call rawInput.
-func enrichModifyFileFromContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
-	for _, c := range contents {
-		if c.Diff == nil {
-			continue
-		}
-		if mf.FilePath == "" && c.Diff.Path != "" {
-			mf.FilePath = c.Diff.Path
-		}
-		if len(mf.Mutations) == 0 {
-			continue
-		}
-		mut := &mf.Mutations[0]
-		if mut.Diff != "" {
-			continue // Already has diff, don't overwrite
-		}
-		if c.Diff.OldText != nil {
-			diffPath := c.Diff.Path
-			if diffPath == "" {
-				diffPath = mf.FilePath
-			}
-			mut.Diff = shared.GenerateUnifiedDiff(*c.Diff.OldText, c.Diff.NewText, diffPath, mut.StartLine)
-		} else if c.Diff.NewText != "" {
-			mut.Type = streams.MutationCreate
-			mut.Content = c.Diff.NewText
-		}
-		break
+// resolveToolCallIdentity keeps the programmatic tool name across updates that
+// omit it, falling back to Claude metadata before the ACP kind.
+func resolveToolCallIdentity(kind string, name *string, meta map[string]any) string {
+	if name != nil && strings.TrimSpace(*name) != "" {
+		return strings.TrimSpace(*name)
 	}
+	if metaName := claudeMetaToolName(meta); metaName != "" {
+		return metaName
+	}
+	return kind
+}
+
+func claudeMetaToolName(meta map[string]any) string {
+	if meta == nil {
+		return ""
+	}
+	cc, _ := meta["claudeCode"].(map[string]any)
+	if cc == nil {
+		return ""
+	}
+	name, _ := cc["toolName"].(string)
+	return strings.TrimSpace(name)
+}
+
+func toolCallNameKey(sessionID, toolCallID string) string {
+	return sessionID + "\x00" + toolCallID
+}
+
+func (a *Adapter) recordToolCallName(sessionID, toolCallID, name string) {
+	if toolCallID == "" || name == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.toolCallNames == nil {
+		a.toolCallNames = make(map[string]string)
+	}
+	a.toolCallNames[toolCallNameKey(sessionID, toolCallID)] = name
+	a.mu.Unlock()
+}
+
+func (a *Adapter) deleteToolCallNameLocked(sessionID, toolCallID string) {
+	delete(a.toolCallNames, toolCallNameKey(sessionID, toolCallID))
+}
+
+func (a *Adapter) resolveUpdateToolNameLocked(
+	sessionID, toolCallID string,
+	payload *streams.NormalizedPayload,
+	name *string,
+	meta map[string]any,
+) string {
+	resolved := ""
+	if name != nil && strings.TrimSpace(*name) != "" {
+		resolved = strings.TrimSpace(*name)
+	} else if metaName := claudeMetaToolName(meta); metaName != "" {
+		resolved = metaName
+	}
+	if resolved == "" {
+		resolved = a.toolCallNames[toolCallNameKey(sessionID, toolCallID)]
+	}
+	if resolved == "" && payload != nil {
+		resolved = payload.ToolName()
+	}
+	if resolved != "" {
+		if a.toolCallNames == nil {
+			a.toolCallNames = make(map[string]string)
+		}
+		a.toolCallNames[toolCallNameKey(sessionID, toolCallID)] = resolved
+	}
+	return resolved
+}
+
+func statusFailed(status acp.ToolCallStatus) bool {
+	switch string(status) {
+	case toolStatusError, toolStatusErrored, "failed":
+		return true
+	default:
+		return false
+	}
+}
+
+func toolErrorText(rawOutput any, contents []streams.ToolCallContentItem) string {
+	if rawOutput != nil {
+		if resultMap, ok := rawOutput.(map[string]any); ok {
+			if text, _ := resultMap["error"].(string); strings.TrimSpace(text) != "" {
+				return strings.TrimSpace(text)
+			}
+		}
+		if text := strings.TrimSpace(extractRawOutput(rawOutput)); text != "" {
+			return text
+		}
+	}
+	for _, item := range contents {
+		if item.Content != nil && item.Content.Type == contentTypeText && strings.TrimSpace(item.Content.Text) != "" {
+			return strings.TrimSpace(item.Content.Text)
+		}
+	}
+	return ""
+}
+
+func statusFailedStatus(status string) bool {
+	switch status {
+	case toolStatusError, toolStatusErrored, "failed", toolStatusCancelled, toolStatusInterrupted:
+		return true
+	default:
+		return false
+	}
+}
+
+func mergeToolCallFileContents(payload *streams.NormalizedPayload, contents []acp.ToolCallContent) {
+	if payload == nil || payload.Kind() != streams.ToolKindModifyFile {
+		return
+	}
+	if mf := payload.ModifyFile(); mf != nil {
+		mergeModifyFileContents(mf, contents)
+	}
+}
+
+// mergeModifyFileContents converts ACP content diffs into per-path mutation
+// groups and replaces matching snapshot entries without cross-file ownership.
+func mergeModifyFileContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
+	if mf == nil {
+		return
+	}
+	oldParent := mf.FilePath
+	order := make([]string, 0)
+	grouped := make(map[string][]streams.FileMutation)
+	explicitPaths := make(map[string]bool)
+	for _, content := range contents {
+		if content.Diff != nil && content.Diff.Path != "" {
+			explicitPaths[content.Diff.Path] = true
+		}
+	}
+	ambiguous := false
+	for _, content := range contents {
+		if content.Diff == nil {
+			continue
+		}
+		diff := content.Diff
+		path := diff.Path
+		if path == "" {
+			path = resolveUnscopedContentPath(mf, oldParent, explicitPaths)
+		}
+		if path == "" {
+			ambiguous = true
+			continue
+		}
+		mutation := acpDiffMutation(path, diff)
+		if _, seen := grouped[path]; !seen {
+			order = append(order, path)
+		}
+		grouped[path] = append(grouped[path], mutation)
+	}
+	groups := make([]streams.FileMutationGroup, 0, len(order))
+	for _, path := range order {
+		mutations := grouped[path]
+		if len(mutations) > 1 {
+			for index := range mutations {
+				mutations[index].WithholdTotals()
+			}
+		}
+		groups = append(groups, streams.FileMutationGroup{Path: path, Mutations: mutations})
+	}
+	if ambiguous {
+		mf.Omitted = true
+	}
+	if len(groups) > 0 {
+		streams.ApplyModifyFileSnapshot(mf, groups)
+	}
+}
+
+func resolveUnscopedContentPath(mf *streams.ModifyFilePayload, parent string, explicitPaths map[string]bool) string {
+	var candidate string
+	switch {
+	case parent != "" && len(mf.Mutations) == 0:
+		candidate = parent
+	case parent != "":
+		targets := make(map[string]bool)
+		for _, mutation := range mf.Mutations {
+			target := mutation.FilePath
+			if target == "" {
+				target = parent
+			}
+			if target != "" {
+				targets[target] = true
+			}
+		}
+		if len(targets) == 1 && targets[parent] {
+			candidate = parent
+		}
+	case len(mf.Mutations) == 1 && mf.Mutations[0].FilePath != "":
+		candidate = mf.Mutations[0].FilePath
+	}
+	if candidate == "" {
+		return ""
+	}
+	if len(explicitPaths) == 0 {
+		return candidate
+	}
+	if len(explicitPaths) == 1 && explicitPaths[candidate] {
+		return candidate
+	}
+	return ""
+}
+
+func acpDiffMutation(path string, diff *acp.ToolCallContentDiff) streams.FileMutation {
+	if diff.OldText == nil {
+		return streams.FileMutation{
+			Type:      streams.MutationCreate,
+			FilePath:  path,
+			Content:   diff.NewText,
+			LineCount: lineCountPointer(diff.NewText),
+		}
+	}
+	mutation := streams.FileMutation{Type: streams.MutationPatch, FilePath: path}
+	unified, exact := shared.GenerateUnifiedDiffExact(*diff.OldText, diff.NewText, path, 1)
+	if unified == "" {
+		return mutation
+	}
+	quality := streams.DiffQualityGenerated
+	if exact {
+		quality = streams.DiffQualitySnippet
+		if streams.DiffContextLines(unified) > 0 {
+			quality = streams.DiffQualityConfirmed
+		}
+	}
+	mutation.SetDiff(unified, quality)
+	applyConfirmedACPCounts(&mutation, unified)
+	return mutation
+}
+
+func applyConfirmedACPCounts(mutation *streams.FileMutation, diff string) {
+	if mutation.DiffQuality() != streams.DiffQualityConfirmed {
+		return
+	}
+	if additions, deletions, ok := streams.CountDiffLines(diff); ok {
+		mutation.SetCounts(additions, deletions)
+	}
+}
+
+// enrichModifyFileFromContents updates a ModifyFilePayload with data from
+// tool_call_contents.
+func enrichModifyFileFromContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
+	mergeModifyFileContents(mf, contents)
 }
 
 func (a *Adapter) registerMonitorRegistrationLocked(

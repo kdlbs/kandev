@@ -1,17 +1,12 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
-import {
-  IconArrowLeft,
-  IconChevronDown,
-  IconChevronRight,
-  IconGitBranch,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
+import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
 import { LineStat } from "@/components/diff-stat";
 import { useSessionGitStatus } from "@/hooks/domains/session/use-session-git-status";
 import { useSessionCommits } from "@/hooks/domains/session/use-session-commits";
@@ -21,19 +16,23 @@ import {
   useHasTaskTopBarPluginActions,
 } from "@/components/task/task-top-bar-plugin-actions";
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
-import { MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
+import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { linkToTaskOverview } from "@/lib/links";
-import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
+import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
+import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
+import { useTaskShellInteractive } from "@/components/task/task-shell-interactive-context";
 import { useTranslation } from "react-i18next";
 import {
   RemoteRepositoryProviderIcon,
   useRemoteRepositoryProviderLabel,
 } from "@/components/task-create-dialog-remote-repo-provider-tabs";
 import type { TaskTopbarRepository } from "../task-page-content-helpers";
+import { useMobileTopBarOverflow } from "./use-mobile-top-bar-overflow";
 
 type SessionMobileTopBarProps = {
+  views?: ReactNode;
   taskId?: string | null;
   workspaceId?: string | null;
   taskTitle?: string;
@@ -201,7 +200,7 @@ export function MobileRemoteExecutorIndicator({
   remoteCheckedAt?: string | null;
   remoteStatusError?: string | null;
 }) {
-  if (remoteExecutorType === "k8s" || remoteExecutorType === "plugin_remote") {
+  if (hasTaskCloudDisclosure(remoteExecutorType)) {
     return <ExecutorSettingsButton taskId={taskId} sessionId={sessionId} />;
   }
   return (
@@ -262,9 +261,29 @@ function useMobileGitMetrics(
   };
 }
 
+/**
+ * The workspace copilot launcher's header slot; collapses while it is empty.
+ * An inert task shell (a newer task read loading over it) unregisters the slot
+ * so the host falls back to the floating launcher instead of a hidden portal.
+ */
+function WorkspaceCopilotHeaderSlot() {
+  const registerLauncherSlot = useWorkspaceCopilotLauncherSlotRegistration();
+  const interactive = useTaskShellInteractive();
+  if (!registerLauncherSlot || !interactive) return null;
+  return (
+    <div
+      ref={registerLauncherSlot}
+      className="empty:hidden"
+      data-testid="workspace-copilot-header-slot"
+    />
+  );
+}
+
 type MobileTopBarActionsProps = {
   taskId?: string | null;
   workspaceId?: string | null;
+  /** The identity controls are squeezed, so optional actions move to the app menu. */
+  compact: boolean;
   isRemoteExecutor?: boolean;
   remoteExecutorType?: string | null;
   remoteExecutorName?: string | null;
@@ -281,9 +300,72 @@ type MobileTopBarActionsProps = {
   onTaskPickerClick: () => void;
 };
 
+/**
+ * The MR control and port-forward shortcut; both leave the header while
+ * compact. Port forwarding remains available in Views.
+ */
+function MobileOptionalHeaderActions({
+  compact,
+  isArchived,
+  sessionId,
+  onLinkRequested,
+}: {
+  compact: boolean;
+  isArchived?: boolean;
+  sessionId?: string | null;
+  onLinkRequested: () => void;
+}) {
+  if (compact) return null;
+  return (
+    <>
+      <MRTopbarButton compact mobile onLinkRequested={onLinkRequested} />
+      {!isArchived && <PortForwardButton sessionId={sessionId} />}
+    </>
+  );
+}
+
+/**
+ * Task status and approval controls that stay in the header at every width.
+ */
+function MobileStatusActions({
+  taskId,
+  isRemoteExecutor,
+  remoteExecutorType,
+  remoteExecutorName,
+  remoteState,
+  remoteCreatedAt,
+  remoteCheckedAt,
+  remoteStatusError,
+  showApproveButton,
+  onApprove,
+  sessionId,
+  isArchived,
+  onTaskUnarchived,
+}: Omit<MobileTopBarActionsProps, "workspaceId" | "compact" | "taskTitle" | "onTaskPickerClick">) {
+  return (
+    <>
+      {isArchived && <TaskUnarchiveButton taskId={taskId} onUnarchived={onTaskUnarchived} mobile />}
+      {isRemoteExecutor && (
+        <MobileRemoteExecutorIndicator
+          taskId={taskId}
+          sessionId={sessionId}
+          remoteExecutorType={remoteExecutorType}
+          remoteExecutorName={remoteExecutorName}
+          remoteState={remoteState}
+          remoteCreatedAt={remoteCreatedAt}
+          remoteCheckedAt={remoteCheckedAt}
+          remoteStatusError={remoteStatusError}
+        />
+      )}
+      {showApproveButton && onApprove && <ApproveButton onApprove={onApprove} />}
+    </>
+  );
+}
+
 function MobileTopBarActions({
   taskId,
   workspaceId,
+  compact,
   isRemoteExecutor,
   remoteExecutorType,
   remoteExecutorName,
@@ -299,6 +381,7 @@ function MobileTopBarActions({
   onTaskUnarchived,
   onTaskPickerClick,
 }: MobileTopBarActionsProps) {
+  const [mrLinkOpen, setMrLinkOpen] = useState(false);
   const hasPluginActions = useHasTaskTopBarPluginActions();
   const pluginActions =
     !isArchived && hasPluginActions ? (
@@ -319,30 +402,61 @@ function MobileTopBarActions({
         mobile
       />
     ) : undefined;
-
   return (
     <div className="flex shrink-0 items-center gap-1" data-testid="mobile-topbar-actions">
-      <MRTopbarButton compact mobile />
-      {isArchived && <TaskUnarchiveButton taskId={taskId} onUnarchived={onTaskUnarchived} mobile />}
-      {!isArchived && <PortForwardButton sessionId={sessionId} />}
-      {isRemoteExecutor && (
-        <MobileRemoteExecutorIndicator
-          taskId={taskId}
-          sessionId={sessionId}
-          remoteExecutorType={remoteExecutorType}
-          remoteExecutorName={remoteExecutorName}
-          remoteState={remoteState}
-          remoteCreatedAt={remoteCreatedAt}
-          remoteCheckedAt={remoteCheckedAt}
-          remoteStatusError={remoteStatusError}
-        />
-      )}
-      {showApproveButton && onApprove && <ApproveButton onApprove={onApprove} />}
-      <AppNavSheet
+      <MobileOptionalHeaderActions
+        compact={compact}
+        isArchived={isArchived}
+        sessionId={sessionId}
+        onLinkRequested={() => setMrLinkOpen(true)}
+      />
+      <MobileStatusActions
+        taskId={taskId}
+        isRemoteExecutor={isRemoteExecutor}
+        remoteExecutorType={remoteExecutorType}
+        remoteExecutorName={remoteExecutorName}
+        remoteState={remoteState}
+        remoteCreatedAt={remoteCreatedAt}
+        remoteCheckedAt={remoteCheckedAt}
+        remoteStatusError={remoteStatusError}
+        showApproveButton={showApproveButton}
+        onApprove={onApprove}
+        sessionId={sessionId}
+        isArchived={isArchived}
+        onTaskUnarchived={onTaskUnarchived}
+      />
+      <WorkspaceCopilotHeaderSlot />
+      <PhoneTaskNavigation
+        taskId={taskId}
+        sessionId={sessionId}
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
-        taskActions={taskActions}
+        taskActions={
+          compact
+            ? (close) => (
+                <>
+                  {taskActions}
+                  <div
+                    className="flex items-center gap-2"
+                    data-testid="mobile-topbar-overflow-actions"
+                  >
+                    <MRTopbarButton
+                      compact
+                      mobile
+                      dropdownModal={false}
+                      onLinkRequested={() => {
+                        close();
+                        setMrLinkOpen(true);
+                      }}
+                      onReviewSelected={close}
+                    />
+                  </div>
+                </>
+              )
+            : taskActions
+        }
       />
+      {mrLinkOpen && <MRTaskLinkDialog open onOpenChange={setMrLinkOpen} />}
     </div>
   );
 }
@@ -356,9 +470,17 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
     props.worktreeBranch,
     props.baseBranch,
   );
+  const { identityRef, compact } = useMobileTopBarOverflow();
   return (
-    <header className="flex items-center justify-between h-14 px-2 py-1 bg-background">
-      <div className="flex items-center gap-2 min-w-0 flex-1">
+    <header
+      className="flex items-center justify-between h-14 px-2 py-1 bg-background max-[359px]:px-1"
+      data-compact={compact ? "true" : undefined}
+    >
+      <div
+        ref={identityRef}
+        className="flex items-center gap-1 min-w-0 flex-1"
+        data-testid="mobile-task-identity"
+      >
         <Button variant="ghost" size="icon-sm" asChild>
           <Link
             href={linkToTaskOverview({ workspaceId: props.workspaceId ?? undefined })}
@@ -367,15 +489,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
             <IconArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        {props.topbarRepository && (
-          <>
-            <MobileRepositoryLabel repository={props.topbarRepository} />
-            <IconChevronRight
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground"
-            />
-          </>
-        )}
+        {props.topbarRepository && <MobileRepositoryLabel repository={props.topbarRepository} />}
         <MobileTaskTitle
           taskTitle={props.taskTitle}
           repositoryLabel={props.topbarRepository ? null : props.repositoryLabel}
@@ -386,9 +500,11 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           taskPickerOpen={props.taskPickerOpen}
         />
       </div>
+      {props.views}
       <MobileTopBarActions
         taskId={props.taskId}
         workspaceId={props.workspaceId}
+        compact={compact}
         isRemoteExecutor={props.isRemoteExecutor}
         remoteExecutorType={props.remoteExecutorType}
         remoteExecutorName={props.remoteExecutorName}

@@ -153,6 +153,15 @@ test("ignores brief crossings of sidebar PR icons", async ({ testPage, apiClient
     });
   }
 
+  // Keep the compact sidebar projections but start both tooltips without full PR records.
+  await testPage.route("**/api/v1/github/task-prs?workspace_id=*", async (route) => {
+    const response = await route.fetch();
+    const snapshot = await response.json();
+    delete snapshot.task_prs[crossedTask.task_id];
+    delete snapshot.task_prs[deliberateTask.task_id];
+    await route.fulfill({ response, json: snapshot });
+  });
+
   const requests = new Map<string, number>([
     [crossedTask.task_id, 0],
     [deliberateTask.task_id, 0],
@@ -523,7 +532,7 @@ test.describe("inactive task PR summary hydration", () => {
     await expect(targetRow).toBeVisible({ timeout: 15_000 });
     const icon = targetRow.getByTestId(`pr-task-icon-${targetTask.task_id}`);
     await expect(icon).toBeVisible({ timeout: 15_000 });
-    await expect(icon).toHaveAttribute("data-pr-state", "Open");
+    await expect(icon).toHaveAttribute("data-pr-state", "open");
     await expect(icon).toHaveAttribute("data-pr-count", "1");
     await expect(icon).not.toHaveAttribute("data-pr-ready-to-merge");
     await expect(icon).toHaveClass(/text-yellow-500/);

@@ -4,6 +4,7 @@ system: ui
 requirements:
   - REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-001
   - REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-002
+  - REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-003
 ---
 
 # File-row containment
@@ -12,7 +13,7 @@ requirements:
 
 The shared Changes timeline renders working-tree files and provider pull-request
 files in both desktop `ChangesPanel` and phone `MobileChangesPanel`. This design
-owns only their responsive row geometry. Existing Git and provider hooks remain
+owns their responsive layout and path presentation. Existing Git and provider hooks remain
 authoritative for paths, statistics, statuses, repository identity, and diff
 selection.
 
@@ -22,6 +23,30 @@ selection.
 | --- | --- |
 | `REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-001` | [Row layout contract](#row-layout-contract), [Responsive composition](#responsive-composition), [Verification](#verification) |
 | `REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-002` | [Touch file rows](#touch-file-rows), [Verification](#verification) |
+| `REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-003` | [Embedded checkouts](#embedded-checkouts) |
+
+## Embedded checkouts
+
+For display, treat a final slash as part of the last nonempty name. Split
+`tools/nested/` into parent `tools` and leaf `nested/`. Share this convention
+between `buildChangesTree` and `FileRow`. Preserve the input object, raw leaf
+path, repository and layer for keys, titles, selection and actions. Continue
+to skip empty paths. Generic tree nodes carry no Git classification.
+
+Only working-tree untracked records ending in a slash receive the embedded
+repository cue. This relies on the [status collector](../../platform/system-design/workspace-git-status.md)
+enumerating individual files, with embedded checkouts returned as single
+entries. Revisit this inference if ordinary directories can be collapsed.
+Do not infer a remote, PR, branch or initialized submodule from the path.
+
+Place a repository glyph beside the name with a localized accessible description.
+On desktop show the explanation on hover or focus of the identity button.
+On touch include it under the full path in the existing action menu. Use
+`repositoryName` when present and localized attached-repository wording otherwise.
+Keep the full path title and current row height, scroll owner and action slots.
+Derive this presentation on each render so a complete status refresh removes
+stale cues. Cover the shared path rule in model tests and exercise both
+disclosures with a real nested clone in browser tests.
 
 ## Components and responsibilities
 

@@ -69,7 +69,7 @@ func TestStore_UpsertResetsSyncStatus(t *testing.T) {
 	require.NoError(t, err)
 	failAt := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", nil, "", failAt,
+		ctx, "ws-1", false, "boom", nil, nil, "", failAt,
 		authcircuit.State{FailureClass: authcircuit.FailureClassConfig, ConsecutiveFailures: 3, NextRetryAt: &failAt},
 	))
 
@@ -96,7 +96,7 @@ func TestStore_RecordSyncStatusRoundtrip(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second)
 	warnings := []string{"workflow \"X\" not updated", "flows/broken.yml: bad yaml"}
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", warnings, "hash-2", at,
+		ctx, "ws-1", false, "boom", warnings, nil, "hash-2", at,
 		authcircuit.State{FailureClass: authcircuit.FailureClassTransient, ConsecutiveFailures: 1, NextRetryAt: &at},
 	))
 
@@ -124,7 +124,7 @@ func TestStore_RecordSyncStatus_SuccessClearsCircuit(t *testing.T) {
 
 	failAt := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, store.RecordSyncStatus(
-		ctx, "ws-1", false, "boom", nil, "", failAt,
+		ctx, "ws-1", false, "boom", nil, nil, "", failAt,
 		authcircuit.State{FailureClass: authcircuit.FailureClassAuth, ConsecutiveFailures: 2, NextRetryAt: &failAt},
 	))
 
@@ -133,7 +133,7 @@ func TestStore_RecordSyncStatus_SuccessClearsCircuit(t *testing.T) {
 	require.Equal(t, authcircuit.FailureClassAuth, cfg.FailureClass)
 
 	okAt := failAt.Add(time.Minute)
-	require.NoError(t, store.RecordSyncStatus(ctx, "ws-1", true, "", nil, "hash-ok", okAt, authcircuit.State{}))
+	require.NoError(t, store.RecordSyncStatus(ctx, "ws-1", true, "", nil, nil, "hash-ok", okAt, authcircuit.State{}))
 
 	cfg, err = store.GetConfigForWorkspace(ctx, "ws-1")
 	require.NoError(t, err)
@@ -202,6 +202,7 @@ func TestStore_RecordSyncStatusBindsRecoveryResetTypes(t *testing.T) {
 		"ws-1",
 		true,
 		"",
+		nil,
 		nil,
 		"hash-1",
 		time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC),
@@ -288,9 +289,9 @@ func TestStore_RecordSyncFailureRoundtripAndConfigSaveReset(t *testing.T) {
 	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
 	nextAttempt := now.Add(5 * time.Minute)
 	require.NoError(t, store.RecordSyncFailure(ctx, "ws-1", "rate limited", failureDirective{
-		class: string(github.FailureSecondaryRateLimit), consecutive: 3,
-		nextAttemptAt: &nextAttempt,
-		suspended:     true,
+		Class: string(github.FailureSecondaryRateLimit), Consecutive: 3,
+		NextAttemptAt: &nextAttempt,
+		Suspended:     true,
 	}, now))
 
 	cfg, err := store.GetConfigForWorkspace(ctx, "ws-1")
@@ -343,10 +344,10 @@ func (recordStatusArgConn) Begin() (driver.Tx, error) {
 }
 
 func (recordStatusArgConn) ExecContext(_ context.Context, _ string, args []driver.NamedValue) (driver.Result, error) {
-	if _, ok := args[10].Value.(bool); !ok {
+	if _, ok := args[11].Value.(bool); !ok {
 		return nil, errors.New("poll_suspended reset argument must be bool")
 	}
-	switch args[11].Value.(type) {
+	switch args[12].Value.(type) {
 	case int64:
 		return driver.RowsAffected(1), nil
 	default:

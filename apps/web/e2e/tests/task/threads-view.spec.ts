@@ -7,6 +7,11 @@ import { seedSecondaryClarificationTask } from "../../helpers/clarification";
 import { createStandardProfile, openTaskSession } from "../../helpers/git-helper";
 import { waitForLatestSessionDone } from "../../helpers/session";
 import { attachGatewayTrafficCapture, type GatewayTrafficFrame } from "../../helpers/ws-traffic";
+import {
+  capturePresentation,
+  captureThreadSettings,
+  openFullThreadView,
+} from "./threads-presentation-helpers";
 
 const AGENT_TITLE = "Threads live agent work";
 const SECOND_TITLE = "Threads second live agent work";
@@ -404,7 +409,9 @@ test.describe("Threads view", () => {
     const row = editor.getByTestId("threads-task-picker-row").filter({
       hasText: "Threads view task details",
     });
-    await expect(row.getByRole("img", { name: "Review" })).toBeVisible();
+    await expect(
+      row.getByRole("img", { name: "Turn finished, awaiting instruction" }),
+    ).toBeVisible();
     await expect(row.getByTestId("threads-task-picker-step")).toHaveText("Review");
 
     await apiClient.updateTaskState(task.id, "WAITING_FOR_INPUT");
@@ -473,11 +480,38 @@ test.describe("Threads view", () => {
     expect(await ringed(columns.second)).toBe(false);
   });
 
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.19, AC-UI-THREADS-SAVED-VIEWS-003.20
+  test("sorts a newly created task before enforcing the chat limit", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    const original = await captureThreadSettings(apiClient);
+    try {
+      const { column, bravoId, expectOrder, createThread } = await openFullThreadView(
+        testPage,
+        apiClient,
+        seedData,
+      );
+      const chat = column(bravoId).getByTestId("session-chat");
+      const sessionId = await chat.getAttribute("data-session-id");
+      expect(sessionId).toBeTruthy();
+      const alphaId = await createThread("Alpha");
+      await expectOrder(alphaId, bravoId);
+      await expect(chat).toHaveAttribute("data-session-id", sessionId!);
+      await expect(chat).toBeInViewport();
+      await capturePresentation(testPage, testInfo, "desktop-sorted");
+    } finally {
+      await apiClient.saveUserSettings(original);
+    }
+  });
+
+  // @covers AC-UI-THREADS-SAVED-VIEWS-003.8
   test("holds a column's slot and the deck's scroll while you reply to it", async ({
     testPage,
     apiClient,
     seedData,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(240_000);
     await startAgentTask(testPage, apiClient, seedData, "threads-order-a");
     await startAgentTask(testPage, apiClient, seedData, "threads-order-b", {
@@ -517,6 +551,7 @@ test.describe("Threads view", () => {
 
     expect(await columnIds()).toEqual(orderBefore);
     expect(await board.evaluate((node) => node.scrollLeft)).toBe(scrollBefore);
+    await capturePresentation(testPage, testInfo, "desktop-reply");
   });
 
   test("explains an empty deck when nothing is running", async ({

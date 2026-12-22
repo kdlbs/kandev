@@ -9,12 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -47,7 +47,10 @@ var ErrControlCredentialsRejected = errors.New("agentctl control credentials rej
 // transport failure.
 var ErrHandshakeRejected = errors.New("agentctl handshake rejected")
 
-const createInstanceHTTPTimeout = 120 * time.Second
+const (
+	createInstanceHTTPTimeout    = 120 * time.Second
+	durableStateReconcileTimeout = 2 * time.Minute
+)
 
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
@@ -65,36 +68,61 @@ type McpServerConfig struct {
 
 // CreateInstanceRequest contains the parameters for creating a new agent instance.
 type CreateInstanceRequest struct {
-	ID                     string              `json:"id,omitempty"`
-	WorkspacePath          string              `json:"workspace_path"`
-	AgentCommand           string              `json:"agent_command,omitempty"`
-	Protocol               string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")
-	CodexAppServerEnabled  bool                `json:"codex_app_server_enabled,omitempty"`
-	AgentType              string              `json:"agent_type,omitempty"`     // Agent type ID for debug file naming (e.g., "codex", "auggie")
-	WorkspaceFlag          string              `json:"workspace_flag,omitempty"` // CLI flag for workspace path (e.g., "--workspace-root")
-	Env                    map[string]string   `json:"env,omitempty"`
-	AutoStart              bool                `json:"auto_start,omitempty"`
-	AutoApprovePermissions *bool               `json:"auto_approve_permissions,omitempty"`
-	McpServers             []McpServerConfig   `json:"mcp_servers,omitempty"`
-	SessionID              string              `json:"session_id,omitempty"`           // Task session ID for MCP tool calls
-	TaskID                 string              `json:"task_id,omitempty"`              // Task ID for MCP plan tool calls (server-side injection)
-	DisableAskQuestion     bool                `json:"disable_ask_question,omitempty"` // Disable ask_user_question MCP tool (TUI agents)
-	PromptSuggestions      bool                `json:"prompt_suggestions,omitempty"`   // Ask native-suggestion agents to emit next-prompt suggestions
-	AssumeMcpSse           bool                `json:"assume_mcp_sse,omitempty"`       // Assume agent supports SSE MCP servers
-	AssumeMcpHttp          bool                `json:"assume_mcp_http,omitempty"`      // Assume agent supports HTTP MCP servers
-	McpMode                string              `json:"mcp_mode,omitempty"`             // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders           []string            `json:"mcp_providers,omitempty"`        // Supported review-automation providers
-	McpProfile             *mcpprofile.Context `json:"mcp_profile,omitempty"`          // Backend-owned typed MCP tool profile
+	ID                         string              `json:"id,omitempty"`
+	ScopedMCPRoutes            bool                `json:"scoped_mcp_routes,omitempty"`
+	ScopedInstanceAuth         bool                `json:"scoped_instance_auth,omitempty"`
+	WorkspacePath              string              `json:"workspace_path"`
+	AgentCommand               string              `json:"agent_command,omitempty"`
+	Protocol                   string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")
+	CodexAppServerEnabled      bool                `json:"codex_app_server_enabled,omitempty"`
+	AgentType                  string              `json:"agent_type,omitempty"`     // Agent type ID for debug file naming (e.g., "codex", "auggie")
+	WorkspaceFlag              string              `json:"workspace_flag,omitempty"` // CLI flag for workspace path (e.g., "--workspace-root")
+	Env                        map[string]string   `json:"env,omitempty"`
+	AutoStart                  bool                `json:"auto_start,omitempty"`
+	AutoApprovePermissions     *bool               `json:"auto_approve_permissions,omitempty"`
+	McpServers                 []McpServerConfig   `json:"mcp_servers,omitempty"`
+	SessionID                  string              `json:"session_id,omitempty"`                    // Task session ID for MCP tool calls
+	TaskID                     string              `json:"task_id,omitempty"`                       // Task ID for MCP plan tool calls (server-side injection)
+	WorkspaceID                string              `json:"workspace_id,omitempty"`                  // Host workspace owner for scoped usage identity
+	DisableAskQuestion         bool                `json:"disable_ask_question,omitempty"`          // Disable ask_user_question MCP tool (TUI agents)
+	PromptSuggestions          bool                `json:"prompt_suggestions,omitempty"`            // Ask native-suggestion agents to emit next-prompt suggestions
+	CopilotNativeSessionEvents bool                `json:"copilot_native_session_events,omitempty"` // Enable Copilot native compaction and attributed usage
+	SessionNotices             bool                `json:"session_notices,omitempty"`
+	AssumeMcpSse               bool                `json:"assume_mcp_sse,omitempty"`  // Assume agent supports SSE MCP servers
+	AssumeMcpHttp              bool                `json:"assume_mcp_http,omitempty"` // Assume agent supports HTTP MCP servers
+	McpMode                    string              `json:"mcp_mode,omitempty"`        // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders               []string            `json:"mcp_providers,omitempty"`   // Supported review-automation providers
+	McpProfile                 *mcpprofile.Context `json:"mcp_profile,omitempty"`     // Backend-owned typed MCP tool profile
 	// RequiresProcessKill tells agentctl to skip the graceful stdin-close wait
 	// and reap the agent process group immediately. Required for agents whose
 	// runtime keeps child processes (e.g. MCP servers) alive when stdin closes
 	// — notably opencode acp.
 	RequiresProcessKill bool `json:"requires_process_kill,omitempty"`
+	// OfflineBudgetMinutes is the longest the instance runs without a stable
+	// backend connection. Launch always sets it; an agentctl without the
+	// capability ignores the field.
+	OfflineBudgetMinutes *int `json:"offline_budget_minutes,omitempty"`
 
 	// StripEnv lists environment variables to strip from the agent's child
 	// process environment entirely (not just set to empty). Propagated from
 	// RuntimeConfig.StripEnv by the lifecycle executors.
 	StripEnv []string `json:"strip_env,omitempty"`
+
+	// AgentAuthMode selects managed vs destination-owned provider auth for the
+	// child environment. Empty preserves the legacy managed behavior.
+	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	// AgentAuthModeExplicit distinguishes explicit managed from legacy implicit.
+	AgentAuthModeExplicit bool `json:"agent_auth_mode_explicit,omitempty"`
+	// AgentProviderEnvKeys are the selected agent's provider authentication
+	// keys. Executor mode removes inherited values for these keys before
+	// applying the request environment.
+	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+	// LLMProxy is the non-secret Mechanism A launch intent. Credential
+	// material is installed later through the protected binding endpoint.
+	LLMProxy *llmproxytypes.Intent `json:"llm_proxy,omitempty"`
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
@@ -125,9 +153,18 @@ type CreateInstanceRequest struct {
 	// workspace. Agentctl permits file operations through links only beneath
 	// these roots.
 	WorkspaceSourceRoots []string `json:"workspace_source_roots,omitempty"`
+	// WorkspaceExcludedRoots are detached checkouts that discovery must skip.
+	WorkspaceExcludedRoots []string `json:"workspace_excluded_roots,omitempty"`
+	// TaskWorkspaceRoot is the containment boundary for linked-worktree
+	// discovery. Empty falls back to the agent workspace.
+	TaskWorkspaceRoot string `json:"task_workspace_root,omitempty"`
 	// DurableJournalPath is an owner-scoped path on retained executor storage.
 	// Empty means the instance uses legacy delivery semantics.
 	DurableJournalPath string `json:"durable_journal_path,omitempty"`
+	// DurableJournalInitialize authorizes creation of a fresh owner journal at
+	// DurableJournalPath. Explicit false requires an existing journal; omitted
+	// preserves legacy marker-authorized initialization.
+	DurableJournalInitialize *bool `json:"durable_journal_initialize,omitempty"`
 	// DeliveryStreamID is the generation-scoped stream identity retained across
 	// replacement of the agentctl process.
 	DeliveryStreamID string `json:"delivery_stream_id,omitempty"`
@@ -143,21 +180,26 @@ type CreateInstanceRequest struct {
 
 // CreateInstanceResponse contains the result of creating a new agent instance.
 type CreateInstanceResponse struct {
-	ID   string `json:"id"`
-	Port int    `json:"port"`
+	ID                 string `json:"id"`
+	Port               int    `json:"port"`
+	ScopedMCPRoutes    bool   `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool   `json:"scoped_instance_auth,omitempty"`
 }
 
 // InstanceInfo contains information about an agent instance.
 type InstanceInfo struct {
-	ID              string            `json:"id"`
-	Port            int               `json:"port"`
-	LeaseGeneration uint64            `json:"lease_generation"`
-	ListenerActive  bool              `json:"listener_active"`
-	Status          string            `json:"status"`
-	WorkspacePath   string            `json:"workspace_path"`
-	AgentCommand    string            `json:"agent_command"`
-	Env             map[string]string `json:"env,omitempty"`
-	CreatedAt       time.Time         `json:"created_at"`
+	ACPProtocolVersion uint16            `json:"acp_protocol_version,omitempty"`
+	ID                 string            `json:"id"`
+	ScopedMCPRoutes    bool              `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool              `json:"scoped_instance_auth,omitempty"`
+	Port               int               `json:"port"`
+	LeaseGeneration    uint64            `json:"lease_generation"`
+	ListenerActive     bool              `json:"listener_active"`
+	Status             string            `json:"status"`
+	WorkspacePath      string            `json:"workspace_path"`
+	AgentCommand       string            `json:"agent_command"`
+	Env                map[string]string `json:"env"`
+	CreatedAt          time.Time         `json:"created_at"`
 	// SessionID is the task session ID this instance was created for, if any.
 	SessionID string `json:"session_id,omitempty"`
 	// TaskID is the task ID this instance was created for, if any.
@@ -165,11 +207,15 @@ type InstanceInfo struct {
 	// WorkspaceSourceRoots is the instance's live, current source-root
 	// allowlist, read back rather than pushed (AC-EXECUTORS-SURVIVAL-002.14's
 	// "workspace source roots" reconstruction row).
-	WorkspaceSourceRoots []string `json:"workspace_source_roots,omitempty"`
+	WorkspaceSourceRoots []string `json:"workspace_source_roots"`
 	// ProviderSessionID is the live agent CLI's own session identity, read
 	// back from the adopted instance (AC-EXECUTORS-SURVIVAL-002.14's
 	// "provider session identity" reconstruction row).
 	ProviderSessionID string `json:"provider_session_id,omitempty"`
+	// CopilotNativeSessionEvents reports whether the adopted adapter actually
+	// subscribed to the vendor's native session-event stream. Older peers omit
+	// it, which remains a truthful "not subscribed".
+	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
 }
 
 // ControlClientOption configures optional ControlClient settings.
@@ -381,11 +427,178 @@ func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceR
 	return &result, nil
 }
 
+// DurableStateReconcileResult reports one scoped sweep of the control
+// server's private session state root.
+type DurableStateReconcileResult struct {
+	Root    string   `json:"root"`
+	Kept    int      `json:"kept"`
+	Removed []string `json:"removed"`
+}
+
+// DurableStateCandidates is the exact child inventory captured before the
+// backend reads its authoritative keep set.
+type DurableStateCandidates struct {
+	Root       string   `json:"root"`
+	Owner      string   `json:"owner"`
+	Generation string   `json:"generation"`
+	Candidates []string `json:"candidates"`
+}
+
+// DurableStateCandidates returns the inventory a live reconcile must fence.
+func (c *ControlClient) DurableStateCandidates(ctx context.Context) (*DurableStateCandidates, error) {
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodGet, c.baseURL+"/api/v1/durable-state/candidates", nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list durable state candidates: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("list durable state candidates: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateCandidates
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state candidates: %w", err)
+	}
+	return &result, nil
+}
+
+// ReconcileDurableState captures the compute inventory, reads the current
+// authoritative keep set, and asks the authenticated control server to remove
+// only fenced candidates. A nil/error keep set skips the sweep.
+func (c *ControlClient) ReconcileDurableState(
+	ctx context.Context,
+	keepHashesFn func(context.Context) ([]string, error),
+) (*DurableStateReconcileResult, error) {
+	inventory, err := c.DurableStateCandidates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if keepHashesFn == nil {
+		return nil, fmt.Errorf("durable state keep set is required")
+	}
+	keepHashes, err := keepHashesFn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read durable state keep set: %w", err)
+	}
+	body, err := json.Marshal(struct {
+		Owner      string   `json:"owner"`
+		Generation string   `json:"generation"`
+		Candidates []string `json:"candidates"`
+		KeepHashes []string `json:"keep_hashes"`
+	}{
+		Owner: inventory.Owner, Generation: inventory.Generation,
+		Candidates: inventory.Candidates, KeepHashes: keepHashes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal durable state reconcile: %w", err)
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/durable-state/reconcile", bytes.NewReader(body),
+	)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	c.mu.Lock()
+	reconcileClient := *c.httpClient
+	c.mu.Unlock()
+	reconcileClient.Timeout = durableStateReconcileTimeout
+	resp, err := reconcileClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reconcile durable state: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return nil, fmt.Errorf("reconcile durable state: %s (status %d)", errResp.Error, resp.StatusCode)
+	}
+	var result DurableStateReconcileResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode durable state reconcile: %w", err)
+	}
+	return &result, nil
+}
+
 // DeleteInstance stops and removes an agent instance.
 func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) error {
-	req, err := http.NewRequestWithContext(ctx, "DELETE", c.baseURL+"/api/v1/instances/"+instanceID, nil)
+	return c.stopInstance(ctx, instanceID, false)
+}
+
+// ReclaimIdleInstance requires the peer to refuse when instance work is active.
+func (c *ControlClient) ReclaimIdleInstance(ctx context.Context, instanceID string) error {
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, "", "")
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+// ReclaimIdleInstanceForOwner binds idle reclaim to the expected task session.
+// Missing or mismatched ownership data fails closed.
+func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanceID, sessionID, taskID string) error {
+	if instanceID == "" || sessionID == "" || taskID == "" {
+		return errors.New("idle instance reclaim requires an instance, session, and task identity")
+	}
+	payload, err := json.Marshal(struct {
+		SessionID string `json:"session_id"`
+		TaskID    string `json:"task_id"`
+	}{SessionID: sessionID, TaskID: taskID})
+	if err != nil {
+		return fmt.Errorf("encode idle reclaim owner: %w", err)
+	}
+	return c.stopInstanceRequest(ctx, instanceID, http.MethodPost,
+		"/api/v1/instances/"+instanceID+"/reclaim-owner", payload, true)
+}
+
+func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
+	info, err := c.GetInstanceExact(ctx, instanceID)
+	if errors.Is(err, ErrInstanceNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("confirm instance before idle reclaim: %w", err)
+	}
+	if info == nil || info.ID != instanceID ||
+		(sessionID != "" && info.SessionID != sessionID) ||
+		(taskID != "" && info.TaskID != taskID) {
+		return false, fmt.Errorf("instance %q does not match the expected idle reclaim owner", instanceID)
+	}
+	return true, nil
+}
+
+func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idleOnly bool) error {
+	method, path := http.MethodDelete, "/api/v1/instances/"+instanceID
+	if idleOnly {
+		method, path = http.MethodPost, path+"/reclaim"
+	}
+	return c.stopInstanceRequest(ctx, instanceID, method, path, nil, idleOnly)
+}
+
+func (c *ControlClient) stopInstanceRequest(ctx context.Context, instanceID, method, path string, payload []byte, idleOnly bool) error {
+	var req *http.Request
+	var err error
+	if payload == nil {
+		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
+	} else {
+		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, bytes.NewReader(payload))
+	}
 	if err != nil {
 		return err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 
 	resp, err := c.httpClient.Do(req)
@@ -395,6 +608,15 @@ func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) e
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	if resp.StatusCode == http.StatusNotFound && idleOnly {
+		_ = resp.Body.Close()
+		if _, checkErr := c.GetInstanceExact(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
+			return nil
+		} else if checkErr != nil {
+			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
+		}
+		return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+	}
 
 	// A retry may observe 404 after agentctl completed the first delete but its
 	// response was lost. The desired postcondition is already satisfied.
@@ -419,6 +641,17 @@ var ErrInstanceNotFound = errors.New("instance not found")
 
 // GetInstance gets information about a specific instance.
 func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, false)
+}
+
+// GetInstanceExact requires the control endpoint to identify an absent instance
+// explicitly. Reclaim decisions use it to distinguish absence from an
+// unsupported control route.
+func (c *ControlClient) GetInstanceExact(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) getInstance(ctx context.Context, instanceID string, exactNotFound bool) (*InstanceInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/v1/instances/"+instanceID, nil)
 	if err != nil {
 		return nil, err
@@ -431,7 +664,16 @@ func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*In
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		if !exactNotFound {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		if decodeErr := json.NewDecoder(resp.Body).Decode(&errResp); decodeErr == nil && errResp.Error == "instance not found" {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		return nil, fmt.Errorf("failed to get instance %q: unsupported or unrecognized 404 response", instanceID)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get instance: status %d", resp.StatusCode)
@@ -456,98 +698,6 @@ type IdentityInfo struct {
 	// can disagree with across a restart. Use this, not local config, to
 	// compute an adopted server's ownership-renewal cadence.
 	UnownedPeriodMS int64 `json:"unowned_period_ms"`
-}
-
-// RuntimeDrainRequest and RuntimeDrainReceipt are the agentctl seal-and-drain
-// wire types shared with the agentctl control server.
-type (
-	RuntimeDrainRequest = agentctltypes.RuntimeDrainRequest
-	RuntimeDrainReceipt = agentctltypes.RuntimeDrainReceipt
-)
-
-// SealAndDrainRuntime asks agentctl to stop accepting work and stop its
-// managed process groups, and validates the reply before treating it as
-// evidence. A transport error, non-200 status, or reply that does not match
-// the request yields no receipt.
-func (c *ControlClient) SealAndDrainRuntime(ctx context.Context, drain RuntimeDrainRequest) (*RuntimeDrainReceipt, error) {
-	body, err := json.Marshal(drain)
-	if err != nil {
-		return nil, fmt.Errorf("marshal runtime drain request: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/runtime/seal-and-drain", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("runtime seal-and-drain failed: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, &RuntimeDrainRejectedError{StatusCode: resp.StatusCode}
-	}
-	var receipt RuntimeDrainReceipt
-	if err := json.NewDecoder(resp.Body).Decode(&receipt); err != nil {
-		return nil, fmt.Errorf("decode runtime drain receipt: %w", err)
-	}
-	if receipt.RequestID != drain.RequestID || receipt.ServerIdentity != drain.ExpectedServerIdentity ||
-		!receipt.Sealed || !receipt.Drained || receipt.Scope != agentctltypes.RuntimeDrainScope ||
-		receipt.Version != agentctltypes.RuntimeDrainVersion || receipt.CompletedAt.IsZero() {
-		return nil, errors.New("runtime seal-and-drain returned incomplete or mismatched evidence")
-	}
-	return &receipt, nil
-}
-
-// RuntimeDrainRejectedError is a seal-and-drain reply that agentctl sent with
-// a non-200 status. A 412 means the runtime identity differs from the expected
-// one; a 409 means another request owns the drain.
-type RuntimeDrainRejectedError struct{ StatusCode int }
-
-func (e *RuntimeDrainRejectedError) Error() string {
-	return fmt.Sprintf("runtime seal-and-drain rejected: status %d", e.StatusCode)
-}
-
-// HostAPIProbeError is a probe reply whose status was not 204.
-type HostAPIProbeError struct{ StatusCode int }
-
-func (e *HostAPIProbeError) Error() string {
-	return fmt.Sprintf("host API probe answered status %d", e.StatusCode)
-}
-
-// ProbeHostAPI asks agentctl to request the host's ping route under
-// hostAPIURL with the probe token. Only a 204 reply is success.
-func (c *ControlClient) ProbeHostAPI(ctx context.Context, hostAPIURL, token string) error {
-	return c.ProbeHostAPIURL(ctx, strings.TrimRight(hostAPIURL, "/")+agentctltypes.HostAPIPingPath, token)
-}
-
-// ProbeHostAPIURL is ProbeHostAPI with the full ping URL.
-func (c *ControlClient) ProbeHostAPIURL(ctx context.Context, pingURL, token string) error {
-	body, err := json.Marshal(agentctltypes.HostAPIProbeRequest{URL: pingURL, Token: token})
-	if err != nil {
-		return fmt.Errorf("marshal host API probe request: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/runtime/probe-host-api", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("host API probe failed: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("host API probe was refused: status %d", resp.StatusCode)
-	}
-	var reply agentctltypes.HostAPIProbeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
-		return fmt.Errorf("decode host API probe reply: %w", err)
-	}
-	if reply.StatusCode != http.StatusNoContent {
-		return &HostAPIProbeError{StatusCode: reply.StatusCode}
-	}
-	return nil
 }
 
 // ServerDetails carries the control-server values an adopting backend

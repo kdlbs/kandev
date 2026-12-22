@@ -7,8 +7,42 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/pkg/agent"
 )
+
+func TestManager_StopAgentProcessKeepsWorkspaceProcessRunning(t *testing.T) {
+	mgr := NewManager(&config.InstanceConfig{
+		AgentArgs: fixtureArgs(),
+		AgentEnv:  fixtureEnvSlice("sleep 60"),
+		SessionID: "session-1",
+		WorkDir:   t.TempDir(),
+		Protocol:  agent.ProtocolACP,
+	}, newTestLogger(t))
+	t.Cleanup(func() { _ = mgr.Stop(context.Background()) })
+
+	command, env := fixtureShellExec("sleep 60")
+	workspaceProcess, err := mgr.StartProcess(context.Background(), StartProcessRequest{
+		SessionID: "session-1", Kind: types.ProcessKindDev, Command: command, Env: env,
+	})
+	if err != nil {
+		t.Fatalf("StartProcess() error = %v", err)
+	}
+	if err := mgr.Start(context.Background()); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+
+	if err := mgr.StopAgentProcess(context.Background()); err != nil {
+		t.Fatalf("StopAgentProcess() error = %v", err)
+	}
+	if mgr.Status() != StatusStopped {
+		t.Fatalf("agent status = %s, want stopped", mgr.Status())
+	}
+	process, ok := mgr.GetProcess(workspaceProcess.ID, false)
+	if !ok || process.Status != types.ProcessStatusRunning {
+		t.Fatalf("workspace process = %+v, exists=%t; want it to remain running", process, ok)
+	}
+}
 
 // An agent process can reach StatusStopped without an explicit Stop: waitForExit
 // stores it when the child exits on its own (crash, self-exit, OOM). Stop must

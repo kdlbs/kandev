@@ -1,55 +1,57 @@
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { DatabaseSync } from "../../helpers/node-sqlite";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
   activateRetention,
   analyzeRetention,
+  cleanupStatus,
   PAYLOAD_TEXT,
-  failNextRetentionStatusRead,
-  failRetentionAnalysis,
   readRetentionMessage,
-  recoverRetentionStatusPolling,
-  reloadRetentionWithFakeClock,
   resetRetention,
-  seedRetentionAnalysis,
-  retentionStatus,
   RETENTION_ROUTE,
-  runRetention,
   seedRetentionTask,
   TOOL_COMMAND,
 } from "../../helpers/tool-payload-retention";
 
-test.describe("Tool payload retention", () => {
-  test("recovers a status polling error without manual refresh", async ({ testPage: page }) => {
-    await resetRetention(page);
-    await seedRetentionAnalysis(page);
-    await page.goto(RETENTION_ROUTE);
-    await reloadRetentionWithFakeClock(page);
-    const removeStatusRoute = await failNextRetentionStatusRead(page);
-    try {
-      await recoverRetentionStatusPolling(page);
-    } finally {
-      await removeStatusRoute();
-    }
-  });
+async function listBackups(request: {
+  get: (url: string) => Promise<{ ok: () => boolean; json: () => Promise<unknown> }>;
+}) {
+  const response = await request.get("/api/v1/system/backups");
+  expect(response.ok()).toBe(true);
+  return ((await response.json()) as { snapshots?: { name: string }[] }).snapshots ?? [];
+}
 
-  test("preserves an action failure after status recovery", async ({ testPage: page }) => {
-    await resetRetention(page);
-    await seedRetentionAnalysis(page);
+test.describe("Database cleanup one-time flow", () => {
+  test("keeps legacy retention writes read-only after adoption", async ({ testPage: page }) => {
     await page.goto(RETENTION_ROUTE);
-    await reloadRetentionWithFakeClock(page);
-    const removeStatusRoute = await failNextRetentionStatusRead(page);
-    const removeActionRoute = await failRetentionAnalysis(page);
-    try {
-      await recoverRetentionStatusPolling(page, true);
-    } finally {
-      await removeActionRoute();
-      await removeStatusRoute();
-    }
+    await expect.poll(async () => (await cleanupStatus(page)).adoption?.adopted).toBe(true);
+    const legacy = await page.request.put("/api/v1/system/database/tool-payload-retention", {
+      data: {
+        enabled: true,
+        age: { value: 3, unit: "months" },
+        revision: 0,
+        backup_choice: "skip",
+      },
+    });
+    expect(legacy.status()).toBe(409);
+    expect(await legacy.json()).toEqual({
+      code: "cleanup_policy_adopted",
+      settings_path: "/settings/system/data-storage?tab=database#system-database-cleanup",
+    });
+    const archived = await page.request.put("/api/v1/system/database/archived-data-retention", {
+      data: {
+        cleanup_snapshots: { enabled: true, age: { days: 7 } },
+        message_metadata: { enabled: true, age: { days: 14 } },
+        revision: 0,
+      },
+    });
+    expect(archived.status()).toBe(409);
+    expect((await archived.json()).code).toBe("cleanup_policy_adopted");
   });
 
   for (const choice of ["backup", "skip"] as const) {
-    test(`analyzes while disabled and cleans old payloads after explicit ${choice}`, async ({
+    test(`analyzes old details and cleans old payloads after explicit ${choice}`, async ({
       testPage: page,
       backend,
       apiClient,
@@ -60,41 +62,37 @@ test.describe("Tool payload retention", () => {
       const recent = await seedRetentionTask(backend.tmpDir, apiClient, seedData, true);
       const original = readRetentionMessage(backend.tmpDir, old.messageId);
       const protectedOriginal = readRetentionMessage(backend.tmpDir, recent.messageId);
-      const backupsBefore = await page.request.get("/api/v1/system/backups");
-      expect(backupsBefore.ok()).toBe(true);
-      const before = (await backupsBefore.json()).snapshots as { name: string }[];
+      const before = await listBackups(page.request);
       try {
         await page.goto(RETENTION_ROUTE);
-        await expect(page.getByTestId("tool-payload-enabled")).not.toBeChecked();
-        const age = await page.getByTestId("tool-payload-age").boundingBox();
-        const unit = await page.getByTestId("tool-payload-unit").boundingBox();
-        expect(age!.width).toBeLessThanOrEqual(90);
-        expect(unit!.width).toBeLessThanOrEqual(140);
-        expect(Math.abs(age!.y - unit!.y)).toBeLessThan(2);
-        const toggle = await page.getByTestId("tool-payload-enabled").boundingBox();
-        const label = await page.getByText("Automatic compaction", { exact: true }).boundingBox();
-        expect(label!.x - toggle!.x - toggle!.width).toBeLessThanOrEqual(12);
-        await expect(
-          page.getByText("Checks every 24 hours while Kandev is running."),
-        ).toBeVisible();
-        await expect(page.getByTestId("tool-payload-run")).toBeDisabled();
-        await analyzeRetention(page);
-        await page.getByTestId("tool-payload-retention-card").screenshot({
-          path: `/tmp/compaction-desktop-${choice}.png`,
-        });
-        const analyzed = await retentionStatus(page);
-        expect(analyzed.policy.enabled).toBe(false);
-        expect(analyzed.last_analysis?.eligible_messages).toBeGreaterThanOrEqual(1);
-        expect(analyzed.last_analysis?.payload_bytes).toBeGreaterThan(1024);
+        const card = page.getByTestId("database-cleanup-card");
+        await expect(card).toBeVisible();
+        await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
+        await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
+        await expect(page.getByTestId("tool-payload-retention-card")).toHaveCount(0);
+
+        const analysisId = await analyzeRetention(page);
+        const analyzed = await cleanupStatus(page);
+        expect(analyzed.last?.id).toBe(analysisId);
+        expect(analyzed.last?.state).toBe("succeeded");
+        expect(analyzed.last?.scope).toBe("finished_or_archived");
+        const toolEstimate = analyzed.last?.categories?.find(
+          (category) => category.id === "tool_payloads",
+        );
+        expect(toolEstimate?.rows ?? 0).toBeGreaterThanOrEqual(1);
+        expect(toolEstimate?.logical_removal_bytes ?? 0).toBeGreaterThan(1024);
         expect(readRetentionMessage(backend.tmpDir, old.messageId)).toEqual(original);
         expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
 
-        await activateRetention(page, choice);
-        await expect(page.getByTestId("tool-payload-age")).toHaveValue("3");
-        await expect(page.getByTestId("tool-payload-unit")).toContainText("Months");
-        const listing = await page.request.get("/api/v1/system/backups");
-        expect(listing.ok()).toBe(true);
-        const after = (await listing.json()).snapshots as { name: string }[];
+        const run = await activateRetention(page, choice);
+        expect(run.state).toBe("succeeded");
+        expect(run.backup?.choice).toBe(choice);
+        expect(run.cleanup?.state).toBe("succeeded");
+        expect(run.applied_rows ?? 0).toBeGreaterThanOrEqual(1);
+        await expect(page.getByTestId("cleanup-run-receipt")).toContainText("Cleanup: Removed");
+        await expect(page.getByTestId("cleanup-run-saved")).toContainText("Cleanup saved");
+
+        const after = await listBackups(page.request);
         const added = after.filter(
           (snapshot) => !before.some((item) => item.name === snapshot.name),
         );
@@ -111,9 +109,10 @@ test.describe("Tool payload retention", () => {
           } finally {
             snapshot.close();
           }
-        } else expect(added).toHaveLength(0);
+        } else {
+          expect(added).toHaveLength(0);
+        }
 
-        await runRetention(page);
         const reduced = readRetentionMessage(backend.tmpDir, old.messageId);
         expect(reduced).toMatchObject({
           id: old.messageId,
@@ -135,19 +134,22 @@ test.describe("Tool payload retention", () => {
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stdout");
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stderr");
         expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
-        await page.goto(`/t/${old.taskId}`);
+
+        await page.goto(`/t/${old.taskId}?sessionId=${old.sessionId}`);
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").click();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByLabel("Command succeeded", { exact: true })).toBeVisible();
         await expect(page.getByText(PAYLOAD_TEXT.trim(), { exact: true })).toHaveCount(0);
         await page.reload();
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").click();
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
       } finally {
         await resetRetention(page);
-        const listing = await page.request.get("/api/v1/system/backups");
-        expect(listing.ok()).toBe(true);
-        const snapshots = (await listing.json()).snapshots as { name: string }[];
+        const snapshots = await listBackups(page.request);
         for (const snapshot of snapshots.filter(
           (item) => !before.some((saved) => saved.name === item.name),
         )) {
@@ -161,54 +163,4 @@ test.describe("Tool payload retention", () => {
       }
     });
   }
-});
-
-test.describe("History compaction categories", () => {
-  test("shows one control set with separate tool and history analysis details", async ({
-    testPage: page,
-  }) => {
-    const status = {
-      supported: true,
-      policy: { enabled: true, age: { value: 3, unit: "months" }, revision: 4 },
-      preparation: { state: "ready", choice: "skip" },
-      last_analysis: {
-        id: "mixed-analysis",
-        kind: "analysis",
-        state: "succeeded",
-        scanned: 4,
-        eligible_tasks: 2,
-        eligible_messages: 3,
-        removed_messages: 0,
-        payload_bytes: 2048,
-        history_tasks: 2,
-        history_snapshots: 5,
-        history_sql_bytes: 1024,
-        history_git_bytes: 4096,
-        expired_change_sets: 0,
-        deleted_archive_refs: 0,
-        archive_failures: 0,
-        skipped: {},
-        cutoff: "2026-01-01T00:00:00.000Z",
-        started_at: "2026-01-01T00:00:00.000Z",
-        finished_at: "2026-01-01T00:01:00.000Z",
-        age: { value: 3, unit: "months" },
-      },
-    };
-    await page.route("**/api/v1/system/database/tool-payload-retention", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(status) }),
-    );
-    await page.goto(RETENTION_ROUTE);
-    await expect(page.getByTestId("tool-payload-retention-card")).toContainText(
-      "History compaction",
-    );
-    await expect(page.getByTestId("tool-payload-retention-card")).toContainText(
-      "Historical snapshots: 5 across 2 tasks",
-    );
-    await expect(page.getByTestId("tool-payload-retention-card")).toContainText("1.0 KB in SQL");
-    await expect(page.getByTestId("tool-payload-retention-card")).toContainText(
-      "4.0 KB in Git checkpoints",
-    );
-    await expect(page.getByTestId("tool-payload-run")).toContainText("Compact history now");
-    await expect(page.getByTestId("tool-payload-enabled")).toHaveCount(1);
-  });
 });

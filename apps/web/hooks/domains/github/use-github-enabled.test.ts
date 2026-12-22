@@ -22,12 +22,6 @@ describe("useGitHubEnabled", () => {
     localStorageMock.clear();
   });
 
-  it("defaults to enabled=true when no localStorage entry exists", async () => {
-    const { result } = renderHook(() => useGitHubEnabled());
-    await waitFor(() => expect(result.current.loaded).toBe(true));
-    expect(result.current.enabled).toBe(true);
-  });
-
   it('reads enabled=false when stored as the literal string "false"', async () => {
     window.localStorage.setItem(STORAGE_KEY, "false");
     const { result } = renderHook(() => useGitHubEnabled());

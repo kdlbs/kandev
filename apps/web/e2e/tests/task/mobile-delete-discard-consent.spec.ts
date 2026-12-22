@@ -22,10 +22,10 @@ async function openDeleteDialog(page: Page, title: string) {
   const taskRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(taskRow).toBeVisible();
   await taskRow.locator("button.mobile-task-actions-button").tap();
-  const menu = page.locator('[data-slot="context-menu-content"]:visible');
+  const menu = page.getByTestId("sidebar-task-action-sheet");
   await expect(menu).toHaveCount(1);
   await expect(menu).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+  await menu.getByRole("button", { name: "Delete", exact: true }).tap();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await waitForFiniteAnimations(dialog);

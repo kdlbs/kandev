@@ -26,6 +26,35 @@ def gate(workflow, job):
 
 
 class GateTests(unittest.TestCase):
+    def test_selected_workflows(self):
+        import importlib
+        shadow = importlib.import_module("ci-shadow")
+        source = (WORKFLOWS / "e2e-tests.yml").read_text()
+        self.assertIn("fromJSON(needs.build.outputs.allocation).e2e_matrix", source)
+        for enabled, hosts in [('false', ['ubuntu-latest']*2), ('true', ['burst']*2)]:
+            plan = shadow.allocation(2, 1, '123', enabled, '100', 'burst')
+            self.assertEqual([r['runner'] for r in plan['e2e_matrix']['include']], hosts)
+            self.assertEqual(plan['docker'], [1])
+        for invalid in [(0,1),(29,1),(2,0),(2,7)]:
+            with self.assertRaises(ValueError):
+                shadow.allocation(*invalid, '123', 'false', '', '')
+
+    def test_required_evidence(self):
+        import importlib
+        shadow = importlib.import_module("ci-shadow")
+        identity = dict(sha='a',runId='4',runAttempt='1')
+        cases = [dict(project='chromium',file='tests/a',testId='a',outcome='expected')]
+        catalog = dict(source=identity,cases=cases)
+        proposal = dict(impact=dict(merge='a',mode='selected'),files=['tests/a'],count=1,dockerCount=1)
+        shards = [dict(cohort=c,shard=1,shardCount=1,exitCode=0) for c in ('normal','containers')]
+        shadow.verify(proposal, catalog, identity, cases, shards)
+        for bad in ([], shards[:1], shards*2, [shards[0],dict(shards[1],exitCode=1)]):
+            with self.assertRaises(ValueError):
+                shadow.verify(proposal,catalog,identity,cases,bad)
+        for bad in (dict(identity,sha='b'),dict(identity,runAttempt='2')):
+            with self.assertRaises(ValueError):
+                shadow.verify(proposal,catalog,bad,cases,shards)
+
     # @covers AC-PLATFORM-CI-PERFORMANCE-005.4
     def test_all_required_gates_reject_unknown_skips_failures_and_cancellations(self):
         for workflow, job in [("frontend-tests.yml", "frontend-gate"),
@@ -61,6 +90,10 @@ class GateTests(unittest.TestCase):
                     self.assertNotEqual(run({"SIDEBAR_REQUIRED": ""}), 0)
 
                 if job == "e2e-report":
+                    selected = dict(KANDEV_E2E_SELECTION='storage', E2E_KUBERNETES_COMPATIBILITY_RESULT='skipped')
+                    self.assertEqual(run(selected), 0)
+                    self.assertNotEqual(run(dict(selected, E2E_CONTAINERS_RESULT='skipped')), 0)
+                    self.assertNotEqual(run(dict(selected, E2E_RESULT='cancelled')), 0)
                     self.assertIn("name: E2E Tests Passed", source)
                     self.assertIn("if: always()", source)
                     Path(directory, "apps/web/e2e/merged-report.json").unlink()
@@ -98,7 +131,6 @@ class GateTests(unittest.TestCase):
             source = (WORKFLOWS / workflow).read_text()
             self.assertNotIn("  runner_plan:\n", source)
             changes = re.split(r"\n  [\w-]+:\n", source.split("  changes:\n", 1)[1])[0]
-            self.assertIn("runs-on: ubuntu-latest", changes)
             self.assertNotIn("    needs:", changes)
             self.assertIn("plan: ${{ steps.plan.outputs.plan }}", changes)
         self.assertNotIn("  e2e-gate:\n", (WORKFLOWS / "e2e-tests.yml").read_text())

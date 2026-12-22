@@ -2,6 +2,571 @@
 
 All notable changes to Kandev.
 
+## 0.109.0 - 2026-12-14
+
+<!-- kandev-stable-notes:v1 -->
+<!-- kandev-commits:IyMjIEZlYXR1cmVzCgotIGFkZCBhIHdvcmtzcGFjZSBvdmVydmlldyB0byB0aGUgcGlja2VyIChbIzU2ODJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NjgyKSkgYnkgQGRyZWFtcGlsZXIKLSBwYWlyIGN1cmF0ZWQgaGlnaGxpZ2h0cyB3aXRoIGEgY29tcGxldGUgY2F0ZWdvcml6ZWQgUFIgbGlzdCAoWyM1ODg3XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg4NykpCi0gcmVjb25jaWxlIHNoYXJlZCBleGVjdXRpb24gc2V0dGluZ3MgZXh0ZXJuYWxseSAoWyM1ODg0XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg4NCkpCi0gc2hhcmUgc2F2ZWQgdmlld3MgaW4gbW9iaWxlIHRhc2sgbGlzdHMgKFsjNDg0MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzQ4NDEpKQotIGV4cG9zZSB3b3Jrc3BhY2UgbWFpbnRhaW5lciBzZXR0aW5ncyBhbmQgY29udHJvbHMgKFsjNTgzMF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzApKSBieSBAU2FuZGVyS25hcGUKLSBjb21wYWN0IHJ1bm5pbmcgY291bnQgaW4gVGFza3MgaGVhZGluZ3MgKFsjNTg1OF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTgpKQotIHByaW9yaXRpemUgc2F2ZWQgcHJvbXB0cyBpbiBjaGF0IG1lbnRpb25zIChbIzU4NjNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODYzKSkKLSBjbGFyaWZ5IENvZGV4IHNldHRpbmdzIGxhYmVscyAoWyM1ODQyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0MikpCi0gYWRkIHdvcmtzcGFjZSBtYWludGFpbmVyIEFQSSBhbmQgcmVzb3VyY2UgYXV0aG9yaXR5IChbIzU4MjldKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODI5KSkgYnkgQFNhbmRlcktuYXBlCi0gYWRkIENoYW5nZXMgcGFuZWwgZmlsZSBzZWFyY2ggZmlsdGVyIChbIzU4MzZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODM2KSkKLSBhZGQgb3B0LWluIG1pZC10dXJuIHByb3ZpZGVyIGZhaWxvdmVyIHRvIGR5bmFtaWMgYWdlbnQgcHJvZmlsZXMgKFsjNTY1MF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU2NTApKSBieSBAZHJlYW1waWxlcgotIGFkZCBsaXZlIHJ1bm5pbmcgdGFzayBjb3VudHMgdG8gd29ya3NwYWNlIG5hdmlnYXRpb24gKFsjNTg0MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NDEpKQotIGFkZCBGcmVuY2ggbG9jYWxlIHN1cHBvcnQgKFsjNTgyNl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MjYpKSAoWyM1ODM3XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzNykpCi0gZ3VpZGUgd29ya3NwYWNlIHNjcmVlbnNob3QgcHJldmlld3MgKFsjNTgzOV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzkpKQotIGNhY2hlIHByb2ZpbGUgbW9kZWwgb3B0aW9ucyBhbmQgaW5saW5lIGxvYWRpbmcgKFsjNTgxOV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MTkpKQoKIyMjIEJ1ZyBGaXhlcwoKLSBoYW5kbGUgY2hhdCBhcnRpZmFjdCBsaW5rcyBzYWZlbHkgKFsjNTg5M10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4OTMpKQotIGFsaWduIFBSIHN0YXR1cyBpY29ucyBhbmQgdHVybiBydW5uaW5nIENJIHJlZCBvbiBmYWlsdXJlIChbIzU4ODhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODg4KSkKLSBwcmVzZXJ2ZSBlbXB0eSBhbmQgYmxvY2tlZCB0dXJuIG91dGNvbWVzIChbIzU4NzZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODc2KSkgKFsjNTg4Nl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4ODYpKQotIHByZXNlcnZlIGRlbGF5ZWQgc3RhcnR1cCBub3RpY2Ugb3JpZ2luIChbIzU4ODJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODgyKSkKLSBzaG93IGVhY2ggQ29waWxvdCBjb25uZWN0b3Igd2FybmluZyBvbmNlIChbIzU4NzhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODc4KSkgKFsjNTg4MF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4ODApKQotIHJlc3RvcmUgY29uZmlndXJhdGlvbiBjaGF0IGF0dGFjaG1lbnRzIChbIzU4NzFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODcxKSkgKFsjNTg4MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4ODEpKQotIGRpc3Rpbmd1aXNoIGNyaXRpY2FsIHByaW9yaXR5IGZyb20gZmFpbGVkIHNlc3Npb25zIChbIzU4NzddKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODc3KSkgKFsjNTg3OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NzkpKQotIHByZXNlcnZlIGxvY2FsIERvY2tlciB3b3JrIGFjcm9zcyBmYWlsZWQgbGF1bmNoZXMgKFsjNTg2Ml0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NjIpKSAoWyM1ODY3XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg2NykpCi0gcmVzdG9yZSBndWFyZGVkIHJlY292ZXJ5IChbIzU4NjRdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODY0KSkgKFsjNTg2Nl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NjYpKQotIGFsaWduIFBSIHN0YXR1cyBhbmQgY29tYmluZWQgQ0kgYmFkZ2VzIChbIzU4NjFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODYxKSkKLSBrZWVwIGludGVycnVwdGVkIHN0YXJ0dXAgcmVzdW1hYmxlIChbIzU4NTVdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODU1KSkgKFsjNTg1OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTkpKQotIHNldHRsZSB3b3JrZmxvdyByZXBsYWNlbWVudCBhdHRhY2ggZmFpbHVyZXMgKFsjNTg1NF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTQpKSAoWyM1ODYwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg2MCkpCi0gYWxsb3cgYWdlbnRzIG9uIGVtcHR5IHBsdWdpbiBwcm9maWxlcyAoWyM1ODQ1XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0NSkpIChbIzU4NDhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODQ4KSkKLSBrZWVwIGNoaWxkIGNvbXBsZXRpb24gb24gcHJpbWFyeSBzZXNzaW9uIChbIzU4NDRdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODQ0KSkgKFsjNTg0OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NDkpKQotIHN1cHByZXNzIHRyYW5zaWVudCBzdGFydHVwIG1vZGVsIHdhcm5pbmdzIChbIzU4NTZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODU2KSkKLSBtYXRjaCBDb3BpbG90IHBsdWdpbiB3YXJuaW5nIHByZWZpeCAoWyM1ODU3XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1NykpCi0gaW5jbHVkZSBjb21taXRzIGFuZCBub3RlcyBpbiBEaXNjb3JkIHJlbGVhc2VzIChbIzU4NTFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODUxKSkKLSBwcmVzZXJ2ZSByZXN1bWVkIGlkZW50aXR5IGFjcm9zcyB3b3JrZmxvdyByZXNldCAoWyM1ODQ2XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0NikpIChbIzU4NTBdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODUwKSkKLSByZWNvdmVyIHNhdmVkIFNTSCBoaXN0b3J5IG9uY2UgKFsjNTg1Ml0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTIpKQotIHVzZSByZWZyZXNoZWQgcmVtb3RlIGJhc2Ugd2hlbiBhIFBSJ3MgbG9jYWwgYmFzZSBkaXZlcmdlZCAoWyM1ODMxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzMSkpIGJ5IEBydWIzbi1zYW4KLSBvcGVuIGEgdGFzayBvbiBpdHMgbmV3ZXN0IGxpdmUgc2Vzc2lvbiAoWyM1ODMyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzMikpIGJ5IEBqdW1wcm9wZS1qZXNzZQotIGRlbGl2ZXIgUGkgY29uZmlndXJhdGlvbiB0byBMb2NhbCBEb2NrZXIgKFsjNTgzOF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzgpKSAoWyM1ODQwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0MCkpCi0gdmVyaWZ5IGxpdmUgY29zdCBzb3VyY2VzIHdpdGggdXNhZ2UgaGlzdG9yeSBvZmYgKFsjNTgzNF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzQpKQotIGFwcHJvdmUgb2JzZXJ2ZWQgYW5kIHJldmlldy1ldmVudCBmb3JrIENJIGhvbGRzIChbIzU4NDNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODQzKSkKLSBvcGVuIEFkZCBXb3Jrc3BhY2UgZm9ybSBmcm9tIHdvcmtzcGFjZSBwaWNrZXIgKFsjNTgyNF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MjQpKSAoWyM1ODM1XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzNSkpCi0gcmVtb3ZlIG93bmVyIHJlYWQtb25seSB0cmVlcyBkdXJpbmcgd29ya3NwYWNlIGNsZWFudXAgKFsjNTgzM10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzMpKSBieSBAcnViM24tc2FuCi0gc2hvdyBmYWlsZWQgYW5kIHJ1bm5pbmcgY2hlY2tzIHRvZ2V0aGVyIChbIzU4MThdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODE4KSkKLSBzaG93IHBlcnNpc3RlbnQgcHJvdmlkZXIgc2Vzc2lvbiBub3RpY2VzIChbIzU4MDJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODAyKSkKLSBwYWdlIE9BdXRoIHByb2plY3QgbGlzdCBhbmQgZGVmYXVsdCBNQ1Agc2VhcmNoIHBhZ2Ugc2l6ZSAoWyM1ODE0XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgxNCkpIGJ5IEBKYW5la0JhdW1nYXJ0UmVsYXRpdml0eQotIGFkZCBkaXNjYXJkIGFjdGlvbiBmb3IgdW5yZXNvbHZlZCB0YXNrIGNyZWF0aW9uIChbIzU4MDldKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODA5KSkgKFsjNTgyMV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MjEpKQotIHNjb3BlIE9NUCBjcmVkZW50aWFsIGNpcmN1aXRzIGJ5IGluZmVyZW5jZSBwcm92aWRlciAoWyM1ODA4XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgwOCkpIChbIzU4MjJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODIyKSkKCiMjIyBQZXJmb3JtYW5jZQoKLSByZWR1Y2UgdGFzayBpbnRlcmFjdGlvbiBsYXRlbmN5IChbIzU4NzNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODczKSkKCiMjIyBEb2N1bWVudGF0aW9uCgotIGRvY3VtZW50IEthbmRldiBnb3Zlcm5hbmNlIGFuZCByZWxlYXNlIHNpZ25pbmcgKFsjNTg5MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4OTEpKQotIHJlZHVjZSBDb2RleCBwcm9qZWN0IGluc3RydWN0aW9uIG92ZXJoZWFkIChbIzU4NjhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODY4KSk= -->
+<!-- kandev-prs:v1:IyMjIEZlYXR1cmVzCi0gYWRkIGEgd29ya3NwYWNlIG92ZXJ2aWV3IHRvIHRoZSBwaWNrZXIgKFsjNTY4Ml0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU2ODIpKSBieSBAZHJlYW1waWxlcgotIHBhaXIgY3VyYXRlZCBoaWdobGlnaHRzIHdpdGggYSBjb21wbGV0ZSBjYXRlZ29yaXplZCBQUiBsaXN0IChbIzU4ODddKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODg3KSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIHJlY29uY2lsZSBzaGFyZWQgZXhlY3V0aW9uIHNldHRpbmdzIGV4dGVybmFsbHkgKFsjNTg4NF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4ODQpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gc2hhcmUgc2F2ZWQgdmlld3MgaW4gbW9iaWxlIHRhc2sgbGlzdHMgKFsjNDg0MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzQ4NDEpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gZXhwb3NlIHdvcmtzcGFjZSBtYWludGFpbmVyIHNldHRpbmdzIGFuZCBjb250cm9scyAoWyM1ODMwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzMCkpIGJ5IEBTYW5kZXJLbmFwZQotIGNvbXBhY3QgcnVubmluZyBjb3VudCBpbiBUYXNrcyBoZWFkaW5ncyAoWyM1ODU4XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1OCkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBwcmlvcml0aXplIHNhdmVkIHByb21wdHMgaW4gY2hhdCBtZW50aW9ucyAoWyM1ODYzXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg2MykpIGJ5IEB6ZXZhbAotIGNsYXJpZnkgQ29kZXggc2V0dGluZ3MgbGFiZWxzIChbIzU4NDJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODQyKSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIGFkZCB3b3Jrc3BhY2UgbWFpbnRhaW5lciBBUEkgYW5kIHJlc291cmNlIGF1dGhvcml0eSAoWyM1ODI5XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgyOSkpIGJ5IEBTYW5kZXJLbmFwZQotIGFkZCBDaGFuZ2VzIHBhbmVsIGZpbGUgc2VhcmNoIGZpbHRlciAoWyM1ODM2XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzNikpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBhZGQgb3B0XC1pbiBtaWRcLXR1cm4gcHJvdmlkZXIgZmFpbG92ZXIgdG8gZHluYW1pYyBhZ2VudCBwcm9maWxlcyAoWyM1NjUwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTY1MCkpIGJ5IEBkcmVhbXBpbGVyCi0gYWRkIGxpdmUgcnVubmluZyB0YXNrIGNvdW50cyB0byB3b3Jrc3BhY2UgbmF2aWdhdGlvbiAoWyM1ODQxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0MSkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBhZGQgRnJlbmNoIGxvY2FsZSBzdXBwb3J0IFwoXCM1ODI2XCkgKFsjNTgzN10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzcpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gZ3VpZGUgd29ya3NwYWNlIHNjcmVlbnNob3QgcHJldmlld3MgKFsjNTgzOV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzkpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gY2FjaGUgcHJvZmlsZSBtb2RlbCBvcHRpb25zIGFuZCBpbmxpbmUgbG9hZGluZyAoWyM1ODE5XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgxOSkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KCiMjIyBCdWcgRml4ZXMKLSBoYW5kbGUgY2hhdCBhcnRpZmFjdCBsaW5rcyBzYWZlbHkgKFsjNTg5M10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4OTMpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gYWxpZ24gUFIgc3RhdHVzIGljb25zIGFuZCB0dXJuIHJ1bm5pbmcgQ0kgcmVkIG9uIGZhaWx1cmUgKFsjNTg4OF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4ODgpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gcHJlc2VydmUgZW1wdHkgYW5kIGJsb2NrZWQgdHVybiBvdXRjb21lcyBcKFwjNTg3NlwpIChbIzU4ODZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODg2KSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIHByZXNlcnZlIGRlbGF5ZWQgc3RhcnR1cCBub3RpY2Ugb3JpZ2luIChbIzU4ODJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODgyKSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIHNob3cgZWFjaCBDb3BpbG90IGNvbm5lY3RvciB3YXJuaW5nIG9uY2UgXChcIzU4NzhcKSAoWyM1ODgwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg4MCkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSByZXN0b3JlIGNvbmZpZ3VyYXRpb24gY2hhdCBhdHRhY2htZW50cyBcKFwjNTg3MVwpIChbIzU4ODFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODgxKSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIGRpc3Rpbmd1aXNoIGNyaXRpY2FsIHByaW9yaXR5IGZyb20gZmFpbGVkIHNlc3Npb25zIFwoXCM1ODc3XCkgKFsjNTg3OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NzkpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gcHJlc2VydmUgbG9jYWwgRG9ja2VyIHdvcmsgYWNyb3NzIGZhaWxlZCBsYXVuY2hlcyBcKFwjNTg2MlwpIChbIzU4NjddKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODY3KSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIHJlc3RvcmUgZ3VhcmRlZCByZWNvdmVyeSBcKFwjNTg2NFwpIChbIzU4NjZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODY2KSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIGFsaWduIFBSIHN0YXR1cyBhbmQgY29tYmluZWQgQ0kgYmFkZ2VzIChbIzU4NjFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODYxKSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIGtlZXAgaW50ZXJydXB0ZWQgc3RhcnR1cCByZXN1bWFibGUgXChcIzU4NTVcKSAoWyM1ODU5XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1OSkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBzZXR0bGUgd29ya2Zsb3cgcmVwbGFjZW1lbnQgYXR0YWNoIGZhaWx1cmVzIFwoXCM1ODU0XCkgKFsjNTg2MF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NjApKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gYWxsb3cgYWdlbnRzIG9uIGVtcHR5IHBsdWdpbiBwcm9maWxlcyBcKFwjNTg0NVwpIChbIzU4NDhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODQ4KSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIGtlZXAgY2hpbGQgY29tcGxldGlvbiBvbiBwcmltYXJ5IHNlc3Npb24gXChcIzU4NDRcKSAoWyM1ODQ5XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0OSkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBzdXBwcmVzcyB0cmFuc2llbnQgc3RhcnR1cCBtb2RlbCB3YXJuaW5ncyAoWyM1ODU2XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1NikpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBtYXRjaCBDb3BpbG90IHBsdWdpbiB3YXJuaW5nIHByZWZpeCAoWyM1ODU3XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1NykpIGJ5IEB6ZXZhbAotIGluY2x1ZGUgY29tbWl0cyBhbmQgbm90ZXMgaW4gRGlzY29yZCByZWxlYXNlcyAoWyM1ODUxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg1MSkpIGJ5IEB6ZXZhbAotIHByZXNlcnZlIHJlc3VtZWQgaWRlbnRpdHkgYWNyb3NzIHdvcmtmbG93IHJlc2V0IFwoXCM1ODQ2XCkgKFsjNTg1MF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTApKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gcmVjb3ZlciBzYXZlZCBTU0ggaGlzdG9yeSBvbmNlIChbIzU4NTJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODUyKSkgYnkgQHpldmFsCi0gdXNlIHJlZnJlc2hlZCByZW1vdGUgYmFzZSB3aGVuIGEgUFJcJ3MgbG9jYWwgYmFzZSBkaXZlcmdlZCAoWyM1ODMxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzMSkpIGJ5IEBydWIzbi1zYW4KLSBvcGVuIGEgdGFzayBvbiBpdHMgbmV3ZXN0IGxpdmUgc2Vzc2lvbiAoWyM1ODMyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzMikpIGJ5IEBqdW1wcm9wZS1qZXNzZQotIGRlbGl2ZXIgUGkgY29uZmlndXJhdGlvbiB0byBMb2NhbCBEb2NrZXIgXChcIzU4MzhcKSAoWyM1ODQwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTg0MCkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSB2ZXJpZnkgbGl2ZSBjb3N0IHNvdXJjZXMgd2l0aCB1c2FnZSBoaXN0b3J5IG9mZiAoWyM1ODM0XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgzNCkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBhcHByb3ZlIG9ic2VydmVkIGFuZCByZXZpZXdcLWV2ZW50IGZvcmsgQ0kgaG9sZHMgKFsjNTg0M10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NDMpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gb3BlbiBBZGQgV29ya3NwYWNlIGZvcm0gZnJvbSB3b3Jrc3BhY2UgcGlja2VyIFwoXCM1ODI0XCkgKFsjNTgzNV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MzUpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gcmVtb3ZlIG93bmVyIHJlYWRcLW9ubHkgdHJlZXMgZHVyaW5nIHdvcmtzcGFjZSBjbGVhbnVwIChbIzU4MzNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODMzKSkgYnkgQHJ1YjNuLXNhbgotIHNob3cgZmFpbGVkIGFuZCBydW5uaW5nIGNoZWNrcyB0b2dldGhlciAoWyM1ODE4XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgxOCkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBzaG93IHBlcnNpc3RlbnQgcHJvdmlkZXIgc2Vzc2lvbiBub3RpY2VzIChbIzU4MDJdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODAyKSkgYnkgQGNhcmxvc2Zsb3JlbmNpbwotIHBhZ2UgT0F1dGggcHJvamVjdCBsaXN0IGFuZCBkZWZhdWx0IE1DUCBzZWFyY2ggcGFnZSBzaXplIChbIzU4MTRdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODE0KSkgYnkgQEphbmVrQmF1bWdhcnRSZWxhdGl2aXR5Ci0gYWRkIGRpc2NhcmQgYWN0aW9uIGZvciB1bnJlc29sdmVkIHRhc2sgY3JlYXRpb24gXChcIzU4MDlcKSAoWyM1ODIxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgyMSkpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KLSBzY29wZSBPTVAgY3JlZGVudGlhbCBjaXJjdWl0cyBieSBpbmZlcmVuY2UgcHJvdmlkZXIgXChcIzU4MDhcKSAoWyM1ODIyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgyMikpIGJ5IEBjYXJsb3NmbG9yZW5jaW8KCiMjIyBQZXJmb3JtYW5jZQotIHJlZHVjZSB0YXNrIGludGVyYWN0aW9uIGxhdGVuY3kgKFsjNTg3M10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NzMpKSBieSBAY2FybG9zZmxvcmVuY2lvCgojIyMgRG9jdW1lbnRhdGlvbgotIGRvY3VtZW50IEthbmRldiBnb3Zlcm5hbmNlIGFuZCByZWxlYXNlIHNpZ25pbmcgKFsjNTg5MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4OTEpKSBieSBAY2FybG9zZmxvcmVuY2lvCi0gcmVkdWNlIENvZGV4IHByb2plY3QgaW5zdHJ1Y3Rpb24gb3ZlcmhlYWQgKFsjNTg2OF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NjgpKSBieSBAY2FybG9zZmxvcmVuY2lvCgojIyMgT3RoZXIgY2hhbmdlcwotIGJ1bXAgQ29kZXggQUNQIGZvciBHUFRcLTZcLjMgQXN0cmEgKFsjNTg1M10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4NTMpKQ== -->
+
+### Features
+
+- Scan release highlights\, then expand a category such as Bug Fixes to see every merged pull request and open the changes that matter to you\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5887](https://github.com/kdlbs/kandev/pull/5887))
+- Use your saved task views on your phone to pick up the same filtered list you use on desktop\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#4841](https://github.com/kdlbs/kandev/pull/4841))
+- Manage workspace maintainers from workspace settings\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5830](https://github.com/kdlbs/kandev/pull/5830)) by @SanderKnape
+- Find saved prompts near the top of the suggestions when you type \@ in chat\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5863](https://github.com/kdlbs/kandev/pull/5863))
+- Find a file by name in the Changes panel without scrolling through a long diff\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5836](https://github.com/kdlbs/kandev/pull/5836))
+- Enable mid\-turn failover on a dynamic agent profile so another provider can take over when a request fails\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5650](https://github.com/kdlbs/kandev/pull/5650)) by @dreampiler
+- See how many tasks are running in each workspace without switching between workspaces\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5841](https://github.com/kdlbs/kandev/pull/5841))
+- Choose French as your Kandev interface language\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5837](https://github.com/kdlbs/kandev/pull/5837))
+
+### Bug Fixes
+
+- A failed Local Docker launch now preserves your existing work for the next attempt\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5867](https://github.com/kdlbs/kandev/pull/5867))
+- Opening a task now takes you to its newest live session\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5832](https://github.com/kdlbs/kandev/pull/5832)) by @jumprope-jesse
+- See failed checks alongside checks that are still running on a pull request\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5818](https://github.com/kdlbs/kandev/pull/5818))
+
+### Performance
+
+- Switch between tasks with less delay\. [Release](https://github.com/kdlbs/kandev/releases/tag/v0.109.0) ([#5873](https://github.com/kdlbs/kandev/pull/5873))
+
+## 0.108.0 - 2026-12-10
+
+<!-- kandev-stable-notes:v1 -->
+<!-- kandev-commits:IyMjIEZlYXR1cmVzCgotIGFkZCB1c2VyLWZhY2luZyBjaGFuZ2Vsb2cgZm9yIEthbmRldiBhbmQgcGx1Z2lucyAoWyM1NzkyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc5MikpCi0gaW1wcm92ZSBQUiB3YWxrdGhyb3VnaCBleHBsYW5hdGlvbnMgKFsjNTgwNV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MDUpKQotIGFkZCB3b3Jrc3BhY2UgcHJvZmlsZSBjcmVkZW50aWFsIHNsb3RzIChbIzU3OTZdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81Nzk2KSkgYnkgQFNhbmRlcktuYXBlCi0gYWRkIG9yZy1vd25lZCBzZWNyZXRzIGZvciBzaGFyZWQgcHJvZmlsZXMgYW5kIHdvcmtzcGFjZXMgKFsjNTc4MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3ODEpKSBieSBAU2FuZGVyS25hcGUKLSBzZXJpYWxpemUgY3JlZGVudGlhbCByZWZyZXNoIGFuZCBicm9rZXIgdXNhZ2UgKFsjNTc2N10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NjcpKQotIGFkZCBMTE0gcHJveHkgYW5kIHNlY3JldC11c2UgaGFuZGxlIGNvbnRyb2xzIChbIzU3NjRdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzY0KSkKLSBhZGQgc2NvcGVkIGV4dGVybmFsIGFnZW50IGFjY2VzcyAoWyM1NzQ2XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc0NikpCi0gZW5hYmxlIHNoYXJlZCBzZWNyZXRzIGZvciB3b3Jrc3BhY2UgTUNQIGJpbmRpbmdzIChbIzU3NzNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzczKSkgYnkgQFNhbmRlcktuYXBlCi0gcmV0YWluIHRva2VuIGFuZCBjb3N0IGhpc3RvcnkgYWZ0ZXIgZGVsZXRpb24gKFsjMzY2MF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzM2NjApKQotIHF1YWxpZnkgcmVhbCBDTElzIGZvciBwcm94eSBhbmQgZHVyYWJsZSBzdGF0ZSAoWyM1NzY2XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc2NikpCi0gc2l6ZSBkZXNrdG9wIFBSIGhvdmVyIGF0IG9wZW5pbmcgKFsjNTc3NF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NzQpKQotIGFkZCBGcmVlSGFuZCBBQ1AgYWdlbnQgKFsjNTc2Ml0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NjIpKQoKIyMjIEJ1ZyBGaXhlcwoKLSByZWNvdmVyIGZyb20gbWlzc2VkIEdpdCBub3RpZmljYXRpb25zIChbIzU4MTFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODExKSkgKFsjNTgxNl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MTYpKQotIGtlZXAgdG9hc3Qgbm90aWZpY2F0aW9ucyBvbiB0aGUgcGFnZSAoWyM1ODE1XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgxNSkpCi0ga2VlcCBwaG9uZSB0YXNrIGNvcGlsb3QgbGF1bmNoZXIgdXNhYmxlIChbIzU4MDNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81ODAzKSkgKFsjNTgwNl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU4MDYpKQotIHNraXAgcGFya2VkIGNhcmRzIGF0IHN0YXJ0dXAgYW5kIGJvdW5kIHJlbW90ZSByZWNvdmVyeSAoWyM1ODAwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgwMCkpIGJ5IEBqdW1wcm9wZS1qZXNzZQotIHJ1biB0aGUgcGFja2FnZSBiaW5hcnkgZm9yIHJlZ2lzdHJ5IG5wbSBzZXJ2ZXJzIChbIzU3OTddKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81Nzk3KSkgYnkgQHJ1YW5jaGF2ZXMKLSBkcm9wIHN0YWxlIENSRUFURUQtcGlubmVkIHN0YXJ0X2NyZWF0ZWQgY2VpbGluZyByZXBsYXlzIChbIzU3OTVdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81Nzk1KSkgYnkgQGRyZWFtcGlsZXIKLSBwcmVzZXJ2ZSBEb2NrdmlldyBsYXlvdXRzIGFjcm9zcyB0YXNrIGhhbmRvZmZzIChbIzU3OTNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzkzKSkKLSBsb2NhbGl6ZSBwbGFuLW1vZGUgY29tcG9zZXIgdG9vbHRpcHMgKFsjNTc4OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3ODkpKSBieSBAS09NQVAtS1BPQk9DT0MKLSBpZ25vcmUgc3VwZXJzZWRlZCBjaGVjayBmYWlsdXJlcyBpbiBQUiBkaXNwbGF5IChbIzU3OTFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzkxKSkKLSByZWZpbmUgTExNIHByb3h5IHN0YXR1cywgdmlzaWJpbGl0eSwgYW5kIHNlbGVjdHMgKFsjNTc4Nl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3ODYpKQotIGZvbGQgaWRlbnRpZmllZCBzYW1lLXNlbmRlciBxdWV1ZSBtZXNzYWdlcyAoWyM1NzgyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc4MikpIChbIzU3OTBdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzkwKSkKLSByZXNvbHZlIHBsdWdpbiBleGVjdXRvciBwcm9maWxlcyBmb3IgcXVpY2sgY2hhdCAoWyM1Nzc5XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc3OSkpIChbIzU3ODVdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81Nzg1KSkKLSBkZWxpdmVyIFBpIGNvbmZpZ3VyYXRpb24gdG8gUmVtb3RlIERvY2tlciAoWyM1NzgwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc4MCkpIChbIzU3ODNdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzgzKSkKLSBwcmVzZXJ2ZSBpZGxlLXN1c3BlbmRlZCBzYW5kYm94ZXMgb24gZm9jdXMgKFsjNTc3Nl0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NzYpKSBieSBAU2FuZGVyS25hcGUKLSByZXF1aXJlIGV2aWRlbmNlIGZvciBiYWNrZ3JvdW5kIHJ1bm5pbmcgY291bnRzIChbIzU3NzhdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81Nzc4KSkKLSBjb3JyZWxhdGUgTUNQIHNlbmQgdGltZW91dCBsb2dzIHdpdGggc2VuZGVyIHNlc3Npb24gKFsjNTc3NV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NzUpKQotIGNsYXNzaWZ5IHdvcmt0cmVlIHJldXNlLXVuYXZhaWxhYmxlIGFzIHBlcm1hbmVudCBsYXVuY2ggZmFpbHVyZSAoWyM1NzcyXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc3MikpIGJ5IEBkcmVhbXBpbGVyCi0gYWNjZXB0IGFkdmlzb3J5IEFDUCBhdXRoIHN0YXR1cyBub3RpZmljYXRpb25zIChbIzU3NzBdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzcwKSkgYnkgQE5hdmlsCi0gZ3JvdXAgT2ZmaWNlIHRhc2tzIGFuZCByZW1lbWJlciB3b3Jrc3BhY2UgdmlldyBwcmVmZXJlbmNlcyAoWyM1NzYwXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc2MCkpIGJ5IEBOYXZpbAotIGtlZXAgc3R5bGVzaGVldCBVUkwgc3RhYmxlIGFjcm9zcyBzaGltIHJlbG9hZCAoWyM1NzU4XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc1OCkpIChbIzU3NjFdKGh0dHBzOi8vZ2l0aHViLmNvbS9rZGxicy9rYW5kZXYvcHVsbC81NzYxKSkKLSBzZXR0bGUgYXN5bmNocm9ub3VzIHdvcmtmbG93IHN0ZXAgY29tcGxldGlvbiAoWyM1NzY4XShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTc2OCkpCi0ga2VlcCBPZmZpY2UgcHJvamVjdCBkZXRhaWxzIGluIHN5bmMgKFsjNTc1OV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NTkpKSBieSBATmF2aWwKLSBwcmVzZXJ2ZSBjaGVja291dCBiaW5kaW5nIGR1cmluZyB3b3JrdHJlZSBhZG1pc3Npb24gKFsjNTc1N10oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NTcpKSBieSBATmF2aWwKCiMjIyBQZXJmb3JtYW5jZQoKLSBib3VuZCBib2FyZCB0YXNrIHBheWxvYWRzIGFuZCBnemlwIEFQSSByZXNwb25zZXMgKFsjNTc5OF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3OTgpKSAoWyM1ODAxXShodHRwczovL2dpdGh1Yi5jb20va2RsYnMva2FuZGV2L3B1bGwvNTgwMSkpCi0gcmVkdWNlIGluc3RhbmNlIGRiIGNvbnRlbnRpb24gYW5kIGJhY2tncm91bmQgbm9pc2UgKFsjNTc5NF0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3OTQpKQotIHJlZHVjZSByZWR1bmRhbnQgbG9jYWwgR28gYnVpbGQgdmFyaWFudHMgKFsjNTc3MV0oaHR0cHM6Ly9naXRodWIuY29tL2tkbGJzL2thbmRldi9wdWxsLzU3NzEpKSBieSBAU2FuZGVyS25hcGU= -->
+
+## 0.107.0 - 2026-12-06
+
+### Features
+
+- wire agent LLM proxy adapters and secret handles ([#5750](https://github.com/kdlbs/kandev/pull/5750))
+- allow embedded editor on plugin executors that declare the capability ([#5752](https://github.com/kdlbs/kandev/pull/5752)) by @jumprope-jesse
+- make plugin setup easier to find ([#5755](https://github.com/kdlbs/kandev/pull/5755))
+- report recorded per-task wait reasons and WIP waiting count ([#5636](https://github.com/kdlbs/kandev/pull/5636)) by @dreampiler
+- improve plugin and Voice Mode settings ([#5741](https://github.com/kdlbs/kandev/pull/5741))
+- add offline agentctl LLM proxy core ([#5724](https://github.com/kdlbs/kandev/pull/5724))
+- implement phase 1b multi-agent durable state ([#5633](https://github.com/kdlbs/kandev/pull/5633))
+- add remote credentials auth mode UI and docs ([#5723](https://github.com/kdlbs/kandev/pull/5723))
+- add workspace aggregate and recorded task/session comparisons ([#4628](https://github.com/kdlbs/kandev/pull/4628)) by @dreampiler
+- add persistent chat with Office agents ([#5688](https://github.com/kdlbs/kandev/pull/5688)) by @Navil
+- let agents rename and reparent tasks within their scope ([#5689](https://github.com/kdlbs/kandev/pull/5689)) by @Navil
+- add history retention settings card with per-target switches ([#5646](https://github.com/kdlbs/kandev/pull/5646)) by @dreampiler
+- add workflow-scoped fork CI approval ([#5719](https://github.com/kdlbs/kandev/pull/5719))
+- add managed SSH connections and enrollment ([#3735](https://github.com/kdlbs/kandev/pull/3735)) ([#4778](https://github.com/kdlbs/kandev/pull/4778))
+- add external task follow-ups and turn control ([#5701](https://github.com/kdlbs/kandev/pull/5701))
+- add finished-task message metadata retention target ([#5644](https://github.com/kdlbs/kandev/pull/5644)) by @dreampiler
+- link integration navigation to workspace state ([#5684](https://github.com/kdlbs/kandev/pull/5684)) ([#5696](https://github.com/kdlbs/kandev/pull/5696))
+- surface linked PR attention in the inbox ([#5663](https://github.com/kdlbs/kandev/pull/5663)) by @SanderKnape
+- add opt-in ordered dynamic profile tiers ([#5645](https://github.com/kdlbs/kandev/pull/5645)) by @dreampiler
+- keep superseded questions answerable as an opt-in unanswered list ([#5619](https://github.com/kdlbs/kandev/pull/5619)) by @dreampiler
+- add archived data retention with per-target switches ([#5640](https://github.com/kdlbs/kandev/pull/5640)) by @dreampiler
+- add managed vs executor agent auth mode ([#5634](https://github.com/kdlbs/kandev/pull/5634))
+- show activity for the run behind a chat message ([#5656](https://github.com/kdlbs/kandev/pull/5656)) by @Navil
+- configure instance-wide executor policy ([#5677](https://github.com/kdlbs/kandev/pull/5677))
+- support task-owned agent sandboxes ([#5588](https://github.com/kdlbs/kandev/pull/5588))
+- add post_message_kandev tool for claude acp sessions ([#5617](https://github.com/kdlbs/kandev/pull/5617)) by @point-source
+
+### Bug Fixes
+
+- resolve runtime secrets regardless of the resuming user ([#5754](https://github.com/kdlbs/kandev/pull/5754)) by @jumprope-jesse
+- route plugin executor terminals through agentctl ([#5751](https://github.com/kdlbs/kandev/pull/5751)) by @jumprope-jesse
+- recover a running agent after stream drop and leftover-agent resume ([#5749](https://github.com/kdlbs/kandev/pull/5749)) by @jumprope-jesse
+- restore adopted worktree trackers after restart ([#5756](https://github.com/kdlbs/kandev/pull/5756))
+- reject unsupported managed conversation agents ([#5745](https://github.com/kdlbs/kandev/pull/5745)) ([#5747](https://github.com/kdlbs/kandev/pull/5747))
+- preserve plugin sessions during recovery ([#5743](https://github.com/kdlbs/kandev/pull/5743)) ([#5748](https://github.com/kdlbs/kandev/pull/5748))
+- reset an unreadable archived retention setting to defaults ([#5680](https://github.com/kdlbs/kandev/pull/5680)) by @dreampiler
+- return actionable task validation errors ([#5742](https://github.com/kdlbs/kandev/pull/5742)) by @Navil
+- restore browser access to PR previews ([#5744](https://github.com/kdlbs/kandev/pull/5744))
+- open streams for Kubernetes auth setup exec ([#5737](https://github.com/kdlbs/kandev/pull/5737)) ([#5738](https://github.com/kdlbs/kandev/pull/5738))
+- deliver OS file drops to the web composers ([#5587](https://github.com/kdlbs/kandev/pull/5587)) by @Miangame
+- preserve sessions during restart recovery ([#5740](https://github.com/kdlbs/kandev/pull/5740))
+- count taskless Office run sessions in session capacity ([#5681](https://github.com/kdlbs/kandev/pull/5681)) by @dreampiler
+- restore memory-backed auth volume after pod restart ([#5735](https://github.com/kdlbs/kandev/pull/5735)) by @tboby
+- stabilize PR check status across refreshes ([#5739](https://github.com/kdlbs/kandev/pull/5739))
+- bound the wait for agent-owned retries ([#5734](https://github.com/kdlbs/kandev/pull/5734)) by @dreampiler
+- refresh npm metadata on dependency ETARGET ([#5725](https://github.com/kdlbs/kandev/pull/5725)) by @dreampiler
+- resolve gh using the task PATH ([#5678](https://github.com/kdlbs/kandev/pull/5678)) by @shabbywu
+- route quota notices, startup agent types and OpenCode reset units ([#5671](https://github.com/kdlbs/kandev/pull/5671)) by @dreampiler
+- show MCP list counts and explicit failures ([#5732](https://github.com/kdlbs/kandev/pull/5732))
+- accept configured self-managed GitLab repository URLs ([#5731](https://github.com/kdlbs/kandev/pull/5731))
+- let operators confirm and restart after restore ([#5733](https://github.com/kdlbs/kandev/pull/5733))
+- dispatch edit prompt without waiting for the agent turn ([#5717](https://github.com/kdlbs/kandev/pull/5717))
+- prevent idle events from completing pending prompts ([#5714](https://github.com/kdlbs/kandev/pull/5714)) by @rub3n-san
+- restore and harden PR workflows ([#5722](https://github.com/kdlbs/kandev/pull/5722))
+- make mobile sidebar task actions scrollable ([#5720](https://github.com/kdlbs/kandev/pull/5720))
+- prevent stranded checkouts after launch timeouts ([#5718](https://github.com/kdlbs/kandev/pull/5718))
+- show known PR status on task entry ([#5715](https://github.com/kdlbs/kandev/pull/5715))
+- recover ACP sessions from incomplete records ([#5674](https://github.com/kdlbs/kandev/pull/5674))
+- keep completing step session and completion ([#5690](https://github.com/kdlbs/kandev/pull/5690)) ([#5695](https://github.com/kdlbs/kandev/pull/5695))
+- refresh the task picker after a repository save ([#5692](https://github.com/kdlbs/kandev/pull/5692))
+- preserve canonical repository identity for ready forks ([#5686](https://github.com/kdlbs/kandev/pull/5686)) by @ClemDNL
+- respect reduced motion in the first-run tour ([#5694](https://github.com/kdlbs/kandev/pull/5694))
+- retain queued claim guard through workflow profile switch ([#4604](https://github.com/kdlbs/kandev/pull/4604)) by @dreampiler
+- supply task workspace to plugin panels ([#5685](https://github.com/kdlbs/kandev/pull/5685)) ([#5691](https://github.com/kdlbs/kandev/pull/5691))
+- name the mobile composer send action ([#5693](https://github.com/kdlbs/kandev/pull/5693))
+- reclaim settled terminal runtimes ([#5143](https://github.com/kdlbs/kandev/pull/5143)) by @dreampiler
+- harden SDK evidence reads with a pre-tag probe ([#5665](https://github.com/kdlbs/kandev/pull/5665))
+- match workspace Git object format before checkout ([#5659](https://github.com/kdlbs/kandev/pull/5659)) ([#5670](https://github.com/kdlbs/kandev/pull/5670))
+- preserve branch-untracked local resume slots ([#5658](https://github.com/kdlbs/kandev/pull/5658)) ([#5669](https://github.com/kdlbs/kandev/pull/5669))
+- preserve dates in provider diagnostics ([#5635](https://github.com/kdlbs/kandev/pull/5635)) by @dreampiler
+- honor Kandev shortcuts inside canvases ([#5660](https://github.com/kdlbs/kandev/pull/5660))
+- show and speed up task history refresh ([#5661](https://github.com/kdlbs/kandev/pull/5661))
+- keep existing notifications in the page corner ([#5675](https://github.com/kdlbs/kandev/pull/5675))
+- restore task creation in the command palette ([#5666](https://github.com/kdlbs/kandev/pull/5666))
+- download SDK evidence with GitHub media type ([#5664](https://github.com/kdlbs/kandev/pull/5664))
+- keep local resume branch identity untracked ([#5662](https://github.com/kdlbs/kandev/pull/5662))
+- clarify task activity and review badges ([#5629](https://github.com/kdlbs/kandev/pull/5629)) by @Navil
+- keep a lost CREATED auto-start race from failing the task ([#4780](https://github.com/kdlbs/kandev/pull/4780)) by @dreampiler
+- preserve recovery ownership during primary selection ([#4843](https://github.com/kdlbs/kandev/pull/4843)) by @dreampiler
+
+### Performance
+
+- skip unnecessary ACP stream diagnostic classification ([#5726](https://github.com/kdlbs/kandev/pull/5726)) by @dreampiler
+
+### Documentation
+
+- clarify workflow selection in the quickstart ([#5668](https://github.com/kdlbs/kandev/pull/5668))
+- clarify workflow import and export behavior ([#5667](https://github.com/kdlbs/kandev/pull/5667))
+
+## 0.106.0 - 2026-12-02
+
+### Features
+
+- support OpenCode plugin versions above 2.2.0 ([#5632](https://github.com/kdlbs/kandev/pull/5632))
+- add source-issue provider write-back ([#5611](https://github.com/kdlbs/kandev/pull/5611)) ([#5627](https://github.com/kdlbs/kandev/pull/5627))
+- list open session recovery blocks for a workspace ([#5620](https://github.com/kdlbs/kandev/pull/5620)) by @dreampiler
+- preserve Codex sessions across Kubernetes pod replacement ([#5610](https://github.com/kdlbs/kandev/pull/5610))
+- expose live session capacity observation on request ([#5616](https://github.com/kdlbs/kandev/pull/5616)) by @dreampiler
+- add workspace-shared secrets ([#5605](https://github.com/kdlbs/kandev/pull/5605))
+- add opt-in HTTP plugin repository transport ([#5608](https://github.com/kdlbs/kandev/pull/5608))
+- expose session turn timing ([#5599](https://github.com/kdlbs/kandev/pull/5599)) ([#5604](https://github.com/kdlbs/kandev/pull/5604))
+- let composer plugins interrupt the active turn ([#5603](https://github.com/kdlbs/kandev/pull/5603))
+- move tasks between workspaces from the web UI ([#5574](https://github.com/kdlbs/kandev/pull/5574)) by @Fclem
+
+### Bug Fixes
+
+- close archived task recovery fences ([#4782](https://github.com/kdlbs/kandev/pull/4782)) by @dreampiler
+- drain queued messages left on idle sessions ([#4596](https://github.com/kdlbs/kandev/pull/4596)) by @dreampiler
+- link agent error badges to failed runs ([#5628](https://github.com/kdlbs/kandev/pull/5628)) by @Navil
+- bound PR walkthrough model attempts ([#5630](https://github.com/kdlbs/kandev/pull/5630))
+- retain verified local workspace resume context ([#4844](https://github.com/kdlbs/kandev/pull/4844)) by @dreampiler
+- admit MCP-created task starts as automatic ([#5621](https://github.com/kdlbs/kandev/pull/5621)) by @dreampiler
+- settle Claude async subagent background work ([#5618](https://github.com/kdlbs/kandev/pull/5618)) ([#5624](https://github.com/kdlbs/kandev/pull/5624))
+- restore Codex native conversation forks ([#5615](https://github.com/kdlbs/kandev/pull/5615)) ([#5625](https://github.com/kdlbs/kandev/pull/5625))
+- preserve managed terminal task ownership ([#5095](https://github.com/kdlbs/kandev/pull/5095)) by @dreampiler
+- bound ACP inbound notification memory ([#5626](https://github.com/kdlbs/kandev/pull/5626))
+- forward worktree adoption guidance to first-turn prompts ([#5614](https://github.com/kdlbs/kandev/pull/5614)) ([#5622](https://github.com/kdlbs/kandev/pull/5622))
+- bound turn change retries to the original owner ([#4785](https://github.com/kdlbs/kandev/pull/4785)) by @dreampiler
+- show Copilot managed plugin warning once ([#5606](https://github.com/kdlbs/kandev/pull/5606))
+- normalize archived inherited children before parent deletion ([#4735](https://github.com/kdlbs/kandev/pull/4735)) by @dreampiler
+- settle, resolve, and confirm Office runs before replacing them ([#4670](https://github.com/kdlbs/kandev/pull/4670)) by @dreampiler
+- publish reset notification after rebase ([#5601](https://github.com/kdlbs/kandev/pull/5601)) by @lengyhua
+- reduce built-in tool discovery size ([#5609](https://github.com/kdlbs/kandev/pull/5609))
+- settle empty git detail loading state ([#5602](https://github.com/kdlbs/kandev/pull/5602)) by @lengyhua
+- infer HTTP MCP for Mistral Vibe ACP ([#5607](https://github.com/kdlbs/kandev/pull/5607))
+- release retained prompt settlement fence ([#5586](https://github.com/kdlbs/kandev/pull/5586)) ([#5593](https://github.com/kdlbs/kandev/pull/5593))
+- deliver cooperative shutdown before forced cleanup ([#4599](https://github.com/kdlbs/kandev/pull/4599)) by @dreampiler
+- qualify Claude bridges by version floor ([#5591](https://github.com/kdlbs/kandev/pull/5591)) ([#5595](https://github.com/kdlbs/kandev/pull/5595))
+- preserve slow HTTP diagnostic responses ([#5592](https://github.com/kdlbs/kandev/pull/5592)) by @SanderKnape
+- dismiss confirmed continuation notice ([#5585](https://github.com/kdlbs/kandev/pull/5585)) ([#5594](https://github.com/kdlbs/kandev/pull/5594))
+- allow explicit retry of a failed dynamic route with stopped local history ([#4603](https://github.com/kdlbs/kandev/pull/4603)) by @dreampiler
+- hydrate accepted directory move destinations ([#4709](https://github.com/kdlbs/kandev/pull/4709)) by @dreampiler
+- prove agentctl owned-tree termination via a named job ([#4644](https://github.com/kdlbs/kandev/pull/4644)) by @dreampiler
+- persist automatic no-changes notices in task history ([#4740](https://github.com/kdlbs/kandev/pull/4740)) by @dreampiler
+- remove duplicate workspaces divider ([#5584](https://github.com/kdlbs/kandev/pull/5584))
+- drop a mode override chosen for another agent on a switch ([#5581](https://github.com/kdlbs/kandev/pull/5581)) by @dreampiler
+- record a bounded class for unknown bootstrap failures ([#5334](https://github.com/kdlbs/kandev/pull/5334)) by @dreampiler
+- preserve guarded prompt context-limit recovery ([#4738](https://github.com/kdlbs/kandev/pull/4738)) by @dreampiler
+- preserve a saved continuation across route status changes ([#4595](https://github.com/kdlbs/kandev/pull/4595)) by @dreampiler
+- replay pending continuation setup before checkpoint commit ([#4597](https://github.com/kdlbs/kandev/pull/4597)) by @dreampiler
+- recover release PR merge after gateway errors ([#5583](https://github.com/kdlbs/kandev/pull/5583))
+- suppress helper terminals without a parent console ([#4728](https://github.com/kdlbs/kandev/pull/4728)) by @dreampiler
+
+### Documentation
+
+- refresh product roadmap ([#5623](https://github.com/kdlbs/kandev/pull/5623))
+- clarify PR head verification without upstream ([#5589](https://github.com/kdlbs/kandev/pull/5589))
+
+## 0.105.0 - 2026-11-29
+
+### Features
+
+- match portable workflow profiles by profile name ([#5579](https://github.com/kdlbs/kandev/pull/5579))
+- add opt-in exec stream transport for runtimes without port-forward ([#5567](https://github.com/kdlbs/kandev/pull/5567)) by @ioseph-ai
+- support Windows remote hosts ([#5550](https://github.com/kdlbs/kandev/pull/5550)) by @yuanqiuye
+- add automation credential access controls ([#5551](https://github.com/kdlbs/kandev/pull/5551))
+- publish Windows agentctl remote helpers ([#5549](https://github.com/kdlbs/kandev/pull/5549)) by @yuanqiuye
+- zoom and resize diagrams within chat and plan frames ([#5553](https://github.com/kdlbs/kandev/pull/5553))
+- show sidebar flag notes and manage them from the task menu ([#5546](https://github.com/kdlbs/kandev/pull/5546))
+- review images in late answers and as declared pairs and singles ([#5534](https://github.com/kdlbs/kandev/pull/5534)) by @point-source
+- follow up on GitHub PR commits and review requests ([#5521](https://github.com/kdlbs/kandev/pull/5521)) by @point-source
+- preview rich output diffs side by side ([#5544](https://github.com/kdlbs/kandev/pull/5544))
+
+### Bug Fixes
+
+- restore GitLab task creation and branch listing ([#4852](https://github.com/kdlbs/kandev/pull/4852)) by @FilipK-CZ
+- explain missing agent authentication in onboarding ([#5577](https://github.com/kdlbs/kandev/pull/5577))
+- streamline background work job inspection ([#5575](https://github.com/kdlbs/kandev/pull/5575))
+- clear supported recovery blocks on history continuation ([#5565](https://github.com/kdlbs/kandev/pull/5565)) ([#5573](https://github.com/kdlbs/kandev/pull/5573))
+- preserve built-in MCP bindings during recovery ([#5564](https://github.com/kdlbs/kandev/pull/5564)) by @SanderKnape
+- restore selected remote credentials on session resume ([#5558](https://github.com/kdlbs/kandev/pull/5558)) by @SanderKnape
+- restore plugin remote Git capture ([#5554](https://github.com/kdlbs/kandev/pull/5554)) ([#5566](https://github.com/kdlbs/kandev/pull/5566))
+- retry initial session after first-launch worktree failure ([#5557](https://github.com/kdlbs/kandev/pull/5557))
+- retain late MCP identity and refresh canvas guidance on resume ([#5560](https://github.com/kdlbs/kandev/pull/5560))
+- explain manual start for fork review tasks ([#5562](https://github.com/kdlbs/kandev/pull/5562))
+- track Cursor background subagents through completion ([#5561](https://github.com/kdlbs/kandev/pull/5561))
+- hide Copilot org-plugin status notices ([#5559](https://github.com/kdlbs/kandev/pull/5559))
+- bind standalone Kandev to loopback by default ([#5518](https://github.com/kdlbs/kandev/pull/5518))
+- keep toast controls usable in modal dialogs ([#5533](https://github.com/kdlbs/kandev/pull/5533)) ([#5543](https://github.com/kdlbs/kandev/pull/5543))
+- recover from Cursor prompt stream closure ([#5548](https://github.com/kdlbs/kandev/pull/5548))
+- harden npm SDK release recovery ([#5545](https://github.com/kdlbs/kandev/pull/5545))
+- clear the unread dot for tasks without an active agent ([#5535](https://github.com/kdlbs/kandev/pull/5535)) by @Fclem
+- explain messages queued at the session limit ([#5547](https://github.com/kdlbs/kandev/pull/5547))
+- recover missing managed OpenCode runtime ([#5542](https://github.com/kdlbs/kandev/pull/5542))
+- reconcile session options on model switch and resume ([#5520](https://github.com/kdlbs/kandev/pull/5520))
+- keep onboarding off focused task graphs ([#5540](https://github.com/kdlbs/kandev/pull/5540))
+
+### Refactoring
+
+- remove three circular imports ([#5538](https://github.com/kdlbs/kandev/pull/5538))
+
+## 0.104.0 - 2026-11-26
+
+### Features
+
+- add flags to sidebar tasks ([#5536](https://github.com/kdlbs/kandev/pull/5536))
+- simplify task creation advanced settings ([#5511](https://github.com/kdlbs/kandev/pull/5511))
+- enable canvases and retire LSP continuity flag ([#5512](https://github.com/kdlbs/kandev/pull/5512))
+- add project selection to plugin task creation ([#5491](https://github.com/kdlbs/kandev/pull/5491)) ([#5501](https://github.com/kdlbs/kandev/pull/5501))
+- support Copilot model context length selection ([#5479](https://github.com/kdlbs/kandev/pull/5479)) by @yuanqiuye
+- add opt-in ACP v2 preview ([#5451](https://github.com/kdlbs/kandev/pull/5451))
+- add saved prompts to one-time move instructions ([#5465](https://github.com/kdlbs/kandev/pull/5465))
+- list the STL viewer in the marketplace ([#5466](https://github.com/kdlbs/kandev/pull/5466))
+- attach files to feedback comments ([#5435](https://github.com/kdlbs/kandev/pull/5435))
+- host API for chat-bridge plugins (linked accounts, CancelTurn, step approval) ([#5438](https://github.com/kdlbs/kandev/pull/5438)) by @Fclem
+
+### Bug Fixes
+
+- require exact HTTP 200 for startup probes ([#5516](https://github.com/kdlbs/kandev/pull/5516))
+- recover delivery diagnostics after writer failures ([#5513](https://github.com/kdlbs/kandev/pull/5513)) ([#5531](https://github.com/kdlbs/kandev/pull/5531))
+- preserve task interruption warnings until prompt acceptance ([#5527](https://github.com/kdlbs/kandev/pull/5527))
+- replay retained cancellation on restart ([#5506](https://github.com/kdlbs/kandev/pull/5506)) ([#5525](https://github.com/kdlbs/kandev/pull/5525))
+- preserve URL plugin install responses past write timeout ([#5519](https://github.com/kdlbs/kandev/pull/5519)) ([#5526](https://github.com/kdlbs/kandev/pull/5526))
+- preserve managed OpenCode availability after pin bumps ([#5530](https://github.com/kdlbs/kandev/pull/5530))
+- project ACP v2 background work ([#5507](https://github.com/kdlbs/kandev/pull/5507)) ([#5524](https://github.com/kdlbs/kandev/pull/5524))
+- confirm SQLite health and sustain sidebar recovery ([#5532](https://github.com/kdlbs/kandev/pull/5532))
+- settle Claude Monitor lifecycle completions ([#5528](https://github.com/kdlbs/kandev/pull/5528))
+- harden Antigravity approvals and profile controls ([#5529](https://github.com/kdlbs/kandev/pull/5529))
+- remove misleading download icons from onboarding agent rows ([#5514](https://github.com/kdlbs/kandev/pull/5514))
+- reserve the pending update before cloning its handle ([#5517](https://github.com/kdlbs/kandev/pull/5517))
+- bind interrupted recovery notices to the resolved submission ([#5515](https://github.com/kdlbs/kandev/pull/5515))
+- keep task launch active after workspace refusals ([#5523](https://github.com/kdlbs/kandev/pull/5523))
+- settle orphaned work after execution-less stop ([#4459](https://github.com/kdlbs/kandev/pull/4459)) ([#5522](https://github.com/kdlbs/kandev/pull/5522))
+- accept repository_ids on REST task creation ([#5503](https://github.com/kdlbs/kandev/pull/5503)) ([#5510](https://github.com/kdlbs/kandev/pull/5510))
+- link first-run agent setup to the install catalog ([#5502](https://github.com/kdlbs/kandev/pull/5502))
+- accept verified PATs on Office API ([#5497](https://github.com/kdlbs/kandev/pull/5497))
+- track Cursor ACP shell watches in Background Work ([#5492](https://github.com/kdlbs/kandev/pull/5492))
+- keep session queue admission free while lifecycle work runs ([#5484](https://github.com/kdlbs/kandev/pull/5484)) by @point-source
+- resolve pull requests in repositoryless workspaces ([#5499](https://github.com/kdlbs/kandev/pull/5499))
+- add horizontal padding to installed plugin rows ([#5498](https://github.com/kdlbs/kandev/pull/5498))
+- preserve Copilot interruption notices on resume ([#5476](https://github.com/kdlbs/kandev/pull/5476)) ([#5493](https://github.com/kdlbs/kandev/pull/5493))
+- refuse gated moves into a completing step ([#5488](https://github.com/kdlbs/kandev/pull/5488))
+- retire foreground idle delivery receipts ([#5477](https://github.com/kdlbs/kandev/pull/5477)) ([#5487](https://github.com/kdlbs/kandev/pull/5487))
+- require worker mode for Antigravity CLI ([#5489](https://github.com/kdlbs/kandev/pull/5489))
+- keep Quick Chat text sharp in WebKit ([#5483](https://github.com/kdlbs/kandev/pull/5483))
+- discover nvm-managed Node tools on macOS ([#5482](https://github.com/kdlbs/kandev/pull/5482))
+- prevent session admission hangs on lifecycle locks ([#5469](https://github.com/kdlbs/kandev/pull/5469)) ([#5481](https://github.com/kdlbs/kandev/pull/5481))
+- let automatic syncs wait out GitHub admission ([#5471](https://github.com/kdlbs/kandev/pull/5471)) by @point-source
+- support Antigravity CLI ACP sessions ([#5475](https://github.com/kdlbs/kandev/pull/5475))
+- reveal the first walkthrough range in Monaco ([#5458](https://github.com/kdlbs/kandev/pull/5458))
+- recover disabled automation schedules in run detail ([#5455](https://github.com/kdlbs/kandev/pull/5455)) ([#5459](https://github.com/kdlbs/kandev/pull/5459))
+- align the chart animation switch ([#5462](https://github.com/kdlbs/kandev/pull/5462))
+- apply thinking levels for the selected model ([#5418](https://github.com/kdlbs/kandev/pull/5418))
+- fill the coordinator Needs you pane ([#5463](https://github.com/kdlbs/kandev/pull/5463))
+- open matching Quick Chat conversations ([#5461](https://github.com/kdlbs/kandev/pull/5461))
+- hide viewer discovery for supported files ([#5460](https://github.com/kdlbs/kandev/pull/5460))
+- add option labels to resume prompts ([#5452](https://github.com/kdlbs/kandev/pull/5452))
+- report invalid repository IDs for task links ([#5454](https://github.com/kdlbs/kandev/pull/5454))
+- refresh rich-output previews on reopen ([#5453](https://github.com/kdlbs/kandev/pull/5453))
+- stream Claude background shell output ([#5445](https://github.com/kdlbs/kandev/pull/5445))
+
+### Documentation
+
+- link Quick Start to the first-task guide ([#5500](https://github.com/kdlbs/kandev/pull/5500))
+- align settings layout guidance ([#5504](https://github.com/kdlbs/kandev/pull/5504)) ([#5509](https://github.com/kdlbs/kandev/pull/5509))
+
+## 0.103.1 - 2026-11-23
+
+### Features
+
+- add outside-repository file tree ([#5446](https://github.com/kdlbs/kandev/pull/5446))
+- hold issue watch dispatch until Linear blockers are done ([#4584](https://github.com/kdlbs/kandev/pull/4584)) by @qwent71
+
+### Bug Fixes
+
+- use the selected managed runtime for session inference ([#5441](https://github.com/kdlbs/kandev/pull/5441)) by @mulatta
+- refresh built-in prompts on PostgreSQL ([#5440](https://github.com/kdlbs/kandev/pull/5440))
+- prevent false fork review gating ([#5443](https://github.com/kdlbs/kandev/pull/5443))
+
+## 0.103.0 - 2026-11-22
+
+### Features
+
+- list the Step History canvas in the registry ([#4516](https://github.com/kdlbs/kandev/pull/4516)) by @sharifndlovu123
+- complete plugin grouping for saved sidebar views ([#5427](https://github.com/kdlbs/kandev/pull/5427)) by @Fclem
+- report session configuration outcomes ([#5376](https://github.com/kdlbs/kandev/pull/5376)) ([#5411](https://github.com/kdlbs/kandev/pull/5411))
+- support file viewers in panels and rich previews ([#5367](https://github.com/kdlbs/kandev/pull/5367))
+- sync saved prompts from a repository with prompt sync ([#5394](https://github.com/kdlbs/kandev/pull/5394)) by @point-source
+- make Kandev MCP calls wait while detached, with offline budget ([#4809](https://github.com/kdlbs/kandev/pull/4809)) by @nova28
+- read API for task step transitions ([#4591](https://github.com/kdlbs/kandev/pull/4591)) by @qwent71
+- clarify workspace access and enable turn summaries ([#5406](https://github.com/kdlbs/kandev/pull/5406))
+- compact expandable rows for the workflows settings list ([#5396](https://github.com/kdlbs/kandev/pull/5396)) by @point-source
+- auto-merge sub-task messages into their sender's queued entry ([#5397](https://github.com/kdlbs/kandev/pull/5397)) by @Fclem
+- add web preview annotation mode with the shared comment surface ([#5392](https://github.com/kdlbs/kandev/pull/5392)) by @point-source
+- retry a transient launch failure once ([#5386](https://github.com/kdlbs/kandev/pull/5386)) by @EmersonHenriique
+- keep reviewers off the author's provider ([#5375](https://github.com/kdlbs/kandev/pull/5375)) by @point-source
+- show OMP's native update check in Settings ([#5390](https://github.com/kdlbs/kandev/pull/5390)) by @Fclem
+- classify the devin-acp free-model rate limit ([#5381](https://github.com/kdlbs/kandev/pull/5381)) by @EmersonHenriique
+- show workspace root files in Changes ([#5372](https://github.com/kdlbs/kandev/pull/5372)) ([#5379](https://github.com/kdlbs/kandev/pull/5379))
+- list the Azure DevOps plugin in the registry ([#5267](https://github.com/kdlbs/kandev/pull/5267)) by @JnManso
+
+### Bug Fixes
+
+- keep Codex MCP startup reports out of turns ([#5419](https://github.com/kdlbs/kandev/pull/5419)) ([#5434](https://github.com/kdlbs/kandev/pull/5434))
+- bootstrap OpenCode v2 session credentials ([#4995](https://github.com/kdlbs/kandev/pull/4995)) by @mysticfall
+- preserve Claude shell exits after Stop ([#5421](https://github.com/kdlbs/kandev/pull/5421)) ([#5431](https://github.com/kdlbs/kandev/pull/5431))
+- improve mobile terminal keybar discoverability ([#5423](https://github.com/kdlbs/kandev/pull/5423)) ([#5432](https://github.com/kdlbs/kandev/pull/5432))
+- preserve coordinator goal's first edit ([#5425](https://github.com/kdlbs/kandev/pull/5425)) ([#5430](https://github.com/kdlbs/kandev/pull/5430))
+- keep session package caches off the memory-backed auth volume ([#5428](https://github.com/kdlbs/kandev/pull/5428))
+- harden Prompt Sync quota and override handling ([#5416](https://github.com/kdlbs/kandev/pull/5416)) ([#5429](https://github.com/kdlbs/kandev/pull/5429))
+- recover retained remote executor sessions ([#5422](https://github.com/kdlbs/kandev/pull/5422))
+- settle Claude background jobs from provider evidence ([#5405](https://github.com/kdlbs/kandev/pull/5405))
+- settle stale delivery recovery blocks ([#5408](https://github.com/kdlbs/kandev/pull/5408))
+- reject conflicting Claude exact-model aliases ([#5410](https://github.com/kdlbs/kandev/pull/5410))
+- explain Cursor MCP discovery failures ([#5407](https://github.com/kdlbs/kandev/pull/5407)) ([#5409](https://github.com/kdlbs/kandev/pull/5409))
+- bound the recovered-delivery replay agentctl lease ([#4796](https://github.com/kdlbs/kandev/pull/4796)) by @nova28
+- retain managed Git credentials on relaunch ([#5403](https://github.com/kdlbs/kandev/pull/5403))
+- settle root status and recover capture and retention progress ([#5402](https://github.com/kdlbs/kandev/pull/5402))
+- bound utility request context and settle cancelled calls ([#5384](https://github.com/kdlbs/kandev/pull/5384)) by @EmersonHenriique
+- stop deleted dynamic profiles from blocking their candidates ([#5383](https://github.com/kdlbs/kandev/pull/5383)) by @EmersonHenriique
+- let a step profile switch supersede an in-flight launch ([#5385](https://github.com/kdlbs/kandev/pull/5385)) by @EmersonHenriique
+- open Windows no-follow paths from the volume root ([#5382](https://github.com/kdlbs/kandev/pull/5382)) by @EmersonHenriique
+- declare items for every array tool parameter ([#5380](https://github.com/kdlbs/kandev/pull/5380)) by @EmersonHenriique
+- start coordinator dream session before prompting, closes #5388 ([#5395](https://github.com/kdlbs/kandev/pull/5395))
+- make Docker storage limits opt-in ([#5240](https://github.com/kdlbs/kandev/pull/5240)) ([#5387](https://github.com/kdlbs/kandev/pull/5387))
+- prevent Improve Kandev bootstrap timeouts ([#5327](https://github.com/kdlbs/kandev/pull/5327)) ([#5389](https://github.com/kdlbs/kandev/pull/5389))
+- repair MCP subtask workspace reuse ([#5370](https://github.com/kdlbs/kandev/pull/5370)) ([#5378](https://github.com/kdlbs/kandev/pull/5378))
+- resolve the requested workspace on PostgreSQL and Linear issue routes ([#5341](https://github.com/kdlbs/kandev/pull/5341)) by @calltelemetry-jason
+
+### Documentation
+
+- add pinned server extension example ([#4749](https://github.com/kdlbs/kandev/pull/4749)) by @yattdev
+
+## 0.102.0 - 2026-11-19
+
+### Features
+
+- recover managed Git credentials after idle expiry ([#5374](https://github.com/kdlbs/kandev/pull/5374))
+- simplify agent runtime update dialog ([#5371](https://github.com/kdlbs/kandev/pull/5371))
+- render rich task references in agent messages ([#5361](https://github.com/kdlbs/kandev/pull/5361))
+- open Markdown files in preview by default ([#5366](https://github.com/kdlbs/kandev/pull/5366))
+- support plugin panels in reusable profiles ([#5354](https://github.com/kdlbs/kandev/pull/5354)) by @Fclem
+- combine GitHub repository scope selections ([#5284](https://github.com/kdlbs/kandev/pull/5284)) ([#5365](https://github.com/kdlbs/kandev/pull/5365))
+- make composer storage warnings dismissible ([#5359](https://github.com/kdlbs/kandev/pull/5359))
+- add lifecycle safeguards and PR screenshot evidence ([#5348](https://github.com/kdlbs/kandev/pull/5348))
+- scope built-in MCP routes to helper instances ([#5336](https://github.com/kdlbs/kandev/pull/5336))
+- consolidate remaining contributor changes ([#5321](https://github.com/kdlbs/kandev/pull/5321))
+- add optional provider-scoped formatters ([#5141](https://github.com/kdlbs/kandev/pull/5141)) by @yontani
+- searchable repository and organization pickers for watches and scope ([#5283](https://github.com/kdlbs/kandev/pull/5283)) by @point-source
+- hold dependents behind failed blockers and escalate once ([#5277](https://github.com/kdlbs/kandev/pull/5277)) by @point-source
+- consolidate task completion admission and effects ([#5281](https://github.com/kdlbs/kandev/pull/5281))
+- add runtime update manager and reviewed bulk updates ([#5248](https://github.com/kdlbs/kandev/pull/5248))
+- toggle built-in packages directly from lists ([#5302](https://github.com/kdlbs/kandev/pull/5302))
+- track agent-created worktrees in task panels ([#5255](https://github.com/kdlbs/kandev/pull/5255))
+- allow agent edits to custom prompts ([#5265](https://github.com/kdlbs/kandev/pull/5265))
+
+### Bug Fixes
+
+- align ACP profile mode discovery ([#5364](https://github.com/kdlbs/kandev/pull/5364)) ([#5373](https://github.com/kdlbs/kandev/pull/5373))
+- recover prose after glued Mermaid fences ([#5362](https://github.com/kdlbs/kandev/pull/5362)) ([#5368](https://github.com/kdlbs/kandev/pull/5368))
+- align loading and recovery feedback ([#5363](https://github.com/kdlbs/kandev/pull/5363))
+- capture turn changes in shared workspaces ([#5358](https://github.com/kdlbs/kandev/pull/5358))
+- resume tasks with nested adopted worktrees ([#5357](https://github.com/kdlbs/kandev/pull/5357)) by @JnManso
+- make out-of-scope repositories actionable without leaking scope ([#5352](https://github.com/kdlbs/kandev/pull/5352)) by @jelloeater-agent
+- dock selection comment actions across mobile viewports ([#5270](https://github.com/kdlbs/kandev/pull/5270)) ([#5286](https://github.com/kdlbs/kandev/pull/5286))
+- tighten editor authorization and argument handling ([#5355](https://github.com/kdlbs/kandev/pull/5355))
+- publish Office task state events ([#5274](https://github.com/kdlbs/kandev/pull/5274)) ([#5356](https://github.com/kdlbs/kandev/pull/5356))
+- improve Kandev workflow provisioning ([#5328](https://github.com/kdlbs/kandev/pull/5328)) ([#5345](https://github.com/kdlbs/kandev/pull/5345))
+- repair question image repository scope ([#5338](https://github.com/kdlbs/kandev/pull/5338))
+- recover automatic bases after missing refs ([#5335](https://github.com/kdlbs/kandev/pull/5335)) ([#5339](https://github.com/kdlbs/kandev/pull/5339))
+- preserve workflow session targets for watcher starts ([#5333](https://github.com/kdlbs/kandev/pull/5333)) ([#5343](https://github.com/kdlbs/kandev/pull/5343))
+- preserve fork PR discovery and validate retry deadlines ([#5344](https://github.com/kdlbs/kandev/pull/5344))
+- recover broker-backed SSH sessions after controller loss ([#5287](https://github.com/kdlbs/kandev/pull/5287)) ([#5346](https://github.com/kdlbs/kandev/pull/5346))
+- compose current workflow step on ordinary starts ([#5337](https://github.com/kdlbs/kandev/pull/5337)) ([#5340](https://github.com/kdlbs/kandev/pull/5340))
+- retain quick chats until explicit deletion ([#5342](https://github.com/kdlbs/kandev/pull/5342))
+- bind the dynamic successor turn and surface deferred completions ([#5332](https://github.com/kdlbs/kandev/pull/5332)) by @dreampiler
+- treat an unreadable fork parent as no parent PR ([#5326](https://github.com/kdlbs/kandev/pull/5326)) by @malconvsilva
+- show latest run outcome on automation rows ([#5323](https://github.com/kdlbs/kandev/pull/5323)) by @Fclem
+- keep touch selection comment actions clear of the native menu ([#5285](https://github.com/kdlbs/kandev/pull/5285)) by @point-source
+- archive despite workspace inspection failures ([#5325](https://github.com/kdlbs/kandev/pull/5325))
+- preserve incremental conversation updates ([#4913](https://github.com/kdlbs/kandev/pull/4913))
+- settle unsent prompts without blocking recovery ([#5322](https://github.com/kdlbs/kandev/pull/5322))
+- safely reclaim linked SSH task directories ([#5295](https://github.com/kdlbs/kandev/pull/5295)) ([#5319](https://github.com/kdlbs/kandev/pull/5319))
+- reconcile stale native recovery history ([#5320](https://github.com/kdlbs/kandev/pull/5320))
+- preserve live claims during stale recovery ([#5317](https://github.com/kdlbs/kandev/pull/5317))
+- recover workflow moves from unavailable executors ([#5318](https://github.com/kdlbs/kandev/pull/5318))
+- use long-running client for repository materialization ([#5301](https://github.com/kdlbs/kandev/pull/5301)) ([#5315](https://github.com/kdlbs/kandev/pull/5315))
+- classify workflow step mutation errors ([#5306](https://github.com/kdlbs/kandev/pull/5306)) ([#5316](https://github.com/kdlbs/kandev/pull/5316))
+- recover native sessions safely after restart ([#5312](https://github.com/kdlbs/kandev/pull/5312))
+- explain uncaptured automation passthrough output ([#5291](https://github.com/kdlbs/kandev/pull/5291)) ([#5297](https://github.com/kdlbs/kandev/pull/5297))
+- import plugin mcp.json endpoints past author URLs ([#5263](https://github.com/kdlbs/kandev/pull/5263)) by @irab
+- preserve ACP authentication recovery ([#5293](https://github.com/kdlbs/kandev/pull/5293)) ([#5298](https://github.com/kdlbs/kandev/pull/5298))
+- recover interrupted sessions automatically after restart ([#5296](https://github.com/kdlbs/kandev/pull/5296))
+- pass Discord secret to release announcement workflow ([#5290](https://github.com/kdlbs/kandev/pull/5290))
+- preserve quarantine triggers during recovery block migration ([#5289](https://github.com/kdlbs/kandev/pull/5289))
+- preserve quick terminal across renders ([#5272](https://github.com/kdlbs/kandev/pull/5272)) ([#5282](https://github.com/kdlbs/kandev/pull/5282))
+- keep idle browser streams alive ([#5273](https://github.com/kdlbs/kandev/pull/5273)) ([#5280](https://github.com/kdlbs/kandev/pull/5280))
+- repair repeated native resume recovery ([#5256](https://github.com/kdlbs/kandev/pull/5256)) ([#5276](https://github.com/kdlbs/kandev/pull/5276))
+- restore PR conflict corner badge priority ([#5279](https://github.com/kdlbs/kandev/pull/5279))
+- retain session recovery guidance across restarts ([#5271](https://github.com/kdlbs/kandev/pull/5271))
+- prevent GitHub CLI D-Bus autolaunch ([#5262](https://github.com/kdlbs/kandev/pull/5262))
+- move tasks to the final workflow step when a user marks them done ([#4642](https://github.com/kdlbs/kandev/pull/4642)) by @point-source
+- recover tabs after shell loss ([#5260](https://github.com/kdlbs/kandev/pull/5260)) ([#5269](https://github.com/kdlbs/kandev/pull/5269))
+- require successful children for workflow triggers ([#5258](https://github.com/kdlbs/kandev/pull/5258)) ([#5268](https://github.com/kdlbs/kandev/pull/5268))
+
+### Refactoring
+
+- remove the built-in Azure DevOps integration in favor of its plugin ([#5266](https://github.com/kdlbs/kandev/pull/5266)) by @JnManso
+
+### Documentation
+
+- replace a personal wiki handle and local path in two ADRs and a spec ([#5217](https://github.com/kdlbs/kandev/pull/5217)) by @nova28
+- keep planning solutions simple ([#5311](https://github.com/kdlbs/kandev/pull/5311))
+
+## 0.101.0 - 2026-11-11
+
+### Features
+
+- select built-in packages and workspace MCPs ([#5106](https://github.com/kdlbs/kandev/pull/5106))
+- clarify change workflow selector fields ([#5249](https://github.com/kdlbs/kandev/pull/5249))
+- comment on extracts of task thread comments ([#5233](https://github.com/kdlbs/kandev/pull/5233)) by @jcoatelen-ledger
+- review question images in a large A/B view ([#5239](https://github.com/kdlbs/kandev/pull/5239)) by @point-source
+- cancel running chat turn with escape ([#5241](https://github.com/kdlbs/kandev/pull/5241)) by @ZenitK
+- show CI bubbles on PR status icons ([#5244](https://github.com/kdlbs/kandev/pull/5244))
+- preview HTML files from review diffs ([#5243](https://github.com/kdlbs/kandev/pull/5243))
+- remote credentials and config bundle for Pi ([#4767](https://github.com/kdlbs/kandev/pull/4767)) by @naerymdan
+- add Telegram plugin to the registry ([#4756](https://github.com/kdlbs/kandev/pull/4756)) by @scottof
+- move the task graph action into composer actions ([#5232](https://github.com/kdlbs/kandev/pull/5232))
+- show readable byte sizes in startup progress ([#5236](https://github.com/kdlbs/kandev/pull/5236))
+- reuse verified managed npm repairs ([#5208](https://github.com/kdlbs/kandev/pull/5208))
+- classify unmatched provider diagnostics with opt-in context ([#4917](https://github.com/kdlbs/kandev/pull/4917)) by @dreampiler
+- add task relationship graph and create-time linking ([#5115](https://github.com/kdlbs/kandev/pull/5115)) by @ZenitK
+- distinguish recorded waiting reasons ([#5148](https://github.com/kdlbs/kandev/pull/5148)) by @dreampiler
+
+### Bug Fixes
+
+- match npm token exchange response contract ([#5275](https://github.com/kdlbs/kandev/pull/5275))
+- ignore creation metadata in npm preflight ([#5264](https://github.com/kdlbs/kandev/pull/5264))
+- explain npm preflight response failures ([#5261](https://github.com/kdlbs/kandev/pull/5261))
+- keep attachment previews open across the hover gap ([#5238](https://github.com/kdlbs/kandev/pull/5238))
+- bind step completion to its source ([#5173](https://github.com/kdlbs/kandev/pull/5173)) ([#5247](https://github.com/kdlbs/kandev/pull/5247))
+- start edited schedules after the save ([#5220](https://github.com/kdlbs/kandev/pull/5220)) ([#5245](https://github.com/kdlbs/kandev/pull/5245))
+- recover watch mappings after task deletion ([#5206](https://github.com/kdlbs/kandev/pull/5206)) ([#5246](https://github.com/kdlbs/kandev/pull/5246))
+- link only workspace-prefixed task identifiers ([#5231](https://github.com/kdlbs/kandev/pull/5231)) by @jcoatelen-ledger
+- classify mid-run provider quota notices ([#5222](https://github.com/kdlbs/kandev/pull/5222)) ([#5234](https://github.com/kdlbs/kandev/pull/5234))
+- carry pinned client through cancel escalation ([#5235](https://github.com/kdlbs/kandev/pull/5235))
+- create distinct sessions for explicit spawn requests ([#4475](https://github.com/kdlbs/kandev/pull/4475)) by @yattdev
+- require selected runtime admission ([#5228](https://github.com/kdlbs/kandev/pull/5228))
+- resolve managed npm prefix in ACP provider probe ([#5229](https://github.com/kdlbs/kandev/pull/5229)) by @jcoatelen-ledger
+- fence profile destination allocation by entry ([#4772](https://github.com/kdlbs/kandev/pull/4772)) by @yattdev
+- harden npm publication reliability ([#5226](https://github.com/kdlbs/kandev/pull/5226))
+- run executor admission on workflow cold resume ([#5176](https://github.com/kdlbs/kandev/pull/5176)) by @jumprope-jesse
+- isolate dynamic candidate runtime settings ([#4600](https://github.com/kdlbs/kandev/pull/4600)) by @dreampiler
+- preserve structured provider failure signals ([#4601](https://github.com/kdlbs/kandev/pull/4601)) by @dreampiler
+- ignore stopped executor rows when deleting a workspace ([#5227](https://github.com/kdlbs/kandev/pull/5227)) by @jcoatelen-ledger
+- recover delivery health and settled session state ([#5225](https://github.com/kdlbs/kandev/pull/5225))
+- preserve attachment delivery after workspace rescans ([#5223](https://github.com/kdlbs/kandev/pull/5223))
+- keep Done visible during task dragging ([#5224](https://github.com/kdlbs/kandev/pull/5224))
+- allow edits past unresolvable retained executor bindings ([#5179](https://github.com/kdlbs/kandev/pull/5179)) by @jumprope-jesse
+- settle context-continued notices and keep workspace recovery session-owned ([#5177](https://github.com/kdlbs/kandev/pull/5177)) by @dreampiler
+- preserve explicit workflow launch prompts ([#5178](https://github.com/kdlbs/kandev/pull/5178)) ([#5213](https://github.com/kdlbs/kandev/pull/5213))
+- repair SCP locators and clone URLs ([#5212](https://github.com/kdlbs/kandev/pull/5212))
+- retain selected profile when promoting a workspace ([#5162](https://github.com/kdlbs/kandev/pull/5162)) by @dreampiler
+- return typed workspace deletion errors ([#5209](https://github.com/kdlbs/kandev/pull/5209))
+- report bounded update stream stages ([#5138](https://github.com/kdlbs/kandev/pull/5138)) by @dreampiler
+- detach inherited environment on non-Kubernetes executor transition ([#5175](https://github.com/kdlbs/kandev/pull/5175)) by @dreampiler
+- recover brief refresh lock contention ([#5215](https://github.com/kdlbs/kandev/pull/5215))
+- admit authorized Claude API-key profiles on remote executors ([#5214](https://github.com/kdlbs/kandev/pull/5214))
+
+### Performance
+
+- reuse session summary observations and parse projection JSON once ([#5185](https://github.com/kdlbs/kandev/pull/5185)) by @jumprope-jesse
+
+### Documentation
+
+- fix PR screenshot publishing guidance ([#5242](https://github.com/kdlbs/kandev/pull/5242))
+
+## 0.100.0 - 2026-11-09
+
+### Features
+
+- let Office agents set blockers and workspace mode on task create ([#4614](https://github.com/kdlbs/kandev/pull/4614)) by @point-source
+- group profile delete conflict tasks by workspace ([#5041](https://github.com/kdlbs/kandev/pull/5041)) by @jhillyerd
+- add workspace-scoped plugin tools ([#5107](https://github.com/kdlbs/kandev/pull/5107))
+
+### Bug Fixes
+
+- preserve legacy handoff report identity ([#5150](https://github.com/kdlbs/kandev/pull/5150)) by @dreampiler
+- classify prefixed OpenCode free usage limits ([#5120](https://github.com/kdlbs/kandev/pull/5120)) by @dreampiler
+- diagnose stalled stop phases ([#5139](https://github.com/kdlbs/kandev/pull/5139)) by @dreampiler
+- reconcile SSH controllers after directory loss ([#5145](https://github.com/kdlbs/kandev/pull/5145)) ([#5201](https://github.com/kdlbs/kandev/pull/5201))
+- reconcile standalone retained journal owners ([#5165](https://github.com/kdlbs/kandev/pull/5165)) ([#5200](https://github.com/kdlbs/kandev/pull/5200))
+- preserve fresh-start workflow context ([#5137](https://github.com/kdlbs/kandev/pull/5137)) ([#5198](https://github.com/kdlbs/kandev/pull/5198))
+- fail closed on missing explicit base ([#5142](https://github.com/kdlbs/kandev/pull/5142)) ([#5199](https://github.com/kdlbs/kandev/pull/5199))
+- preserve explicit disable at equal timestamps ([#5153](https://github.com/kdlbs/kandev/pull/5153)) by @dreampiler
+- bind worktree script messages without opening a turn ([#5151](https://github.com/kdlbs/kandev/pull/5151)) ([#5196](https://github.com/kdlbs/kandev/pull/5196))
+- restore workspace trackers after agent restart ([#5197](https://github.com/kdlbs/kandev/pull/5197))
+- distinguish restored history from requests ([#5062](https://github.com/kdlbs/kandev/pull/5062)) by @dreampiler
+- preserve successful antigravity login streams ([#5195](https://github.com/kdlbs/kandev/pull/5195))
+- bound logs and temporary scratch for new executors ([#5147](https://github.com/kdlbs/kandev/pull/5147)) by @jumprope-jesse
+- restore transcript scroll after backend restart ([#5194](https://github.com/kdlbs/kandev/pull/5194))
+- preserve unpublished commits when resuming retained repositories ([#5100](https://github.com/kdlbs/kandev/pull/5100)) by @jumprope-jesse
+- carry cross-step promotion entry ID ([#5144](https://github.com/kdlbs/kandev/pull/5144)) by @dreampiler
+- make generic compaction help provider-neutral ([#5166](https://github.com/kdlbs/kandev/pull/5166))
+- launch Office runs into prepared sessions with a different profile ([#5133](https://github.com/kdlbs/kandev/pull/5133)) by @point-source
+- preserve startup process exit diagnostics ([#5128](https://github.com/kdlbs/kandev/pull/5128)) ([#5168](https://github.com/kdlbs/kandev/pull/5168))
+- release capacity-deferred watcher reservations ([#5099](https://github.com/kdlbs/kandev/pull/5099)) by @jumprope-jesse
+- replay uncommitted fresh-start successor streams ([#5136](https://github.com/kdlbs/kandev/pull/5136))
+- recover incomplete npm caches after upgrades ([#5164](https://github.com/kdlbs/kandev/pull/5164))
+- handle namespaced versions in upgrade backups ([#5154](https://github.com/kdlbs/kandev/pull/5154))
+- restore weekly managed runtime updates ([#5076](https://github.com/kdlbs/kandev/pull/5076))
+- recover interrupted foreground handoff deliveries ([#5104](https://github.com/kdlbs/kandev/pull/5104)) ([#5109](https://github.com/kdlbs/kandev/pull/5109))
+- scope terminal ownership across shared task environments ([#5108](https://github.com/kdlbs/kandev/pull/5108))
+- restore Pi built-in MCP project delivery ([#5090](https://github.com/kdlbs/kandev/pull/5090)) ([#5096](https://github.com/kdlbs/kandev/pull/5096))
+- render rich output from built-in MCP packages ([#5097](https://github.com/kdlbs/kandev/pull/5097))
+
+## 0.99.1 - 2026-11-06
+
+### Features
+
+- count Copilot compactions from native events ([#5098](https://github.com/kdlbs/kandev/pull/5098))
+- continue failed turns after capacity and command errors ([#5087](https://github.com/kdlbs/kandev/pull/5087))
+
+### Bug Fixes
+
+- index task session environment lookups ([#5088](https://github.com/kdlbs/kandev/pull/5088)) ([#5092](https://github.com/kdlbs/kandev/pull/5092))
+- check Copilot plugin contracts and retain startup errors ([#5064](https://github.com/kdlbs/kandev/pull/5064)) ([#5078](https://github.com/kdlbs/kandev/pull/5078))
+- exclude Copilot mixed usage from compaction count ([#5089](https://github.com/kdlbs/kandev/pull/5089)) ([#5093](https://github.com/kdlbs/kandev/pull/5093))
+- preserve chat links and Changes health after live attachment ([#5084](https://github.com/kdlbs/kandev/pull/5084))
+- prevent cancellation and deletion deadlocks ([#5083](https://github.com/kdlbs/kandev/pull/5083))
+- settle Claude background terminal exits ([#5082](https://github.com/kdlbs/kandev/pull/5082))
+- recover SDK publication after immutable host releases ([#5085](https://github.com/kdlbs/kandev/pull/5085))
+- stop session creation from scanning delivery effects ([#5080](https://github.com/kdlbs/kandev/pull/5080))
+- preserve durable delivery startup budget ([#5057](https://github.com/kdlbs/kandev/pull/5057)) ([#5077](https://github.com/kdlbs/kandev/pull/5077))
+- resolve local Markdown links and image previews ([#5058](https://github.com/kdlbs/kandev/pull/5058)) by @sonicLee
+- honor proven startup model rejection policy ([#5060](https://github.com/kdlbs/kandev/pull/5060)) by @dreampiler
+- log entry deferral at WIP capacity ([#5061](https://github.com/kdlbs/kandev/pull/5061)) by @dreampiler
+- recognize retained local executor alias ([#5059](https://github.com/kdlbs/kandev/pull/5059)) by @dreampiler
+
 ## 0.99.0 - 2026-11-05
 
 ### Features

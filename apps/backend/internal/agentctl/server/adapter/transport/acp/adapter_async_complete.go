@@ -73,10 +73,21 @@ func (a *Adapter) stampUpdateTurnIdentity(event *AgentEvent, promptGeneration ui
 	event.ProtocolMessageID = finalizer.messageID
 }
 
+// currentNativeBinding captures the provider-owned session generation under
+// the mutation guard. Launch retirement compares it before deleting a call.
+func (a *Adapter) currentNativeBinding() (string, uint64) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.sessionID, a.nativeGeneration
+}
+
 func (a *Adapter) asyncTurnFinalizerLocked(sessionID string) *asyncTurnFinalizer {
 	finalizer := a.asyncTurnFinalizers[sessionID]
 	if finalizer == nil {
-		finalizer = &asyncTurnFinalizer{activeTools: make(map[string]struct{})}
+		finalizer = &asyncTurnFinalizer{
+			activeTools: make(map[string]struct{}),
+			launches:    make(map[string]asyncLaunchRetirement),
+		}
 		a.asyncTurnFinalizers[sessionID] = finalizer
 	}
 	return finalizer
@@ -95,11 +106,17 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	if event.Type == streams.EventTypeToolUpdate && (event.ToolStatus == "" || event.ToolStatusMissing) {
 		return
 	}
-	if a.currentPromptTurn() != nil {
+	if promptTurn := a.currentPromptTurn(); promptTurn != nil && promptTurn.promptGeneration != 0 {
+		// A numbered prompt owns the turn. A queued generation-zero launch can
+		// finish after a successor prompt took over: publish the launch first
+		// (the caller already did), then retire the unverified call so it cannot
+		// fence the new prompt.
+		a.retireUnverifiedLaunchAfterPromptTakeover(event)
 		return
 	}
 
 	delay := currentAsyncTurnCompleteIdle()
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizers[event.SessionID]
@@ -107,7 +124,8 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 		if finalizer == nil {
 			return
 		}
-		if _, tracked := finalizer.activeTools[event.ToolCallID]; !tracked {
+		_, tracked := finalizer.activeTools[event.ToolCallID]
+		if !tracked && !isCompletedUnverifiedDetachedShell(event) {
 			return
 		}
 	}
@@ -115,10 +133,15 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 		finalizer = a.asyncTurnFinalizerLocked(event.SessionID)
 	}
 	finalizer.trackTool(event)
+	finalizer.trackLaunch(event, nativeSessionID, nativeGeneration)
 	finalizer.seq++
 	seq := finalizer.seq
 	finalizer.promptEpoch = a.asyncTurnEpochs[event.SessionID]
 	promptEpoch := finalizer.promptEpoch
+	finalizer.nativeSessionID = nativeSessionID
+	finalizer.nativeGeneration = nativeGeneration
+	finalizer.nativeBound = true
+	finalizer.recheckUsed = false
 	if finalizer.timer != nil {
 		finalizer.timer.Stop()
 	}
@@ -164,16 +187,69 @@ func (f *asyncTurnFinalizer) trackTool(event AgentEvent) {
 	f.activeTools[event.ToolCallID] = struct{}{}
 }
 
+// trackLaunch records a completed, unverified generation-zero launch so the
+// automatic finalizer can retire its adapter tracking at the same boundary as
+// its synthetic turn completion. Prompt-owned launches keep their own cleanup.
+func (f *asyncTurnFinalizer) trackLaunch(event AgentEvent, nativeSessionID string, nativeGeneration uint64) {
+	if f == nil || event.PromptGeneration != 0 || !isCompletedUnverifiedDetachedShell(event) {
+		return
+	}
+	if f.launches == nil {
+		f.launches = make(map[string]asyncLaunchRetirement)
+	}
+	f.launches[event.ToolCallID] = asyncLaunchRetirement{
+		SessionID:        event.SessionID,
+		NativeSessionID:  nativeSessionID,
+		NativeGeneration: nativeGeneration,
+		ToolCallID:       event.ToolCallID,
+		WorkID:           event.NormalizedPayload.BackgroundWork().WorkID,
+	}
+}
+
+func (f *asyncTurnFinalizer) takeLaunches() []asyncLaunchRetirement {
+	if f == nil || len(f.launches) == 0 {
+		return nil
+	}
+	launches := make([]asyncLaunchRetirement, 0, len(f.launches))
+	for _, launch := range f.launches {
+		launches = append(launches, launch)
+	}
+	f.launches = nil
+	return launches
+}
+
+// isCompletedUnverifiedDetachedShell identifies the exact launch bookkeeping a
+// provider cannot verify on this connection.
+func isCompletedUnverifiedDetachedShell(event AgentEvent) bool {
+	if event.ToolCallID == "" || !isAsyncToolTerminal(event) {
+		return false
+	}
+	payload := event.NormalizedPayload
+	if payload == nil || payload.Kind() != streams.ToolKindShellExec {
+		return false
+	}
+	work := payload.BackgroundWork()
+	return work != nil &&
+		work.Kind == streams.BackgroundWorkKindShell &&
+		work.Detached &&
+		work.Unverified &&
+		!work.Ended
+}
+
 // noteAsyncTurnProviderBoundary applies the provider's explicit end-of-turn
 // boundary to an agent-started turn. A usage_update whose origin names a human
 // or task-notification turn arrives after that turn's last provider frame, so it
 // retires any tool the finalizer still believes is active and arms the ordinary
 // idle timer. A prompt-owned turn has its own completion path and is untouched.
 func (a *Adapter) noteAsyncTurnProviderBoundary(sessionID string) {
-	if sessionID == "" || a.currentPromptTurn() != nil {
+	if sessionID == "" {
+		return
+	}
+	if promptTurn := a.currentPromptTurn(); promptTurn != nil && promptTurn.promptGeneration != 0 {
 		return
 	}
 	delay := currentAsyncTurnCompleteIdle()
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizers[sessionID]
@@ -185,6 +261,10 @@ func (a *Adapter) noteAsyncTurnProviderBoundary(sessionID string) {
 	seq := finalizer.seq
 	finalizer.promptEpoch = a.asyncTurnEpochs[sessionID]
 	promptEpoch := finalizer.promptEpoch
+	finalizer.nativeSessionID = nativeSessionID
+	finalizer.nativeGeneration = nativeGeneration
+	finalizer.nativeBound = true
+	finalizer.recheckUsed = false
 	if finalizer.timer != nil {
 		finalizer.timer.Stop()
 	}
@@ -199,56 +279,121 @@ func (a *Adapter) emitAsyncTurnComplete(sessionID string, seq uint64, promptEpoc
 	if !a.isCurrentAsyncTurnFinalizer(sessionID, seq, promptEpoch) {
 		return
 	}
-	if a.currentPromptTurn() != nil {
-		a.consumeAsyncTurnFinalizer(sessionID, seq, promptEpoch)
+	if a.holdAsyncTurnForPrompt(sessionID, seq, promptEpoch) {
 		return
 	}
 
-	a.syncNotifQueue()
+	if !a.syncNotifQueue() {
+		return
+	}
 
-	if a.currentPromptTurn() != nil {
-		a.consumeAsyncTurnFinalizer(sessionID, seq, promptEpoch)
+	if a.holdAsyncTurnForPrompt(sessionID, seq, promptEpoch) {
 		return
 	}
 	a.emitCurrentAsyncTurnComplete(sessionID, seq, promptEpoch)
 }
 
-func (a *Adapter) isCurrentAsyncTurnFinalizer(sessionID string, seq uint64, promptEpoch uint64) bool {
+// holdAsyncTurnForPrompt prevents a generation-zero completion from closing a
+// pending prompt. A synthetic ScheduleWakeup prompt shares generation zero, so
+// an in-flight cancellation gets one bounded recheck at the next idle deadline.
+func (a *Adapter) holdAsyncTurnForPrompt(sessionID string, seq uint64, promptEpoch uint64) bool {
+	turn := a.currentPromptTurn()
+	if turn == nil {
+		return false
+	}
+	if turn.promptGeneration == 0 && a.armAsyncTurnRecheck(sessionID, seq, promptEpoch) {
+		return true
+	}
+	a.consumeAsyncTurnFinalizer(sessionID, seq, promptEpoch)
+	return true
+}
+
+func (a *Adapter) armAsyncTurnRecheck(sessionID string, seq uint64, promptEpoch uint64) bool {
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizers[sessionID]
+	if !a.asyncTurnFinalizerMatchesLocked(finalizer, sessionID, seq, promptEpoch) {
+		return false
+	}
+	if finalizer.nativeBound && (finalizer.nativeSessionID != nativeSessionID ||
+		finalizer.nativeGeneration != nativeGeneration) {
+		return false
+	}
+	if finalizer.recheckUsed || len(finalizer.activeTools) != 0 {
+		return false
+	}
+	finalizer.recheckUsed = true
+	if finalizer.timer != nil {
+		finalizer.timer.Stop()
+	}
+	delay := currentAsyncTurnCompleteIdle()
+	finalizer.timer = time.AfterFunc(delay, func() {
+		a.emitAsyncTurnComplete(sessionID, seq, promptEpoch)
+	})
+	return true
+}
+
+func (a *Adapter) asyncTurnFinalizerMatchesLocked(
+	finalizer *asyncTurnFinalizer,
+	sessionID string,
+	seq, promptEpoch uint64,
+) bool {
 	return finalizer != nil &&
 		finalizer.seq == seq &&
 		finalizer.promptEpoch == promptEpoch &&
 		a.asyncTurnEpochs[sessionID] == promptEpoch
 }
 
-func (a *Adapter) consumeAsyncTurnFinalizer(sessionID string, seq uint64, promptEpoch uint64) bool {
+func (a *Adapter) isCurrentAsyncTurnFinalizer(sessionID string, seq uint64, promptEpoch uint64) bool {
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
+	finalizer := a.asyncTurnFinalizers[sessionID]
+	if !a.asyncTurnFinalizerMatchesLocked(finalizer, sessionID, seq, promptEpoch) {
+		return false
+	}
+	return !finalizer.nativeBound ||
+		(finalizer.nativeSessionID == nativeSessionID && finalizer.nativeGeneration == nativeGeneration)
+}
+
+func (a *Adapter) consumeAsyncTurnFinalizer(sessionID string, seq uint64, promptEpoch uint64) bool {
+	a.asyncTurnMu.Lock()
 	finalizer := a.asyncTurnFinalizers[sessionID]
 	if finalizer == nil ||
 		finalizer.seq != seq ||
 		finalizer.promptEpoch != promptEpoch ||
 		a.asyncTurnEpochs[sessionID] != promptEpoch {
+		a.asyncTurnMu.Unlock()
 		return false
 	}
+	launches := finalizer.takeLaunches()
 	delete(a.asyncTurnFinalizers, sessionID)
+	a.asyncTurnMu.Unlock()
+	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 	return true
 }
 
 func (a *Adapter) emitCurrentAsyncTurnComplete(sessionID string, seq uint64, promptEpoch uint64) {
+	nativeSessionID, nativeGeneration := a.currentNativeBinding()
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizers[sessionID]
-	if finalizer == nil || len(finalizer.activeTools) != 0 ||
-		finalizer.seq != seq ||
-		finalizer.promptEpoch != promptEpoch ||
-		a.asyncTurnEpochs[sessionID] != promptEpoch {
+	if !a.asyncTurnFinalizerMatchesLocked(finalizer, sessionID, seq, promptEpoch) ||
+		len(finalizer.activeTools) != 0 {
 		return
 	}
+	if finalizer.nativeBound && (finalizer.nativeSessionID != nativeSessionID ||
+		finalizer.nativeGeneration != nativeGeneration) {
+		delete(a.asyncTurnFinalizers, sessionID)
+		return
+	}
+	launches := finalizer.takeLaunches()
 	delete(a.asyncTurnFinalizers, sessionID)
 
+	// Automatic cleanup precedes the accepted synthetic completion. Holding
+	// the epoch lock through both keeps prompt takeover ordered after them.
+	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 	a.logger.Info("emitting synthetic complete event for idle async ACP turn",
 		zap.String("session_id", sessionID),
 		zap.Duration("idle", currentAsyncTurnCompleteIdle()))
@@ -256,9 +401,9 @@ func (a *Adapter) emitCurrentAsyncTurnComplete(sessionID string, seq uint64, pro
 		Type:      streams.EventTypeComplete,
 		SessionID: sessionID,
 		Data: map[string]any{
-			"stop_reason":      "end_turn",
-			"synthetic":        true,
-			"synthetic_reason": "async_turn_idle",
+			"stop_reason":                         "end_turn",
+			"synthetic":                           true,
+			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 		},
 	})
 }
@@ -266,9 +411,10 @@ func (a *Adapter) emitCurrentAsyncTurnComplete(sessionID string, seq uint64, pro
 func (a *Adapter) beginPromptTurn(sessionID string) {
 	a.asyncTurnMu.Lock()
 	a.asyncTurnEpochs[sessionID]++
-	a.cancelAsyncTurnCompleteLocked(sessionID)
+	launches := a.cancelAsyncTurnCompleteLocked(sessionID)
 	a.turnStartedAt[sessionID] = time.Now()
 	a.asyncTurnMu.Unlock()
+	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 
 	// D3: this is the single turn boundary for the whole feature, fired on
 	// both a human prompt and a synthetic ScheduleWakeup self-resume — the
@@ -294,28 +440,32 @@ func (a *Adapter) RecordedTurnStart(sessionID string) (time.Time, bool) {
 
 func (a *Adapter) cancelAsyncTurnComplete(sessionID string) {
 	a.asyncTurnMu.Lock()
-	defer a.asyncTurnMu.Unlock()
-	a.cancelAsyncTurnCompleteLocked(sessionID)
+	launches := a.cancelAsyncTurnCompleteLocked(sessionID)
+	a.asyncTurnMu.Unlock()
+	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 }
 
-func (a *Adapter) cancelAsyncTurnCompleteLocked(sessionID string) {
+func (a *Adapter) cancelAsyncTurnCompleteLocked(sessionID string) []asyncLaunchRetirement {
 	finalizer := a.asyncTurnFinalizers[sessionID]
 	if finalizer == nil {
-		return
+		return nil
 	}
 	if finalizer.timer != nil {
 		finalizer.timer.Stop()
 	}
+	launches := finalizer.takeLaunches()
 	delete(a.asyncTurnFinalizers, sessionID)
+	return launches
 }
 
 func (a *Adapter) cancelAllAsyncTurnCompletes() {
 	a.asyncTurnMu.Lock()
-	defer a.asyncTurnMu.Unlock()
+	var retirements []asyncLaunchRetirement
 	for sessionID, finalizer := range a.asyncTurnFinalizers {
 		if finalizer.timer != nil {
 			finalizer.timer.Stop()
 		}
+		retirements = append(retirements, finalizer.takeLaunches()...)
 		delete(a.asyncTurnFinalizers, sessionID)
 	}
 	for sessionID := range a.asyncTurnEpochs {
@@ -324,4 +474,6 @@ func (a *Adapter) cancelAllAsyncTurnCompletes() {
 	for sessionID := range a.turnStartedAt {
 		delete(a.turnStartedAt, sessionID)
 	}
+	a.asyncTurnMu.Unlock()
+	a.retireUnverifiedOpenCodeBackgroundLaunches(retirements)
 }

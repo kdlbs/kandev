@@ -159,6 +159,67 @@ describe("task center file restoration", () => {
     });
   });
 
+  it("waits for a matching viewer during startup after a CSV text read fails", async () => {
+    const { loadPlugins, unloadPlugin } = await import("@/lib/plugins/host");
+    const gate = Promise.withResolvers<void>();
+    const id = "delayed-csv";
+    const fileViewers = [{ id, title: "CSV viewer", extensions: ["csv"] }];
+    const loading = loadPlugins(
+      [{ id, name: id, bundleUrl: "/delayed-csv.js", fileViewers }],
+      () => ({}) as import("@/lib/plugins/types").PluginHostApi,
+      async () => {
+        await gate.promise;
+        const win = window as unknown as {
+          registerKandevPlugin: (
+            id: string,
+            plugin: import("@/lib/plugins/types").KandevPlugin,
+          ) => void;
+        };
+        win.registerKandevPlugin(id, {
+          initialize(registry) {
+            registry.registerFileViewer({ id, Component: () => null });
+          },
+        });
+      },
+    );
+    try {
+      mockRequestFileContent.mockRejectedValueOnce(Error("read limit"));
+      const restoring = loadSavedFileTabs(SESSION_ID, [{ path: "large.csv", name: "large.csv" }]);
+      await Promise.resolve();
+      expect(mockRequestFileContent).toHaveBeenCalledTimes(1);
+      gate.resolve();
+      await loading;
+      expect(await restoring).toEqual([
+        expect.objectContaining({ path: "large.csv", previewOnly: true }),
+      ]);
+    } finally {
+      gate.resolve();
+      await loading;
+      unloadPlugin(id);
+    }
+  });
+
+  it("restores a large CSV through its installed viewer when the text read fails", async () => {
+    const { pluginRegistry } = await import("@/lib/plugins/registry");
+    pluginRegistry.setDeclaredFileViewers("csv", [
+      { id: "csv", title: "CSV viewer", extensions: ["csv"] },
+    ]);
+    pluginRegistry.forPlugin("csv").registerFileViewer({ id: "csv", Component: () => null });
+    pluginRegistry.markPluginReady("csv", 1);
+
+    try {
+      mockRequestFileContent.mockRejectedValueOnce(new Error("file too large"));
+      const tabs = await loadSavedFileTabs(SESSION_ID, [
+        { path: "large.csv", name: "large.csv", repo: REPO },
+      ]);
+      expect(tabs).toEqual([
+        expect.objectContaining({ path: "large.csv", repo: REPO, previewOnly: true }),
+      ]);
+    } finally {
+      pluginRegistry.unregisterPlugin("csv");
+    }
+  });
+
   it("does not restore obsolete in-place preview state for HTML tabs", async () => {
     mockRequestFileContent.mockResolvedValueOnce({
       path: "reports/index.html",
@@ -218,4 +279,57 @@ it("reuses free restoration slots while preserving order and skipping failures",
     ...tabs.slice(2).map((tab) => tab.path),
   ]);
   expect(loaded?.every((tab) => tab.repo === "docs" && tab.renderedPreview)).toBe(true);
+});
+it("starts the visible saved file before inactive restoration slots", async () => {
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  const tabs = Array.from({ length: 6 }, (_, index) => ({
+    path: `source-${index}.ts`,
+    name: `source-${index}.ts`,
+    repo: "app",
+  }));
+  const pending = tabs.map(() => {
+    let resolve!: (value: { content: string; is_binary: boolean }) => void;
+    const promise = new Promise<{ content: string; is_binary: boolean }>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  });
+  mockRequestFileContent
+    .mockReset()
+    .mockImplementation(
+      (_client, _session, path) => pending[tabs.findIndex((tab) => tab.path === path)].promise,
+    );
+
+  const loading = loadSavedFileTabs(SESSION_ID, tabs, `file:app\u0000${tabs[4].path}`);
+  expect(mockRequestFileContent.mock.calls.map((call) => call[2])).toEqual([
+    tabs[4].path,
+    tabs[0].path,
+    tabs[1].path,
+    tabs[2].path,
+  ]);
+  pending.forEach((entry, index) => entry.resolve({ content: `${index}`, is_binary: false }));
+  const loaded = await loading;
+  expect(loaded?.map((tab) => tab.path)).toEqual(tabs.map((tab) => tab.path));
+});
+
+it("abandons a stale restoration visit without starting reads", async () => {
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  mockRequestFileContent.mockReset();
+  const tabs = [{ path: "stale.ts", name: "stale.ts", repo: "app" }];
+
+  const loaded = await loadSavedFileTabs(SESSION_ID, tabs, undefined, () => false);
+
+  expect(mockRequestFileContent).not.toHaveBeenCalled();
+  expect(loaded).toEqual([]);
+});
+
+it("restores read-failure discovery tabs while skipping source-file read failures", async () => {
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  mockRequestFileContent.mockRejectedValue(Error("read limit"));
+  const tabs = await loadSavedFileTabs(SESSION_ID, [
+    { path: "model.obj", name: "model.obj", pinned: true },
+    { path: "source.ts", name: "source.ts", pinned: true },
+  ]);
+  expect(tabs).toHaveLength(1);
+  expect(tabs?.[0]).toMatchObject({ path: "model.obj", previewOnly: true, content: "" });
 });

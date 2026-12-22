@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -26,9 +27,12 @@ const (
 // ssoProvidersForBoot lists the plugin-contributed external-login options for
 // the pre-auth login screen. Empty unless auth is enabled and at least one
 // active auth-capable plugin declares auth_providers.
-func ssoProvidersForBoot(p routeParams) []auth.SSOProvider {
+func ssoProvidersForBoot(ctx context.Context, p routeParams) []auth.SSOProvider {
 	if p.authSvc == nil || p.authSvc.Mode() == auth.ModeDisabled {
 		return nil
+	}
+	if p.authSvc.SSOMode() == authstore.SSOModeActive {
+		return p.authSvc.SSOProvidersForLogin(ctx)
 	}
 	if p.services == nil || p.services.Plugins == nil {
 		return nil
@@ -53,8 +57,9 @@ func bootInitialState(
 	req *http.Request,
 	p routeParams,
 	route webapp.RouteClassification,
+	options ...webapp.BootPayloadOptions,
 ) map[string]any {
-	builder := bootStateBuilder{p: p}
+	builder := bootStateBuilder{p: p, taskSummary: resolveBootPayloadOptions(options).TaskSummary}
 	state := map[string]any{
 		"features": p.features,
 	}
@@ -68,11 +73,14 @@ func bootInitialState(
 			identityPtr = &identity
 		}
 		authState := p.authSvc.StateFor(ctx, identityPtr)
-		authState.SSOProviders = ssoProvidersForBoot(p)
+		authState.SSOProviders = ssoProvidersForBoot(ctx, p)
 		state["auth"] = authState
 		if p.authSvc.Mode() != auth.ModeDisabled && identityPtr == nil {
 			return state
 		}
+	}
+	if inventory := themeInventoryForBoot(p); inventory != nil {
+		state["themeInventory"] = inventory
 	}
 	if p.agentRuntimeAvailability != nil {
 		if snapshot, ok := p.agentRuntimeAvailability.Snapshot(); ok {
@@ -80,6 +88,7 @@ func bootInitialState(
 		}
 	}
 	builder.addAgentProfileRecentUseState(ctx, state)
+	builder.addRepositoryRecentUseState(ctx, state)
 
 	if route.Route == webapp.RouteSettings {
 		// Resolve an active workspace rather than emitting null. The SPA derives
@@ -121,6 +130,7 @@ func bootInitialState(
 	}
 	builder.addQuickChatState(ctx, req, state, route)
 	builder.addNeedsYouInboxState(ctx, req, state, route)
+	builder.addPRInboxState(ctx, req, state, route)
 	return state
 }
 
@@ -129,8 +139,9 @@ func bootRouteData(
 	req *http.Request,
 	p routeParams,
 	route webapp.RouteClassification,
+	options ...webapp.BootPayloadOptions,
 ) map[string]any {
-	builder := bootStateBuilder{p: p}
+	builder := bootStateBuilder{p: p, taskSummary: resolveBootPayloadOptions(options).TaskSummary}
 	switch route.Route {
 	case webapp.RouteTaskDetail:
 		return builder.taskDetailRouteData(ctx, req, route.Params["taskId"], queryValue(req, "sessionId"))
@@ -167,7 +178,8 @@ const (
 )
 
 type bootStateBuilder struct {
-	p routeParams
+	p           routeParams
+	taskSummary bool
 }
 
 func (b bootStateBuilder) addWorkspaceState(ctx context.Context, state map[string]any, activeID *string) {
@@ -266,6 +278,26 @@ func mapAgentProfileRecentUseState(records []userdto.AgentProfileRecentUseDTO) m
 		}
 	}
 	return map[string]any{"records": byContext, "loaded": true}
+}
+
+func (b bootStateBuilder) addRepositoryRecentUseState(ctx context.Context, state map[string]any) {
+	if b.p.userCtrl == nil {
+		return
+	}
+	records, err := b.p.userCtrl.GetRepositoryRecentUse(ctx)
+	if err != nil {
+		b.logBootError("get repository recent use", err)
+		return
+	}
+	byWorkspace := make(map[string]any, len(records))
+	for _, record := range records {
+		byWorkspace[record.WorkspaceID] = map[string]any{
+			"repositoryIds": append([]string{}, record.RepositoryIDs...),
+			"revision":      record.Revision,
+			"updatedAt":     record.UpdatedAt,
+		}
+	}
+	state["repositoryRecentUse"] = map[string]any{"records": byWorkspace, "loaded": true}
 }
 
 func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[string]any, path string) {
@@ -527,6 +559,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 	for _, item := range items {
 		sessions = append(sessions, mapQuickChatSessionState(item))
 		sessionDTO := taskdto.FromTaskSession(item.Session)
+		sessionDTO.SessionNotices = item.SessionNotices
 		b.enrichSessionRecoveryBlocks(ctx, &sessionDTO, item.Session)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := b.p.taskSvc.WorkspaceRecoveryProjection(ctx, item.Session.TaskEnvironmentID)
@@ -539,6 +572,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 		if b.p.orchestratorSvc != nil {
 			taskdto.EnrichCancellationPending(&sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichRuntimeStorageHealth(&sessionDTO, b.p.orchestratorSvc)
+			taskdto.EnrichRecoverySummary(ctx, &sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichParkedProjection(&sessionDTO, b.p.orchestratorSvc)
 		}
 		taskSessions[item.SessionID] = sessionDTO
@@ -693,8 +727,12 @@ func (b bootStateBuilder) workflowSnapshotState(ctx context.Context, workflow *t
 		}
 		visibleTasks = append(visibleTasks, task)
 	}
-	taskStates := make([]map[string]any, 0, len(visibleTasks))
-	for _, task := range b.taskDTOsWithSessionInfo(ctx, visibleTasks) {
+	taskDTOs := b.taskDTOsWithSessionInfo(ctx, visibleTasks)
+	if b.taskSummary {
+		taskDTOs = taskdto.ProjectTaskListSummaries(taskDTOs)
+	}
+	taskStates := make([]map[string]any, 0, len(taskDTOs))
+	for _, task := range taskDTOs {
 		taskStates = append(taskStates, mapKanbanTaskState(task))
 	}
 	return map[string]any{

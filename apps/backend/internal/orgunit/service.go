@@ -2,8 +2,11 @@ package orgunit
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
 )
@@ -37,6 +40,17 @@ func (s *Service) SetWorkspaceCounter(c WorkspaceCounter) { s.workspaces = c }
 
 // Store exposes the store for read paths that do not need the invariants.
 func (s *Service) Store() *Store { return s.store }
+
+// SetAuthEnabled configures whether authentication is enabled for managed
+// authority evaluation. It fails closed when false.
+func (s *Service) SetAuthEnabled(enabled bool) { s.store.SetAuthEnabled(enabled) }
+
+// SetTenancyEnabled configures whether organizations are enabled for managed
+// authority scope evaluation. It fails closed to instance scope when false.
+func (s *Service) SetTenancyEnabled(enabled bool) { s.store.SetTenancyEnabled(enabled) }
+
+// SetNow injects the UTC clock used for managed authority validity checks.
+func (s *Service) SetNow(now func() time.Time) { s.store.SetNow(now) }
 
 // EnsureRoot returns the organization's root unit, creating it when absent.
 // It is idempotent so that boot, migration, and organization creation can all
@@ -301,18 +315,60 @@ func (s *Service) InheritedRolesByUnit(ctx context.Context, userID string, unitI
 	return out, nil
 }
 
-// strongest picks the highest role, which is the whole combining rule: nothing
-// a person holds anywhere in the ancestry can take away what another grant
-// gives them.
+// strongest picks the highest role using the shared workspace-role ordering.
 func strongest(roles []string) string {
-	rank := map[string]int{"viewer": 1, "collaborator": 2, "owner": 3}
 	best, bestRank := "", 0
 	for _, role := range roles {
-		if r := rank[role]; r > bestRank {
+		if r := authz.WorkspaceRoleRank(authz.WorkspaceRole(role)); r > bestRank {
 			best, bestRank = role, r
 		}
 	}
 	return best
+}
+
+// InheritedRoleForWorkspace resolves reach with the trusted placement scope of
+// the destination workspace.
+func (s *Service) InheritedRoleForWorkspace(ctx context.Context, userID, unitID, workspaceOrgID string) (string, error) {
+	unit, err := s.store.Get(ctx, unitID)
+	if err != nil {
+		if err == ErrUnitNotFound {
+			return "", nil
+		}
+		return "", err
+	}
+	roles, err := s.store.ancestorRolesForPlacement(ctx, userID, unit.Path, workspaceOrgID)
+	if err != nil {
+		return "", err
+	}
+	return strongest(roles), nil
+}
+
+// InheritedRolesForWorkspaces resolves inherited roles for many workspaces,
+// carrying each workspace's trusted organization placement.
+func (s *Service) InheritedRolesForWorkspaces(ctx context.Context, userID string, workspaceIDs, unitIDs, workspaceOrgIDs []string) (map[string]string, error) {
+	if len(workspaceIDs) != len(unitIDs) || len(workspaceIDs) != len(workspaceOrgIDs) {
+		return nil, errors.New("workspace placement arrays must have equal lengths")
+	}
+	return s.store.inheritedRolesForWorkspaces(ctx, userID, workspaceIDs, unitIDs, workspaceOrgIDs)
+}
+
+// HasOrgManagedReferences reports whether any managed grant still references
+// an organization or one of its units.
+func (s *Service) HasOrgManagedReferences(ctx context.Context, orgID string) (bool, error) {
+	return s.store.HasOrgManagedReferences(ctx, orgID)
+}
+
+// UnitReadersForWorkspace returns readers with the destination workspace's
+// trusted organization placement applied to managed grants.
+func (s *Service) UnitReadersForWorkspace(ctx context.Context, unitID, workspaceOrgID string) ([]string, error) {
+	unit, err := s.store.Get(ctx, unitID)
+	if err != nil {
+		if err == ErrUnitNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return s.store.ancestorMemberIDsForPlacement(ctx, unit.Path, workspaceOrgID)
 }
 
 // UnitOrgID reports which organization a unit belongs to.

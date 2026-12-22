@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"time"
 
@@ -16,6 +17,8 @@ const (
 	defaultDeliveryHealthCooldown      = 10 * time.Second
 	defaultRuntimeStorageProbeInterval = 30 * time.Second
 	defaultRuntimeStorageConcurrency   = 4
+	deliveryHealthyHealthState         = "healthy"
+	deliveryPressureHealthState        = "pressure"
 	deliveryGuardedHealthState         = "guarded"
 	deliveryStorageErrorHealthState    = "storage_error"
 	deliveryCancellingHealthState      = "cancelling"
@@ -26,8 +29,10 @@ const (
 // later connection for the same execution replaces it, so an old monitor can
 // never act on a successor owner.
 type deliveryStreamAttachment struct {
-	closed atomic.Bool
-	cancel context.CancelFunc
+	closed            atomic.Bool
+	cancel            context.CancelFunc
+	ownerID           uint64
+	startupGeneration uint64
 }
 
 func (a *deliveryStreamAttachment) close() {
@@ -49,6 +54,7 @@ func (a *deliveryStreamAttachment) isClosed() bool {
 // manager locks across the probe request.
 type deliveryHealthOwner struct {
 	execution        *AgentExecution
+	client           *agentctl.Client
 	probe            func(context.Context) (*agentctl.StatusResponse, error)
 	applyPressure    func(context.Context, RuntimeStoragePressure)
 	current          func() bool
@@ -99,12 +105,24 @@ func (sm *StreamManager) startDeliveryHealthMonitor(
 	cancel context.CancelFunc,
 	execution *AgentExecution,
 	client *agentctl.Client,
+	ownerID uint64,
+	startupGeneration uint64,
 ) *deliveryStreamAttachment {
-	attachment := &deliveryStreamAttachment{cancel: cancel}
+	attachment := &deliveryStreamAttachment{
+		cancel: cancel, ownerID: ownerID, startupGeneration: startupGeneration,
+	}
+	sm.deliveryAttachmentMu.Lock()
+	stage, ok := client.UpdateStreamStage()
+	if !ok || !stage.Connected || stage.OwnerID != ownerID || execution.startupAttemptSnapshot() != startupGeneration {
+		sm.deliveryAttachmentMu.Unlock()
+		attachment.close()
+		return attachment
+	}
 	if previous, loaded := sm.deliveryAttachments.LoadAndDelete(execution.ID); loaded {
 		previous.(*deliveryStreamAttachment).close()
 	}
 	sm.deliveryAttachments.Store(execution.ID, attachment)
+	sm.deliveryAttachmentMu.Unlock()
 	sm.logger.Debug("delivery health monitor attached",
 		zap.String("execution_id", execution.ID),
 		zap.String("stream_id", execution.DeliveryStreamID))
@@ -144,9 +162,7 @@ func (sm *StreamManager) probeDeliveryHealth(
 ) {
 	submissionID := owner.submission()
 	promptGeneration := owner.promptGeneration()
-	if submissionID == "" {
-		return
-	}
+	harnessGeneration := owner.execution.DeliveryHarnessGeneration
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	status, err := owner.probe(probeCtx)
 	cancel()
@@ -155,14 +171,27 @@ func (sm *StreamManager) probeDeliveryHealth(
 			zap.String("execution_id", owner.execution.ID), zap.Error(err))
 		return
 	}
-	if !owner.current() || owner.submission() != submissionID {
+	if !owner.current() || owner.submission() != submissionID ||
+		owner.promptGeneration() != promptGeneration ||
+		owner.execution.DeliveryHarnessGeneration != harnessGeneration {
 		return
 	}
-	if owner.applyPressure != nil {
+	supportedState := deliveryHealthStateSupported(status.DeliveryHealth.State)
+	if !supportedState && status.DeliveryHealth.Failure == nil {
+		// A missing or unknown state cannot clear live pressure because it is
+		// not evidence of a usable writer.
+		return
+	}
+	if owner.applyPressure != nil && supportedState {
 		owner.applyPressure(ctx, runtimeStoragePressureFromStatus(owner, status, submissionID, promptGeneration))
 	}
 	reason := deliveryPressureRecoveryReason(status)
 	if reason == "" {
+		if submissionID == "" {
+			// An idle observation updates pressure only. It cannot settle a
+			// turn or resolve a recovery block without a bound submission.
+			return
+		}
 		if state.hadUnhealthy {
 			// A prior failure is no longer reported, either because the actual
 			// terminal committed or the producer recovered. Re-run the existing
@@ -174,6 +203,11 @@ func (sm *StreamManager) probeDeliveryHealth(
 				zap.String("execution_id", owner.execution.ID),
 				zap.String("outcome", string(result.Outcome)))
 		}
+		return
+	}
+	if submissionID == "" {
+		// Idle pressure stays observational. Reconcile needs the exact active
+		// submission that produced the failure.
 		return
 	}
 	failure := status.DeliveryHealth.Failure
@@ -198,27 +232,66 @@ func (sm *StreamManager) probeDeliveryHealth(
 			return
 		}
 	}
+	revision := state.failureRevision
 	if !owner.current() || owner.submission() != submissionID {
 		return
 	}
 	now := sm.deliveryHealthNow()
-	if failure != nil {
-		if failure.Revision == state.failureRevision && now.Before(state.nextAllowed) {
+	if failure != nil && failure.Revision > 0 {
+		if failure.Revision <= state.failureRevision {
 			return
 		}
-		state.failureRevision = failure.Revision
+		revision = failure.Revision
 	} else if state.hadUnhealthy && now.Before(state.nextAllowed) {
 		return
 	}
 	state.hadUnhealthy = true
 	state.nextAllowed = now.Add(cooldown)
 	result := owner.reconcile(ctx)
+	state.failureRevision = nextDeliveryHealthFailureRevision(state.failureRevision, revision, result)
 	sm.logger.Warn("observed durable delivery failure",
 		zap.String("execution_id", owner.execution.ID),
 		zap.String("submission_id", submissionID),
 		zap.String("reason", reason),
-		zap.Uint64("revision", state.failureRevision),
+		zap.Uint64("revision", revision),
 		zap.String("outcome", string(result.Outcome)))
+}
+
+func nextDeliveryHealthFailureRevision(
+	current, observed uint64,
+	result DeliveryReconciliationResult,
+) uint64 {
+	if observed <= current || (result.Attempts == 0 && errors.Is(result.Err, context.Canceled)) {
+		return current
+	}
+	return observed
+}
+
+// deliveryFailureMatchesPressureScope keeps the specific failure cause on idle
+// pressure observations, where the active submission is intentionally empty.
+// Execution identity remains mandatory; a recorded submission or prompt
+// generation must still match the captured scope when both sides know it.
+func deliveryFailureMatchesPressureScope(
+	owner deliveryHealthOwner,
+	failure *types.DeliveryFailureSnapshot,
+	submissionID string,
+	promptGeneration uint64,
+) bool {
+	execution := owner.execution
+	if execution == nil || failure == nil {
+		return false
+	}
+	if failure.SessionID != execution.SessionID || failure.IncarnationID != execution.DeliveryIncarnationID ||
+		failure.HarnessGeneration != execution.DeliveryHarnessGeneration || failure.StreamID != execution.DeliveryStreamID {
+		return false
+	}
+	if submissionID != "" && failure.SubmissionID != "" && failure.SubmissionID != submissionID {
+		return false
+	}
+	if promptGeneration != 0 && failure.PromptGeneration != 0 && failure.PromptGeneration != promptGeneration {
+		return false
+	}
+	return true
 }
 
 func deliveryFailureCorrelates(
@@ -251,6 +324,7 @@ func (sm *StreamManager) deliveryHealthOwnerFor(
 ) deliveryHealthOwner {
 	return deliveryHealthOwner{
 		execution: execution,
+		client:    client,
 		probe:     client.GetStatus,
 		applyPressure: func(ctx context.Context, pressure RuntimeStoragePressure) {
 			if sm.onRuntimeStoragePressure != nil {
@@ -259,6 +333,11 @@ func (sm *StreamManager) deliveryHealthOwnerFor(
 		},
 		current: func() bool {
 			if execution == nil || attachment.isClosed() {
+				return false
+			}
+			stage, ok := client.UpdateStreamStage()
+			if !ok || !stage.Connected || stage.OwnerID != attachment.ownerID ||
+				execution.startupAttemptSnapshot() != attachment.startupGeneration {
 				return false
 			}
 			if current, ok := sm.deliveryAttachments.Load(execution.ID); !ok || current != attachment {
@@ -308,6 +387,20 @@ func (sm *StreamManager) waitDeliveryHealth(ctx context.Context, interval time.D
 	}
 }
 
+// deliveryHealthStateSupported reports whether a status response carries a
+// recognized delivery-health state. Missing or future states stay
+// observational and cannot clear live pressure.
+func deliveryHealthStateSupported(state string) bool {
+	switch state {
+	case deliveryHealthyHealthState, deliveryPressureHealthState,
+		deliveryGuardedHealthState, deliveryFailedHealthState, deliveryStorageErrorHealthState,
+		deliveryInterruptedHealthState, deliveryCancellingHealthState, deliveryCancellationFailedState:
+		return true
+	default:
+		return false
+	}
+}
+
 func deliveryStateIndicatesStoragePressure(state string) bool {
 	switch state {
 	case deliveryGuardedHealthState, deliveryFailedHealthState, deliveryStorageErrorHealthState,
@@ -331,13 +424,17 @@ func runtimeStoragePressureFromStatus(
 			capacity.Guarded ||
 			failure != nil ||
 			deliveryStateIndicatesStoragePressure(status.DeliveryHealth.State),
-		ProducerPaused: status.DeliveryHealth.ProducerPaused,
-		DeliveryState:  status.DeliveryHealth.State,
-		Generation:     owner.execution.DeliveryHarnessGeneration,
-		attachment:     owner.attachment,
+		ProducerPaused:     status.DeliveryHealth.ProducerPaused,
+		DeliveryState:      status.DeliveryHealth.State,
+		Generation:         owner.execution.DeliveryHarnessGeneration,
+		SubmissionID:       submissionID,
+		PromptGeneration:   promptGeneration,
+		SubmissionCaptured: true,
+		Client:             owner.client,
+		attachment:         owner.attachment,
 	}
 	if failure != nil && failure.Storage != nil &&
-		deliveryFailureCorrelates(owner, failure, submissionID, promptGeneration) {
+		deliveryFailureMatchesPressureScope(owner, failure, submissionID, promptGeneration) {
 		pressure.FailureStorage = modelStorageDiagnostic(failure.Storage)
 	}
 	return pressure

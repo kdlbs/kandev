@@ -345,6 +345,11 @@ func readPluginExecutorInventoryForUpdate(ctx context.Context, tx *sqlx.Tx, sess
 	return executionID, metadata, updatedAt, nil
 }
 
+// pluginExecutorIsRemoteKey is the top-level metadata flag that routes a plugin
+// execution's terminals through agentctl. Rows written before the flag existed
+// receive it on their next checkpoint.
+const pluginExecutorIsRemoteKey = "is_remote"
+
 // pluginAuthTokenSecretMetadataKey names the stored reference to the agentctl
 // auth-token secret. A checkpoint that adds it must make it durable, because
 // recovery reads the token through it; one that omits it leaves it in place.
@@ -370,6 +375,9 @@ func mergePluginExecutorInventoryMetadata(current, incoming map[string]interface
 	merged["plugin_executor"] = keepPluginClaimState(current, keepPluginCleanupRequested(current, normalized))
 	if ref, ok := incoming[pluginAuthTokenSecretMetadataKey].(string); ok && ref != "" {
 		merged[pluginAuthTokenSecretMetadataKey] = ref
+	}
+	if remote, ok := incoming[pluginExecutorIsRemoteKey]; ok {
+		merged[pluginExecutorIsRemoteKey] = remote
 	}
 	return merged, nil
 }

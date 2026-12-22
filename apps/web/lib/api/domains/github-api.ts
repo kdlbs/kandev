@@ -1,4 +1,5 @@
 import { fetchJson, fetchJsonWithRetry, ApiError, type ApiRequestOptions } from "../client";
+import type { StatsRange } from "./stats-api";
 import type {
   GitHubOrg,
   GitHubRepoInfo,
@@ -356,13 +357,41 @@ export async function fetchAccessibleRepos(opts: {
   workspaceId: string;
   q?: string;
   limit?: number;
+  /** Bypasses the server's short-lived repository-list cache. */
+  refresh?: boolean;
   signal?: AbortSignal;
 }): Promise<AccessibleRepo[]> {
+  return fetchReposFromEndpoint("/api/v1/github/repos", opts);
+}
+
+/** Lists repos that the settings editor can add to the saved workspace scope. */
+export async function fetchGitHubScopeEditorRepos(opts: {
+  workspaceId: string;
+  q?: string;
+  limit?: number;
+  /** Bypasses the server's short-lived repository-list cache. */
+  refresh?: boolean;
+  signal?: AbortSignal;
+}): Promise<AccessibleRepo[]> {
+  return fetchReposFromEndpoint("/api/v1/github/workspace-settings/repositories", opts);
+}
+
+async function fetchReposFromEndpoint(
+  endpoint: string,
+  opts: {
+    workspaceId: string;
+    q?: string;
+    limit?: number;
+    refresh?: boolean;
+    signal?: AbortSignal;
+  },
+): Promise<AccessibleRepo[]> {
   const params = new URLSearchParams({ workspace_id: opts.workspaceId });
   if (opts.q) params.set("q", opts.q);
   if (typeof opts.limit === "number") params.set("limit", String(opts.limit));
+  if (opts.refresh) params.set("refresh", "true");
   const suffix = params.toString();
-  const path = `/api/v1/github/repos${suffix ? `?${suffix}` : ""}`;
+  const path = `${endpoint}${suffix ? `?${suffix}` : ""}`;
   try {
     const res = await fetchJson<AccessibleReposResponse>(path, {
       cache: "no-store",
@@ -447,11 +476,12 @@ export async function fetchRepoBranches(
 
 // Stats
 export async function fetchGitHubStats(
-  params?: { workspace_id?: string; start_date?: string; end_date?: string },
+  params?: { workspace_id?: string; range?: StatsRange; start_date?: string; end_date?: string },
   options?: ApiRequestOptions,
 ) {
   const query = new URLSearchParams();
   if (params?.workspace_id) query.set("workspace_id", params.workspace_id);
+  if (params?.range) query.set("range", params.range);
   if (params?.start_date) query.set("start_date", params.start_date);
   if (params?.end_date) query.set("end_date", params.end_date);
   const suffix = query.toString();

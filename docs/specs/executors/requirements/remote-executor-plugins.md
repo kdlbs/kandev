@@ -41,6 +41,7 @@ It specifies core support and a test provider. It does not implement an AWS prov
 - **AC-EXECUTORS-PLUGIN-001.6:** Before provider state is persisted, the host shall validate it against the provider's closed resource-state schema, including required fields, declared scalar types, enums, and numeric bounds. Undeclared or secret fields shall be rejected.
 - **AC-EXECUTORS-PLUGIN-001.7:** Profile updates shall submit blank optional non-secret fields so users can clear their saved values. Secret fields shall retain the existing unchanged, replace, and explicit clear behavior.
 - **AC-EXECUTORS-PLUGIN-001.8:** When no installed, active, compatible plugin declares an available provider, Kandev shall not offer a new plugin remote executor selection or dispatch provider operations. Existing inventory and saved selections shall remain readable and intact.
+- **AC-EXECUTORS-PLUGIN-001.9:** In task creation and handoff, a plugin remote profile with no selected credential methods and no non-empty agent secret bindings across the entire profile shall allow otherwise eligible agents listed in the remote authentication catalog. Absent fields and cleared bindings count as empty. If any method or binding is present, the existing per-agent matching rules shall apply. Agents absent from the catalog shall remain ineligible.
 
 AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the original
 [implementation plan](../../../plans/remote-executor-plugins/plan.md) retains its historical references.
@@ -59,6 +60,7 @@ AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the
 - **AC-EXECUTORS-PLUGIN-002.6:** Materialization shall preserve the installed managed credential helper and unrelated Git configuration while using current session authorization. It shall not reuse another session's managed authorization or restore authorization removed from the current session. Executor-owned credential mode shall not implicitly acquire managed credentials.
 - **AC-EXECUTORS-PLUGIN-002.7:** Missing or rejected repository authorization shall fail through the existing sanitized materialization error path without exposing credentials in responses, logs, repository locators, or persisted Git configuration. Public repository materialization shall continue to work without a managed lease.
 - **AC-EXECUTORS-PLUGIN-002.8:** When the profile sets both a Git user name and email, the global Git configuration used by the agent shall carry them before the agent starts, at launch and at retained reattach, without either value appearing in a command line. Identity setup shall use the agent's effective `HOME` and Git configuration environment. The credential-copy target home shall not select a different Git configuration. When either value is unset, Kandev shall not change the environment's Git configuration. Failure to apply them shall not fail the launch.
+- **AC-EXECUTORS-PLUGIN-002.9:** A plugin session shall offer or start **VS Code (Embedded)** only when its running inventory is past `allocating` and its negotiated effective capabilities include the embedded editor. Recovery shall recompute effective capabilities from the provider manifest and recovered resource. Task-session status, open-editor requests, direct code-server start, and open-file requests shall use this decision. A missing record, an unsupported inventory phase, a non-plugin runtime record, or an undeclared capability shall leave the embedded editor unavailable.
 
 ### REQ-EXECUTORS-PLUGIN-003: Connection authentication
 
@@ -83,6 +85,7 @@ AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the
 - **AC-EXECUTORS-PLUGIN-004.4:** Recovery shall resolve interrupted allocation by its original operation identity, including interruption before a resource handle was returned. Unknown outcomes shall block replacement allocation.
 - **AC-EXECUTORS-PLUGIN-004.5:** Resumable conversation information shall remain intact after compute loss. Recovery shall make no new guarantee about remote transcript replay.
 - **AC-EXECUTORS-PLUGIN-004.6:** Backend shutdown or disconnection shall preserve the remote agentctl and active agent process, independently of the local agent-survival feature toggle. Backend startup shall reconnect to the recorded surviving execution without a new prompt. Provider expiry, explicit Stop, and authorized environment destruction remain distinct lifecycle events. Supported durable-delivery runtimes shall retain and replay output according to REQ-PLATFORM-DURABLE-AGENT-DELIVERY-004.
+- **AC-EXECUTORS-PLUGIN-004.7:** An optional versioned journal-storage descriptor shall declare a private root on the retained resource, an owning resource identity matching the descriptor handle, and a resource lifetime for durable journal replay. Omitted or unrecognized support shall keep limited recovery. Unsafe roots, traversal, foreign identities, unsupported lifetimes, and changed recorded bindings shall reject launch or recovery before reopening a journal or starting a fresh resource.
 
 ### REQ-EXECUTORS-PLUGIN-005: Plugin changes with retained resources
 
@@ -132,3 +135,4 @@ AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the
 
 - [Remote executor plugins](../../../plans/remote-executor-plugins/plan.md)
 - [Remote executor plugin flag graduation](../../../plans/remote-executor-plugin-flag-graduation/plan.md)
+- [Retained plugin executor resume](../../../plans/plugin-executor-recovery-5743/task-01-retained-plugin-checkout.md)

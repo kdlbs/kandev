@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -90,4 +91,109 @@ func mustMarshal(t *testing.T, value any) []byte {
 		t.Fatalf("marshal: %v", err)
 	}
 	return data
+}
+
+func TestMergeBootEntityFullRecordPrecedence(t *testing.T) {
+	canonical := map[string]any{
+		"id":          "task-1",
+		"title":       "Task",
+		"description": "full description",
+		"metadata":    map[string]any{"full": true},
+		"repositories": []any{
+			map[string]any{"repository_id": "repo-1", "metadata": map[string]any{"full": true}},
+		},
+	}
+	summary := map[string]any{
+		"id":                    "task-1",
+		"title":                 "Task",
+		"description":           "bounded desc",
+		"projection":            "summary",
+		"description_truncated": true,
+		"metadata":              map[string]any{"agent_profile_id": "profile-1"},
+		"repositories":          []any{map[string]any{"repository_id": "repo-1"}},
+	}
+
+	fullThenSummary := mergeBootEntity(canonical, summary)
+	if fullThenSummary["description"] != "full description" {
+		t.Fatalf("canonical description overwritten by summary: %v", fullThenSummary["description"])
+	}
+	if _, exists := fullThenSummary["projection"]; exists {
+		t.Fatal("canonical record gained a summary projection flag")
+	}
+	if fullThenSummary["description_truncated"] == true {
+		t.Fatal("canonical record gained a truncated flag")
+	}
+	metadata := fullThenSummary["metadata"].(map[string]any)
+	if metadata["full"] != true {
+		t.Fatalf("canonical metadata overwritten: %v", metadata)
+	}
+
+	summaryThenFull := mergeBootEntity(summary, canonical)
+	if summaryThenFull["description"] != "full description" {
+		t.Fatalf("summary record did not accept canonical description: %v", summaryThenFull["description"])
+	}
+	for _, key := range []string{"projection", "description_truncated", "descriptionTruncated"} {
+		if _, exists := summaryThenFull[key]; exists {
+			t.Fatalf("merged record retained stale summary key %q", key)
+		}
+	}
+	if _, exists := summaryThenFull["metadata"].(map[string]any)["full"]; !exists {
+		t.Fatal("summary record did not accept canonical metadata")
+	}
+
+	summaryThenSummary := mergeBootEntity(summary, summary)
+	if summaryThenSummary["projection"] != "summary" {
+		t.Fatalf("summary->summary projection = %v, want summary", summaryThenSummary["projection"])
+	}
+}
+
+func TestMergeBootEntityReplacesSummaryMetadataWithCanonical(t *testing.T) {
+	summary := map[string]any{
+		"id":          "task-1",
+		"title":       "Task",
+		"description": "bounded",
+		"projection":  "summary",
+		"metadata": map[string]any{
+			"agent_profile_id":                      "profile-1",
+			"initial_session_runtime_config_digest": strings.Repeat("a", 64),
+		},
+	}
+	canonical := map[string]any{
+		"id":          "task-1",
+		"title":       "Task",
+		"description": "full description",
+		"metadata":    map[string]any{"agent_profile_id": "profile-1", "full": true},
+	}
+	merged := mergeBootEntity(summary, canonical)
+	metadata := merged["metadata"].(map[string]any)
+	if _, leaked := metadata["initial_session_runtime_config_digest"]; leaked {
+		t.Fatalf("summary metadata digest leaked into canonical entity: %v", metadata)
+	}
+	if metadata["full"] != true {
+		t.Fatalf("canonical metadata missing: %v", metadata)
+	}
+
+	withoutMetadata := map[string]any{
+		"id":          "task-1",
+		"title":       "Task",
+		"description": "full description",
+	}
+	merged = mergeBootEntity(summary, withoutMetadata)
+	if _, exists := merged["metadata"]; exists {
+		t.Fatalf("summary metadata survived canonical omission: %v", merged["metadata"])
+	}
+}
+
+func TestHTMLSupportsTaskSummary(t *testing.T) {
+	cases := map[string]bool{
+		`<html><head><meta name="kandev-boot-capabilities" content="task-summary-v1" /></head></html>`:                 true,
+		`<html><head><meta content="future-capability task-summary-v1" name="kandev-boot-capabilities"></head></html>`: true,
+		`<html><head><meta name="kandev-boot-capabilities" content="future-capability" /></head></html>`:               false,
+		`<html><head></head></html>`: false,
+	}
+	for html, want := range cases {
+		if got := HTMLSupportsTaskSummary([]byte(html)); got != want {
+			t.Errorf("HTMLSupportsTaskSummary(%q) = %v, want %v", html, got, want)
+		}
+	}
 }

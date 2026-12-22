@@ -302,6 +302,7 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 				ctx,
 				req.TaskSessionID,
 				messageID,
+				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
@@ -336,6 +337,7 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 
 	snapshots, err := s.persistMessage(ctx, message, req)
 	if err != nil {
+		s.rollbackRejectedLifecycleTurn(ctx, message, req)
 		s.logger.Error("failed to create message", zap.Error(err))
 		return nil, err
 	}
@@ -742,6 +744,7 @@ func (s *Service) CreateMessageWithID(ctx context.Context, id string, req *Creat
 		ctx, message, req, messageCreateMaxRetries, messageCreateRetryDelay,
 	)
 	if err != nil {
+		s.rollbackRejectedLifecycleTurn(ctx, message, req)
 		return nil, err
 	}
 
@@ -818,11 +821,17 @@ func (s *Service) getSessionWithRetry(ctx context.Context, sessionID, messageID 
 }
 
 // getOrStartTurnWithRetry fetches or starts a turn, retrying short-lived FK/session visibility races.
-func (s *Service) getOrStartTurnWithRetry(ctx context.Context, sessionID, messageID string, maxRetries int, retryDelay time.Duration) (*models.Turn, error) {
+func (s *Service) getOrStartTurnWithRetry(
+	ctx context.Context,
+	sessionID, messageID string,
+	origin turnDeliveryOrigin,
+	maxRetries int,
+	retryDelay time.Duration,
+) (*models.Turn, error) {
 	var turn *models.Turn
 	var err error
 	for attempt := 0; attempt < maxRetries; attempt++ {
-		turn, err = s.getOrStartTurn(ctx, sessionID)
+		turn, err = s.getOrStartTurn(ctx, sessionID, origin)
 		if err == nil {
 			return turn, nil
 		}
@@ -860,14 +869,22 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 	}
 
 	turnID := req.TurnID
+	var err error
 	if turnID == "" {
-		if turn, err := s.getOrStartTurnWithRetry(
-			ctx,
-			req.TaskSessionID,
-			id,
-			messageCreateMaxRetries,
-			messageCreateRetryDelay,
-		); err != nil {
+		var turn *models.Turn
+		if req.CompletedTurn {
+			turn, err = s.createCompletedTurn(ctx, session)
+		} else {
+			turn, err = s.getOrStartTurnWithRetry(
+				ctx,
+				req.TaskSessionID,
+				id,
+				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
+				messageCreateMaxRetries,
+				messageCreateRetryDelay,
+			)
+		}
+		if err != nil {
 			s.logger.Warn("failed to get or start turn for streaming message",
 				zap.String("session_id", req.TaskSessionID),
 				zap.Error(err))

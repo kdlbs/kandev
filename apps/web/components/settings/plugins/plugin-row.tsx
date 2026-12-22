@@ -120,7 +120,7 @@ export function PluginRow({
   return (
     <div
       data-testid={`plugin-row-${plugin.id}`}
-      className="group relative min-w-0 py-4 transition-colors hover:bg-muted/40"
+      className="group relative min-w-0 px-3 py-4 transition-colors hover:bg-muted/40"
     >
       <PluginRowContent
         plugin={plugin}
@@ -333,18 +333,6 @@ function PluginRowIdentity({
             className={"border-primary/40 bg-primary/10 text-primary " + SETTINGS_TYPOGRAPHY.meta}
           >
             {t("plugins:setupRequired")}
-          </Badge>
-        )}
-        {plugin.signed === false && (
-          <Badge
-            data-testid="plugin-unsigned-badge"
-            variant="outline"
-            className={
-              "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
-              SETTINGS_TYPOGRAPHY.meta
-            }
-          >
-            {t("plugins:unsigned")}
           </Badge>
         )}
       </div>

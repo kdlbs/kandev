@@ -1,10 +1,11 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
+import { holdCancellationSettlement } from "../../helpers/cancellation-observation";
 import {
   activeTaskSessionId,
   waitForActiveSessionCancellationPending,
-  waitForActiveSessionCancellationPendingOrSettled,
   waitForActiveSessionForegroundActivity,
   waitForActiveSessionSupportsSteering,
 } from "../../helpers/session-store";
@@ -32,8 +33,9 @@ test.describe.serial("Cancel turn availability", () => {
     backend,
   }) => {
     test.setTimeout(120_000);
+    const cancellation = await holdCancellationSettlement(testPage);
     const releaseMarker = path.join(backend.tmpDir, `cancel-availability-${randomUUID()}`);
-    const { session } = await seedRunningGeneratingSession(
+    const { session, sessionId } = await seedRunningGeneratingSession(
       testPage,
       apiClient,
       seedData,
@@ -47,25 +49,31 @@ test.describe.serial("Cancel turn availability", () => {
     ).toBeVisible();
 
     await waitForActiveSessionSupportsSteering(testPage);
-    await expect(session.activeChat().getByTestId("cancel-agent-button")).toBeVisible();
-    await expect(session.activeChat().getByTestId("submit-message-button")).toBeVisible();
+    const activeSessionChat = testPage
+      .locator(`[data-testid="session-chat"][data-session-id="${sessionId}"]:visible`)
+      .first();
+    await expect(activeSessionChat.getByTestId("cancel-agent-button")).toBeVisible();
+    await expect(activeSessionChat.getByTestId("submit-message-button")).toBeVisible();
 
-    const cancelButton = session.activeChat().getByTestId("cancel-agent-button");
-    await cancelButton.click();
-    await waitForActiveSessionCancellationPendingOrSettled(testPage);
-    await expect
-      .poll(
-        async () => {
-          if (!(await cancelButton.isVisible().catch(() => false))) return true;
-          return cancelButton.isDisabled();
-        },
-        { timeout: 15_000 },
-      )
-      .toBe(true);
+    const cancelButton = activeSessionChat.getByTestId("cancel-agent-button");
+    cancellation.arm(sessionId);
+    try {
+      await cancelButton.click();
+      await expect
+        .poll(cancellation.pendingObserved, {
+          message: "the WebSocket barrier should receive the pending cancellation event",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await waitForActiveSessionCancellationPending(testPage, true, sessionId);
+      await expect(cancelButton).toBeDisabled();
+    } finally {
+      cancellation.release();
+    }
     await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
-    await waitForActiveSessionCancellationPending(testPage, false);
-    await waitForActiveSessionForegroundActivity(testPage, null);
-    await expect(session.activeChat().getByTestId("cancel-agent-button")).not.toBeVisible({
+    await waitForActiveSessionCancellationPending(testPage, false, sessionId);
+    await waitForActiveSessionForegroundActivity(testPage, null, sessionId);
+    await expect(activeSessionChat.getByTestId("cancel-agent-button")).not.toBeVisible({
       timeout: 15_000,
     });
   });
@@ -76,6 +84,7 @@ test.describe.serial("Cancel turn availability", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
+    const ws = watchWs(testPage);
     const session = await seedIdleSession(
       testPage,
       apiClient,
@@ -84,21 +93,24 @@ test.describe.serial("Cancel turn availability", () => {
     );
     const sessionId = await activeTaskSessionId(testPage);
 
-    await session.sendMessage("/detached-background 20s");
+    await session.sendMessage("/detached-background 2m");
     await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
     await expect(session.idleInput()).toBeVisible({ timeout: 20_000 });
     await waitForActiveSessionForegroundActivity(testPage, "background", sessionId);
-    await expect(session.activeChat().getByTestId("cancel-agent-button")).toBeVisible();
-    await expect(session.activeChat().getByTestId("submit-message-button")).toBeVisible();
+    const activeChat = session.activeChat();
+    const cancelButton = activeChat.getByTestId("cancel-agent-button");
+    await expect(cancelButton).toBeVisible();
+    await expect(activeChat.getByTestId("submit-message-button")).toBeVisible();
 
-    await session.activeChat().getByTestId("cancel-agent-button").click();
-    // Detached background work has no foreground cancellation acknowledgement
-    // to keep this transient progress flag observable in every browser frame.
-    // The assertions below verify the user-visible activity settles instead.
-    await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
+    const [cancelled] = await Promise.all([
+      ws.waitForResponse("agent.cancel", {
+        requestWhere: (payload) => payload.session_id === sessionId,
+      }),
+      cancelButton.click(),
+    ]);
+    expect(cancelled.payload).toMatchObject({ success: true, session_id: sessionId });
     await waitForActiveSessionForegroundActivity(testPage, null, sessionId);
-    await expect(session.activeChat().getByTestId("cancel-agent-button")).not.toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
+    await expect(cancelButton).not.toBeVisible({ timeout: 15_000 });
   });
 });

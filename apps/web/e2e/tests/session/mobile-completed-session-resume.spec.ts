@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
@@ -30,7 +31,7 @@ test.describe("Completed conversation resume on mobile", () => {
     await session.waitForLoad();
     await expect(session.completedSessionBanner()).toBeVisible({ timeout: 30_000 });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = await session.fileTree.waitForFileTreeNode(RETAINED_WORKSPACE_FILE, 60_000);
     await fileNode.tap();
     const viewer = testPage.getByTestId("mobile-file-viewer-panel");
@@ -38,11 +39,11 @@ test.describe("Completed conversation resume on mobile", () => {
     await expect(
       viewer
         .getByTestId("mobile-file-viewer-content")
-        .locator(".cm-line")
+        .locator(".cm-line, .monaco-editor .view-line")
         .filter({ hasText: RETAINED_WORKSPACE_CONTENT }),
     ).toBeVisible();
     await viewer.getByRole("button", { name: "Close" }).tap();
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
 
     const resume = session.completedSessionResumeButton();
     const newAgent = session.completedSessionNewAgentButton();

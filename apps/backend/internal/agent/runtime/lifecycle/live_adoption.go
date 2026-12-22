@@ -9,7 +9,10 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 )
 
-const agentProcessStatusRunning = "running"
+const (
+	agentProcessStatusRunning = "running"
+	agentProcessStatusStopped = "stopped"
+)
 
 func (m *Manager) adoptExistingAgentSession(
 	ctx context.Context,
@@ -23,7 +26,7 @@ func (m *Manager) adoptExistingAgentSession(
 		InstanceID:               execution.ID,
 		SessionID:                execution.SessionID,
 		RuntimeName:              execution.RuntimeName,
-		ProviderSessionID:        execution.ACPSessionID,
+		ProviderSessionID:        execution.ACPSessionID(),
 		Client:                   client,
 		Metadata:                 execution.MetadataSnapshot(),
 		expectedDeliveryStreamID: execution.DeliveryStreamID,
@@ -47,7 +50,13 @@ func (m *Manager) adoptExistingAgentSession(
 	if err := m.restoreExistingAgentDelivery(ctx, execution, recovered.agentSessionAssociation, recovered.DeliveryStatus, recovered); err != nil {
 		return err
 	}
-	execution.ACPSessionID = recovered.agentSessionAssociation.NativeSessionID
+	execution.setACPSessionID(recovered.agentSessionAssociation.NativeSessionID)
+	if execution.LLMProxy == nil {
+		execution.LLMProxy = restoreLLMProxyIntent(execution.MetadataSnapshot())
+	}
+	if err := m.reconcileLLMProxyBinding(ctx, execution, client); err != nil {
+		return err
+	}
 	if err := m.attachExistingAgentStreams(ctx, execution, client); err != nil {
 		return err
 	}
@@ -82,7 +91,7 @@ func validateExistingAgentIdentity(
 	if association.NativeSessionID == "" {
 		return fmt.Errorf("existing agent has no initialized native session")
 	}
-	if execution.ACPSessionID != "" && execution.ACPSessionID != association.NativeSessionID {
+	if recordedID := execution.ACPSessionID(); recordedID != "" && recordedID != association.NativeSessionID {
 		return fmt.Errorf("existing native session does not match the recorded conversation")
 	}
 	return nil

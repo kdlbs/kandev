@@ -6,7 +6,7 @@
 // webhook_secret, no HMAC). Auth is the spawn relationship itself plus the
 // go-plugin handshake and AutoMTLS. A Record instead tracks where the
 // package was extracted to on disk (InstallPath), which version is
-// installed, whether the package was signed, and best-effort restart
+// installed, and best-effort restart
 // bookkeeping for the runtime manager's supervision loop.
 package store
 
@@ -50,18 +50,22 @@ type Record struct {
 	// It is preserved across restarts and status-only enable/disable.
 	AgentToolPolicyVersion string `yaml:"agent_tool_policy_version,omitempty" json:"agent_tool_policy_version,omitempty"`
 	InstallPath            string `yaml:"install_path" json:"install_path"`
-	Signed                 bool   `yaml:"signed" json:"signed"`
 	// AutoUpdate is the operator's per-plugin auto-update override. It is a
 	// tri-state: nil means "inherit the instance-wide default"
 	// (Service.AutoUpdateDefault), true forces auto-update on for this plugin,
 	// and false forces it off — either override wins over the global default.
 	// Persisted so the choice survives restart and, unlike Status, is carried
 	// over verbatim when a plugin is upgraded in place (see Service.Install).
-	AutoUpdate   *bool      `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
-	InstalledAt  time.Time  `yaml:"installed_at" json:"installed_at"`
-	RestartCount int        `yaml:"restart_count" json:"restart_count"`
-	LastError    string     `yaml:"last_error,omitempty" json:"last_error,omitempty"`
-	LastErrorAt  *time.Time `yaml:"last_error_at,omitempty" json:"last_error_at,omitempty"`
+	AutoUpdate *bool `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
+	// AllowInsecureHTTP is the instance administrator's per-plugin opt-in for
+	// plain-HTTP plugin repository clone URLs. It is host-managed policy, not
+	// manifest data: it survives in-place upgrades while the plugin still
+	// declares repository_providers and is removed with the installation.
+	AllowInsecureHTTP bool       `yaml:"allow_insecure_http,omitempty" json:"allow_insecure_http"`
+	InstalledAt       time.Time  `yaml:"installed_at" json:"installed_at"`
+	RestartCount      int        `yaml:"restart_count" json:"restart_count"`
+	LastError         string     `yaml:"last_error,omitempty" json:"last_error,omitempty"`
+	LastErrorAt       *time.Time `yaml:"last_error_at,omitempty" json:"last_error_at,omitempty"`
 }
 
 // Store is the persistence interface for plugin installations and their

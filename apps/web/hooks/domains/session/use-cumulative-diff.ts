@@ -8,12 +8,14 @@ import type { CumulativeDiff } from "@/lib/state/slices/session-runtime/types";
 import { useSessionRead } from "./use-session-read";
 import { t } from "@/lib/i18n";
 import { SESSION_GIT_READ_TIMEOUT_MS, withSessionGitReadRetry } from "./session-git-read";
+import { useSessionGitReadDelay } from "./session-git-pressure";
 
 export function invalidateCumulativeDiffCache(store: StoreApi<AppState>, envKey: string) {
   getSessionReadScope(store).invalidate("diff", envKey, 200);
 }
 
 export function useCumulativeDiff(sessionId: string | null) {
+  const backgroundDelay = useSessionGitReadDelay(sessionId);
   const envKey = useAppStore((state) =>
     sessionId ? (state.environmentIdBySessionId[sessionId] ?? sessionId) : null,
   );
@@ -24,6 +26,7 @@ export function useCumulativeDiff(sessionId: string | null) {
           key: JSON.stringify([sessionId, envKey]),
           environmentId: envKey,
           sessionId,
+          backgroundDelay: () => backgroundDelay,
           fetch: withSessionGitReadRetry(async (isCurrent) => {
             const response = await getWebSocketClient()!.request<{
               cumulative_diff?: CumulativeDiff | null;
@@ -39,7 +42,7 @@ export function useCumulativeDiff(sessionId: string | null) {
         }
       : null,
   );
-  useEffect(() => read?.ensure(), [read, scope]);
+  useEffect(() => read?.ensure(), [read, scope, backgroundDelay]);
   let error: string | null = null;
   if (snapshot.error) {
     error =

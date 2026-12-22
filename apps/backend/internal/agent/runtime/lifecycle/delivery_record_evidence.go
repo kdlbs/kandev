@@ -238,6 +238,14 @@ func sameDeliveryRecordDescriptor(left, right journal.RecoveryDescriptor) bool {
 			return false
 		}
 	}
+	if len(left.ScheduledOperations) != len(right.ScheduledOperations) {
+		return false
+	}
+	for i := range left.ScheduledOperations {
+		if left.ScheduledOperations[i] != right.ScheduledOperations[i] {
+			return false
+		}
+	}
 	return true
 }
 
@@ -270,10 +278,16 @@ func historicalProcessTermination(request DeliveryRecordEvidenceRequest, liveExe
 		}
 		return nil
 	}
-	terminated, err := processidentity.OriginalOwnerTerminated(*request.OriginalRuntime)
+	alive, err := processidentity.OriginalOwnerConfirmedAlive(*request.OriginalRuntime)
 	if err != nil {
 		return nil
 	}
+	if alive && request.ExecutionID != "" && request.ExecutionID == liveExecutionID &&
+		processidentity.AgentGroupTerminated(*request.OriginalRuntime) {
+		terminated := true
+		return &terminated
+	}
+	terminated := !alive
 	return &terminated
 }
 

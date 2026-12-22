@@ -110,6 +110,21 @@ func (m *mockRepository) GetTask(ctx context.Context, id string) (*models.Task, 
 func (m *mockRepository) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListTaskWorkspaceFolders(context.Context, string) ([]*models.TaskWorkspaceFolder, error) {
+	return nil, nil
+}
+func (m *mockRepository) ListTaskWorkspaceFoldersByTaskIDs(
+	_ context.Context, taskIDs []string,
+) (map[string][]*models.TaskWorkspaceFolder, error) {
+	folders := make(map[string][]*models.TaskWorkspaceFolder, len(taskIDs))
+	return folders, nil
+}
+func (m *mockRepository) CreateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
+func (m *mockRepository) CompensateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
 func (m *mockRepository) UpdateTask(ctx context.Context, task *models.Task) error {
 	return nil
 }
@@ -153,12 +168,6 @@ func (m *mockRepository) ListUnarchivedTasksWithActiveSessions(ctx context.Conte
 }
 func (m *mockRepository) GetLastMessageTimeBySessionIDs(ctx context.Context, sessionIDs []string) (map[string]time.Time, error) {
 	return nil, nil
-}
-func (m *mockRepository) ListExpiredQuickChatTasks(ctx context.Context, cutoff time.Time) ([]*models.Task, error) {
-	return nil, nil
-}
-func (m *mockRepository) DeleteExpiredQuickChatTask(ctx context.Context, id string, cutoff time.Time) (bool, error) {
-	return false, nil
 }
 func (m *mockRepository) ListCoordinatorOriginTasks(ctx context.Context, workspaceID string) ([]*models.Task, error) {
 	return nil, nil
@@ -465,6 +474,9 @@ func (m *mockRepository) CompletePendingToolCallsForTurn(ctx context.Context, tu
 func (m *mockRepository) ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListSessionTurnTimings(context.Context, models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error) {
+	return models.SessionTurnTimingResult{}, nil
+}
 func (m *mockRepository) CreateTaskSession(ctx context.Context, session *models.TaskSession) error {
 	return nil
 }
@@ -581,6 +593,9 @@ func (m *mockRepository) UpdateRepository(ctx context.Context, repository *model
 }
 func (m *mockRepository) DeleteRepository(ctx context.Context, id string) error {
 	return nil
+}
+func (m *mockRepository) ListRepositoryUsage(context.Context, string, string) ([]models.RepositoryUsage, error) {
+	return nil, nil
 }
 func (m *mockRepository) ListRepositories(ctx context.Context, workspaceID string) ([]*models.Repository, error) {
 	return nil, nil
@@ -826,6 +841,24 @@ func (m *mockRepository) SetSessionMetadataKey(ctx context.Context, sessionID, k
 	}
 	return nil
 }
+func (m *mockRepository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	_ context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	update func(map[string]interface{}),
+) (bool, error) {
+	session := m.sessions[sessionID]
+	if session == nil || session.ExecutionProfileID != owner.ExecutionProfileID ||
+		session.RouteGeneration != owner.RouteGeneration {
+		return false, nil
+	}
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	update(session.Metadata)
+	session.UpdatedAt = time.Now().UTC()
+	return true, nil
+}
 func (m *mockRepository) SetSessionACPSessionID(_ context.Context, _ string, _ string) (bool, error) {
 	return false, nil
 }
@@ -1015,17 +1048,19 @@ func TestResolveScriptCommandErrors(t *testing.T) {
 	}
 }
 
-func TestSetSessionRuntimeConfigOverridesPersistWithoutRunningAgent(t *testing.T) {
+func TestSessionConfigurationFeedbackPickerHTTP(t *testing.T) {
 	tests := []struct {
 		name       string
 		path       string
 		body       string
+		requested  string
 		assertions func(*testing.T, models.SessionRuntimeConfig, map[string]interface{})
 	}{
 		{
-			name: "model",
-			path: "/api/v1/task-sessions/session-idle/set-model",
-			body: `{"model_id":"claude-opus-4-8"}`,
+			name:      "model",
+			path:      "/api/v1/task-sessions/session-idle/set-model",
+			body:      `{"model_id":"claude-opus-4-8"}`,
+			requested: "claude-opus-4-8",
 			assertions: func(t *testing.T, cfg models.SessionRuntimeConfig, _ map[string]interface{}) {
 				t.Helper()
 				if cfg.Model != "claude-opus-4-8" {
@@ -1034,20 +1069,25 @@ func TestSetSessionRuntimeConfigOverridesPersistWithoutRunningAgent(t *testing.T
 			},
 		},
 		{
-			name: "dynamic model option",
-			path: "/api/v1/task-sessions/session-idle/set-config-option",
-			body: `{"config_id":"model","value":"claude-opus-4-8"}`,
+			name:      "dynamic model option",
+			path:      "/api/v1/task-sessions/session-idle/set-config-option",
+			body:      `{"config_id":"model","value":"claude-opus-4-8"}`,
+			requested: "claude-opus-4-8",
 			assertions: func(t *testing.T, cfg models.SessionRuntimeConfig, _ map[string]interface{}) {
 				t.Helper()
-				if cfg.Model != "claude-opus-4-8" || cfg.ConfigOptions["model"] != "claude-opus-4-8" {
+				if cfg.Model != "claude-opus-4-8" {
 					t.Fatalf("expected persisted dynamic model option, got %+v", cfg)
+				}
+				if _, exists := cfg.ConfigOptions["model"]; exists {
+					t.Fatalf("model option alias must normalize into model field, got %+v", cfg)
 				}
 			},
 		},
 		{
-			name: "mode",
-			path: "/api/v1/task-sessions/session-idle/set-mode",
-			body: `{"mode_id":"acceptEdits"}`,
+			name:      "mode",
+			path:      "/api/v1/task-sessions/session-idle/set-mode",
+			body:      `{"mode_id":"acceptEdits"}`,
+			requested: "acceptEdits",
 			assertions: func(t *testing.T, cfg models.SessionRuntimeConfig, metadata map[string]interface{}) {
 				t.Helper()
 				if cfg.Mode != "acceptEdits" || metadata[models.SessionMetaKeySessionMode] != "acceptEdits" {
@@ -1101,11 +1141,69 @@ func TestSetSessionRuntimeConfigOverridesPersistWithoutRunningAgent(t *testing.T
 			if resp.Code != http.StatusOK {
 				t.Fatalf("expected idle session update to succeed, got %d: %s", resp.Code, resp.Body.String())
 			}
+			var response struct {
+				ConfigurationResult struct {
+					Status    string `json:"status"`
+					Requested string `json:"requested"`
+					Confirmed bool   `json:"confirmed"`
+				} `json:"configuration_result"`
+			}
+			if err := json.Unmarshal(resp.Body.Bytes(), &response); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if response.ConfigurationResult.Status != "saved_for_launch" ||
+				response.ConfigurationResult.Requested != tt.requested ||
+				response.ConfigurationResult.Confirmed {
+				t.Fatalf("configuration result = %+v, want saved_for_launch for %q", response.ConfigurationResult, tt.requested)
+			}
 			cfg, ok := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
 			if !ok {
 				t.Fatalf("expected persisted runtime config overrides, got %+v", session.Metadata)
 			}
 			tt.assertions(t, cfg, session.Metadata)
+		})
+	}
+}
+
+func TestSessionConfigurationFeedbackStatuses(t *testing.T) {
+	tests := []struct {
+		name   string
+		result lifecycle.SessionConfigurationResult
+		live   bool
+		want   string
+	}{
+		{
+			name: "saved for launch",
+			want: "saved_for_launch",
+		},
+		{
+			name:   "live value without evidence",
+			result: lifecycle.SessionConfigurationResult{ExecutionID: "exec-1"},
+			live:   true,
+			want:   "unconfirmed",
+		},
+		{
+			name: "provider confirmation",
+			result: lifecycle.SessionConfigurationResult{
+				Requested: "model-requested", Effective: "model-effective", Confirmed: true, ExecutionID: "exec-1",
+			},
+			live: true,
+			want: "applied",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newSessionConfigurationFeedback("model", "model-requested", tt.result, tt.live)
+			if got.Status != tt.want {
+				t.Fatalf("status = %q, want %q", got.Status, tt.want)
+			}
+			if tt.live && got.ExecutionID != "exec-1" {
+				t.Fatalf("execution_id = %q, want exec-1", got.ExecutionID)
+			}
+			if got.Confirmed != tt.result.Confirmed || got.Effective != tt.result.Effective {
+				t.Fatalf("feedback = %+v, does not preserve provider result %+v", got, tt.result)
+			}
 		})
 	}
 }

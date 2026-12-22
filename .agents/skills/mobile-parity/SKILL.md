@@ -9,7 +9,7 @@ kandev:
 
 # Mobile Parity
 
-Use this skill before planning or changing UI. Goal: desktop and mobile deliver the same user value, while each viewport gets an intentional composition and tests prove the mobile path.
+Use this skill before planning or changing UI. First read [Layout in DESIGN.md](../../../DESIGN.md#layout) for shared workbench and settings composition. Goal: desktop and mobile deliver the same user value, while each viewport gets an intentional composition and tests prove the mobile path.
 
 Before proposing a mobile design, read [Kandev Mobile UI Language](references/kandev-mobile-ui-language.md) and inspect the closest shipped mobile surface. Responsive CSS alone does not establish mobile parity.
 
@@ -75,6 +75,7 @@ rendered phone surface with the assigned preview's structure and annotations.
    - Reuse domain hooks, state, view-model derivation, filtering/selection, and action handlers across viewports; keep responsive wrappers focused on presentation. Branch composition when the desktop interaction model depends on width or a fine pointer. Do not mount a heavyweight desktop workbench and merely hide or squeeze it on phones.
    - Use `useResponsiveBreakpoint` and existing `@kandev/ui` or mobile primitives. Reuse current Dropdown/ContextMenu primitives for contextual actions; use `Drawer` or an existing picker shell for structured phone navigation and choices. Use `useTouchDrawer` when a hover disclosure needs a coarse-pointer alternative.
    - Use 28px for ordinary desktop buttons, single-line inputs, select triggers, and combobox triggers. Use 24px only for deliberate compact inline controls. Match the desktop Start Task dialog and shared default primitives.
+   - Follow [phone action density](../../../DESIGN.md#phone-action-density) for toolbar and list-header actions. Measure visible height, target size and total row space independently.
    - Keep phone and coarse-pointer action targets at least 44px. Scope touch dimensions to those conditions. A desktop-visible action must not inherit an unconditional `h-11` or `min-h-11`. Check both height and minimum height: changing `h-*` does not remove an oversized `min-h-*`.
    - A Radix Tooltip that happens to open after Playwright `.tap()` is not a coarse-pointer alternative. Use `useTouchDrawer` with a Drawer branch and assert the drawer surface in mobile E2E.
    - Keep coarse-pointer and mobile touch targets large enough for touch use, generally at least 44px in the active dimension. This is an active hit-area rule, not a universal desktop visual-size rule: fine-pointer desktop controls should retain the surrounding design-system density, and touch-sized classes such as `h-11` must not become the shared desktop button size.
@@ -86,9 +87,10 @@ rendered phone surface with the assigned preview's structure and annotations.
    - Use semantic controls, visible labels or accessible names, focus return, and existing design-system components.
    - Avoid hiding required functionality on mobile unless there is a clear alternate path.
 
-4. Add E2E coverage.
-   - Add or update Playwright tests for the feature's happy path on desktop if missing.
-   - Add mobile Playwright coverage for the same user value, using existing mobile projects/devices when configured.
+4. Verify desktop and mobile behavior with Playwright.
+   - Find the existing desktop and phone cases for the feature's main flow.
+     Reuse or extend them. Apply the [TDD test-value gate](../tdd/SKILL.md#test-value-gate)
+     before adding a case.
    - In this repo, name mobile test files `mobile-*.spec.ts` so the `mobile-chrome` Playwright project picks them up automatically.
    - Cover the actual mobile composition: drawer or full-height surface, visible overflow action, focused navigation, direct route, or bottom control.
    - For overlay and dense-navigation changes, assert viewport containment, internal scrolling, and the absence of document horizontal overflow where those properties are part of the regression.

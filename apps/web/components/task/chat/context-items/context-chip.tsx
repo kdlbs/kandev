@@ -58,6 +58,7 @@ type ContextChipProps = {
   onRemove?: () => void;
 };
 
+/** Shows a composer context item with a preview and optional pin/remove controls. */
 // eslint-disable-next-line max-lines-per-function -- chip variants coordinate desktop hover and mobile drawer behavior.
 export const ContextChip = memo(function ContextChip({
   kind,
@@ -167,7 +168,7 @@ export const ContextChip = memo(function ContextChip({
       data-testid={dataTestId}
       data-path={dataPath}
       data-is-directory={dataIsDirectory ? "true" : "false"}
-      className={`group flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground bg-muted/50 rounded border border-border/50 ${isInteractive ? "cursor-pointer hover:bg-muted/80" : ""}`}
+      className={`context-chip group flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground bg-muted/50 rounded border border-border/50 ${isInteractive ? "cursor-pointer hover:bg-muted/80" : ""}`}
     >
       {labelElement}
       {controls}
@@ -176,6 +177,7 @@ export const ContextChip = memo(function ContextChip({
 
   return chip;
 });
+/** Keeps desktop previews open across the pointer gap; touch input uses a drawer. */
 function ControlledHoverChip({
   preview,
   label,
@@ -229,7 +231,7 @@ function ControlledHoverChip({
         setOpen(next);
       }}
       openDelay={300}
-      closeDelay={0}
+      closeDelay={300}
     >
       <HoverCardTrigger
         asChild

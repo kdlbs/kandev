@@ -25,6 +25,7 @@ type ExecutorCapabilityVersion = pluginv1.ExecutorCapabilityVersion
 type ExecutorResourceDescriptor = pluginv1.ExecutorResourceDescriptor
 type ExecutorRepositoryIntent = pluginv1.ExecutorRepositoryIntent
 type ExecutorRepositoryState = pluginv1.ExecutorRepositoryState
+type ExecutorJournalStorage = pluginv1.ExecutorJournalStorage
 type ExecutorConnectionLease = pluginv1.ExecutorConnectionLease
 type ExecutorRuntimeArtifactChunk = pluginv1.ExecutorRuntimeArtifactChunk
 

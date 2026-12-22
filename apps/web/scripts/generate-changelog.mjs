@@ -9,6 +9,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { splitChangelogSection } from "./changelog-section.mjs";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(__dirname, "..");
 const REPO_ROOT = join(WEB_ROOT, "..", "..");
@@ -43,7 +45,7 @@ function parseChangelog(content) {
     entries.push({
       version: header.version,
       date: header.date,
-      notes,
+      ...splitChangelogSection(notes),
     });
   }
 

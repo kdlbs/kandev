@@ -16,6 +16,7 @@ type CredentialBrokerRequest struct {
 	Repo              string `json:"repo"`
 	Host              string `json:"host"`
 	Path              string `json:"path,omitempty"`
+	Protocol          string `json:"protocol,omitempty"`
 	ProviderID        string `json:"provider_id,omitempty"`
 	ParentProviderID  string `json:"parent_provider_id,omitempty"`
 }

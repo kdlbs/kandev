@@ -33,6 +33,7 @@ This draft defines proposed behavior. It does not claim that the current impleme
 
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.1:** When native state exists, Kandev must prefer native resume and preserve its identifier after transport, authentication, configuration, or unknown errors.
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.2:** When native restore is unavailable, Kandev must return a typed reason and an explicit context-continuation action. Opening a session must not authorize replacement.
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-001.3:** When resume changes the native identifier and the running session and its saved resume token agree, an authorized in-place workflow reset shall accept that identity. After a successful reset, subsequent prompts and native resume shall use the new conversation in the same Kandev session.
 
 ### REQ-AGENTS-HARNESS-SESSION-CONTINUITY-002: Durable continuation context
 
@@ -44,6 +45,10 @@ This draft defines proposed behavior. It does not claim that the current impleme
 
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.1:** When the user selects context continuation, Kandev must prepare a bounded snapshot from the current session's authoritative history before creating a replacement.
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.2:** When context delivery has an uncertain outcome, Kandev must preserve its checkpoint and block automatic resend. History must not grant new permissions.
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.3:** When the replacement conversation retains setup output before Kandev commits its harness generation, startup must replay that output instead of failing with a missing delivery checkpoint. No receipt or projection may precede the generation commit, and acknowledged, pruned, or prompt-bearing delivery history must remain blocked. A legacy session without a canonical generation requires its exact authorized pending continuation checkpoint; existing unknown delivery evidence is not empty bootstrap.
+
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.4:** For a task session with an unknown prompt outcome, explicit history continuation shall admit one saved-history prompt in the same task, session, and retained workspace. Ordinary prompts and queued work shall remain fenced until durable evidence confirms that the replacement received the continuation. The previous submission shall remain historically unknown and shall never be replayed.
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.5:** Repeated recovery shall use the existing continuation attempt while it owns the current generation. A partial replacement may receive the saved snapshot only when durable evidence proves that its continuation was not sent. If delivery is uncertain, Kandev shall retain the fence and checkpoint. If delivery is already proven, Kandev shall finish any incomplete settlement without sending another prompt.
 
 ### REQ-AGENTS-HARNESS-SESSION-CONTINUITY-003: Consistent restore configuration
 

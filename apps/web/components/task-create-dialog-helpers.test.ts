@@ -4,6 +4,7 @@ import {
   autoSelectBranch,
   buildCreateTaskPayload,
   buildRepositoriesPayload,
+  computeIsTaskStarted,
   computeRunnerEditable,
   computeRunnerIneligibleReason,
   findUnresolvedProviderRemote,
@@ -116,6 +117,79 @@ describe("autoSelectBranch", () => {
     autoSelectBranch([], setBranch, { lastUsedBranch: "main", userSettingsLoaded: true });
 
     expect(setBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe("autoSelectBranch saved base branch", () => {
+  // Repository-set rows carry the set's saved base. The global last-used
+  // branch usually belongs to a different repository, so the saved base must
+  // outrank it instead of falling through to the local main/master default.
+  const SAVED_BASE = "origin/develop";
+  const branches = [
+    { name: "master", type: "local" as const },
+    { name: "develop", type: "remote" as const, remote: "origin" },
+  ];
+
+  it("prefers the saved base over a last-used branch missing from this repository", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "origin/feature/develop",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("prefers the saved base over a selectable last-used branch", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("falls back to the last-used branch when the saved base is not selectable", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: "origin/missing",
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+
+  it("selects the saved base while user settings are still loading", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      userSettingsLoaded: false,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("keeps the preferred fallback when no saved base is set", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, { userSettingsLoaded: true });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+});
+
+describe("computeIsTaskStarted", () => {
+  it("keeps the Start action for a watched review waiting in an active workflow step", () => {
+    expect(computeIsTaskStarted(true, { state: "REVIEW", manualStartRequired: true })).toBe(false);
+    expect(computeIsTaskStarted(true, { state: "REVIEW" })).toBe(true);
   });
 });
 
@@ -250,6 +324,7 @@ describe("findUnresolvedProviderRemote", () => {
 
 describe("auto-title creation helpers", () => {
   const base = {
+    trimmedTitle: "Task",
     workspaceId: "ws-1",
     effectiveWorkflowId: "wf-1",
     repositories: [{ key: "repo-1", repositoryId: "repo-1", branch: "main" }],
@@ -267,6 +342,43 @@ describe("auto-title creation helpers", () => {
         trimmedTitle: "",
         trimmedDescription: "Describe the work",
         autoTitle: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("blocks provider-owned rows while allowing anonymous pasted remote URLs", () => {
+    const pickerRow = {
+      key: "remote-1",
+      url: "https://bitbucket.example.test/acme/app",
+      branch: "main",
+      source: "picker" as const,
+      provider: "bitbucket",
+    } as TaskRemoteRepoRow;
+    const pastedRow = { ...pickerRow, source: "paste" as const };
+    const anonymousPastedRow = { ...pastedRow, provider: undefined };
+
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...pickerRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
+      }),
+    ).toBe(false);
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...pastedRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
+      }),
+    ).toBe(false);
+    expect(
+      validateCreateInputs({
+        ...base,
+        repositories: [],
+        selections: [{ kind: "remote", ...anonymousPastedRow }],
+        remoteProviderReadiness: { bitbucket: "unavailable" },
       }),
     ).toBe(true);
   });
@@ -321,6 +433,15 @@ describe("buildCreateTaskPayload dependencies", () => {
   it("omits blocked_by when nothing is selected", () => {
     expect(buildCreateTaskPayload({ ...base, blockedBy: [] }).blocked_by).toBeUndefined();
     expect(buildCreateTaskPayload(base).blocked_by).toBeUndefined();
+  });
+
+  it("sends related task selections as related_task_ids", () => {
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: ["task-c", "task-d"] }).related_task_ids,
+    ).toEqual(["task-c", "task-d"]);
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: [] }).related_task_ids,
+    ).toBeUndefined();
   });
 });
 

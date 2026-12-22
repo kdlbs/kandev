@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-// @covers AC-AGENTS-RUNTIME-NOTIFY-001.1, AC-AGENTS-RUNTIME-NOTIFY-002.2
+// @covers AC-AGENTS-RUNTIME-NOTIFY-001.1, AC-AGENTS-RUNTIME-NOTIFY-002.2, AC-AGENTS-RUNTIME-NATIVE-CHECK-001.8
 func TestEveryDefaultRegistrationHasAnExplicitRuntimeUpdateCapability(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	reg := NewRegistry(newTestLogger())
 	reg.LoadDefaults()
 	expected := map[string]string{
-		"claude-acp": "managed", "codex-acp": "managed", "codex-app-server": "managed", "copilot-acp": "managed", "gemini": "managed", "opencode-acp": "managed", "pi-acp": "managed", "muse-acp": "managed",
-		"auggie": "manual", "amp-acp": "manual", "qwen-acp": "manual", "iflow-acp": "manual", "droid-acp": "manual", "kilocode-acp": "manual", "cursor-acp": "manual", "kimi-acp": "manual", "minimax-acp": "manual", "kiro-acp": "manual", "qoder-acp": "manual", "trae-acp": "manual", "omp-acp": "manual", "devin-acp": "manual", "grok-acp": "manual", "hermes-acp": "manual", "goose-acp": "manual", "antigravity-acp": "manual",
+		"claude-acp": "managed", "codex-acp": "managed", "codex-app-server": "managed", "copilot-acp": "managed", "gemini": "managed", "opencode-acp": "managed", "pi-acp": "managed", "muse-acp": "managed", "zcode-acp": "managed",
+		"auggie": "manual", "amp-acp": "manual", "qwen-acp": "manual", "iflow-acp": "manual", "droid-acp": "manual", "kilocode-acp": "manual", "cursor-acp": "manual", "kimi-acp": "manual", "minimax-acp": "manual", "kiro-acp": "manual", "qoder-acp": "manual", "trae-acp": "manual", "omp-acp": "manual", "devin-acp": "manual", "grok-acp": "manual", "hermes-acp": "manual", "goose-acp": "manual", "freehand-acp": "manual", "antigravity-acp": "manual",
 		"dynamic": "unsupported", "mock-agent": "unsupported",
 	}
 	all := reg.List()
@@ -29,6 +29,13 @@ func TestEveryDefaultRegistrationHasAnExplicitRuntimeUpdateCapability(t *testing
 		}
 		if cap.Management != "managed" && cap.Managed != nil {
 			t.Errorf("external registration %s authorizes mutation", ag.ID())
+		}
+		_, native := ag.(agents.NativeUpdateCheckAgent)
+		if native && cap.Managed != nil {
+			t.Errorf("managed registration %s declares a native update check; pinned updates need the npm catalogue", ag.ID())
+		}
+		if native != (ag.ID() == "omp-acp") {
+			t.Errorf("%s native update check = %v; only omp-acp declares one", ag.ID(), native)
 		}
 	}
 }

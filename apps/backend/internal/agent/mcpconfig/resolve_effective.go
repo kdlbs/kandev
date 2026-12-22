@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/kandev/kandev/internal/secrets"
 )
 
 var (
@@ -27,11 +29,14 @@ type SelectionOrigin struct {
 // selections. RepositoryIDs are ordered only for reproducible reads; the
 // effective set itself has no scope precedence.
 type ResolutionContext struct {
-	WorkspaceID   string
-	RepositoryIDs []string
-	ProfileID     string
-	TaskID        string
-	SessionID     string
+	Automation      *AutomationMCPContribution
+	WorkspaceID     string
+	RepositoryIDs   []string
+	ProfileID       string
+	TaskID          string
+	SessionID       string
+	AutomationRunID string
+	ValidateOnly    bool
 }
 
 // MCPResolutionDecision explains why a selected definition was not delivered.
@@ -56,7 +61,31 @@ type EffectiveMCPResolution struct {
 
 // MCPSecretResolver reveals one secret at the last responsible moment.
 // Implementations must enforce workspace visibility before returning a value.
-type MCPSecretResolver func(context.Context, string, string) (string, error)
+type MCPSecretRequest struct {
+	SecretID        string
+	WorkspaceID     string
+	TaskID          string
+	SessionID       string
+	AutomationRunID string
+	DefinitionID    string
+	InputName       string
+	ValidateOnly    bool
+}
+
+type MCPSecretResolver func(context.Context, MCPSecretRequest) (string, error)
+
+// MCPSecretResolutionError contains safe input context, never the store error text.
+type MCPSecretResolutionError struct {
+	RuntimeName string
+	InputName   string
+	cause       error
+}
+
+func (e *MCPSecretResolutionError) Error() string {
+	return fmt.Sprintf("MCP %q input %q is unavailable to this account", e.RuntimeName, e.InputName)
+}
+func (e *MCPSecretResolutionError) Unwrap() error        { return e.cause }
+func (e *MCPSecretResolutionError) Is(target error) bool { return target == ErrMCPSecretResolution }
 
 // LegacyImportStateReader lets the resolver decide whether the compatibility
 // profile JSON fallback is still required for one workspace/profile pair.
@@ -135,9 +164,23 @@ func (r *Resolver) Resolve(ctx context.Context, resolutionContext ResolutionCont
 		}
 		return left < right
 	})
+	for i := range result.Servers {
+		definition := inputs.Definitions[result.Servers[i].DefinitionID]
+		if definition == nil {
+			continue
+		}
+		if err := r.resolveSecretBindings(ctx, resolutionContext, definition, &result.Servers[i]); err != nil {
+			return nil, err
+		}
+	}
+	if resolutionContext.ValidateOnly {
+		result.Servers = nil
+	}
 	return result, nil
 }
 
+// resolveDefinition returns attachment evidence for unavailable definitions and rejects runtime name
+// collisions.
 func (r *Resolver) resolveDefinition(
 	ctx context.Context,
 	resolutionContext ResolutionContext,
@@ -153,16 +196,16 @@ func (r *Resolver) resolveDefinition(
 	}
 	if definition == nil {
 		return nil, &MCPResolutionDecision{
-			DefinitionID: id, ReasonCode: "definition_missing",
+			DefinitionID: id, ReasonCode: reasonDefinitionMissing,
 			Summary: "MCP definition is no longer available", Origins: origins,
 		}, nil
 	}
 	if !definition.Enabled {
-		return nil, decisionPointer(definitionDecision(definition, "definition_disabled", "MCP definition is disabled", origins)), nil
+		return nil, decisionPointer(definitionDecision(definition, reasonDefinitionDisabled, "MCP definition is disabled", origins)), nil
 	}
-	server, secretErr := r.deliveryServer(ctx, resolutionContext.WorkspaceID, definition)
-	if secretErr != nil {
-		return nil, decisionPointer(definitionDecision(definition, "secret_resolution_failed", "MCP secret could not be resolved", origins)), nil
+	server, err := serverForDefinition(definition)
+	if err != nil {
+		return nil, nil, err
 	}
 	resolved, warnings, resolveErr := resolveServer(definition.RuntimeName, server, policy)
 	if resolveErr != nil {
@@ -190,6 +233,7 @@ func (r *Resolver) ResolveEffective(ctx context.Context, resolutionContext Resol
 	return r.Resolve(ctx, resolutionContext, policy)
 }
 
+// loadOrigins combines workspace-scoped selections while retaining each contributing owner.
 func (r *Resolver) loadOrigins(ctx context.Context, rc ResolutionContext) (map[string][]SelectionOrigin, map[string]ServerDef, error) {
 	origins := make(map[string][]SelectionOrigin)
 	legacyServers := make(map[string]ServerDef)
@@ -221,6 +265,9 @@ func (r *Resolver) loadOrigins(ctx context.Context, rc ResolutionContext) (map[s
 			return nil, nil, err
 		}
 		addOrigins(origins, ids, SelectionOrigin{Scope: SelectionScopeTaskSession, WorkspaceID: rc.WorkspaceID, OwnerID: rc.SessionID})
+	}
+	if err := AddAutomationMCPOrigins(rc, origins); err != nil {
+		return nil, nil, err
 	}
 	return origins, legacyServers, nil
 }
@@ -275,7 +322,7 @@ func (r *Resolver) legacyImportComplete(ctx context.Context, workspaceID, profil
 	return err == nil && state.Status == LegacyImportStatusComplete
 }
 
-func (r *Resolver) deliveryServer(ctx context.Context, workspaceID string, definition *MCPServerDefinition) (ServerDef, error) {
+func serverForDefinition(definition *MCPServerDefinition) (ServerDef, error) {
 	server := ServerDef{
 		Type: definition.Transport, Command: definition.Configuration.Command,
 		Args: append([]string(nil), definition.Configuration.Args...),
@@ -283,20 +330,43 @@ func (r *Resolver) deliveryServer(ctx context.Context, workspaceID string, defin
 		URL:  definition.Configuration.URL, Headers: cloneStringMap(definition.Configuration.Headers),
 	}
 	if definition.ExecutionMode == ExecutionModeManagedPackage {
-		command, args, err := ManagedPackageCommand(definition.Configuration)
+		configuration := definition.Configuration
+		if definition.Source == DefinitionSourceRegistry {
+			if strings.TrimSpace(configuration.PackageExecutable) == managedPackageCommand {
+				// Older Registry entries stored npx as the package executable.
+				configuration.PackageExecutable = ""
+			}
+		} else if strings.TrimSpace(configuration.PackageExecutable) == "" {
+			if hint, ok := configuration.Options["runtime_hint"].(string); ok {
+				configuration.PackageExecutable = strings.TrimSpace(hint)
+			}
+		}
+		command, args, err := ManagedPackageCommand(configuration)
 		if err != nil {
 			return ServerDef{}, err
 		}
 		server.Command = command
 		server.Args = append(args, server.Args...)
 	}
+	return server, nil
+}
+
+func (r *Resolver) resolveSecretBindings(ctx context.Context, rc ResolutionContext, definition *MCPServerDefinition, server *ResolvedServer) error {
 	for _, binding := range definition.SecretBindings {
-		if r.secretResolve == nil {
-			return ServerDef{}, ErrMCPSecretResolution
+		if r.secretResolve == nil || secrets.IsInternalID(binding.SecretID) {
+			return &MCPSecretResolutionError{
+				RuntimeName: definition.RuntimeName, InputName: binding.InputName, cause: ErrMCPSecretResolution,
+			}
 		}
-		value, err := r.secretResolve(ctx, binding.SecretID, workspaceID)
+		value, err := r.secretResolve(ctx, MCPSecretRequest{
+			SecretID: binding.SecretID, WorkspaceID: rc.WorkspaceID, TaskID: rc.TaskID, SessionID: rc.SessionID,
+			AutomationRunID: rc.AutomationRunID, DefinitionID: definition.ID, InputName: binding.InputName, ValidateOnly: rc.ValidateOnly,
+		})
 		if err != nil {
-			return ServerDef{}, fmt.Errorf("%w: %w", ErrMCPSecretResolution, err)
+			return &MCPSecretResolutionError{RuntimeName: definition.RuntimeName, InputName: binding.InputName, cause: err}
+		}
+		if rc.ValidateOnly {
+			continue
 		}
 		if definition.Transport == ServerTypeStdio {
 			if server.Env == nil {
@@ -310,7 +380,7 @@ func (r *Resolver) deliveryServer(ctx context.Context, workspaceID string, defin
 			server.Headers[binding.InputName] = value
 		}
 	}
-	return server, nil
+	return nil
 }
 
 func legacyDefinition(id string, rc ResolutionContext, server ServerDef) *MCPServerDefinition {

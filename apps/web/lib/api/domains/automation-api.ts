@@ -1,6 +1,7 @@
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type {
   Automation,
+  AutomationMCPOptions,
   AutomationRun,
   AutomationRunsPage,
   AutomationSummary,
@@ -79,6 +80,35 @@ export async function enableAutomation(id: string): Promise<Automation> {
 
 export async function disableAutomation(id: string): Promise<Automation> {
   return requireClient().request<Automation>("automation.disable", { id });
+}
+
+export type WorkspaceCredentialGrantRequest = {
+  repository_id: string;
+  key: string;
+  expected_automation_revision: number;
+  expected_credential_revision: number;
+  expected_binding_updated_at?: string;
+  expected_workspace_owner_revision?: number;
+};
+
+export async function grantWorkspaceCredential(
+  id: string,
+  request: WorkspaceCredentialGrantRequest,
+): Promise<Automation> {
+  return requireClient().request<Automation>("automation.credential.grant_workspace", {
+    id,
+    ...request,
+  });
+}
+
+export async function revokeWorkspaceCredential(
+  id: string,
+  request: WorkspaceCredentialGrantRequest,
+): Promise<Automation> {
+  return requireClient().request<Automation>("automation.credential.revoke_workspace", {
+    id,
+    ...request,
+  });
 }
 
 /**
@@ -257,5 +287,17 @@ export function listPluginWebhookReceipts(automationId: string) {
   return requireClient().request<PluginWebhookReceipt[]>("automation.webhook_binding", {
     automation_id: automationId,
     operation: "receipts",
+  });
+}
+
+export async function getAutomationMCPOptions(
+  workspaceId: string,
+  profileId: string,
+  repositoryIds: string[],
+): Promise<AutomationMCPOptions> {
+  return requireClient().request<AutomationMCPOptions>("automation.mcp_options", {
+    workspace_id: workspaceId,
+    agent_profile_id: profileId,
+    repository_ids: repositoryIds,
   });
 }

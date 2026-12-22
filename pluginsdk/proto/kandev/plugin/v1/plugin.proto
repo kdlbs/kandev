@@ -8,6 +8,10 @@ option go_package = "github.com/kdlbs/kandev/pluginsdk/proto/kandev/plugin/v1;pl
 
 // Implemented by the PLUGIN. kandev is the client.
 service Plugin {
+  // Optional, side-effect-free notification content extension. The host owns
+  // delivery admission, credentials, and transport; configuration is immutable.
+  rpc FormatNotification(NotificationFormatRequest) returns (NotificationFormatResponse);
+  rpc InspectNotificationConfiguration(NotificationConfigurationRequest) returns (NotificationConfigurationResponse);
   rpc DeliverEvent(Event) returns (EventAck);
   rpc HandleWebhook(WebhookRequest) returns (WebhookResponse);
   // Optional automation adapter extension. Old plugins return Unimplemented.
@@ -45,6 +49,79 @@ service Plugin {
   // is called. The first frame is the header; the provider answers with exactly
   // one ack before any data flows.
   rpc OpenExecutorTunnel(stream ExecutorTunnelFrame) returns (stream ExecutorTunnelFrame);
+
+  // Optional source-issue provider extension. A provider must implement both
+  // methods before the Host dispatches either one.
+  rpc GetSourceIssueProviderCapabilities(SourceIssueProviderCapabilitiesRequest) returns (SourceIssueProviderCapabilitiesResponse);
+  rpc ApplySourceIssueProviderWriteback(SourceIssueProviderWritebackRequest) returns (SourceIssueProviderWritebackResponse);
+
+  // Optional private verified-claims exchange. A manifest must declare
+  // auth_contract = 2 and the host dispatches only an approved binding.
+  rpc StartAuthV2(StartAuthV2Request) returns (StartAuthV2Response);
+  rpc FinishAuthV2(FinishAuthV2Request) returns (FinishAuthV2Response);
+}
+
+message NotificationTaskContext {
+  string task_id = 1;
+  string title = 2;
+  // Present only after the host verifies the exact task/session relationship.
+  string session_id = 3;
+}
+
+message NotificationInboxContext {
+  string workspace_id = 1;
+  string type = 2;
+  string title = 3;
+}
+
+message NotificationUpdateContext {
+  string kind = 1;
+  string version = 2;
+  string previous_version = 3;
+  string agent_name = 4;
+  string agent_id = 5;
+  string runtime_id = 6;
+  string status = 7;
+  uint32 count = 8;
+  string release_url = 9;
+}
+
+message NotificationFormatRequest {
+  uint32 contract_version = 1;
+  string provider_id = 2;
+  string owner_id = 3;
+  string formatter_key = 4;
+  string configuration_revision = 5;
+  string event_type = 6;
+  string occurrence_id = 7;
+  string default_title = 8;
+  string default_body = 9;
+  NotificationTaskContext task = 10;
+  NotificationInboxContext inbox = 11;
+  NotificationUpdateContext update = 12;
+  // Only the host's owner-authorized synthetic preview path sets these fields.
+  // Configuration is opaque plugin data, never provider credential config.
+  bool preview = 13;
+  bytes preview_configuration = 14;
+  string preview_sample = 15;
+}
+
+message NotificationFormatResponse {
+  bool custom = 1;
+  string title = 2;
+  string body = 3;
+}
+
+message NotificationConfigurationRequest {
+  string provider_id = 1;
+  string owner_id = 2;
+  string formatter_key = 3;
+  string revision = 4;
+}
+
+message NotificationConfigurationResponse {
+  string revision = 1;
+  string digest = 2;
 }
 
 // Implemented by KANDEV (served back over the go-plugin broker).
@@ -87,9 +164,11 @@ service Host {
   rpc SetTaskCompletionCriteriaExact(SetTaskCompletionCriteriaExactRequest) returns (TaskCompletionGateExactResponse);
   rpc VerifyTaskCompletionCriterionExact(VerifyTaskCompletionCriterionExactRequest) returns (TaskCompletionGateExactResponse);
   rpc ApplyWorkspaceAdministrationExact(ApplyWorkspaceAdministrationExactRequest) returns (WorkspaceAdministrationExactResponse);
+  rpc LinkTaskSourceIssueExact(LinkTaskSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc GetSourceIssueCapabilitiesExact(GetSourceIssueCapabilitiesExactRequest) returns (GetSourceIssueCapabilitiesExactResponse);
   rpc CommentSourceIssueExact(CommentSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc TransitionSourceIssueExact(TransitionSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
+  rpc LogSourceIssueWorkExact(LogSourceIssueWorkExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc EnsureManagedAgentConversationExact(EnsureManagedAgentConversationExactRequest) returns (EnsureManagedAgentConversationExactResponse);
   rpc GetManagedAgentConversationStatusExact(GetManagedAgentConversationStatusExactRequest) returns (GetManagedAgentConversationStatusExactResponse);
   rpc ListManagedAgentConversationsExact(ListManagedAgentConversationsExactRequest) returns (ListManagedAgentConversationsExactResponse);
@@ -113,15 +192,30 @@ service Host {
   // approval and resource-version/execution-generation fences.
   rpc EnsureTaskRunExact(EnsureTaskRunExactRequest) returns (EnsureTaskRunExactResponse);
   rpc StopTaskRunExact(StopTaskRunExactRequest) returns (StopTaskRunExactResponse);
+  // CancelTurnExact interrupts the observed execution's current turn without
+  // stopping the session; the session stays promptable.
+  rpc CancelTurnExact(CancelTurnExactRequest) returns (CancelTurnExactResponse);
   rpc RecoverSessionExact(RecoverSessionExactRequest) returns (RecoverSessionExactResponse);
   rpc CancelPendingTaskTransitionExact(CancelPendingTaskTransitionExactRequest) returns (CancelPendingTaskTransitionExactResponse);
   rpc GetSessionModeContextExact(GetSessionModeContextExactRequest) returns (GetSessionModeContextExactResponse);
   rpc SetSessionModeExact(SetSessionModeExactRequest) returns (SetSessionModeExactResponse);
+  // GetStepApprovalExact reads whether a session's workflow step awaits the
+  // native Approve action (host.v2.read:sessions). ApproveStepExact approves
+  // it through the same path with a step_approval human response receipt
+  // (host.v2.write:execution). Office approval stages are Unimplemented.
+  rpc GetStepApprovalExact(GetStepApprovalExactRequest) returns (GetStepApprovalExactResponse);
+  rpc ApproveStepExact(ApproveStepExactRequest) returns (ApproveStepExactResponse);
   // Human interaction responses require a Host-issued single-use receipt from
-  // the authenticated native UI, bound to the exact interaction revision and
-  // response payload.
+  // the authenticated native UI or minted for a linked Kandev user, bound to
+  // the exact interaction revision and response payload.
   rpc RespondPermissionExact(RespondPermissionExactRequest) returns (RespondPermissionExactResponse);
   rpc AnswerClarificationExact(AnswerClarificationExactRequest) returns (AnswerClarificationExactResponse);
+  // LinkExternalIdentity redeems a Kandev-issued link code for the calling
+  // installation (api_write: human_responses). RequestHumanResponseReceipt
+  // mints a receipt for the Kandev user linked to an external account
+  // (host.v2.write:human_responses).
+  rpc LinkExternalIdentity(LinkExternalIdentityRequest) returns (LinkExternalIdentityResponse);
+  rpc RequestHumanResponseReceipt(RequestHumanResponseReceiptRequest) returns (RequestHumanResponseReceiptResponse);
   rpc ListWorkspacesExact(ListWorkspacesExactRequest) returns (ListWorkspacesExactResponse);
   rpc ListWorkflowsExact(ListWorkflowsExactRequest) returns (ListWorkflowsExactResponse);
   rpc ListWorkflowStepsExact(ListWorkflowStepsExactRequest) returns (ListWorkflowStepsExactResponse);
@@ -145,11 +239,16 @@ service Host {
   rpc ListAutomationDefinitionsExact(ListAutomationDefinitionsExactRequest) returns (ListAutomationDefinitionsExactResponse);
   rpc ListAutomationRunsExact(ListAutomationRunsExactRequest) returns (ListAutomationRunsExactResponse);
   rpc GetAutomationRunExact(GetAutomationRunExactRequest) returns (GetAutomationRunExactResponse);
+  // Workspace-authorized retained agent turn timing. The request selects exactly
+  // one task or session and uses the shared bounded exact-read snapshot.
+  rpc ListSessionTurnsExact(ListSessionTurnsExactRequest) returns (ListSessionTurnsExactResponse);
 
   rpc GetState(GetStateRequest) returns (GetStateResponse);
   rpc SetState(SetStateRequest) returns (SetStateResponse);
   rpc DeleteState(DeleteStateRequest) returns (DeleteStateResponse);
   rpc ListState(ListStateRequest) returns (ListStateResponse);
+  // Optional, capability `state`: bounded keys for the connected plugin only.
+  rpc ListStateKeys(ListStateKeysRequest) returns (ListStateKeysResponse);
   rpc RevealSecret(RevealSecretRequest) returns (RevealSecretResponse);
   rpc EmitEvent(EmitEventRequest) returns (EmitEventResponse);
 
@@ -194,6 +293,23 @@ service Host {
   // not the raw commit/snapshot rows, whose JSON schema churns.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   rpc ListSessionCodeStats(ListSessionCodeStatsRequest) returns (ListSessionCodeStatsResponse);
+
+  // Source-aware token usage read — api_read:session_usage. Retained writes go
+  // through the versioned observation contract below.
+  rpc ListSessionUsage(ListSessionUsageRequest) returns (ListSessionUsageResponse);
+  // Versioned retained-history contract. Subject bindings and collection
+  // snapshots are issued by the Host; callers cannot choose tenant, actor, or
+  // collector namespace values.
+  rpc ListUsageCollectionTargetsV1(ListUsageCollectionTargetsV1Request) returns (ListUsageCollectionTargetsV1Response);
+  rpc ReportUsageObservationsV1(ReportUsageObservationsV1Request) returns (ReportUsageObservationsV1Response);
+  // Optional atomic ownership staging. Old Hosts return Unimplemented; new
+  // collectors negotiate the schema version before sending private claims.
+  rpc BeginUsageOwnershipGenerationV1(BeginUsageOwnershipGenerationV1Request) returns (BeginUsageOwnershipGenerationV1Response);
+  rpc StageUsageOwnershipManifestV1(StageUsageOwnershipManifestV1Request) returns (StageUsageOwnershipManifestV1Response);
+  rpc StageUsageOwnershipClaimsV1(StageUsageOwnershipClaimsV1Request) returns (StageUsageOwnershipClaimsV1Response);
+  rpc SealUsageOwnershipGenerationV1(SealUsageOwnershipGenerationV1Request) returns (SealUsageOwnershipGenerationV1Response);
+  rpc GetUsageOwnershipGenerationReceiptV1(GetUsageOwnershipGenerationReceiptV1Request) returns (GetUsageOwnershipGenerationReceiptV1Response);
+  rpc AbortUsageOwnershipGenerationV1(AbortUsageOwnershipGenerationV1Request) returns (AbortUsageOwnershipGenerationV1Response);
 
   // Conversation content — capability api_read:messages. Historical
   // user/agent message content for a session or task, filterable by a time
@@ -789,6 +905,10 @@ message ExactSourceIssueCapabilities {
   string resource_version = 11;
   string observed_at = 12;
   string workspace_id = 13;
+  // Supported operations use comment, transition, and optionally worklog.
+  repeated string operations = 14;
+  // Tracker revision token used for provider conditional writes.
+  string revision = 15;
 }
 message GetSourceIssueCapabilitiesExactRequest {
   string request_id = 1;
@@ -842,6 +962,73 @@ message TransitionSourceIssueExactRequest {
 message SourceIssueWritebackExactResponse {
   HostCommandResult result = 1;
   SourceIssueWritebackReceipt receipt = 2;
+}
+message LinkTaskSourceIssueExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string idempotency_key = 4;
+  string expected_task_resource_version = 5;
+  string provider = 6;
+  string source_id = 7;
+  string source_url = 8;
+  uint64 approval_revision = 9;
+  string manifest_digest = 10;
+}
+message LogSourceIssueWorkExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string session_id = 4;
+  string idempotency_key = 5;
+  string expected_task_resource_version = 6;
+  string expected_source_resource_version = 7;
+  int32 duration_seconds = 8;
+  string started_at = 9;
+  string comment = 10;
+  uint64 approval_revision = 11;
+  string manifest_digest = 12;
+}
+
+// Optional adapter between the Host and a plugin-owned tracker.
+message SourceIssueProviderContext {
+  string workspace_id = 1;
+  string task_id = 2;
+  string plugin_id = 3;
+  string installation_id = 4;
+  string provider_id = 5;
+}
+message SourceIssueProviderCapabilitiesRequest {
+  string request_id = 1;
+  SourceIssueProviderContext context = 2;
+  string source_id = 3;
+}
+message SourceIssueProviderCapabilitiesResponse {
+  string source_id = 1;
+  string identifier = 2;
+  string url = 3;
+  string title = 4;
+  string status_id = 5;
+  string status_name = 6;
+  repeated SourceIssueTransition transitions = 7;
+  repeated string operations = 8;
+  string revision = 9;
+}
+message SourceIssueProviderWritebackRequest {
+  string request_id = 1;
+  SourceIssueProviderContext context = 2;
+  string source_id = 3;
+  string operation_id = 4;
+  string operation = 5;
+  string expected_revision = 6;
+  string body = 7;
+  string target_id = 8;
+  int32 duration_seconds = 9;
+  string started_at = 10;
+  string comment = 11;
+}
+message SourceIssueProviderWritebackResponse {
+  string receipt_id = 1;
 }
 
 // IssueTaskDirectiveExact records a short-lived, version-bound directive. Its
@@ -1217,6 +1404,25 @@ message StopTaskRunExactResponse {
   bool stopped = 2;
 }
 
+message CancelTurnExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string session_id = 4;
+  string expected_session_resource_version = 5;
+  string expected_execution_id = 6;
+  string idempotency_key = 7;
+  uint64 approval_revision = 8;
+  string manifest_digest = 9;
+  string management_instance_key = 10;
+  int64 expected_claim_generation = 11;
+}
+
+message CancelTurnExactResponse {
+  HostCommandResult result = 1;
+  bool cancelled = 2; // false with NO_CHANGE when no turn was active
+}
+
 message RecoverSessionExactRequest {
   string request_id = 1;
   string workspace_id = 2;
@@ -1301,6 +1507,41 @@ message SetSessionModeExactResponse {
   string current_mode_id = 2;
 }
 
+message GetStepApprovalExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string session_id = 3;
+}
+
+message GetStepApprovalExactResponse {
+  string session_id = 1;
+  string task_id = 2;
+  bool awaiting = 3;
+  string from_step_id = 4;
+  string from_step_name = 5;
+  string to_step_id = 6; // empty when approval does not move the task
+  string to_step_name = 7;
+  string resource_version = 8;
+  string observed_at = 9; // RFC3339
+}
+
+message ApproveStepExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string session_id = 3;
+  string expected_resource_version = 4;
+  string idempotency_key = 5;
+  string human_response_receipt_id = 6;
+  uint64 approval_revision = 7;
+  string manifest_digest = 8;
+}
+
+message ApproveStepExactResponse {
+  HostCommandResult result = 1;
+  string from_step_id = 2;
+  string to_step_id = 3;
+}
+
 message HumanInteractionResponseReceipt {
   string id = 1;
   string interaction_id = 2;
@@ -1339,6 +1580,64 @@ message AnswerClarificationExactRequest {
 message AnswerClarificationExactResponse {
   HostCommandResult result = 1;
   Interaction interaction = 2;
+}
+
+message LinkExternalIdentityRequest {
+  string request_id = 1;
+  string code = 2;
+  string provider = 3;
+  string subject = 4;
+  string display_name = 5;
+}
+
+message ExternalIdentityLink {
+  string id = 1;
+  string provider = 2;
+  string subject = 3;
+  string display_name = 4;
+  string user_id = 5;
+  string user_display_name = 6;
+  string created_at = 7; // RFC3339
+}
+
+message LinkExternalIdentityResponse {
+  HostCommandResult result = 1;
+  ExternalIdentityLink link = 2;
+}
+
+message RequestHumanResponseReceiptRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string provider = 3;
+  string subject = 4;
+  string kind = 5; // "permission" | "clarification" | "step_approval"
+  string target_id = 6; // interaction id, or session id for step_approval
+  string expected_resource_version = 7;
+  string option_id = 8;
+  bool cancelled = 9;
+  repeated ClarificationAnswer answers = 10;
+  uint64 approval_revision = 11;
+  string manifest_digest = 12;
+}
+
+message InteractionActor {
+  string user_id = 1;
+  string display_name = 2;
+  string via = 3; // external provider, e.g. "discord"
+}
+
+message HumanResponseReceipt {
+  string id = 1;
+  string kind = 2;
+  string target_id = 3;
+  string resource_version = 4;
+  string expires_at = 5; // RFC3339
+  InteractionActor actor = 6;
+}
+
+message RequestHumanResponseReceiptResponse {
+  HostCommandResult result = 1;
+  HumanResponseReceipt receipt = 2;
 }
 
 message Event {
@@ -1402,6 +1701,11 @@ message VerifiedActionContext {
   string repository_id = 4;
   string session_id = 5;
   string head_branch = 6;
+  // Host-authorized provider identity; never taken from the action body.
+  string notification_provider_id = 7;
+  string notification_formatter_key = 8;
+  // Present for a verified task/session action that opts into live cost with retained usage off.
+  LiveUsageSource live_usage_source = 9;
 }
 message PluginActionResponse {
   bytes body = 1;
@@ -1493,6 +1797,16 @@ message ListStateRequest {
 message ListStateResponse {
   repeated StateEntry entries = 1;
 }
+message ListStateKeysRequest {
+  string scope = 1;
+  string scope_id = 2;
+  string cursor = 3;
+  int32 limit = 4;
+}
+message ListStateKeysResponse {
+  repeated string keys = 1;
+  string next_cursor = 2;
+}
 message StateEntry {
   string key = 1;
   google.protobuf.Struct value = 2;
@@ -1544,6 +1858,9 @@ message Page {
 message PageInfo {
   string next_cursor = 1;
   bool has_more = 2;
+  string projection_status = 3;
+  string projection_generation = 4;
+  bool projection_pending = 5;
 }
 
 // Timestamps are RFC3339 strings (matches the JSON API + the Event envelope
@@ -1901,6 +2218,18 @@ message ExecutorProviderCapabilities {
   uint64 maximum_lifetime_seconds = 8;
 }
 
+// Optional additive retained delivery journal capability. Omission keeps
+// legacy limited-recovery behavior. Version 1 declares a private journal root
+// on the retained resource, the owning resource identity, and the lifetime
+// ("resource") for which replay is promised. Providers must reject traversal
+// and foreign-owner paths and keep the root private.
+message ExecutorJournalStorage {
+  uint32 version = 1;
+  string root = 2;
+  string resource_identity = 3;
+  string lifetime = 4;
+}
+
 message ExecutorResourceDescriptor {
   string resource_handle = 1;
   string state_json = 2;
@@ -1909,18 +2238,19 @@ message ExecutorResourceDescriptor {
   string expires_at = 5;
   string retention = 6;
   uint32 state_version = 7;
+  ExecutorJournalStorage journal_storage = 8;
   // workspace_path and workspace_identity are set only by a provider that
   // declared the workspace_descriptor capability.
-  string workspace_path = 8;
-  string workspace_identity = 9;
+  string workspace_path = 9;
+  string workspace_identity = 10;
   // repositories is set only by a provider with workspace_preparation
   // provider: the repositories it prepared inside workspace_path.
-  repeated ExecutorRepositoryState repositories = 10;
+  repeated ExecutorRepositoryState repositories = 11;
   // worker_api_url is set only by a provider that declared the worker_api_url
   // capability: the loopback http base URL on the worker through which the
   // provider's forward reaches the host API. The host probes it instead of
   // host_api_url. Empty means the worker reaches host_api_url as sent.
-  string worker_api_url = 11;
+  string worker_api_url = 12;
 }
 
 // ExecutorRepositoryIntent is one repository the host approved for a
@@ -2228,11 +2558,14 @@ message Session {
   string started_at = 8;
   optional string ended_at = 9;
   string agent_profile_name = 10; // profile name from the snapshot at run time
+  string updated_at = 11;          // canonical session change timestamp
 }
 message SessionFilter {
   repeated string task_ids = 1;
   repeated string workspace_ids = 2;
   repeated string states = 3;
+  repeated string session_ids = 4;
+  optional string updated_since = 5;
 }
 message ListSessionsRequest {
   SessionFilter filter = 1;
@@ -2273,6 +2606,419 @@ message ListSessionCodeStatsResponse {
   PageInfo page_info = 2;
 }
 
+// SessionUsageMeasurement is a source-owned cumulative observation or a
+// dated bucket. Optional numeric values preserve the difference between an
+// unreported category and a reported zero.
+message SessionUsageMeasurement {
+  string id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string session_id = 4;
+  string transcript_id = 5;
+  string source_record_id = 6;
+  string usage_identity = 7;
+  string model = 8;
+  string provider = 9;
+  string source_version = 10;
+  int64 revision = 11;
+  string payload_digest = 12;
+  string observed_at = 13;
+  string collected_at = 14;
+  optional int64 input_tokens = 15;
+  optional int64 output_tokens = 16;
+  optional int64 cache_read_tokens = 17;
+  optional int64 cache_write_tokens = 18;
+  optional int64 reasoning_tokens = 19;
+  optional int64 total_tokens = 20;
+  optional int64 cost_subcents = 21;
+  string currency = 22;
+  string cost_basis = 23;
+  string coverage = 24;
+  string source_timezone = 25;
+  string attribution_status = 26;
+  optional string coverage_start = 27;
+  optional string coverage_end = 28;
+  string source_date = 29;
+  string coverage_key = 30;
+	bool estimated = 31;
+	bool stale = 32;
+	optional int64 turns = 33;
+	string cost_coverage = 34;
+  // Host-derived canonical read applicability. Collector writes ignore these.
+  // False preserves older-row semantics: nullable amounts remain unknown.
+  bool token_metric_absent = 35;
+  bool cost_metric_absent = 36;
+}
+message SessionUsageFilter {
+  string workspace_id = 1;
+  repeated string session_ids = 2;
+  repeated string task_ids = 3;
+  string model = 4;
+  string provider = 5;
+  optional string start = 6;
+  optional string end = 7;
+  string timezone = 8;
+  string group_by = 9;
+  string sort_by = 10;
+	string sort_direction = 11;
+	bool include_undated = 12;
+	// Authorized read of canonical native/collector values. Write ownership
+	// remains derived from the connected plugin identity.
+	bool canonical = 13;
+}
+message ListSessionUsageRequest {
+  SessionUsageFilter filter = 1;
+  Page page = 2;
+}
+message ListSessionUsageResponse {
+  repeated SessionUsageMeasurement measurements = 1;
+  PageInfo page_info = 2;
+}
+
+// The v1 retained-usage contract separates the authenticated collector from
+// the work identity and mutable model/provider dimensions. Bindings are
+// opaque, Host-issued values. No workspace, organization, actor, or collector
+// namespace is accepted on an observation write.
+message UsageWorkIdentityV1 {
+  string scheme = 1; // provider_account_thread | provider_event | transcript_binding | another documented scheme
+  optional string authority = 2; // non-secret provider/account namespace, scoped again by the Host
+  string id = 3; // opaque identifier in the declared scheme
+}
+
+message UsageTokenAmountsV1 {
+  optional int64 input_tokens = 1;
+  optional int64 output_tokens = 2;
+  optional int64 cache_read_tokens = 3;
+  optional int64 cache_write_tokens = 4;
+  optional int64 reasoning_tokens = 5;
+  optional int64 total_tokens = 6;
+}
+
+message UsageTokenSemanticsV1 {
+  string version = 1;
+  optional bool cache_read_included_in_input = 2;
+  optional bool cache_write_included_in_input = 3;
+  optional bool reasoning_included_in_output = 4;
+}
+
+message UsageCostV1 {
+  optional int64 amount = 1; // fixed-point units; 10,000 units per USD
+  optional string currency = 2;
+  string basis = 3; // reported | estimated | unknown
+  optional string pricing_provenance = 4;
+}
+
+message UsageCoverageV1 {
+  optional string occurrence_at = 1; // RFC3339 source occurrence time
+  optional string coverage_start = 2; // RFC3339 inclusive start
+  optional string coverage_end = 3; // RFC3339 exclusive end
+  optional string source_date = 4;
+  optional string source_timezone = 5;
+}
+
+message UsageObservationQualityV1 {
+  bool token_coverage_complete = 1;
+  bool cost_coverage_complete = 2;
+  bool stale = 3;
+}
+
+message UsageObservationV1 {
+  string subject_binding = 1; // opaque binding issued by Kandev for a retained subject
+  string item_id = 2; // immutable within this authenticated collector namespace
+  string source_record_id = 3; // source-local record reference; not a work identity
+  string source_version = 4;
+  int64 revision = 5; // starts at 1; increases for each changed payload
+  string payload_digest = 6; // sha256:<lowercase hex> of deterministic protobuf bytes with this field cleared; Host verifies
+  optional string supersedes_item_id = 7; // same-collector supersession only
+  optional string source_set_id = 8;
+  optional int64 source_set_revision = 9;
+  UsageWorkIdentityV1 work_identity = 10;
+  optional string model_id = 11;
+  optional string model_provider = 12;
+  optional string agent_client = 13;
+  optional string serving_platform = 14;
+  map<string, string> raw_source_labels = 15; // non-sensitive labels only
+  UsageTokenAmountsV1 tokens = 16;
+  UsageTokenSemanticsV1 token_semantics = 17;
+  UsageCostV1 cost = 18;
+  UsageCoverageV1 coverage = 19;
+  UsageObservationQualityV1 quality = 20;
+  UsageSegmentIdentityV1 segment = 21; // schema 2 required; explicit disjoint source partition
+}
+
+message UsageSegmentIdentityV1 {
+  string decomposition_id = 1; // source-local alternative partitioning; independent of binding and coverage
+  string segment_id = 2; // immutable member lineage; independent of model/provider labels
+}
+
+message UsageObservationTombstoneV1 {
+  string subject_binding = 1;
+  string item_id = 2;
+  int64 revision = 3; // must be newer than the active item revision
+  string payload_digest = 4; // sha256:<lowercase hex> of deterministic protobuf bytes with this field cleared; Host verifies
+}
+
+message UsageCompleteSetRevisionV1 {
+  string subject_binding = 1;
+  string set_id = 2;
+  int64 revision = 3; // starts at 1; increases for each changed set
+  string payload_digest = 4; // sha256:<lowercase hex> of binding, set ID, revision, and sorted item IDs
+}
+
+message ReportUsageObservationsV1Request {
+  uint32 schema_version = 1;
+  repeated UsageObservationV1 observations = 2;
+  repeated UsageObservationTombstoneV1 tombstones = 3;
+  UsageCompleteSetRevisionV1 complete_set_revision = 4;
+}
+
+message UsageObservationSourceV1 {
+  string collector_namespace = 1; // Host-assigned provenance
+  string item_id = 2;
+  string actor_attribution_status = 3; // Host-derived status for this metric source
+}
+
+message UsageSelectionProvenanceV1 {
+  UsageObservationSourceV1 token_source = 1;
+  UsageObservationSourceV1 cost_source = 2;
+}
+
+message UsageObservationWriteResultV1 {
+  string operation = 1; // observation | tombstone | complete_set
+  string item_id = 2;
+  string status = 3; // accepted | unchanged | stale | conflict | rejected | unsupported_version
+  string error = 4;
+  int64 current_revision = 5;
+  string current_digest = 6;
+  UsageObservationV1 current_observation = 7;
+  string accepted_at = 8; // Host-assigned RFC3339 collection time
+  string actor_attribution_status = 9; // Host-derived; never accepted from the collector
+  string work_identity_status = 10; // proven | unproven | ambiguous
+  UsageSelectionProvenanceV1 selection = 11;
+}
+
+message ReportUsageObservationsV1Response {
+  string status = 1; // accepted | partial | unsupported_version
+  uint32 supported_schema_version = 2;
+  string collector_namespace = 3; // Host-assigned, never supplied by the caller
+  repeated UsageObservationWriteResultV1 results = 4;
+}
+
+message UsageOwnershipPriorSourceV1 {
+  uint64 source_order_rank = 1;
+  string source_fingerprint = 2;
+  string reader_semantics_version = 3;
+  int64 source_revision = 4;
+}
+
+message UsageCollectionTargetV1 {
+  string subject_binding = 1; // durable, opaque correction/admission authority
+  string task_id = 2;
+  optional string session_id = 3;
+  optional string external_session_id = 4; // supported execution/source context only
+  string subject_kind = 5; // task | session
+  string actor_attribution_status = 6; // Host-derived; actor identities are not exposed here
+  optional string session_started_at = 7;
+  optional string session_ended_at = 8;
+  optional string coverage_start = 9;
+  optional string coverage_end = 10;
+  string source_scope_status = 11; // eligible | mixed | unknown; only eligible permits aggregate collection
+  bytes ownership_source_handle = 12; // Host-issued opaque HMAC; may be present when source IDs are redacted
+  UsageOwnershipPriorSourceV1 prior_ownership_source = 13; // Prior committed source metadata; contains no external identifier
+}
+
+message ListUsageCollectionTargetsV1Request {
+  string workspace_id = 1;
+  int32 limit = 2;
+  string snapshot_id = 3;
+  string cursor = 4;
+  UsageCollectionCurrentTargetQueryV1 current_target = 5;
+  bool validate_snapshot_only = 6; // Read and authorize an existing snapshot without returning targets or changing grants.
+  string snapshot_retention_role = 7; // import_pending | import_current | reconciliation; empty snapshots are ephemeral.
+  bool release_snapshot_retention = 8; // Release the named role only when it still references snapshot_id.
+}
+
+message UsageCollectionCurrentTargetQueryV1 {
+  string task_id = 1;
+  string session_id = 2;
+  string external_session_id = 3;
+  string subject_binding = 4;
+}
+
+message ListUsageCollectionTargetsV1Response {
+  repeated UsageCollectionTargetV1 items = 1;
+  string snapshot_id = 2;
+  int64 snapshot_upper_bound = 3;
+  string next_cursor = 4;
+  bool has_more = 5;
+  bool preparing = 6; // bounded durable preparation; no snapshot/items/cursor until false
+  bool current_target = 7; // acknowledgement required even for an empty point result
+  bool snapshot_retention_applied = 8; // explicit acknowledgement for role pin/retain/release requests.
+}
+
+enum UsageOwnershipSourceOperationV1 {
+  USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED = 0;
+  USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE = 1; // unchanged or currently ineligible; carries no claim chunks
+  USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE = 2; // complete replacement for one verified source
+  USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE = 3; // explicit retirement with a matching prior source revision
+}
+
+enum UsageOwnershipCostSourceV1 {
+  USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED = 0;
+  USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN = 1;
+  USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED = 2;
+  USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED = 3;
+}
+
+message BeginUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string workspace_id = 2;
+  string target_snapshot_id = 3;
+  int64 target_snapshot_upper_bound = 4;
+  string request_id = 5; // client-generated stable retry identity for a lost Begin acknowledgement
+  bool reconstruct_legacy_observations = 6; // true only for an explicit historical import reconstruction
+}
+
+message BeginUsageOwnershipGenerationV1Response {
+	string status = 1; // accepted | legacy_reconstruction_required | unsupported_version | generation_overflow | source_overflow | scope_changed | rejected
+  uint32 supported_schema_version = 2;
+  string generation_id = 3; // Host-issued opaque generation identity
+  bytes namespace_key = 4; // private 32-byte key; never supplied by a collector or written to logs
+  int64 base_scope_generation = 5; // ownership generation, distinct from usage scope work_version
+  uint32 max_claims_per_chunk = 6;
+  uint32 max_chunk_bytes = 7;
+  uint32 max_manifest_sources_per_page = 8;
+  uint32 max_manifest_pages = 9;
+  uint64 max_manifest_sources = 10; // source-binding manifest rows, including aliases
+  uint64 max_generation_chunks = 11;
+  uint64 max_generation_bytes = 12;
+  uint32 max_manifest_page_bytes = 13;
+  bool legacy_reconstruction_required = 14; // accepted generation must replace old unowned observations
+}
+
+message UsageOwnershipSourceManifestV1 {
+  bytes source_handle = 1; // 32-byte HMAC of the source transcript identity
+  string subject_binding = 2; // Host-issued retained binding
+  uint64 source_order_rank = 3; // zero-based rank in the complete verified inventory
+  string source_fingerprint = 4; // opaque source metadata fingerprint; contains no path
+  string reader_semantics_version = 5;
+  UsageOwnershipSourceOperationV1 operation = 6;
+  uint64 expected_claim_count = 7;
+  uint32 expected_chunk_count = 8;
+  int64 expected_prior_source_revision = 9; // zero for a new source
+  repeated UsageOwnershipDayRangeV1 daily_coverage = 10; // inclusive source-calendar intervals; omitted for preserve/retire
+}
+
+message UsageOwnershipDayRangeV1 {
+  string start_day = 1; // inclusive YYYY-MM-DD in source_timezone
+  string end_day = 2; // inclusive YYYY-MM-DD in source_timezone
+  string source_timezone = 3; // IANA timezone for these source-calendar days
+}
+
+message StageUsageOwnershipManifestV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  uint32 page_index = 3; // zero-based; pages may arrive out of order
+  repeated UsageOwnershipSourceManifestV1 sources = 4;
+  bytes page_digest = 5; // SHA-256 of deterministic protobuf bytes with this field cleared
+}
+
+message StageUsageOwnershipManifestV1Response {
+	string status = 1; // accepted | unsupported_version | conflict | source_overflow | authorization_changed
+  uint32 supported_schema_version = 2;
+  uint32 accepted_page_index = 3;
+}
+
+message UsageOwnershipCostV1 {
+  optional double exact_usd = 1; // lossless IEEE-754 contribution; presence distinguishes unknown from known zero
+  UsageOwnershipCostSourceV1 source = 2;
+  optional string price_version = 3;
+  bool price_coverage_complete = 4;
+}
+
+message UsageOwnershipClaimV1 {
+  uint64 source_ordinal = 1;
+  uint64 message_count = 2; // keyless aggregates may represent multiple independent occurrences
+  bool key_present = 3; // false is distinct from a present empty dedup key
+  bytes key_digest = 4; // 32-byte HMAC when key_present, otherwise empty
+  string model_group = 5;
+  string raw_model_id = 6;
+  string model_provider = 7;
+  string client = 8;
+  optional string source_day = 9;
+  bool undated = 10;
+  UsageTokenAmountsV1 tokens = 11;
+  UsageOwnershipCostV1 cost = 12;
+  optional string service_tier = 13;
+  string source_timezone = 14; // IANA timezone for source_day; empty only when undated
+}
+
+message StageUsageOwnershipClaimsV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  bytes source_handle = 3;
+  uint32 chunk_index = 4; // zero-based within this source binding; chunks may precede the manifest and arrive out of order
+  bytes chunk_digest = 5; // SHA-256 of deterministic protobuf bytes with this field cleared
+  repeated UsageOwnershipClaimV1 claims = 6;
+  string subject_binding = 7; // Host-issued owner membership for this transcript
+}
+
+message StageUsageOwnershipClaimsV1Response {
+	string status = 1; // accepted | unsupported_version | conflict | generation_overflow | authorization_changed
+  uint32 supported_schema_version = 2;
+  bytes source_handle = 3;
+  uint32 accepted_chunk_index = 4;
+  string subject_binding = 5;
+}
+
+// Seal validates a complete inventory and durably records its receipt. A
+// sealed generation remains private until the ownership publisher commits it.
+message SealUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+  uint32 manifest_page_count = 3;
+  uint64 source_count = 4; // unique transcript handles; binding manifest rows are counted from pages
+  bytes manifest_digest = 5; // SHA-256 over ordered page indexes and page digests
+}
+
+message UsageOwnershipGenerationReceiptV1 {
+  string generation_id = 1;
+  string receipt_id = 2; // durable opaque acknowledgement identity
+  string state = 3; // sealed | pending | committed | rejected | aborted; only committed is visible
+  int64 base_scope_generation = 4;
+  optional int64 published_scope_generation = 5; // set only after atomic publication succeeds
+  bytes manifest_digest = 6;
+  optional string created_at = 7;
+  optional string completed_at = 8;
+}
+
+message SealUsageOwnershipGenerationV1Response {
+	string status = 1; // sealed | committed | unsupported_version | incomplete | generation_overflow | source_overflow | scope_changed
+  uint32 supported_schema_version = 2;
+  UsageOwnershipGenerationReceiptV1 receipt = 3;
+}
+
+message GetUsageOwnershipGenerationReceiptV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+}
+
+message GetUsageOwnershipGenerationReceiptV1Response {
+  string status = 1; // found | not_found | unsupported_version | authorization_changed | erased
+  uint32 supported_schema_version = 2;
+  UsageOwnershipGenerationReceiptV1 receipt = 3;
+}
+
+message AbortUsageOwnershipGenerationV1Request {
+  uint32 schema_version = 1;
+  string generation_id = 2;
+}
+
+message AbortUsageOwnershipGenerationV1Response {
+  string status = 1; // aborted | already_aborted | sealed | committed | unsupported_version | not_found
+  uint32 supported_schema_version = 2;
+}
+
 // ── Messages (conversation content) ──────────────────────────────────────────
 // One user/agent message in a session's transcript. content has kandev's
 // injected <kandev-system> blocks stripped; raw system content is never sent.
@@ -2288,6 +3034,7 @@ message Message {
   string content = 6;     // <kandev-system> blocks stripped
   string type = 7;        // "message" default; see MessageType
   string created_at = 8;  // RFC3339
+  string source = 9;      // persisted metadata.source only, e.g. "plugin:<id>"; empty when absent
 }
 message MessageFilter {
   repeated string session_ids = 1; // empty → not constrained by session
@@ -2351,6 +3098,9 @@ message Interaction {
   bool agent_disconnected = 13;
   string created_at = 14; // RFC3339
   string updated_at = 15; // RFC3339
+  // Set on an interaction resolved through a receipt minted for a linked
+  // Kandev user: that user and the external surface.
+  InteractionActor resolved_by = 16;
 }
 message InteractionFilter {
   repeated string session_ids = 1; // empty → not constrained by session
@@ -2436,6 +3186,7 @@ message CreateTaskRequest {
   google.protobuf.Struct metadata = 10; // plugin namespace only; host reserves source.
   // One of critical, high, medium, or low; empty defaults to medium.
   string priority = 11;
+  optional string project_id = 12;
 }
 message PluginTaskRepository {
   string repository_id = 1; // existing Kandev repository, or empty with remote below
@@ -2914,4 +3665,104 @@ message GetAutomationRunExactRequest {
 message GetAutomationRunExactResponse {
   AutomationRunObservation item = 1;
   HostReadReceipt receipt = 2;
+}
+message SessionTurnObservation {
+  string turn_id = 1;
+  string session_id = 2;
+  string started_at = 3;
+  optional string completed_at = 4;
+}
+message ListSessionTurnsExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  // Exactly one of task_id or session_id selects the retained turn scope.
+  string task_id = 3;
+  string session_id = 4;
+  // started_from is inclusive; started_before is exclusive. UTC RFC3339.
+  optional string started_from = 5;
+  optional string started_before = 6;
+  ExactReadPage page = 7;
+}
+message ListSessionTurnsExactResponse {
+  repeated SessionTurnObservation items = 1;
+  ExactReadPageInfo page_info = 2;
+}
+
+message LiveUsageSource {
+  // One of eligible, no_transcript, or ineligible.
+  string status = 1;
+  // Supplied only for an eligible source.
+  string transcript_id = 2;
+}
+
+// Private verified-claims exchange (auth_contract = 2). Requests carry only
+// typed host protocol fields; responses return either a typed success result
+// or a sanitized error code, never tokens, cookies, secrets or headers.
+message StartAuthV2Request {
+  uint32 version = 1;
+  string binding = 2;
+  uint64 revision = 3;
+  string attempt = 4;
+  string issuer = 5;
+  string client_id = 6;
+  string redirect_uri = 7;
+  string state = 8;
+  string nonce = 9;
+  string group_claim = 10;
+}
+
+message StartAuthV2Success {
+  string attempt = 1;
+  string authorization_url = 2;
+}
+
+message AuthV2Error {
+  string error = 1;
+}
+
+message StartAuthV2Response {
+  oneof result {
+    StartAuthV2Success success = 1;
+    AuthV2Error error = 2;
+  }
+}
+
+message FinishAuthV2Request {
+  uint32 version = 1;
+  string binding = 2;
+  uint64 revision = 3;
+  string attempt = 4;
+  string state = 5;
+  string code = 6;
+}
+
+enum AuthV2GroupSetStatus {
+  AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED = 0;
+  AUTH_V2_GROUP_SET_STATUS_COMPLETE = 1;
+  AUTH_V2_GROUP_SET_STATUS_PARTIAL = 2;
+  AUTH_V2_GROUP_SET_STATUS_OVERAGE = 3;
+  AUTH_V2_GROUP_SET_STATUS_PAGINATION = 4;
+}
+
+message AuthV2GroupSet {
+  AuthV2GroupSetStatus status = 1;
+  repeated string values = 2;
+}
+
+message FinishAuthV2Success {
+  uint32 version = 1;
+  string attempt = 2;
+  string issuer = 3;
+  string subject = 4;
+  string email = 5;
+  bool email_verified = 6;
+  string display_name = 7;
+  AuthV2GroupSet groups = 8;
+}
+
+message FinishAuthV2Response {
+  oneof result {
+    FinishAuthV2Success success = 1;
+    AuthV2Error error = 2;
+  }
 }

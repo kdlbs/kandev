@@ -15,7 +15,7 @@ import (
 const (
 	taskEnvironmentRepoStatusActive  = "active"
 	taskEnvironmentRepoStatusFailed  = "failed"
-	taskEnvironmentRepoStatusDeleted = "deleted"
+	taskEnvironmentRepoStatusDeleted = models.TaskEnvironmentRepoStatusDeleted
 )
 
 // validateReuseEnvironmentInventory proves that every repository/branch slot
@@ -29,6 +29,9 @@ func (e *Executor) validateReuseEnvironmentInventory(ctx context.Context, req *L
 func (e *Executor) validateReuseEnvironmentInventoryWithIdentity(
 	ctx context.Context, req *LaunchAgentRequest, env *models.TaskEnvironment, preserveCanonicalIdentity bool,
 ) error {
+	if env != nil && env.IsRetired() {
+		return fmt.Errorf("%w: task environment is retained as inactive history", models.ErrWorkspaceReuseUnsafe)
+	}
 	if !req.WorkspaceReuseRequired || env == nil || env.ID == "" || e.repo == nil {
 		return nil
 	}
@@ -226,7 +229,8 @@ func matchingCanonicalEnvironmentRepoRows(spec RepoSpec, rows []*models.TaskEnvi
 
 func canonicalEnvironmentRepoRowEligible(row *models.TaskEnvironmentRepo, useWorktree bool) bool {
 	return row != nil && row.DeletedAt == nil && row.Status != taskEnvironmentRepoStatusFailed &&
-		row.Status != taskEnvironmentRepoStatusDeleted && (!useWorktree || row.WorktreeID != "")
+		row.Status != taskEnvironmentRepoStatusDeleted && row.Status != models.TaskEnvironmentRepoStatusDetached &&
+		(!useWorktree || row.WorktreeID != "")
 }
 
 // pinDirtyCloneRelocationToSelectedWorktrees keeps an explicitly relocated
@@ -420,7 +424,11 @@ func (e *Executor) reuseExistingEnvironment(ctx context.Context, req *LaunchAgen
 // executor. Clearing it makes local execution fall back to RepositoryPath and
 // makes worktree execution materialize through its normal preparer.
 func prepareExecutorTransition(req *LaunchAgentRequest, env *models.TaskEnvironment) bool {
-	if req == nil || env == nil || env.ExecutorType == "" || env.ExecutorType == req.ExecutorType {
+	if req == nil || env == nil || req.ExecutorType == "" {
+		return false
+	}
+	environmentType, known := env.EffectiveExecutorType()
+	if !known || string(environmentType) == req.ExecutorType {
 		return false
 	}
 	req.WorkspacePath = ""
@@ -581,6 +589,7 @@ func topLevelLaunchRepoSpec(req *LaunchAgentRequest) (RepoSpec, bool) {
 		RepositoryURL:              req.RepositoryURL,
 		RepoName:                   req.RepoName,
 		BaseBranch:                 req.BaseBranch,
+		BaseBranchFallbackPolicy:   req.BaseBranchFallbackPolicy,
 		IntegrationRef:             req.IntegrationRef,
 		DefaultBranch:              req.DefaultBranch,
 		CheckoutBranch:             req.CheckoutBranch,
@@ -600,15 +609,31 @@ func topLevelLaunchRepoSpec(req *LaunchAgentRequest) (RepoSpec, bool) {
 	}, true
 }
 
+// topLevelBranchIdentitySlug derives the branch slot key for a top-level
+// launch. A required-reuse Local or Local PC launch with no checkout or base
+// branch keeps whatever branch is already on disk, so the repository default
+// branch cannot name its slot. Every other launch falls back to the default.
 func topLevelBranchIdentitySlug(req *LaunchAgentRequest) string {
 	branch := req.CheckoutBranch
 	if branch == "" {
 		branch = req.BaseBranch
 	}
+	if branch == "" && topLevelLocalReuseKeepsCheckoutBranch(req) {
+		return ""
+	}
 	if branch == "" {
 		branch = req.DefaultBranch
 	}
 	return worktree.SanitizeBranchSlug(branch)
+}
+
+// topLevelLocalReuseKeepsCheckoutBranch reports whether a required-reuse Local
+// or Local PC launch keeps the checkout already on disk. Its branch identity
+// is untracked until an explicit checkout or base branch names one.
+func topLevelLocalReuseKeepsCheckoutBranch(req *LaunchAgentRequest) bool {
+	return req.WorkspaceReuseRequired && !req.UseWorktree &&
+		models.IsLocalWorkspaceExecutorType(req.ExecutorType) &&
+		req.CheckoutBranch == "" && req.BaseBranch == ""
 }
 
 func launchRepoBranchIdentitySlug(spec RepoSpec) string {
@@ -777,6 +802,10 @@ func executorRunningMatchesEnvironment(running *models.ExecutorRunning, env *mod
 }
 
 func applyExecutorRunningMetadata(req *LaunchAgentRequest, running *models.ExecutorRunning) {
+	runtimeEnvironmentID, _ := running.Metadata[lifecycle.MetadataKeyTaskEnvironmentID].(string)
+	if req.TaskEnvironmentID != "" && runtimeEnvironmentID != "" && runtimeEnvironmentID != req.TaskEnvironmentID {
+		return
+	}
 	// A workspace can be shared across task sessions, but native execution
 	// identity is valid only for the exact non-empty session that created it.
 	requestIsKubernetes := models.ExecutorType(req.ExecutorType) == models.ExecutorTypeKubernetes

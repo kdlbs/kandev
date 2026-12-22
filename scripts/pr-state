@@ -8,11 +8,11 @@
 #
 # Raw output:
 #   JSON object with:
-#   - pr: { number, branch, is_cross_repository, base_ref_name, base_head_oid,
+#   - pr: { number, url, branch, is_cross_repository, base_ref_name, base_head_oid,
 #       base_target_oid, merge_base_oid, base_advanced_since_head, head_repository_owner,
 #       head_repository_name, head_ref_name, head_ref_oid, maintainer_can_modify }
 #   - since: { head_oid, committed_at } or null
-#   - merge_state: { state, mergeable, mergeStateStatus, reviewDecision, headRefOid } or null
+#   - merge_state: { state, isDraft, mergeable, mergeStateStatus, reviewDecision, headRefOid } or null
 #   - checks: [{ type, name, workflow, status, conclusion, details_url, target_url, run_id, job_id }]
 #   - checks_head_sha: <SHA or null>
 #   - checks_snapshot_complete: <boolean>
@@ -35,7 +35,7 @@
 # Summary output (--summary):
 #   Includes closing-head merge_state, plus:
 #   JSON object with:
-#   - pr: { number, branch, is_cross_repository, base_ref_name, base_head_oid,
+#   - pr: { number, url, branch, is_cross_repository, base_ref_name, base_head_oid,
 #       base_target_oid, merge_base_oid, base_advanced_since_head, head_repository_owner,
 #       head_repository_name, head_ref_name, head_ref_oid, maintainer_can_modify }
 #   - since: { head_oid, committed_at } or null
@@ -58,7 +58,8 @@
 #       trusted_default_producer_exact_current_head_reviews,
 #       blocked_exact_current_head_reviews, blocked_exact_current_head_review_count,
 #       active_changes_requested, active_changes_requested_count, trusted_producer }
-#   - actionable_issue_comment_count: <N>
+#   - issue_comments: full bodies in the selected time window for manual triage, regardless of author
+#   - actionable_issue_comment_count: <N> (automated signals only)
 #   - summary_notes: [<short human-readable notes>]
 #   - errors: [{ source, message }]
 #
@@ -80,6 +81,7 @@
 # By default, comments/reviews/review threads are limited to items created after
 # the PR head commit. Checks are already scoped by GitHub to the current head.
 # Pass --all to include historical comments and reviews.
+# Set GH_REPO=OWNER/REPO to run outside a repository checkout.
 #
 # Requires: gh (authenticated), jq.
 
@@ -237,6 +239,11 @@ gh_json() {
     gh "$@" 2>"$GH_ERROR_FILE"
 }
 
+repo_view_json() {
+  local fields=$1
+  gh_json repo view ${GH_REPO:+"$GH_REPO"} --json "$fields"
+}
+
 emit_comment_json() {
   local comment_id=$1
   local repo_json
@@ -245,7 +252,7 @@ emit_comment_json() {
   local comment_json
   local comment_type
 
-  repo_json="$(gh_json repo view --json owner,name)"
+  repo_json="$(repo_view_json owner,name)"
   owner="$(jq -r '.owner.login // ""' <<<"$repo_json")"
   repo="$(jq -r '.name // ""' <<<"$repo_json")"
   if [[ -z "$owner" || -z "$repo" ]]; then
@@ -283,7 +290,7 @@ emit_job_log() {
   archive_file="$(mktemp)"
   log_file="$(mktemp)"
 
-  repo_json="$(gh_json repo view --json owner,name)" || {
+  repo_json="$(repo_view_json owner,name)" || {
     rm -f "$archive_file" "$log_file"
     printf 'failed to resolve repository identity\n' >&2
     return 1
@@ -387,7 +394,9 @@ extract_issue_comments_json() {
       created_at: (.createdAt // .created_at // null),
       url: (.url // null),
       actionable: (
-        (((.author.login // "unknown") == "github-actions") or ((.author.login // "unknown") == "github-actions[bot]"))
+        # Reviewers also publish verdicts as ordinary conversation comments.
+        ((.body // "") | test("(?im)^\\s*(?:\\|\\s*blockers?\\s*\\|\\s*[1-9][0-9]*\\s*\\||[*_]*verdict[*_: ]+\\s*(?:blocked|changes requested|must fix)\\b)"))
+        or (((.author.login // "unknown") == "github-actions") or ((.author.login // "unknown") == "github-actions[bot]"))
         and (
           (((.body // "") | contains("<!-- kandev-docs-cloudflare-preview -->")) | not)
           and
@@ -668,6 +677,7 @@ summarize_state_json() {
       unresolved_review_thread_count,
       filtered_review_thread_count,
       review_evidence,
+      issue_comments,
       actionable_issue_comment_count: ([.issue_comments[] | select(.actionable)] | length),
       unresolved_threads: [
         .review_threads[]
@@ -746,6 +756,7 @@ fetch_head_commit_json() {
           pullRequest(number: $pr) {
             headRefOid
             state
+            isDraft
             mergeable
             mergeStateStatus
             reviewDecision
@@ -764,7 +775,7 @@ fetch_head_commit_json() {
     jq -c '{
       head_oid: (.data.repository.pullRequest.headRefOid // .data.repository.pullRequest.commits.nodes[0].commit.oid // null),
       committed_at: (.data.repository.pullRequest.commits.nodes[0].commit.committedDate // null),
-      merge_state: (.data.repository.pullRequest | {state, mergeable, mergeStateStatus, reviewDecision, headRefOid})
+      merge_state: (.data.repository.pullRequest | {state, isDraft, mergeable, mergeStateStatus, reviewDecision, headRefOid})
     }'
 }
 
@@ -976,7 +987,7 @@ fetch_review_threads_nodes_json() {
 repo_owner=''
 repo_name=''
 default_branch_name=''
-if repo_json="$(gh_json repo view --json owner,name,defaultBranchRef)"; then
+if repo_json="$(repo_view_json owner,name,defaultBranchRef)"; then
   repo_owner="$(jq -r '.owner.login // ""' <<<"$repo_json")"
   repo_name="$(jq -r '.name // ""' <<<"$repo_json")"
   default_branch_name="$(jq -r '.defaultBranchRef.name // ""' <<<"$repo_json")"
@@ -997,6 +1008,7 @@ if pr_view_json="$(gh_json pr view "$PR" --json number,baseRefName,headRefName,h
   fi
   pr_json="$(jq -c '{
     number: .number,
+    url: .url,
     branch: (.headRefName // "unknown"),
     is_cross_repository: (if has("isCrossRepository") then .isCrossRepository else null end),
     base_ref_name: (.baseRefName // null),
@@ -1078,16 +1090,22 @@ if ! approval_required_runs_json="$(fetch_approval_required_runs_json "$repo_own
 fi
 
 since=''
-if [[ "$INCLUDE_ALL" != "1" && -n "$repo_owner" && -n "$repo_name" && -n "$resolved_pr_number" ]]; then
-  if since_json="$(fetch_head_commit_json "$repo_owner" "$repo_name" "$resolved_pr_number")"; then
-    since="$(jq -r '.committed_at // ""' <<<"$since_json")"
-    if [[ -z "$since" ]]; then
-      add_error "since" "head commit timestamp unavailable; including historical comments"
-      since_json='null'
+opening_head_oid=''
+if [[ -n "$repo_owner" && -n "$repo_name" && -n "$resolved_pr_number" ]]; then
+  if opening_head_json="$(fetch_head_commit_json "$repo_owner" "$repo_name" "$resolved_pr_number")"; then
+    opening_head_oid="$(jq -r '.head_oid // ""' <<<"$opening_head_json")"
+    if [[ "$INCLUDE_ALL" != "1" ]]; then
+      since="$(jq -r '.committed_at // ""' <<<"$opening_head_json")"
+      if [[ -n "$since" ]]; then
+        since_json="$opening_head_json"
+      else
+        add_error "since" "head commit timestamp unavailable; including historical comments"
+      fi
     fi
-  else
+  elif [[ "$INCLUDE_ALL" != "1" ]]; then
     add_error "since" "gh api graphql head commit failed; including historical comments"
-    since_json='null'
+  else
+    add_error "opening_head" "gh api graphql opening head commit failed"
   fi
 fi
 
@@ -1104,8 +1122,6 @@ if [[ -n "$repo_owner" && -n "$repo_name" && -n "$resolved_pr_number" ]]; then
 else
   add_error "reviews" "skipped: resolved PR identity unavailable"
 fi
-
-opening_head_oid="$(jq -r '.head_oid // ""' <<<"$since_json")"
 
 if [[ -n "$repo_owner" && -n "$repo_name" && -n "$resolved_pr_number" ]]; then
   if threads_nodes_json="$(fetch_review_threads_nodes_json "$repo_owner" "$repo_name" "$resolved_pr_number")"; then

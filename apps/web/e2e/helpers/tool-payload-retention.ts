@@ -4,12 +4,26 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { DatabaseSync } from "./node-sqlite";
 import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
-import type { ToolPayloadRetentionStatus } from "../../lib/types/tool-payload-retention";
+import type { CleanupSelection, DatabaseCleanupStatus } from "../../lib/types/database-cleanup";
 
+export const CLEANUP_API = "/api/v1/system/database/cleanup";
+/** Kept for callers that still name the retired compatibility endpoint. */
 export const RETENTION_API = "/api/v1/system/database/tool-payload-retention";
 export const RETENTION_ROUTE = "/settings/system/data-storage?tab=database";
 export const PAYLOAD_TEXT = "retention fixture output\n".repeat(1024);
 export const TOOL_COMMAND = "printf retention-fixture";
+
+export function defaultCleanupSelection(): CleanupSelection {
+  return {
+    scope: "finished_or_archived",
+    age: { value: 30, unit: "days" },
+    categories: [
+      { id: "tool_payloads", enabled: true },
+      { id: "historical_diffs", enabled: true },
+      { id: "cleanup_jobs", enabled: true },
+    ],
+  };
+}
 
 function fixtureDatabase(tmpDir: string) {
   if (!/^kandev-e2e-\d+-/.test(path.basename(tmpDir))) {
@@ -117,124 +131,81 @@ export function readRetentionMessage(tmpDir: string, messageId: string) {
   }
 }
 
-export async function retentionStatus(page: Page): Promise<ToolPayloadRetentionStatus> {
-  const response = await page.request.get(RETENTION_API);
+export async function cleanupStatus(page: Page): Promise<DatabaseCleanupStatus> {
+  const response = await page.request.get(CLEANUP_API);
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
 }
 
 export async function resetRetention(page: Page) {
-  const { policy } = await retentionStatus(page);
-  const response = await page.request.put(RETENTION_API, {
-    data: { ...policy, enabled: false, age: { value: 3, unit: "months" } },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-}
-
-export async function seedRetentionAnalysis(page: Page) {
-  const { policy } = await retentionStatus(page);
-  const accepted = await page.request.post(`${RETENTION_API}/analyze`, {
-    data: { age: policy.age },
-  });
-  const body = (await accepted.json()) as { operation_id?: string; code?: string };
-  expect(accepted.status(), JSON.stringify(body)).toBe(202);
-  const id = body.operation_id;
-  expect(id).toBeTruthy();
+  const status = await cleanupStatus(page);
+  if (status.active?.state === "running" && status.active.id) {
+    const cancelled = await page.request.post(`${CLEANUP_API}/cancel`, {
+      data: { operation_id: status.active.id },
+    });
+    if (!cancelled.ok()) {
+      const body = (await cancelled.json().catch(() => null)) as { code?: string } | null;
+      expect(cancelled.status()).toBe(409);
+      expect(["shrink_in_progress", "conflict"]).toContain(body?.code);
+    }
+  }
   await expect
     .poll(
       async () => {
-        const status = await retentionStatus(page);
-        return status.last_analysis?.id === id ? status.last_analysis.state : "pending";
+        const current = await cleanupStatus(page);
+        if (current.active?.state === "running" || current.run?.state === "running") {
+          return "running";
+        }
+        return "idle";
       },
-      { timeout: 30_000 },
+      { timeout: 60_000, message: "Waiting for cleanup reset to settle" },
     )
-    .toBe("succeeded");
-}
-
-export async function failNextRetentionStatusRead(page: Page) {
-  const pattern = `**${RETENTION_API}`;
-  let reads = 0;
-  await page.route(pattern, async (route) => {
-    if (route.request().method() !== "GET") {
-      await route.continue();
-      return;
-    }
-    reads += 1;
-    if (reads === 1) {
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "persistence_unavailable" }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-  return async () => page.unroute(pattern);
-}
-
-export async function reloadRetentionWithFakeClock(page: Page) {
-  await page.clock.install();
-  await page.reload();
-  await expect(page.getByTestId("tool-payload-enabled")).toBeVisible();
-}
-
-export async function recoverRetentionStatusPolling(page: Page, preserveError = false) {
-  const failed = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === RETENTION_API &&
-      response.request().method() === "GET" &&
-      response.status() === 503,
-  );
-  await page.clock.runFor(30_000);
-  await failed;
-  const error = page.getByTestId("tool-payload-error");
-  await expect(error).toBeVisible();
-  await expect(error).toContainText("Current status is unavailable");
-  await expect(page.getByTestId("tool-payload-estimate")).toContainText("Completed");
-  if (!preserveError) {
-    await expect(error).not.toContainText("operation could not complete");
-  }
-
-  const recovered = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === RETENTION_API &&
-      response.request().method() === "GET" &&
-      response.status() === 200,
-  );
-  await page.clock.runFor(30_000);
-  await recovered;
-  if (preserveError) {
-    await expect(error).toContainText("operation could not complete");
-    await expect(error).not.toContainText("Current status is unavailable");
-  } else {
-    await expect(error).toHaveCount(0);
+    .toBe("idle");
+  const current = await cleanupStatus(page);
+  if (current.schedule?.enabled) {
+    const response = await page.request.put(`${CLEANUP_API}/schedule`, {
+      data: { revision: current.schedule.revision, enabled: false },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
   }
 }
 
-export async function failRetentionAnalysis(page: Page, touch = false) {
-  const pattern = `**${RETENTION_API}/analyze`;
-  await page.route(pattern, async (route) => {
-    if (route.request().method() === "POST") {
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "persistence_unavailable" }),
-      });
-      return;
+export async function withRetentionPolicyRestore<T>(page: Page, operation: () => Promise<T>) {
+  const before = (await cleanupStatus(page)).schedule;
+  let operationFailed = false;
+  let operationError: unknown;
+  try {
+    return await operation();
+  } catch (error) {
+    operationFailed = true;
+    operationError = error;
+    throw error;
+  } finally {
+    try {
+      const current = await cleanupStatus(page);
+      const revision = current.schedule?.revision ?? 0;
+      const data = before?.enabled
+        ? {
+            revision,
+            enabled: true,
+            scope: before.scope,
+            age: before.age,
+            categories: before.categories,
+            backup_choice: before.backup_choice,
+          }
+        : { revision, enabled: false };
+      const restored = await page.request.put(`${CLEANUP_API}/schedule`, { data });
+      expect(restored.ok(), await restored.text()).toBe(true);
+    } catch (restorationError) {
+      if (operationFailed) {
+        throw new AggregateError(
+          [operationError, restorationError],
+          "Cleanup operation and schedule restoration failed",
+        );
+      }
+      throw restorationError;
     }
-    await route.continue();
-  });
-  const failed = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === `${RETENTION_API}/analyze` &&
-      response.request().method() === "POST" &&
-      response.status() === 503,
-  );
-  await press(page.getByTestId("tool-payload-analyze"), touch);
-  await failed;
-  await expect(page.getByTestId("tool-payload-error")).toBeVisible();
-  return async () => page.unroute(pattern);
+  }
 }
 
 export async function press(locator: Locator, touch = false) {
@@ -242,74 +213,7 @@ export async function press(locator: Locator, touch = false) {
   else await locator.click();
 }
 
-export async function analyzeRetention(page: Page, touch = false) {
-  const accepted = page.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === `${RETENTION_API}/analyze` && r.request().method() === "POST",
-  );
-  await press(page.getByTestId("tool-payload-analyze"), touch);
-  const response = await accepted;
-  expect(response.status()).toBe(202);
-  const { operation_id: id } = await response.json();
-  await expect
-    .poll(
-      async () => {
-        const status = await retentionStatus(page);
-        return status.last_analysis?.id === id ? status.last_analysis.state : "pending";
-      },
-      { timeout: 30_000 },
-    )
-    .toBe("succeeded");
-  await expect(page.getByTestId("tool-payload-estimate")).toContainText("Completed");
-}
-
-export async function activateRetention(page: Page, choice: "backup" | "skip", touch = false) {
-  await press(page.locator('label[for="tool-payload-enabled"]'), touch);
-  await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
-  await expect(page.getByTestId("tool-payload-backup")).not.toBeChecked();
-  await expect(page.getByTestId("tool-payload-skip")).not.toBeChecked();
-  const choiceTarget = page.getByTestId(`tool-payload-${choice}`).locator("..");
-  if (touch) await expectTouchTarget(choiceTarget);
-  await press(choiceTarget, touch);
-  if (touch)
-    await expectTouchTarget(page.getByRole("button", { name: "Save changes", exact: true }));
-  const saved = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === RETENTION_API && r.request().method() === "PUT",
-  );
-  await press(page.getByRole("button", { name: "Save changes", exact: true }), touch);
-  const response = await saved;
-  expect(response.ok(), await response.text()).toBe(true);
-  expect(response.request().postDataJSON()).toMatchObject({ enabled: true, backup_choice: choice });
-  await expect
-    .poll(async () => (await retentionStatus(page)).policy.enabled, { timeout: 30_000 })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByTestId("tool-payload-enabled")).toBeChecked();
-}
-
-export async function runRetention(page: Page, touch = false) {
-  const accepted = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === `${RETENTION_API}/run` && r.request().method() === "POST",
-  );
-  await expect(page.getByTestId("tool-payload-run")).toBeEnabled();
-  await press(page.getByTestId("tool-payload-run"), touch);
-  const response = await accepted;
-  expect(response.status()).toBe(202);
-  const { operation_id: id } = await response.json();
-  await expect
-    .poll(
-      async () => {
-        const status = await retentionStatus(page);
-        return status.last_run?.id === id ? status.last_run.state : "pending";
-      },
-      { timeout: 30_000 },
-    )
-    .toBe("succeeded");
-  await expect(page.getByTestId("tool-payload-last-run")).toContainText("Completed");
-}
-
 export async function expectTouchTarget(locator: Locator) {
-  // Center the control clear of the sticky settings header and Save bar.
   await locator.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   const bounds = await locator.boundingBox();
   expect(bounds).not.toBeNull();
@@ -322,4 +226,74 @@ export async function expectTouchTarget(locator: Locator) {
       return box.left >= 0 && box.right <= innerWidth && (hit === el || el.contains(hit));
     }),
   ).toBe(true);
+}
+
+export async function analyzeRetention(page: Page, touch = false) {
+  const analyze = page.getByTestId("database-cleanup-analyze");
+  await expect(analyze).toBeEnabled({ timeout: 15_000 });
+  const accepted = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `${CLEANUP_API}/analyze` &&
+      response.request().method() === "POST",
+  );
+  await press(analyze, touch);
+  const response = await accepted;
+  expect(response.status(), await response.text()).toBe(202);
+  const { operation_id: id } = (await response.json()) as { operation_id: string };
+  await expect
+    .poll(
+      async () => {
+        const status = await cleanupStatus(page);
+        if (status.last?.id === id) return status.last.state;
+        if (status.active?.id === id) return status.active.state;
+        return "pending";
+      },
+      { timeout: 30_000 },
+    )
+    .toMatch(/succeeded|partial/);
+  await expect(page.getByTestId("database-cleanup-review")).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId("database-cleanup-selected-estimate")).toBeVisible();
+  return id;
+}
+
+export async function activateRetention(page: Page, choice: "backup" | "skip", touch = false) {
+  const review = page.getByTestId("database-cleanup-review");
+  await expect(review).toBeEnabled({ timeout: 15_000 });
+  await press(review, touch);
+  const dialog = page
+    .locator('[data-testid="cleanup-review-dialog"], [data-testid="cleanup-review-drawer"]')
+    .first();
+  await expect(dialog).toBeVisible();
+  if (choice === "skip") {
+    const backup = dialog.getByTestId("cleanup-review-backup");
+    await expect(backup).toHaveAttribute("aria-checked", "true");
+    await press(backup, touch);
+    const acknowledgement = dialog.getByTestId("cleanup-review-skip-ack");
+    await expect(acknowledgement).toBeVisible();
+    await press(acknowledgement, touch);
+  }
+  const accepted = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `${CLEANUP_API}/runs` &&
+      response.request().method() === "POST",
+  );
+  await press(dialog.getByTestId("cleanup-review-confirm"), touch);
+  const response = await accepted;
+  expect(response.status(), await response.text()).toBe(202);
+  expect(response.request().postDataJSON()).toMatchObject({ backup_choice: choice });
+  const body = (await response.json()) as { operation_id: string; run_id?: string };
+  const runId = body.run_id ?? body.operation_id;
+  await expect
+    .poll(
+      async () => {
+        const status = await cleanupStatus(page);
+        return status.run?.id === runId ? status.run.state : "pending";
+      },
+      { timeout: 60_000, message: "Waiting for one-time cleanup run" },
+    )
+    .toMatch(/succeeded|partial|failed/);
+  await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible({ timeout: 15_000 });
+  const status = await cleanupStatus(page);
+  expect(status.run?.id).toBe(runId);
+  return status.run!;
 }

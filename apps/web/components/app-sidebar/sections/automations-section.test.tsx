@@ -1,14 +1,16 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Automation } from "@/lib/types/automation";
+import type { Automation, AutomationRun } from "@/lib/types/automation";
 import { LIVE_REFRESH_INTERVAL_MS } from "@/components/runs/use-live-refresh";
 
 const WORKSPACE_ID = "workspace-1";
 const AUTOMATION_ID = "automation-1";
 const AUTOMATIONS_SECTION = "automations";
 const OPEN_AUTOMATIONS = "Open automations";
-const EMPTY_ROW = "sidebar-automations-empty";
+const NEW_AUTOMATION = "New Automation";
+const NEW_AUTOMATION_LINK = "sidebar-new-automation";
+const NEW_AUTOMATION_HREF = `/settings/workspaces/${WORKSPACE_ID}/automations/new`;
 const COLLAPSED_SUMMARY = "sidebar-section-collapsed-summary";
 
 const mocks = vi.hoisted(() => ({
@@ -59,6 +61,14 @@ function mkAutomation(overrides: Partial<Automation> = {}): Automation {
     id: AUTOMATION_ID,
     workspace_id: WORKSPACE_ID,
     name: "Nightly drift",
+    description: "",
+    workflow_id: "",
+    workflow_step_id: "",
+    agent_profile_id: "",
+    executor_profile_id: "",
+    repository_ids: [],
+    prompt: "",
+    task_title_template: "",
     enabled: true,
     max_concurrent_runs: 1,
     last_triggered_at: null,
@@ -66,7 +76,23 @@ function mkAutomation(overrides: Partial<Automation> = {}): Automation {
     updated_at: "2026-07-01T00:00:00Z",
     triggers: [],
     ...overrides,
-  } as unknown as Automation;
+  };
+}
+
+function mkRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
+  return {
+    id: "run-failed",
+    automation_id: AUTOMATION_ID,
+    trigger_id: "",
+    trigger_type: "manual",
+    task_id: "",
+    status: "failed",
+    dedup_key: "",
+    trigger_data: {},
+    error_message: "",
+    created_at: new Date().toISOString(),
+    ...overrides,
+  };
 }
 
 function renderSection(collapsed = false) {
@@ -190,13 +216,14 @@ describe("AutomationsSection", () => {
     await waitFor(() => expect(screen.getByText("Paused.")).toBeTruthy());
   });
 
-  it("invites setup when the workspace has no automations", async () => {
+  it("offers creation alongside open automations when the workspace has none", async () => {
     mocks.listAutomations.mockResolvedValue([]);
 
     renderOpenSection();
 
-    const empty = await screen.findByTestId(EMPTY_ROW);
-    expect(empty.getAttribute("href")).toBe("/settings/automations");
+    const create = await screen.findByTestId(NEW_AUTOMATION_LINK);
+    expect(create.getAttribute("href")).toBe(NEW_AUTOMATION_HREF);
+    expect(create.textContent).toBe(NEW_AUTOMATION);
     expect(screen.getByRole("link", { name: OPEN_AUTOMATIONS }).getAttribute("href")).toBe(
       "/automations",
     );
@@ -222,13 +249,70 @@ describe("AutomationsSection", () => {
     await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledWith(WORKSPACE_ID));
     expect(mocks.listAutomationSummaries).not.toHaveBeenCalled();
   });
+});
 
+describe("AutomationsSection creation links", () => {
   it("follows the active workspace", async () => {
     mocks.activeWorkspaceId.current = "workspace-other";
 
-    renderSection();
+    renderOpenSection();
 
     await waitFor(() => expect(mocks.listAutomations).toHaveBeenCalledWith("workspace-other"));
+    expect(screen.getByRole("link", { name: NEW_AUTOMATION }).getAttribute("href")).toBe(
+      "/settings/workspaces/workspace-other/automations/new",
+    );
+  });
+
+  it("omits creation when no workspace is resolved", async () => {
+    mocks.activeWorkspaceId.current = undefined;
+
+    renderOpenSection();
+
+    await screen.findByRole("link", { name: OPEN_AUTOMATIONS });
+    expect(screen.queryByRole("link", { name: NEW_AUTOMATION })).toBeNull();
+  });
+
+  it("keeps one create link as definitions change", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.listAutomations.mockResolvedValue([]);
+    try {
+      renderOpenSection();
+      await act(async () => {});
+      const createLink = () => {
+        const links = screen.getAllByRole("link", { name: NEW_AUTOMATION });
+        expect(links).toHaveLength(1);
+        expect(links[0].getAttribute("href")).toBe(NEW_AUTOMATION_HREF);
+        return links[0];
+      };
+      const first = createLink();
+      const open = screen.getByRole("link", { name: OPEN_AUTOMATIONS });
+      expect(open.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      mocks.listAutomations.mockResolvedValue([mkAutomation()]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+      });
+      expect(screen.getByTestId(`sidebar-automation-${AUTOMATION_ID}`)).toBeTruthy();
+      createLink();
+
+      mocks.listAutomations.mockResolvedValue([
+        mkAutomation(),
+        mkAutomation({ id: "automation-2", name: "Second automation" }),
+      ]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+      });
+      createLink();
+
+      mocks.listAutomations.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
+      });
+      createLink();
+      expect(screen.getByRole("link", { name: OPEN_AUTOMATIONS })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -284,7 +368,7 @@ describe("AutomationsSection live running state", () => {
       });
       await waitFor(() => expect(mocks.listAutomationSummaries).toHaveBeenCalledTimes(3));
       expect(screen.queryByTestId(`sidebar-automation-running-${AUTOMATION_ID}`)).toBeNull();
-      expect(screen.getByText("Idle.")).toBeTruthy();
+      expect(screen.getByText("Succeeded.")).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -320,7 +404,7 @@ describe("AutomationsSection empty state", () => {
 
     const header = screen.getByRole("button", { name: "Automations" });
     expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByTestId(EMPTY_ROW)).toBeNull();
+    expect(screen.queryByTestId(NEW_AUTOMATION_LINK)).toBeNull();
   });
 });
 
@@ -387,7 +471,7 @@ describe("external definitions", () => {
       await act(async () => {});
       const section = document.getElementById("sidebar-section-automations");
       expect(section).not.toBeNull();
-      if (change === "create") expect(screen.getByTestId(EMPTY_ROW)).toBeTruthy();
+      if (change === "create") expect(screen.getByTestId(NEW_AUTOMATION_LINK)).toBeTruthy();
       else
         expect(screen.getByTestId(`sidebar-automation-${AUTOMATION_ID}`).textContent).toContain(
           "Nightly drift",
@@ -455,7 +539,7 @@ describe("external definitions lifecycle", () => {
     mocks.listAutomations.mockRejectedValueOnce(new Error("offline"));
     renderOpenSection();
     await act(async () => {});
-    expect(screen.getByTestId(EMPTY_ROW)).toBeTruthy();
+    expect(screen.getByTestId(NEW_AUTOMATION_LINK)).toBeTruthy();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS);
     });
@@ -532,4 +616,83 @@ describe("slow external definitions", () => {
       await act(async () => releases.forEach((resolve) => resolve([])));
     }
   });
+});
+
+// @covers AC-OFFICE-AUTOMATION-RUNS-001.9 AC-OFFICE-AUTOMATION-RUNS-001.19 AC-OFFICE-AUTOMATION-RUNS-001.21
+describe("newest outcome refresh", () => {
+  it("live failure becomes red with outcome before age and a newer success clears it without remount", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const createdAt = new Date(Date.now() - 4 * 60_000).toISOString();
+    const lastRun = mkRun({ created_at: createdAt });
+    mocks.listAutomationSummaries.mockResolvedValue([
+      {
+        automation_id: AUTOMATION_ID,
+        open_runs: 1,
+        last_run: { ...lastRun, status: "task_created" },
+      },
+    ]);
+    try {
+      renderOpenSection();
+      await screen.findByTestId(`sidebar-automation-running-${AUTOMATION_ID}`);
+      const row = screen.getByTestId(`sidebar-automation-${AUTOMATION_ID}`);
+      mocks.listAutomationSummaries.mockResolvedValue([
+        { automation_id: AUTOMATION_ID, open_runs: 0, last_run: lastRun },
+      ]);
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS));
+      expect(row.querySelector(".bg-red-500")).not.toBeNull();
+      expect(screen.getByTestId(`sidebar-automation-last-run-${AUTOMATION_ID}`).textContent).toBe(
+        "Failed, 4m ago",
+      );
+      expect(row.textContent).not.toContain("Idle");
+      mocks.listAutomationSummaries.mockResolvedValue([
+        {
+          automation_id: AUTOMATION_ID,
+          open_runs: 0,
+          last_run: {
+            ...lastRun,
+            id: "new-success",
+            status: "succeeded",
+            created_at: new Date(Date.now() - 2 * 60_000).toISOString(),
+          },
+        },
+      ]);
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_REFRESH_INTERVAL_MS));
+      expect(screen.getByTestId(`sidebar-automation-${AUTOMATION_ID}`)).toBe(row);
+      expect(row.querySelector(".bg-emerald-500")).not.toBeNull();
+      expect(row.textContent).not.toContain("Failed");
+      expect(row.textContent).toContain("Succeeded");
+      expect(screen.getByTestId(`sidebar-automation-last-run-${AUTOMATION_ID}`).textContent).toBe(
+        "2m ago",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // @covers AC-OFFICE-AUTOMATION-RUNS-001.20
+  it.each([
+    { enabled: false, openRuns: 0, status: "failed", activity: "Paused", outcome: "Failed" },
+    { enabled: true, openRuns: 1, status: "skipped", activity: "Running", outcome: "Skipped" },
+  ] as const)(
+    "keeps $activity separate from newest $outcome",
+    async ({ enabled, openRuns, status, activity, outcome }) => {
+      mocks.listAutomations.mockResolvedValue([mkAutomation({ enabled })]);
+      mocks.listAutomationSummaries.mockResolvedValue([
+        {
+          automation_id: AUTOMATION_ID,
+          open_runs: openRuns,
+          last_run: mkRun({ id: "newest", status }),
+        },
+      ]);
+      renderOpenSection();
+      await waitFor(() =>
+        expect(
+          screen.getByTestId(`sidebar-automation-last-run-${AUTOMATION_ID}`).textContent,
+        ).toContain(outcome),
+      );
+      const row = screen.getByTestId(`sidebar-automation-${AUTOMATION_ID}`);
+      expect(row.textContent).toContain(activity);
+      expect(row.querySelector(".bg-red-500")).toBeNull();
+    },
+  );
 });

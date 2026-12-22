@@ -20,11 +20,16 @@ type RepositoryIdentityInput struct {
 	ProviderOwner string
 	ProviderName  string
 	RemoteURL     string
+	// AllowInsecureHTTP admits a plain-HTTP provider origin for a
+	// manifest-owned plugin provider. It is ignored for GitHub and for empty
+	// provider identities.
+	AllowInsecureHTTP bool
 }
 
-// RepositoryIdentity is the canonical HTTPS identity used by issuers and the
-// credential broker.
+// RepositoryIdentity is the canonical scheme-scoped identity used by issuers
+// and the credential broker.
 type RepositoryIdentity struct {
+	Scheme     string
 	Host       string
 	Path       string
 	Owner      string
@@ -37,7 +42,8 @@ func ResolveRepositoryIdentity(input RepositoryIdentityInput) (RepositoryIdentit
 		if input.ProviderOwner == "" || input.ProviderName == "" {
 			return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "has no clone URL")
 		}
-		origin, err := trustedOrigin(input, "")
+		allowInsecureHTTP := input.AllowInsecureHTTP && pluginHTTPIdentityProvider(input.Provider)
+		origin, err := trustedOrigin(input, "", allowInsecureHTTP)
 		if err != nil {
 			return RepositoryIdentity{}, err
 		}
@@ -47,7 +53,7 @@ func ResolveRepositoryIdentity(input RepositoryIdentityInput) (RepositoryIdentit
 	if identity, ok := resolveE2ELocalIdentity(input); ok {
 		return identity, nil
 	}
-	remote, err := parseRemote(remoteURL)
+	remote, err := parseRemote(remoteURL, input.AllowInsecureHTTP, input.Provider)
 	if err != nil {
 		return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "must use a credential-free HTTPS or SSH clone URL")
 	}
@@ -55,17 +61,24 @@ func ResolveRepositoryIdentity(input RepositoryIdentityInput) (RepositoryIdentit
 }
 
 func resolveParsedRepositoryIdentity(input RepositoryIdentityInput, remote parsedRemote) (RepositoryIdentity, error) {
-	origin, err := trustedOrigin(input, remote.hostname)
+	allowInsecureHTTP := input.AllowInsecureHTTP && pluginHTTPIdentityProvider(input.Provider)
+	origin, err := trustedOrigin(input, remote.hostname, allowInsecureHTTP)
 	if err != nil {
 		return RepositoryIdentity{}, err
 	}
 	originURL, _ := url.Parse(origin)
-	if remote.isHTTPS {
-		if err := repoclone.ValidateHTTPSCloneOrigin(remote.canonicalURL, origin); err != nil {
+	if remote.scheme != "" {
+		if err := repoclone.ValidateCloneOrigin(remote.canonicalURL, origin, allowInsecureHTTP); err != nil {
 			return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "remote host conflicts with its provider origin")
 		}
-	} else if !strings.EqualFold(remote.hostname, originURL.Hostname()) {
-		return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "remote host conflicts with its provider origin")
+	} else {
+		// SSH never acquires a plain-HTTP transport identity.
+		if originURL.Scheme == repoclone.ProtocolHTTP {
+			return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "remote host conflicts with its provider origin")
+		}
+		if !strings.EqualFold(remote.hostname, originURL.Hostname()) {
+			return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "remote host conflicts with its provider origin")
+		}
 	}
 
 	canonicalPath, err := canonicalIdentityPath(input, remote.path)
@@ -76,7 +89,15 @@ func resolveParsedRepositoryIdentity(input RepositoryIdentityInput, remote parse
 	if err != nil {
 		return RepositoryIdentity{}, repositoryIdentityError(input.RepositoryID, "has an invalid clone path")
 	}
-	return RepositoryIdentity{Host: originURL.Host, Path: canonicalPath, Owner: owner, Repository: repository}, nil
+	return RepositoryIdentity{
+		Scheme: originURL.Scheme, Host: originURL.Host, Path: canonicalPath,
+		Owner: owner, Repository: repository,
+	}, nil
+}
+
+func pluginHTTPIdentityProvider(provider string) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	return provider != "" && provider != "github"
 }
 
 func canonicalIdentityPath(input RepositoryIdentityInput, remotePath string) (string, error) {
@@ -95,10 +116,10 @@ type parsedRemote struct {
 	hostname     string
 	path         string
 	canonicalURL string
-	isHTTPS      bool
+	scheme       string
 }
 
-func parseRemote(raw string) (parsedRemote, error) {
+func parseRemote(raw string, allowInsecureHTTP bool, provider string) (parsedRemote, error) {
 	value := strings.TrimSpace(raw)
 	if !hasSafeRemoteAuthority(value) {
 		return parsedRemote{}, fmt.Errorf("invalid clone URL authority")
@@ -115,11 +136,23 @@ func parseRemote(raw string) (parsedRemote, error) {
 		return parsedRemote{hostname: parsed.Hostname(), path: parsed.Path, canonicalURL: canonical}, nil
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" || parsed.User != nil ||
+	if err != nil || parsed.Host == "" || parsed.User != nil ||
 		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.Path == "" {
 		return parsedRemote{}, fmt.Errorf("invalid HTTPS clone URL")
 	}
-	return parsedRemote{hostname: parsed.Hostname(), path: parsed.Path, canonicalURL: "https://" + strings.ToLower(parsed.Host) + parsed.Path, isHTTPS: true}, nil
+	scheme := strings.ToLower(parsed.Scheme)
+	if !allowedRemoteScheme(scheme, allowInsecureHTTP, provider) {
+		return parsedRemote{}, fmt.Errorf("invalid HTTPS clone URL")
+	}
+	canonicalURL := scheme + "://" + strings.ToLower(parsed.Host) + parsed.Path
+	return parsedRemote{hostname: parsed.Hostname(), path: parsed.Path, canonicalURL: canonicalURL, scheme: scheme}, nil
+}
+
+func allowedRemoteScheme(scheme string, allowInsecureHTTP bool, provider string) bool {
+	if scheme == repoclone.ProtocolHTTPS {
+		return true
+	}
+	return scheme == repoclone.ProtocolHTTP && allowInsecureHTTP && pluginHTTPIdentityProvider(provider)
 }
 
 func validateSSHRemote(value string) error {
@@ -142,12 +175,12 @@ func validateSSHRemote(value string) error {
 	return nil
 }
 
-func trustedOrigin(input RepositoryIdentityInput, remoteHost string) (string, error) {
+func trustedOrigin(input RepositoryIdentityInput, remoteHost string, allowInsecureHTTP bool) (string, error) {
 	if host := strings.TrimSpace(input.ProviderHost); host != "" {
 		if !hasSafeProviderHostAuthority(host) {
 			return "", repositoryIdentityError(input.RepositoryID, "has an invalid provider host")
 		}
-		origin, err := repoclone.HTTPSProviderOrigin(host)
+		origin, err := repoclone.ProviderOrigin(host, allowInsecureHTTP)
 		if err != nil {
 			return "", repositoryIdentityError(input.RepositoryID, "has an invalid provider host")
 		}

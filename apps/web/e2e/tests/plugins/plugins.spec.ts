@@ -19,7 +19,7 @@
  *      (POST /api/plugins/install, multipart) — the backend extracts it to
  *      the worker's isolated `<KANDEV_HOME_DIR>/plugins/kandev-plugin-e2e/`
  *      and spawns it synchronously, so it comes back `active` in the same
- *      response. No signature was attached, so the unsigned badge shows.
+ *      response.
  *   2. Reload the SPA — the boot payload now carries the active plugin — and
  *      confirm its nav item, top-level route, `task-sidebar` slot, and
  *      `main-top-bar` slot render via the real `/api/plugins/:id/bundle`
@@ -51,6 +51,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { holdPluginInstallResponse } from "../../helpers/plugin-install";
 import { PluginMarketplaceReleaseFixture } from "../../helpers/plugin-marketplace-release";
 import { dwell, waitForHttp } from "../../helpers/causal-waits";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
   openInstallDialog,
   PACKAGE_PATH,
@@ -187,7 +188,7 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     apiClient,
     seedData,
     backend,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(90_000);
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       app_status_bar_enabled: true,
@@ -202,7 +203,13 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     const pluginRow = testPage.getByTestId(`plugin-row-${PLUGIN_ID}`);
     await expect(pluginRow).toBeVisible({ timeout: 15_000 });
     await expect(pluginRow.getByText("Active", { exact: true })).toBeVisible();
-    await expect(pluginRow.getByTestId("plugin-unsigned-badge")).toBeVisible();
+    await expect(pluginRow.getByTestId("plugin-unsigned-badge")).toHaveCount(0);
+    const desktopRowCapture = testInfo.outputPath("plugin-row-desktop.png");
+    await pluginRow.screenshot({ path: desktopRowCapture });
+    await testInfo.attach("plugin-row-desktop", {
+      path: desktopRowCapture,
+      contentType: "image/png",
+    });
     // Successful install closes the dialog (use-plugin-actions.ts afterInstall).
     await expect(testPage.getByTestId("install-plugin-dialog")).toBeHidden();
 
@@ -455,6 +462,8 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     await uploadPackage(testPage, PACKAGE_PATH);
     const pluginRow = testPage.getByTestId(`plugin-row-${PLUGIN_ID}`);
     await expect(pluginRow).toBeVisible({ timeout: 15_000 });
+    await expect(pluginRow).toHaveCSS("padding-inline-start", "12px");
+    await expect(pluginRow).toHaveCSS("padding-inline-end", "12px");
 
     await pluginRow.getByRole("button", { name: "Uninstall" }).click();
     const rowConfirmation = testPage.getByTestId("plugin-uninstall-confirm-popover");
@@ -711,6 +720,9 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     const trigger = testPage.getByTestId("hello-modal-tooltip-trigger");
     await expect(trigger).toBeVisible();
 
+    await trigger.scrollIntoViewIfNeeded();
+    await waitForFiniteAnimations(modal);
+    await testPage.mouse.move(0, 0);
     await trigger.hover();
     await expect(
       testPage
@@ -813,7 +825,7 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     testPage,
     apiClient,
     backend,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(90_000);
     const pluginsDir = path.join(backend.tmpDir, ".kandev", "plugins");
     const secretToken = "ghp_e2e_secret_token";
@@ -824,8 +836,8 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     const pluginRow = testPage.getByTestId(`plugin-row-${PLUGIN_ID}`);
     await expect(pluginRow).toBeVisible({ timeout: 15_000 });
 
-    // The fixture declares a required api_token nobody has filled in yet, so
-    // the row advertises the settings page it wants the operator to open.
+    // The fixture declares a required default nobody has saved yet, so the row
+    // advertises the settings page it wants the operator to open.
     await expect(pluginRow.getByTestId(`plugin-setup-required-${PLUGIN_ID}`)).toBeVisible({
       timeout: 15_000,
     });
@@ -835,8 +847,29 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     // page behind a name that no longer looks clickable.
     await pluginRow.click({ position: { x: 600, y: 12 } });
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
-    await expect(testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`)).toBeVisible();
-    await expect(testPage.getByTestId("plugin-manifest-card")).toBeVisible();
+    const detailOverview = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
+    await expect(detailOverview).toBeVisible();
+    const detailHeader = detailOverview.locator("h2").locator("xpath=..");
+    await expect(detailHeader.getByText("unsigned", { exact: true })).toHaveCount(0);
+    await testPage.getByTestId("plugin-details").locator("summary").click();
+    const manifest = testPage.getByTestId("plugin-manifest-card");
+    await expect(manifest).toBeVisible();
+    await expect(manifest.getByText("Signed", { exact: true })).toHaveCount(0);
+    await expect(manifest.getByText("Declared author", { exact: true })).toBeVisible();
+    const desktopHeaderCapture = testInfo.outputPath("plugin-detail-header-desktop.png");
+    await detailOverview.locator("h2").locator("xpath=..").screenshot({
+      path: desktopHeaderCapture,
+    });
+    await testInfo.attach("plugin-detail-header-desktop", {
+      path: desktopHeaderCapture,
+      contentType: "image/png",
+    });
+    const desktopManifestCapture = testInfo.outputPath("plugin-manifest-desktop.png");
+    await manifest.screenshot({ path: desktopManifestCapture });
+    await testInfo.attach("plugin-manifest-desktop", {
+      path: desktopManifestCapture,
+      contentType: "image/png",
+    });
 
     // --- Fill the config_schema-driven form: secret token + plain string ---
     const tokenInput = testPage.getByTestId("plugin-config-field-api_token").locator("input");
@@ -988,26 +1021,38 @@ test.describe("Plugins — gRPC plugin install/load/live-update/uninstall", () =
     await uploadPackage(testPage, PACKAGE_PATH);
     await expect(testPage.getByTestId(`plugin-row-${PLUGIN_ID}`)).toBeVisible({ timeout: 15_000 });
 
+    const baseline = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace?.[
+      seedData.workspaceId
+    ];
+    // Other scenarios may leave navigation expanded; this case tests the collapsed-to-open action.
+    await apiClient.saveUserSettings({
+      sidebar_layout_state: {
+        workspace_id: seedData.workspaceId,
+        expected_revision: baseline?.revision ?? 0,
+        layout: { ...baseline, navigation_height: 0, navigation_expanded: false },
+      },
+    });
+
     await testPage.goto("/");
     await testPage.reload();
 
     const navItem = testPage.getByTestId("plugin-nav-item-e2e-insights-tools");
     await expect(navItem).toBeVisible({ timeout: 15_000 });
-    const baseline = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace?.[
-      seedData.workspaceId
-    ];
+
     try {
       const expand = testPage.getByTestId("sidebar-navigation-expand");
-      if ((await expand.getAttribute("aria-expanded")) === "true") {
-        const collapsed = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
+      if (await expand.count()) {
+        if ((await expand.getAttribute("aria-expanded")) === "true") {
+          const collapsed = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
+          await expand.click();
+          expect((await collapsed).ok()).toBeTruthy();
+        }
+        await expect(expand).toHaveAttribute("aria-expanded", "false");
+        const saved = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
         await expand.click();
-        expect((await collapsed).ok()).toBeTruthy();
+        expect((await saved).ok()).toBeTruthy();
+        await expect(expand).toHaveAttribute("aria-expanded", "true");
       }
-      await expect(expand).toHaveAttribute("aria-expanded", "false");
-      const saved = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
-      await expand.click();
-      expect((await saved).ok()).toBeTruthy();
-      await expect(expand).toHaveAttribute("aria-expanded", "true");
       await navItem.click();
       await expect(testPage).toHaveURL(/\/plugins\/e2e-hello$/);
 

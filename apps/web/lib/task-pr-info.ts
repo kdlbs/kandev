@@ -1,3 +1,4 @@
+import type { PRCIState } from "@/lib/types/github";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 
 export type TaskPRInfo = {
@@ -8,6 +9,13 @@ export type TaskPRInfo = {
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   hasMergeConflicts?: boolean;
+  hasAnyMergeConflicts?: boolean;
+  ciState?: PRCIState;
+  ciPRNumber?: number;
+  ciRepository?: string;
+  ciStale?: boolean;
+  cornerHasProgress?: boolean;
+  cornerHasFailure?: boolean;
   workflowApprovalRequired?: boolean;
   workflowApprovalStale?: boolean;
   workflowApprovalPRNumber?: number;
@@ -36,7 +44,32 @@ export function taskPRInfoFromSummary(
     aggregateState: pullRequest.aggregate_state,
     ...taskPRAutomationInfo(pullRequest),
     ...taskPRConflictInfo(pullRequest),
+    ...taskPRCISummaryInfo(pullRequest),
     ...taskPRWorkflowApprovalInfo(pullRequest, summary?.updated_at),
+  };
+}
+
+const PR_CI_STATES: readonly Exclude<PRCIState, "failed_in_progress">[] = [
+  "none",
+  "failed",
+  "approval_required",
+  "attention",
+  "in_progress",
+];
+
+function taskPRCISummaryInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
+  const state = PR_CI_STATES.find((state) => state === pullRequest.ci_state);
+  if (!state) return {};
+  return {
+    ciState:
+      state === "failed" && pullRequest.ci_has_active_checks === true
+        ? "failed_in_progress"
+        : state,
+    ...(pullRequest.ci_pr_number ? { ciPRNumber: pullRequest.ci_pr_number } : {}),
+    ...(pullRequest.ci_repository ? { ciRepository: pullRequest.ci_repository } : {}),
+    ...(pullRequest.ci_stale ? { ciStale: true } : {}),
+    ...(pullRequest.corner_has_failure ? { cornerHasFailure: true } : {}),
+    ...(pullRequest.corner_has_progress ? { cornerHasProgress: true } : {}),
   };
 }
 
@@ -50,6 +83,7 @@ function taskPRAutomationInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
 function taskPRConflictInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
   return {
     ...(pullRequest.has_merge_conflicts ? { hasMergeConflicts: true } : {}),
+    ...(pullRequest.has_any_merge_conflicts ? { hasAnyMergeConflicts: true } : {}),
     ...(pullRequest.merge_conflict_pr_number
       ? { mergeConflictPRNumber: pullRequest.merge_conflict_pr_number }
       : {}),

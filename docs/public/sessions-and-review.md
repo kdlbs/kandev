@@ -13,7 +13,39 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 2. Watch chat and tool activity; answer clarification or permission requests.
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
+In Task Chat and Quick Chat, select an activity row to see the tools the agent used.
+Select a command to inspect its details and show its output. Background commands
+and subagents have separate rows that you can expand independently. Permission
+requests stay visible even when the rows are closed.
+
+When you reopen a task, its previous conversation may appear while Kandev checks
+for new messages. **Updating conversation…** stays visible during a slow refresh.
+If the refresh fails, select **Retry** in the conversation pane.
+
+## Find pull requests that need attention
+
+> [!EXPERIMENTAL]
+> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+
+If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
+
+An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
+
+If a new commit cannot yet be checked, earlier actionable context stays visible as stale with its commit ID and a current-status-unknown label. It does not mean the new commit is ready.
+
+The Inbox badge combines question bundles and tasks with actionable PRs. Multiple PRs on one task count once. A task with both a question and actionable PR work contributes to both sections.
+
+If GitHub is disconnected or status cannot be retrieved, **Status incomplete** distinguishes unavailable information from an empty list. Previously observed applicable reasons are labeled **(last known)**. Open **Details** to read the status, follow **Settings** when available, or select **Retry**. Rate limits can delay retry. A successful retry request alone does not establish recovery.
+
+Select **Hide** to hide the explanation for this browser-tab session. The compact status marker remains; select **Details** to reopen it. Questions remain usable while PR status is unavailable.
+
 ## Answer clarification questions
+
+After Copilot resumes a session with an interrupted tool call, Kandev adds a
+status row to the transcript. Select **Details** to read Copilot's warning.
+If the call was the pending Kandev question, skip it and send a prompt. For
+another or uncertain call, check its effects before retrying.
 
 Questions support links, bold, italic, strikethrough, inline code, paragraphs, and simple lists.
 Select an HTTP or HTTPS reference in question text to open it in another tab.
@@ -23,6 +55,9 @@ To read an older question, open **Inbox > History** and expand its row.
 The expanded question supports the same formatting and reference links.
 Selecting a reference label in the collapsed summary expands the row.
 Opening a reference does not answer the question or change its status.
+
+Select **Open task** on an Inbox row for an available Quick Chat to open that
+conversation. Close Quick Chat to return to the same Inbox tab.
 
 Pending shared context supports paragraphs, line breaks, links, bold, italic,
 strikethrough, inline code, simple lists, and tables. Table overflow stays
@@ -88,7 +123,10 @@ Handoff uses the same controls.
 If simultaneous starts are still preparing the shared workspace, the later
 start waits for that preparation and tries to attach once. Failed or unfinished
 preparation leaves the start retryable without creating another workspace.
-Later sessions preserve the existing primary session and its initial settings.
+Later sessions preserve a healthy primary session and its settings. If the primary
+has stopped or needs recovery, a newer session can become primary when it starts
+running or can accept input. Opening the task then takes you to the live
+conversation. A link to a specific session still opens that session.
 
 The profile picker shows only profiles compatible with the task executor. If none are available, use the link in the dialog to configure an executor or agent profile. See [Agents and profiles](agents-and-profiles.md).
 
@@ -103,6 +141,8 @@ The profile picker shows only profiles compatible with the task executor. If non
 **Handoff** from an existing session opens the same dialog with Blank context and an empty prompt. Select a session summary when you need earlier discussion. Summarization requires a working `summarize-session` utility agent. Review generated summaries: they can omit constraints or decisions.
 
 Prompts support pasted, dropped, or selected attachments. A prompt can contain at most 10 files, with a limit of 10 MiB per file and 20 MiB in total. The prompt itself is required.
+
+When you start a prepared session with an explicit brief, Kandev keeps that brief in the first stored message and in the agent input. A destination step prompt without `{{task_prompt}}` runs before the brief instead of replacing it; a step that uses the placeholder inserts the brief where the placeholder sits. The brief is instruction text, not a permission mode. Use the profile, executor, and workflow controls to restrict what the agent can change.
 
 ## Manage session state
 
@@ -120,7 +160,32 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 | **Handoff**         | Opens the launch dialog with Blank context. Select a summary when you want to include this conversation                                                                    |
 | **Close Others**    | Closes other visible agent panels without deleting their sessions                                                                                                          |
 
+Deleting a conversation preserves its accepted token and cost accounting.
+Workspace or organization deletion has separate [accounting erasure rules](usage-history.md#retained-accounting).
+
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
+
+Supported agents can show session notices in the chat transcript. Examples
+include Copilot warnings, Claude model fallback notices, and Codex session
+warnings. Each saved notice stays in the same place after a reconnect or page
+reload. Turns and unread markers follow the conversation.
+
+Copilot shows one row when it cannot refresh plugins that your organization
+requires. The row says that Copilot continues with its current plugin setup.
+When Copilot reports that skills exceeded its skill prompt budget, the row
+shows the reported counts. Later skill budget reports update that row at its
+original position. Independent warnings have their own rows.
+
+If Restart's Resume returns a history-continuation action, the selected
+session's recovery card keeps that action available after the menu closes.
+Select **Continue from saved history** to start a new native conversation
+from Kandev history. The interrupted prompt's outcome remains unknown, and
+Restart never starts this continuation automatically. If recovery stops
+after creating the replacement, select the same action to check its saved
+attempt. Kandev sends the saved history only when it can confirm that the
+replacement never received it. If Kandev confirms delivery, it finishes
+recovery without sending it again. If the evidence is incomplete, the
+session remains blocked.
 
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
@@ -139,15 +204,18 @@ has settled.
 
 When a turn, startup, or resume fails:
 
-- When an ACP agent returns a prompt error in an interactive task session with a concrete agent profile, Kandev records a failed turn and keeps the same process, connection, and native conversation available when it can confirm that runtime is still usable. This covers generic internal, database, authentication, quota, and invalid-model errors, not only classified capacity, overload, or rate-limit failures. Kandev does not replay the failed prompt. Automatic retries still apply only to existing supported classifications and only when the prompt produced no assistant output or tool activity; other failures require your next message. You can send another message or choose a supported model in the same session, and retry feedback reports only attempts that started. Office and automation tasks, dynamic routes, utility sessions, and passthrough sessions keep their existing failure handling.
+- When an ACP agent returns a prompt error in an interactive task session with a concrete agent profile, Kandev records a failed turn and keeps the same process, connection, and native conversation available when it can confirm that runtime is still usable. This covers generic internal, database, authentication, quota, and invalid-model errors, not only classified capacity, overload, or rate-limit failures. Kandev does not replay the failed prompt. Automatic retries still apply only to existing supported classifications. For model capacity, confirmed tool results do not stop automatic continuation, but a pending permission, a pending or uncertain tool outcome, or a non-command tool failure does. A confirmed nonzero terminal command exit on a supported Codex conversation stays failed in history and does not stop continuation by itself. Other failures require your next message. You can send another message or choose a supported model in the same session, and retry feedback reports only attempts that started. Office and automation tasks, dynamic routes, utility sessions, and passthrough sessions keep their existing failure handling.
 - When startup or resume fails, or Kandev detects an unusable runtime, it adds one recovery entry to the selected session's chat. Select **Resume** to restore the saved conversation, or expand **Technical details** to inspect the failure.
-- If the first task launch fails before the provider accepts the submitted prompt, select **Start fresh session** to retry that prompt in the same task session. Kandev restores the original text and available file-backed attachments after the provider is ready, and records one user message. It does not replay an accepted prompt or earlier conversation. If an original attachment is unavailable, Kandev leaves the failed session and warning in place; reattach the file in Chat before you continue.
+- After a backend restart, Kandev restores eligible interrupted sessions in the background when it can verify the saved workspace owner, native conversation, and delivery journal. The transcript gets one informational message and the normal composer returns. The interrupted prompt keeps its unknown outcome and is never sent again. If identity or delivery proof is missing, or another recovery block remains open, use the recovery controls shown for that session.
+- A task with unresolved work interrupted by a backend restart shows a warning triangle in the task list and Kanban card. Select **Dismiss warning** from the task menu on desktop or from the phone task action sheet to acknowledge the current warning. This does not resume a session, send a prompt, or mark work complete. A later interruption shows a new warning.
+- When the agent process exits before initialization completes, the recovery card reports the observed exit status. If mise refused the workspace configuration, the card says **Agent startup blocked by mise** and asks you to review the configuration on the execution host. Kandev never trusts a repository or runs `mise trust` for you. If you trust the configuration, run `mise trust` on that host before retrying. Other ordinary exits show the status without guessing a toolchain cause.
+- If the first task launch fails before the provider accepts the submitted prompt, select **Start fresh session** to retry that prompt in the same task session. Kandev restores the original text and available file-backed attachments after the provider is ready, and records one user message. The retry also receives the task's current workflow and step instructions. It does not replay an accepted prompt or earlier conversation. If an original attachment is unavailable, Kandev leaves the failed session and warning in place; reattach the file in Chat before you continue.
 - When **Start fresh session** replaces an existing conversation, it opens a new native conversation and delivery stream. Unresolved work from the previous conversation stays in history and is not sent to the provider again.
 - **Restore read-only workspace** does not send the pending prompt or dismiss its startup warning. The warning is resolved only after the provider confirms readiness for the matching recovery attempt.
 - For failures that require manual startup or runtime recovery, the current unresolved failure replaces the blocked message composer with one recovery card. Automatic resume and workspace-restore failures appear in that card, with separate causes in Technical details, rather than a second session banner. Every error entry keeps its summary and expandable technical details in the chat history, even while the recovery card is visible. Recovery buttons appear only on the current card.
 - In Kanban preview, selecting Plan keeps the recovery card below the Plan content, in the composer area.
 - Repeated delivery of the same failure does not add another entry.
-- A failed interactive turn also adds a durable error badge to the task row. Focusing, reading, or opening the task does not clear it. Select **Dismiss turn error** in the error alert or the task menu, or send a new prompt after the error appears, to acknowledge that exact failure. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
+- A failed interactive turn also adds a durable error badge to the task row. Focusing, reading, or opening the task does not clear it. For the current retained-turn error, when ordinary manual input is available, select **Dismiss and continue** in the error alert to send one visible `continue` message to that same conversation and acknowledge the observed failure after acceptance. The action keeps your composer draft and attachments and is unavailable while another turn or automatic recovery owns the session. Select **Dismiss turn error** to dismiss without sending, use the task menu dismissal, or send a new prompt after the error appears. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
 - History loading and new messages keep the normal chat scroll behavior.
 
 For eligible failed Auggie ACP task sessions, the recovery card explains that
@@ -185,13 +253,16 @@ previous results. It does not resend the original request or create a replacemen
 conversation automatically.
 
 Recovery shares the existing five-attempt budget and paced backoff. One notice
-shows waiting, reconnecting, or continuing. Once actual output or attributable
-foreground tool activity confirms that the agent resumed, the notice changes to
-neutral **Agent resumed** feedback. **Cancel** stays available while the
-continued turn runs, and the change does not extend or reset the attempt budget.
-Cancellation returns control to Chat when the ACP runtime is still usable; normal
-recovery actions remain available if it is not. An exhaustion message reports
-attempts that actually started; a refused recovery does not claim retries ran.
+shows waiting, reconnecting, or continuing, with a **Cancel** action. Once actual
+output or attributable foreground tool activity confirms that the agent resumed,
+the notice and its Cancel action are dismissed. The normal running indicator and
+the composer's **Cancel agent** control then cover the continued turn. Desktop and
+phone Chat apply the same rule after reload and in another viewer. Dismissal does
+not extend or reset the attempt budget. Cancelling the continued turn returns
+control to Chat without advancing the workflow when the ACP runtime is still
+usable; normal recovery actions remain available if it is not. If a later
+interruption enters recovery, its own warning appears. An exhaustion message reports attempts that actually started; a
+refused recovery does not claim retries ran.
 Pending, unknown, failed, cancelled, malformed, or conflicting tool outcomes
 prevent automatic continuation. So do subagents, background work, unresolved,
 denied or cancelled permissions, and overlapping work after a turn handoff. If the
@@ -234,6 +305,11 @@ the instance stopped, so Kandev keeps that owner protected. Missing native
 conversation or delivery evidence can still block Resume. Kandev does not resend
 an instruction whose outcome is uncertain.
 
+If Kandev can prove that a request failed before it was sent, it records a failed
+submission without creating an uncertain-delivery block. A lost reply does not
+prove non-delivery. Resolve any unknown-outcome recovery notice before sending
+new work; blocked messages do not create another delivery submission.
+
 If delivery is interrupted and the prompt outcome is uncertain, the recovery
 card shows **Retry connection** and **Stop**. Retry connection reconnects the
 original stream and replays committed output from its durable cursor. It does
@@ -263,6 +339,14 @@ terminal result, Kandev reconciles the matching stale block when the idle native
 conversation is restored. This also applies when shutdown interrupted final
 bookkeeping after the result was saved. The old result remains unchanged, and
 no previous prompt is sent again.
+
+Some older sessions saved a completion label before the matching terminal event
+was retained. Kandev can still recover the saved conversation when it verifies
+that the original process stopped and every delivery record stays consistent.
+Resume keeps the historical label and payload, clears only the matching recovery
+notice, and does not resend the instruction. A live owner, a later terminal, or
+an unverified record keeps the session blocked with the cause. Do not edit the
+database to bypass this check.
 
 A resumed runtime checks delivery recovery before enabling new work. If the saved
 evidence needs explicit recovery, the Resume controls appear before you send a
@@ -325,9 +409,11 @@ uncertain prompt outcome remains blocked until a safe recovery action or the
 next backend restart restores it. Runtime replacement does not resend that
 prompt or resolve its external effects.
 
+If the session limit delays your message, chat shows a yellow warning above the queue count. The warning includes the current session limit when available. Your message is saved. With **Auto-run** on, it can run when capacity becomes available. With **Auto-run** off, open the queue and turn it on to resume automatic delivery.
+
 Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. Expand the queue and turn Auto-run ON when you want FIFO processing to continue.
 
-The expanded queue also lets you pause or discard stale work. Its compact header places the **Auto-run** and **Auto-merge** pills beside the queue count. **Remove** is available for every visible pending row, including messages from users, peer agents, workflows, and server actions; **Clear all** removes all visible pending rows in that session. Only user-origin rows remain editable. A message already reserved for delivery is hidden from the queue and cannot be cancelled with these controls.
+The expanded queue also lets you pause or discard stale work. Its compact header places **Auto-run** and **Auto-merge** pills beside the queue count. **Remove** is available for every visible pending row, including messages from users, peer agents, workflows, and server actions; **Clear all** removes all visible pending rows in that session. Only user-origin rows remain editable. A message already reserved for delivery is hidden from the queue and cannot be cancelled with these controls.
 
 Use **Auto-run** for queue processing:
 
@@ -339,7 +425,9 @@ Use **Auto-run** for queue processing:
 - The setting belongs to the session and survives an empty queue, reload, and backend restart.
 - A pending clarification or another lifecycle guard can hold the queue while Auto-run is on.
 
-**Auto-merge** folds later compatible messages. It follows the install-wide setting until you change the session's pill. That change creates a session override that stays active for the session's lifetime.
+**Auto-merge** combines compatible adjacent messages and folds agent sub-task messages into their sender task's latest queued entry, even across other ordinary messages. User messages never move. It follows the install-wide setting, ON by default, until you change the session's pill; that change creates an override for the session's lifetime.
+
+Turning a session's Auto-merge from OFF to ON immediately compacts pending rows using both rules. OFF disables automatic folds without splitting prior content. Auto-run is unchanged, and global changes affect later messages only, never compacting the backlog. See [queue grouping rules](coordination.md#coordinate-with-targeted-messages).
 
 ### Recover from low disk space
 
@@ -349,11 +437,43 @@ continues while the warning is shown. Open **Details** for measurements, or
 **Storage** for a local session. A remote warning names the executor and does
 not link to local cleanup.
 
+Select **Dismiss** (the × button) to hide the Storage row for this task until
+the browser tab session ends. The dismissal survives reloads and task switching.
+Later storage observations do not show the row again in that tab session.
+Dismissal does not stop monitoring, clear a storage problem, or remove session
+recovery controls.
+
+Capacity and delivery pressure keep separate observation times. A fresh disk
+measurement does not make an old delivery failure current. If no delivery
+status arrives for 90 seconds, the headline changes to **Last reported** and
+**Details** shows the pressure and capacity observation times separately. A
+healthy delivery status clears the blocked-output headline without another
+prompt. A disk warning can remain after that headline clears. An older backend
+that does not report pressure freshness continues to show **Last reported**
+instead of treating capacity time as pressure time.
+
+Delivery pressure shows the cause when the runtime reports one. **Details**
+gives guidance for that cause. If the cause is unknown, the row says **Delivery
+is blocked**. Open **Details** for guidance to inspect runtime logs or use
+session recovery. The pressure headline shows disk usage only for a low-space
+guard. When the delivery cause is not a low-space guard, storage health is in
+the warning state, and a usage value is available, **Details** labels that
+usage as a separate high-usage sample. It can appear below 90%, such as at 88%,
+while the warning remains active. Its free and total values come from the
+capacity sample, not the failed write.
+
 A session that stops because storage is full shows **Session interrupted by low
 disk space**. Free space on the executor filesystem, then use **Resume
 session**. Do not delete delivery data or start a fresh conversation to fix
 physical capacity. A journal limit, delivery limit, or oversized output uses its
 own cause and guidance, and technical details stay collapsed.
+
+After a cancelled turn settles, Kandev can also correct a stale running
+indication from the saved terminal record. The conversation, the interruption
+history, and the saved terminal identity remain unchanged. The correction does
+not resend the cancelled instruction or start a replacement turn. An
+independent recovery block, a live successor prompt, or a foreground tool keeps
+the session state unchanged until that work settles.
 
 These controls do not clean up storage automatically. Cleanup policy remains in
 **Settings > System > Storage**.
@@ -457,10 +577,12 @@ Select **Open task** in a tile when you need the complete task workbench. To lin
 To manage the task without leaving Threads, select **Task actions** (the three
 dots beside **Open task**). On desktop, you can also right-click the task
 header; conversation text and editors keep their normal context menus.
-The menu offers **Priority**, **Move to**, **Change workflow...**, supported
-**Link** choices, **Archive**, and **Delete**, according to availability.
+The menu offers **Priority**, **Move to**, supported **Link** choices,
+**Archive**, and **Delete**, according to availability. **Move to** contains
+**Workflow step**, **Different workflow...**, and
+[**Different workspace...**](tasks-and-workflows.md#move-a-task-to-another-workspace).
 
-Choose **Change workflow...** to select a workflow and destination step, review
+Choose **Move to** > **Different workflow...** to select a workflow and destination step, review
 the entry preview, and optionally map fixed workflow profiles for this task.
 On a phone, the form uses a full-height sheet with a scrollable body. Actions
 apply to the task whose menu you opened, even if its selected session changes.
@@ -500,7 +622,7 @@ Without an explicit session ID the message goes to the primary session, and fall
 
 The default pending-message limit is 10 per session. An admin can change it live under **Settings > Preferences > Task Behavior > Runtime**; `0` removes the cap. A valid `KANDEV_QUEUE_MAX_PER_SESSION` value takes precedence and makes only the capacity field read-only; changing the environment still requires a restart. Malformed environment values are logged and ignored, so the saved setting or default applies instead. Lowering the saved limit does not delete entries already waiting. An eligible direct automatic fold may still succeed at or above capacity because it does not add a row; other admissions are rejected, and staged attachments are rejected before any fold or claim.
 
-The same card enables **Automatically merge consecutive messages** by default. Untouched sessions inherit this value and later changes to it. Changing a session's **Auto-merge** pill creates an explicit override for that session's lifetime. Compatible consecutive messages from the same strict source fold into the earlier pending entry; incompatible messages remain separate when capacity permits. The earlier entry's ID survives, and only admissions after the effective setting is read are eligible. This behavior is independent from the manual **Enable queued message merging** switch. Interrupt delivery is restricted to a direct parent task messaging its child. Other senders always queue, and only user-origin rows may be edited or manually merged.
+The same card enables **Automatically merge queued messages** by default. Untouched sessions inherit this value and later changes to it. Changing a session's **Auto-merge** pill creates an override for that session's lifetime. Compatible adjacent messages from the same strict source fold into the earlier pending entry; agent messages also try their sender task's latest queued entry across ordinary intervening rows. Incompatible messages remain separate when capacity permits. Turning session Auto-merge from OFF to ON immediately compacts pending rows, while global changes affect later messages only. The target's ID survives. Automatic folding remains independent from manual **Enable queued message merging**. Interrupt delivery is restricted to a direct parent task messaging its child. Other senders always queue, and only user-origin rows may be edited or manually merged.
 
 For urgent replacement work, the parent should use `message_task_kandev` with `delivery_mode: "interrupt"`; this cancels the current approach and immediately tries to dispatch the new prompt, with a safe queued fallback. Use `stop_task_kandev` only for halt-only intent. A successful stop marks every accepted live child session `CANCELLED` and schedules graceful teardown asynchronously. Kandev then attempts to move an eligible unarchived, non-Office task from `IN_PROGRESS` or `SCHEDULING` to `REVIEW`; other task states remain unchanged. A child with no live execution returns idempotent `not_running`, and its worktrees, environment, commits, task record, descendants, and queued messages are preserved. See [Coordination](coordination.md) for the complete authority and lifecycle contract.
 
@@ -542,6 +664,8 @@ If the final attempt fails and no matches were collected, it shows a retryable
 failure instead. Matches already found remain available during retries.
 
 Open **Settings > Preferences > Keyboard Shortcuts** to customize these bindings.
+In **Chat Input**, enable **Escape pauses the agent** to pause a running agent
+by pressing Escape while the chat input has focus. This option is off by default.
 Use **Search shortcuts** to filter core and integration actions by name. Clear
 the search to restore the full list; unsaved shortcut changes remain in the draft.
 
@@ -557,6 +681,14 @@ Tab and Shift+Tab remain available for moving keyboard focus, including while
 recording an integration shortcut. Ctrl/Cmd+Shift+P remains reserved for the
 command panel.
 
+Canvases use your saved Kandev shortcuts for actions available in the current
+view. The default **Cmd+K** or **Ctrl+K** opens the Command Panel while you
+type in a canvas. Printable and editing keys require Ctrl, Cmd, or Alt to
+trigger a shortcut while a canvas field has focus. You can also use
+workbench shortcuts such as file search from a canvas in a task panel. Editor
+and terminal shortcuts apply when those controls have focus. A phone with a
+hardware keyboard supports the shortcuts available in the phone UI.
+
 ![Settings > Preferences > Keyboard Shortcuts showing chat input and command panel bindings.](../screenshots/settings-keyboard-shortcuts.png)
 
 Open **Settings > Preferences > Layouts** to configure reusable desktop workbench profiles. Select a tab in a built-in layout to reveal its nearby edit controls, arrange or remove tabs and splits, then use the floating **Save changes** control. Kandev keeps the built-in row visible, marks it **Customized**, and stores your override without requiring a duplicate. Choose **Reset** beside a customized built-in to restore its original definition.
@@ -570,7 +702,17 @@ and reset desktop tasks and scales them to the available workbench.
 
 Each desktop split's **+** menu lists a linked review only while that exact review panel is missing from the live layout. Select a missing review there to open it in the split whose **+** you used. To move an open review to another split, drag its Dockview tab. Use **Layouts** only to change the default placement for new or reset task layouts.
 
+**Plugin panels in a layout.** **Add panel** in the Layouts editor also lists every task panel from your installed and enabled [plugins](plugins.md), such as Prompt History, by its plugin-provided name. Select a split first to add the panel there; otherwise Kandev uses the active split. A panel that is already in the layout is not listed again, and **Add panel** stays available when plugin panels are the only ones left to add.
+
+- **Preview:** the editor shows a labelled placeholder for a plugin panel and never runs the plugin, so you can arrange it without opening a task.
+- **Save and apply:** a built-in override or custom profile saves the panel's placement, tab order, selected tab, nested splits, and proportions. Fresh tasks and **Reset Layout** open the real plugin panel in that place when the plugin is available.
+- **Availability:** if the plugin is disabled, uninstalled, or still loading, the profile stays editable and keeps the saved placement with its saved title. Its row is absent from **Add panel** while unregistered. Already-open task panels are retained while registration is loading or has failed; definitive removal closes them without automatically reopening them later. Re-enable the plugin and reselect the profile or **Reset Layout** to restore the placement.
+
+Existing task-specific layouts keep their saved panels until you reselect a profile or use **Reset Layout**. Phone settings edit the same desktop profiles; choose a row with a separate tap after opening **Add panel**.
+
 All panels for a task point at the same task environment. In a multi-repository task, check the repository label before editing, committing, or reviewing. A preview also requires the application to listen on a reachable interface and expose a forwarded port.
+
+When an agent creates a linked Git worktree inside the task workspace, Kandev attaches it as a repository root within about 30 seconds, or immediately when the agent reports it with `add_branch_to_task_kandev` and `worktree_path`. Each root gets its own Changes group and Files folder with the existing stage, commit, push, and pull-request actions. Right-click a root group or folder, or long-press it on touch layouts, to open the root menu: open in the editor, open a terminal at that root, jump between Files and Changes, copy the full path, relative path, or branch, push, create or open a pull request, and remove the root from the task. Remove from task is available for every non-primary root. It keeps the folder, branch, and pull requests, and passive detection does not add the same path again until the agent reports it.
 
 When the repository defines a dev script, the desktop header shows a dev server control. Starting it runs the script in the task workspace, opens the browser preview, and opens a read-only **Dev Server** panel with the script's output. While the script runs, the same control becomes **Stop dev server preview** and terminates the process and its children. Kandev also stops a running dev script when its task is archived or deleted, so a preview cannot outlive the task that started it. A script that detaches itself from Kandev, for example by daemonizing or calling `setsid`, escapes that cleanup and must be stopped by hand.
 
@@ -600,10 +742,23 @@ upgrade and recovery limits.
 
 The ring in the chat-input toolbar shows the active session's context-window use
 when the agent reports a trustworthy window size. Open it to see used and total
-tokens; it focuses on the active session's context window. The hover also shows
-a session compaction count inferred from observed drops in used tokens. ACP does
-not report compaction events, so missing samples or provider resets can make the
-count approximate. For account-wide
+tokens. On narrow phones, the ring can surround the **More actions** button.
+Open **More actions** and tap the context percentage to see the details.
+On desktop, the hover also shows
+a session compaction count inferred from drops in used tokens. Copilot ACP
+sessions, which can mix parent and subagent usage, are excluded from that
+inference. On a supported Copilot runtime, new increments instead use successful
+parent compaction events with an explicit applied outcome. Child and subagent
+events do not add to the parent total. Older runtimes and retained agentctl
+processes without this collection show **Unavailable** and keep their previous
+totals. A zero count on an unavailable runtime does not prove that no compaction
+occurred. If evidence was omitted or lost, the row shows **Partial** for the rest
+of the session. Later events do not repair the missing history. Historical
+estimated increments remain in the total, and Kandev does not relabel them as
+confirmed native events or backfill old compactions. Missing samples or provider
+resets can make eligible inferred counts approximate. Existing sessions keep
+their previously inferred totals because Kandev cannot attribute old increments.
+For account-wide
 provider usage, install the [Provider Usage
 plugin](https://github.com/kdlbs/kandev-plugin-provider-usage), which adds a
 provider pill to the session top bar and can add a compact display to the global
@@ -614,6 +769,18 @@ its own when the preference is off. When it is on, the plugin can also appear in
 the desktop/tablet bottom bar or phone Status drawer. Configure the plugin under **Settings > Plugins >
 Provider Usage**. Kandev hides the context ring rather than presenting
 impossible data when reported use exceeds the reported window.
+
+In phone task chat, open the menu in the task header and select **Usage**
+under **Task actions** to see recorded tokens and costs for the active session.
+The menu hides **Usage** when the session has no recorded usage.
+
+For workspace token and cost totals, open **Stats > Token Usage**.
+Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
+Task archive, task or session deletion, and transcript or payload cleanup preserve that accounting.
+
+Usage details distinguish model provider, agent client, token and cost sources, and captured user attribution.
+Unknown and mixed users remain explicit after a conversation disappears.
+The guide explains source coverage, reported or estimated costs, calendar limits, and saved values during a rebuild.
 
 ## Render math in Markdown
 
@@ -630,8 +797,15 @@ $$
 ```
 
 A standalone display can also use one line, such as `$$a^2 + b^2 = c^2$$`.
-Escape a dollar sign when you need literal currency text, such as `\$100`.
-Text such as `$100 and $200` remains plain text.
+Currency amounts keep their Markdown formatting, including when a formula
+follows in the same paragraph:
+
+```markdown
+That leaves **$123.45**, or about **$67/day**. Formula: $E = mc^2$.
+```
+
+Escape a dollar sign with a backslash when you need to force it to stay literal,
+such as `\$100`. Text such as `$100 and $200` also remains plain text.
 
 Formulas use the existing chat or file-preview reading area. Wide display
 formulas scroll inside their own region on a phone, so the page keeps its
@@ -671,16 +845,28 @@ on phones. In **Files**, symbolic links use a link icon in place of the usual
 file or folder icon. Each Changes row identifies the entry in that change layer; a deleted
 link keeps its marker. Opening and saving files follows the existing behavior.
 
-Changes are grouped by repository and then by state:
+For tasks with multiple repositories, select a repository name to collapse
+or expand its files and history. Linked pull requests stay visible in the
+heading. Select a PR number to open it on the provider.
 
-- **PR Changes** for the linked pull-request comparison;
-- **Unstaged** working-tree changes;
-- **Staged** changes selected for the next commit;
-- **Commits** on the task branch.
+- **Staged** shows changes selected for the next commit. On phones, use
+  **Show more actions** to choose **Unstage file** for a single entry or
+  **Unstage all** beside **Commit** when several files are staged.
+- **Unstaged** shows working-tree edits. If you edit a staged file again,
+  select it in either group to see that part of the diff.
+- **PR Changes** shows the linked pull-request comparison.
+- **Commits** shows branch history. It starts collapsed for repositories
+  with local edits.
 
 Focus a Changes row control. Press Arrow Up or Arrow Down to move between rows.
 Press Home to move to the first row. Press End to move to the last row.
 On an inline commit file row, press Enter or Space to open its diff.
+
+Select the search icon in the Changes header to filter Unstaged, Staged, PR
+Changes, and loaded commit files by path. Section counts keep their complete
+totals, and closing the search restores the full tree. Section-level actions
+still use the complete collection: **Stage all** stages hidden files too, and
+committing with stage-all enabled includes them.
 
 From this panel you can stage or unstage files, discard working-tree changes, commit, amend, reset or revert commits, pull, rebase, merge, push, force-push, rename the task branch, choose a base branch, and create or open a pull request or merge request. Operations apply to the selected repository. Discarding a file is permanent, and history-changing operations can lose work or invalidate review; read [Git operations](git-operations.md) before using them.
 
@@ -689,7 +875,9 @@ Kandev lists changed files before it finishes loading their diffs. Select a list
 While the first status check runs, the panel shows **Checking changed files...** and waits before showing an empty state. If status cannot be refreshed, select **Retry**; when earlier status exists, Kandev keeps those rows and shows **Refresh failed. Showing last observed changes.** The clean empty state appears only after a complete status check finds no changed files; pull-request changes and commits remain available when workspace status fails.
 
 On phones and touch devices, working-tree rows give filenames the main space.
-Tap a filename to open its diff, or tap the row's **Show more actions** menu to
+In the phone tree, a section with one file shows its folder below the section
+label and its filename alongside. Tap the label to collapse or expand the
+section. Tap a filename to open its diff, or tap **Show more actions** to
 stage or unstage, edit, or discard that file. The menu shows the full path, and
 discarding still requires confirmation. In list view, the folder appears below
 the filename; long filenames wrap.
@@ -713,7 +901,7 @@ available.
 
 ### Open a file in its external repository
 
-When Kandev has unambiguous repository context, file toolbars in Changes, Review, built-in viewers and editors, and their mobile layouts show **Open file in GitHub**, **Open file in GitLab**, or **Open file in Azure DevOps**. The action opens the provider page in a new browser tab. GitLab links support both `gitlab.com` and configured self-managed hosts.
+When Kandev has unambiguous repository context, file toolbars in Changes, Review, built-in viewers and editors, and their mobile layouts show **Open file in GitHub** or **Open file in GitLab**. The action opens the provider page in a new browser tab. GitLab links support both `gitlab.com` and configured self-managed hosts.
 
 The link uses the published source branch from a linked pull or merge request for that repository when available. For a merged GitHub pull request, Kandev uses its saved head commit so the link survives source-branch deletion and opens the reviewed task snapshot. Without a saved revision, the link falls back to the task repository's base branch. Added or untracked files require a published branch or saved head commit. Deleted files open their base-branch version, while renamed files open the new path at the published revision or the previous path on the base branch.
 
@@ -815,17 +1003,49 @@ The creation dialog requires a title, defaults it from the task title, accepts a
 
 - GitHub uses `gh pr create` and requires an installed, authenticated GitHub CLI.
 - GitLab uses `glab mr create` when available or the matching workspace connection's token through GitLab REST. It supports `gitlab.com` and configured self-managed HTTPS or SSH remotes, resolves an omitted target from the project default, and attempts to link the resulting MR back to the task repository.
-- Azure Repos uses `az repos pr create` and requires Azure CLI, the `azure-devops` extension, and either `az login` or `AZURE_DEVOPS_EXT_PAT`.
+- Plugin-owned providers, such as Bitbucket and Azure DevOps, create pull requests through their plugin after Kandev pushes the branch.
 - Other Git hosts do not have a built-in creation path. Use that host's tooling from the terminal.
 
-GitHub has the complete in-app PR review path. A linked PR detail panel shows checks, reviews, comments, conflicts, and merge readiness. It can add PR feedback to agent context, submit an approval when allowed, ask an agent to address conflicts, and merge using a method allowed by the repository. On an open PR, use the reviews list to re-request a reviewer whose review was dismissed. On a phone, open **Review** from the task bottom navigation to reach the same PR detail. GitHub permissions and repository policy remain authoritative; merge is enabled only when required checks, review state, and mergeability are ready.
+GitHub has the complete in-app PR review path. A linked PR detail panel shows checks, reviews, comments, conflicts, and merge readiness. It can add PR feedback to agent context, submit an approval when allowed, ask an agent to address conflicts, and merge using a method allowed by the repository. On an open PR, use the reviews list to re-request a reviewer whose review was dismissed. On a phone, choose **Views > Review** from the task header to reach the same PR detail. GitHub permissions and repository policy remain authoritative; merge is enabled only when required checks, review state, and mergeability are ready.
 
-GitLab has a provider-specific linked-MR panel. It shows overview and branch state, approvals and pipeline rollup, files, commits, reviewers, assignees, labels, and threaded discussions. It can add selected feedback to agent context, reply or resolve discussions, approve or unapprove, update people and labels, toggle MR notifications, merge, refresh, and unlink. GitLab permissions and project policy remain authoritative. See [Integrations](integrations.md#gitlab) for linking and watch limits.
+### Add an optional changelog entry
 
-<details>
-<summary>GitHub pull-request automation</summary>
+Open **Changelog** in the selected GitHub PR. On a phone, open **Review** first.
+Write one line of up to 280 characters. For a new feature, tell readers what
+they can now do and where to do it. For example, “You can now use Kandev in
+French by choosing Français in Settings > General > Appearance.”
+
+Use **Warning** to explain a risk, such as a possible slowdown. Use
+**Breaking change** to explain what stops working and what users must do.
+Include any security risks, data loss, or limits on who can use the feature.
+
+You can add a public GitHub-hosted screenshot or GIF with alternative text.
+Use a commit-pinned raw image URL or a GitHub attachment URL. **Save to PR**
+commits the entry to the PR branch with your personal GitHub connection.
+If the branch changes or GitHub cannot confirm the save, refresh and check
+your draft before you try again.
+
+You can also commit a file named `.changelog/pr-<number>.json` with Git.
+Use the PR number in the base repository, including when you work in a fork.
+
+```json
+{
+  "schemaVersion": 2,
+  "summary": "Large previews may take longer to open.",
+  "category": "warning"
+}
+```
+
+Omit `category` for an ordinary entry. Omit the file when the PR has no
+user-facing entry. Repository maintainers can enable the pane by committing
+`.github/pr-changelog` with the value `1` to the default branch. In Kandev's
+repository, the trusted PR check validates entries when the marker is present
+in the PR's base commit. Other repositories must configure their own PR check.
 
 ### GitHub PR automation
+
+<details>
+<summary>GitHub PR automation controls</summary>
 
 The PR panel has two action controls:
 
@@ -868,7 +1088,11 @@ Lifecycle messages only report the observed event and canonical MR URL, and Kand
 
 ## Share a session
 
-For an eligible structured-chat session, right-click its tab and select **Share**. Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
+On a phone, open the menu in the task header and select **Share** under
+**Task actions**. On desktop, right-click the session tab and select **Share**.
+Review the preview before you publish.
+
+Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
 
 Kandev creates a preview, applies heuristic redaction, and publishes the snapshot as a secret GitHub Gist after you confirm. GitHub authentication with Gist permission is required. The maximum snapshot size is 10 MiB. The returned viewing URL uses `gist.githack.com` to render the Gist through a third-party, Cloudflare-backed CDN and shows an anti-phishing interstitial on first visit. Publishing therefore exposes the snapshot not only to anyone with the unlisted URL but also to that rendering service.
 

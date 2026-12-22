@@ -10,15 +10,16 @@ func TestCatalog(t *testing.T) {
 
 	wantIDs := map[string]struct{}{
 		"agent-settings": {}, "analytics": {}, "auth": {}, "auth-hostnames": {}, "automation": {},
-		"azure-devops": {}, "canvas": {}, "coordinator": {}, "delivery": {}, "editor": {},
+		"canvas": {}, "coordinator": {}, "delivery": {}, "editor": {},
 		"github": {}, "gitlab": {}, "jira": {}, "linear": {}, "message-queue": {},
 		"notification": {}, "office": {}, "office-config-sync": {}, "organization-units": {},
-		"organizations": {}, "plugin-instance-state": {}, "plugin-instances": {},
+		"organizations": {}, "plugin-command-receipts": {}, "plugin-source-issue-links": {},
+		"plugin-instance-state": {}, "plugin-instances": {},
 		"plugin-marketplace": {}, "plugin-settings": {}, "plugin-state": {},
 		"plugin-user-state": {}, "prompts": {}, "quick-terminal": {}, "runtime-flags": {},
-		"schema-meta": {}, "secrets": {}, "sentry": {}, "storage": {}, "system-settings": {},
+		"ssh-connections": {}, "schema-meta": {}, "secrets": {}, "sentry": {}, "storage": {}, "system-settings": {},
 		"task": {}, "task-share": {}, "telemetry-contract": {}, "terminal": {},
-		"user": {}, "utility": {}, "workflow": {}, "workflow-sync": {},
+		"user": {}, "utility": {}, "workflow": {}, "workflow-sync": {}, "prompt-sync": {},
 	}
 	seen := make(map[string]struct{}, len(catalog))
 	for _, descriptor := range catalog {
@@ -92,6 +93,7 @@ func TestTaskCatalogIncludesDurableSessionTables(t *testing.T) {
 		"agent_delivery_submissions": {}, "agent_delivery_inbox": {},
 		"agent_delivery_cursors": {}, "agent_delivery_effects": {},
 		"agent_delivery_cleanup_jobs": {}, "agent_delivery_retention_state": {},
+		"task_session_notices": {},
 	}
 	for _, table := range task.RequiredTables {
 		delete(want, table)

@@ -25,6 +25,7 @@ test.describe("Keyboard Shortcuts Settings", () => {
 
     // Original 3 shortcuts
     await expect(testPage.getByTestId("shortcut-recorder-SEARCH")).toBeVisible();
+    await expect(testPage.getByTestId("shortcut-recorder-PALETTE_TASK_ACTIONS")).toBeVisible();
     await expect(testPage.getByTestId("shortcut-recorder-FILE_SEARCH")).toBeVisible();
     await expect(testPage.getByTestId("shortcut-recorder-QUICK_CHAT")).toBeVisible();
 
@@ -255,7 +256,6 @@ test.describe("Integration navigation hotkeys", () => {
   });
 
   const destinations = [
-    ["azure-devops", "/azure-devops"],
     ["github", "/github"],
     ["gitlab", "/gitlab"],
     ["jira", "/jira"],
@@ -385,4 +385,76 @@ test.describe("Integration navigation hotkeys", () => {
       await uninstallPluginFixture(apiClient);
     }
   });
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-002.2
+test("task action shortcut can be changed, cleared and reset independently", async ({
+  testPage: page,
+  apiClient,
+  seedData,
+}) => {
+  const id = "PALETTE_TASK_ACTIONS";
+  const capture = (name: string) =>
+    page.screenshot({ path: test.info().outputPath(name + ".png"), animations: "disabled" });
+  await apiClient.saveUserSettings({ workspace_id: seedData.workspaceId, keyboard_shortcuts: {} });
+  await apiClient.seedTask(seedData.workspaceId, "Rebound target", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await page.goto(KEYBOARD_SETTINGS_PATH);
+  const recorder = page.getByTestId("shortcut-recorder-" + id);
+  const save = async () => {
+    const floating = page.getByTestId("settings-floating-save");
+    await floating.getByRole("button", { name: "Save changes" }).click();
+    await expect(floating).toBeHidden();
+    await page.reload();
+  };
+  await expect(recorder).toContainText("K");
+  await capture("settings");
+  for (const key of ["a", "Tab"]) {
+    await recorder.click();
+    await page.keyboard.press(key);
+    await expect(
+      page.getByText("Use Ctrl, Command or Alt with a key that does not control the menu."),
+    ).toBeVisible();
+    await expect(recorder).toContainText("K");
+  }
+  await capture("invalid");
+  await recorder.click();
+  await page.keyboard.press("Control+j");
+  await expect(page.getByTitle(/Same shortcut as: .*erminal/).first()).toBeVisible();
+  await capture("warning");
+  await recorder.click();
+  await page.keyboard.press("Alt+j");
+  await save();
+  await expect(recorder).toContainText("J");
+  await expect(page.getByTestId("shortcut-recorder-SEARCH")).toContainText("K");
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  const input = page.getByRole("combobox");
+  await input.fill("Rebound target");
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("palette-task-actions-trigger")).toContainText("J");
+  await capture("rebound");
+  await page.keyboard.press("Alt+j");
+  await expect(page.getByTestId("palette-task-actions").getByRole("combobox")).toBeFocused();
+  await page.goto(KEYBOARD_SETTINGS_PATH);
+  const row = recorder.locator("..");
+  await row.getByRole("button", { name: "Clear shortcut" }).click();
+  await save();
+  await expect(row.getByRole("button", { name: "Reset to default" })).toBeVisible();
+  expect((await apiClient.getUserSettings()).settings.keyboard_shortcuts?.[id]?.key).toBe("");
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  await input.fill("Rebound target");
+  await page.keyboard.press("Tab");
+  const trigger = page.getByTestId("palette-task-actions-trigger");
+  await expect(trigger).toHaveText("Actions");
+  await capture("cleared");
+  await trigger.click();
+  await expect(page.getByTestId("palette-task-actions").getByRole("combobox")).toBeFocused();
+  await page.goto(KEYBOARD_SETTINGS_PATH);
+  await row.getByRole("button", { name: "Reset to default" }).click();
+  await save();
+  await expect(recorder).toContainText("K");
 });

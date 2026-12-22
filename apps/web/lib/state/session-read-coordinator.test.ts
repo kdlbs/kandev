@@ -87,6 +87,103 @@ describe("read completion and invalidation", () => {
   });
 });
 
+describe("background pressure delay", () => {
+  it("keeps the first pending deadline while a read is in flight", async () => {
+    vi.setSystemTime(new Date(0));
+    const { scope } = setup();
+    const first = deferred<{ data: string }>();
+    const readsAt: number[] = [];
+    const entry = scope.get({
+      resource: "diff",
+      key: "pressure-flight",
+      environmentId: "pressure-flight",
+      backgroundDelay: () => 30_000,
+      isCurrent: () => true,
+      fetch: async () => {
+        readsAt.push(Date.now());
+        if (readsAt.length === 1) return first.promise;
+        return { data: "latest" };
+      },
+    });
+    const release = entry.subscribe(() => {});
+    entry.ensure();
+    await vi.advanceTimersByTimeAsync(0);
+
+    for (let elapsed = 5_000; elapsed <= 35_000; elapsed += 5_000) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      entry.invalidate(200);
+    }
+    first.resolve({ data: "obsolete" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(readsAt).toEqual([0, 35_000]);
+    expect(entry.getSnapshot()).toEqual({ data: "latest", loading: false, error: null });
+    release();
+  });
+
+  it("bounds refresh delay across continuous invalidations and keeps manual refresh immediate", async () => {
+    vi.setSystemTime(new Date(0));
+    const { scope } = setup();
+    const readsAt: number[] = [];
+    const entry = scope.get({
+      resource: "diff",
+      key: "pressure",
+      environmentId: "pressure",
+      backgroundDelay: () => 30_000,
+      isCurrent: () => true,
+      fetch: async () => {
+        readsAt.push(Date.now());
+        return { data: readsAt.length };
+      },
+    });
+    const release = entry.subscribe(() => {});
+    entry.ensure();
+    await vi.advanceTimersByTimeAsync(0);
+
+    entry.invalidate(200);
+    for (let elapsed = 5_000; elapsed <= 90_000; elapsed += 5_000) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      entry.invalidate(200);
+    }
+
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000]);
+    await entry.refetch();
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000, 90_000]);
+    release();
+  });
+
+  it("keeps the pressure deadline bounded under invalidations faster than debounce", async () => {
+    vi.setSystemTime(new Date(0));
+    const { scope } = setup();
+    const readsAt: number[] = [];
+    const entry = scope.get({
+      resource: "diff",
+      key: "pressure-burst",
+      environmentId: "pressure-burst",
+      backgroundDelay: () => 30_000,
+      isCurrent: () => true,
+      fetch: async () => {
+        readsAt.push(Date.now());
+        return { data: readsAt.length };
+      },
+    });
+    const release = entry.subscribe(() => {});
+    entry.ensure();
+    await vi.advanceTimersByTimeAsync(0);
+
+    entry.invalidate(200);
+    for (let elapsed = 100; elapsed <= 90_000; elapsed += 100) {
+      await vi.advanceTimersByTimeAsync(100);
+      entry.invalidate(200);
+    }
+
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000]);
+    await entry.refetch();
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000, 90_000]);
+    release();
+  });
+});
+
 describe("read coordination lifetime", () => {
   it("retains active work while evicting the oldest inactive results", async () => {
     const { read } = setup();
@@ -186,4 +283,72 @@ describe("read scope retirement", () => {
       releaseScope();
     },
   );
+});
+
+// @covers AC-TASKS-TASK-TERMINALS-002.2
+describe("shell publication identity", () => {
+  it("keeps writers independent for different task scopes in one environment", async () => {
+    const { scope } = setup();
+    const responseA = deferred<{ data: string }>();
+    const responseB = deferred<{ data: string }>();
+    const readA = scope.get({
+      resource: "shells",
+      key: "scope-a",
+      environmentId: "environment",
+      publishKey: "scope-a",
+      isCurrent: () => true,
+      fetch: () => responseA.promise,
+    });
+    const readB = scope.get({
+      resource: "shells",
+      key: "scope-b",
+      environmentId: "environment",
+      publishKey: "scope-b",
+      isCurrent: () => true,
+      fetch: () => responseB.promise,
+    });
+    const releaseA = readA.subscribe(() => {});
+    const releaseB = readB.subscribe(() => {});
+    readA.ensure();
+    readB.ensure();
+
+    responseA.resolve({ data: "task-a" });
+    responseB.resolve({ data: "task-b" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(readA.getSnapshot().data).toBe("task-a");
+    expect(readB.getSnapshot().data).toBe("task-b");
+    releaseA();
+    releaseB();
+  });
+
+  it("replaces the writer only within the same publication tuple", async () => {
+    const { scope } = setup();
+    const first = scope.get({
+      resource: "shells",
+      key: "scope-a-first",
+      environmentId: "environment",
+      publishKey: "scope-a",
+      isCurrent: () => true,
+      fetch: async () => ({ data: "first" }),
+    });
+    const second = scope.get({
+      resource: "shells",
+      key: "scope-a-second",
+      environmentId: "environment",
+      publishKey: "scope-a",
+      isCurrent: () => true,
+      fetch: async () => ({ data: "second" }),
+    });
+    const releaseFirst = first.subscribe(() => {});
+    first.ensure();
+    const releaseSecond = second.subscribe(() => {});
+    second.ensure();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(scope.owns(second)).toBe(true);
+    expect(scope.owns(first)).toBe(false);
+    releaseFirst();
+    releaseSecond();
+  });
 });

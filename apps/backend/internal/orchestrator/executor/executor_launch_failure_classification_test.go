@@ -5,11 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -38,7 +45,7 @@ func TestWorktreeRecoveryFailureIsActionableWithoutRetryActions(t *testing.T) {
 		Reason: `linked-worktree admin target "/repos/main/.git/worktrees/task-1" is missing`,
 	}
 
-	_, changed := exec.transitionLaunchFailure(
+	changed, _, _ := exec.transitionLaunchFailure(
 		context.Background(), "task-1", "session-1", "repo-1", "task-repo-1", recoveryErr, nil,
 	)
 	if !changed {
@@ -78,6 +85,57 @@ func TestMainCheckoutInspectionTimeoutRemainsRetryable(t *testing.T) {
 	if len(persisted.RecoveryActions) != 1 || persisted.RecoveryActions[0] != models.RecoveryActionRetryLaunch {
 		t.Fatalf("persisted recovery actions = %#v, want ordinary retry action", persisted.RecoveryActions)
 	}
+}
+
+func TestInconclusiveWorktreeReuseFailureRetainsRetryAction(t *testing.T) {
+	inspectionErr := fmt.Errorf("%w: git inspection timed out: %w",
+		worktree.ErrReuseWorktreeUnavailable, context.DeadlineExceeded)
+	classification := classifyLaunchFailure(inspectionErr)
+	if classification.noRetry {
+		t.Fatal("inconclusive reuse inspection was classified as a permanent refusal")
+	}
+	if classification.code != models.LaunchErrorCategoryGenericLaunchFailure {
+		t.Fatalf("classification code = %q, want generic launch failure", classification.code)
+	}
+
+	exec := newTestExecutor(t, &mockAgentManager{}, newMockRepository())
+	persisted := exec.buildLastAgentError(context.Background(), "task-1", "task-repo-1", inspectionErr)
+	if len(persisted.RecoveryActions) != 1 || persisted.RecoveryActions[0] != models.RecoveryActionRetryLaunch {
+		t.Fatalf("persisted recovery actions = %#v, want ordinary retry action", persisted.RecoveryActions)
+	}
+}
+
+func TestPermanentWorktreeReuseRefusalRemovesRetryAction(t *testing.T) {
+	refusal := fmt.Errorf("%w: %w", worktree.ErrReuseWorktreeUnavailable,
+		models.PermanentWorkspaceReuseError("canonical worktree belongs to another repository"))
+	classification := classifyLaunchFailure(refusal)
+	if !classification.noRetry {
+		t.Fatal("permanent workspace refusal retained a retry action")
+	}
+	if !errors.Is(refusal, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(refusal, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("refusal = %v, want both reuse identities", refusal)
+	}
+}
+
+func TestLocalRepositoryFileLaunchRefusesRetry(t *testing.T) {
+	exec := newTestExecutor(t, &mockAgentManager{}, newMockRepository())
+	agents := registry.NewRegistry(exec.logger)
+	agents.LoadDefaults()
+	backends := lifecycle.NewExecutorRegistry(exec.logger)
+	backends.Register(lifecycle.NewStandaloneExecutor(nil, "", 0, exec.logger))
+	manager := lifecycle.NewManager(agents, nil, backends, nil, nil, nil, lifecycle.ExecutorFallbackWarn, t.TempDir(), exec.logger)
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+	file := filepath.Join(t.TempDir(), "checkout")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	_, err := manager.Launch(context.Background(), &lifecycle.LaunchRequest{
+		TaskID: "task-1", AgentProfileID: "claude-acp", ExecutorType: string(models.ExecutorTypeLocal),
+		RepositoryID: "repo-1", RepoName: "checkout", RepositoryPath: file, WorkspaceLayout: "repository",
+	})
+	require.ErrorIs(t, err, worktree.ErrReuseWorktreeUnavailable)
+	require.True(t, classifyLaunchFailure(err).noRetry, "unexpected retry for %v", err)
+	require.Empty(t, exec.buildLastAgentError(context.Background(), "task-1", "task-repo-1", err).RecoveryActions)
+	require.ErrorIs(t, err, models.ErrWorkspaceReusePermanent)
+	require.ErrorIs(t, err, models.ErrWorkspaceReuseUnsafe)
 }
 
 func TestPrepareSessionBlocksWorktreeRecoveryBeforePersistingSession(t *testing.T) {
@@ -149,7 +207,7 @@ func TestTransitionLaunchFailurePersistsTypedErrorAndExactTaskRepository(t *test
 	}
 	exec := newTestExecutor(t, &mockAgentManager{}, repo)
 
-	_, changed := exec.transitionLaunchFailure(
+	changed, _, _ := exec.transitionLaunchFailure(
 		context.Background(), "task-1", "session-1", "repo-1", "task-repo-1",
 		errors.Join(errors.New("prepare failed"), worktree.ErrInvalidBaseBranch), nil,
 	)
@@ -193,6 +251,38 @@ func TestGenericLaunchFailureAlwaysOffersRetryLaunch(t *testing.T) {
 	errorValue = exec.buildLastAgentError(context.Background(), "task-1", "", errors.New("start failed"))
 	if len(errorValue.RecoveryActions) != 1 || errorValue.RecoveryActions[0] != models.RecoveryActionRetryLaunch {
 		t.Fatalf("failed eligibility lookup exposed recovery actions = %#v", errorValue.RecoveryActions)
+	}
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
+func TestSpriteSetupFailure(t *testing.T) {
+	exec := &Executor{}
+	const detail = "The agent controller checksum did not match after upload."
+	launchErr := &lifecycle.BootstrapFailure{
+		Operation: models.AgentErrorCauseOperationStart,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     models.AgentErrorCauseReasonSpriteControllerDigestMismatch,
+		Detail:    detail,
+		Cause:     errors.New("provider diagnostic sentinel must not persist"),
+	}
+
+	errorValue := exec.buildLastAgentError(context.Background(), "task-1", "", launchErr)
+	if len(errorValue.Causes) != 1 {
+		t.Fatalf("bootstrap causes = %#v, want one safe cause", errorValue.Causes)
+	}
+	cause := errorValue.Causes[0]
+	if cause.Operation != models.AgentErrorCauseOperationStart ||
+		cause.Code != models.AgentErrorCauseCodeUnknown ||
+		cause.Reason != models.AgentErrorCauseReasonSpriteControllerDigestMismatch ||
+		cause.Detail != detail {
+		t.Fatalf("bootstrap cause = %#v, want safe start transfer cause", cause)
+	}
+	if !strings.Contains(errorValue.Details, detail) {
+		t.Fatalf("launch details = %q, want safe installation reason", errorValue.Details)
+	}
+	if strings.Contains(errorValue.Details, "provider diagnostic sentinel") ||
+		strings.Contains(cause.Detail, "provider diagnostic sentinel") {
+		t.Fatalf("launch error exposed provider detail: %#v", errorValue)
 	}
 }
 
@@ -245,6 +335,41 @@ func TestBuildBootstrapLastAgentErrorUsesSafeCorrelatedProjection(t *testing.T) 
 	if len(errorValue.Causes) != 1 || errorValue.Causes[0].Operation != models.AgentErrorCauseOperationResume ||
 		errorValue.Causes[0].Code != models.AgentErrorCauseCodePermissionDenied {
 		t.Fatalf("bootstrap causes = %#v", errorValue.Causes)
+	}
+}
+
+func TestBuildBootstrapLastAgentErrorProjectsAuthenticationCause(t *testing.T) {
+	failure := &lifecycle.BootstrapFailure{
+		Operation: models.AgentErrorCauseOperationResume,
+		Code:      models.AgentErrorCauseCodeAuthenticationRequired,
+		Detail:    "Agent authentication is required.",
+		SessionFailure: &agentctltypes.SessionOperationFailure{
+			Code:        agentctltypes.SessionOperationFailureCodeAuthenticationRequired,
+			AuthMethods: []streams.AuthMethodInfo{{ID: "cursor_login", Name: "Cursor login"}},
+		},
+		Cause: errors.New("private provider diagnostic"),
+	}
+
+	lastError := (&Executor{}).buildBootstrapLastAgentError(
+		context.Background(), "task-1", "session-1", "execution-1", failure, true,
+	)
+	if lastError.Code != models.LaunchErrorCategoryGenericLaunchFailure {
+		t.Fatalf("outer category = %q, want generic launch failure", lastError.Code)
+	}
+	if lastError.Phase != models.LaunchErrorPhaseBootstrap || lastError.ExecutionID != "execution-1" {
+		t.Fatalf("durable bootstrap identity = %+v", lastError)
+	}
+	if len(lastError.Causes) != 1 || lastError.Causes[0].Operation != models.AgentErrorCauseOperationResume ||
+		lastError.Causes[0].Code != models.AgentErrorCauseCodeAuthenticationRequired ||
+		lastError.Causes[0].Detail != "Agent authentication is required." {
+		t.Fatalf("durable authentication cause = %#v", lastError.Causes)
+	}
+	encoded, err := json.Marshal(lastError)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "cursor_login") || strings.Contains(string(encoded), "private provider diagnostic") {
+		t.Fatalf("durable error should not contain transient methods or raw diagnostics: %s", encoded)
 	}
 }
 

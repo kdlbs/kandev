@@ -1,13 +1,15 @@
 "use client";
 
+import { createOpeningMessageHandoff, writeOpeningMessageHandoff } from "./opening-message-handoff";
+import type { QuickChatDestination } from "./quick-chat-creation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getQuickChatRetainedSessionFromError,
   startQuickChat,
   type QuickChatRepositoryInput,
+  type StartQuickChatRequest,
 } from "@/lib/api/domains/workspace-api";
-import { ApiError } from "@/lib/api/client";
 import {
   isTaskDeleteDirtyWorktreeError,
   isTaskDeletePreviewOutdatedError,
@@ -15,23 +17,41 @@ import {
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recent-use";
 import type { QuickChatOpeningPayload } from "@/lib/state/slices/ui/types";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
 import type { QuickChatStore } from "./use-quick-chat-modal";
 import { isQuickChatStartupPending } from "./quick-chat-startup-state";
+import { quickChatSetupErrorMessage } from "./quick-chat-setup-errors";
 
 type StartQuickChatForAgentOptions = {
+  destination?: QuickChatDestination;
   workspaceId: string;
   agentId: string;
   store: QuickChatStore;
   repositories: QuickChatRepositoryInput[];
+  workspaceSources?: WorkspaceSourceRequest[];
   openingPayload?: QuickChatOpeningPayload;
   creationId?: string;
 };
 
+function workspaceSourceFields(
+  workspaceSources: WorkspaceSourceRequest[] | undefined,
+  repositories: QuickChatRepositoryInput[],
+):
+  | { workspace_sources: WorkspaceSourceRequest[] }
+  | { repositories: QuickChatRepositoryInput[] }
+  | Record<string, never> {
+  if (workspaceSources !== undefined) return { workspace_sources: workspaceSources };
+  if (repositories.length > 0) return { repositories };
+  return {};
+}
+
 function buildQuickChatStartInput({
+  destination,
   workspaceId,
   agentId,
   store,
   repositories,
+  workspaceSources,
   openingPayload,
   creationId,
 }: StartQuickChatForAgentOptions) {
@@ -46,11 +66,17 @@ function buildQuickChatStartInput({
   // i18n-exempt: persisted as the quick-chat task title, same contract as use-config-chat.ts.
   const initialName = `${agent?.label || "Agent"} - Chat ${sessionCount}`;
   const request = {
+    ...(destination
+      ? {
+          executor_id: destination.executorId,
+          ...(destination.profileId ? { executor_profile_id: destination.profileId } : {}),
+        }
+      : {}),
     ...(creationId ? { creation_id: creationId } : {}),
     agent_profile_id: agentId,
     title: initialName,
     ...(store.agentGeneratedTaskTitles ? { auto_title: true } : {}),
-    repositories: repositories.length > 0 ? repositories : undefined,
+    ...workspaceSourceFields(workspaceSources, repositories),
     ...(agent?.cli_passthrough && openingPayload
       ? {
           prompt: openingPayload.message,
@@ -59,7 +85,7 @@ function buildQuickChatStartInput({
             : {}),
         }
       : {}),
-  };
+  } satisfies StartQuickChatRequest;
   return { initialName, request };
 }
 
@@ -89,6 +115,16 @@ async function startQuickChatForAgent(options: StartQuickChatForAgentOptions) {
 }
 
 type QuickChatStartResult = Awaited<ReturnType<typeof startQuickChatForAgent>>;
+
+function isIncompleteCreation(creationId: string | undefined, result: QuickChatStartResult) {
+  return Boolean(
+    creationId &&
+    (result.creationId !== creationId ||
+      !result.creationComplete ||
+      !result.sessionId ||
+      result.archived),
+  );
+}
 
 function recordRecentAgentUse(store: QuickChatStore, agentProfileId: string): void {
   recordAgentProfileRecentUseBestEffort("quick_chat", agentProfileId, (record) =>
@@ -137,11 +173,20 @@ function reconcileSupersededStart(
 function activateQuickChatStart(
   options: StartQuickChatForAgentOptions & {
     setupSessionId: string | null;
+    userId: string;
     result: QuickChatStartResult & { sessionId: string; taskId: string };
   },
 ): void {
-  const { workspaceId, agentId, store, openingPayload, creationId, setupSessionId, result } =
-    options;
+  const {
+    workspaceId,
+    agentId,
+    store,
+    openingPayload,
+    creationId,
+    setupSessionId,
+    userId,
+    result,
+  } = options;
   recordRecentAgentUse(store, result.agentProfileId);
   if (setupSessionId && isQuickChatSetupSessionId(setupSessionId)) {
     store.closeQuickChatSession(setupSessionId);
@@ -160,15 +205,12 @@ function activateQuickChatStart(
   store.openQuickChat(result.sessionId, workspaceId, result.agentProfileId, "chat", result.taskId);
   const profile = store.agentProfiles.find((candidate) => candidate.id === agentId);
   if (openingPayload && !profile?.cli_passthrough) {
-    store.setQuickChatInitialPrompt(result.sessionId, openingPayload);
+    writeOpeningMessageHandoff(
+      { userId, workspaceId, sessionId: result.sessionId },
+      createOpeningMessageHandoff(openingPayload, false),
+    );
   }
   store.renameQuickChatSession(result.sessionId, result.name);
-}
-
-function setQuickChatSetupError(error: unknown): string | null {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500
-    ? error.message
-    : null;
 }
 
 function useQuickChatSelectionRequestState(workspaceId: string) {
@@ -193,7 +235,7 @@ function useQuickChatSelectionRequestState(workspaceId: string) {
   return { pendingAgentId, setPendingAgentId, setupError, setSetupError, latestRequestId, reset };
 }
 
-export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
+export function useAgentSelection(workspaceId: string, store: QuickChatStore, userId: string) {
   const { t } = useTranslation();
   const requestState = useQuickChatSelectionRequestState(workspaceId);
   const { pendingAgentId, setPendingAgentId, setupError, setSetupError, latestRequestId, reset } =
@@ -204,7 +246,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
         return setSetupError(t("task:deletePreflightError"));
       if (isTaskDeleteDirtyWorktreeError(error))
         return setSetupError(t("task:deleteDirtyWorktreeDescription"));
-      setSetupError(setQuickChatSetupError(error) ?? t("chat:unknownError"));
+      setSetupError(quickChatSetupErrorMessage(error, t) ?? t("chat:unknownError"));
     },
     [setSetupError, t],
   );
@@ -215,7 +257,11 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
       repositories: QuickChatRepositoryInput[] = [],
       openingPayload?: QuickChatOpeningPayload,
       creationId?: string,
-      onFailure?: (error: unknown) => void,
+      options?: {
+        onFailure: (error: unknown) => void;
+        destination?: QuickChatDestination;
+        workspaceSources?: WorkspaceSourceRequest[];
+      },
     ): Promise<boolean> => {
       const requestId = ++latestRequestId.current;
       const setupSessionId = store.activeSessionId;
@@ -223,21 +269,19 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
       setPendingAgentId(agentId);
       try {
         const result = await startQuickChatForAgent({
+          ...options,
           workspaceId,
           agentId,
           store,
           repositories,
+          workspaceSources: options?.workspaceSources,
           openingPayload,
           creationId,
         });
-        if (
-          creationId &&
-          (result.creationId !== creationId ||
-            !result.creationComplete ||
-            !result.sessionId ||
-            result.archived)
-        ) {
-          if (!result.archived) upsertIncompleteCreation(store, workspaceId, creationId, result);
+        if (isIncompleteCreation(creationId, result)) {
+          if (creationId && !result.archived) {
+            upsertIncompleteCreation(store, workspaceId, creationId, result);
+          }
           return false;
         }
         if (!result.sessionId || !result.taskId) throw new Error(t("chat:unknownError"));
@@ -253,19 +297,20 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
           openingPayload,
           creationId,
           setupSessionId,
+          userId,
           result: { ...result, sessionId: result.sessionId, taskId: result.taskId },
         });
         return true;
       } catch (error) {
-        onFailure?.(error);
+        options?.onFailure(error);
         if (latestRequestId.current !== requestId) return false;
-        setSetupError(setQuickChatSetupError(error));
+        setSetupError(quickChatSetupErrorMessage(error, t));
         return false;
       } finally {
         if (latestRequestId.current === requestId) setPendingAgentId(null);
       }
     },
-    [latestRequestId, setPendingAgentId, setSetupError, store, t, workspaceId],
+    [latestRequestId, setPendingAgentId, setSetupError, store, t, userId, workspaceId],
   );
 
   return { pendingAgentId, setupError, reportSetupError, reset, handleSelectAgent };

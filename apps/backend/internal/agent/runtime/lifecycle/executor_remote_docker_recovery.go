@@ -95,7 +95,17 @@ func (r *RemoteDockerExecutor) attachRemoteDockerRecord(
 	session *remoteDockerSession,
 ) (*ExecutorInstance, *agentctl.Client, RecoveryCandidateOutcome) {
 	if outcome := verifyLiveRemoteDockerContainer(ctx, session.dockerClient, containerID); outcome != "" {
+		if outcome == RecoveryOutcomeNoMatchingInstance {
+			return nil, nil, RecoveryOutcomeRecordedResourceAbsent
+		}
 		return nil, nil, outcome
+	}
+	if err := verifyRemoteDockerJournalStorage(ctx, session.dockerClient, req, containerID); err != nil {
+		if r.logger != nil {
+			r.logger.Debug("remote Docker recovery refused altered journal storage",
+				zap.String("session_id", record.SessionID), zap.String("container_id", containerID), zap.Error(err))
+		}
+		return nil, nil, RecoveryOutcomeUnknown
 	}
 	control, outcome := r.remoteDockerControl(ctx, req, record.SessionID, containerID, session.endpoints)
 	if outcome != "" {
@@ -127,6 +137,9 @@ func verifyLiveRemoteDockerContainer(
 ) RecoveryCandidateOutcome {
 	containerInfo, err := client.GetContainerInfo(ctx, containerID)
 	if err != nil {
+		if ctx.Err() != nil {
+			return RecoveryOutcomeUnknown
+		}
 		if errdefs.IsNotFound(err) {
 			return RecoveryOutcomeNoMatchingInstance
 		}
@@ -135,13 +148,17 @@ func verifyLiveRemoteDockerContainer(
 	if containerInfo == nil || containerInfo.ID != containerID {
 		return RecoveryOutcomeUnknown
 	}
-	if containerInfo.State != containerStateRunning {
-		return RecoveryOutcomeNoMatchingInstance
-	}
 	if ctx.Err() != nil {
 		return RecoveryOutcomeUnknown
 	}
-	return ""
+	switch containerInfo.State {
+	case containerStateRunning:
+		return ""
+	case containerStateExited:
+		return RecoveryOutcomeNoMatchingInstance
+	default:
+		return RecoveryOutcomeUnknown
+	}
 }
 
 func (r *RemoteDockerExecutor) remoteDockerControl(
@@ -181,7 +198,7 @@ func (r *RemoteDockerExecutor) authenticateRemoteDockerInstance(
 	if err != nil {
 		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	client := newRemoteDockerRecoveryClient(r, req, host, port, token)
+	client := newRemoteDockerRecoveryClient(r, req, host, port, token, info.ScopedMCPRoutes)
 	if err := client.Health(ctx); err != nil {
 		if !isAgentctlAuthError(err) || req.BootstrapNonce == "" {
 			client.Close()
@@ -194,7 +211,7 @@ func (r *RemoteDockerExecutor) authenticateRemoteDockerInstance(
 		}
 		client.Close()
 		info, token = newInfo, newToken
-		client = newRemoteDockerRecoveryClient(r, req, host, port, token)
+		client = newRemoteDockerRecoveryClient(r, req, host, port, token, info.ScopedMCPRoutes)
 	}
 	status, err := client.GetStatus(ctx)
 	if err != nil && isAgentctlAuthError(err) && req.BootstrapNonce != "" && token == req.AuthToken {
@@ -205,14 +222,14 @@ func (r *RemoteDockerExecutor) authenticateRemoteDockerInstance(
 		}
 		client.Close()
 		info, token = newInfo, newToken
-		client = newRemoteDockerRecoveryClient(r, req, host, port, token)
+		client = newRemoteDockerRecoveryClient(r, req, host, port, token, info.ScopedMCPRoutes)
 		status, err = client.GetStatus(ctx)
 	}
 	if err != nil || status == nil {
 		client.Close()
 		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	if !status.IsAgentRunning() {
+	if !status.IsAgentRunning() && status.AgentStatus != agentProcessStatusStopped {
 		client.Close()
 		return nil, nil, "", RecoveryOutcomeNoMatchingInstance
 	}
@@ -247,10 +264,12 @@ func newRemoteDockerRecoveryClient(
 	host string,
 	port int,
 	token string,
+	scopedMCPRoutes bool,
 ) *agentctl.Client {
 	return agentctl.NewClient(host, port, r.logger,
 		agentctl.WithExecutionID(remoteDockerAgentctlInstanceID(req)),
-		agentctl.WithSessionID(req.SessionID), agentctl.WithAuthToken(token))
+		agentctl.WithSessionID(req.SessionID), agentctl.WithAuthToken(token),
+		agentctl.WithBuiltinMCPScopedRoutes(scopedMCPRoutes))
 }
 
 // remoteDockerAgentctlInstanceID is the actual agentctl instance inside the
@@ -287,6 +306,7 @@ func buildRemoteDockerRecoveredInstance(
 		Metadata:        metadata, Env: cloneStringMap(info.Env),
 		WorkspaceSourceRoots: append([]string(nil), info.WorkspaceSourceRoots...),
 		ProviderSessionID:    info.ProviderSessionID, AuthToken: token, BootstrapNonce: req.BootstrapNonce,
+		CopilotNativeSessionEvents: info.CopilotNativeSessionEvents,
 	}
 }
 
@@ -305,11 +325,14 @@ func remoteDockerRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreat
 	}
 	metadata := cloneKubernetesMetadata(record.Metadata)
 	metadata[MetadataKeyContainerID] = containerID
-	return &ExecutorCreateRequest{
+	req := &ExecutorCreateRequest{
 		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		AuthToken: record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
+		TaskEnvironmentID:     getMetadataString(metadata, MetadataKeyTaskEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		Metadata: metadata, Env: make(map[string]string),
-	}, containerID, true
+	}
+	return req, containerID, true
 }
 
 func recoverRemoteDockerControlInstance(

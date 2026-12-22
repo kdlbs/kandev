@@ -6,6 +6,22 @@
  * all runtime values during initialize and use these structural types at
  * compile time only.
  */
+
+/** Host-resolved complete grouping, distinct from page-local task-list facets. */
+export type SidebarGroupingReference = `plugin:${string}:${string}`;
+export interface SidebarGroupingProvider {
+  reference: SidebarGroupingReference;
+  label: string;
+  labelKey?: string;
+  generation: string;
+}
+export interface SidebarGroupingSnapshot {
+  version: 1;
+  revision: string;
+  complete: true;
+  groups: Array<{ id: string; label: string; color?: string }>;
+  memberships: Array<{ task_id: string; group_id: string }>;
+}
 export type HostNode = unknown;
 // `any` is deliberate at these two React compatibility seams. Reproducing
 // React's overloaded createElement and recursive ReactNode types would make
@@ -137,10 +153,14 @@ export type PluginComposerSubmitResult =
   | { status: "blocked"; reason?: string }
   | { status: "unavailable" };
 
+export type PluginComposerInterruptResult = { status: "cancelled" | "idle" | "unavailable" };
+
 export interface PluginComposerCapability {
   insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
   focus(): { status: "focused" | "unavailable" };
   submit(): Promise<PluginComposerSubmitResult>;
+  /** Requests interruption for the current verified turn on supported chat composers. */
+  interrupt?(signal: AbortSignal): Promise<PluginComposerInterruptResult>;
 }
 
 /** Typed context passed to native composer action slots. */
@@ -269,11 +289,62 @@ export interface HostReact {
 }
 
 export interface ActionInput {
+  notificationProviderId?: string;
+  notificationFormatter?: NotificationFormatterActionContext;
   workspaceId?: string;
   taskId?: string;
   sessionId?: string;
   repositoryId?: string;
   body?: unknown;
+}
+
+export interface NotificationFormatterActionContext {
+  installationId: string;
+  formatterKey: string;
+  expectedBindingRevision: string;
+  mode: "candidate" | "active";
+}
+
+/** Content-extension declaration selected for an owned notification provider. */
+export interface NotificationFormatterChoice {
+  plugin_id: string;
+  installation_id: string;
+  key: string;
+  version: string;
+}
+
+export interface NotificationFormatterBinding {
+  provider_id: string;
+  provider_type: string;
+  plugin_id: string;
+  installation_id: string;
+  formatter_key: string;
+  configuration_revision: string;
+  digest: string;
+  revision: string;
+}
+
+/** Props for the owner-isolated notification-formatter slot. The backend
+ * reauthorizes provider and installation identity for every operation. */
+export interface NotificationFormatterSlotProps {
+  provider: { id: string; name: string; type: string; events: readonly string[] };
+  events: readonly string[];
+  formatter: NotificationFormatterChoice;
+  binding: NotificationFormatterBinding | null;
+  /** Register selection-only drafts with shared Save; first activation stays explicit. */
+  selectionChanged?: boolean;
+  activateConfiguration(
+    prepared: { revision: string; digest: string },
+    expectedBindingRevision: string,
+  ): Promise<NotificationFormatterBinding>;
+  reload(): Promise<void>;
+  readActiveBinding(): Promise<NotificationFormatterBinding | null>;
+  previewConfiguration(
+    draft: unknown,
+    event: string,
+    sample: string,
+    signal?: AbortSignal,
+  ): Promise<{ title: string; body: string; used_fallback: boolean }>;
 }
 
 export interface PluginHostRepository {
@@ -312,6 +383,12 @@ export interface RepositoryIdentityInput {
   providerRepositoryId: string;
 }
 
+/** Display name for a workspace that is currently available to the user. */
+export interface PluginWorkspaceLabel {
+  id: string;
+  label: string;
+}
+
 /** Provider-neutral reads that replace knowledge of Kandev's private app store. */
 export interface PluginContextApi {
   getActiveWorkspaceId(): string | undefined;
@@ -320,6 +397,12 @@ export interface PluginContextApi {
   getWorkspaceIds(): readonly string[];
   /** Notifies the plugin when the available workspace ids change. */
   subscribeWorkspaces(listener: (workspaceIds: readonly string[]) => void): () => void;
+  /** Optional on older Hosts; returns labels only for currently available workspaces. */
+  getWorkspaceLabels?(): readonly PluginWorkspaceLabel[];
+  /** Optional on older Hosts; notifies when a visible workspace label changes. */
+  subscribeWorkspaceLabels?(
+    listener: (workspaces: readonly PluginWorkspaceLabel[]) => void,
+  ): () => void;
   getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
   subscribeTaskCreationContext(
     workspaceId: string,
@@ -342,10 +425,21 @@ export interface RepositoryInspection {
   pullRequest?: { number: number; title: string };
 }
 
+export interface RepositoryProviderAvailability {
+  configured: boolean;
+  enabled: boolean;
+  tested: boolean;
+}
+
 export interface RepositoryProviderRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
+  /** Credential-free workspace readiness. All three values must be true to browse. */
+  getAvailability?(context: {
+    workspaceId: string;
+    signal: AbortSignal;
+  }): Promise<RepositoryProviderAvailability>;
   listRepositories(context: {
     workspaceId: string;
     query?: string;
@@ -760,6 +854,11 @@ export interface PluginTaskPanelConversationCapability {
 
 export interface PluginTaskPanelContext {
   taskId: string;
+  /**
+   * Workspace of `taskId`, not the workspace that is active in global
+   * navigation. Use it for the task's workspace settings.
+   */
+  workspaceId: string;
   sessionId: string | null;
   sessionKind: PluginSessionKind;
   presentation: "desktop" | "mobile";
@@ -908,6 +1007,47 @@ export interface PluginStorageApi {
   ): () => void;
 }
 
+export type PluginSettingsRowProps = {
+  label: unknown;
+  description?: unknown;
+  descriptionId?: string;
+  control: unknown;
+  controlId?: string;
+  touchTarget?: "switch";
+};
+
+/** Structural mouse event for a host-owned plugin shortcut link. */
+export type PluginShortcutLinkEvent = {
+  button: number;
+  metaKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+};
+
+export type PluginShortcutLink = {
+  href: string;
+  onClick(event: PluginShortcutLinkEvent): void;
+};
+
+export type PluginStatusName = "registered" | "active" | "error" | "disabled" | "uninstalled";
+
+/**
+ * Context supplied to a plugin's `plugin-personal-settings` contribution on
+ * its owner's standard detail page. `shortcutLink` returns the href and reveal
+ * action for a declared shortcut editor, or null when the binding is not
+ * declared.
+ */
+export type PluginPersonalSettingsSlotProps = {
+  pluginId: string;
+  status: PluginStatusName;
+  isAdministrator: boolean;
+  /** Scoped link and reveal action for a declared shortcut binding. */
+  shortcutLink(bindingId: string): PluginShortcutLink | null;
+};
+
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
 interface PluginUIShape {
   Accordion: unknown;
@@ -1040,6 +1180,7 @@ interface PluginUIShape {
   IntegrationAuthStatusBanner: unknown;
   IntegrationEnabledControl: unknown;
   SettingsSection: unknown;
+  SettingsRow: Component<PluginSettingsRowProps>;
   SettingsCard: unknown;
   WorkspaceScopedSection: unknown;
   WorkspaceAgentChat: Component<PluginWorkspaceAgentChatProps>;
@@ -1435,7 +1576,30 @@ export interface IntegrationSettingsActionProps {
   surface: IntegrationSettingsActionSurface;
 }
 
+/** Host-selected, read-only file bytes. The host grants access before mounting. */
+export interface FileViewerProps {
+  file: { name: string; sizeBytes: number; generation: string };
+  readBytes(signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerProps {
+  file: FileViewerProps["file"];
+  /** Read at most 256 KiB from this generation. Await each read before starting another. */
+  readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerRegistration {
+  id: string;
+  readMode: "range";
+  Component: Component<RangeFileViewerProps>;
+}
+export interface FileViewerRegistration {
+  readMode?: never;
+  id: string;
+  Component: Component<FileViewerProps>;
+}
+
 export interface PluginRegistry {
+  /** Register a viewer declared in ui.file_viewers. */
+  registerFileViewer(registration: FileViewerRegistration | RangeFileViewerRegistration): void;
   registerTranslations(catalogs: PluginTranslationCatalogs): void;
   registerRoute(path: string, component: Component, options?: PluginRouteOptions): void;
   registerNavItem(item: {
@@ -1444,6 +1608,12 @@ export interface PluginRegistry {
     path: string;
     icon?: PluginIcon;
     section?: PluginNavSection;
+    /**
+     * Optional integration registration id owned by this plugin. Applies only
+     * to an `"integrations"` item, and lets Kandev follow the registration's
+     * per-workspace enabled state when the user hides disabled integrations.
+     */
+    integrationId?: string;
   }): void;
   registerSettingsRoute(path: string, component: Component): void;
   registerComponent<Props = { slotProps?: unknown }>(

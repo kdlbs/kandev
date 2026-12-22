@@ -22,6 +22,11 @@ with the CI system.
 
 ## Selection and execution
 
+Routine commits and merges retain gofmt. Package lint belongs to Backend
+Static Checks on PRs affecting backend Go files. Check the actual job and
+step before relying on coverage. A skipped job or fork hold provides no
+proof. For explicit diagnosis use the manual pre-commit stage.
+
 `.pre-commit-config.yaml` passes repository-relative filenames to
 `bash scripts/lint-go-changed` and sets `require_serial: true`. The existing
 `^apps/backend/.*\.go$` filter controls eligibility. Pre-commit continues to
@@ -34,7 +39,9 @@ without a recursive `/...` suffix. Quoted arrays preserve argument boundaries.
 An empty package array exits successfully before resolving the comparison base.
 
 Each non-empty batch invokes one `golangci-lint run` with those packages,
-`--new-from-rev` set to the existing resolver result, and `--timeout=5m`.
+`--new-from-rev` set to the existing resolver result, and `--timeout=5m` by default.
+`KANDEV_GO_LINT_TIMEOUT` accepts whole minutes from `1m` to `30m` for
+a deliberate manual run. Keep the host wrapper and lock limits active.
 Pre-commit may split exceptionally large filename lists into serial batches.
 Dependencies can still be loaded for type information.
 
@@ -44,6 +51,10 @@ When `GOFLAGS` has no `-p=N` setting, the wrapper appends `-p=$GOMAXPROCS` to
 bound Go build workers without dropping other flags. An explicit `-p=N`
 remains authoritative.
 
+Resolve effective Go flags in the backend module when the process has no
+GOFLAGS setting. Add missing trimpath and parallelism defaults without
+overriding explicit flags or dropping the host tool wrapper.
+
 `GOMEMLIMIT` is a soft target for each Go process, not a ceiling on RSS or the
 combined process tree. Selected packages can still have large dependencies.
 Harness instructions run lint and race/build suites sequentially and leave
@@ -51,7 +62,7 @@ routine full-backend lint to CI. An explicitly requested full local scan needs
 OS-level resource limits covering its subprocesses.
 
 For local changes, pass repository-relative Go paths to the wrapper. For a
-committed PR diff, run `pre-commit run go-lint --from-ref <base-sha> --to-ref HEAD`.
+committed PR diff, run `pre-commit run --hook-stage manual go-lint --from-ref <base-sha> --to-ref HEAD`.
 For non-default PR targets, set the existing `kandev.lintBaseRef` Git config
 to the intended local remote-tracking ref before invoking the hook. File
 selection and comparison-base resolution are separate; `--new-from-rev`
@@ -84,3 +95,8 @@ overrides, and preservation of other Go flags at the subprocess boundary.
 `.github/workflows/backend-tests.yml` and `apps/backend/Makefile` continue to
 select `./...`. Cross-package effects remain subject to that broader validation;
 the local optimization is not a replacement for CI.
+
+The hosted lint step uses a 5 GiB soft memory target per Go process, two
+analysis CPUs, and two build workers. The 20-minute lint budget covers cold
+package loading and analysis. The 35-minute static check budget also covers
+the build, SDK checks, conformance tests, and cleanup.

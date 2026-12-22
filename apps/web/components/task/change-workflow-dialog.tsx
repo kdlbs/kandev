@@ -38,6 +38,12 @@ type ChangeWorkflowDialogProps = {
   workspaceId: string | null;
   focusReturnRef?: RefObject<HTMLElement | null>;
   onSuccess?: () => void;
+  /** Check the idle-entry option when the dialog opens. */
+  defaultSkipStepPrompt?: boolean;
+  /** The workflow the task must still belong to for this change to submit. */
+  expectedSourceWorkflowId?: string;
+  /** Called when the task is no longer in the expected source workflow. */
+  onStaleSource?: () => void;
 };
 
 function ChangeWorkflowForm({
@@ -47,6 +53,9 @@ function ChangeWorkflowForm({
   onOpenChange,
   onSuccess,
   isTouchSurface,
+  defaultSkipStepPrompt,
+  expectedSourceWorkflowId,
+  onStaleSource,
 }: {
   taskId: string | null;
   workspaceId: string | null;
@@ -54,11 +63,23 @@ function ChangeWorkflowForm({
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
   isTouchSurface: boolean;
+  defaultSkipStepPrompt?: boolean;
+  expectedSourceWorkflowId?: string;
+  onStaleSource?: () => void;
 }) {
   const workflowSelectId = useId();
   const stepSelectId = useId();
-  const state = useChangeWorkflow({ open, taskId, workspaceId, onOpenChange, onSuccess });
-  const sectionClass = cn("grid gap-3", isTouchSurface && "gap-4");
+  const state = useChangeWorkflow({
+    open,
+    taskId,
+    workspaceId,
+    onOpenChange,
+    onSuccess,
+    defaultSkipStepPrompt,
+    expectedSourceWorkflowId,
+    onStaleSource,
+  });
+  const sectionClass = cn("grid min-w-0 grid-cols-1 gap-3", isTouchSurface && "gap-4");
 
   return (
     <form
@@ -105,6 +126,9 @@ export function ChangeWorkflowDialog({
   workspaceId,
   focusReturnRef,
   onSuccess,
+  defaultSkipStepPrompt,
+  expectedSourceWorkflowId,
+  onStaleSource,
 }: ChangeWorkflowDialogProps) {
   const { t } = useTranslation();
   const { isFinePointer, isMobile } = useResponsiveBreakpoint();
@@ -145,6 +169,9 @@ export function ChangeWorkflowDialog({
         onOpenChange={onOpenChange}
         onSuccess={onSuccess}
         isTouchSurface={isTouchSurface}
+        defaultSkipStepPrompt={defaultSkipStepPrompt}
+        expectedSourceWorkflowId={expectedSourceWorkflowId}
+        onStaleSource={onStaleSource}
       />
     </>
   );

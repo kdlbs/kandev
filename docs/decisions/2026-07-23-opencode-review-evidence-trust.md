@@ -17,7 +17,11 @@ The wrapper accepts exactly one findings block covering the whole trimmed model 
 
 Every trusted-wrapper terminal review (clean, blocked, or diagnostic) includes a machine marker containing its exact `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`; the clean marker remains a separate wrapper-owned semantic marker. `scripts/pr-state` grants `trusted_default_producer` only to an exact-head clean COMMENTED review whose author exactly equals the explicit configured App login, whose marker matches the authenticated latest workflow run and attempt, and whose PR is explicitly known same-repository. It queries only `actions/workflows/opencode-code-review.yml/runs`, requires the base-controlled workflow path, `pull_request_target` event, PR/head association, and selects the latest `(run_number, run_attempt, id)` generation. It then requires the exact attempt's `opencode-review-same-repo` job plus run conclusion to be completed/success, and performs its authoritative final head read only after those Actions API calls. Display names and check rollups never authenticate evidence. The canonical emitted `trusted_producer` is `true` only when the raw marker/App predicate and successful authenticated workflow/job predicate both pass, `false` for known failure, and `unknown` for incomplete/API state. Missing or failed API reads, marker mismatch, a post-API head change, and pending, cancelled, skipped, neutral, or failed latest attempts invalidate old clean evidence. This shortcut is limited to routine same-repository work with successful full-PR evidence and all existing check, thread, and blocker gates.
 
-External setup is required: `OPENCODE_REVIEW_ENABLED=true`, App client ID, App slug, the protected environment-only private-key secret, current-repository-only installation, and Pull requests write permission. Missing or misconfigured environment protection remains fail-closed. This repository does not mutate GitHub settings.
+External setup requires `OPENCODE_REVIEW_ENABLED=true`, the App client ID and
+slug, an environment-only private key, and a current-repository-only
+installation with pull request write permission. A repository administrator
+must restrict the environment to the protected default branch before
+provisioning the key. [Administrator settings](../../GITHUB-OPERATIONS.md#protected-opencode-review-environment)
 
 For PR delivery, qualifying trusted evidence is the default semantic path to
 avoid spending local frontier-review capacity on routine work. Local review is

@@ -7,7 +7,7 @@ requirements:
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-003
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-004
 created: 2026-08-30
-updated: 2026-10-22
+updated: 2026-12-02
 owners:
   - kandev
 ---
@@ -80,6 +80,31 @@ The orchestrator persists an effective workspace using this authority order:
 The source repository path is preparation input. It must not overwrite a
 materialized task workspace reported by the lifecycle response.
 
+### Retained LOCAL source preferences
+
+The retained LOCAL resume adapter implements the existing continuity criteria
+002.1 and 002.2. After normal environment ownership resolution, a session with
+no current task repository attachment may retain its exact historical LOCAL
+repository preference without requesting materialization in its owned ready or
+stopped workspace. Only the launch request's repository and branch are cleared;
+the persisted session preference, attachments and workspace inventory remain.
+
+For `inherit_parent`, repository context is omitted only for a validated
+direct-parent environment in the child's workspace. The parent must remain
+unarchived and have no repository attachments. The child must have one exact
+LOCAL source and one matching deleted inventory row with no materialized
+worktree ID/path/source-clone/common-directory fields. Ordinary local and the
+retained `local_pc` spelling use this adapter; Worktree and remote runtimes do
+not. All unmatched cases retain normal repository resolution and inventory
+admission. MCP repository providers are derived after this context selection.
+
+`GetWorkspaceInfoForSession` applies the same inherited projection using its
+existing validated environment owner, generation and executor fields before
+returning a cold workspace binding. No native delivery proof, recovery claim,
+unknown outcome, filesystem operation or runtime policy is changed.
+
+Delivery: [Retained LOCAL resume work order](../../../plans/recovered-workspace-path-persistence/task-02-retain-local-resume-context.md).
+
 ## Comparison base and existing checkout identity
 
 For AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.4, a mutable comparison
@@ -133,6 +158,62 @@ cleared before response values are applied.
 The transition does not create a second task and does not silently repair,
 delete, move, or rewrite the old workspace.
 
+An inherited workspace policy (`inherit_parent`, `shared_group`) binds a child
+to an environment owned by another task. When a new launch, handoff admission,
+or propagation selects a non-Kubernetes executor type different from that
+environment's type, `rejectInheritedEnvironmentExecutorMismatch` admits the
+transition, and `launchPreparedSession` detaches the session from the
+inherited environment so the child can materialize its own environment on the
+selected executor (`AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-003.5`). Refusing
+would strand an auto-started child whose step selected a different executor
+than its parent.
+
+The child environment becomes the task's canonical environment after the
+transition. Inherited-environment propagation checks for this task-owned
+environment before resolving the parent or group. Later sessions of the child
+therefore attach to the child environment. The transition does not rewrite the
+parent environment or `task_workspace_groups.materialized_environment_id`.
+Other active group members continue to resolve the group's environment.
+
+The task environment row is the durable materialization claim. Before creating
+executor resources, a repository transaction binds the launching session to the
+child row and elects that session through `materialization_session_id`. A
+concurrent session that loses the task claim does not allocate executor
+resources. It waits for or attaches to the elected environment through the
+existing bounded `workspace_preparing` path. The claim uses the existing
+task-environment identity and uniqueness boundary; an in-process mutex is not
+the election authority. Cancellation and launch failure use the existing
+materialization-owner release and re-election rules. A former owner cannot
+publish after another session takes its claim.
+
+For `shared_group`, the transactional session binder may claim the child's
+task-owned environment when the selected non-Kubernetes executor differs from
+the group environment. It leaves the group's environment reference unchanged.
+For `inherit_parent`, launch classification makes the same task-owned claim
+before it waits for or recovers the inherited environment. A creating or failed
+foreign environment does not block an eligible transition and is never
+re-elected by the child. Same-executor attachment, unknown or unsafe ownership,
+resume of a session still bound to the foreign environment, and Kubernetes
+retain their existing bounded wait or typed refusal.
+
+A prepared session may already have a runtime for the inherited workspace. The
+transition retires that session-scoped runtime before the new executor launch;
+it does not remove or mutate the inherited task's environment. Start requests
+apply the existing active-agent admission before the durable environment claim.
+Workspace-only requests check the in-memory agent and the already-loaded
+`executors_running` status before a claim that would rebind the session, while
+same-executor workspace-only requests keep their existing behavior. An active
+agent refusal leaves the session binding and environment inventory unchanged.
+The runtime inventory persists the execution's
+`task_environment_id`. Retirement compares that durable identity with the
+selected child environment after admission and executor-mismatch checks. It
+uses the lifecycle's identity-aware cleanup seam, so a retry can recognize an
+old runtime after the environment claim has already committed. Unknown runtime
+identity fails closed. A stale inventory row cannot forward its prior
+environment handles to the child launch. A live-execution row alone cannot
+authorize reuse across executor types. A workspace-only launch must still
+finalize the child environment before it reports success.
+
 ## Launch admission
 
 For a repo-backed local or worktree execution, readiness requires both durable
@@ -151,7 +232,23 @@ empty-branch fallback stands in for a repository's branch slot only when that
 repository has no row carrying a non-empty branch slug; branch scoping does not
 depend on a worktree identifier, so a local-executor row with a branch and no
 worktree ID is already branch-scoped and suppresses the fallback for its own
-repository. A slot therefore never matches more than one row.
+repository. Admission requires exactly one matching row per slot.
+
+A single-repository Local or Local PC launch that requires workspace reuse
+can use the checkout already on disk. An empty explicit identity, checkout
+branch, and base branch make its branch identity untracked. The repository
+default remains metadata. Admission matches exactly one eligible row by
+repository and workspace-relative path. The incoming branch key stays empty
+on save, and the non-replacement transition selects the same eligible
+repository-and-placement slot while ignoring detached, failed, and deleted
+history. A row already claimed by another incoming slot in the same transition
+is never reused, so an unmatched slot inserts its own row instead of moving the
+claimed one. The transition retains the sole canonical row and its stored
+branch key.
+Worktree, clone-URL, and fresh materialization requests use the default branch
+key when no higher-priority branch identity is present.
+
+Delivery is tracked in the [local resume fix plan](../../../plans/local-resume-untracked-branch-identity/plan.md).
 
 Validation is read-only and uses the existing bounded Git inspection path. It
 does not read file contents or alter the index, HEAD, branch, tracked files, or
@@ -367,8 +464,35 @@ Executor-transition coverage adds:
   inventory, or the canonical repository.
 - Prove current task projections do not select cached changes from the rejected
   workspace.
+- Race two different session IDs for one inherited child with a barrier around
+  lifecycle allocation and real repository binding. Prove one child claim and
+  one physical workspace, both sessions resolve the winning environment, and
+  the inherited and group environments remain unchanged.
+- Race two same-executor session IDs around workspace materialization. Prove
+  the losing session waits for READY and attaches to the winning environment;
+  it may start its own session runtime, but it cannot perform a second full
+  workspace preparation.
+- Prove a later child session keeps the child-owned environment, while another
+  group member still binds to the group's original environment.
+- Prove a prepared session retires its prior inherited runtime and a
+  workspace-only transition persists the child environment before success.
+  Cover cleanup failure followed by retry, executor refusal followed by retry,
+  active-agent refusal before retirement, and unknown runtime identity.
+- Run PostgreSQL-gated multi-connection tests for sorted task-row and advisory
+  lock ordering, source rechecks after lock waits, successor claim takeover,
+  and rejection of a former owner's stale finalizer.
+- Prove a known different non-Kubernetes executor can detach while the
+  inherited environment is creating or failed, without waiting for or
+  re-electing that foreign environment.
 
 The Files path component is shared by desktop and phone layouts. This repair
 changes backend state normalization, not layout, navigation, scrolling, or
 touch behavior, so the focused desktop recovery scenario plus existing shared
 component coverage provides mobile parity.
+
+The retained LOCAL repository-context exceptions bind the verified environment
+path into the launch request's WorkspacePath before returning. The separate
+OriginalWorkspacePath remains the native conversation's original CWD. This
+explicit request binding also applies when no native conversation is loaded:
+workspace-only and token-less resume cannot rely on the workspace-info provider
+to override the lifecycle scratch-folder fallback.

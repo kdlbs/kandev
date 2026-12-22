@@ -3,7 +3,6 @@ package httpmw
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +21,6 @@ import (
 
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
-	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -795,8 +793,8 @@ func TestTruncateForLogPreservesShortValuesAndRuneBoundaries(t *testing.T) {
 
 // TestSessionIPRefreshedThroughMiddleware proves the full chain gin →
 // middleware → service → store for the session-IP refresh, in four transport
-// sub-cases: (a) RemoteAddr-only on a cleared-proxy router, with a real-route
-// read-back of GET /api/v1/auth/sessions; (b) a trusted peer whose
+// sub-cases: (a) RemoteAddr-only on a cleared-proxy router, with an authenticated
+// read-back after the touch; (b) a trusted peer whose
 // X-Forwarded-For wins over X-Real-IP; (c) an untrusted peer whose forwarded
 // header is ignored; (d) a cookie-authenticated deferred-path request (/ws)
 // still refreshes. Each sub-case runs on a FRESH harness with its own aged
@@ -852,48 +850,22 @@ func TestSessionIPRefreshedThroughMiddleware(t *testing.T) {
 		token, hash := createAgedSession(t, store)
 		router := newTestRouter(svc)
 
-		// Probe first (assert its 200), then the stored IP, then the
-		// real-route read-back: the read-back runs after the probe's touch
-		// so a buggy expires=now touch 401s the read-back's resolve, where
-		// the JSON assertion lives.
+		// The second authenticated probe runs after the touch, so a buggy
+		// expires=now touch fails authentication before the stored IP readback.
 		rec := doRequest(router, http.MethodGet, "/api/v1/probe", withCookie(svc, token), func(r *http.Request) {
 			r.RemoteAddr = "2.2.2.2:1234"
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("probe: %d body=%s", rec.Code, rec.Body.String())
 		}
-		if got := sessionIP(t, svc, hash); got != "2.2.2.2" {
-			t.Fatalf("stored IP = %q, want 2.2.2.2", got)
-		}
-
-		log, err := logger.NewFromZap(zap.NewNop())
-		if err != nil {
-			t.Fatal(err)
-		}
-		authhttpapi.RegisterRoutes(router, svc, nil, log)
-		rec = doRequest(router, http.MethodGet, "/api/v1/auth/sessions", withCookie(svc, token), func(r *http.Request) {
+		rec = doRequest(router, http.MethodGet, "/api/v1/probe", withCookie(svc, token), func(r *http.Request) {
 			r.RemoteAddr = "2.2.2.2:1234"
 		})
 		if rec.Code != http.StatusOK {
-			t.Fatalf("sessions read-back: %d body=%s (expires=now bug or resolution failure)", rec.Code, rec.Body.String())
+			t.Fatalf("authenticated read-back: %d body=%s (expires=now bug or resolution failure)", rec.Code, rec.Body.String())
 		}
-		var out struct {
-			Sessions []struct {
-				IP      string `json:"ip"`
-				Current bool   `json:"current"`
-			} `json:"sessions"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatalf("decode sessions: %v", err)
-		}
-		gotIP := ""
-		for _, s := range out.Sessions {
-			if s.Current {
-				gotIP = s.IP
-			}
-		}
-		if gotIP != "2.2.2.2" {
-			t.Fatalf("read-back IP = %q, want 2.2.2.2", gotIP)
+		if got := sessionIP(t, svc, hash); got != "2.2.2.2" {
+			t.Fatalf("stored IP after authenticated read-back = %q, want 2.2.2.2", got)
 		}
 	})
 

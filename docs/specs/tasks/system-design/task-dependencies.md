@@ -93,23 +93,26 @@ running agents unattended.
 
 ### Relationship to existing mechanisms
 
-This feature deliberately extends four shipped mechanisms rather than adding
-parallel ones. The reuse is part of the contract because the guarantees below
-(single launch, restart survival, WIP interaction) are inherited from them.
-
 | Existing mechanism | Role here |
 |---|---|
 | `task_blockers` table + BFS cycle detection (`office/dashboard.AddTaskBlocker`) | The dependency edge store and cycle validator, promoted from Office-only to a core task relationship. |
 | Deferred launch intent (`tasks.metadata.deferred_launch`, claimed atomically) | Storage and idempotent consumption of "start automatically when unblocked". |
-| Automated launch guards (`orchestrator.autoStartTaskForStep` and `orchestrator.launchStart`) | `autoStartTaskForStep` gates workflow, queue, watcher, and dependency-resolution starts before claims. `launchStart` gates `LaunchSession` auto-starts, including `session.ensure`, and downgrades blocked requests to workspace-only prepare. |
+| Automated launch guards | `autoStartTaskForStep` gates ordinary moves, watchers and resolution. `launchStart` downgrades blocked auto-starts, including `session.ensure`, to workspace preparation. |
 | WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Decides whether an unblocked, auto-start-intent task launches now or on promotion. |
 
-Two existing behaviors are intentionally *not* changed:
+Feeder (`task.moved`) and same-step (`task.queue_promoted`) promotions check
+`dependencyBlocksAutoStart` before claiming. A real block keeps admission and
+a saved request for replay, or settles the entry without launching;
+a read error keeps both for retry. A prepared workspace primary awaits its
+first start and resumes via the saved request and prepared-primary reuse.
+Feeder replays claim the pinned identity atomically.
+
+Related behavior stays unchanged.
 
 - **Parent/child completion signalling** ([`tasks/subtask-completion-trigger`](../requirements/subtask-completion-trigger.md))
-  fires `on_children_completed` when all children reach any terminal state,
-  including `FAILED`. Dependency resolution uses a stricter definition
-  (success only). The two must not be unified.
+  fires `on_children_completed` only when all counted direct children are
+  `COMPLETED`; failures and cancellations keep the parent waiting. Dependency
+  resolution has separate membership and wake semantics.
 - **Office's blocker reaction** (`office/scheduler.cascadeBlockersResolved`)
   queues an Office run to the blocked task's *assignee* when a blocker's status
   becomes done. It stays as-is. For a task that qualifies for both reactions,

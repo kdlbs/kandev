@@ -69,6 +69,7 @@ type KanbanUpdateTask = {
   workflowStepId: string;
   title: string;
   description?: string;
+  flag_note?: string;
   position?: number;
   state?: KanbanTask["state"];
   priority?: KanbanTask["priority"];
@@ -113,10 +114,12 @@ function preserveMultiSnapshotFields(
   | "taskPendingAction"
   | "foregroundActivity"
   | "interrupted"
+  | "interruptionStamp"
   | "interruptedGeneration"
   | "autoStartFailed"
   | "workspaceOrphaned"
   | "priority"
+  | "flagNote"
 > {
   return {
     primarySessionId: preserveIfUndefined(t.primarySessionId, fallback?.primarySessionId),
@@ -128,6 +131,7 @@ function preserveMultiSnapshotFields(
     taskPendingAction: preserveIfUndefined(t.taskPendingAction, fallback?.taskPendingAction),
     foregroundActivity: preserveIfUndefined(t.foregroundActivity, fallback?.foregroundActivity),
     interrupted: preserveIfUndefined(t.interrupted, fallback?.interrupted),
+    interruptionStamp: preserveIfUndefined(t.interruptionStamp, fallback?.interruptionStamp),
     interruptedGeneration: preserveIfUndefined(
       t.interruptedGeneration,
       fallback?.interruptedGeneration,
@@ -135,6 +139,15 @@ function preserveMultiSnapshotFields(
     autoStartFailed: preserveIfUndefined(t.autoStartFailed, fallback?.autoStartFailed),
     workspaceOrphaned: preserveIfUndefined(t.workspaceOrphaned, fallback?.workspaceOrphaned),
     priority: preserveIfUndefined(t.priority, fallback?.priority),
+    flagNote: t.flagNote ?? fallback?.flagNote,
+  };
+}
+
+function preservedTaskInterruptionFields(existing: KanbanTask | undefined) {
+  return {
+    interrupted: existing?.interrupted,
+    interruptionStamp: existing?.interruptionStamp,
+    interruptedGeneration: existing?.interruptedGeneration,
   };
 }
 
@@ -352,6 +365,7 @@ export function registerKanbanHandlers(store: StoreApi<AppState>): WsHandlers {
               workflowStepId: task.workflowStepId,
               title: task.title,
               description: task.description,
+              flagNote: preserveIfUndefined(task.flag_note, existing?.flagNote),
               position: task.position ?? 0,
               state: task.state,
               initialWorkspaceLayout:
@@ -361,8 +375,7 @@ export function registerKanbanHandlers(store: StoreApi<AppState>): WsHandlers {
               primarySessionState: existing?.primarySessionState,
               primarySessionPendingAction: existing?.primarySessionPendingAction,
               taskPendingAction: existing?.taskPendingAction,
-              interrupted: existing?.interrupted,
-              interruptedGeneration: existing?.interruptedGeneration,
+              ...preservedTaskInterruptionFields(existing),
               autoStartFailed: existing?.autoStartFailed,
               workspaceOrphaned: existing?.workspaceOrphaned,
               foregroundActivity: existing?.foregroundActivity,

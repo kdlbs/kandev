@@ -27,8 +27,8 @@ export function computeRepoChipDisplay(
   const discoveredRepo = discoveredRepositories.find(
     (repository) => repository.path === row.localPath,
   );
-  const repoLabel = workspaceRepo?.name ?? (discoveredRepo ? leafSegment(discoveredRepo.path) : "");
-  const repoPath = workspaceRepo?.local_path || discoveredRepo?.path || "";
+  const repoPath = workspaceRepo?.local_path || discoveredRepo?.path || row.localPath || "";
+  const repoLabel = workspaceRepo?.name || leafSegment(repoPath);
   const repoTooltip = repoPath
     ? t("task:repositoryWithPath", { path: formatUserHomePath(repoPath) })
     : t("task:repository2");

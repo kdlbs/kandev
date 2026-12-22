@@ -118,21 +118,20 @@ func (m *Manager) CaptureCleanupHeadOIDs(ctx context.Context, worktrees []*Workt
 
 func (m *Manager) captureCleanupHeadOID(ctx context.Context, wt *Worktree) (string, bool, error) {
 	// A cleanup snapshot can race another job removing this checkout. Use the
-	// same path-then-repository lock order as destructive worktree operations
+	// same repository-then-path lock order as destructive worktree operations
 	// so the path and branch identity are observed consistently.
-	releasePath, err := acquireWorktreeTargetPath(ctx, wt.Path)
-	if err != nil {
-		return "", false, fmt.Errorf("lock cleanup identity path for %s: %w", wt.ID,
-			classifyCleanupInspectionError(CleanupInspectionStageCommit, err))
-	}
-	defer releasePath()
-
 	repoLock := m.getRepoLock(wt.RepositoryPath)
 	repoLock.Lock()
 	defer func() {
 		repoLock.Unlock()
 		m.releaseRepoLock(wt.RepositoryPath)
 	}()
+	releasePath, err := acquireWorktreeTargetPath(ctx, wt.Path)
+	if err != nil {
+		return "", false, fmt.Errorf("lock cleanup identity path for %s: %w", wt.ID,
+			classifyCleanupInspectionError(CleanupInspectionStageCommit, err))
+	}
+	defer releasePath()
 
 	checkoutPresent, err := cleanupCheckoutGitPresent(wt.Path)
 	if err != nil {

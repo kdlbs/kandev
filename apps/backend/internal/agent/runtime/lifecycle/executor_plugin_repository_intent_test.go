@@ -10,8 +10,6 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-func intPtr(value int) *int { return &value }
-
 func TestRepositoryIntentOrdersByPositionThenIDWithMissingPositionLast(t *testing.T) {
 	intent, err := buildPluginRepositoryIntent([]PluginRepositorySource{
 		{RepositoryID: "b", Locator: "https://example.test/b.git", Position: intPtr(1)},

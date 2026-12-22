@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -260,6 +261,85 @@ func TestDeliveryHealthRecoveryDoesNotResend(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.2
+func TestDeliveryHealthRetriesUnstartedFailureAfterCancelledStop(t *testing.T) {
+	execution := newDeliveryReconciliationTestExecution()
+	sm := newDeliveryHealthTestManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	failure := correlatedFailure(execution)
+	probes, reconciles := 0, 0
+	owner := deliveryHealthOwner{
+		execution: execution,
+		probe: func(context.Context) (*agentctl.StatusResponse, error) {
+			probes++
+			return deliveryFailureStatus(failure), nil
+		},
+		current: func() bool { return true },
+		reconcile: func(context.Context) DeliveryReconciliationResult {
+			reconciles++
+			if reconciles == 1 {
+				return DeliveryReconciliationResult{
+					Outcome: DeliveryReconciliationTransportUnavailable,
+					Err:     context.Canceled,
+				}
+			}
+			cancel()
+			return DeliveryReconciliationResult{Outcome: DeliveryReconciliationBlocked, Attempts: 1}
+		},
+		submission:       func() string { return "submission-1" },
+		promptGeneration: func() uint64 { return 1 },
+	}
+	sm.deliveryHealthWait = func(context.Context, time.Duration) error {
+		if probes >= 2 {
+			cancel()
+		}
+		return nil
+	}
+
+	sm.monitorDeliveryHealth(ctx, owner)
+	if probes < 2 || reconciles != 2 {
+		t.Fatalf("probes=%d reconciles=%d, want a later probe and retry after the stop is released", probes, reconciles)
+	}
+}
+
+// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.4
+func TestDeliveryHealthPersistentFailureRunsOneCycle(t *testing.T) {
+	execution := newDeliveryReconciliationTestExecution()
+	sm := newDeliveryHealthTestManager()
+	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
+	sm.deliveryHealthClock = func() time.Time { return now }
+	failure := correlatedFailure(execution)
+	reconciles, pressureUpdates := 0, 0
+	owner := deliveryHealthOwner{
+		execution: execution,
+		probe: func(context.Context) (*agentctl.StatusResponse, error) {
+			return deliveryFailureStatus(failure), nil
+		},
+		applyPressure: func(context.Context, RuntimeStoragePressure) { pressureUpdates++ },
+		current:       func() bool { return true },
+		reconcile: func(context.Context) DeliveryReconciliationResult {
+			reconciles++
+			return DeliveryReconciliationResult{Outcome: DeliveryReconciliationBlocked}
+		},
+		submission:       func() string { return "submission-1" },
+		promptGeneration: func() uint64 { return 1 },
+	}
+	state := &deliveryHealthProbeState{}
+	for range 8 {
+		sm.probeDeliveryHealth(context.Background(), owner, time.Second, 10*time.Second, state)
+		now = now.Add(11 * time.Second)
+	}
+	if reconciles != 1 || pressureUpdates != 8 {
+		t.Fatalf("reconciles=%d pressure updates=%d; want one cycle and eight observations", reconciles, pressureUpdates)
+	}
+	failure.Revision++
+	sm.probeDeliveryHealth(context.Background(), owner, time.Second, 10*time.Second, state)
+	if reconciles != 2 {
+		t.Fatalf("reconciles=%d after a changed failure revision, want 2", reconciles)
+	}
+}
+
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.26
 func TestDeliveryHealthRecoveryKeepsIndependentFence(t *testing.T) {
 	clock := newReconciliationTestClock()
@@ -366,6 +446,20 @@ func TestDeliveryHealthMonitorSurvivesSuccessfulStreamSetup(t *testing.T) {
 	manager.deliveryHealthRecoveryCooldown = time.Hour
 	t.Cleanup(manager.Wait)
 	manager.connectUpdatesStream(execution, nil)
+	firstValue, loaded := manager.deliveryAttachments.Load(execution.ID)
+	if !loaded {
+		t.Fatal("connected stream did not install a delivery health monitor")
+	}
+	firstAttachment := firstValue.(*deliveryStreamAttachment)
+	if err := manager.dialUpdatesStream(execution, nil, updatesStreamDialOptions{
+		reattach: true, startupGeneration: execution.startupAttemptSnapshot(),
+	}); !errors.Is(err, agentctl.ErrUpdatesStreamAlreadyActive) {
+		t.Fatalf("reattach dial error = %v, want active-stream refusal", err)
+	}
+	currentValue, loaded := manager.deliveryAttachments.Load(execution.ID)
+	if !loaded || currentValue != firstAttachment || firstAttachment.isClosed() {
+		t.Fatal("refused reattach replaced the monitor for the connected stream")
+	}
 
 	seeReconnecting, seeUncertain := false, false
 	deadline := time.After(5 * time.Second)

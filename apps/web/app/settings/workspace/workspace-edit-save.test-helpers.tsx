@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Window as HappyDOMWindow } from "happy-dom";
+import type { ReactNode } from "react";
 import { expect, vi } from "vitest";
 import { useTranslation } from "react-i18next";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -13,6 +14,7 @@ import {
 } from "@/components/settings/settings-save-provider";
 import { clearNavigationBlockerForTests } from "@/lib/routing/navigation-guard";
 import type { WorkspaceState } from "@/lib/state/store";
+import type { AuthSliceState } from "@/lib/state/slices/auth/types";
 import type { WorkspacePayload } from "@/lib/types/backend";
 import { registerWorkspacesHandlers } from "@/lib/ws/handlers/workspaces";
 import WorkspaceEditPage from "./[id]/page";
@@ -131,7 +133,11 @@ function transport(current: Fixture, input: RequestInfo | URL, init?: RequestIni
   throw new Error(`Unexpected external transport: ${method} ${path}`);
 }
 
-export async function mountWorkspace(overrides: Partial<Workspace> = {}): Promise<Fixture> {
+export async function mountWorkspace(
+  overrides: Partial<Workspace> = {},
+  auth?: AuthSliceState["auth"],
+  beforeForm?: ReactNode,
+): Promise<Fixture> {
   const current = {
     tickets: [],
     saves: [],
@@ -148,6 +154,7 @@ export async function mountWorkspace(overrides: Partial<Workspace> = {}): Promis
   render(
     <StateProvider
       initialState={{
+        ...(auth ? { auth } : {}),
         workspaces: {
           items: [workspace(TARGET_ID, overrides), workspace(OTHER_ID)],
           activeId: TARGET_ID,
@@ -185,6 +192,7 @@ export async function mountWorkspace(overrides: Partial<Workspace> = {}): Promis
         <TooltipProvider>
           <SettingsSaveProvider>
             <Observer current={current} />
+            {beforeForm}
             <WorkspaceEditPage workspaceId={TARGET_ID} />
             <AppSidebarWorkspacePicker modal={false} />
           </SettingsSaveProvider>
@@ -192,7 +200,6 @@ export async function mountWorkspace(overrides: Partial<Workspace> = {}): Promis
       </ToastProvider>
     </StateProvider>,
   );
-  await waitFor(() => expect(current.reads).toHaveLength(3));
   await act(async () => {});
   expect(current.unexpected).toEqual([]);
   return current;

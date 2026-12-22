@@ -1,5 +1,7 @@
 import type { RenderItem } from "@/hooks/use-processed-messages";
 import { isFooterActionMessage } from "@/hooks/processed-message-filtering";
+import { isCopilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
+import { isSessionNoticeMessageId } from "@/lib/session-notices";
 import type { Message } from "@/lib/types/http";
 
 /** The frontend-only placeholder use-processed-messages.ts injects for a
@@ -11,14 +13,22 @@ const TASK_DESCRIPTION_PLACEHOLDER_ID = "task-description";
  *  id, a "turn_group" carries every message bundled into that visual group,
  *  and non-message items (prepare_progress, agent_error_notice) carry none.
  *  The task-description placeholder is excluded. */
+function isSyntheticStatusMessageId(id: string): boolean {
+  return (
+    id === TASK_DESCRIPTION_PLACEHOLDER_ID ||
+    isCopilotManagedPluginsWarningMessageId(id) ||
+    isSessionNoticeMessageId(id)
+  );
+}
+
 function renderItemMessageIds(item: RenderItem): string[] {
   if (item.type === "message") {
-    return item.message.id === TASK_DESCRIPTION_PLACEHOLDER_ID ? [] : [item.message.id];
+    return isSyntheticStatusMessageId(item.message.id) ? [] : [item.message.id];
   }
   if (item.type === "turn_group") {
     return item.messages
       .map((message) => message.id)
-      .filter((id) => id !== TASK_DESCRIPTION_PLACEHOLDER_ID);
+      .filter((id) => !isSyntheticStatusMessageId(id));
   }
   return [];
 }

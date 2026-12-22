@@ -103,15 +103,24 @@ export type CodeSearchPayload = {
 
 export type FileMutation = {
   type?: string;
+  file_path?: string;
   content?: string;
   old_content?: string;
   new_content?: string;
   diff?: string;
+  new_path?: string;
+  start_line?: number;
+  end_line?: number;
+  additions?: number;
+  deletions?: number;
+  line_count?: number;
 };
 
 export type ModifyFilePayload = {
   file_path?: string;
   mutations?: FileMutation[];
+  omitted?: boolean;
+  error?: string;
 };
 
 export type ShellExecOutputSummary = {
@@ -200,7 +209,8 @@ export type ToolCallMetadata = {
     | "success"
     | "error"
     | "failed"
-    | "cancelled";
+    | "cancelled"
+    | "unknown";
   args?: Record<string, unknown>;
   result?: string;
   normalized?: NormalizedPayload;
@@ -213,9 +223,11 @@ function hasForeignKandevProvider(input: unknown): boolean {
   const rawInput = (input as Record<string, unknown>).raw_input;
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return false;
   const rawInputRecord = rawInput as Record<string, unknown>;
-  if (!Object.hasOwn(rawInputRecord, "providerIdentifier")) return false;
-  const provider = rawInputRecord.providerIdentifier;
-  return typeof provider !== "string" || provider.trim() !== "kandev";
+  return ["providerIdentifier", "server"].some((field) => {
+    if (!Object.hasOwn(rawInputRecord, field)) return false;
+    const provider = rawInputRecord[field];
+    return typeof provider !== "string" || provider.trim() !== "kandev";
+  });
 }
 
 function legacyKandevToolCandidates(
@@ -340,6 +352,7 @@ export type StatusMetadata = {
   // Running-only action notices are hidden once the session settles. They use
   // compact neutral presentation instead of the normal recovery/error card.
   action_visibility?: "running";
+  copilot_interruption_notice?: "clarification" | "tool";
 };
 
 export type RecoveryAuthMethod = {

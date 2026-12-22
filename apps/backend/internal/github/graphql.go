@@ -34,12 +34,14 @@ const graphQLBatchChunkSize = 50
 // Each continuation can return 100 review-thread nodes. Five continuations
 // keep a follow-up query near 500 connection nodes while preserving batching.
 const graphQLReviewThreadContinuationChunkSize = 5
+const graphQLReviewHistoryContinuationChunkSize = 5
 
 // graphQLBranchProbeLimit fetches two matches so branch lookup can detect
 // ambiguous fork heads instead of linking the first arbitrary PR.
 const graphQLBranchProbeLimit = 2
 
 const graphQLReviewThreadPageSize = 100
+const graphQLReviewHistoryPageSize = 100
 
 // reviewNode is one PR review entry from the batched GraphQL query.
 type reviewNode struct {
@@ -48,6 +50,17 @@ type reviewNode struct {
 		Login string `json:"login"`
 	} `json:"author"`
 	SubmittedAt time.Time `json:"submittedAt"`
+}
+
+type reviewHistoryPageInfo struct {
+	HasPreviousPage *bool   `json:"hasPreviousPage"`
+	StartCursor     *string `json:"startCursor"`
+}
+
+type reviewHistoryConnection struct {
+	TotalCount *int                  `json:"totalCount"`
+	Nodes      []reviewNode          `json:"nodes"`
+	PageInfo   reviewHistoryPageInfo `json:"pageInfo"`
 }
 
 // graphQLPRRef is one entry in a batched PR-status request.
@@ -101,11 +114,49 @@ type reviewThreadConnection struct {
 }
 
 type reviewThreadContinuation struct {
-	Ref            graphQLPRRef
-	Cursor         string
-	SeenCursors    map[string]struct{}
-	RemainingPages int
-	Status         *PRStatus
+	Ref             graphQLPRRef
+	Cursor          string
+	SeenCursors     map[string]struct{}
+	TotalCount      int
+	ReceivedThreads int
+	RemainingPages  int
+	Status          *PRStatus
+}
+
+type reviewHistoryContinuation struct {
+	Ref              graphQLPRRef
+	Cursor           string
+	SeenCursors      map[string]struct{}
+	RemainingReviews int
+	TotalCount       int
+	Samples          []reviewSample
+	Status           *PRStatus
+}
+
+func newReviewHistoryContinuation(
+	ref graphQLPRRef,
+	connection reviewHistoryConnection,
+	status *PRStatus,
+) (reviewHistoryContinuation, error) {
+	if connection.TotalCount == nil || connection.PageInfo.HasPreviousPage == nil ||
+		!*connection.PageInfo.HasPreviousPage || connection.PageInfo.StartCursor == nil ||
+		strings.TrimSpace(*connection.PageInfo.StartCursor) == "" {
+		return reviewHistoryContinuation{}, reviewHistoryPaginationError(ref, "missing initial page metadata")
+	}
+	remaining := *connection.TotalCount - len(connection.Nodes)
+	if remaining <= 0 {
+		return reviewHistoryContinuation{}, reviewHistoryPaginationError(ref, "initial page exceeds totalCount")
+	}
+	cursor := *connection.PageInfo.StartCursor
+	return reviewHistoryContinuation{
+		Ref:              ref,
+		Cursor:           cursor,
+		SeenCursors:      map[string]struct{}{cursor: {}},
+		RemainingReviews: remaining,
+		TotalCount:       *connection.TotalCount,
+		Samples:          reviewNodesToSamples(connection.Nodes),
+		Status:           status,
+	}, nil
 }
 
 func newReviewThreadContinuation(
@@ -128,11 +179,13 @@ func newReviewThreadContinuation(
 		)
 	}
 	return reviewThreadContinuation{
-		Ref:            ref,
-		Cursor:         cursor,
-		SeenCursors:    map[string]struct{}{cursor: {}},
-		RemainingPages: (remainingThreads + graphQLReviewThreadPageSize - 1) / graphQLReviewThreadPageSize,
-		Status:         status,
+		Ref:             ref,
+		Cursor:          cursor,
+		SeenCursors:     map[string]struct{}{cursor: {}},
+		TotalCount:      connection.TotalCount,
+		ReceivedThreads: len(connection.Nodes),
+		RemainingPages:  (remainingThreads + graphQLReviewThreadPageSize - 1) / graphQLReviewThreadPageSize,
+		Status:          status,
 	}, nil
 }
 
@@ -197,11 +250,57 @@ type batchedMergeQueueEntry struct {
 	} `json:"headCommit"`
 }
 
+// batchedStatusCheckRollup is the bounded check evidence returned with each
+// batched PR. Contexts(first: 0) supplies counts without a job fan-out.
+type batchedStatusCheckRollup struct {
+	State    string                      `json:"state"`
+	Contexts *batchedStatusCheckContexts `json:"contexts"`
+}
+
+type batchedStatusCheckContexts struct {
+	TotalCount                 int                      `json:"totalCount"`
+	CheckRunCount              int                      `json:"checkRunCount"`
+	StatusContextCount         int                      `json:"statusContextCount"`
+	CheckRunCountsByState      []batchedCheckStateCount `json:"checkRunCountsByState"`
+	StatusContextCountsByState []batchedCheckStateCount `json:"statusContextCountsByState"`
+}
+
+type batchedCheckStateCount struct {
+	Count int    `json:"count"`
+	State string `json:"state"`
+}
+
+type batchedPRCommit struct {
+	OID               string                    `json:"oid"`
+	StatusCheckRollup *batchedStatusCheckRollup `json:"statusCheckRollup"`
+}
+
+type batchedPRCommitNode struct {
+	Commit batchedPRCommit `json:"commit"`
+}
+
+type batchedPRCommits struct {
+	Nodes []batchedPRCommitNode `json:"nodes"`
+}
+
 // batchedPRResult is the decoded shape of one aliased pullRequest block.
 type batchedPRResult struct {
-	State string `json:"state"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	// observedAt is the provider read start time captured before the batch
+	// request. It keeps display evidence ordered even when a slow response is
+	// decoded after a newer refresh.
+	observedAt                         time.Time
+	checksObservedNone                 *bool
+	requestedReviewsObserved           bool
+	reviewHistoryPopulated             bool
+	reviewHistoryContinuationAvailable bool
+	reviewThreadsPopulated             bool
+	reviewThreadsContinuationAvailable bool
+	reviewDecisionObserved             bool
+	autoMergeObserved                  bool
+	ReviewDecision                     *string `json:"reviewDecision"`
+	State                              string  `json:"state"`
+	Title                              string  `json:"title"`
+	URL                                string  `json:"url"`
 	// IsDraft is a pointer: AC-12a requires distinguishing an upstream
 	// response that omits or nulls isDraft from one that genuinely reports
 	// false, and a plain bool can't tell the two apart after decode.
@@ -236,26 +335,16 @@ type batchedPRResult struct {
 	AutoMergeRequest *struct {
 		EnabledAt string `json:"enabledAt"`
 	} `json:"autoMergeRequest"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	MergedAt  string    `json:"mergedAt"`
-	ClosedAt  string    `json:"closedAt"`
-	Reviews   struct {
-		Nodes []reviewNode `json:"nodes"`
-	} `json:"reviews"`
+	CreatedAt      time.Time               `json:"createdAt"`
+	UpdatedAt      time.Time               `json:"updatedAt"`
+	MergedAt       string                  `json:"mergedAt"`
+	ClosedAt       string                  `json:"closedAt"`
+	Reviews        reviewHistoryConnection `json:"reviews"`
 	ReviewRequests struct {
 		TotalCount int `json:"totalCount"`
 	} `json:"reviewRequests"`
 	ReviewThreads reviewThreadConnection `json:"reviewThreads"`
-	Commits       struct {
-		Nodes []struct {
-			Commit struct {
-				StatusCheckRollup *struct {
-					State string `json:"state"`
-				} `json:"statusCheckRollup"`
-			} `json:"commit"`
-		} `json:"nodes"`
-	} `json:"commits"`
+	Commits       batchedPRCommits       `json:"commits"`
 	// TimelineItems carries at most the single most-recent CLOSED_EVENT, so
 	// closed-by attribution reflects the latest closure even across a
 	// reopen-then-close cycle. closedBy has no equivalent on the REST pulls
@@ -501,22 +590,28 @@ func buildBatchedPRQuery(refs []graphQLPRRef) (string, map[string]any) {
 const (
 	graphQLMergeQueueEntryFields   = `mergeQueueEntry { id state position estimatedTimeToMerge headCommit { oid } } `
 	graphQLMergeQueueRemovalFields = `mergeQueueRemovalEvents: timelineItems(last: 1, itemTypes: REMOVED_FROM_MERGE_QUEUE_EVENT) { nodes { ... on RemovedFromMergeQueueEvent { id createdAt reason beforeCommit { oid } } } }`
+
+	// graphQLCheckDisplayFields adds the bounded counters used only for the
+	// display classification. GitHub Enterprise keeps the rollup-only shape.
+	graphQLCheckDisplayFields = `oid statusCheckRollup { state contexts(first: 0) { totalCount checkRunCount statusContextCount checkRunCountsByState { count state } statusContextCountsByState { count state } } }`
+	// graphQLCheckRollupEnterpriseFields is the pre-existing Enterprise shape.
+	graphQLCheckRollupEnterpriseFields = `statusCheckRollup { state }`
 )
 
 // prFieldsBlock is the GraphQL field selection used in every batched PR
 // query. Kept as a constant to make snapshot assertions stable and to keep
 // the batched and single-PR paths returning the same data.
 func prFieldsBlock() string {
-	return `state title url isDraft mergeable mergeStateStatus ` +
+	return `state title url isDraft mergeable mergeStateStatus reviewDecision ` +
 		`headRefName baseRefName headRefOid baseRefOid headRepository { id name nameWithOwner url } headRepositoryOwner { login } additions deletions changedFiles ` +
 		`author { login } mergedBy { login } autoMergeRequest { enabledAt } ` +
 		graphQLMergeQueueEntryFields +
 		`createdAt updatedAt mergedAt closedAt ` +
-		`reviews(last: 100) { nodes { state author { login } submittedAt } } ` +
+		fmt.Sprintf(`reviews(last: %d) { totalCount nodes { state author { login } submittedAt } pageInfo { hasPreviousPage startCursor } } `, graphQLReviewHistoryPageSize) +
 		`reviewRequests(first: 0) { totalCount } ` +
 		fmt.Sprintf(`reviewThreads(first: %d) { totalCount nodes { isResolved } pageInfo { hasNextPage endCursor } } `,
 			graphQLReviewThreadPageSize) +
-		`commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } ` +
+		fmt.Sprintf(`commits(last: 1) { nodes { commit { %s } } } `, graphQLCheckDisplayFields) +
 		`timelineItems(last: 1, itemTypes: CLOSED_EVENT) { nodes { ... on ClosedEvent { actor { login } } } } ` +
 		graphQLMergeQueueRemovalFields
 }
@@ -538,6 +633,10 @@ func buildBatchedBranchQuery(refs []graphQLBranchRef) (string, map[string]any) {
 // convertBatchedPRResult turns a batched GraphQL row into the (PR, PRStatus)
 // pair the existing poller code uses.
 func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int) *PRStatus {
+	observedAt := raw.observedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
 	state := strings.ToLower(raw.State)
 	if raw.MergedAt != "" {
 		state = prStateMerged
@@ -550,65 +649,78 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		changedFiles = *raw.ChangedFiles
 	}
 	pr := &PR{
-		Number:               number,
-		Title:                raw.Title,
-		URL:                  raw.URL,
-		HTMLURL:              raw.URL,
-		State:                state,
-		HeadBranch:           raw.HeadRefName,
-		HeadSHA:              raw.HeadRefOid,
-		BaseBranch:           raw.BaseRefName,
-		BaseSHA:              raw.BaseRefOid,
-		AuthorLogin:          raw.Author.Login,
-		RepoOwner:            owner,
-		RepoName:             repo,
-		BaseRepoOwner:        owner,
-		BaseRepoName:         repo,
-		HeadRepoNodeID:       raw.HeadRepository.ID,
-		HeadRepoOwner:        raw.HeadRepoOwner.Login,
-		HeadRepoName:         raw.HeadRepository.Name,
-		HeadRepoCloneURL:     httpsCloneURLFromRepositoryURL(raw.HeadRepository.URL),
-		Draft:                draft,
-		IsDraftObserved:      raw.IsDraft != nil,
-		Mergeable:            raw.Mergeable == ghMergeableState,
-		MergeableState:       strings.ToLower(raw.MergeStatus),
-		Additions:            raw.Additions,
-		Deletions:            raw.Deletions,
-		ChangedFiles:         changedFiles,
-		ChangedFilesObserved: raw.ChangedFiles != nil,
-		MergedByLogin:        raw.MergedBy.Login,
-		AutoMergeEnabled:     raw.AutoMergeRequest != nil,
-		CreatedAt:            raw.CreatedAt,
-		UpdatedAt:            raw.UpdatedAt,
-		MergedAt:             parseTimePtr(raw.MergedAt),
-		ClosedAt:             parseTimePtr(raw.ClosedAt),
+		ObservedAt:             observedAt,
+		ReviewDecision:         raw.ReviewDecision,
+		ReviewDecisionObserved: raw.reviewDecisionObserved,
+		RequestedReviewCount:   observedRequestedReviewCount(raw.ReviewRequests.TotalCount, raw.requestedReviewsObserved),
+		countComplete:          raw.requestedReviewsObserved,
+		AutoMergeObserved:      raw.autoMergeObserved,
+		Number:                 number,
+		Title:                  raw.Title,
+		URL:                    raw.URL,
+		HTMLURL:                raw.URL,
+		State:                  state,
+		HeadBranch:             raw.HeadRefName,
+		HeadSHA:                raw.HeadRefOid,
+		BaseBranch:             raw.BaseRefName,
+		BaseSHA:                raw.BaseRefOid,
+		AuthorLogin:            raw.Author.Login,
+		RepoOwner:              owner,
+		RepoName:               repo,
+		BaseRepoOwner:          owner,
+		BaseRepoName:           repo,
+		HeadRepoNodeID:         raw.HeadRepository.ID,
+		HeadRepoOwner:          raw.HeadRepoOwner.Login,
+		HeadRepoName:           raw.HeadRepository.Name,
+		HeadRepoCloneURL:       httpsCloneURLFromRepositoryURL(raw.HeadRepository.URL),
+		Draft:                  draft,
+		IsDraftObserved:        raw.IsDraft != nil,
+		Mergeable:              raw.Mergeable == ghMergeableState,
+		MergeableState:         strings.ToLower(raw.MergeStatus),
+		Additions:              raw.Additions,
+		Deletions:              raw.Deletions,
+		ChangedFiles:           changedFiles,
+		ChangedFilesObserved:   raw.ChangedFiles != nil,
+		MergedByLogin:          raw.MergedBy.Login,
+		AutoMergeEnabled:       raw.AutoMergeRequest != nil,
+		CreatedAt:              raw.CreatedAt,
+		UpdatedAt:              raw.UpdatedAt,
+		MergedAt:               parseTimePtr(raw.MergedAt),
+		ClosedAt:               parseTimePtr(raw.ClosedAt),
 	}
 	fillMissingHeadRepositoryIdentity(pr, raw.HeadRepository.NameWithOwner)
 
-	reviewState := summarizeReviewState(raw.Reviews.Nodes)
+	reviewState, pendingReviewCount := deriveReviewSyncStateFromSamples(pr, reviewNodesToSamples(raw.Reviews.Nodes))
 	checksState := ""
+	observedNone := raw.checksObservedNone
 	if len(raw.Commits.Nodes) > 0 && raw.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
 		checksState = normalizeGraphQLCheckRollupState(raw.Commits.Nodes[0].Commit.StatusCheckRollup.State)
 	}
+	checkDisplay := convertBatchedCheckDisplay(raw, observedAt)
 	unresolved := 0
-	for _, t := range raw.ReviewThreads.Nodes {
-		if !t.IsResolved {
-			unresolved++
+	if raw.reviewThreadsPopulated {
+		for _, t := range raw.ReviewThreads.Nodes {
+			if !t.IsResolved {
+				unresolved++
+			}
 		}
 	}
 	closedByLogin, closureAttributionPopulated := closedEventActor(raw.TimelineItems.Nodes)
 	mergeQueueState, mergeQueuePosition, mergeQueueEstimate, mergeQueueEntryID, mergeQueueEntryHeadSHA := convertMergeQueueEntry(raw.MergeQueueEntry)
 	removalID, removalAt, removalReason, removalBeforeSHA := convertMergeQueueRemoval(raw.MergeQueueRemovalEvents.Nodes)
 	return &PRStatus{
+		ObservedAt:                            pr.ObservedAt,
+		ChecksObservedNone:                    observedNone,
 		PR:                                    pr,
+		CheckDisplay:                          checkDisplay,
 		ReviewState:                           reviewState,
 		ChecksState:                           checksState,
 		MergeableState:                        pr.MergeableState,
 		ReviewCount:                           countApprovedReviewerNodes(raw.Reviews.Nodes),
-		PendingReviewCount:                    raw.ReviewRequests.TotalCount,
-		ReviewCountsPopulated:                 true,
+		PendingReviewCount:                    pendingReviewCount,
+		ReviewCountsPopulated:                 raw.reviewHistoryPopulated,
 		UnresolvedReviewThreads:               unresolved,
-		UnresolvedReviewThreadsPopulated:      true,
+		UnresolvedReviewThreadsPopulated:      raw.reviewThreadsPopulated,
 		OutcomeFieldsPopulated:                true,
 		ClosedByLogin:                         closedByLogin,
 		ClosureAttributionPopulated:           closureAttributionPopulated,
@@ -624,6 +736,43 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		mergeQueuePopulated:                   true,
 		mergeQueueRecoveryPopulated:           true,
 	}
+}
+
+// convertBatchedCheckDisplay derives the display-only observation from the
+// bounded rollup counters. A failure aggregate with complete counters uses the
+// detailed reducer policy; every other aggregate keeps its normal rollup state.
+func convertBatchedCheckDisplay(raw *batchedPRResult, observedAt time.Time) *CheckDisplayObservation {
+	if raw == nil || len(raw.Commits.Nodes) == 0 {
+		return nil
+	}
+	commit := raw.Commits.Nodes[0].Commit
+	state := ""
+	if commit.StatusCheckRollup != nil {
+		state = normalizeGraphQLCheckRollupState(commit.StatusCheckRollup.State)
+	}
+	display := &CheckDisplayObservation{
+		State: state, ObservedAt: observedAt, Source: checkDisplaySourceRollup,
+	}
+	if (state == checkConclusionFail || state == checkStatusPending) &&
+		batchedCommitMatchesPRHead(raw, commit.OID) && commit.StatusCheckRollup != nil {
+		if derived, failureRecords, activeRecords, ok := displayCheckStateFromRollupCounts(commit.StatusCheckRollup.Contexts); ok {
+			if state == checkConclusionFail {
+				display.State = derived
+			}
+			display.FailureRecords = failureRecords
+			display.rollupActiveRecords = &activeRecords
+		}
+	}
+	return display
+}
+
+// batchedCommitMatchesPRHead verifies that the counters describe the PR head.
+// A missing identity keeps the conservative rollup fallback.
+func batchedCommitMatchesPRHead(raw *batchedPRResult, commitOID string) bool {
+	if raw == nil || raw.HeadRefOid == "" || commitOID == "" {
+		return false
+	}
+	return raw.HeadRefOid == commitOID
 }
 
 func fillMissingHeadRepositoryIdentity(pr *PR, nameWithOwner string) {
@@ -750,6 +899,7 @@ func (c *PATClient) ExecuteGraphQL(ctx context.Context, query string, variables 
 	}
 	defer release()
 	if c.host.Family() == githubhost.EnterpriseFamily {
+		query = strings.ReplaceAll(query, graphQLCheckDisplayFields, graphQLCheckRollupEnterpriseFields)
 		query = strings.ReplaceAll(query, graphQLMergeQueueEntryFields, "")
 		query = strings.ReplaceAll(query, graphQLMergeQueueRemovalFields, "")
 	}
@@ -862,13 +1012,14 @@ func graphQLExecutorFor(client Client) (GraphQLExecutor, error) {
 }
 
 type batchedPRQueryProgress struct {
-	mu            sync.Mutex
-	result        map[string]*PRStatus
-	completed     int
-	allMissing    []repoRef
-	allResidual   []graphQLError
-	retryAt       *time.Time
-	continuations []reviewThreadContinuation
+	mu                   sync.Mutex
+	result               map[string]*PRStatus
+	completed            int
+	allMissing           []repoRef
+	allResidual          []graphQLError
+	retryAt              *time.Time
+	continuations        []reviewThreadContinuation
+	historyContinuations []reviewHistoryContinuation
 }
 
 // runBatchedPRQuery executes the batched query in chunks and merges the
@@ -905,6 +1056,7 @@ func runBatchedPRQueryWithProgress(
 			Data   map[string]json.RawMessage `json:"data"`
 			Errors []graphQLError             `json:"errors"`
 		}
+		observedAt := time.Now().UTC()
 		if err := exec.ExecuteGraphQL(ctx, query, vars, &resp); err != nil {
 			return nil, err
 		}
@@ -916,11 +1068,13 @@ func runBatchedPRQueryWithProgress(
 		// partial results for the ones that resolved; non-resolution errors
 		// still bubble up so the caller falls back to per-watch checks.
 		missing, residual := classifyBatchedErrors(resp.Errors, aliasMapForPRRefs(chunk))
-		chunkContinuations, err := decodeBatchedPRChunk(chunk, resp.Data, progress.result)
+		chunkContinuations, chunkHistoryContinuations, err := decodeBatchedPRChunk(chunk, resp.Data, progress.result, observedAt)
 		if err != nil {
 			return nil, err
 		}
+		stampInboxPRBatch(progress.result, chunk, observedAt)
 		progress.continuations = append(progress.continuations, chunkContinuations...)
+		progress.historyContinuations = append(progress.historyContinuations, chunkHistoryContinuations...)
 		progress.allMissing = append(progress.allMissing, missing...)
 		progress.allResidual = append(progress.allResidual, residual...)
 		progress.completed++
@@ -931,6 +1085,16 @@ func runBatchedPRQueryWithProgress(
 	)
 	if batchErr != nil && (len(progress.allMissing) == 0 || len(progress.allResidual) > 0) {
 		return nil, batchErr
+	}
+	var err error
+	progress.historyContinuations, err = completeReviewHistoryContinuations(
+		ctx, exec, progress.historyContinuations,
+	)
+	if err != nil {
+		if len(progress.allMissing) > 0 {
+			return nil, &batchedMissingReposErr{Repos: progress.allMissing, Inner: err}
+		}
+		return nil, err
 	}
 	if err := completeReviewThreadContinuationsWithProgress(ctx, exec, progress); err != nil {
 		if len(progress.allMissing) > 0 {
@@ -950,12 +1114,23 @@ func finishBatchedQuery(
 	result map[string]*PRStatus,
 	missing []repoRef,
 	residual []graphQLError,
+	historyContinuations *[]reviewHistoryContinuation,
 	continuations []reviewThreadContinuation,
 	retryAt *time.Time,
 ) (map[string]*PRStatus, error) {
 	batchErr := withPRDiscoveryRetryAt(wrapBatchedErrors(missing, residual), retryAt)
 	if batchErr != nil && (len(missing) == 0 || len(residual) > 0) {
 		return nil, batchErr
+	}
+	if historyContinuations != nil {
+		pending, err := completeReviewHistoryContinuations(ctx, exec, *historyContinuations)
+		*historyContinuations = pending
+		if err != nil {
+			if len(missing) > 0 {
+				return nil, &batchedMissingReposErr{Repos: missing, Inner: err}
+			}
+			return nil, err
+		}
 	}
 	if err := completeReviewThreadContinuations(ctx, exec, continuations); err != nil {
 		if len(missing) > 0 {
@@ -971,6 +1146,141 @@ func finishBatchedQuery(
 		return result, batchErr
 	}
 	return result, nil
+}
+
+func reviewHistoryPaginationError(ref graphQLPRRef, reason string) error {
+	return fmt.Errorf("review history pagination for %s/%s#%d %s", ref.Owner, ref.Repo, ref.Number, reason)
+}
+
+func buildReviewHistoryPageQuery(continuations []reviewHistoryContinuation) string {
+	var b strings.Builder
+	b.WriteString("query ReviewHistoryPages { ")
+	for i, continuation := range continuations {
+		fmt.Fprintf(&b,
+			`repo%d: repository(owner: %q, name: %q) { pr0: pullRequest(number: %d) { reviews(last: %d, before: %q) { totalCount nodes { state author { login } submittedAt } pageInfo { hasPreviousPage startCursor } } } } `,
+			i, continuation.Ref.Owner, continuation.Ref.Repo, continuation.Ref.Number,
+			graphQLReviewHistoryPageSize, continuation.Cursor,
+		)
+	}
+	b.WriteString(`rateLimit { limit remaining resetAt cost } }`)
+	return b.String()
+}
+
+func completeReviewHistoryContinuations(
+	ctx context.Context,
+	exec GraphQLExecutor,
+	continuations []reviewHistoryContinuation,
+) ([]reviewHistoryContinuation, error) {
+	for len(continuations) > 0 {
+		next := make([]reviewHistoryContinuation, 0, len(continuations))
+		for offset := 0; offset < len(continuations); {
+			chunk := chunkRefs(continuations[offset:], graphQLReviewHistoryContinuationChunkSize)[0]
+			var resp struct {
+				Data   map[string]json.RawMessage `json:"data"`
+				Errors []graphQLError             `json:"errors"`
+			}
+			if err := exec.ExecuteGraphQL(ctx, buildReviewHistoryPageQuery(chunk), nil, &resp); err != nil {
+				return append(next, continuations[offset:]...), err
+			}
+			if err := graphQLErrorsToErr(resp.Errors); err != nil {
+				return append(next, continuations[offset:]...), withPRDiscoveryRetryAt(err, graphQLRetryAtFromData(resp.Data))
+			}
+			chunkNext, err := applyReviewHistoryPageChunk(chunk, resp.Data)
+			if err != nil {
+				next = append(next, chunkNext...)
+				next = append(next, continuations[offset+len(chunk):]...)
+				return next, err
+			}
+			next = append(next, chunkNext...)
+			offset += len(chunk)
+		}
+		continuations = next
+	}
+	return nil, nil
+}
+
+func applyReviewHistoryPageChunk(
+	continuations []reviewHistoryContinuation,
+	data map[string]json.RawMessage,
+) ([]reviewHistoryContinuation, error) {
+	next := make([]reviewHistoryContinuation, 0, len(continuations))
+	for i, continuation := range continuations {
+		page, err := decodeReviewHistoryPage(i, data)
+		if err != nil {
+			return append(next, continuations[i:]...), err
+		}
+		continuation, hasPrevious, err := advanceReviewHistoryContinuation(continuation, page)
+		if err != nil {
+			return append(next, continuations[i:]...), err
+		}
+		if hasPrevious {
+			next = append(next, continuation)
+		}
+	}
+	return next, nil
+}
+
+func decodeReviewHistoryPage(index int, data map[string]json.RawMessage) (reviewHistoryConnection, error) {
+	repoAlias := fmt.Sprintf("repo%d", index)
+	rawRepo, ok := data[repoAlias]
+	if !ok || isNullGraphQLValue(rawRepo) {
+		return reviewHistoryConnection{}, fmt.Errorf("review history response missing repository alias %s", repoAlias)
+	}
+	var repoBlock map[string]json.RawMessage
+	if err := json.Unmarshal(rawRepo, &repoBlock); err != nil {
+		return reviewHistoryConnection{}, fmt.Errorf("decode review history repo alias %s: %w", repoAlias, err)
+	}
+	rawPR, ok := repoBlock["pr0"]
+	if !ok || isNullGraphQLValue(rawPR) {
+		return reviewHistoryConnection{}, fmt.Errorf("review history response missing PR alias %s.pr0", repoAlias)
+	}
+	var rawPage struct {
+		Reviews json.RawMessage `json:"reviews"`
+	}
+	if err := json.Unmarshal(rawPR, &rawPage); err != nil {
+		return reviewHistoryConnection{}, fmt.Errorf("decode review history PR alias %s.pr0: %w", repoAlias, err)
+	}
+	page, valid := decodeReviewHistoryConnection(rawPage.Reviews)
+	if !valid {
+		return reviewHistoryConnection{}, fmt.Errorf("review history response has incomplete connection %s.pr0.reviews", repoAlias)
+	}
+	return page, nil
+}
+
+func advanceReviewHistoryContinuation(
+	continuation reviewHistoryContinuation,
+	page reviewHistoryConnection,
+) (reviewHistoryContinuation, bool, error) {
+	if page.TotalCount == nil || *page.TotalCount != continuation.TotalCount {
+		return continuation, false, reviewHistoryPaginationError(continuation.Ref, "changed totalCount during pagination")
+	}
+	if continuation.RemainingReviews <= 0 || len(page.Nodes) == 0 || len(page.Nodes) > continuation.RemainingReviews {
+		return continuation, false, reviewHistoryPaginationError(continuation.Ref, "returned an invalid page size")
+	}
+	continuation.RemainingReviews -= len(page.Nodes)
+	continuation.Samples = append(reviewNodesToSamples(page.Nodes), continuation.Samples...)
+	if *page.PageInfo.HasPreviousPage {
+		if continuation.RemainingReviews == 0 || page.PageInfo.StartCursor == nil ||
+			strings.TrimSpace(*page.PageInfo.StartCursor) == "" {
+			return continuation, false, reviewHistoryPaginationError(continuation.Ref, "returned invalid previous-page metadata")
+		}
+		cursor := *page.PageInfo.StartCursor
+		if _, seen := continuation.SeenCursors[cursor]; seen {
+			return continuation, false, reviewHistoryPaginationError(continuation.Ref, fmt.Sprintf("repeated cursor %q", cursor))
+		}
+		continuation.SeenCursors[cursor] = struct{}{}
+		continuation.Cursor = cursor
+		return continuation, true, nil
+	}
+	if continuation.RemainingReviews != 0 {
+		return continuation, false, reviewHistoryPaginationError(continuation.Ref, "ended before totalCount was read")
+	}
+	continuation.Status.ReviewState, continuation.Status.PendingReviewCount = deriveReviewSyncStateFromSamples(
+		continuation.Status.PR, continuation.Samples,
+	)
+	continuation.Status.ReviewCount = countApprovedAuthors(continuation.Samples)
+	continuation.Status.ReviewCountsPopulated = true
+	return continuation, false, nil
 }
 
 func buildReviewThreadPageQuery(continuations []reviewThreadContinuation) string {
@@ -1078,11 +1388,17 @@ func decodeReviewThreadPage(index int, data map[string]json.RawMessage) (reviewT
 			repoAlias,
 		)
 	}
-	var page reviewThreadConnection
-	if err := json.Unmarshal(rawPage.ReviewThreads, &page); err != nil {
-		return reviewThreadConnection{}, fmt.Errorf("decode review thread connection %s.pr0: %w", repoAlias, err)
+	nodes, hasNextPage, endCursor, complete := decodeGraphQLReviewThreadPage(rawPage.ReviewThreads)
+	if !complete {
+		return reviewThreadConnection{}, fmt.Errorf("decode review thread connection %s.pr0: incomplete page", repoAlias)
 	}
-	return page, nil
+	return reviewThreadConnection{
+		Nodes: nodes,
+		PageInfo: graphQLPageInfo{
+			HasNextPage: hasNextPage,
+			EndCursor:   endCursor,
+		},
+	}, nil
 }
 
 func advanceReviewThreadContinuation(
@@ -1093,15 +1409,26 @@ func advanceReviewThreadContinuation(
 		return continuation, false, reviewThreadPageLimitError(continuation.Ref)
 	}
 	continuation.RemainingPages--
+	remaining := continuation.TotalCount - continuation.ReceivedThreads
+	if remaining <= 0 || len(page.Nodes) > remaining {
+		return continuation, false, reviewThreadPaginationError(continuation.Ref, "returned an invalid page size")
+	}
+	if len(page.Nodes) == 0 && page.PageInfo.HasNextPage {
+		return continuation, false, reviewThreadPaginationError(continuation.Ref, "returned an empty page before completion")
+	}
 	for _, thread := range page.Nodes {
 		if !thread.IsResolved {
 			continuation.Status.UnresolvedReviewThreads++
 		}
 	}
+	continuation.ReceivedThreads += len(page.Nodes)
 	if !page.PageInfo.HasNextPage {
+		if continuation.ReceivedThreads == continuation.TotalCount {
+			continuation.Status.UnresolvedReviewThreadsPopulated = true
+		}
 		return continuation, false, nil
 	}
-	if continuation.RemainingPages == 0 {
+	if continuation.RemainingPages == 0 || continuation.ReceivedThreads >= continuation.TotalCount {
 		return continuation, false, reviewThreadPageLimitError(continuation.Ref)
 	}
 	nextCursor := page.PageInfo.EndCursor
@@ -1122,11 +1449,25 @@ func advanceReviewThreadContinuation(
 	return continuation, true, nil
 }
 
+func unresolvedReviewThreadCount(nodes []reviewThreadNode) int {
+	count := 0
+	for _, thread := range nodes {
+		if !thread.IsResolved {
+			count++
+		}
+	}
+	return count
+}
+
 func reviewThreadPageLimitError(ref graphQLPRRef) error {
 	return fmt.Errorf(
 		"review thread pagination for %s/%s#%d exceeded its page limit",
 		ref.Owner, ref.Repo, ref.Number,
 	)
+}
+
+func reviewThreadPaginationError(ref graphQLPRRef, reason string) error {
+	return fmt.Errorf("review thread pagination for %s/%s#%d %s", ref.Owner, ref.Repo, ref.Number, reason)
 }
 
 func isNullGraphQLValue(raw json.RawMessage) bool {
@@ -1141,8 +1482,10 @@ func decodeBatchedPRChunk(
 	refs []graphQLPRRef,
 	data map[string]json.RawMessage,
 	result map[string]*PRStatus,
-) ([]reviewThreadContinuation, error) {
+	observedAt time.Time,
+) ([]reviewThreadContinuation, []reviewHistoryContinuation, error) {
 	continuations := make([]reviewThreadContinuation, 0)
+	historyContinuations := make([]reviewHistoryContinuation, 0)
 	for repoIdx, group := range groupGraphQLPRRefs(refs) {
 		raw, ok := data[fmt.Sprintf("repo%d", repoIdx)]
 		if !ok || len(raw) == 0 {
@@ -1150,7 +1493,7 @@ func decodeBatchedPRChunk(
 		}
 		repoBlock := map[string]json.RawMessage{}
 		if err := json.Unmarshal(raw, &repoBlock); err != nil {
-			return nil, fmt.Errorf("decode repo block: %w", err)
+			return nil, nil, fmt.Errorf("decode repo block: %w", err)
 		}
 		for prIdx, ref := range group.Refs {
 			alias := fmt.Sprintf("%s%d", graphQLPRBatchAlias, prIdx)
@@ -1160,22 +1503,37 @@ func decodeBatchedPRChunk(
 			}
 			var raw batchedPRResult
 			if err := json.Unmarshal(rawPR, &raw); err != nil {
-				return nil, fmt.Errorf("decode pr alias %s: %w", alias, err)
+				return nil, nil, fmt.Errorf("decode pr alias %s: %w", alias, err)
 			}
+			raw.observedAt = observedAt
 			status := convertBatchedPRResult(&raw, ref.Owner, ref.Repo, ref.Number)
 			result[prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)] = status
 			if raw.ReviewThreads.PageInfo.HasNextPage {
+				if !raw.reviewThreadsContinuationAvailable {
+					if strings.TrimSpace(raw.ReviewThreads.PageInfo.EndCursor) == "" {
+						return nil, nil, reviewThreadPaginationError(ref, "returned an empty cursor")
+					}
+					return nil, nil, reviewThreadPaginationError(ref, "returned incomplete initial page metadata")
+				}
 				continuation, err := newReviewThreadContinuation(
 					ref, raw.ReviewThreads, status,
 				)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
+				status.UnresolvedReviewThreads = unresolvedReviewThreadCount(raw.ReviewThreads.Nodes)
 				continuations = append(continuations, continuation)
+			}
+			if raw.reviewHistoryContinuationAvailable {
+				continuation, err := newReviewHistoryContinuation(ref, raw.Reviews, status)
+				if err != nil {
+					return nil, nil, err
+				}
+				historyContinuations = append(historyContinuations, continuation)
 			}
 		}
 	}
-	return continuations, nil
+	return continuations, historyContinuations, nil
 }
 
 // branchBatchResult is the outcome of one batched branch lookup.
@@ -1195,12 +1553,13 @@ type branchBatchResult struct {
 }
 
 type batchedBranchQueryProgress struct {
-	mu          sync.Mutex
-	result      branchBatchResult
-	completed   int
-	allMissing  []repoRef
-	allResidual []graphQLError
-	retryAt     *time.Time
+	mu                   sync.Mutex
+	result               branchBatchResult
+	completed            int
+	allMissing           []repoRef
+	allResidual          []graphQLError
+	retryAt              *time.Time
+	historyContinuations []reviewHistoryContinuation
 }
 
 // runBatchedBranchQuery executes the branch-lookup query in chunks and maps
@@ -1239,21 +1598,26 @@ func runBatchedBranchQueryWithProgress(
 			Data   map[string]json.RawMessage `json:"data"`
 			Errors []graphQLError             `json:"errors"`
 		}
+		observedAt := time.Now().UTC()
 		if err := exec.ExecuteGraphQL(ctx, query, vars, &resp); err != nil {
 			return branchBatchResult{}, err
 		}
 		progress.retryAt = laterRetryAt(progress.retryAt, graphQLRetryAtFromData(resp.Data))
 		missing, residual := classifyBatchedErrors(resp.Errors, aliasMapForBranchRefs(chunk))
-		if err := decodeBatchedBranchChunk(chunk, resp.Data, &progress.result); err != nil {
+		chunkContinuations, err := decodeBatchedBranchChunk(chunk, resp.Data, &progress.result, observedAt)
+		if err != nil {
 			return branchBatchResult{}, err
 		}
+		progress.historyContinuations = append(progress.historyContinuations, chunkContinuations...)
+		stampInboxBranchBatch(progress.result.Statuses, chunk, observedAt)
 		progress.allMissing = append(progress.allMissing, missing...)
 		progress.allResidual = append(progress.allResidual, residual...)
 		progress.completed++
 	}
 	markUnsupportedQueueObservations(exec, progress.result.Statuses)
 	statuses, err := finishBatchedQuery(
-		ctx, exec, progress.result.Statuses, progress.allMissing, progress.allResidual, nil, progress.retryAt,
+		ctx, exec, progress.result.Statuses, progress.allMissing, progress.allResidual,
+		&progress.historyContinuations, nil, progress.retryAt,
 	)
 	if statuses == nil {
 		// finishBatchedQuery dropped the partial decode (residual errors, or a
@@ -1270,7 +1634,9 @@ func decodeBatchedBranchChunk(
 	refs []graphQLBranchRef,
 	data map[string]json.RawMessage,
 	out *branchBatchResult,
-) error {
+	observedAt time.Time,
+) ([]reviewHistoryContinuation, error) {
+	historyContinuations := make([]reviewHistoryContinuation, 0)
 	for i, ref := range refs {
 		alias := fmt.Sprintf("b%d", i)
 		raw, ok := data[alias]
@@ -1283,7 +1649,7 @@ func decodeBatchedBranchChunk(
 			} `json:"pullRequests"`
 		}
 		if err := json.Unmarshal(raw, &inner); err != nil {
-			return fmt.Errorf("decode branch alias %s: %w", alias, err)
+			return nil, fmt.Errorf("decode branch alias %s: %w", alias, err)
 		}
 		node, ok := selectBatchedBranchPRNode(inner.PullRequests.Nodes)
 		if !ok {
@@ -1295,10 +1661,21 @@ func decodeBatchedBranchChunk(
 			}
 			continue
 		}
+		node.observedAt = observedAt
 		status := convertBatchedPRResult(&node.batchedPRResult, ref.Owner, ref.Repo, node.Number)
-		out.Statuses[graphqlBranchKey(ref.Owner, ref.Repo, ref.Branch)] = status
+		key := graphqlBranchKey(ref.Owner, ref.Repo, ref.Branch)
+		out.Statuses[key] = status
+		if node.reviewHistoryContinuationAvailable {
+			continuation, err := newReviewHistoryContinuation(
+				graphQLPRRef{Owner: ref.Owner, Repo: ref.Repo, Number: node.Number}, node.Reviews, status,
+			)
+			if err != nil {
+				return nil, err
+			}
+			historyContinuations = append(historyContinuations, continuation)
+		}
 	}
-	return nil
+	return historyContinuations, nil
 }
 
 func selectBatchedBranchPRNode(nodes []batchedBranchPRNode) (*batchedBranchPRNode, bool) {
@@ -1309,9 +1686,10 @@ func selectBatchedBranchPRNode(nodes []batchedBranchPRNode) (*batchedBranchPRNod
 }
 
 // graphqlBranchKey is the lookup key used in batched-branch result maps.
+// Repository identity is case-insensitive; branch names remain case-sensitive.
 // Named graphql* to avoid collision with the mock_client.go branchKey type.
 func graphqlBranchKey(owner, repo, branch string) string {
-	return owner + "/" + repo + "/" + branch
+	return strings.ToLower(owner) + "/" + strings.ToLower(repo) + "/" + branch
 }
 
 // Compile-time assertions that the existing CLI/PAT clients satisfy

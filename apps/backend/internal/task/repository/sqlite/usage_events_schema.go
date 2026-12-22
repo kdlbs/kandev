@@ -41,10 +41,13 @@ func (r *Repository) initTaskUsageEventsSchema() error {
 		task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 		session_id TEXT REFERENCES task_sessions(id) ON DELETE SET NULL,
 		turn_id TEXT,
+		usage_binding_id TEXT NOT NULL DEFAULT '',
 		agent_profile_id TEXT NOT NULL DEFAULT '',
 		agent_type TEXT NOT NULL DEFAULT '',
 		model TEXT NOT NULL DEFAULT '',
 		provider TEXT NOT NULL DEFAULT '',
+		provider_account_id TEXT NOT NULL DEFAULT '',
+		provider_epoch TEXT NOT NULL DEFAULT '',
 		provider_thread_id TEXT NOT NULL DEFAULT '',
 		provider_turn_id TEXT NOT NULL DEFAULT '',
 		provider_response_id TEXT NOT NULL DEFAULT '',
@@ -80,7 +83,7 @@ func (r *Repository) initTaskUsageEventsSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_task_usage_events_session_turn
 		ON task_usage_events(session_id, turn_id);
 	DROP INDEX IF EXISTS idx_task_usage_events_occurred;
-	`)
+	`+taskUsageRecoveryDDL())
 	if err != nil {
 		return fmt.Errorf("init task usage events schema: %w", err)
 	}

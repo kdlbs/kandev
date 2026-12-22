@@ -225,6 +225,37 @@ func TestOpenCodeCapacityNativeRetryDoesNotDispatch(t *testing.T) {
 		"advisory native retry metadata must not consume or poison completed evidence")
 }
 
+func TestOpenCodeSessionInfoProjectsNativeRetryMetadata(t *testing.T) {
+	a, turn := newOpenCodeCapacityPromptTurn(t, 22)
+	var notification sdk.SessionNotification
+	raw := `{"sessionId":"` + openCodeCapacitySessionID + `","update":{"sessionUpdate":"session_info_update","_meta":{"workspace":"keep","opencode/retry":{"attempt":2,"nextRetryAt":"2026-10-28T22:26:22.452Z","error":{"status":429,"type":"provider.rate-limit","message":"Rate limit exceeded.","retryAfterMs":12000,"response":{"body":"private-provider-response"}}}}}}`
+	require.NoError(t, json.Unmarshal([]byte(raw), &notification))
+	a.handleACPUpdate(notification, 22)
+
+	var info *AgentEvent
+	for _, event := range drainEvents(a) {
+		if event.Type == streams.EventTypeSessionInfo {
+			info = &event
+		}
+	}
+	require.NotNil(t, info)
+	require.Equal(t, "keep", info.SessionMeta["workspace"])
+	retry, ok := info.SessionMeta["opencode/retry"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, float64(2), retry["attempt"])
+	require.Equal(t, "2026-10-28T22:26:22.452Z", retry["nextRetryAt"])
+	errorMeta, ok := retry["error"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, float64(429), errorMeta["status"])
+	require.Equal(t, "provider.rate-limit", errorMeta["type"])
+	require.Equal(t, "Rate limit exceeded", errorMeta["message"])
+	require.Equal(t, float64(12000), errorMeta["retryAfterMs"])
+	encoded, err := json.Marshal(info.SessionMeta)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "private-provider-response")
+	require.True(t, turn.retrySnapshot().waiting, "projected metadata must still drive the native retry wait")
+}
+
 // @covers AC-PLATFORM-TURN-CONTINUITY-003.6, AC-PLATFORM-TURN-CONTINUITY-003.9
 func TestOpenCodeCapacityRetentionUsesResponseOrigin(t *testing.T) {
 	messages := []string{

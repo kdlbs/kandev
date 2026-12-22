@@ -19,7 +19,7 @@ orders record validation. Existing diagnostics and advancement policy remain.
 
 | Requirement | Design sections |
 | --- | --- |
-| REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001 | Applicability response; Durable output-turn attribution |
+| REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001 | Applicability response, durable output-turn attribution, and asynchronous ACP turn settlement |
 | REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-003 | Diagnostic response; Entry-bound completion; Verification |
 
 ## Applicability response (`advances`/`note`)
@@ -139,8 +139,9 @@ same pending-signal population and never gain transition authority.
 
 There is no schema change, new response envelope, or new MCP argument.
 `workflow_step_id_at_start` remains an immutable historical fact.
-The conditional signal claim and duplicate handling retain their behavior and
-add the entry fence described below.
+The claim and duplicate paths retain this entry fence.
+Their source-turn extension is specified in the
+[completion outcomes design](workflow-completion-outcomes.md).
 RUNNING and WAITING_FOR_INPUT sessions both retain the mismatch guard.
 Idleness does not prove that work belongs to the new step.
 
@@ -241,8 +242,11 @@ uses the existing session JSON bag; no SQL column or new MCP argument is needed.
 The claim records the locked entry, including the legitimate zero-entry case.
 New writes preserve presence, so zero and legacy absence are distinguishable.
 The decoder retains typed/map parity. Duplicate claims compare entry as well as
-step: the first accepted payload for one entry wins; an old or unproven entry
-cannot mask a fresh eligible completion. Publish failures retry the same claim.
+step: an old or unproven entry cannot mask a fresh eligible completion.
+Publish failures retry the same claim. The
+[completion outcomes design](workflow-completion-outcomes.md) further scopes
+duplicate claims to one source turn and defines retained transition receipts.
+Its exact-signal commit guard supplements this entry guard.
 
 Both turn-end implementations and the waiting-session subscriber/watchdog must
 require matching entry evidence when consuming signals. Propagate the stored
@@ -279,6 +283,57 @@ changes tool visibility, creates a user message, or moves a task to recover.
 self-wake completion and fresh-turn recovery for older/unattributed turns or
 revisited steps. No new UI or screenshots are required.
 
+## Asynchronous ACP turn settlement
+
+AC-001.6 uses the [native ACP readiness boundary](../../platform/system-design/session-recovery-convergence.md#native-async-turn-ownership).
+The adapter emits `async_turn_idle` when a native output turn ends. Lifecycle
+identifies that event as a live asynchronous completion in `agent.ready`.
+It carries the existing stream, session incarnation, harness generation, and
+sequence. This classification requires zero prompt generation and an empty
+submission ID. Dispatched prompts use the submission-bound workflow effect.
+
+`handleAgentReady` captures the active turn before it contends for the
+per-session guard. It rechecks the turn and prompt reservation under that
+guard. The asynchronous path requires a canonical output turn from the
+terminal's session, incarnation, generation, and stream. Its first output
+sequence must precede the terminal sequence. An earlier terminal for that
+stream cannot close or complete a successor turn.
+
+After `completeTurnForTaskSessionCheckedOwned` closes the captured turn, the
+readiness handler applies its existing precedence for deferred moves,
+clarifications, and queued input. At the workflow decision point, it reads
+the current task entry and pending signal. The immediate reconciliation
+requires all of the following:
+
+- The task belongs to a signal-gated Kanban step. The session belongs to that
+  task. The captured turn is the session's latest turn and is closed.
+- The turn's immutable step and entry match the task's current entry. The
+  pending agent signal identifies the same turn, step, and entry.
+- The existing readiness, cancellation, and workflow eligibility checks pass.
+
+Evaluate the exact signal through the existing turn-completion engine and
+signal guard. Carry the expected signal ID and entry through evaluation and
+commit. The asynchronous terminal authorizes evaluation through the
+closed turn. The pending signal authorizes the move. This path uses the
+existing signal receipt and task transition ledger as its durable proof.
+The guard carries the closed turn ID for this path and checks it against the
+latest turn under the existing task lock at commit. This check also protects
+against native output projection during evaluation. Turn creation and the
+move use the same task boundary and lock order.
+
+The move transaction compares the entry and signal ID, and records the
+matching receipt. The winning transition or destination queue admission
+controls entry dispatch through the existing workflow lifecycle. A replay,
+later turn, or new entry gives the old terminal no authority to alter a
+successor signal or dispatch its entry actions.
+
+If the terminal or signal evidence is unavailable, the normal readiness and
+signal recovery paths own settlement. The pending signal stays available to
+the subscriber or watchdog under its own eligibility rules. Journal-less or
+legacy terminals without a delivery stream ID and sequence deliberately do not
+take the immediate path. Office stall handling and the general reconciliation
+rules for earlier accepted signals remain governed by their existing contracts.
+
 ## Verification
 
 Handler tests use the SQLite-backed existing fixtures. They reproduce Review to
@@ -309,3 +364,4 @@ compares it with the compiled `on_turn_complete` actions.
 - [Applicability response package](../../../plans/office-assignment-step-eligibility/plan.md)
 
 - [Fallback output-turn repair package](../../../plans/agent-delivery-turn-step-stamp/plan.md)
+- [Asynchronous workflow completion fix plan](../../../plans/async-workflow-step-completion/plan.md)

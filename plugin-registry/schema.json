@@ -32,14 +32,14 @@
           },
           "categories": {
             "type": "array",
-            "description": "Curation-only category tags used for filtering in the catalog.",
+            "description": "Extra curation category tags added to the release manifest categories.",
             "items": {
               "type": "string"
             }
           },
           "kind": {
             "type": "string",
-            "enum": ["plugin", "canvas"],
+            "enum": ["plugin", "canvas", "theme"],
             "default": "plugin",
             "description": "Omitted kind means plugin. Canvas entries are validated as portable canvas packages."
           },

@@ -17,7 +17,6 @@ function plugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/tmp/plugins/acme-plugin/1.4.2",
-    signed: false,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ...overrides,
@@ -38,6 +37,7 @@ describe("PluginManifestCard author declaration", () => {
 
     expect(authorRow().textContent).toContain("Declared author");
     expect(authorRow().textContent).toContain("kandev");
+    expect(within(screen.getByTestId("plugin-manifest-card")).queryByText("Signed")).toBeNull();
     expect(screen.queryByText("Verified publisher")).toBeNull();
   });
 

@@ -307,6 +307,19 @@ func TestApplyBasicSettings_ConfirmTaskArchive(t *testing.T) {
 	})
 }
 
+func TestApplyEscapeCancelsAgentPreference(t *testing.T) {
+	settings := &models.UserSettings{EscapeCancelsAgent: true}
+	if err := applyBasicSettings(settings, &UpdateUserSettingsRequest{}); err != nil || !settings.EscapeCancelsAgent {
+		t.Fatal("omitted preference should remain enabled")
+	}
+	if err := applyBasicSettings(settings, &UpdateUserSettingsRequest{EscapeCancelsAgent: ptr(false)}); err != nil || settings.EscapeCancelsAgent {
+		t.Fatal("explicit false should disable the preference")
+	}
+	if err := applyBasicSettings(settings, &UpdateUserSettingsRequest{EscapeCancelsAgent: ptr(true)}); err != nil || !settings.EscapeCancelsAgent {
+		t.Fatal("explicit true should enable the preference")
+	}
+}
+
 // TestApplyBasicSettings_PreventAutoStartAgentOnOpen verifies the auto-start setting is preserved when omitted and toggled by explicit values.
 func TestApplyBasicSettings_PreventAutoStartAgentOnOpen(t *testing.T) {
 	t.Run("omitted value leaves the setting unchanged", func(t *testing.T) {
@@ -2201,46 +2214,6 @@ func TestApplyUserPreferenceBlobsValidation(t *testing.T) {
 
 }
 
-// TestAzureDevOpsBrowsePreferencesArePatched verifies Azure DevOps browse preferences are patched, persisted, and published.
-func TestAzureDevOpsBrowsePreferencesArePatched(t *testing.T) {
-	log, err := logger.NewFromZap(zap.NewNop())
-	if err != nil {
-		t.Fatalf("logger: %v", err)
-	}
-	preferences := json.RawMessage(`{"workspace-a":{"mode":"board","projectId":"project-a"}}`)
-	updatedSettings := &models.UserSettings{
-		UserID:                       store.DefaultUserID,
-		AzureDevOpsBrowsePreferences: preferences,
-	}
-	repo := &recordingUserRepository{
-		getSettings:        &models.UserSettings{UserID: store.DefaultUserID},
-		preservingSettings: updatedSettings,
-	}
-	eventBus := &recordingEventBus{}
-	settings, err := NewService(repo, eventBus, log).UpdateUserSettings(context.Background(), &UpdateUserSettingsRequest{
-		AzureDevOpsBrowsePreferences: rawPatch(preferences),
-	})
-	if err != nil {
-		t.Fatalf("update Azure DevOps preferences: %v", err)
-	}
-	if string(settings.AzureDevOpsBrowsePreferences) != string(preferences) {
-		t.Fatalf("AzureDevOpsBrowsePreferences = %s, want %s", settings.AzureDevOpsBrowsePreferences, preferences)
-	}
-	if repo.preservingInput == nil || string(repo.preservingInput.AzureDevOpsBrowsePreferences) != string(preferences) {
-		t.Fatalf("persisted AzureDevOpsBrowsePreferences = %+v, want %s", repo.preservingInput, preferences)
-	}
-	if len(eventBus.publishedEvents) != 1 {
-		t.Fatalf("settings events = %d, want 1", len(eventBus.publishedEvents))
-	}
-	eventData, ok := eventBus.publishedEvents[0].Data.(map[string]interface{})
-	if !ok {
-		t.Fatalf("settings event data = %T, want map", eventBus.publishedEvents[0].Data)
-	}
-	if got, ok := eventData["azure_devops_browse_preferences"].(json.RawMessage); !ok || string(got) != string(preferences) {
-		t.Fatalf("event AzureDevOpsBrowsePreferences = %s, want %s", got, preferences)
-	}
-}
-
 type recordingUserRepository struct {
 	getUserCalls                              int
 	getDefaultUserCalls                       int
@@ -2253,6 +2226,13 @@ type recordingUserRepository struct {
 	updateSettings                            *models.UserSettings
 	updateChanged                             bool
 	updateErr                                 error
+	quickChatUpdateCalls                      int
+	quickChatUpdateUserID                     string
+	quickChatUpdateWorkspaceID                string
+	quickChatUpdateValue                      models.QuickChatLastUsed
+	quickChatUpdateSettings                   *models.UserSettings
+	quickChatUpdateChanged                    bool
+	quickChatUpdateErr                        error
 	getSettings                               *models.UserSettings
 	getErr                                    error
 	preservingSettings                        *models.UserSettings
@@ -2323,6 +2303,21 @@ func (r *recordingUserRepository) UpdateTaskCreateLastUsed(
 		return nil, false, r.updateErr
 	}
 	return r.updateSettings, r.updateChanged, nil
+}
+
+func (r *recordingUserRepository) UpdateQuickChatLastUsedByWorkspace(
+	_ context.Context,
+	userID, workspaceID string,
+	value models.QuickChatLastUsed,
+) (*models.UserSettings, bool, error) {
+	r.quickChatUpdateCalls++
+	r.quickChatUpdateUserID = userID
+	r.quickChatUpdateWorkspaceID = workspaceID
+	r.quickChatUpdateValue = value
+	if r.quickChatUpdateErr != nil {
+		return nil, false, r.quickChatUpdateErr
+	}
+	return r.quickChatUpdateSettings, r.quickChatUpdateChanged, nil
 }
 
 // Close records the close call.

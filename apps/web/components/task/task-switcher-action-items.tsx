@@ -3,14 +3,21 @@
 import {
   IconAlertCircleOff,
   IconArchive,
+  IconHierarchy3,
   IconLoader,
+  IconPencil,
+  IconAlertTriangle,
   IconSubtask,
   IconTrash,
   IconUnlink,
 } from "@tabler/icons-react";
-import { ContextMenuItem, ContextMenuSeparator } from "@kandev/ui/context-menu";
+import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
+import { ContextMenuItem, ContextMenuSeparator } from "./task-action-sheet-items";
 import { useTranslation } from "react-i18next";
 import { useTaskTurnError } from "@/hooks/use-task-turn-error";
+import { useTaskInterruption } from "@/hooks/use-task-interruption";
+import { isInterruptedTaskWarningVisible } from "./task-state-icon";
+import type { TaskSwitcherItem } from "./task-switcher-types";
 
 export function TaskArchiveItem({
   taskId,
@@ -42,6 +49,28 @@ export function TaskArchiveItem({
     <ContextMenuItem disabled={disabled} onSelect={() => onArchiveTask(taskId)}>
       <IconArchive className="mr-2 h-4 w-4" />
       {t("task:archive")}
+    </ContextMenuItem>
+  );
+}
+
+export function TaskShowInGraphItem({
+  task,
+  disabled,
+}: {
+  task: { id: string; isArchived?: boolean; workflowId?: string };
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { showInGraph } = useOpenTaskGraph();
+  if (task.isArchived) return null;
+  return (
+    <ContextMenuItem
+      data-testid="task-context-show-in-graph"
+      disabled={disabled}
+      onSelect={() => showInGraph(task.id, task.workflowId)}
+    >
+      <IconHierarchy3 className="mr-2 h-4 w-4" />
+      {t("task:taskGraphShowInGraph")}
     </ContextMenuItem>
   );
 }
@@ -117,6 +146,32 @@ export function TaskTurnErrorDismissItem({
   );
 }
 
+export function TaskInterruptionDismissItem({
+  task,
+  stamp,
+  disabled,
+}: {
+  task: TaskSwitcherItem;
+  stamp?: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { dismiss, pendingStamp } = useTaskInterruption(task.id);
+  if (task.isArchived || !stamp || !isInterruptedTaskWarningVisible(task)) {
+    return null;
+  }
+  return (
+    <ContextMenuItem
+      data-testid="task-context-dismiss-interruption"
+      disabled={disabled || pendingStamp !== null}
+      onSelect={() => void dismiss(stamp)}
+    >
+      <IconAlertTriangle className="mr-2 h-4 w-4" aria-hidden="true" />
+      {t("task:dismissInterruptionWarning")}
+    </ContextMenuItem>
+  );
+}
+
 export function TaskDeleteItem({
   taskId,
   isDeleting,
@@ -146,5 +201,24 @@ export function TaskDeleteItem({
         {t("task:delete")}
       </ContextMenuItem>
     </>
+  );
+}
+
+export function TaskRenameItem({
+  task,
+  disabled,
+  onRenameTask,
+}: {
+  task: TaskSwitcherItem;
+  disabled?: boolean;
+  onRenameTask?: (taskId: string, currentTitle: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!onRenameTask) return null;
+  return (
+    <ContextMenuItem disabled={disabled} onSelect={() => onRenameTask(task.id, task.title)}>
+      <IconPencil className="mr-2 h-4 w-4" />
+      {t("task:rename")}
+    </ContextMenuItem>
   );
 }

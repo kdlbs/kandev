@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -34,6 +35,10 @@ import (
 // persisted session id) while also not treating it as a failure worth
 // retrying through provider fallback or restoring a one-shot claim over.
 var ErrLaunchDeferredByCapacity = errors.New("office: launch deferred by capacity, not started")
+
+// ErrRunSessionSettlementUnconfirmed keeps a claimed taskless run from retrying
+// while its prior execution or attempt state is not confirmed settled.
+var ErrRunSessionSettlementUnconfirmed = errors.New("office: run-session settlement is unconfirmed")
 
 // DefaultTickInterval is the default run processing interval.
 const DefaultTickInterval = 5 * time.Second
@@ -180,9 +185,9 @@ type sessionRecoveryRunStore interface {
 	ClearSessionRecoveryPark(context.Context, string, string) error
 }
 
-// liftResolvedSessionRecoveryRuns releases only runs whose task-owned block is
-// already resolved. Missing or unreadable blocks stay parked, which keeps a
-// projection gap fail closed across restart.
+// liftResolvedSessionRecoveryRuns releases runs after actual session recovery.
+// Archive-only bookkeeping keeps the park and its reference across unarchive;
+// missing or unreadable blocks stay parked across restart.
 func (si *SchedulerIntegration) liftResolvedSessionRecoveryRuns(ctx context.Context) {
 	store, ok := any(si.svc.repo).(sessionRecoveryRunStore)
 	if !ok {
@@ -211,7 +216,7 @@ func (si *SchedulerIntegration) liftResolvedSessionRecoveryRuns(ctx context.Cont
 			}
 			continue
 		}
-		if block == nil || block.State != taskmodels.RecoveryBlockResolved {
+		if block == nil || block.State != taskmodels.RecoveryBlockResolved || block.AuthorizedAction == taskmodels.RecoveryBlockActionTaskArchived {
 			continue
 		}
 		if err := store.ClearSessionRecoveryPark(ctx, run.ID, *run.SessionRecoveryBlockID); err != nil {
@@ -249,17 +254,148 @@ func (si *SchedulerIntegration) liftParkedRoutingRuns(ctx context.Context) {
 }
 
 func (si *SchedulerIntegration) recoverStaleClaimedRuns(ctx context.Context) {
-	count, err := si.svc.repo.RecoverStale(ctx, time.Now().UTC().Add(-staleClaimedRunAge))
+	cutoff := time.Now().UTC().Add(-staleClaimedRunAge)
+	candidates, err := si.svc.repo.RunsRepository().ListStaleClaimedRuns(ctx, cutoff)
 	if err != nil {
 		if ctx.Err() != nil {
 			return
 		}
-		si.logger.Error("failed to recover stale claimed runs", zap.Error(err))
+		si.logger.Error("failed to list stale claimed runs", zap.Error(err))
 		return
+	}
+	var count int64
+	for _, run := range candidates {
+		if ctx.Err() != nil {
+			return
+		}
+		if !si.canRecoverStaleClaimedRun(ctx, run) {
+			continue
+		}
+		recovered, err := si.svc.repo.RunsRepository().RecoverStaleClaimedRun(ctx, run, cutoff)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			si.logger.Warn("failed to recover stale claimed run",
+				zap.String("run_id", run.ID), zap.Error(err))
+			continue
+		}
+		if recovered {
+			count++
+		}
 	}
 	if count > 0 {
 		si.logger.Info("recovered stale claimed runs", zap.Int64("count", count))
 	}
+}
+
+func (si *SchedulerIntegration) canRecoverStaleClaimedRun(ctx context.Context, run *runsmodels.Run) bool {
+	taskID := si.extractTaskID(run.Payload)
+	if taskID == "" {
+		return si.canRecoverTasklessClaim(ctx, run)
+	}
+
+	return si.canRecoverTaskClaim(ctx, run, taskID)
+}
+
+func (si *SchedulerIntegration) canRecoverTasklessClaim(ctx context.Context, run *runsmodels.Run) bool {
+	if run.ClaimedAt == nil {
+		return false
+	}
+	sessions, err := si.svc.repo.ListRunSessions(ctx, run.ID)
+	if err != nil {
+		if ctx.Err() == nil {
+			si.logger.Warn("stale taskless run recovery deferred because attempts could not be read",
+				zap.String("run_id", run.ID), zap.Error(err))
+		}
+		return false
+	}
+	if len(sessions) == 0 {
+		return run.SessionID == ""
+	}
+	for _, session := range sessions {
+		// A reservation created during this claim transfers recovery to the
+		// run-session lifecycle, including its completion-in-flight window.
+		if session.State == models.RunSessionStatePreparing || session.State == models.RunSessionStateRunning ||
+			session.CreatedAt.IsZero() || !session.CreatedAt.Before(*run.ClaimedAt) {
+			return false
+		}
+	}
+	// Terminal attempts from earlier claims do not own this retry. The
+	// scheduler can requeue it if the new claim never reserved an attempt.
+	return true
+}
+
+func (si *SchedulerIntegration) canRecoverTaskClaim(ctx context.Context, run *runsmodels.Run, taskID string) bool {
+	probe := si.svc.runClaimSessionProbe
+	sessions, err := si.findTaskSessionsForClaim(ctx, run, taskID, probe)
+	if err != nil {
+		si.logClaimSessionLookupFailure(ctx, run.ID, taskID, err)
+		return false
+	}
+	if len(sessions) == 0 {
+		return run.SessionID == ""
+	}
+	for _, session := range sessions {
+		if session.SessionID != "" && si.preserveSessionOwnedClaim(ctx, run.ID, session, probe) {
+			return false
+		}
+	}
+	return true
+}
+
+func (si *SchedulerIntegration) findTaskSessionsForClaim(
+	ctx context.Context, run *runsmodels.Run, taskID string, probe RunClaimSessionProbe,
+) ([]RunClaimSessionEvidence, error) {
+	if probe == nil {
+		si.logger.Warn("stale task run recovery deferred because session lookup is unavailable",
+			zap.String("run_id", run.ID), zap.String("task_id", taskID))
+		return nil, errors.New("run claim session lookup unavailable")
+	}
+	if run.ClaimedAt == nil {
+		return nil, errors.New("run claim timestamp is unavailable")
+	}
+	return probe.FindTaskSessionsForClaim(ctx, taskID, run.AgentProfileID, run.SessionID, *run.ClaimedAt)
+}
+
+func (si *SchedulerIntegration) logClaimSessionLookupFailure(ctx context.Context, runID, taskID string, err error) {
+	if ctx.Err() == nil {
+		si.logger.Warn("stale task run recovery deferred because session lookup failed",
+			zap.String("run_id", runID), zap.String("task_id", taskID), zap.Error(err))
+	}
+}
+
+func (si *SchedulerIntegration) preserveSessionOwnedClaim(
+	ctx context.Context, runID string, session RunClaimSessionEvidence, probe RunClaimSessionProbe,
+) bool {
+	if probe == nil {
+		si.logger.Warn("stale task run recovery deferred because runtime probe is unavailable",
+			zap.String("run_id", runID), zap.String("session_id", session.SessionID))
+		return true
+	}
+	live, err := probe.ProbeAgentRunningForSession(ctx, session.SessionID)
+	if err != nil {
+		if ctx.Err() == nil {
+			si.logger.Warn("stale task run recovery deferred because runtime liveness is uncertain",
+				zap.String("run_id", runID), zap.String("session_id", session.SessionID), zap.Error(err))
+		}
+		return true
+	}
+	if live {
+		si.logger.Debug("stale run recovery deferred for live task session",
+			zap.String("run_id", runID), zap.String("session_id", session.SessionID))
+		return true
+	}
+	if session.TurnStartedAfterClaim {
+		// A turn accepted after this claim proves launch even after its process
+		// stopped and before Office completion settles the run.
+		si.logger.Debug("stale run recovery deferred for task turn owned by claim",
+			zap.String("run_id", runID), zap.String("session_id", session.SessionID))
+		return true
+	}
+	si.logger.Debug("stale run recovery found no live or current task turn",
+		zap.String("run_id", runID), zap.String("session_id", session.SessionID))
+	return false
 }
 
 // reapStaleCheckouts is the backstop for task checkouts that never got
@@ -351,17 +487,7 @@ func (si *SchedulerIntegration) processRun(ctx context.Context, run *runsmodels.
 		return
 	}
 
-	// Resolve executor config (needed before delivery to choose strategy).
-	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload)
-	if err != nil {
-		si.logger.Warn("executor resolution failed; retrying run",
-			zap.String("run_id", runID), zap.Error(err))
-		si.releaseCheckoutIfNeeded(ctx, run)
-		_ = si.svc.HandleRunFailure(ctx, run, err)
-		return
-	}
-
-	si.prepareAndLaunch(ctx, run, agent, taskID, execCfg)
+	si.prepareAndLaunch(ctx, run, agent, taskID)
 }
 
 // Agent admission resolves identity, honors workspace pause, then checks agent status.
@@ -413,17 +539,81 @@ func (si *SchedulerIntegration) admitRunAgent(ctx context.Context, run *runsmode
 	return agent
 }
 
+// admitTargetSession resolves the exact session a comment selected. A run
+// without target_session_id keeps the normal task/agent selection. A run with a
+// target must still point at the same task and recipient; otherwise the wake is
+// cancelled instead of being redirected to another conversation.
+func (si *SchedulerIntegration) admitTargetSession(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, taskID string,
+) (string, error) {
+	sessionID := strings.TrimSpace(ParseRunPayload(run.Payload)["target_session_id"])
+	if sessionID == "" {
+		return "", nil
+	}
+	if taskID == "" {
+		return "", fmt.Errorf("target session %s requires a task", sessionID)
+	}
+	sessionTaskID, sessionAgentID, err := si.svc.repo.GetTaskSessionBinding(ctx, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("target session %s is unavailable: %w", sessionID, err)
+	}
+	if sessionTaskID != taskID || sessionAgentID != agent.ID {
+		return "", fmt.Errorf("target session %s no longer belongs to task %s and agent %s",
+			sessionID, taskID, agent.ID)
+	}
+	return sessionID, nil
+}
+
+// cancelTargetSessionRun terminally cancels a run whose admitted session target
+// no longer matches. Falling back to the current primary session would deliver
+// the message to the wrong conversation.
+func (si *SchedulerIntegration) cancelTargetSessionRun(
+	ctx context.Context, run *runsmodels.Run, agent *models.AgentInstance, reason string,
+) {
+	si.logger.Warn("cancelling run with stale target session",
+		zap.String("run_id", run.ID),
+		zap.String("agent", agent.Name),
+		zap.String("reason", reason))
+	si.releaseCheckoutIfNeeded(ctx, run)
+	si.svc.clearAgentWorking(ctx, agent.ID, run.ID)
+	cancelled, err := si.svc.repo.CancelRun(ctx, run.ID, reason)
+	if err != nil {
+		si.logger.Error("failed to cancel stale target-session run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		return
+	}
+	if !cancelled {
+		return
+	}
+	si.svc.recordTerminalShape(ctx, run, RunStatusCancelled, nil)
+	si.svc.publishRunProcessed(ctx, run.ID, RunStatusCancelled, run)
+	si.svc.LogActivityWithRun(ctx, agent.WorkspaceID,
+		"scheduler", "office-scheduler",
+		"run_cancelled_target_session", "run", run.ID,
+		mustJSON(map[string]string{
+			"agent":    agent.Name,
+			"agent_id": agent.ID,
+			"reason":   reason,
+		}), run.ID, "")
+}
+
 // prepareAndLaunch builds the skill manifest, env vars, prompt, and launches the
 // agent. Extracted from processRun to keep it within funlen limits.
 func (si *SchedulerIntegration) prepareAndLaunch(
 	ctx context.Context, run *runsmodels.Run,
-	agent *models.AgentInstance, taskID string, execCfg *ExecutorConfig,
+	agent *models.AgentInstance, taskID string,
 ) {
+	targetSessionID, targetErr := si.admitTargetSession(ctx, run, agent, taskID)
+	if targetErr != nil {
+		si.cancelTargetSessionRun(ctx, run, agent, targetErr.Error())
+		return
+	}
 	runCtx, err := (&officeruntime.ContextBuilder{
 		Agents:       si.svc,
 		Runs:         si.svc.repo,
 		Seats:        si.svc,
 		RunnerLister: si.svc.repo,
+		ChatProjects: si.svc.repo,
 		ScopeEvents:  si.svc,
 	}).BuildAndPersist(ctx, run)
 	if err != nil {
@@ -433,6 +623,16 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		_ = si.svc.HandleRunFailure(ctx, run, err)
 		return
 	}
+	// Resolve executor config (needed before delivery to choose strategy).
+	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload, runCtx.Capabilities.ChatProjectID)
+	if err != nil {
+		si.logger.Warn("executor resolution failed; retrying run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		si.releaseCheckoutIfNeeded(ctx, run)
+		_ = si.svc.HandleRunFailure(ctx, run, err)
+		return
+	}
+
 	si.svc.AppendRunEvent(ctx, run.ID, "runtime.context", "info", map[string]interface{}{
 		"agent_id":     runCtx.AgentID,
 		"task_id":      runCtx.TaskID,
@@ -490,6 +690,7 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		Env:                  env,
 		ProfileID:            profileID,
 		AdditionalSkillSlugs: decisionSkillSlugs(runCtx.AvailableActions),
+		TargetSessionID:      targetSessionID,
 	}
 
 	// Final pause gate, immediately before the launch that actually
@@ -560,8 +761,9 @@ func (si *SchedulerIntegration) assembleAgentPrompt(
 	pc.RunID = runCtx.RunID
 	pc.AgentID = runCtx.AgentID
 	pc.SessionID = runCtx.SessionID
-	pc.TaskScope = append([]string(nil), runCtx.Capabilities.AllowedTaskIDs...)
+	pc.TaskScope = runCtx.Capabilities.AllowedTaskIDs
 	pc.AllowedActions = append(runCtx.Capabilities.AllowedKeys(), runCtx.AvailableActions...)
+	pc.ChatProject = runCtx.Capabilities.ChatProjectID
 	wakeContext := BuildPrompt(pc)
 
 	// Resume = the (task, agent_instance) session has run before. On resume
@@ -793,6 +995,9 @@ func (si *SchedulerIntegration) launchAgent(
 		"executor_type": executorType,
 		"prompt_len":    len(launch.Prompt),
 	})
+	launch.SessionPrepared = func(preparedCtx context.Context, sessionID string) error {
+		return si.bindPreparedSession(preparedCtx, run, agent.WorkspaceID, sessionID)
+	}
 	if handled, launched := si.tryRoutingDispatch(ctx, run, agent, taskID, launch); handled {
 		return launched
 	}
@@ -833,7 +1038,9 @@ func (si *SchedulerIntegration) launchAgent(
 		return false
 	}
 	IncLoopLaunch(agent.WorkspaceID)
-	si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
+	if sessionID == "" || run.SessionID != sessionID {
+		si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
+	}
 	return true
 }
 
@@ -890,6 +1097,33 @@ func (si *SchedulerIntegration) persistLaunchedSession(
 			zap.String("run_id", runID), zap.String("session_id", sessionID))
 		IncLoopSessionPersistFailed(workspaceID)
 	}
+}
+
+// bindPreparedSession pins the Office run to the session before the
+// orchestrator can dispatch its first prompt. A park event can then settle
+// this exact run even when the execution profile differs from the Office agent.
+func (si *SchedulerIntegration) bindPreparedSession(
+	ctx context.Context, run *runsmodels.Run, workspaceID, sessionID string,
+) error {
+	if sessionID == "" {
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("office run %s cannot bind an empty prepared session", run.ID)
+	}
+	wrote, err := si.svc.repo.SetRunSessionID(ctx, run.ID, sessionID)
+	if err != nil {
+		si.logger.Warn("bind prepared session to Office run failed",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID), zap.Error(err))
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("bind prepared session to Office run %s: %w", run.ID, err)
+	}
+	if !wrote {
+		si.logger.Warn("prepared session could not bind to a claimed Office run",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID))
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("office run %s is no longer claimed", run.ID)
+	}
+	run.SessionID = sessionID
+	return nil
 }
 
 type circuitSuspensionSignal interface {
@@ -1276,10 +1510,41 @@ func (si *SchedulerIntegration) checkIdleSkip(
 // task-level execution_policy override was retired in Phase 4 of
 // task-model-unification.
 func (si *SchedulerIntegration) resolveExecutorForRun(
-	ctx context.Context, agent *models.AgentInstance, payload string,
+	ctx context.Context, agent *models.AgentInstance, payload, chatProjectID string,
 ) (*ExecutorConfig, error) {
-	projectID := si.extractProjectID(ctx, payload)
+	projectID := chatProjectID
+	if projectID == "" {
+		projectID = si.extractProjectID(ctx, payload)
+	}
+	// Chats are workspace-scoped. If the agent inherits its executor, a
+	// single project supplies an unambiguous default without changing task scope.
+	if projectID == "" && parseExecutorConfig(agent.ExecutorPreference).IsEmpty() && agent.WorkspaceID != "" {
+		var chat struct {
+			AgentChat bool `json:"agent_chat"`
+		}
+		if json.Unmarshal([]byte(payload), &chat) == nil && chat.AgentChat {
+			projects, err := si.svc.repo.ListProjects(ctx, agent.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			projectID = soleActiveProjectID(projects)
+		}
+	}
 	return si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
+}
+
+func soleActiveProjectID(projects []*models.Project) string {
+	var id string
+	for _, p := range projects {
+		if p.Status == models.ProjectStatusArchived {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = p.ID
+	}
+	return id
 }
 
 // buildPromptContext assembles a PromptContext from run data. contextSnapshot
@@ -1339,7 +1604,15 @@ func (si *SchedulerIntegration) buildPromptContext(
 		pc.HandoffDeliveryTaskID = parsed["delivery_task_id"]
 		pc.HandoffDeliveryTitle = parsed["delivery_title"]
 		pc.HandoffDeliveryState = parsed["delivery_state"]
+		pc.HandoffWorkerRunID = parsed["worker_run_id"]
+		pc.HandoffWorkerSummary = parsed["worker_summary"]
 		si.enrichCommentContext(ctx, pc, parsed["comment_id"])
+	}
+
+	if reason == RunReasonTaskBlockerFailed ||
+		strings.Contains(payload, `"blocker_failure_alerts"`) ||
+		strings.Contains(contextSnapshot, `"blocker_failure_alerts"`) {
+		si.enrichBlockerFailedContext(ctx, pc, payload, contextSnapshot)
 	}
 
 	if reason == RunReasonAgentError {
@@ -1416,6 +1689,10 @@ func (si *SchedulerIntegration) enrichCommentContext(
 		return
 	}
 	pc.CommentBody = comment.Body
+	pc.AgentChat = comment.Source == "office_agent_chat" && comment.TaskID == pc.TaskID
+	if pc.AgentChat {
+		pc.ChatHistory = si.svc.agentChatContext(ctx, comment)
+	}
 	pc.CommentAuthorType = comment.AuthorType
 	pc.CommentAuthor = si.resolveCommentAuthor(ctx, comment)
 }

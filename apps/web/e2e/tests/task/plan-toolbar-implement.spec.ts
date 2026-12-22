@@ -1,3 +1,4 @@
+import { checkPlanHandoff } from "./plan-implementation-helpers";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -44,6 +45,48 @@ async function openPlanPanel(session: SessionPage) {
 }
 
 test.describe("Plan toolbar implement", () => {
+  // @covers AC-PLATFORM-I18N-001.1
+  test("localizes the composer plan-mode tooltip and keeps the shortcut", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const expectedShortcut = "Shift+Q";
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      keyboard_shortcuts: {
+        TOGGLE_PLAN_MODE: { key: "q", modifiers: { shift: true } },
+      },
+    });
+    const { taskId } = await seedTaskWithPlan(
+      testPage,
+      apiClient,
+      seedData,
+      "Localized plan-mode tooltip",
+    );
+    const planToggle = testPage.getByTestId("plan-mode-toggle-button");
+    await expect(planToggle).toHaveAttribute("data-plan-available", "true");
+    await planToggle.hover();
+    const tooltip = testPage.getByRole("tooltip");
+    await expect(tooltip).toContainText("Toggle plan mode");
+    await expect(tooltip).toContainText(`(${expectedShortcut})`);
+
+    await testPage.goto("/settings/preferences/appearance");
+    await testPage.getByLabel("Display language").click();
+    await testPage.getByRole("option", { name: "Português (Portugal)" }).click();
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
+    await testPage.goto(`/t/${taskId}`);
+    await expect(planToggle).toHaveAttribute("data-plan-available", "true");
+    await planToggle.hover();
+    await expect(tooltip).toContainText(`Alternar o modo de planeamento (${expectedShortcut})`);
+    await expect(tooltip).toContainText("sem implementar alterações");
+    await prCapture.screenshot("plan-mode-tooltip-portuguese", {
+      caption: "The composer plan-mode tooltip in Portuguese with the configured shortcut",
+    });
+  });
+
   test("saves unsaved plan text, starts implementation, and stays disabled after refresh", async ({
     testPage,
     apiClient,
@@ -105,6 +148,7 @@ test.describe("Plan toolbar implement", () => {
     expect(latestUserMessage?.content).toContain("Implement the plan");
     await expect(toolbarButton).toBeVisible({ timeout: 10_000 });
     await expect(toolbarButton).toBeDisabled();
+    await testPage.screenshot({ path: test.info().outputPath("direct.png") });
 
     await testPage.getByTestId("plan-toolbar-implement-control").hover();
     await expect(
@@ -120,3 +164,14 @@ test.describe("Plan toolbar implement", () => {
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeDisabled();
   });
 });
+
+// @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.3
+for (const surface of ["panel", "chat"] as const) {
+  test(
+    "moves from Plan to Implementation via " + surface,
+    async ({ testPage, apiClient, seedData }) => {
+      test.setTimeout(120000);
+      await checkPlanHandoff(testPage, apiClient, seedData, surface, false);
+    },
+  );
+}

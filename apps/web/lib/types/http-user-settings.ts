@@ -28,6 +28,38 @@ export type SidebarViewApi = {
   group_indent?: boolean;
   collapsed_groups: string[];
   task_row?: SidebarTaskRowPresentationApi | null;
+  generated_plugin_grouping?: { reference: `plugin:${string}:${string}`; name: string };
+};
+
+export type SidebarViewUpdateApi = Partial<
+  Omit<SidebarViewApi, "id" | "collapsed_groups" | "generated_plugin_grouping">
+> & {
+  id: string;
+  generated_plugin_grouping?: SidebarViewApi["generated_plugin_grouping"] | null;
+  disclosure?: {
+    group: string;
+    add?: string[];
+    remove?: string[];
+    replace?: string[];
+    canonicalize?: boolean;
+  };
+};
+
+export type SidebarDraftUpdateApi = Omit<
+  SidebarViewUpdateApi,
+  "id" | "name" | "generated_plugin_grouping"
+> & {
+  base_view_id: string;
+  expected_group: string;
+  clear?: boolean;
+  require_existing?: boolean;
+};
+
+export type SidebarDraftSaveApi = {
+  base_view_id: string;
+  expected_group: string;
+  target_view_id: string;
+  name?: string;
 };
 
 export type SidebarViewDraftApi = {
@@ -41,6 +73,7 @@ export type SidebarViewDraftApi = {
   };
   group: string;
   group_indent?: boolean;
+  collapsed_groups?: string[];
   task_row?: SidebarTaskRowPresentationApi | null;
 };
 
@@ -158,6 +191,35 @@ export type TaskCreateLastUsedApi = {
   agent_profile_id?: string;
   executor_profile_id?: string;
   workflow_ids_by_workspace?: Record<string, string>;
+  workspace_sources_by_workspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
+};
+
+export type QuickChatLastUsedApi = {
+  agent_profile_id: string;
+  executor_id: string;
+  executor_profile_id: string;
+  workspace_sources: TaskCreateLastUsedSourceApi[];
+};
+
+export type TaskCreateLastUsedSourceApi = {
+  kind: "repository" | "folder" | string;
+  repository_id?: string;
+  local_path?: string;
+  github_url?: string;
+  remote_url?: string;
+  provider?: string;
+  provider_host?: string;
+  provider_scope?: string;
+  provider_repo_id?: string;
+  provider_owner?: string;
+  provider_name?: string;
+  checkout_source?: "remote_origin";
+  expected_origin?: string;
+  base_branch?: string;
+  checkout_branch?: string;
+  branch_policy_id?: string;
+  pr_number?: number;
+  display_name?: string;
 };
 
 export type AppStatusBarOrderApi = {
@@ -193,6 +255,18 @@ export type SidebarLayoutApi = {
   unsupported_version?: boolean;
 };
 
+export type OfficeTaskFiltersApi = {
+  statuses?: string[];
+  priorities?: string[];
+  assignee_ids?: string[];
+  project_ids?: string[];
+};
+
+export type OfficeTaskFiltersPatch = OfficeTaskFiltersApi & {
+  workspace_id: string;
+  import_if_absent?: boolean;
+};
+
 export type UserSettings = {
   user_id: string;
   workspace_id: WorkspaceId;
@@ -207,6 +281,7 @@ export type UserSettings = {
   preferred_shell?: string;
   default_editor_id?: string;
   enable_preview_on_click?: boolean;
+  escape_cancels_agent?: boolean;
   chat_submit_key?: "enter" | "cmd_enter";
   show_anchored_prompt_bar?: boolean;
   show_scroll_to_last_prompt?: boolean;
@@ -231,10 +306,12 @@ export type UserSettings = {
   lsp_auto_start_languages?: string[];
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
+  markdown_preview_by_default?: boolean;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
   sidebar_layouts_by_workspace?: Record<string, SidebarLayoutApi>;
+  office_task_filters_by_workspace?: Record<string, OfficeTaskFiltersApi>;
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;
   sidebar_draft?: SidebarViewDraftApi | null;
@@ -245,13 +322,13 @@ export type UserSettings = {
   sidebar_task_color_automation?: SidebarTaskColorAutomationApi;
   sidebar_task_colors?: SidebarTaskColorsApi;
   task_create_last_used?: TaskCreateLastUsedApi;
+  quick_chat_last_used_by_workspace?: Record<string, QuickChatLastUsedApi>;
   jira_saved_views?: unknown;
   jira_default_view_id?: string;
   jira_task_presets?: unknown;
   github_saved_presets?: unknown;
   github_default_query_presets?: unknown;
   gitlab_saved_presets?: unknown;
-  azure_devops_browse_preferences?: unknown;
   default_utility_agent_id?: string;
   default_utility_model?: string;
   default_utility_agent_profile_id?: string;
@@ -274,6 +351,7 @@ export type UserSettings = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
   revision?: number;
   updated_at: string;
@@ -285,6 +363,7 @@ export type UserSettingsResponse = {
 };
 
 export type UserSettingsUpdatePayload = {
+  office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
   kanban_view_mode?: string;
@@ -296,6 +375,7 @@ export type UserSettingsUpdatePayload = {
   preferred_shell?: string;
   default_editor_id?: string;
   enable_preview_on_click?: boolean;
+  escape_cancels_agent?: boolean;
   chat_submit_key?: "enter" | "cmd_enter";
   show_anchored_prompt_bar?: boolean;
   show_scroll_to_last_prompt?: boolean;
@@ -320,6 +400,7 @@ export type UserSettingsUpdatePayload = {
   lsp_auto_start_languages?: string[];
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
+  markdown_preview_by_default?: boolean;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_layout_state?: {
@@ -330,8 +411,17 @@ export type UserSettingsUpdatePayload = {
   sidebar_view_state?: {
     workspace_id: string;
     views?: SidebarViewApi[];
+    views_create?: SidebarViewApi[];
+    views_upsert?: SidebarViewApi[];
+    views_update?: SidebarViewUpdateApi[];
+    view_ids_delete?: string[];
+    view_order?: string[];
+    view_order_base?: string[];
     active_view_id?: string;
     draft?: SidebarViewDraftApi | null;
+    draft_update?: SidebarDraftUpdateApi;
+    select_plugin_grouping?: SidebarViewApi;
+    save_draft?: SidebarDraftSaveApi;
   };
   sidebar_views?: SidebarViewApi[];
   sidebar_active_view_id?: string;
@@ -349,7 +439,6 @@ export type UserSettingsUpdatePayload = {
   github_saved_presets?: unknown[] | null;
   github_default_query_presets?: object | null;
   gitlab_saved_presets?: unknown[] | null;
-  azure_devops_browse_preferences?: object | null;
   default_utility_agent_id?: string;
   default_utility_model?: string;
   default_utility_agent_profile_id?: string;
@@ -372,6 +461,7 @@ export type UserSettingsUpdatePayload = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
 };
 

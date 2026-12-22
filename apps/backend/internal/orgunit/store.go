@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,12 +21,52 @@ import (
 type Store struct {
 	db *sqlx.DB
 	ro *sqlx.DB
+
+	mu             sync.RWMutex
+	authEnabled    bool
+	tenancyEnabled bool
+	now            func() time.Time
+}
+
+func (s *Store) SetAuthEnabled(enabled bool) {
+	s.mu.Lock()
+	s.authEnabled = enabled
+	s.mu.Unlock()
+}
+
+func (s *Store) SetTenancyEnabled(enabled bool) {
+	s.mu.Lock()
+	s.tenancyEnabled = enabled
+	s.mu.Unlock()
+}
+
+func (s *Store) SetNow(now func() time.Time) {
+	if now == nil {
+		now = time.Now
+	}
+	s.mu.Lock()
+	s.now = now
+	s.mu.Unlock()
+}
+
+func (s *Store) authorityState() (authEnabled, tenancyEnabled bool, now time.Time) {
+	s.mu.RLock()
+	authEnabled, tenancyEnabled = s.authEnabled, s.tenancyEnabled
+	clock := s.now
+	s.mu.RUnlock()
+	if clock == nil {
+		clock = time.Now
+	}
+	return authEnabled, tenancyEnabled, clock().UTC()
 }
 
 // NewStore builds the store and creates its schema.
 func NewStore(pool *db.Pool) (*Store, error) {
-	s := &Store{db: pool.Writer(), ro: pool.Reader()}
+	s := &Store{db: pool.Writer(), ro: pool.Reader(), now: time.Now}
 	if err := s.initSchema(); err != nil {
+		return nil, err
+	}
+	if err := s.initGrantSchema(); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -116,7 +158,7 @@ func (s *Store) Insert(ctx context.Context, unit *Unit) (*Unit, error) {
 
 // Get returns one unit.
 func (s *Store) Get(ctx context.Context, id string) (*Unit, error) {
-	row := s.ro.QueryRowxContext(ctx, s.ro.Rebind(
+	row := db.QueryerFor(ctx, s.ro).QueryRowxContext(ctx, s.ro.Rebind(
 		`SELECT `+unitColumns+` FROM org_units WHERE id = ?`), id)
 	unit, err := scanUnit(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -218,11 +260,21 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	referenced, err := s.hasUnitGrantReferences(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if referenced {
+		return ErrManagedReferences
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM unit_members WHERE unit_id = ?`), id); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM org_units WHERE id = ?`), id)
 	if err != nil {
+		if db.IsForeignKeyViolation(err) {
+			return ErrManagedReferences
+		}
 		return err
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
@@ -257,7 +309,8 @@ func (s *Store) RemoveMember(ctx context.Context, unitID, userID string) error {
 	return err
 }
 
-// ListMembers returns a unit's own members, without the inherited ones.
+// ListMembers returns a unit's own effective members, combining manual rows
+// with eligible managed grants on the unit.
 func (s *Store) ListMembers(ctx context.Context, unitID string) ([]*Member, error) {
 	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(`
 		SELECT unit_id, user_id, role, added_by, created_at
@@ -267,43 +320,48 @@ func (s *Store) ListMembers(ctx context.Context, unitID string) ([]*Member, erro
 	}
 	defer func() { _ = rows.Close() }()
 	var out []*Member
+	byUser := map[string]*Member{}
 	for rows.Next() {
 		m := &Member{}
 		if err := rows.Scan(&m.UnitID, &m.UserID, &m.Role, &m.AddedBy, &m.CreatedAt); err != nil {
 			return nil, err
 		}
+		m.Source = MemberSourceManual
 		out = append(out, m)
+		byUser[m.UserID] = m
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	authEnabled, tenancyEnabled, now := s.authorityState()
+	if !authEnabled {
+		return out, nil
+	}
+	managed, err := s.managedMembers(ctx, unitID, now, tenancyEnabled)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(managed, func(i, j int) bool { return managed[i].UserID < managed[j].UserID })
+	for _, candidate := range managed {
+		if existing, ok := byUser[candidate.UserID]; ok {
+			existing.Role = strongest([]string{existing.Role, candidate.Role})
+			continue
+		}
+		member := &Member{
+			UnitID: unitID, UserID: candidate.UserID, Role: candidate.Role,
+			CreatedAt: candidate.VerifiedAt.UTC(), Source: MemberSourceManaged,
+		}
+		out = append(out, member)
+		byUser[member.UserID] = member
+	}
+	return out, nil
 }
 
 // AncestorRoles returns the roles a user holds on the given unit and on every
 // ancestor of it. This is the query the reach resolver runs, so it takes the
 // path rather than walking the tree row by row.
 func (s *Store) AncestorRoles(ctx context.Context, userID, path string) ([]string, error) {
-	ids := AncestorIDs(path)
-	if len(ids) == 0 || userID == "" {
-		return nil, nil
-	}
-	query, args, err := sqlx.In(
-		`SELECT role FROM unit_members WHERE user_id = ? AND unit_id IN (?)`, userID, ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(query), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var role string
-		if err := rows.Scan(&role); err != nil {
-			return nil, err
-		}
-		out = append(out, role)
-	}
-	return out, rows.Err()
+	return s.ancestorRoles(ctx, userID, path, "", false)
 }
 
 // AncestorIDs splits a materialized path into its unit ids, nearest last.
@@ -321,21 +379,22 @@ func AncestorIDs(path string) []string {
 // UserRoles returns every unit role a user holds, keyed by unit id. It is one
 // query, so a caller resolving many workspaces does not issue one per row.
 func (s *Store) UserRoles(ctx context.Context, userID string) (map[string]string, error) {
-	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(
-		`SELECT unit_id, role FROM unit_members WHERE user_id = ?`), userID)
+	out, err := s.manualUserRoles(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	out := map[string]string{}
-	for rows.Next() {
-		var unitID, role string
-		if err := rows.Scan(&unitID, &role); err != nil {
-			return nil, err
-		}
-		out[unitID] = role
+	authEnabled, tenancyEnabled, now := s.authorityState()
+	if !authEnabled {
+		return out, nil
 	}
-	return out, rows.Err()
+	managed, err := s.managedRolesForUser(ctx, userID, now, tenancyEnabled)
+	if err != nil {
+		return nil, err
+	}
+	for _, candidate := range managed {
+		combineManagedRole(out, candidate.UnitID, candidate.Role)
+	}
+	return out, nil
 }
 
 // PathsByID returns the materialized path of each requested unit.
@@ -367,29 +426,7 @@ func (s *Store) PathsByID(ctx context.Context, unitIDs []string) (map[string]str
 // of its ancestors. It answers "who reaches a workspace here", which is what
 // decides who a workspace-scoped event fans out to.
 func (s *Store) AncestorMemberIDs(ctx context.Context, path string) ([]string, error) {
-	ids := AncestorIDs(path)
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	query, args, err := sqlx.In(
-		`SELECT DISTINCT user_id FROM unit_members WHERE unit_id IN (?)`, ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(query), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
+	return s.ancestorMemberIDs(ctx, path, "", false)
 }
 
 // DeleteByOrg removes every unit in an organization and their memberships. It
@@ -401,6 +438,13 @@ func (s *Store) DeleteByOrg(ctx context.Context, orgID string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	referenced, err := s.orgHasManagedReferencesTx(ctx, tx, orgID)
+	if err != nil {
+		return err
+	}
+	if referenced {
+		return ErrManagedReferences
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(
 		`DELETE FROM unit_members WHERE unit_id IN (SELECT id FROM org_units WHERE org_id = ?)`),
 		orgID); err != nil {
@@ -408,6 +452,9 @@ func (s *Store) DeleteByOrg(ctx context.Context, orgID string) error {
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(
 		`DELETE FROM org_units WHERE org_id = ?`), orgID); err != nil {
+		if db.IsForeignKeyViolation(err) {
+			return ErrManagedReferences
+		}
 		return err
 	}
 	return tx.Commit()

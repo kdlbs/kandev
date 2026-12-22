@@ -4,33 +4,39 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getChatDraftAttachments,
   getChatDraftText,
-  getSessionStorage,
   removeSessionStorage,
   setChatDraftAttachments,
   setChatDraftContent,
   setChatDraftText,
-  setSessionStorage,
   restoreAttachmentPreview,
 } from "@/lib/local-storage";
 import { deleteAttachment } from "@/lib/api/domains/attachment-api";
 import { t } from "@/lib/i18n";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
 import type { TaskRepoRow } from "@/components/task-create-dialog-types";
+import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import type { QuickChatOpeningPayload } from "@/lib/state/slices/ui/types";
 import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
 import {
   QUICK_CHAT_RUNTIME_ID,
   type PendingQuickChatCreation,
+  type QuickChatDestination,
   toQuickChatAttachmentDescriptors,
 } from "./quick-chat-creation";
 import { generateUUID } from "@/lib/utils";
 
 export type QuickChatSetupDraft = {
+  destination?: QuickChatDestination;
   message: string;
   attachments: FileAttachment[];
   agentProfileId: string;
   agentProfileExplicit: boolean;
+  repositoriesExplicit: boolean;
+  destinationExplicit: boolean;
+  environmentNotice?: "repository-worktree" | "folder-local";
   repositories: TaskRepoRow[];
+  workspaceSources: TaskWorkspaceSelection[];
 };
 
 const EMPTY_DRAFT: QuickChatSetupDraft = {
@@ -38,7 +44,10 @@ const EMPTY_DRAFT: QuickChatSetupDraft = {
   attachments: [],
   agentProfileId: "",
   agentProfileExplicit: false,
+  repositoriesExplicit: false,
+  destinationExplicit: false,
   repositories: [],
+  workspaceSources: [],
 };
 
 const QUICK_CHAT_SETUP_PREFERENCES = "kandev.quickChatSetup.preferences";
@@ -71,6 +80,7 @@ function readPendingCreation(workspaceId: string, userId: string): PendingQuickC
       typeof value.message !== "string" ||
       typeof value.agentProfileId !== "string" ||
       !Array.isArray(value.repositories) ||
+      (value.workspaceSources !== undefined && !Array.isArray(value.workspaceSources)) ||
       !Array.isArray(value.attachments)
     )
       return null;
@@ -125,27 +135,16 @@ function restoreSetupAttachments(draftId: string): FileAttachment[] {
 
 function readQuickChatSetupDraft(workspaceId: string, userId: string): QuickChatSetupDraft {
   const draftId = quickChatSetupDraftId(workspaceId, userId);
-  const preferences = getSessionStorage(preferencesStorageKey(workspaceId, userId), {
-    agentProfileId: "",
-    agentProfileExplicit: false,
-    repositories: [] as Array<{
-      key: string;
-      repositoryId: string | null;
-      branch: string;
-      baseBranch: string | null;
-    }>,
-  });
+  removeSessionStorage(preferencesStorageKey(workspaceId, userId));
   return {
     message: getChatDraftText(draftId),
     attachments: restoreSetupAttachments(draftId),
-    agentProfileId: preferences.agentProfileId,
-    agentProfileExplicit: preferences.agentProfileExplicit,
-    repositories: preferences.repositories.map((row) => ({
-      key: row.key,
-      repositoryId: row.repositoryId ?? undefined,
-      branch: row.branch,
-      baseBranch: row.baseBranch ?? undefined,
-    })),
+    agentProfileId: "",
+    agentProfileExplicit: false,
+    repositoriesExplicit: false,
+    destinationExplicit: false,
+    repositories: [],
+    workspaceSources: [],
   };
 }
 
@@ -157,16 +156,7 @@ function persistQuickChatSetupDraft(
   const draftId = quickChatSetupDraftId(workspaceId, userId);
   setChatDraftText(draftId, draft.message);
   setChatDraftAttachments(draftId, draft.attachments);
-  setSessionStorage(preferencesStorageKey(workspaceId, userId), {
-    agentProfileId: draft.agentProfileId,
-    agentProfileExplicit: draft.agentProfileExplicit,
-    repositories: draft.repositories.map((row) => ({
-      key: row.key,
-      repositoryId: row.repositoryId ?? null,
-      branch: row.branch,
-      baseBranch: row.baseBranch ?? null,
-    })),
-  });
+  removeSessionStorage(preferencesStorageKey(workspaceId, userId));
 }
 
 function clearStoredQuickChatSetupDraft(workspaceId: string, userId: string): void {
@@ -290,6 +280,8 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
       payload: QuickChatOpeningPayload,
       agentProfileId: string,
       repositories: QuickChatRepositoryInput[],
+      destination?: QuickChatDestination,
+      workspaceSources?: WorkspaceSourceRequest[],
     ): PendingQuickChatCreation | null => {
       if (pendingCreationForScope(latestPending.current, scope, workspaceId, userId)) return null;
       const pending: PendingQuickChatCreation = {
@@ -298,7 +290,11 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
         message: payload.message,
         attachments: toQuickChatAttachmentDescriptors(payload.attachments),
         agentProfileId,
+        destination,
         repositories: repositories.map((row) => ({ ...row })),
+        ...(workspaceSources !== undefined
+          ? { workspaceSources: workspaceSources.map((source) => ({ ...source })) }
+          : {}),
         runtimeId: QUICK_CHAT_RUNTIME_ID,
         state: "submitting",
         messageAttempted: false,

@@ -167,6 +167,39 @@ func (p *process) stop() {
 	}
 }
 
+func (p *process) remoteWithIdentity() (*pluginsdk.RemotePlugin, LoadedIdentity, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cur := p.current
+	if cur == nil || cur.Exited() {
+		return nil, LoadedIdentity{}, false
+	}
+	remote := cur.Remote()
+	if remote == nil {
+		return nil, LoadedIdentity{}, false
+	}
+	identity, ok := spawnedLoadedIdentity(p.id, cur)
+	if !ok {
+		return nil, LoadedIdentity{}, false
+	}
+	return remote, identity, true
+}
+
+func spawnedLoadedIdentity(id string, cur spawnedProcess) (LoadedIdentity, bool) {
+	if cur == nil || cur.Exited() {
+		return LoadedIdentity{}, false
+	}
+	provider, ok := cur.(interface{ LoadedIdentity() LoadedIdentity })
+	if !ok {
+		return LoadedIdentity{}, false
+	}
+	identity := provider.LoadedIdentity()
+	if identity.PluginID != id || identity.Generation == 0 || identity.PackageDigest == "" {
+		return LoadedIdentity{}, false
+	}
+	return identity, true
+}
+
 // remote returns the current live RemotePlugin, if any.
 func (p *process) remote() (*pluginsdk.RemotePlugin, bool) {
 	p.mu.Lock()
@@ -274,12 +307,13 @@ func (p *process) handleFailureAndRestart(reason error) bool {
 	p.notify(false, reason)
 
 	p.mu.Lock()
-	if p.current != nil {
-		p.current.Kill()
-		p.current = nil
-	}
+	current := p.current
+	p.current = nil
 	p.failures = 0
 	p.mu.Unlock()
+	if current != nil {
+		current.Kill()
+	}
 
 	var lastErr error
 	for attempt := 0; attempt < p.maxRestartAttempts; attempt++ {

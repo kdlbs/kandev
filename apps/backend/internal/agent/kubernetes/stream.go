@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
@@ -15,6 +16,7 @@ const loopbackAddress = "127.0.0.1"
 type ExecRequest struct {
 	Namespace string
 	Pod       string
+	PodUID    types.UID
 	Container string
 	Command   []string
 	Stdin     io.Reader
@@ -28,8 +30,12 @@ type PodExecutor interface {
 }
 
 type PortForwardRequest struct {
-	Namespace    string
-	Pod          string
+	Namespace string
+	Pod       string
+	// Container names the container that runs the agentctl bridge for the
+	// exec transport. The port-forward transport ignores it.
+	Container    string
+	PodUID       types.UID
 	LocalAddress string
 	LocalPort    uint16
 	RemotePort   uint16
@@ -53,6 +59,20 @@ type StreamOperations struct {
 
 func NewStreamOperations(executor PodExecutor, forwarder PortForwarder) *StreamOperations {
 	return &StreamOperations{executor: executor, forwarder: forwarder}
+}
+
+// ContainerScopedForwarder is implemented by forwarders that run a bridge in
+// one container and so need PortForwardRequest.Container. A wrapping
+// forwarder should delegate it.
+type ContainerScopedForwarder interface {
+	RequiresContainer() bool
+}
+
+// ForwardsOverExec reports whether Forward carries connections over pods/exec,
+// which needs the agentctl container in every PortForwardRequest.
+func (s *StreamOperations) ForwardsOverExec() bool {
+	scoped, ok := s.forwarder.(ContainerScopedForwarder)
+	return ok && scoped.RequiresContainer()
 }
 
 func (s *StreamOperations) Exec(ctx context.Context, request ExecRequest) error {
@@ -107,6 +127,9 @@ func validateForwardRequest(forwarder PortForwarder, request *PortForwardRequest
 	}
 	if len(validation.IsDNS1123Subdomain(request.Pod)) > 0 {
 		return fieldError("port_forward.pod", "must be a valid Pod name")
+	}
+	if request.Container != "" && len(validation.IsDNS1123Label(request.Container)) > 0 {
+		return fieldError("port_forward.container", "must be a valid container name")
 	}
 	if request.LocalAddress == "" {
 		request.LocalAddress = loopbackAddress

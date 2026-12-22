@@ -10,6 +10,8 @@ import (
 	"time"
 
 	runtimeagentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -314,6 +316,8 @@ func TestPeerMessageInitialLaunch_QueuesBeforeWorkflowTurnPreparation(t *testing
 	assert.Equal(t, currentBefore.AgentProfileID, updatedSession.AgentProfileID)
 	assert.Equal(t, currentBefore.IsPrimary, updatedSession.IsPrimary)
 	assert.Equal(t, currentBefore.Metadata, updatedSession.Metadata, "initial prompt evidence and the pending signal must remain intact")
+	require.Positive(t, agentManager.permissionChecks.Load(),
+		"initial launch guard must consult pending permissions and treat an unavailable execution as empty")
 	primary, err := taskSvc.GetPrimarySession(ctx, target.ID)
 	require.NoError(t, err)
 	require.NotNil(t, primary)
@@ -379,6 +383,22 @@ type peerLaunchAgentManager struct {
 	beforeAdmission  func(context.Context, string, []v1.MessageAttachment) error
 	onDispatched     func()
 	onFailure        func()
+	permissionChecks atomic.Int32
+}
+
+func (m *peerLaunchAgentManager) ListPendingPermissionsBySessionID(
+	context.Context, string,
+) ([]streams.PendingAgentPermission, error) {
+	m.permissionChecks.Add(1)
+	return nil, lifecycle.ErrNoExecutionForSession
+}
+
+func (*peerLaunchAgentManager) RequiresCloneURL(string) bool          { return false }
+func (*peerLaunchAgentManager) ShouldApplyPreferredShell(string) bool { return false }
+func (*peerLaunchAgentManager) ValidateExecutorRuntime(string) error  { return nil }
+
+func (*peerLaunchAgentManager) ValidateExecutionRuntime(context.Context, string, string, string) error {
+	return nil
 }
 
 func (m *peerLaunchAgentManager) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {

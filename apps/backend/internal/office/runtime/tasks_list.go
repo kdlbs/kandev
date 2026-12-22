@@ -67,6 +67,13 @@ func (h *Handler) listTasks(c *gin.Context) {
 		h.respondRuntimeError(c, runCtx, "list_tasks", "workspace", runCtx.WorkspaceID, err)
 		return
 	}
+	if project := runCtx.Capabilities.ChatProjectID; project != "" {
+		if opts.ProjectID != "" && opts.ProjectID != project {
+			h.respondRuntimeError(c, runCtx, "list_tasks", "project", opts.ProjectID, ErrTaskOutOfScope)
+			return
+		}
+		opts.ProjectID = project
+	}
 	if h.taskLister == nil {
 		h.respondRuntimeError(c, runCtx, "list_tasks", "workspace", runCtx.WorkspaceID, ErrRuntimeDependencyMissing)
 		return

@@ -70,19 +70,23 @@ type Host struct {
 	// retirement, so a revocation can never land between validation and the
 	// journal write. It is separate from the lifecycle mutex below and is only
 	// held for the bounded commit or a configuration snapshot.
-	fence           sync.Mutex
-	behaviorConfigs map[string]behaviorConfigState
-	revision        uint64
-	receipts        map[string]string
-	receiptOrder    []string
-	configWaiters   chan struct{}
-	appliedConfig   map[string]uint64
-	nextConfigSeq   atomic.Uint64
-	admissionEpoch  atomic.Uint64
+	fence                sync.Mutex
+	behaviorConfigs      map[string]behaviorConfigState
+	revision             uint64
+	configApplied        uint64
+	configWaiters        chan struct{}
+	configAppliedWaiters chan struct{}
+	receipts             map[string]string
+	receiptOrder         []string
+	appliedConfig        map[string]uint64
+	nextConfigSeq        atomic.Uint64
+	admissionEpoch       atomic.Uint64
 
-	mu     sync.Mutex
-	ready  bool
-	closed bool
+	mu            sync.Mutex
+	ready         bool
+	helloAccepted bool
+	negotiated    map[string]int
+	closed        bool
 }
 
 // NewHost validates the launch inputs and constructs the host. Start binds the
@@ -110,16 +114,17 @@ func NewHost(options Options) (*Host, error) {
 		enabled[ref.ID] = ref.Version
 	}
 	return &Host{
-		options:         options,
-		registry:        registry,
-		enabled:         enabled,
-		logger:          logger,
-		readyCh:         make(chan struct{}),
-		contactCh:       make(chan struct{}),
-		behaviorConfigs: make(map[string]behaviorConfigState),
-		appliedConfig:   make(map[string]uint64),
-		receipts:        make(map[string]string),
-		configWaiters:   make(chan struct{}),
+		options:              options,
+		registry:             registry,
+		enabled:              enabled,
+		logger:               logger,
+		readyCh:              make(chan struct{}),
+		contactCh:            make(chan struct{}),
+		behaviorConfigs:      make(map[string]behaviorConfigState),
+		appliedConfig:        make(map[string]uint64),
+		receipts:             make(map[string]string),
+		configWaiters:        make(chan struct{}),
+		configAppliedWaiters: make(chan struct{}),
 	}, nil
 }
 
@@ -212,14 +217,14 @@ func (h *Host) FirstContact() <-chan struct{} {
 	return h.contactCh
 }
 
-// Ready reports whether the plugin completed a compatible hello.
+// Ready reports whether the plugin completed the activation handshake.
 func (h *Host) Ready() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.ready
 }
 
-// WaitReady blocks until the plugin completes hello or ctx ends.
+// WaitReady blocks until the plugin activates or ctx ends.
 func (h *Host) WaitReady(ctx context.Context) error {
 	select {
 	case <-h.readyCh:
@@ -280,6 +285,41 @@ func (h *Host) RevokeBehaviorConfig(id string, raw json.RawMessage) bool {
 	return h.SetBehaviorConfig(id, raw)
 }
 
+// ConfigRevision returns the current complete behavior configuration revision.
+func (h *Host) ConfigRevision() uint64 {
+	h.fence.Lock()
+	defer h.fence.Unlock()
+	return h.revision
+}
+
+// WaitConfigApplied blocks until the plugin requests configuration at the
+// given revision or newer. The plugin requests its next revision only after it
+// has applied the previous response, so this orders configuration delivery
+// ahead of work the host starts on the agent's behalf.
+func (h *Host) WaitConfigApplied(ctx context.Context, revision uint64) error {
+	if revision == 0 {
+		return nil
+	}
+	for {
+		h.fence.Lock()
+		closed := h.isClosed()
+		applied := h.configApplied
+		waiter := h.configAppliedWaiters
+		h.fence.Unlock()
+		if applied >= revision {
+			return nil
+		}
+		if closed {
+			return errors.New("opencode plugin host closed before configuration was applied")
+		}
+		select {
+		case <-waiter:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
 // Close revokes the lease, waits for an in-flight durable commit, releases
 // configuration waiters, and removes only the Kandev-owned bootstrap and launch
 // directory.
@@ -297,6 +337,7 @@ func (h *Host) Close(_ context.Context) error {
 	runtimeDir := h.runtimeDir
 	h.closeReadyLocked()
 	h.notifyConfigLocked()
+	h.notifyConfigAppliedLocked()
 	h.mu.Unlock()
 	h.fence.Unlock()
 	var err error
@@ -327,6 +368,8 @@ func (h *Host) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	switch {
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/hello":
 		h.handleHello(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/v1/activate":
+		h.handleActivate(writer, request)
 	case request.Method == http.MethodGet && request.URL.Path == "/v1/config":
 		h.handleConfig(writer, request)
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/events":
@@ -380,10 +423,30 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	negotiated := h.negotiate(hello.Behaviors)
+	if len(negotiated) == 0 {
+		h.logger.Warn("opencode plugin hello rejected", zap.String("reason", "behavior_unavailable"))
+		h.mu.Lock()
+		h.ready = false
+		h.helloAccepted = false
+		h.negotiated = nil
+		h.closeReadyLocked()
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "behavior_unavailable")
+		return
+	}
 	h.mu.Lock()
-	h.ready = true
+	if h.ready {
+		h.mu.Unlock()
+		h.logger.Warn("opencode plugin hello rejected", zap.String("reason", "already_active"))
+		writeError(writer, http.StatusConflict, "already_active")
+		return
+	}
+	h.helloAccepted = true
+	h.negotiated = make(map[string]int, len(negotiated))
+	for _, ref := range negotiated {
+		h.negotiated[ref.ID] = ref.Version
+	}
 	h.mu.Unlock()
-	h.readyOnce.Do(func() { close(h.readyCh) })
 	h.logger.Info("opencode plugin hello accepted", zap.Int("behaviors", len(negotiated)))
 	writeJSON(writer, http.StatusOK, HelloResponse{
 		ProtocolVersion: ProtocolVersion,
@@ -391,6 +454,46 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		Ready:           true,
 		Behaviors:       negotiated,
 	})
+}
+
+// handleActivate marks one negotiated lease ready after the plugin started its
+// event subscription and behavior setup. A hello alone never proves readiness.
+func (h *Host) handleActivate(writer http.ResponseWriter, request *http.Request) {
+	h.mu.Lock()
+	lease := h.lease
+	closed := h.closed
+	accepted := h.helloAccepted
+	leaseMatches := request.URL.Query().Get("lease") == lease.ID
+	negotiated := negotiatedRefs(h.negotiated)
+	if closed || !leaseMatches {
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "lease_mismatch")
+		return
+	}
+	if !accepted || len(negotiated) == 0 {
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "not_ready")
+		return
+	}
+	h.ready = true
+	h.readyOnce.Do(func() { close(h.readyCh) })
+	h.mu.Unlock()
+	h.logger.Info("opencode plugin activated", zap.Int("behaviors", len(negotiated)))
+	writeJSON(writer, http.StatusOK, HelloResponse{
+		ProtocolVersion: ProtocolVersion,
+		LeaseID:         lease.ID,
+		Ready:           true,
+		Behaviors:       negotiated,
+	})
+}
+
+func negotiatedRefs(negotiated map[string]int) []BehaviorRef {
+	refs := make([]BehaviorRef, 0, len(negotiated))
+	for id, version := range negotiated {
+		refs = append(refs, BehaviorRef{ID: id, Version: version})
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].ID < refs[j].ID })
+	return refs
 }
 
 func (h *Host) negotiate(requested []BehaviorRef) []BehaviorRef {
@@ -406,12 +509,23 @@ func (h *Host) negotiate(requested []BehaviorRef) []BehaviorRef {
 	return negotiated
 }
 
+func (h *Host) behaviorNegotiated(id string, version int) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.negotiated[id] == version
+}
+
 func (h *Host) handleConfig(writer http.ResponseWriter, request *http.Request) {
 	h.mu.Lock()
 	leaseID := h.lease.ID
+	accepted := h.helloAccepted
 	h.mu.Unlock()
 	if request.URL.Query().Get("lease") != leaseID {
 		writeError(writer, http.StatusConflict, "lease_mismatch")
+		return
+	}
+	if !accepted {
+		writeError(writer, http.StatusConflict, "hello_required")
 		return
 	}
 	revision, err := parseRevision(request.URL.Query().Get("revision"))
@@ -419,6 +533,7 @@ func (h *Host) handleConfig(writer http.ResponseWriter, request *http.Request) {
 		writeError(writer, http.StatusBadRequest, "invalid_revision")
 		return
 	}
+	h.markConfigRequested(revision)
 	response, ok := h.waitForConfig(request.Context(), revision)
 	if !ok {
 		return
@@ -459,13 +574,19 @@ func (h *Host) waitForConfig(ctx context.Context, revision uint64) (ConfigRespon
 }
 
 func (h *Host) configResponseLocked() ConfigResponse {
+	h.mu.Lock()
+	negotiated := make(map[string]int, len(h.negotiated))
+	for id, version := range h.negotiated {
+		negotiated[id] = version
+	}
+	h.mu.Unlock()
 	response := ConfigResponse{
 		ProtocolVersion: ProtocolVersion,
 		LeaseID:         h.lease.ID,
 		Revision:        h.revision,
-		Behaviors:       make(map[string]BehaviorConfig, len(h.enabled)),
+		Behaviors:       make(map[string]BehaviorConfig, len(negotiated)),
 	}
-	for id, version := range h.enabled {
+	for id, version := range negotiated {
 		config := BehaviorConfig{Version: version}
 		if state, ok := h.behaviorConfigs[id]; ok {
 			config.Data = state.raw
@@ -478,6 +599,20 @@ func (h *Host) configResponseLocked() ConfigResponse {
 func (h *Host) notifyConfigLocked() {
 	close(h.configWaiters)
 	h.configWaiters = make(chan struct{})
+}
+
+func (h *Host) markConfigRequested(revision uint64) {
+	h.fence.Lock()
+	if revision > h.configApplied {
+		h.configApplied = revision
+		h.notifyConfigAppliedLocked()
+	}
+	h.fence.Unlock()
+}
+
+func (h *Host) notifyConfigAppliedLocked() {
+	close(h.configAppliedWaiters)
+	h.configAppliedWaiters = make(chan struct{})
 }
 
 func (h *Host) closeReadyLocked() {
@@ -528,7 +663,7 @@ func (h *Host) commitEvents(ctx context.Context, events []ObservationEnvelope) (
 			continue
 		}
 		behavior, ok := h.registry.Get(event.BehaviorID, event.BehaviorVersion)
-		if !ok || h.enabled[event.BehaviorID] != event.BehaviorVersion {
+		if !ok || !h.behaviorNegotiated(event.BehaviorID, event.BehaviorVersion) {
 			response.Rejected = append(response.Rejected, EventRejection{EventID: event.EventID, Code: "unknown_behavior"})
 			continue
 		}
@@ -554,6 +689,10 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 	if h.isClosed() {
 		h.fence.Unlock()
 		return "lease_closed", false
+	}
+	if !h.behaviorNegotiated(event.BehaviorID, event.BehaviorVersion) {
+		h.fence.Unlock()
+		return "unknown_behavior", false
 	}
 	if prior, ok := h.receipts[event.EventID]; ok {
 		h.fence.Unlock()
@@ -593,9 +732,12 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 			h.logger.Warn("opencode plugin claim retirement encode failed",
 				zap.String("behavior", event.BehaviorID), zap.Error(encodeErr))
 		} else {
+			currentRaw := config.raw
 			h.behaviorConfigs[event.BehaviorID] = behaviorConfigState{raw: raw, state: next}
-			h.revision++
-			h.notifyConfigLocked()
+			if string(raw) != string(currentRaw) {
+				h.revision++
+				h.notifyConfigLocked()
+			}
 		}
 	}
 	h.recordReceiptLocked(event.EventID, eventHash)

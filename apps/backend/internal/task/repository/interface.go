@@ -22,6 +22,7 @@ var ErrTurnChangeSetIdentityConflict = repoerrors.ErrTurnChangeSetIdentityConfli
 var ErrTurnChangeRelationship = repoerrors.ErrTurnChangeRelationship
 var ErrTurnChangeContentNotFound = repoerrors.ErrTurnChangeContentNotFound
 var ErrTaskVersionConflict = repoerrors.ErrTaskVersionConflict
+var ErrBackgroundWorkVersionConflict = repoerrors.ErrBackgroundWorkVersionConflict
 var ErrTaskManagementClaimConflict = repoerrors.ErrTaskManagementClaimConflict
 var ErrTaskManagementClaimOwned = repoerrors.ErrTaskManagementClaimOwned
 var ErrTaskCompletionGateBlocked = repoerrors.ErrTaskCompletionGateBlocked
@@ -146,8 +147,6 @@ type TaskRepository interface {
 	// sessions left stranded when finalizeCancelledSessions's bounded
 	// in-line retry was exhausted by sustained SQLite writer contention.
 	ListArchivedTasksWithActiveSessions(ctx context.Context) ([]string, error)
-	ListExpiredQuickChatTasks(ctx context.Context, cutoff time.Time) ([]*models.Task, error)
-	DeleteExpiredQuickChatTask(ctx context.Context, id string, cutoff time.Time) (bool, error)
 	// ListCoordinatorOriginTasks returns every task with origin "coordinator"
 	// (all workspaces when workspaceID is empty), ordered by id
 	// (docs/specs/coordinator/system-design/copilot.md#conversation-cleanup).
@@ -522,6 +521,27 @@ type ConversationTurnStampWriter interface {
 	CreateTurnWithStepStampConversationReceipt(context.Context, *models.Turn) (bool, *models.ConversationMutationReceipt, error)
 }
 
+// ConversationTurnOutcomeWriter atomically completes a turn with its
+// normalized reply outcome in the same transaction as the conversation
+// receipt. It is optional so existing fakes keep their message-only path.
+type ConversationTurnOutcomeWriter interface {
+	CompleteTurnWithConversationReceiptAndOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (*models.ConversationMutationReceipt, error)
+}
+
+// TurnOutcomeWriter applies the same completion semantics without a
+// conversation receipt.
+type TurnOutcomeWriter interface {
+	CompleteTurnWithOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (models.TurnCompletionResult, error)
+}
+
 // TaskCreationAttachmentRepository reads a task's explicit ordered creation
 // attachment set. It is a narrow optional capability so unrelated repository
 // fakes do not need to implement it.
@@ -543,6 +563,7 @@ type AttachmentRepository interface {
 	DeleteMessageAttachmentsByTask(ctx context.Context, taskID string) ([]*models.TaskMessageAttachment, error)
 	DeleteMessageAttachmentsBySession(ctx context.Context, taskID, sessionID string) ([]*models.TaskMessageAttachment, error)
 	TransferMessageAttachments(ctx context.Context, taskID, oldSessionID, newSessionID string, attachmentIDs []string) error
+	ExpireStagedMessageAttachment(ctx context.Context, id, ownerID string) error
 	DeleteMessageAttachment(ctx context.Context, id, ownerID string) error
 	MarkExpiredMessageAttachments(ctx context.Context, now time.Time) ([]*models.TaskMessageAttachment, error)
 }
@@ -563,6 +584,7 @@ type PreviewFeedbackRepository interface {
 	ListTaskPreviewFeedback(ctx context.Context, taskID string) (*models.TaskPreviewFeedbackSnapshot, error)
 	CreateTaskPreviewFeedback(ctx context.Context, item *models.TaskPreviewFeedback, ownerID, workspaceID string) (*models.TaskPreviewFeedbackSnapshot, error)
 	UpdateTaskPreviewFeedback(ctx context.Context, taskID, itemID, comment string, expectedVersion int64) (*models.TaskPreviewFeedbackSnapshot, error)
+	ReplaceTaskPreviewFeedbackScreenshot(ctx context.Context, change *models.TaskPreviewFeedbackScreenshotReplacement, ownerID, workspaceID string) (*models.TaskPreviewFeedbackSnapshot, []*models.TaskMessageAttachment, error)
 	DeleteTaskPreviewFeedback(ctx context.Context, taskID, itemID string, expectedVersion int64) (*models.TaskPreviewFeedbackSnapshot, []*models.TaskMessageAttachment, error)
 	ClearTaskPreviewFeedback(ctx context.Context, taskID string, expectedRevision int64) (*models.TaskPreviewFeedbackSnapshot, []*models.TaskMessageAttachment, error)
 }
@@ -627,6 +649,10 @@ type TurnRepository interface {
 	AbandonTurn(ctx context.Context, id string) error
 	CompletePendingToolCallsForTurn(ctx context.Context, turnID string) (int64, error)
 	ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error)
+	// ListSessionTurnTimings returns retained agent turn timing for one task or
+	// session inside filter.WorkspaceID. A zero Limit performs the target
+	// visibility check without loading timing rows.
+	ListSessionTurnTimings(ctx context.Context, filter models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error)
 }
 
 // SessionRepository handles task session lifecycle and workflow-session relationships.
@@ -741,6 +767,12 @@ type SessionRecoveryBlockListRepository interface {
 	ListOpenSessionRecoveryBlocks(ctx context.Context, sessionID, incarnationID string, expectedGeneration int64) ([]*models.SessionRecoveryBlock, error)
 }
 
+// RestartRecoveryBlockRepository ensures presentation repair preserves the
+// complete current-generation recovery fence inventory.
+type RestartRecoveryBlockRepository interface {
+	EnsureRestartRecoveryBlock(ctx context.Context, block *models.SessionRecoveryBlock) (*models.SessionRecoveryBlock, bool, error)
+}
+
 // AgentDeliveryRecoveryRepository persists the revisioned session notice for
 // an uncertain durable prompt outcome.
 type AgentDeliveryRecoveryRepository interface {
@@ -801,6 +833,19 @@ type AgentDeliverySettlementRepository interface {
 	SettleAgentDeliveryTerminal(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (bool, error)
 	ListPendingAgentDeliverySettlements(ctx context.Context, sessionID string) ([]*models.AgentDeliveryEffect, error)
 	CompleteAgentDeliveryTerminalSettlement(ctx context.Context, effectKey string, completedAt time.Time) (bool, error)
+	// CorrectSettledAgentDeliverySessionState conditionally repairs a stale
+	// STARTING or RUNNING session from one exact settled terminal. All terminal,
+	// receipt, projection, ownership, and successor evidence is revalidated in
+	// the writer transaction.
+	CorrectSettledAgentDeliverySessionState(ctx context.Context, request models.AgentDeliverySessionStateRequest) (*models.AgentDeliverySessionStateResult, error)
+	// LoadCurrentSettledAgentDeliveryTerminal returns the current persisted
+	// prompt/turn binding for an already-settled session, without scanning
+	// historical event payloads.
+	LoadCurrentSettledAgentDeliveryTerminal(ctx context.Context, sessionID string) (*models.AgentDeliverySessionStateRequest, bool, error)
+	// ListSettledAgentDeliverySessionStateCandidates returns a bounded set of
+	// completed terminals whose sessions still look active. Startup uses it to
+	// repair completed outboxes without scanning historical event payloads.
+	ListSettledAgentDeliverySessionStateCandidates(ctx context.Context, limit int) ([]*models.AgentDeliverySessionStateRequest, error)
 }
 
 // AgentDeliveryWorkflowOutcomeRepository records a guarded workflow no-op for
@@ -809,6 +854,13 @@ type AgentDeliverySettlementRepository interface {
 type AgentDeliveryWorkflowOutcomeRepository interface {
 	RecordAgentDeliveryWorkflowOutcome(ctx context.Context, taskID string, effect *models.AgentDeliveryEffect) (bool, error)
 	BackfillLegacyAgentDeliveryWorkflowEffect(ctx context.Context, effect *models.AgentDeliveryEffect) (bool, error)
+}
+
+// PluginSessionRepository is an optional optimized implementation of the
+// cross-task session read. The service keeps a fallback for repository
+// adapters that have not implemented this additive interface yet.
+type PluginSessionRepository interface {
+	ListTaskSessionsForPlugin(ctx context.Context, filter models.PluginSessionFilter) ([]*models.TaskSession, error)
 }
 
 // SessionUnreadStateRepository reads the task unread aggregate's inputs. It is
@@ -846,6 +898,7 @@ type TaskResourceCleanupRepository interface {
 	ListDueTaskResourceCleanupJobs(ctx context.Context, now time.Time, limit int) ([]*models.TaskResourceCleanupJob, error)
 	StartPreparedTaskResourceCleanupJob(ctx context.Context, id string) (bool, error)
 	MarkTaskResourceCleanupJobRunning(ctx context.Context, id string) (bool, error)
+	MarkTaskResourceCleanupJobRunningAt(ctx context.Context, id string, now time.Time) (bool, error)
 	CompleteClaimedTaskResourceCleanupJob(ctx context.Context, id string, attempt int, state models.TaskResourceCleanupState, lastError string, nextAttemptAt *time.Time) (bool, error)
 	CompleteTaskResourceCleanupJob(ctx context.Context, id string, state models.TaskResourceCleanupState, lastError string, nextAttemptAt *time.Time) error
 	// RestoreCancelledTaskResourceCleanupJobIfUnchanged re-prepares the exact
@@ -882,9 +935,12 @@ type RepositoryCheckoutIntent = models.RepositoryCheckoutIntent
 // Named RepositoryEntityRepository to avoid conflation with the Repository interface itself;
 // mirrors the sqlite/repository_entity.go implementation file.
 type RepositoryEntityRepository interface {
+	ListRepositoryUsage(ctx context.Context, workspaceID, actorID string) ([]models.RepositoryUsage, error)
 	CreateRepository(ctx context.Context, repository *models.Repository) error
 	GetRepository(ctx context.Context, id string) (*models.Repository, error)
 	UpdateRepository(ctx context.Context, repository *models.Repository) error
+	// FillRepositoryRemoteURL sets remote_url only while it is still empty.
+	FillRepositoryRemoteURL(ctx context.Context, id, remoteURL string) (bool, error)
 	UpdateRepositoryWithCheckoutIntent(ctx context.Context, repository *models.Repository, intent RepositoryCheckoutIntent) error
 	DeleteRepository(ctx context.Context, id string) error
 	ListRepositories(ctx context.Context, workspaceID string) ([]*models.Repository, error)
@@ -1092,6 +1148,17 @@ type TaskEnvironmentRepository interface {
 	DeleteTaskEnvironmentReposByEnv(ctx context.Context, envID string) error
 }
 
+// TaskDetachedWorktreeRepository stores task-scoped suppression records for
+// worktrees the user removed. Detection never re-adopts a suppressed path;
+// an explicit agent report clears the record.
+type TaskDetachedWorktreeRepository interface {
+	MarkTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string, detachedAt time.Time) error
+	ClearTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string) error
+	IsTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string) (bool, error)
+	DeleteTaskDetachedWorktreesByTask(ctx context.Context, taskID string) error
+	DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath string, markDetached bool) error
+}
+
 // TaskEnvironmentRecoveryRepository is the optional durable authority
 // capability required by automatic host worktree recovery. Keeping it
 // separate preserves lightweight repository adapters used by tests and by
@@ -1225,7 +1292,15 @@ type UsageSpendReader interface {
 // BackgroundWorkRepository stores the background workload and run inspection projection.
 type BackgroundWorkRepository interface {
 	SettleBackgroundWorkloads(ctx context.Context, sessionID string, finishedAt time.Time) ([]*models.BackgroundWorkload, error)
+	RepairUnverifiedBackgroundLaunches(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	UpsertBackgroundWorkload(ctx context.Context, workload *models.BackgroundWorkload) error
+	UpsertBackgroundWorkloadAndRun(ctx context.Context, workload *models.BackgroundWorkload, run *models.BackgroundRun) error
+	CompareAndSwapBackgroundWorkloadAndRun(
+		ctx context.Context,
+		workload *models.BackgroundWorkload,
+		run *models.BackgroundRun,
+		expectedRevision *int64,
+	) (*models.BackgroundWorkload, *models.BackgroundRun, error)
 	GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error)
 	ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error)
 	DeleteBackgroundWorkloadsBySession(ctx context.Context, sessionID string) error

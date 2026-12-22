@@ -70,6 +70,10 @@ RULES
 
 <!-- Optional: one line on risk level and what could go wrong. Remove section if not needed. -->
 
+## Screenshots
+
+<!-- UI candidate PRs need at least one HTTPS Markdown image with descriptive alt text here. This also applies to fork PRs. A maintainer may use no-screenshots-allow for a false positive or an explained capture limitation. -->
+
 ## Checklist
 
 - [ ] If I do not have repository write access and this is a large architectural change, I discussed the direction in a linked issue before opening this PR.
@@ -77,5 +81,5 @@ RULES
 - [ ] I have performed a self-review of my code.
 - [ ] I have manually tested my changes and they work as expected.
 - [ ] My changes have tests that cover the new functionality and edge cases.
-- [ ] If my change touches UI files (`apps/web/`), I have added or updated Playwright e2e tests in `apps/web/e2e/` and verified them with `make test-e2e`.
+- [ ] If my change affects UI behavior, I have added or updated Playwright e2e coverage and verified the affected journeys with the managed runner.
 - [ ] I checked whether this affects public docs in `docs/public/**` and updated them or noted why no docs change is needed.

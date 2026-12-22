@@ -62,6 +62,28 @@ func TestFromTaskSerializesWorkspaceFolders(t *testing.T) {
 	}
 }
 
+func TestFromTaskSerializesAgentProjectIdentity(t *testing.T) {
+	got := FromTask(&models.Task{
+		ID:               "task-agent-project",
+		AgentProjectID:   "project-1",
+		AgentProjectTier: "coordinator",
+	})
+	if got.AgentProjectID != "project-1" || got.AgentProjectTier != "coordinator" {
+		t.Fatalf("agent project identity = (%q, %q), want (project-1, coordinator)", got.AgentProjectID, got.AgentProjectTier)
+	}
+	payload, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal task DTO: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatalf("decode task DTO: %v", err)
+	}
+	if string(fields["agent_project_id"]) != `"project-1"` || string(fields["agent_project_tier"]) != `"coordinator"` {
+		t.Fatalf("agent project fields = %s, want project-1/coordinator", payload)
+	}
+}
+
 func TestFromTaskProjectsWorkflowAgentOverridesOnlyForStoredWorkflow(t *testing.T) {
 	overrides, err := models.NewWorkflowAgentOverrides("wf-1", []models.WorkflowAgentOverrideBinding{
 		{StepID: "implement", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b"},
@@ -281,6 +303,21 @@ func TestFromTaskSession_CopiesRollupColumns(t *testing.T) {
 	got := FromTaskSession(session)
 	if got.CostSubcents != 79118 || got.TokensIn != 80 || got.TokensCachedIn != 8203943 || got.TokensOut != 44979 {
 		t.Fatalf("got rollup fields = %+v, want copied verbatim from session", got)
+	}
+}
+
+func TestFromTaskSession_CopiesCopilotManagedPluginsWarning(t *testing.T) {
+	firstSeen := time.Date(2026, 11, 30, 10, 0, 5, 0, time.UTC)
+	session := &models.TaskSession{
+		ID:                             "session-1",
+		TaskID:                         "task-1",
+		CopilotManagedPluginsWarningAt: &firstSeen,
+	}
+
+	got := FromTaskSession(session)
+	if got.CopilotManagedPluginsWarningAt == nil ||
+		!got.CopilotManagedPluginsWarningAt.Equal(firstSeen) {
+		t.Fatalf("warning timestamp = %v, want %v", got.CopilotManagedPluginsWarningAt, firstSeen)
 	}
 }
 

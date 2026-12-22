@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"go.uber.org/zap"
+
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 func (s *Service) upsertHostBoundConfig(ctx context.Context, workspaceID string, req *SetConfigRequest) (*Config, error) {
@@ -32,13 +34,19 @@ func (s *Service) applyFetchedFiles(ctx context.Context, cfg *Config, files []fe
 	if err != nil {
 		return nil, err
 	}
+	blocked := make([]workflowmodels.SyncBlockerGroup, 0, len(applied.BlockedWorkflows))
+	for _, ref := range applied.BlockedWorkflows {
+		ref.WarningIndex += len(warnings)
+		blocked = append(blocked, workflowmodels.SyncBlockerGroup{SyncBlockerRef: ref})
+	}
 	warnings = append(warnings, applied.Warnings...)
+	warnings = append(warnings, s.unresolvedReferenceWarnings(ctx, parsed)...)
 	successState := cfg.circuitState()
 	successState.RecordSuccess()
 	persistCtx, cancel := terminalSyncPersistenceContext(ctx, mode)
 	defer cancel()
 	if err := s.store.RecordSyncStatus(
-		persistCtx, workspaceID, true, "", warnings, contentHash(files), s.now().UTC(), successState,
+		persistCtx, workspaceID, true, "", warnings, blocked, contentHash(files), s.now().UTC(), successState,
 	); err != nil {
 		return nil, err
 	}

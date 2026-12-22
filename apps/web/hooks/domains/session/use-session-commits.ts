@@ -4,9 +4,11 @@ import type { SessionCommit } from "@/lib/state/slices/session-runtime/types";
 import { useSessionRead } from "./use-session-read";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { SESSION_GIT_READ_TIMEOUT_MS, withSessionGitReadRetry } from "./session-git-read";
+import { useSessionGitReadDelay } from "./session-git-pressure";
 
 export function useSessionCommits(sessionId: string | null) {
   const store = useAppStoreApi();
+  const backgroundDelay = useSessionGitReadDelay(sessionId);
   const envKey = useAppStore((state) =>
     sessionId ? (state.environmentIdBySessionId[sessionId] ?? sessionId) : null,
   );
@@ -23,14 +25,21 @@ export function useSessionCommits(sessionId: string | null) {
           key: JSON.stringify([sessionId, envKey]),
           environmentId: envKey,
           sessionId,
+          backgroundDelay: () => backgroundDelay,
           onLoading: (loading) => store.getState().setSessionCommitsLoading(sessionId, loading),
           fetch: withSessionGitReadRetry(async (isCurrent) => {
+            const commitsBeforeRead = store.getState().sessionCommits.byEnvironmentId[envKey];
             const response = await getWebSocketClient()!.request<{
               commits?: SessionCommit[];
               ready?: boolean;
               reason?: string;
             }>("session.git.commits", { session_id: sessionId }, SESSION_GIT_READ_TIMEOUT_MS);
             if (!isCurrent()) return {};
+            if (store.getState().sessionCommits.byEnvironmentId[envKey] !== commitsBeforeRead) {
+              // A live commit replaced the cached list while this read was in
+              // flight; keep it and retry instead of applying a stale snapshot.
+              return { retryAfter: 0 };
+            }
             if (response?.ready === false) {
               return response.reason === "session_terminal" ? {} : { retryAfter: 2000 };
             }
@@ -41,7 +50,9 @@ export function useSessionCommits(sessionId: string | null) {
                 .setSessionCommits(
                   sessionId,
                   response.commits,
-                  refetchTrigger ? { allowEmpty: true } : undefined,
+                  store.getState().sessionCommits.refetchTrigger[envKey]
+                    ? { allowEmpty: true }
+                    : undefined,
                 );
             }
             return { data: response?.commits };
@@ -51,7 +62,7 @@ export function useSessionCommits(sessionId: string | null) {
   );
   useEffect(() => {
     read?.ensure(refetchTrigger, commits === undefined);
-  }, [read, scope, refetchTrigger, commits]);
+  }, [read, scope, refetchTrigger, commits, backgroundDelay]);
   return {
     commits: commits ?? [],
     loaded: snapshot.data !== undefined || commits !== undefined,

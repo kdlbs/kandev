@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
 
@@ -63,7 +64,7 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 				RuntimeName: execution.RuntimeName, LastCheckedAt: time.Now().UTC(),
 				ErrorMessage: refreshErr.Error(),
 			})
-			m.logger.Debug("remote control refresh failed",
+			m.logger.Warn("remote control refresh failed",
 				zap.String("session_id", execution.SessionID),
 				zap.String("execution_id", execution.ID),
 				zap.Error(refreshErr))
@@ -107,6 +108,20 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 
 func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExecution) *ExecutorInstance {
 	metadata := execution.MetadataSnapshot()
+	// Credential lookup uses the runtime identity and the captured metadata.
+	record := &models.ExecutorRunning{
+		AgentExecutionID: execution.ID,
+		TaskID:           execution.TaskID,
+		Runtime:          execution.RuntimeName,
+		ContainerID:      execution.ContainerID,
+		Metadata:         FilterPersistentMetadata(metadata),
+	}
+	if execution.TaskEnvironmentID != "" {
+		if record.Metadata == nil {
+			record.Metadata = make(map[string]interface{})
+		}
+		record.Metadata[MetadataKeyTaskEnvironmentID] = execution.TaskEnvironmentID
+	}
 	return &ExecutorInstance{
 		InstanceID:           execution.ID,
 		TaskID:               execution.TaskID,
@@ -118,8 +133,8 @@ func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExec
 		StandaloneInstanceID: execution.standaloneInstanceID,
 		StandalonePort:       execution.standalonePort,
 		Metadata:             metadata,
-		AuthToken:            m.revealRuntimeSecret(ctx, metadata, MetadataKeyAuthTokenSecret),
-		BootstrapNonce:       m.revealRuntimeSecret(ctx, metadata, MetadataKeyBootstrapNonceSecret),
+		AuthToken:            m.revealRuntimeSecret(ctx, record, MetadataKeyAuthTokenSecret),
+		BootstrapNonce:       m.revealRuntimeSecret(ctx, record, MetadataKeyBootstrapNonceSecret),
 	}
 }
 

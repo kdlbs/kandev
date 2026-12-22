@@ -132,15 +132,15 @@ func (r *Repository) ParkRunForProviderCapacity(
 	return nil
 }
 
-// SettleCeilingDeferredRun binds the Office run a ceiling replay launched.
-// Only the exact row the deferral parked is accepted, so a duplicate or stale
-// replay cannot claim a different run. sessionID is optional: a replay kind
-// that creates no session still releases the deferral park.
+// SettleCeilingDeferredRun binds the Office run a ceiling replay launched and
+// returns the claim identity used to guard later settlement. Only the exact row
+// the deferral parked is accepted, so a duplicate or stale replay cannot claim
+// a different run. sessionID is optional for replay kinds that create no session.
 func (r *Repository) SettleCeilingDeferredRun(
 	ctx context.Context, runID, sessionID, taskID, agentProfileID string,
-) (bool, error) {
+) (*runsmodels.Run, error) {
 	if runID == "" {
-		return false, nil
+		return nil, nil
 	}
 	now := time.Now().UTC()
 	query := `
@@ -151,11 +151,12 @@ func (r *Repository) SettleCeilingDeferredRun(
 		    earliest_retry_at = NULL,
 		    scheduled_retry_at = NULL,
 		    claimed_at = ?,
-		    finished_at = NULL
+		    finished_at = NULL,` + deferredRouteAssignments + `
 		WHERE id = ?
 		  AND status = 'queued'
 		  AND routing_blocked_status = ?`
-	args := []interface{}{sessionID, sessionID, now, runID, runsmodels.RoutingBlockedActionRequired}
+	deferred := string(models.RouteAttemptOutcomeDeferredCapacity)
+	args := []interface{}{sessionID, sessionID, now, deferred, deferred, deferred, runID, runsmodels.RoutingBlockedActionRequired}
 	if taskID != "" {
 		query += " AND " + dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id") + " = ?"
 		args = append(args, taskID)
@@ -164,16 +165,28 @@ func (r *Repository) SettleCeilingDeferredRun(
 		query += " AND agent_profile_id = ?"
 		args = append(args, agentProfileID)
 	}
-	res, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
-	if err != nil {
-		return false, fmt.Errorf("run_routing: settle ceiling deferral: %w", err)
+	query += " RETURNING *"
+	var run runsmodels.Run
+	err := r.db.QueryRowxContext(ctx, r.db.Rebind(query), args...).StructScan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	n, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return nil, fmt.Errorf("run_routing: settle ceiling deferral: %w", err)
 	}
-	return n > 0, nil
+	return &run, nil
 }
+
+const deferredRouteAttempt = `FROM office_run_route_attempts a
+	WHERE a.run_id = runs.id AND a.outcome = ? AND a.provider_id <> ''
+	ORDER BY a.seq DESC LIMIT 1`
+
+// deferredRouteAssignments records the route in the same update that settles
+// or finishes a replayed run. Each column takes the deferral outcome.
+const deferredRouteAssignments = `
+	resolved_execution_profile_id = COALESCE((SELECT a.execution_profile_id ` + deferredRouteAttempt + `), resolved_execution_profile_id),
+	resolved_provider_id = COALESCE((SELECT a.provider_id ` + deferredRouteAttempt + `), resolved_provider_id),
+	resolved_model = COALESCE((SELECT a.model ` + deferredRouteAttempt + `), resolved_model)`
 
 // FailCeilingDeferredRun terminally fails the Office run whose ceiling deferral
 // was dropped. Only the exact row the deferral parked is accepted, so a stale
@@ -214,6 +227,54 @@ func (r *Repository) FailCeilingDeferredRun(
 	return &run, nil
 }
 
+// FailClaimedCeilingDeferredRun terminally fails only the claim bound to the
+// exact replay session and claim timestamp. A duplicate call for that failed
+// claim is idempotent; a successor claim is left untouched.
+func (r *Repository) FailClaimedCeilingDeferredRun(
+	ctx context.Context, runID, errorMessage, taskID, sessionID string, claimedAt time.Time,
+) (*runsmodels.Run, bool, error) {
+	if runID == "" || taskID == "" || sessionID == "" || claimedAt.IsZero() {
+		return nil, false, nil
+	}
+	now := time.Now().UTC()
+	query := `
+		UPDATE runs
+		SET status = 'failed',
+		    outcome = NULL,
+		    error_message = ?,
+		    routing_blocked_status = NULL,
+		    earliest_retry_at = NULL,
+		    scheduled_retry_at = NULL,
+		    finished_at = COALESCE(finished_at, ?)
+		WHERE id = ?
+		  AND status = 'claimed'
+		  AND session_id = ?
+		  AND claimed_at = ?
+		  AND ` + dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id") + ` = ?
+		RETURNING *`
+	var run runsmodels.Run
+	err := r.db.QueryRowxContext(ctx, r.db.Rebind(query),
+		errorMessage, now, runID, sessionID, claimedAt, taskID,
+	).StructScan(&run)
+	if err == nil {
+		return &run, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, fmt.Errorf("run_routing: fail claimed ceiling deferral: %w", err)
+	}
+
+	query = `SELECT * FROM runs WHERE id = ? AND status = 'failed' AND session_id = ? AND claimed_at = ? AND ` +
+		dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id") + ` = ?`
+	err = r.db.QueryRowxContext(ctx, r.db.Rebind(query), runID, sessionID, claimedAt, taskID).StructScan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("run_routing: confirm claimed ceiling deferral: %w", err)
+	}
+	return &run, false, nil
+}
+
 // FinishCeilingDeferredRunOnCompletion atomically finishes the exact parked run
 // whose completion event arrived before the ready-recovery claim. The row must
 // still be the queued ceiling-deferred run for this task and Office agent.
@@ -224,6 +285,7 @@ func (r *Repository) FinishCeilingDeferredRunOnCompletion(
 		return nil, nil
 	}
 	now := time.Now().UTC()
+	deferred := string(models.RouteAttemptOutcomeDeferredCapacity)
 	var run runsmodels.Run
 	err := r.db.QueryRowxContext(ctx, r.db.Rebind(fmt.Sprintf(`
 		UPDATE runs
@@ -234,7 +296,7 @@ func (r *Repository) FinishCeilingDeferredRunOnCompletion(
 		    earliest_retry_at = NULL,
 		    scheduled_retry_at = NULL,
 		    claimed_at = COALESCE(claimed_at, ?),
-		    finished_at = ?
+		    finished_at = ?,`+deferredRouteAssignments+`
 		WHERE id = ?
 		  AND status = 'queued'
 		  AND routing_blocked_status = ?
@@ -243,7 +305,7 @@ func (r *Repository) FinishCeilingDeferredRunOnCompletion(
 		  AND %s = ?
 		RETURNING *
 	`, dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id"))),
-		outcome, sessionID, sessionID, now, now, runID,
+		outcome, sessionID, sessionID, now, now, deferred, deferred, deferred, runID,
 		runsmodels.RoutingBlockedActionRequired, agentProfileID, taskID).StructScan(&run)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

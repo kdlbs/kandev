@@ -157,7 +157,7 @@ func (r *resumeAttemptRegistry) begin(parent context.Context, taskID, sessionID 
 		parent = context.Background()
 	}
 	parent, _ = worktree.WithRecoveryInspectionWait(parent, worktree.RecoveryInspectionWaitBudget)
-	if owned, _ := parent.Value(continuationOwnedContextKey{}).(bool); !owned {
+	if owned, _ := parent.Value(continuationOwnedContextKey{}).(bool); !owned && !isTransientLaunchRetryContext(parent) {
 		parent = context.WithoutCancel(parent)
 	}
 
@@ -809,11 +809,8 @@ func (s *Service) captureInterruptedMarkerForResumeAttempt(ctx context.Context, 
 		attempt.setInterruptedMarkerSnapshot("", true)
 		return
 	}
-	marker, ok := task.Metadata[models.MetaKeyInterruptedAt].(string)
-	// A successful task read with no marker is still an immutable snapshot.
-	// Preserve that fact through tombstones, while the empty value remains a
-	// fail-closed generation for the recovery callback.
-	attempt.setInterruptedMarkerSnapshot(marker, ok)
+	marker, _ := task.Metadata[models.MetaKeyInterruptedAt].(string)
+	attempt.setInterruptedMarkerSnapshot(marker, true)
 }
 
 func (s *Service) interruptedMarkerSnapshotForResumeAttempt(

@@ -942,7 +942,7 @@ func TestEnrichModifyFileFromContents(t *testing.T) {
 		}
 	})
 
-	t.Run("does not overwrite existing diff", func(t *testing.T) {
+	t.Run("confirmed diff supersedes an untagged preview", func(t *testing.T) {
 		mf := &streams.ModifyFilePayload{
 			FilePath:  "file.ts",
 			Mutations: []streams.FileMutation{{Type: streams.MutationPatch, Diff: "existing diff"}},
@@ -951,8 +951,8 @@ func TestEnrichModifyFileFromContents(t *testing.T) {
 			{Diff: &acp.ToolCallContentDiff{Path: "file.ts", OldText: &oldText, NewText: "new"}},
 		}
 		enrichModifyFileFromContents(mf, contents)
-		if mf.Mutations[0].Diff != "existing diff" {
-			t.Errorf("expected Diff to remain 'existing diff', got %q", mf.Mutations[0].Diff)
+		if !strings.Contains(mf.Mutations[0].Diff, "+new") {
+			t.Errorf("expected confirmed diff to supersede preview, got %q", mf.Mutations[0].Diff)
 		}
 	})
 
@@ -1135,7 +1135,7 @@ func TestSplitLines(t *testing.T) {
 	}{
 		{"empty string", "", 0},
 		{"single line no newline", "hello", 1},
-		{"single line with newline", "hello\n", 2}, // splits to ["hello", ""]
+		{"single line with newline", "hello\n", 1},
 		{"two lines", "hello\nworld", 2},
 		{"crlf line endings", "hello\r\nworld", 2},
 		{"multiple lines", "a\nb\nc\nd", 4},

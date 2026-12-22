@@ -4,7 +4,13 @@ package agents
 import (
 	"context"
 	_ "embed"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 	"time"
+
+	"github.com/Masterminds/semver/v3"
 
 	"github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/pkg/agent"
@@ -18,11 +24,20 @@ var ompACPLogoDark []byte
 
 const ompACPBin = "omp"
 
+// ompProxyMinRuntimeVersion is the native OMP version observed through the
+// production adapter, provider routes, replacement resume, and filesystem
+// audit.
+const ompProxyMinRuntimeVersion = "19.4.7"
+
 var (
-	_ Agent              = (*OmpACP)(nil)
-	_ PassthroughAgent   = (*OmpACP)(nil)
-	_ InferenceAgent     = (*OmpACP)(nil)
-	_ HarnessUpdateAgent = (*OmpACP)(nil)
+	_ Agent                       = (*OmpACP)(nil)
+	_ PassthroughAgent            = (*OmpACP)(nil)
+	_ InferenceAgent              = (*OmpACP)(nil)
+	_ ProviderQualifiedModelAgent = (*OmpACP)(nil)
+	_ HarnessUpdateAgent          = (*OmpACP)(nil)
+	_ NativeUpdateCheckAgent      = (*OmpACP)(nil)
+	_ StateSpecAgent              = (*OmpACP)(nil)
+	_ NativeRuntimeVersionAgent   = (*OmpACP)(nil)
 )
 
 // OmpACP implements Agent for the Oh My Pi (omp) coding agent via its native
@@ -84,10 +99,54 @@ func (a *OmpACP) BuildCommand(opts CommandOptions) Command {
 	return Cmd(ompACPBin, "acp").Build()
 }
 
+// ProbeNativeRuntimeVersion reports the exact native OMP binary version. The
+// command is credential-free and reads no user profile.
+func (a *OmpACP) ProbeNativeRuntimeVersion(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, ompACPBin, "--version")
+	cmd.Env = ompProbeEnvironment()
+	output, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("probe omp runtime version: %w", err)
+	}
+	fields := strings.Fields(strings.TrimSpace(string(output)))
+	if len(fields) == 0 {
+		return "", fmt.Errorf("omp runtime version output is empty")
+	}
+	candidate := strings.TrimPrefix(fields[0], "omp/")
+	version, err := semver.NewVersion(candidate)
+	if err != nil {
+		return "", fmt.Errorf("omp runtime version %q is not a stable semver: %w", candidate, err)
+	}
+	if version.Prerelease() != "" {
+		return "", fmt.Errorf("omp runtime version %q is not a stable semver", candidate)
+	}
+	return candidate, nil
+}
+
+// ompProbeEnvironment keeps platform launch variables but never forwards
+// provider credentials, agent-profile directories, or proxy userinfo.
+func ompProbeEnvironment() []string {
+	var env []string
+	for _, key := range []string{"PATH", "SystemRoot", "ComSpec", "PATHEXT", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"} {
+		if value := os.Getenv(key); value != "" {
+			env = append(env, key+"="+value)
+		}
+	}
+	return env
+}
+
 func (a *OmpACP) HarnessUpdate() HarnessUpdateSpec {
 	return HarnessUpdateSpec{
 		Package:       "@oh-my-pi/pi-coding-agent",
 		UpdateCommand: NewCommand(ompACPBin, "update"),
+	}
+}
+
+func (a *OmpACP) NativeUpdateCheck() NativeUpdateCheckSpec {
+	return NativeUpdateCheckSpec{
+		Command: NewCommand(ompACPBin, "update", "--check"),
+		Parse:   ParseOmpUpdateCheck,
+		Context: ompUpdateCheckContext(),
 	}
 }
 
@@ -111,6 +170,30 @@ func (a *OmpACP) Runtime() *RuntimeConfig {
 
 func (a *OmpACP) RemoteAuth() *RemoteAuth { return nil }
 
+// StateSpec qualifies the effective OMP agent directory for the observed
+// loopback-proxy delivery. Stored /login OAuth and direct env-key delivery
+// remain unqualified in this phase.
+func (a *OmpACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir: "omp",
+		StateEnvVar: "PI_CODING_AGENT_DIR",
+		CredentialEnvVars: []string{
+			"ANTHROPIC_API_KEY",
+			"OPENAI_API_KEY",
+			"GEMINI_API_KEY",
+			"GOOGLE_API_KEY",
+			"OPENROUTER_API_KEY",
+			"XAI_API_KEY",
+			"META_API_KEY",
+			"GROQ_API_KEY",
+		},
+		ConflictingEnvVars:    []string{"OMP_PROFILE", "PI_PROFILE", "PI_CONFIG_DIR"},
+		DurableSafeDeliveries: []string{StateDeliveryLLMProxy},
+		MinRuntimeVersion:     ompProxyMinRuntimeVersion,
+		Qualified:             false,
+	}
+}
+
 func (a *OmpACP) InstallScript() string {
 	return "bun install -g @oh-my-pi/pi-coding-agent"
 }
@@ -124,6 +207,17 @@ func (a *OmpACP) InferenceConfig() *InferenceConfig {
 		Supported: true,
 		Command:   NewCommand(ompACPBin, "acp"),
 	}
+}
+
+// ModelProvider returns the provider segment of an OMP model selector such as
+// "anthropic/claude-sonnet". OMP reads every provider's key from the same
+// environment, so the provider must qualify the credential binding.
+func (a *OmpACP) ModelProvider(model string) string {
+	provider, _, found := strings.Cut(model, "/")
+	if !found {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(provider))
 }
 
 func (a *OmpACP) BillingType() usage.BillingType { return defaultBillingType() }

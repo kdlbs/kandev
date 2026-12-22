@@ -4,11 +4,16 @@ import (
 	"path"
 	"strings"
 
+	"github.com/coder/acp-go-sdk"
+
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 const (
-	codexAgentID                   = "codex-acp"
+	codexAgentID                   = acpcompat.CodexAgentID
+	codexACPBridgeName             = "@agentclientprotocol/codex-acp"
 	codexCollaborationSpawnAgent   = "spawnAgent"
 	codexSubagentStarted           = "started"
 	codexSystemErrorType           = "systemError"
@@ -29,14 +34,28 @@ const (
 // "started" activity are creation signals.
 func newCodexACPDialect() acpDialect {
 	return acpDialect{
-		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV1,
+		goalBridge:                  codexACPBridgeName,
+		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV2,
 		subagentFrame:               parseCodexSubagentFrame,
 		subagentControl:             codexSubagentControl,
 		normalizePromptUsage:        normalizeCodexPromptUsage,
 		mcpToolCall:                 parseCodexMCPToolCall,
 		mcpToolResult:               normalizeCodexMCPToolResult,
 		responseAttemptReset:        codexResponseAttemptResetMeta,
+		noticeStartupModel:          codexStartupModelNoticeEvidence,
 	}
+}
+
+// codexStartupModelNoticeEvidence recognizes the exact Codex warning emitted
+// when a restored conversation resumes before the host reapplies its recorded
+// model. The complete text is required so unrelated advisories keep ordinary
+// delivery.
+func codexStartupModelNoticeEvidence(notice acp.SessionUpdateNotice) (streams.SessionNoticeStartupModel, bool) {
+	description := ""
+	if notice.Description != nil {
+		description = *notice.Description
+	}
+	return shared.CodexStartupModelNoticeEvidence(string(notice.Severity), notice.Title, description)
 }
 
 func codexSubagentControl(toolName string, _ map[string]any, rawInput any) streams.SubagentControl {

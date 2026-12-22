@@ -1,15 +1,20 @@
 ---
 name: code-review
-description: Review changed code for quality, security, and architecture compliance. Use only when the user explicitly requests local review or a PR finding requires it.
+description: Review code quality, security and architecture for assigned independent feature reviews, direct review requests or actionable PR/CI findings.
 ---
 
 # Code Review
 
 ## Planner Entry
 
-Run this local review only when the user explicitly asks or an actionable PR/CI
-finding requires it. Do not use it automatically before opening a PR: the two
-configured PR AI reviewers are the semantic-review gate.
+An assigned [independent feature review](../feature-workflow/references/review.md)
+includes this read-only code review. Inspect the branch and working tree
+together. Skip PR-only steps. Combine findings with [QA](../qa/SKILL.md)
+and complete the [review verdict](../feature-workflow/references/review.md#verdict-and-correction-loop)
+even when the diff has no findings. Preserve unresolved findings and
+record the correction and independent recheck in the reviewer report.
+Otherwise run on direct request or for
+actionable PR/CI findings.
 
 Review the current changes in the codebase (Go backend + Vite/React SPA monorepo). Every finding needs a `file_path:line_number` reference, an explanation of *why* it matters, and a concrete fix.
 
@@ -34,6 +39,7 @@ change and a small diff because this limits risk and maintainer burden.
 ### 1. Identify changed files and check scope
 
 Determine the right diff scope:
+- **Local feature branch**: confirm the intended base ref and record its SHA and the reviewed HEAD SHA. Inspect `git diff <base-ref>...HEAD` from the merge base, even on a clean checkout. If the base is unknown, report the scope gap.
 - **Local changes**: `git diff --name-only` (unstaged) and `git diff --cached --name-only` (staged)
 - **Untracked changes**: `git ls-files --others --exclude-standard`; read any in-scope source or tests before drawing conclusions
 - **PR review**: `git diff origin/<base_branch>...HEAD --name-only` to diff against the base branch
@@ -52,7 +58,7 @@ A Kandev task worktree may hold none of the work: a clean checkout can be an old
 base while the reviewable code lives on the PR's branch, and prior-session claims
 that local changes exist may be stale. Before reporting “no changes”, confirm
 that `git log "$(git merge-base <base-remote>/<base-ref> HEAD)"..HEAD` is
-non-empty. If it is empty, resolve the PR branch with
+non-empty. If it is empty and a PR exists, resolve the PR branch with
 `gh pr view <N> --json headRefName,headRefOid`, fetch that ref, and review its
 immutable head, stating why it is not the local branch.
 
@@ -93,6 +99,11 @@ current-head signal; timestamps are only collection order. If `pr-state`
 reports hidden unresolved threads, use `pr-resolve list` to inspect them rather
 than assuming the filtered list is complete.
 
+Read new and edited top-level PR conversation comments from every author,
+including bots, using the [discussion pass](../pr-fixup/references/review-evidence.md#discussion-pass).
+Verify any remaining findings from older commits against the current code.
+An empty thread list or zero automated findings cannot replace this step.
+
 Compare the PR description, checklist, and claimed manual validation with that
 exact head, especially after a major refactor. Treat unchecked static template
 boxes preserved by `/pr` as intentional; flag only prose or checklist claims
@@ -116,6 +127,7 @@ For each file, identify which requirement or intent it serves. Flag any changes 
 
 Before reviewing implementation details:
 - Read changed tests and nearby existing tests.
+- For scheduling, background delivery, or task/session lifecycle changes, use the [lifecycle evidence checklist](../tdd/references/lifecycle-evidence.md). Require each applicable scenario to name its acceptance criterion, observable invariant, regression test, exact command, and result.
 - Check whether tests assert behavior, not implementation details.
 - Check whether the selected test level is appropriate: unit for pure logic, integration for boundaries, E2E for critical browser flows.
 - Identify missing coverage for happy path, key error paths, edge cases, auth/workspace boundaries, and concurrency/order-sensitive behavior.

@@ -313,9 +313,7 @@ describe("system data and storage routes", () => {
 
     expect(isValidElement(route)).toBe(true);
     expect((route.type as { name?: string }).name).toBe("SettingsRedirect");
-    expect(route.props.to).toBe(
-      "/settings/system/data-storage?tab=database#setting-system-backups",
-    );
+    expect(route.props.to).toBe("/settings/system/data-storage?tab=backups#setting-system-backups");
   });
 });
 
@@ -610,5 +608,17 @@ describe("workflow settings route", () => {
     expect(isValidElement(route)).toBe(true);
     expect((route.type as { name?: string }).name).toBe("SettingsRedirect");
     expect(route.props.to).toBe("/settings/workspaces/demo-workspace/workflows");
+  });
+});
+
+// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.6, AC-EXECUTORS-SSH-CONNECTIONS-005.6
+describe("managed SSH navigation", () => {
+  it("reserves the nested manager route instead of treating it as a profile", () => {
+    const route = renderSettingsRoute("/settings/executors/ssh-connections") as ReactElement;
+    expect((route.type as { name?: string }).name).toBe("SSHConnectionsSettings");
+  });
+  it("redirects old management bookmarks to the nested page", () => {
+    const route = renderSettingsRoute("/settings/ssh-connections") as ReactElement<{ to: string }>;
+    expect(route.props.to).toBe("/settings/executors/ssh-connections");
   });
 });

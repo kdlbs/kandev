@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
@@ -8,7 +9,7 @@ import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
 import { isUnboundShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import {
   buildConfigurableShortcutEntries,
-  coreShortcutEntries,
+  coreShortcutsForEvent,
   resolveShortcutEntry,
 } from "@/lib/keyboard/plugin-shortcuts";
 import { SHORTCUTS, type KeyboardShortcut } from "@/lib/keyboard/constants";
@@ -52,6 +53,7 @@ import { NON_CONFIGURABLE_CORE_SHORTCUT_IDS } from "@/lib/keyboard/core-shortcut
  * one action per combo.
  */
 export function usePluginShortcuts(): void {
+  const shortcutTargets = useShortcutTargets();
   const appStore = useAppStoreApi();
   const { items } = usePlugins();
   usePluginRegistry();
@@ -79,15 +81,14 @@ export function usePluginShortcuts(): void {
 
     // Capture phase so plugin shortcuts win before focus-trapped surfaces
     // (e.g. xterm.js) can swallow the event — mirrors useAppShortcuts.
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [appStore, items]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [appStore, items, shortcutTargets]);
 }
 
 /** Checks the current event against configurable and fixed core reservations. */
 function isCoreShortcutEvent(event: KeyboardEvent, overrides: StoredShortcutOverrides): boolean {
   return (
-    coreShortcutEntries().some((entry) => {
+    coreShortcutsForEvent(event).some((entry) => {
       const shortcut = resolveShortcutEntry(entry, overrides);
       return !isUnboundShortcut(shortcut) && matchesShortcut(event, shortcut);
     }) || NON_CONFIGURABLE_CORE_SHORTCUT_IDS.some((id) => matchesShortcut(event, SHORTCUTS[id]))

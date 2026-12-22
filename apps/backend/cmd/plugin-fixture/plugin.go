@@ -37,6 +37,7 @@ const (
 	revokedPullRequestID                           = "pull-request-revoked"
 	fixtureProviderID                              = "fixture-source-control"
 	fixtureCredentialHost                          = "bitbucket.example.test"
+	fixtureHTTPRepositoryHost                      = "forge-fixture.internal:3000"
 	fixtureCredentialPath                          = "/scm/TEAM/fixture"
 	connectionStatusAction                         = "connection-status"
 	utilityDefaultAction                           = "utility-default"
@@ -107,6 +108,7 @@ type fixturePlugin struct {
 	executorState        fixtureExecutorState
 	executorTransports   map[string]*fixtureExecutorTransport
 	executorStateErr     error
+	authV2               fixtureAuthV2State
 }
 
 var _ pluginsdk.Plugin = (*fixturePlugin)(nil)
@@ -168,6 +170,7 @@ func newFixturePluginAt(dataDir string) *fixturePlugin {
 		executorTransports: make(map[string]*fixtureExecutorTransport),
 		executorState:      fixtureExecutorState{Environments: make(map[string]fixtureExecutorResource)},
 	}
+	plugin.authV2.ttl = fixtureAuthConfiguredTTL()
 	data, err := os.ReadFile(filepath.Join(dataDir, fixtureExecutorStateFileName))
 	if err == nil {
 		if err := json.Unmarshal(data, &plugin.executorState); err != nil {
@@ -265,6 +268,10 @@ func (p *fixturePlugin) HandleAction(ctx context.Context, req *pluginsdk.PluginA
 	}
 	response := map[string]any{"connected": true, "workspace_id": req.Context.WorkspaceID}
 	switch req.ActionKey {
+	case "notification.prepare":
+		return fixturePrepareNotification(req)
+	case "sidebar-labels", "sidebar-labels-write":
+		return p.sidebarGroupingAction(ctx, req)
 	case connectionStatusAction:
 		if requestedRevocation(req.Body) {
 			p.setCredentialRevoked(req.Context.WorkspaceID)
@@ -275,6 +282,8 @@ func (p *fixturePlugin) HandleAction(ctx context.Context, req *pluginsdk.PluginA
 		return p.invokeUtilityAgent(ctx, false)
 	case utilityPreferenceAction:
 		return p.invokeUtilityAgent(ctx, true)
+	case usageHistoryFixtureAction:
+		return p.usageHistoryFixture(ctx, req)
 	case "link-pull-request":
 		response["linked"] = true
 		response[fixtureTaskIDKey] = req.Context.TaskID
@@ -481,12 +490,21 @@ func (p *fixturePlugin) inspectRepository(body []byte) (*pluginsdk.PluginActionR
 	if err := json.Unmarshal(body, &request); err != nil || !fixtureRepositoryURL(request.URL) {
 		return &pluginsdk.PluginActionResponse{Body: []byte(`{"matched":false}`)}, nil
 	}
+	if fixtureHTTPRepositoryURL(request.URL) {
+		return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"http://forge-fixture.internal:3000","provider_scope":"","provider_repository_id":"fixture-http-repository","owner_or_project":"team","name":"http-repo","clone_url":"http://forge-fixture.internal:3000/team/http-repo.git","default_branch":"main"}}`)}, nil
+	}
 	return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"bitbucket.example.test","provider_scope":"","provider_repository_id":"fixture-repository","owner_or_project":"TEAM","name":"fixture","clone_url":"https://bitbucket.example.test/scm/TEAM/fixture.git","default_branch":"main"}}`)}, nil
 }
 
 func fixtureRepositoryURL(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	return err == nil && strings.EqualFold(parsed.Hostname(), fixtureCredentialHost)
+	return err == nil && (strings.EqualFold(parsed.Host, fixtureCredentialHost) ||
+		strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost))
+}
+
+func fixtureHTTPRepositoryURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost)
 }
 
 func (p *fixturePlugin) listRepositoryBranches() (*pluginsdk.PluginActionResponse, error) {

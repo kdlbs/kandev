@@ -64,9 +64,9 @@ func TestStatsRepositoryAndDailyAggregatesAvoidTurnsMessagesProduct(t *testing.T
 	execOrFatal(t, dbConn, `INSERT INTO task_sessions (id, task_id, agent_profile_id, repository_id, state, started_at, updated_at) VALUES ('session-heavy', 'task-heavy', 'agent', 'repo-heavy', 'COMPLETED', ?, ?)`, now, now)
 	seedHeavyStatsChildRows(t, dbConn, "task-heavy", "session-heavy", now)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	repositoryStats, err := repo.GetRepositoryStats(ctx, "ws-heavy", nil)
+	repositoryCtx, cancelRepository := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	repositoryStats, err := repo.GetRepositoryStats(repositoryCtx, "ws-heavy", nil)
+	cancelRepository()
 	if err != nil {
 		t.Fatalf("GetRepositoryStats failed on independent aggregates: %v", err)
 	}
@@ -74,7 +74,9 @@ func TestStatsRepositoryAndDailyAggregatesAvoidTurnsMessagesProduct(t *testing.T
 		t.Fatalf("unexpected heavy repository aggregate result: %+v", repositoryStats)
 	}
 
-	daily, err := repo.GetDailyActivity(ctx, "ws-heavy", 7)
+	dailyCtx, cancelDaily := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancelDaily()
+	daily, err := repo.GetDailyActivity(dailyCtx, "ws-heavy", 7)
 	if err != nil {
 		t.Fatalf("GetDailyActivity failed on independent aggregates: %v", err)
 	}

@@ -47,10 +47,17 @@ var automationFieldDispositions = map[string]fieldDisposition{
 	"Repositories":                     {exported: false},
 	"RetryPolicy":                      {exported: true, yamlKey: "retry_policy"},
 	"RetryPolicyJSON":                  {exported: false}, // persisted JSON representation
+	"MCPSelection":                     {exported: false}, // Workspace-local grants require native selection after import.
+	"MCPSelectionJSON":                 {exported: false}, // Persisted representation of local grants.
+	"MCPSelectionRevision":             {exported: false}, // Local concurrency token.
 	"PluginTools":                      {exported: false}, // approval authority is never portable
 	"PluginToolsJSON":                  {exported: false}, // persisted JSON representation of the approval
+	"CredentialChoices":                {exported: false}, // personal bindings and Workspace grants are local authorization state
+	"CanManageCredentialChoices":       {exported: false}, // viewer-specific authorization projection
+	"CanTriggerNow":                    {exported: false}, // viewer-specific launch capability
 	"AutomationRevision":               {exported: false}, // configuration revision
 	"ContinuationTaskID":               {exported: false}, // runtime pointer to the reused task
+	"PRContinuationSettings":           {exported: true, yamlKey: "follow_up_prompt, pr_merged_action, pr_closed_action, workflow.continuation_step"},
 
 	"WebhookSecret":   {exported: false}, // secret
 	"ID":              {exported: false}, // instance identity

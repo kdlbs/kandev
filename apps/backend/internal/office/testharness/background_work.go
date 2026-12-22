@@ -20,15 +20,17 @@ import (
 // producer cannot reach, such as a terminal job whose history must outlive the
 // active count.
 type recordBackgroundWorkRequest struct {
-	SessionID string `json:"session_id"`
-	WorkID    string `json:"work_id"`
-	RunID     string `json:"run_id"`
-	Kind      string `json:"kind"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	ExitCode  *int   `json:"exit_code"`
-	Output    string `json:"output"`
-	Revision  int64  `json:"revision"`
+	SessionID    string                        `json:"session_id"`
+	WorkID       string                        `json:"work_id"`
+	RunID        string                        `json:"run_id"`
+	Kind         string                        `json:"kind"`
+	Title        string                        `json:"title"`
+	Command      string                        `json:"command"`
+	State        string                        `json:"state"`
+	ExitCode     *int                          `json:"exit_code"`
+	Output       string                        `json:"output"`
+	Capabilities *streams.WorkloadCapabilities `json:"capabilities"`
+	Revision     int64                         `json:"revision"`
 }
 
 func recordBackgroundWorkHandler(
@@ -65,12 +67,16 @@ func recordBackgroundWorkHandler(
 			RunID:     req.RunID,
 			Kind:      streams.NormalizeWorkloadKind(req.Kind),
 			Title:     req.Title,
+			Command:   req.Command,
 			State:     streams.RunState(req.State),
 			ExitCode:  req.ExitCode,
 			Output:    req.Output,
 			Revision:  req.Revision,
 		}
-		committed, err := taskSvc.RecordBackgroundWorkloadObservationWithResult(
+		if req.Capabilities != nil {
+			obs.Capabilities = *req.Capabilities
+		}
+		committed, _, err := taskSvc.RecordBackgroundWorkloadObservationWithResult(
 			c.Request.Context(), obs, session.TaskID, req.SessionID,
 		)
 		if err != nil {

@@ -1,16 +1,20 @@
+import { environmentScenarios } from "./quick-chat-environment-flow";
 import { type Locator, type Page } from "@playwright/test";
 import { assertDirtyQuickChatDeletion } from "./quick-chat-dirty-delete-helpers";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { attachAvailableCommandsCapture, attachShellInputCapture } from "../../helpers/ws-capture";
+import { watchWs } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
+import type { ExecutePromptRequest } from "@/lib/api/domains/utility-api";
 import {
   openQuickChatSetup,
   openQuickChatWithAgent,
   quickChatTabReferences,
   readQuickChatViewportLayout,
+  addQuickChatRepository,
   selectAgentIfNeeded,
   sendQuickChatMessage,
   startQuickChatFromSetup,
@@ -58,6 +62,33 @@ async function dragQuickChatTab(page: Page, source: Locator, target: Locator) {
 }
 
 test.describe("Quick Chat", () => {
+  test("Escape cancels a running Quick Chat turn without closing the dialog", async ({
+    testPage,
+    apiClient,
+  }) => {
+    test.setTimeout(90_000);
+    const ws = watchWs(testPage);
+    await apiClient.saveUserSettings({ escape_cancels_agent: true });
+
+    const dialog = await openQuickChatSetup(testPage);
+    const started = await startQuickChatFromSetup(dialog, testPage);
+    await sendQuickChatMessage(dialog, testPage, "/slow 8s");
+    await waitForSessionState(apiClient, {
+      taskId: started.task_id,
+      sessionId: started.session_id,
+      expectedState: "RUNNING",
+      message: "Quick Chat did not start the slow turn",
+      timeout: 30_000,
+    });
+
+    const editor = dialog.locator('.tiptap.ProseMirror[contenteditable="true"]:visible').first();
+    const cancelResponse = ws.waitForResponse("agent.cancel");
+    await editor.press("Escape");
+    await cancelResponse;
+
+    await expect(dialog).toBeVisible();
+  });
+
   // @covers AC-UI-TASK-CLEANUP-CONFIRMATION-001.12 AC-UI-TASK-CLEANUP-CONFIRMATION-001.13
   test("deletes dirty repository quick chat with consent", async ({
     testPage,
@@ -234,6 +265,7 @@ test.describe("Quick Chat", () => {
       });
 
       const dialog = await openQuickChatSetup(testPage);
+      await selectAgentIfNeeded(dialog, testPage, "Quick Chat Escape TUI");
       await dialog
         .getByTestId("task-description-input")
         .fill("Check the terminal after Quick Chat starts.");
@@ -655,7 +687,15 @@ test.describe("Quick Chat", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
+    const { workspaces } = await apiClient.listWorkspaces();
+    const workspace = workspaces.find((candidate) => candidate.id === seedData.workspaceId);
+    expect(workspace).toBeTruthy();
+    const { executors } = await apiClient.listExecutors();
+    const localExecutor = executors.find((executor) => executor.type === "local");
+    expect(localExecutor).toBeTruthy();
+    const originalExecutorId = workspace?.default_executor_id ?? "";
     const sourceRepo = path.join(backend.tmpDir, "repos", "e2e-repo");
     const contextBranch = "quick-chat-context-branch";
     execFileSync("git", ["branch", "-f", contextBranch], { cwd: sourceRepo });
@@ -664,16 +704,33 @@ test.describe("Quick Chat", () => {
     // fixture's offline origin so that refresh succeeds deterministically.
     execFileSync("git", ["push", "--force", "origin", contextBranch], { cwd: sourceRepo });
     try {
+      await apiClient.updateWorkspace(seedData.workspaceId, {
+        default_executor_id: localExecutor!.id,
+      });
       const dialog = await openQuickChatSetup(testPage);
       await expect(dialog.getByTestId("quick-chat-introduction")).toContainText(
         "Chat with an agent about an idea, question, or codebase.",
       );
       await expect(dialog.getByTestId("add-repository")).toBeVisible();
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
       await selectAgentIfNeeded(dialog, testPage);
 
-      await dialog.getByTestId("add-repository").click();
-      await testPage.locator(`[role="option"][data-value="${seedData.repositoryId}"]`).click();
+      await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+      await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+        "A repository was added, so this chat will use an isolated Worktree.",
+      );
+      await expect(dialog.getByTestId("quick-chat-environment-hint")).toContainText(
+        "A git worktree will be created from the base branch.",
+      );
+      await prCapture.screenshot("repository-help-desktop", {
+        caption: "Quick Chat repository isolation guidance",
+      });
+      await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
       await dialog.getByTestId("branch-chip-trigger").click();
+      await expect(
+        testPage.locator(`[role="option"][data-value="${contextBranch}"]`),
+      ).toBeVisible();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
 
       const startRequest = testPage.waitForRequest(
@@ -682,11 +739,17 @@ test.describe("Quick Chat", () => {
       await dialog.getByTestId("task-description-input").fill("Review the selected branch.");
       await dialog.getByTestId("quick-chat-send").click();
       const payload = (await startRequest).postDataJSON() as {
-        repositories?: Array<{ repository_id: string; base_branch: string }>;
+        executor_profile_id?: string;
+        workspace_sources?: Array<{
+          kind: string;
+          repository_id?: string;
+          base_branch?: string;
+        }>;
       };
-      expect(payload.repositories).toEqual([
-        { repository_id: seedData.repositoryId, base_branch: contextBranch },
+      expect(payload.workspace_sources).toEqual([
+        { kind: "repository", repository_id: seedData.repositoryId, base_branch: contextBranch },
       ]);
+      expect(payload.executor_profile_id).toBe(seedData.worktreeExecutorProfileId);
       await expect(dialog.locator(".tiptap.ProseMirror")).toBeVisible({ timeout: 30_000 });
       expect(
         execFileSync("git", ["branch", "--show-current"], {
@@ -701,8 +764,16 @@ test.describe("Quick Chat", () => {
           apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]),
         ).resolves.toBeUndefined();
       } finally {
-        execFileSync("git", ["push", "origin", "--delete", contextBranch], { cwd: sourceRepo });
-        execFileSync("git", ["branch", "-D", contextBranch], { cwd: sourceRepo });
+        try {
+          execFileSync("git", ["push", "origin", "--delete", contextBranch], {
+            cwd: sourceRepo,
+          });
+          execFileSync("git", ["branch", "-D", contextBranch], { cwd: sourceRepo });
+        } finally {
+          await apiClient.updateWorkspace(seedData.workspaceId, {
+            default_executor_id: originalExecutorId,
+          });
+        }
       }
     }
   });
@@ -824,7 +895,9 @@ test.describe("Quick Chat", () => {
       default_utility_agent_id: "mock",
       default_utility_model: "mock-fast",
     });
+    let executeBody: ExecutePromptRequest | null = null;
     await testPage.route("**/api/v1/utility/execute", async (route) => {
+      executeBody = route.request().postDataJSON() as ExecutePromptRequest;
       requestStarted?.();
       await responseGate;
       await route.fulfill({
@@ -840,6 +913,12 @@ test.describe("Quick Chat", () => {
     await editor.fill(initialPrompt);
     await dialog.getByLabel("Enhance prompt with AI").click();
     await requestGate;
+    expect(executeBody).toMatchObject({ utility_agent_id: "builtin-enhance-prompt" });
+    expect(executeBody).not.toHaveProperty("git_diff");
+    const changedFiles = executeBody?.changed_files;
+    if (typeof changedFiles === "string") {
+      expect(changedFiles.split("\n").length).toBeLessThanOrEqual(201);
+    }
     await editor.focus();
     await editor.pressSequentially(" with an added constraint");
     await expect(editor).toHaveText(editedPrompt);
@@ -977,7 +1056,9 @@ test.describe("Quick Chat", () => {
     ).toBe(true);
 
     const dialog = await openQuickChatWithAgent(tabletTestPage);
-    const actionTrigger = dialog.getByRole("button", { name: /^Actions for / });
+    const actionTrigger = dialog
+      .getByTestId("quick-chat-tab")
+      .getByRole("button", { name: /^Actions for / });
     await expect(actionTrigger).toBeVisible();
     await expect(actionTrigger).toHaveClass(/h-11/);
     await expect(actionTrigger).toHaveClass(/w-11/);
@@ -1190,3 +1271,4 @@ test.describe("Quick Chat", () => {
     await expect(restoredDialog.getByTestId("quick-terminal-tab")).toHaveCount(1);
   });
 });
+environmentScenarios(false);

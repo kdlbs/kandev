@@ -33,6 +33,24 @@ func TestIsScriptMode(t *testing.T) {
 	}
 }
 
+func TestMCPToolRawInputPreservesRichOutputIdentity(t *testing.T) {
+	args := map[string]any{"version": float64(2)}
+	wrapped, ok := mcpToolRawInput("kandev-rich-output", "show_rich_output_kandev", args).(map[string]any)
+	if !ok {
+		t.Fatal("rich output raw input was not wrapped")
+	}
+	if wrapped["providerIdentifier"] != "kandev" || wrapped["toolName"] != "show_rich_output_kandev" {
+		t.Fatalf("unexpected rich output identity: %#v", wrapped)
+	}
+	if got, ok := wrapped["args"].(map[string]any); !ok || got["version"] != float64(2) {
+		t.Fatalf("rich output args not preserved: %#v", wrapped["args"])
+	}
+	plain := mcpToolRawInput("kandev", "create_task_kandev", args)
+	if got, ok := plain.(map[string]any); !ok || got["version"] != float64(2) || got["providerIdentifier"] != nil {
+		t.Fatalf("unexpected non-rich-output raw input: %#v", plain)
+	}
+}
+
 func TestExtractStringArg(t *testing.T) {
 	tests := []struct {
 		name   string

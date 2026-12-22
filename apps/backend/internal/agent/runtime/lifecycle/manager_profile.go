@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentruntime"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -96,14 +97,21 @@ func (m *Manager) resolveMcpServersForLaunch(ctx context.Context, req *LaunchReq
 	if req == nil {
 		return nil, nil
 	}
+	return m.resolveMcpServersForLaunchWithMetadata(ctx, req, req.Metadata, agentConfig)
+}
+
+func (m *Manager) resolveMcpServersForLaunchWithMetadata(ctx context.Context, req *LaunchRequest, metadata map[string]interface{}, agentConfig agents.Agent) ([]agentctltypes.McpServer, error) {
+	if req == nil {
+		return nil, nil
+	}
 	if m.mcpResolver != nil && req.WorkspaceID != "" {
 		profileID := executionProfileID(req)
 		return m.resolveEffectiveMcpServers(ctx, mcpconfig.ResolutionContext{
 			WorkspaceID: req.WorkspaceID, RepositoryIDs: repositoryIDsFromLaunch(req),
-			ProfileID: profileID, TaskID: req.TaskID, SessionID: req.SessionID,
-		}, profileID, req.Metadata, agentConfig, models.ExecutorType(req.ExecutorType).Runtime())
+			ProfileID: profileID, TaskID: req.TaskID, SessionID: req.SessionID, AutomationRunID: automationRunIDForLaunch(req),
+		}, profileID, metadata, agentConfig, models.ExecutorType(req.ExecutorType).Runtime())
 	}
-	return m.resolveMcpServersWithParams(ctx, executionProfileID(req), req.Metadata, agentConfig)
+	return m.resolveMcpServersWithParams(ctx, executionProfileID(req), metadata, agentConfig)
 }
 
 func (m *Manager) resolveEffectiveMcpServers(
@@ -116,6 +124,8 @@ func (m *Manager) resolveEffectiveMcpServers(
 	return mcpconfig.ToACPServers(result.Servers), nil
 }
 
+// resolveEffectiveMCPResolution applies executor policy to the process-bound automation selection.
+// Unavailable template definitions remain visible as resolution decisions.
 func (m *Manager) resolveEffectiveMCPResolution(
 	ctx context.Context,
 	resolutionContext mcpconfig.ResolutionContext,
@@ -135,10 +145,21 @@ func (m *Manager) resolveEffectiveMCPResolution(
 	if err != nil {
 		return nil, err
 	}
+	if raw, ok := metadata[mcpprofile.BuiltinBindingMetadataKey]; ok {
+		binding, err := mcpprofile.ParseBuiltinBindingMetadata(raw)
+		if err != nil {
+			return nil, err
+		}
+		manifest := binding.BuiltinPackages
+		if manifest.AutomationID != "" {
+			resolutionContext.Automation = &mcpconfig.AutomationMCPContribution{AutomationID: manifest.AutomationID, WorkspaceID: manifest.WorkspaceID, TaskID: manifest.TaskID, Revision: manifest.AutomationRevision, DefinitionIDs: append([]string(nil), manifest.AutomationDefinitionIDs...)}
+		}
+	}
 	result, err := m.mcpResolver.Resolve(ctx, resolutionContext, policy)
 	if err != nil {
 		return nil, err
 	}
+	mcpconfig.AddTemplateUnavailableDecisions(result, metadata)
 	for _, decision := range result.Decisions {
 		m.logger.Warn("MCP server was not attached",
 			zap.String("profile_id", profileID), zap.String("executor_id", executorID),
@@ -295,7 +316,11 @@ func (m *Manager) resolveStartModelPolicy(ctx context.Context, profileID string)
 // values across process recovery.
 func (m *Manager) initializeACPSession(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, mcpServers []agentctltypes.McpServer) error {
 	profileModel, profileMode, profileConfigOptions, policy := m.resolveProfileSessionConfigAndPolicy(ctx, execution.AgentProfileID)
-	runtimeModel, runtimeMode, runtimeConfigOptions := m.sessionRuntimeOverrides(ctx, execution)
+	info := m.sessionWorkspaceInfo(ctx, execution)
+	runtimeModel, runtimeMode, runtimeConfigOptions := sessionRuntimeOverridesFromInfo(info)
+	profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions = applyStartingSessionSeed(
+		info, profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions,
+	)
 	startupGeneration := execution.startupAttemptSnapshot()
 	setup, revision, captured := capturedMCPSetup(ctx)
 	markBootReady := func(executionID string) error {
@@ -322,7 +347,10 @@ func (m *Manager) initializeACPSession(ctx context.Context, execution *AgentExec
 }
 
 func (m *Manager) sessionRuntimeOverrides(ctx context.Context, execution *AgentExecution) (string, string, map[string]string) {
-	info := m.sessionWorkspaceInfo(ctx, execution)
+	return sessionRuntimeOverridesFromInfo(m.sessionWorkspaceInfo(ctx, execution))
+}
+
+func sessionRuntimeOverridesFromInfo(info *WorkspaceInfo) (string, string, map[string]string) {
 	if info == nil {
 		return "", "", nil
 	}
@@ -331,6 +359,43 @@ func (m *Manager) sessionRuntimeOverrides(ctx context.Context, execution *AgentE
 		options = maps.Clone(info.RuntimeConfigOptions)
 	}
 	return info.RuntimeModel, info.SessionMode, options
+}
+
+// applyStartingSessionSeed folds a pending session's new-task seed into the
+// pre-rule profile layer so first-launch capture includes it. Runtime override
+// fields equal to the seed are already represented by that layer and are not
+// replayed a second time; other runtime overrides (workflow sets or manual
+// edits) remain in the runtime layer and apply after capture.
+func applyStartingSessionSeed(
+	info *WorkspaceInfo,
+	profileModel string,
+	profileConfigOptions map[string]string,
+	runtimeModel string,
+	runtimeConfigOptions map[string]string,
+) (string, map[string]string, string, map[string]string) {
+	if info == nil || (!info.StartingConfigOptionsSet && info.StartingModel == "") {
+		return profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions
+	}
+	if info.StartingModel != "" {
+		if runtimeModel == info.StartingModel {
+			runtimeModel = ""
+		}
+		profileModel = info.StartingModel
+	}
+	if len(info.StartingConfigOptions) > 0 {
+		merged := maps.Clone(profileConfigOptions)
+		if merged == nil {
+			merged = make(map[string]string, len(info.StartingConfigOptions))
+		}
+		for id, value := range info.StartingConfigOptions {
+			merged[id] = value
+			if runtimeConfigOptions[id] == value {
+				delete(runtimeConfigOptions, id)
+			}
+		}
+		profileConfigOptions = merged
+	}
+	return profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions
 }
 
 func (m *Manager) effectiveSessionRuntimeConfig(ctx context.Context, execution *AgentExecution, profileModel, profileMode string, profileConfigOptions map[string]string) (string, string, map[string]string) {

@@ -80,8 +80,8 @@ func newPlanCommentDeliveryService(t *testing.T, durable bool) (*Service, *reten
 			capability:       agentruntime.DurableDeliveryCapability{Version: journal.CurrentVersion, Durable: durable},
 		},
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
-	svc.executor = executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{})
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
 	database := sqlx.NewDb(repo.DB(), "sqlite3")
 	queueRepo, err := messagequeue.NewSQLiteRepository(database, database)
 	require.NoError(t, err)

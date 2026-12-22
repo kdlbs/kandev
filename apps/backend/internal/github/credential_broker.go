@@ -22,6 +22,7 @@ var (
 	ErrCredentialScopeDenied              = gitcredentials.ErrScopeDenied
 	ErrCredentialReissueCapabilityInvalid = gitcredentials.ErrReissueCapabilityInvalid
 	ErrCredentialReissueCapabilityExpired = gitcredentials.ErrReissueCapabilityExpired
+	ErrCredentialReissueUnavailable       = gitcredentials.ErrReissueUnavailable
 )
 
 // BrokerScopeAuthorizer verifies task/workspace/repository ownership. It is
@@ -71,6 +72,7 @@ type BrokerCredentialRequest struct {
 	Owner            string
 	Repo             string
 	Host             string
+	Protocol         string
 	Path             string
 	ProviderID       string
 	ParentProviderID string
@@ -86,6 +88,7 @@ type CredentialLeaseReissueRequest struct {
 	Owner            string
 	Repo             string
 	Host             string
+	Protocol         string
 	Path             string
 	ProviderID       string
 	ParentProviderID string
@@ -163,7 +166,7 @@ func (b *CredentialBroker) Resolve(ctx context.Context, req BrokerCredentialRequ
 	}
 	credential, err := b.broker.Redeem(ctx, gitcredentials.Redemption{
 		Lease: req.Lease, TaskID: req.TaskID, SessionID: req.SessionID, RepositoryID: req.RepositoryID,
-		Host: req.Host, Path: path, IdentityProviderID: req.ProviderID, ParentProviderID: req.ParentProviderID,
+		Scheme: req.Protocol, Host: req.Host, Path: path, IdentityProviderID: req.ProviderID, ParentProviderID: req.ParentProviderID,
 	})
 	if err != nil {
 		return nil, err
@@ -184,7 +187,7 @@ func (b *CredentialBroker) Reissue(ctx context.Context, req CredentialLeaseReiss
 	}
 	lease, err := b.broker.Reissue(ctx, gitcredentials.ReissueRequest{
 		Capability: req.Capability, TaskID: req.TaskID, SessionID: req.SessionID,
-		RepositoryID: req.RepositoryID, Host: req.Host, Path: path,
+		RepositoryID: req.RepositoryID, Scheme: req.Protocol, Host: req.Host, Path: path,
 		IdentityProviderID: req.ProviderID, ParentProviderID: req.ParentProviderID,
 	})
 	if err != nil {

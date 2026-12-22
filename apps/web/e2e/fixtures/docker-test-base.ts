@@ -7,6 +7,7 @@ import {
   E2E_IMAGE_TAG,
   hasDocker,
   removeScopedKandevContainers,
+  restoreAgentSessionDirectoryOwnership,
   waitForScopedKandevContainersRemoved,
 } from "./docker-probe";
 import { ApiClient } from "../helpers/api-client";
@@ -25,6 +26,7 @@ export type DockerSeedData = {
   dockerExecutorProfileId: string;
   /** Git transport rewrite needed by custom Docker profiles in this fixture. */
   gitConfigEnvVars: Array<{ key: string; value: string }>;
+  gitBackendEnv: Record<string, string>;
 };
 
 /**
@@ -145,12 +147,27 @@ export const dockerTest = backendFixture.extend<
           agentProfileId,
           dockerExecutorProfileId: dockerProfile.id,
           gitConfigEnvVars: gitFixture.gitConfigEnvVars,
+          gitBackendEnv: gitFixture.backendEnv,
         });
       } finally {
-        await gitFixture.close();
-        // The backend owns containers created by the test task. Do not sweep
-        // the daemon here: another E2E shard may be using it concurrently.
-        await waitForScopedKandevContainersRemoved();
+        const cleanupErrors: unknown[] = [];
+        try {
+          await gitFixture.close();
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        try {
+          // The backend owns containers created by the test task. Do not sweep
+          // the daemon here: another E2E shard may be using it concurrently.
+          await waitForScopedKandevContainersRemoved();
+          restoreAgentSessionDirectoryOwnership(path.join(backend.tmpDir, ".kandev"));
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        if (cleanupErrors.length === 1) throw cleanupErrors[0];
+        if (cleanupErrors.length > 1) {
+          throw new AggregateError(cleanupErrors, "Docker E2E fixture cleanup failed");
+        }
       }
     },
     { scope: "worker", timeout: 120_000 },

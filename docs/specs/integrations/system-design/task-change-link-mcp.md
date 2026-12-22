@@ -127,10 +127,13 @@ and [GitHub identity ownership](../../../decisions/0047-github-authentication-ow
 Delivery is tracked in the
 [single-user PR-link repair plan](../../../plans/mcp-pr-link-single-user/plan.md).
 
-## Tool example
+## Tool examples
+
+Explicit management keeps its existing tuple contract:
 
 ```json
 {
+  "operation": "link",
   "task_id": "<task-id>",
   "provider": "github",
   "repository_id": "<repository-id>",
@@ -138,8 +141,31 @@ Delivery is tracked in the
 }
 ```
 
-`link_task_pr_kandev` and `unlink_task_pr_kandev` accept this shape;
-`replace_task_pr_kandev` additionally requires the old association triple
+Observation-only agent registration is a distinct link-only input:
+
+```json
+{
+  "operation": "link",
+  "association_mode": "observation",
+  "url": "https://github.com/acme/app/pull/3506"
+}
+```
+
+The observation input is bound to the trusted calling task. The host parses
+the full GitHub URL, checks task and workspace access, resolves exactly one
+authorized workspace repository (including repositories outside the task
+checkout), fetches and verifies the base repository and number through the
+workspace-scoped provider lookup, and rechecks access and unique identity
+before committing. A generic `unavailable` outcome covers denied, unknown,
+or ambiguous targets without exposing provider metadata. `suppressed` marks
+a detached tombstone that registration must not resurrect. `linked` and
+`already_linked` are idempotent successes and preserve any existing active
+row's settings. Observations use the distinct `github_task_prs.source` value
+`observation`, never create watches, never change comparison selection or
+automation, and publish the existing task PR event after commit so reads and
+`useTaskPR` converge on reload.
+
+Replacement additionally requires the old association triple
 (`old_provider`, `old_repository_id`, `old_number`). See
 [docs/public/automation-and-mcp.md](../../../public/automation-and-mcp.md)
 for the operator-facing contract.
@@ -209,6 +235,10 @@ Link and unlink forbid all `old_*` fields. Replace requires all three and equal
 providers. Preserve `TaskChangeLinkRequest` and dispatch to its three service methods.
 Return `task_id` and `links` containing the resulting canonical triples.
 This preserves the merged association response without requiring a second automation read.
+
+The tool description identifies `repository_id` as the Kandev repository ID.
+For a new association, the coordinator matches the ID against the authorized
+target task's attachments. The stored repository supplies the provider identity.
 
 Reuse `taskChangeLinkCoordinator.ReplaceTaskChange` and its compensation order.
 Validate operation and cross-provider mismatch before mutation.
@@ -346,6 +376,12 @@ Manual review, sibling messages, and copied old instructions do not establish an
 
 ## Failure and recovery
 
+For `link`, the coordinator reports a missing attachment as a distinct error.
+The backend handler maps it to a validation error naming `repository_id` before
+the structured mutation error path. Both MCP protocol eras return this message
+as tool error text. Repository read failures and provider failures use the
+sanitized mutation error path.
+
 Association errors preserve committed state. Add a narrow typed result at the
 coordinator/handler seam where current joined errors cannot carry machine-readable state.
 Report `operation_error`, `rollback_error`, `links`, and `state_known` on replacement failure.
@@ -425,6 +461,7 @@ only its tool name changes through the new ADR.
 - [Explicit outcomes](../../../decisions/2026-09-06-explicit-pr-auto-fix-outcomes.md).
 - [Dual-era MCP](../../../decisions/2026-08-30-dual-era-mcp-protocol.md).
 - [Implementation package](../../../plans/provider-neutral-change-request-mcp/plan.md).
+- [Repository ID validation for MCP links](../../../plans/mcp-change-request-repository-id/plan.md).
 
 ## Implementation record
 

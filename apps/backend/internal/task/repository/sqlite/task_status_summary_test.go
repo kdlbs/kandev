@@ -365,7 +365,7 @@ func TestTaskStatusSummaryRejectsMalformedStoredJSON(t *testing.T) {
 	}
 }
 
-func newTaskStatusSummaryTestRepo(t *testing.T) (*Repository, *sqlx.DB) {
+func newTaskStatusSummaryTestRepo(t testing.TB) (*Repository, *sqlx.DB) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "task-status-summary-repository.db")
 	dbConn, err := dbutil.OpenSQLite(dbPath)

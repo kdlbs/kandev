@@ -1,0 +1,14 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/fix-live-usage-accou_adkhmvag/kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --project chromium tests/layout/stats-usage-history.spec.ts --grep 'native accounting survives delivery pruning'
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+[36m[e2e][0m preparing PR asset directory
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-klr3qX/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:374:5 › native accounting survives delivery pruning, tool payload retention and session deletion (18.3s)
+
+  1 passed (21.1s)

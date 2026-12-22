@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	"go.uber.org/zap"
 )
 
 func (m *Manager) settleRemoteRecoveryAbsence(
@@ -16,6 +18,9 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 	outcome RecoveryCandidateOutcome,
 ) (bool, error) {
 	if !remoteRecoveryAbsenceEligible(entry, outcome) {
+		return false, nil
+	}
+	if remoteRecoveryAbsenceNeedsStoppedAgentProof(entry.snapshot, outcome) {
 		return false, nil
 	}
 	if ctx == nil {
@@ -51,13 +56,94 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 		return false, fmt.Errorf("confirm absent remote executor row: %w", err)
 	}
 
+	m.recordRemoteResourceAbsence(ctx, entry, outcome)
 	m.completeRemoteRecoveryAbsence(entry, ctx)
 	return true, nil
 }
 
+// recordRemoteResourceAbsence preserves the exact execution whose remote
+// resource absence recovery confirmed. Projection layers can then distinguish
+// confirmed loss from an offline status or a transport timeout.
+func (m *Manager) recordRemoteResourceAbsence(
+	ctx context.Context,
+	entry *remoteRecoveryRetry,
+	outcome RecoveryCandidateOutcome,
+) {
+	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" ||
+		entry.record.AgentExecutionID == "" || ctx == nil {
+		return
+	}
+	var writer SessionSettingsSnapshotWriter
+	if candidate, ok := m.runningWriter.(SessionSettingsSnapshotWriter); ok {
+		writer = candidate
+	} else if m.sessionSettingsSnapshotWriter != nil {
+		writer = m.sessionSettingsSnapshotWriter
+	}
+	if writer == nil {
+		return
+	}
+	marker := map[string]interface{}{
+		"execution_id": entry.record.AgentExecutionID,
+		"runtime":      string(entry.record.Runtime),
+		"outcome":      string(outcome),
+	}
+	if err := writer.SetSessionMetadataKey(ctx, entry.record.SessionID,
+		models.SessionMetaKeyRemoteResourceAbsent, marker); err != nil {
+		m.logger.Warn("failed to record confirmed remote resource absence",
+			zap.String("session_id", entry.record.SessionID),
+			zap.String("execution_id", entry.record.AgentExecutionID),
+			zap.Error(err))
+	}
+}
+
+func remoteRecoveryAbsenceNeedsStoppedAgentProof(snapshot *RemoteRecoverySnapshot, outcome RecoveryCandidateOutcome) bool {
+	if !remoteRecoveryNeedsStoppedAgentProof(snapshot) {
+		return false
+	}
+	if snapshot.Runtime == string(agentruntime.RuntimePluginRemote) && outcome == RecoveryOutcomeAgentStopped {
+		return false
+	}
+	return snapshot.Runtime != string(agentruntime.RuntimeRemoteDocker) || outcome != RecoveryOutcomeRecordedResourceAbsent
+}
+
 func remoteRecoveryAbsenceEligible(entry *remoteRecoveryRetry, outcome RecoveryCandidateOutcome) bool {
-	return entry != nil && entry.record != nil && outcome == RecoveryOutcomeNoMatchingInstance &&
-		remoteRecoveryNoMatchProvesStopped(entry.record.Runtime) && !remoteRecoveryOwnerUnsupported(entry.record)
+	if entry == nil || entry.record == nil || !remoteRecoveryOutcomeProvesAbsence(entry.record.Runtime, outcome) ||
+		!remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) || remoteRecoveryOwnerUnsupported(entry.record) {
+		return false
+	}
+	if entry.record.Runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
+		if entry.snapshot == nil || entry.snapshot.RecoverySourcePresent ||
+			entry.snapshot.SessionState == models.TaskSessionStateRunning ||
+			entry.snapshot.SessionState == models.TaskSessionStateStarting {
+			return false
+		}
+	}
+	if entry.record.Runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent {
+		_, containerID, ok := remoteDockerRecoveryRequest(entry.record)
+		return ok && containerID != ""
+	}
+	return true
+}
+
+func remoteRecoveryOutcomeProvesAbsence(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
+	if outcome == RecoveryOutcomeNoMatchingInstance {
+		return true
+	}
+	if runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
+		return true
+	}
+	return runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent
+}
+
+// remoteRecoveryOutcomeProvesStopped reports whether outcome proves that no
+// agent process for runtime can still be running: either the runtime's
+// no-match result already proves it, or a plugin provider reported the
+// recorded resource parked or stopped.
+func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
+	if remoteRecoveryNoMatchProvesStopped(runtime) {
+		return true
+	}
+	return runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped
 }
 
 func validateRemoteRecoveryAbsenceAttempt(entry *remoteRecoveryRetry, attemptRecord *models.ExecutorRunning) error {
@@ -121,17 +207,39 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
 	m.remoteRecoveryMu.Lock()
 	defer m.remoteRecoveryMu.Unlock()
-	if m.remoteRecoveryPending[entry.record.SessionID] != entry || !entry.inProgress || entry.stopRequested ||
-		m.shuttingDown.Load() || ctx.Err() != nil || m.remoteRecoverySessionTracked(entry) {
+	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
 		return
-	}
-	select {
-	case <-m.stopCh:
-		return
-	default:
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+}
+
+func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {
+	if entry == nil || entry.record == nil {
+		return false
+	}
+	m.remoteRecoveryMu.Lock()
+	defer m.remoteRecoveryMu.Unlock()
+	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		return false
+	}
+	delete(m.remoteRecoveryPending, entry.record.SessionID)
+	m.recoveryGuard.Release(entry.record.SessionID)
+	return true
+}
+
+func (m *Manager) completeRemoteRecoveryDispositionLocked(entry *remoteRecoveryRetry, ctx context.Context) bool {
+	if entry == nil || entry.record == nil || m.remoteRecoveryPending[entry.record.SessionID] != entry ||
+		!entry.inProgress || entry.stopRequested || m.shuttingDown.Load() || ctx == nil || ctx.Err() != nil ||
+		m.remoteRecoverySessionTracked(entry) {
+		return false
+	}
+	select {
+	case <-m.stopCh:
+		return false
+	default:
+	}
+	return true
 }
 
 func (m *Manager) remoteRecoveryAbsenceAttemptCurrent(entry *remoteRecoveryRetry) bool {

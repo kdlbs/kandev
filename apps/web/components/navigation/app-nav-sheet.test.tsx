@@ -1,9 +1,14 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
+import type { Automation, AutomationRun } from "@/lib/types/automation";
 import { defaultState } from "@/lib/state/default-state";
 import { AppNavSheet } from "./app-nav-sheet";
 import { AppNavSections, useAppNavDialogs } from "./app-nav-sections";
+
+vi.mock("@/components/settings/prompt-conflict-indicator", () => ({
+  PromptConflictIndicator: () => null,
+}));
 
 const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
@@ -11,6 +16,12 @@ const mocks = vi.hoisted(() => ({
   openHealthDialog: vi.fn(),
   setTheme: vi.fn(),
 }));
+
+const automationApi = vi.hoisted(() => ({
+  listAutomations: vi.fn().mockResolvedValue([]),
+  listAutomationSummaries: vi.fn().mockResolvedValue([]),
+}));
+vi.mock("@/lib/api/domains/automation-api", () => automationApi);
 
 let pathname = "/settings";
 let inOffice = false;
@@ -70,6 +81,10 @@ vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => appStoreApi,
 }));
 
+vi.mock("@/components/app-sidebar/sections/projects-section", () => ({
+  ProjectsSection: () => null,
+}));
+
 vi.mock("@/hooks/use-select-workspace", () => ({ useSelectWorkspace: () => vi.fn() }));
 vi.mock("@/hooks/use-quick-chat-launcher", () => ({ useQuickChatLauncher: () => vi.fn() }));
 vi.mock("@/hooks/use-quick-terminal-launcher", () => ({ useQuickTerminalLauncher: () => vi.fn() }));
@@ -105,11 +120,14 @@ vi.mock("@/lib/plugins/registry", () => ({
 
 vi.mock("@/hooks/use-nav-availability", () => ({
   useNavAvailability: () => ({
-    "azure-devops": false,
-    github: false,
-    gitlab: false,
-    jira: false,
-    linear: false,
+    availability: {
+      github: false,
+      gitlab: false,
+      jira: false,
+      linear: false,
+    },
+    hideDisabled: false,
+    scopedWorkspaceId: null,
   }),
 }));
 
@@ -230,6 +248,9 @@ function resetAppNavMocks() {
 }
 
 describe("AppNavSheet", () => {
+  beforeEach(resetAppNavMocks);
+  afterEach(cleanup);
+
   // @covers AC-UI-MOBILE-MENU-007.1 AC-UI-MOBILE-MENU-007.2
   it("puts quick actions before local navigation and Settings before Stats", () => {
     verifyMenuOrder();
@@ -242,6 +263,9 @@ describe("AppNavSheet", () => {
     host.rerender(<SectionsHost />);
     expect(screen.queryByRole("button", { name: "Task views" })).toBeNull();
   });
+});
+
+describe("AppNavSheet navigation", () => {
   beforeEach(resetAppNavMocks);
   afterEach(cleanup);
 
@@ -271,6 +295,14 @@ describe("AppNavSheet", () => {
     expect(screen.getByTestId("app-nav-sheet").getAttribute("data-vaul-drawer-direction")).toBe(
       "bottom",
     );
+  });
+
+  it("gives the fixed workspace picker top spacing above the navigation scroller", () => {
+    render(<AppNavSheet />);
+    fireEvent.click(screen.getByTestId(NAV_TRIGGER));
+    expect(
+      screen.getByTestId("mobile-navigation-workspace-section").classList.contains("pt-4"),
+    ).toBe(true);
   });
 
   // @covers AC-UI-MOBILE-MENU-001.2
@@ -312,6 +344,11 @@ describe("AppNavSheet", () => {
 
     expect(screen.getByRole("link", { name: "Home" }).getAttribute("href")).toBe(href);
   });
+});
+
+describe("AppNavSheet workspace actions", () => {
+  beforeEach(resetAppNavMocks);
+  afterEach(cleanup);
 
   it("exposes workspace actions through the shared phone navigation sheet", () => {
     let captured: unknown;
@@ -601,5 +638,70 @@ describe("integration plugin grouping", () => {
     } else {
       expect(links[0].closest('[data-testid="mobile-integrations-section"]')).not.toBeNull();
     }
+  });
+});
+
+// @covers AC-OFFICE-AUTOMATION-RUNS-001.22
+describe("saved-layout automation outcomes", () => {
+  afterEach(() => {
+    cleanup();
+    automationApi.listAutomations.mockReset().mockResolvedValue([]);
+    automationApi.listAutomationSummaries.mockReset().mockResolvedValue([]);
+  });
+  it("saved-layout automation row exposes latest failure through the real activity projection", async () => {
+    automationApi.listAutomations.mockResolvedValue([
+      {
+        id: "failed-automation",
+        workspace_id: "ws-1",
+        name: "Nightly audit",
+        enabled: true,
+        max_concurrent_runs: 1,
+        triggers: [],
+        description: "",
+        workflow_id: "",
+        workflow_step_id: "",
+        agent_profile_id: "",
+        executor_profile_id: "",
+        repository_ids: [],
+        prompt: "",
+        task_title_template: "",
+        last_triggered_at: null,
+        created_at: "2026-11-05T10:00:00Z",
+        updated_at: "2026-11-05T10:00:00Z",
+      } satisfies Automation,
+    ]);
+    automationApi.listAutomationSummaries.mockResolvedValue([
+      {
+        automation_id: "failed-automation",
+        open_runs: 0,
+        last_run: {
+          id: "failed-run",
+          automation_id: "failed-automation",
+          trigger_id: "",
+          trigger_type: "manual",
+          task_id: "",
+          status: "failed",
+          dedup_key: "",
+          trigger_data: {},
+          error_message: "",
+          created_at: "2026-11-05T10:00:00Z",
+        } satisfies AutomationRun,
+      },
+    ]);
+    render(<AppNavSheet />);
+    fireEvent.click(screen.getByTestId(NAV_TRIGGER));
+    fireEvent.click(screen.getByRole("button", { name: "Automations" }));
+    const row = await screen.findByRole("link", { name: "Nightly audit" });
+    await waitFor(() => expect(row.textContent).toContain("Failed"));
+    expect(row.querySelector(".bg-red-500")).not.toBeNull();
+    const description = document.getElementById(row.getAttribute("aria-describedby")!);
+    expect(description?.textContent).toContain("Failed");
+    expect(description?.textContent).not.toContain("Idle");
+    expect(row.closest('[data-testid="mobile-sidebar-layout-navigation"]')).not.toBeNull();
+    expect(row.getAttribute("href")).toBe("/automations/failed-automation");
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(screen.getByTestId(NAV_TRIGGER).getAttribute("aria-expanded")).toBe("false"),
+    );
   });
 });

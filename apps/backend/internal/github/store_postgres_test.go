@@ -118,7 +118,9 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 		WorkspaceID: "ws-1", TaskID: "task-1", RepositoryID: "repo-1", Owner: "acme", Repo: "widget",
 		PRNumber: 42, PRURL: "https://github.com/acme/widget/pull/42", PRTitle: "PostgreSQL parity",
 		HeadBranch: "feature/postgres", BaseBranch: "main", AuthorLogin: "octocat", State: "open",
-		CreatedAt: now,
+		HeadSHA:      "head-postgres",
+		CheckSummary: &CheckSummary{HeadSHA: "head-postgres", Observed: 2, Skipped: 2},
+		CreatedAt:    now,
 	}
 	if err := store.CreateTaskPR(ctx, taskPR); err != nil {
 		t.Fatalf("create task PR: %v", err)
@@ -126,6 +128,9 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 	gotTaskPR, err := store.GetTaskPRByID(ctx, taskPR.ID)
 	if err != nil || gotTaskPR == nil || gotTaskPR.PRNumber != taskPR.PRNumber {
 		t.Fatalf("get task PR = %+v, err %v", gotTaskPR, err)
+	}
+	if gotTaskPR.CheckSummary == nil || gotTaskPR.CheckSummary.Skipped != 2 {
+		t.Fatalf("get task PR check summary = %+v", gotTaskPR.CheckSummary)
 	}
 
 	if err := store.EnsureWorkspaceExecutorDefaults(ctx, "ws-1"); err != nil {
@@ -271,4 +276,47 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 
 func stringPointer(value string) *string {
 	return &value
+}
+
+func TestPostgresTeamManagedSchemaUpgradeAndReplay(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	_, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := database.Exec(`INSERT INTO workspaces (id) VALUES ('legacy')`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.UpsertWorkspaceConnection(ctx, &WorkspaceConnection{WorkspaceID: "legacy", Source: ConnectionSourcePAT, Login: "octocat", GitHubHost: defaultGitHubHost, Status: ConnectionStatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec("ALTER TABLE github_workspace_connections DROP COLUMN team_managed"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected, err := store.GetWorkspaceConnection(ctx, "legacy")
+	if err != nil || protected == nil || protected.TeamManaged {
+		t.Fatalf("legacy authority: %+v, %v", protected, err)
+	}
+	if _, err := database.Exec("UPDATE github_workspace_connections SET team_managed = TRUE"); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(database, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.GetWorkspaceConnection(ctx, "legacy")
+	if err != nil || team == nil || !team.TeamManaged {
+		t.Fatalf("replayed authority: %+v, %v", team, err)
+	}
 }

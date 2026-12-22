@@ -433,7 +433,7 @@ func TestAgentTurnFailedRoutesAutomationOriginsToTerminalFailureOwner(t *testing
 			agentManager := &mockAgentManager{isAgentRunning: true}
 			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
 			t.Cleanup(svc.cancelAllTransientRetries)
-			svc.executor = agentexecutor.NewExecutor(agentManager, repo, testLogger(), agentexecutor.ExecutorConfig{})
+			svc.executor = withTestCapabilities(agentexecutor.NewExecutor(agentManager, repo, testLogger(), agentexecutor.ExecutorConfig{}))
 			messageCreator := &mockMessageCreator{}
 			svc.messageCreator = messageCreator
 			svc.beginPromptAttempt("s-auto", "exec-auto", 9, false)
@@ -513,7 +513,7 @@ func TestAutomationOwnedCapacityFailureBeforeEffectsKeepsReplayPolicy(t *testing
 	agentManager := &mockAgentManager{isAgentRunning: true}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
 	t.Cleanup(svc.cancelAllTransientRetries)
-	svc.executor = agentexecutor.NewExecutor(agentManager, repo, testLogger(), agentexecutor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(agentexecutor.NewExecutor(agentManager, repo, testLogger(), agentexecutor.ExecutorConfig{}))
 	svc.SetAutomationService(&mockAutomationRunService{})
 	svc.beginPromptAttempt("s-auto", "exec-auto", 9, false)
 
@@ -565,7 +565,9 @@ func TestAgentTurnFailedRoutesOfficeTasksToTerminalFailureOwner(t *testing.T) {
 	}
 	_, retryOwned := svc.transientRetries.Load("s-office")
 	require.False(t, retryOwned, "Office failures must not enter interactive retained retry ownership")
+	// Terminal state is published before the detached cleanup worker completes.
 	waitForDynamicSuccessorWorkers(t, svc)
+
 	agentManager.mu.Lock()
 	require.Len(t, agentManager.stopAgentWithReasonArgs, 1,
 		"the terminal failure owner must clean up the Office execution once")

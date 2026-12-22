@@ -1,37 +1,42 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/admission"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // Request types
 
 // TaskRepositoryInput for creating/updating task repositories
 type TaskRepositoryInput struct {
-	CheckoutOptions *models.RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
-	RepositoryID    string                            `json:"repository_id"`
-	BaseBranch      string                            `json:"base_branch"`
-	CheckoutBranch  string                            `json:"checkout_branch,omitempty"`
-	BranchPolicyID  string                            `json:"branch_policy_id,omitempty"`
-	PRNumber        int                               `json:"pr_number,omitempty"` // GitHub PR number when CheckoutBranch is a PR head; persisted into task_repositories.metadata["pr_number"].
-	LocalPath       string                            `json:"local_path,omitempty"`
-	Name            string                            `json:"name,omitempty"`
-	DefaultBranch   string                            `json:"default_branch,omitempty"`
-	GitHubURL       string                            `json:"github_url,omitempty"`
-	RemoteURL       string                            `json:"remote_url,omitempty"`
-	Provider        string                            `json:"provider,omitempty"`
-	ProviderHost    string                            `json:"provider_host,omitempty"`
-	ProviderScope   string                            `json:"provider_scope,omitempty"`
-	ProviderRepoID  string                            `json:"provider_repo_id,omitempty"`
-	ProviderOwner   string                            `json:"provider_owner,omitempty"`
-	ProviderName    string                            `json:"provider_name,omitempty"`
+	CheckoutOptions         *models.RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
+	RepositoryID            string                            `json:"repository_id"`
+	BaseBranch              string                            `json:"base_branch"`
+	CheckoutBranch          string                            `json:"checkout_branch,omitempty"`
+	WorkspaceRelativePath   string                            `json:"-"`
+	Position                int                               `json:"-"`
+	InheritedWorkspaceSlot  bool                              `json:"-"`
+	ReuseOnlyCheckoutBranch bool                              `json:"-"`
+	BranchPolicyID          string                            `json:"branch_policy_id,omitempty"`
+	PRNumber                int                               `json:"pr_number,omitempty"` // GitHub PR number when CheckoutBranch is a PR head; persisted into task_repositories.metadata["pr_number"].
+	LocalPath               string                            `json:"local_path,omitempty"`
+	Name                    string                            `json:"name,omitempty"`
+	DefaultBranch           string                            `json:"default_branch,omitempty"`
+	GitHubURL               string                            `json:"github_url,omitempty"`
+	RemoteURL               string                            `json:"remote_url,omitempty"`
+	Provider                string                            `json:"provider,omitempty"`
+	ProviderHost            string                            `json:"provider_host,omitempty"`
+	ProviderScope           string                            `json:"provider_scope,omitempty"`
+	ProviderRepoID          string                            `json:"provider_repo_id,omitempty"`
+	ProviderOwner           string                            `json:"provider_owner,omitempty"`
+	ProviderName            string                            `json:"provider_name,omitempty"`
+	CheckoutSource          string                            `json:"checkout_source,omitempty"`
+	ExpectedOrigin          string                            `json:"expected_origin,omitempty"`
 
 	// PreserveBaseBranch keeps an effective branch produced after policy
 	// resolution (for example, the branch created by the local fresh-branch
@@ -60,29 +65,38 @@ type TaskRepositoryInput struct {
 	ResolveProviderDefaults bool `json:"-"`
 
 	// TrustedProviderDescriptor is an internal-only marker for a complete
-	// provider descriptor already authorized by the plugin host. It is never
-	// accepted from REST/MCP JSON; callers must still supply every identity and
-	// exact credential-free clone URL field above.
-	//
-	// A descriptor that arrives without this marker uses the normal built-in
-	// resolver. Plugin descriptors must come through the authenticated plugin
-	// Host Tasks.Create path, which sets this marker only after validating the
-	// active plugin's provider ownership and clone origin.
+	// provider descriptor verified by the server-side repository-selection
+	// resolver. It is never accepted from REST, WebSocket, or MCP JSON.
 	TrustedProviderDescriptor bool                           `json:"-"`
 	BranchPolicySnapshot      *models.RepositoryBranchPolicy `json:"-"`
+
+	// BaseBranchSelectionSource records who selected BaseBranch. It is
+	// internal-only so public transports cannot request permissive
+	// repository-default recovery. An empty value is resolved from whether
+	// BaseBranch was supplied; unknown values stay strict.
+	BaseBranchSelectionSource models.BaseBranchSelectionSource `json:"-"`
 }
 
 // CreateTaskRequest contains the data for creating a new task
 type CreateTaskRequest struct {
-	WorkspaceID    string                `json:"workspace_id"`
-	WorkflowID     string                `json:"workflow_id"`
-	WorkflowStepID string                `json:"workflow_step_id"`
-	Title          string                `json:"title"`
-	Description    string                `json:"description"`
-	AutoTitle      bool                  `json:"auto_title,omitempty"`
-	Priority       string                `json:"priority"`
-	State          *v1.TaskState         `json:"state,omitempty"`
-	Repositories   []TaskRepositoryInput `json:"repositories,omitempty"`
+	ExecutionGrade        string `json:"execution_grade,omitempty"`
+	WorkspaceID           string `json:"workspace_id"`
+	AgentProjectID        string `json:"-"`
+	AgentProjectTier      string `json:"-"`
+	AgentProjectProfileID string `json:"-"`
+	agentProjectTask      bool
+	WorkflowID            string                `json:"workflow_id"`
+	WorkflowStepID        string                `json:"workflow_step_id"`
+	Title                 string                `json:"title"`
+	Description           string                `json:"description"`
+	AutoTitle             bool                  `json:"auto_title,omitempty"`
+	Priority              string                `json:"priority"`
+	State                 *v1.TaskState         `json:"state,omitempty"`
+	Repositories          []TaskRepositoryInput `json:"repositories,omitempty"`
+	// WorkspaceSources is presence-aware. A nil pointer preserves legacy
+	// repository/workspace-path behavior; a non-nil pointer, including an empty
+	// slice, is the complete ordered workspace contents selected by the caller.
+	WorkspaceSources *[]WorkspaceSourceInput `json:"workspace_sources,omitempty"`
 	// projectRepositoryDefaults marks the source list read from a root task's
 	// Office project. Only these automatic selections deduplicate aliases after
 	// each source has passed normal repository resolution.
@@ -145,6 +159,9 @@ type CreateTaskRequest struct {
 	// WorkspacePolicy carries the effective policy resolved by an API adapter.
 	// When omitted, CreateTask derives child defaults from the persisted parent.
 	WorkspacePolicy *WorkspacePolicy `json:"-"`
+	// ValidateInheritedWorkspaceRepositorySelection is MCP-owned. The service
+	// runs the read-only check after external-ID lookup and before task insert.
+	ValidateInheritedWorkspaceRepositorySelection bool `json:"-"`
 
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md). Accepted on REST
@@ -160,11 +177,18 @@ type CreateTaskRequest struct {
 	AllowReservedMetadata bool `json:"-"`
 
 	// Office extensions
-	AssigneeAgentProfileID string   `json:"assignee_agent_profile_id,omitempty"`
-	Origin                 string   `json:"origin,omitempty"`
-	ProjectID              string   `json:"project_id,omitempty"`
-	Labels                 string   `json:"labels,omitempty"`
-	BlockedBy              []string `json:"blocked_by,omitempty"`
+	AssigneeAgentProfileID string `json:"assignee_agent_profile_id,omitempty"`
+	Origin                 string `json:"origin,omitempty"`
+	ProjectID              string `json:"project_id,omitempty"`
+	// OfficeDestination marks a create whose destination is the workspace's
+	// canonical Office workflow even when no project_id is supplied. It is
+	// internal-only; public bodies select a project or a Kanban workflow.
+	OfficeDestination bool `json:"-"`
+	// RequireProjectWorkspaceValidation is set by plugin task writes that select a project explicitly.
+	RequireProjectWorkspaceValidation bool     `json:"-"`
+	Labels                            string   `json:"labels,omitempty"`
+	BlockedBy                         []string `json:"blocked_by,omitempty"`
+	RelatedTaskIDs                    []string `json:"related_task_ids,omitempty"`
 
 	// RequireAssigneeAgentProfileValidation opts this request into create-time
 	// validation of AssigneeAgentProfileID (must name an Office agent instance
@@ -197,8 +221,14 @@ type CreateTaskRequest struct {
 
 // UpdateTaskRequest contains the data for updating a task
 type UpdateTaskRequest struct {
+	OfficeEditScope     *models.OfficeTaskEditScope `json:"-"`
+	ExpectedWorkspaceID string                      `json:"-"`
+	ExpectedUpdatedAt   *time.Time                  `json:"-"`
+
+	ExecutionGrade *string                `json:"execution_grade,omitempty"`
 	Title          *string                `json:"title,omitempty"`
 	Description    *string                `json:"description,omitempty"`
+	FlagNote       *string                `json:"flag_note,omitempty"`
 	Priority       *string                `json:"priority,omitempty"`
 	State          *v1.TaskState          `json:"state,omitempty"`
 	WorkflowStepID *string                `json:"workflow_step_id,omitempty"`
@@ -239,6 +269,9 @@ type UpdateWorkflowRequest struct {
 	Description       *string    `json:"description,omitempty"`
 	Prompt            *string    `json:"prompt,omitempty"`
 	AgentProfileID    *string    `json:"agent_profile_id,omitempty"`
+	// AutoApproveForkCI grants this workflow's GitHub Actions fork-run
+	// approval authority. Nil preserves the stored value.
+	AutoApproveForkCI *bool `json:"auto_approve_fork_ci,omitempty"`
 }
 
 // CreateWorkspaceRequest contains the data for creating a new workspace
@@ -328,25 +361,26 @@ type InitializeLocalRepositoryRequest struct {
 
 // UpdateRepositoryRequest contains the data for updating a repository
 type UpdateRepositoryRequest struct {
-	ExpectedUpdatedAt      *time.Time `json:"-"`
-	Name                   *string    `json:"name,omitempty"`
-	SourceType             *string    `json:"source_type,omitempty"`
-	LocalPath              *string    `json:"local_path,omitempty"`
-	Provider               *string    `json:"provider,omitempty"`
-	ProviderRepoID         *string    `json:"provider_repo_id,omitempty"`
-	ProviderHost           *string    `json:"provider_host,omitempty"`
-	ProviderScope          *string    `json:"provider_scope,omitempty"`
-	ProviderOwner          *string    `json:"provider_owner,omitempty"`
-	ProviderName           *string    `json:"provider_name,omitempty"`
-	RemoteURL              *string    `json:"remote_url,omitempty"`
-	DefaultBranch          *string    `json:"default_branch,omitempty"`
-	WorktreeBranchPrefix   *string    `json:"worktree_branch_prefix,omitempty"`
-	WorktreeBranchTemplate *string    `json:"worktree_branch_template,omitempty"`
-	PullBeforeWorktree     *bool      `json:"pull_before_worktree,omitempty"`
-	SetupScript            *string    `json:"setup_script,omitempty"`
-	CleanupScript          *string    `json:"cleanup_script,omitempty"`
-	DevScript              *string    `json:"dev_script,omitempty"`
-	CopyFiles              *string    `json:"copy_files,omitempty"`
+	ExpectedUpdatedAt      *time.Time                      `json:"-"`
+	ObservedIdentity       *models.RepositoryIdentityFence `json:"-"`
+	Name                   *string                         `json:"name,omitempty"`
+	SourceType             *string                         `json:"source_type,omitempty"`
+	LocalPath              *string                         `json:"local_path,omitempty"`
+	Provider               *string                         `json:"provider,omitempty"`
+	ProviderRepoID         *string                         `json:"provider_repo_id,omitempty"`
+	ProviderHost           *string                         `json:"provider_host,omitempty"`
+	ProviderScope          *string                         `json:"provider_scope,omitempty"`
+	ProviderOwner          *string                         `json:"provider_owner,omitempty"`
+	ProviderName           *string                         `json:"provider_name,omitempty"`
+	RemoteURL              *string                         `json:"remote_url,omitempty"`
+	DefaultBranch          *string                         `json:"default_branch,omitempty"`
+	WorktreeBranchPrefix   *string                         `json:"worktree_branch_prefix,omitempty"`
+	WorktreeBranchTemplate *string                         `json:"worktree_branch_template,omitempty"`
+	PullBeforeWorktree     *bool                           `json:"pull_before_worktree,omitempty"`
+	SetupScript            *string                         `json:"setup_script,omitempty"`
+	CleanupScript          *string                         `json:"cleanup_script,omitempty"`
+	DevScript              *string                         `json:"dev_script,omitempty"`
+	CopyFiles              *string                         `json:"copy_files,omitempty"`
 	// SecretBindings uses nil to preserve the current set and a non-nil empty
 	// slice to clear it.
 	SecretBindings *[]RepositorySecretBindingInput `json:"secret_bindings,omitempty"`
@@ -387,14 +421,15 @@ type CreateExecutorProfileRequest struct {
 
 // UpdateExecutorProfileRequest contains the data for updating an executor profile
 type UpdateExecutorProfileRequest struct {
-	OwnerUserID       models.OptionalOwner   `json:"owner_user_id,omitzero"`
-	Name              *string                `json:"name,omitempty"`
-	McpPolicy         *string                `json:"mcp_policy,omitempty"`
-	Config            map[string]string      `json:"config,omitempty"`
-	PrepareScript     *string                `json:"prepare_script,omitempty"`
-	CleanupScript     *string                `json:"cleanup_script,omitempty"`
-	EnvVars           []models.ProfileEnvVar `json:"env_vars,omitempty"`
-	ExpectedUpdatedAt *time.Time             `json:"-"`
+	OwnerUserID                   models.OptionalOwner   `json:"owner_user_id,omitzero"`
+	Name                          *string                `json:"name,omitempty"`
+	McpPolicy                     *string                `json:"mcp_policy,omitempty"`
+	Config                        map[string]string      `json:"config,omitempty"`
+	PrepareScript                 *string                `json:"prepare_script,omitempty"`
+	CleanupScript                 *string                `json:"cleanup_script,omitempty"`
+	EnvVars                       []models.ProfileEnvVar `json:"env_vars,omitempty"`
+	RemovedWorkspaceSecretSlotIDs []string               `json:"removed_workspace_secret_slot_ids,omitempty"`
+	ExpectedUpdatedAt             *time.Time             `json:"-"`
 }
 
 // CreateEnvironmentRequest contains the data for creating an environment
@@ -460,6 +495,8 @@ type CreateMessageRequest struct {
 	RequestsInput         bool                                 `json:"requests_input,omitempty"`
 	Type                  string                               `json:"type,omitempty"`
 	Metadata              map[string]interface{}               `json:"metadata,omitempty"`
+	TurnOriginStreamID    string                               `json:"-"`
+	TurnOriginSequence    uint64                               `json:"-"`
 	PlanCommentRefs       []models.TaskPlanCommentRef          `json:"plan_comment_refs,omitempty"`
 	PreviewFeedbackRefs   []models.TaskPreviewFeedbackRef      `json:"preview_feedback_refs,omitempty"`
 	RequirePrimarySession bool                                 `json:"require_primary_session,omitempty"`

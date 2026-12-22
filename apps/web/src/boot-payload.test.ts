@@ -323,5 +323,46 @@ describe("loadBootPayload", () => {
       expect.stringContaining("/api/v1/app-state?path=%2F%3FworkspaceId%3Dws-1"),
       expect.objectContaining({ cache: "no-store", credentials: "include" }),
     );
+    const requestedUrl = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(requestedUrl.searchParams.get("view")).toBe("summary");
   });
+});
+
+it("retains complete provider boot metadata without treating facets or malformed identities as complete groupings", () => {
+  const provider = { reference: "plugin:acme:labels", label: "Tag", generation: "install-1" };
+  const win = {
+    __KANDEV_BOOT_PAYLOAD__: {
+      sidebarGroupings: [
+        provider,
+        { ...provider, reference: "facet:acme:labels" },
+        { ...provider, reference: "plugin:acme:../labels" },
+        { ...provider, reference: "plugin:other:labels", generation: "" },
+      ],
+    },
+  } as unknown as Window;
+  expect(readBootPayload(win).sidebarGroupings).toEqual([provider]);
+});
+
+it("preserves validated file viewer declarations during boot", () => {
+  const declaration = { id: "stl", title: "STL", extensions: ["stl"] };
+  const win = {
+    __KANDEV_BOOT_PAYLOAD__: {
+      plugins: [
+        {
+          id: "viewer",
+          name: "Viewer",
+          bundleUrl: "/bundle",
+          fileViewers: [
+            { ...declaration, readMode: "range" },
+            { ...declaration, readMode: "bad" },
+            { id: "bad", title: "Bad", extensions: [null, "*"] },
+            null,
+          ],
+        },
+      ],
+    },
+  } as unknown as Window;
+  expect(readBootPayload(win).plugins?.[0].fileViewers).toEqual([
+    { ...declaration, read_mode: "range" },
+  ]);
 });

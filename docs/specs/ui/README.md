@@ -27,6 +27,9 @@ The reusable settings manual-save interaction belongs here. Its
 and contributor draft registration; domain components retain payload and
 persistence ownership under ADR 0046.
 
+UI owns [Mermaid rendering](requirements/mermaid-rendering.md), including
+[edge label normalization](system-design/mermaid-edge-labels.md) shared by chat and task plans.
+
 ## Related
 
 - [Platform](../platform/README.md)

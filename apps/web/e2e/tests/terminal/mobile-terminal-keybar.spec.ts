@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId} (task-keyed). File name starts with "mobile-" so it
 // runs on the mobile-chrome Playwright project (Pixel 5 emulation).
 //
@@ -392,7 +393,6 @@ test.describe("Mobile terminal key-bar — user flows", () => {
     // Default panel (chat) — hidden.
     await expect(keybar.root).not.toBeVisible();
 
-    const mobileNavigation = testPage.getByTestId("session-mobile-bottom-nav");
     const panels = [
       {
         buttonName: "Files",
@@ -408,13 +408,14 @@ test.describe("Mobile terminal key-bar — user flows", () => {
       },
     ] as const;
     for (const panel of panels) {
-      await mobileNavigation.getByRole("button", { name: panel.buttonName }).tap();
+      await switchMobileTaskView(testPage, panel.buttonName);
       await expect(panel.content).toBeVisible({ timeout: 10_000 });
       await expect(keybar.root).not.toBeVisible();
     }
   });
 
-  test("user navigates command history with the ↑ button", async ({
+  // @covers AC-CLI-MOBILE-PASSTHROUGH-NAV-001.11
+  test("user navigates command history with the ↑ and Enter buttons", async ({
     testPage,
     apiClient,
     seedData,
@@ -425,11 +426,12 @@ test.describe("Mobile terminal key-bar — user flows", () => {
 
     const keybar = new MobileTerminalKeybarPage(testPage);
     await expect(keybar.root).toBeVisible({ timeout: 10_000 });
+    await expect(keybar.root.getByTestId("keybar-scroll-cue")).toBeVisible();
     await waitForShellReady(testPage);
     await focusTerminalForTyping(testPage);
     await startReadlineShell(testPage);
     await testPage.keyboard.type("echo HISTORY_PROBE_782");
-    await testPage.keyboard.press("Enter");
+    await keybar.tap("enter");
     const lines = async () =>
       (await readTerminalBuffer(testPage)).split("\n").map((line) => line.trim());
     await expect.poll(lines).toContain("HISTORY_PROBE_782");

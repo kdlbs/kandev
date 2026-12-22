@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+
+	"github.com/stretchr/testify/require"
 
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 )
@@ -56,6 +59,160 @@ func TestCreateOwnedDirectoryLinkRejectsCollision(t *testing.T) {
 	}
 	if _, err := CreateOwnedDirectoryLink(root, "source", target); err == nil {
 		t.Fatal("CreateOwnedDirectoryLink succeeded for collision")
+	}
+}
+
+func TestDirectoryLinkBatchContention(test *testing.T) {
+	for _, different := range []bool{false, true} {
+		synctest.Test(test, func(test *testing.T) {
+			root, target := canonicalTempDir(test), canonicalTempDir(test)
+			link := DirectoryLink{Root: root, Name: "shared", Target: target}
+			entry := filepath.Join(root, link.Name)
+			release, err := acquireWorktreeTargetPath(test.Context(), entry)
+			require.NoError(test, err)
+			defer release()
+			result := make(chan error, 1)
+			go func() { result <- CreateDirectoryLinks([]DirectoryLink{link}) }()
+			synctest.Wait()
+			if different {
+				target = canonicalTempDir(test)
+			}
+			require.NoError(test, createPlatformDirectoryLink(target, entry))
+			before, err := os.Lstat(entry)
+			require.NoError(test, err)
+			release()
+			if different {
+				require.Error(test, <-result)
+			} else {
+				require.NoError(test, <-result)
+			}
+			after, err := os.Lstat(entry)
+			require.NoError(test, err)
+			require.True(test, os.SameFile(before, after))
+			_, err = CreateOwnedDirectoryLink(root, link.Name, target)
+			require.Error(test, err)
+		})
+	}
+}
+
+func TestDirectoryLinkBatchRollback(test *testing.T) {
+	root, target := canonicalTempDir(test), canonicalTempDir(test)
+	shared := DirectoryLink{Root: root, Name: "existing", Target: target}
+	created := DirectoryLink{Root: root, Name: "new", Target: target}
+	conflict := DirectoryLink{Root: root, Name: "occupied", Target: target}
+	seedOwnedDirectoryLink(test, root, shared.Name, target)
+	require.NoError(test, os.Mkdir(filepath.Join(root, conflict.Name), 0o755))
+	err := CreateDirectoryLinks([]DirectoryLink{shared, created, conflict})
+	require.ErrorContains(test, err, conflict.Name)
+	matches, err := linkTargetsRoot(target, filepath.Join(root, shared.Name))
+	require.NoError(test, err)
+	require.True(test, matches)
+	_, err = os.Lstat(filepath.Join(root, created.Name))
+	require.ErrorIs(test, err, os.ErrNotExist)
+}
+
+func TestDirectoryLinkBatchDoesNotPublishOverUserLink(test *testing.T) {
+	root, target := canonicalTempDir(test), canonicalTempDir(test)
+	path := filepath.Join(root, "shared")
+	seedOwnedDirectoryLink(test, root, "shared", canonicalTempDir(test))
+	before, err := os.Lstat(path)
+	require.NoError(test, err)
+	_, err = publishDirectoryLink(root, path, target)
+	require.Error(test, err)
+	after, err := os.Lstat(path)
+	require.NoError(test, err)
+	require.True(test, os.SameFile(before, after))
+	entries, err := os.ReadDir(root)
+	require.NoError(test, err)
+	require.Len(test, entries, 1)
+}
+
+func TestDirectoryLinkBatchCaseVariants(test *testing.T) {
+	root, target := canonicalTempDir(test), canonicalTempDir(test)
+	first := DirectoryLink{Root: root, Name: "shared", Target: target}
+	second := DirectoryLink{Root: root, Name: "SHARED", Target: target}
+	seedOwnedDirectoryLink(test, root, first.Name, target)
+	upper := filepath.Join(root, second.Name)
+	if IsDirectoryLink(upper) {
+		require.ErrorContains(test, CreateDirectoryLinks([]DirectoryLink{first, second}), "duplicate")
+	} else {
+		second.Target = canonicalTempDir(test)
+		require.NoError(test, CreateDirectoryLinks([]DirectoryLink{first, second}))
+	}
+	for _, link := range []DirectoryLink{first, second} {
+		matches, err := linkTargetsRoot(link.Target, filepath.Join(root, link.Name))
+		require.NoError(test, err)
+		require.True(test, matches)
+	}
+}
+
+func TestDirectoryLinkCleanupSharesCaseVariantLock(test *testing.T) {
+	synctest.Test(test, func(test *testing.T) {
+		root, target := canonicalTempDir(test), canonicalTempDir(test)
+		release, err := lockTaskDirectoryWorktrees(test.Context(), []*Worktree{
+			{Path: filepath.Join(root, "shared")}, {Path: filepath.Join(root, "SHARED")},
+		})
+		require.NoError(test, err)
+		result := make(chan error, 1)
+		go func() {
+			_, err := CreateOwnedDirectoryLink(root, "Shared", target)
+			result <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			release()
+			test.Fatalf("writer returned while cleanup held the lock: %v", err)
+		default:
+		}
+		release()
+		require.NoError(test, <-result)
+	})
+}
+
+func TestDirectoryLinkBatchHoldsLockThroughRollback(test *testing.T) {
+	for _, replace := range []bool{false, true} {
+		synctest.Test(test, func(test *testing.T) {
+			root, target := canonicalTempDir(test), canonicalTempDir(test)
+			shared := DirectoryLink{Root: root, Name: "one", Target: target}
+			blocked := DirectoryLink{Root: root, Name: "two", Target: target}
+			path := filepath.Join(root, shared.Name)
+			conflict := filepath.Join(root, blocked.Name)
+			release, err := acquireWorktreeTargetPath(test.Context(), conflict)
+			require.NoError(test, err)
+			defer release()
+			first, second := make(chan error, 1), make(chan error, 1)
+			go func() { first <- CreateDirectoryLinks([]DirectoryLink{blocked, shared}) }()
+			synctest.Wait()
+			require.True(test, IsDirectoryLink(path))
+			follower := shared
+			if !replace && IsDirectoryLink(filepath.Join(root, strings.ToUpper(shared.Name))) {
+				follower.Name = strings.ToUpper(shared.Name)
+			}
+			go func() { second <- CreateDirectoryLinks([]DirectoryLink{follower}) }()
+			synctest.Wait()
+			select {
+			case result := <-second:
+				test.Fatalf("second batch returned before rollback: %v", result)
+			default:
+			}
+			if replace {
+				target = canonicalTempDir(test)
+				require.NoError(test, os.Rename(path, path+"-old"))
+				require.NoError(test, createPlatformDirectoryLink(target, path))
+			}
+			require.NoError(test, os.Mkdir(conflict, 0o755))
+			release()
+			require.ErrorContains(test, <-first, blocked.Name)
+			if replace {
+				require.Error(test, <-second)
+			} else {
+				require.NoError(test, <-second)
+			}
+			matches, err := linkTargetsRoot(target, path)
+			require.NoError(test, err)
+			require.True(test, matches)
+		})
 	}
 }
 
@@ -213,6 +370,27 @@ func TestEnsureOwnedDirectoryLinkRepointsOwnedLinkOnMismatch(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(result.Path, "live.txt")); err != nil || string(got) != "two" {
 		t.Fatalf("read through repointed link = %q, %v", got, err)
+	}
+}
+
+func TestEnsureOwnedDirectoryLinkRepointsDanglingOwnedLink(t *testing.T) {
+	root, owner := filepath.Join(canonicalTempDir(t), "tasks", "task-1"), testOwnedDirectoryLinkOwner()
+	prior, target := t.TempDir(), t.TempDir()
+	seedOwnedDirectoryLink(t, root, "api", prior)
+	writeOwnershipMarker(t, root, owner)
+	if err := os.RemoveAll(prior); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "live.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := EnsureOwnedDirectoryLink(root, "api", target, owner)
+	if err != nil {
+		t.Fatalf("EnsureOwnedDirectoryLink repoint dangling link: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(result.Path, "live.txt")); err != nil || string(got) != "new" {
+		t.Fatalf("read through repaired link = %q, %v", got, err)
 	}
 }
 
@@ -406,5 +584,30 @@ func TestEnsureOwnedDirectoryLinkRejectsNonLinkEntry(t *testing.T) {
 	}
 	if got, err := os.ReadFile(file); err != nil || string(got) != "keep" {
 		t.Fatalf("non-link file was disturbed = %q, %v", got, err)
+	}
+}
+
+func TestPreparationRootAcceptsFlatLayoutUnderSymlinkedAncestor(t *testing.T) {
+	root := canonicalTempDir(t)
+	realParent := filepath.Join(root, "actual")
+	if err := os.Mkdir(realParent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(realParent, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	base := filepath.Join(alias, "tasks")
+	manager, err := NewManager(Config{Enabled: true, TasksBasePath: base}, nil, newTestLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(base, "task")
+	got, err := manager.PreparationRoot("task")
+	if err != nil || got != want {
+		t.Fatalf("preparation root = %q, %v; want %q", got, err, want)
+	}
+	if _, err := manager.PreparationRoot("../outside"); err == nil {
+		t.Fatal("preparation root accepted an escaping name")
 	}
 }

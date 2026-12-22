@@ -437,6 +437,10 @@ A timeout cancels Claude execution without a success fallback. Approval expirati
 Revert a performance candidate that loses coverage or exceeds its measured budget.
 Runner rollback follows the existing external-runner design and affects new jobs only.
 
+### Managed E2E fixture selection
+
+For REQ-PLATFORM-CI-PERFORMANCE-003, share one artifact decision between the managed host and Docker build paths and Playwright global setup. Use the resolved selection before sharding and an audited fixture dependency set. Omit a fixture only for proven independent cases. Default to the full set for unknown selections, dynamic dependencies, raw runs without selection evidence and full suites. Preserve freshness checks and prevent arbitrary environment flags from bypassing prerequisites. Compare selected test IDs and actual build targets with and without caches.
+
 ## Related decisions and plans
 
 - [External-runner decision](../../../decisions/2026-09-06-opt-in-external-e2e-runners.md)

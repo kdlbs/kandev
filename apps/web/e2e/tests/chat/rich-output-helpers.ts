@@ -1,13 +1,60 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import type { WsWatcher } from "../../helpers/causal-waits";
 
 export const RICH_OUTPUT_FILE = "rich-output-report.txt";
 export const RICH_OUTPUT_FILE_CONTENT = "RICH_OUTPUT_FILE_PREVIEW\nchecks=38\nfailures=0\n";
+export const RICH_OUTPUT_FILE_UPDATED_CONTENT =
+  "RICH_OUTPUT_FILE_PREVIEW_UPDATED\nchecks=99\nfailures=0\n";
 export const RICH_OUTPUT_IMAGE = "rich-output-image.PNG";
+
+export async function reopenRichOutputPreviewWithCurrentContents({
+  card,
+  repositoryPath,
+  watcher,
+  touch,
+}: {
+  card: Locator;
+  repositoryPath: string;
+  watcher: WsWatcher;
+  touch: boolean;
+}): Promise<void> {
+  const filePath = path.join(repositoryPath, RICH_OUTPUT_FILE);
+  const originalContent = fs.readFileSync(filePath, "utf8");
+  const toggle = card.getByTestId("rich-output-file-preview-toggle");
+  const activate = () => (touch ? toggle.tap() : toggle.click());
+
+  try {
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await Promise.all([
+      watcher.waitForResponse("workspace.file.get", {
+        requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,
+      }),
+      activate(),
+    ]);
+    await expect(card).toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
+
+    await activate();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(card).not.toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
+    fs.writeFileSync(filePath, RICH_OUTPUT_FILE_UPDATED_CONTENT);
+
+    await Promise.all([
+      watcher.waitForResponse("workspace.file.get", {
+        requestWhere: (payload) => payload.path === RICH_OUTPUT_FILE,
+      }),
+      activate(),
+    ]);
+    await expect(card).toContainText(RICH_OUTPUT_FILE_UPDATED_CONTENT.trim());
+    await expect(card).not.toContainText(RICH_OUTPUT_FILE_CONTENT.trim());
+  } finally {
+    fs.writeFileSync(filePath, originalContent);
+  }
+}
 
 export function seedRichOutputImage(repositoryPath: string) {
   fs.copyFileSync(
@@ -341,4 +388,64 @@ export async function seedRichOutputSuccessMessage(
       },
     },
   });
+}
+
+export async function checkRichDiffPreview(page: Page, apiClient: ApiClient, seedData: SeedData) {
+  const filename = "comparison.patch";
+  const context = Array.from({ length: 727 }, (_, n) =>
+    n === 25 ? " " + "x".repeat(500) : " line " + n,
+  );
+  fs.writeFileSync(
+    path.join(seedData.repositoryPath, filename),
+    ["--- a", "+++ b", "@@ -1,729 +1,728 @@", "-old", "-extra", "+new", ...context].join("\n"),
+  );
+  const session = await seedRichOutputTask({
+    page,
+    apiClient,
+    seedData,
+    title: "Diff preview",
+    payload: {
+      version: 2,
+      catalog_version: 1,
+      title: "Comparison",
+      spec: {
+        root: "file",
+        elements: {
+          file: {
+            type: "FilePreview",
+            props: { path: filename },
+            children: [],
+          },
+        },
+      },
+    },
+  });
+  const card = session.activeChat().getByTestId("rich-output-file");
+  await expect(card.getByTestId("rich-output-file-preview-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const side = card.getByRole("button", { name: "Side by side" });
+  await expect(side).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("row").filter({ hasText: "-old" })).toContainText("+new");
+  await expect(card.getByRole("columnheader", { name: "Before" })).toBeVisible();
+  await expect(
+    card.getByRole("row").filter({ hasText: "-extra" }).getByRole("cell").nth(1),
+  ).toBeEmpty();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card.getByRole("button", { name: "Next", exact: true }).click();
+  await card.getByRole("button", { name: "Unified", exact: true }).press("Enter");
+  await expect(card.getByText("line 119", { exact: true })).toHaveCount(1);
+  await side.click();
+  await expect(card.getByText("line 119", { exact: true })).toHaveCount(2);
+  const next = card.getByRole("button", { name: "Next", exact: true });
+  for (let pageNumber = 2; pageNumber <= 7; pageNumber++) await next.click();
+  await expect(card.getByText("line 726", { exact: true })).toHaveCount(2);
+  await expect(next).toBeDisabled();
+  const toggle = card.getByTestId("rich-output-file-preview-toggle");
+  await toggle.click();
+  await toggle.click();
+  await expect(side).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByText("-old", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }

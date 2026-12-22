@@ -18,7 +18,10 @@ func TestTaskSessionSummaryProjectionPreservesCompactFieldsAndErrorClearing(t *t
 		ExecutorProfileID: "executor-profile-dto", EnvironmentID: "environment-dto",
 		RepositoryID: "repository-dto", RepositoryPath: "/repo/task", BaseBranch: "main",
 		BaseCommitSHA: "abc123", WorkspacePath: "/workspace/task", State: models.TaskSessionStateFailed,
-		ErrorMessage: "launch failed", Metadata: map[string]interface{}{models.SessionMetaKeyLastAgentError: nil},
+		ErrorMessage: "launch failed", Metadata: map[string]interface{}{
+			models.SessionMetaKeyLastAgentError:      nil,
+			models.SessionMetaKeyWorkflowReplacement: true,
+		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPrimary: true,
 		ReviewStatus: models.ReviewStatusPending, LastReadMessageID: "message-dto",
 		Worktrees: []*models.TaskEnvironmentRepo{{
@@ -50,7 +53,39 @@ func TestTaskSessionSummaryProjectionPreservesCompactFieldsAndErrorClearing(t *t
 	if value, exists := metadata[models.SessionMetaKeyLastAgentError]; !exists || value != nil {
 		t.Fatalf("last_agent_error = %#v, present=%v; want explicit null to clear a retained error", value, exists)
 	}
-	if len(metadata) != 1 {
+	if metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("workflow_replacement = %#v, want true", metadata[models.SessionMetaKeyWorkflowReplacement])
+	}
+	if len(metadata) != 2 {
 		t.Fatalf("metadata contains unrelated keys: %v", metadata)
+	}
+}
+
+func TestTaskSessionExecutorProfileNameProjection(t *testing.T) {
+	session := &models.TaskSession{
+		ID: "session-environment-label", TaskID: "task-environment-label",
+		ExecutorSnapshot: map[string]interface{}{
+			"executor_name":         "K8s",
+			"executor_profile_name": "Dev",
+		},
+	}
+
+	for name, value := range map[string]interface{}{
+		"session": FromTaskSession(session),
+		"summary": FromTaskSessionSummary(session),
+	} {
+		t.Run(name, func(t *testing.T) {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				t.Fatalf("marshal %s: %v", name, err)
+			}
+			var payload map[string]interface{}
+			if err := json.Unmarshal(encoded, &payload); err != nil {
+				t.Fatalf("decode %s: %v", name, err)
+			}
+			if payload["executor_name"] != "K8s" || payload["executor_profile_name"] != "Dev" {
+				t.Fatalf("environment label projection = %#v, want K8s · Dev", payload)
+			}
+		})
 	}
 }

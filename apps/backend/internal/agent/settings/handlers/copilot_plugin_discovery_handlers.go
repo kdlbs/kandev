@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"net/http"
 	"strings"
 
@@ -38,6 +39,8 @@ func (h *Handlers) httpDiscoverCopilotPlugins(c *gin.Context) {
 
 func writePluginDiscoveryError(c *gin.Context, h *Handlers, err error) {
 	switch {
+	case policy.ErrorCode(err) != "":
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
 	case errors.Is(err, controller.ErrAgentNotFound), errors.Is(err, controller.ErrProfileDiscoveryMissing):
 		c.JSON(http.StatusNotFound, gin.H{"error": "plugin discovery target not found"})
 	case errors.Is(err, controller.ErrInvalidProfileDiscovery):

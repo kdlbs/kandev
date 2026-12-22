@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -87,10 +88,7 @@ export async function openHistoryRegression(
   await session.waitForLoad();
   await session.waitForChatIdle();
   if (mobile) {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .click();
+    await switchMobileTaskView(page, /Changes$/);
   } else {
     await session.clickTab("Changes");
   }
@@ -249,7 +247,7 @@ export async function measurePRSectionGeometry(page: Page) {
 }
 
 export async function expectRepositoryToggleTouchTarget(page: Page, repositoryName: string) {
-  const toggle = page.getByTestId("commits-repo-header").filter({ hasText: repositoryName });
+  const toggle = page.getByTestId("changes-repo-header").filter({ hasText: repositoryName });
   await expect(toggle).toBeVisible();
   await expectTouchControl(toggle);
   await expect

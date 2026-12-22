@@ -656,6 +656,200 @@ func TestDeleteInstance_FailureModes(t *testing.T) {
 	}
 }
 
+func TestReclaimIdleInstanceRequiresAuthenticatedEvidence(t *testing.T) {
+	t.Run("already absent", func(t *testing.T) {
+		var methods []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"instance not found"}`))
+		}))
+		t.Cleanup(srv.Close)
+		if err := newTestControlClient(t, srv).ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+			t.Fatalf("ReclaimIdleInstance: %v", err)
+		}
+		if len(methods) != 1 || methods[0] != "GET /api/v1/instances/inst-9" {
+			t.Fatalf("requests = %v, want only an authenticated existence check", methods)
+		}
+	})
+
+	t.Run("owner mismatch", func(t *testing.T) {
+		var methods []string
+		var ownerPayload map[string]string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			if err := json.NewDecoder(r.Body).Decode(&ownerPayload); err != nil {
+				t.Errorf("decode owner-scoped reclaim request: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"error":"instance owner does not match"}`))
+		}))
+		t.Cleanup(srv.Close)
+		err := newTestControlClient(t, srv).ReclaimIdleInstanceForOwner(
+			context.Background(), "inst-9", "expected-session", "task-9",
+		)
+		if err == nil || !strings.Contains(err.Error(), "instance owner does not match") {
+			t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want owner mismatch", err)
+		}
+		if len(methods) != 1 || methods[0] != "POST /api/v1/instances/inst-9/reclaim-owner" {
+			t.Fatalf("requests = %v, want one owner-scoped reclaim POST", methods)
+		}
+		if ownerPayload["session_id"] != "expected-session" || ownerPayload["task_id"] != "task-9" {
+			t.Fatalf("owner-scoped reclaim payload = %v, want exact task and session", ownerPayload)
+		}
+	})
+
+	t.Run("unsupported route with live instance", func(t *testing.T) {
+		var methods []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method+" "+r.URL.Path)
+			if r.Method == http.MethodPost {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","status":"running"}`))
+		}))
+		t.Cleanup(srv.Close)
+		err := newTestControlClient(t, srv).ReclaimIdleInstance(context.Background(), "inst-9")
+		if err == nil || !strings.Contains(err.Error(), "does not support idle instance reclaim") {
+			t.Fatalf("ReclaimIdleInstance error = %v, want unsupported-peer error", err)
+		}
+		want := []string{
+			"GET /api/v1/instances/inst-9",
+			"POST /api/v1/instances/inst-9/reclaim",
+			"GET /api/v1/instances/inst-9",
+		}
+		if fmt.Sprint(methods) != fmt.Sprint(want) {
+			t.Fatalf("requests = %v, want %v", methods, want)
+		}
+	})
+
+	t.Run("instance disappeared during unsupported request", func(t *testing.T) {
+		var exists = true
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				exists = false
+				http.NotFound(w, r)
+				return
+			}
+			if !exists {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":"instance not found"}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","status":"stopping"}`))
+		}))
+		t.Cleanup(server.Close)
+		if err := newTestControlClient(t, server).ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+			t.Fatalf("ReclaimIdleInstance after disappearance: %v", err)
+		}
+	})
+}
+
+func TestReclaimIdleInstanceForOwnerUsesOwnerScopedAdmission(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/instances/inst-9/reclaim-owner" {
+			http.NotFound(w, r)
+			return
+		}
+		var owner struct {
+			SessionID string `json:"session_id"`
+			TaskID    string `json:"task_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&owner); err != nil {
+			t.Errorf("decode owner-scoped reclaim: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if owner.SessionID != "session-9" || owner.TaskID != "task-9" {
+			t.Errorf("owner = %+v, want session-9/task-9", owner)
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err != nil {
+		t.Fatalf("ReclaimIdleInstanceForOwner: %v", err)
+	}
+	want := []string{"POST /api/v1/instances/inst-9/reclaim-owner"}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want one owner-scoped admission request %v", requests, want)
+	}
+}
+
+func TestReclaimIdleInstanceForOwnerDoesNotFallBackToLegacyRoute(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","session_id":"session-9","task_id":"task-9"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err == nil || !strings.Contains(err.Error(), "does not support idle instance reclaim") {
+		t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want unsupported owner-scoped route", err)
+	}
+	want := []string{
+		"POST /api/v1/instances/inst-9/reclaim-owner",
+		"GET /api/v1/instances/inst-9",
+	}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want no POST to legacy reclaim route: %v", requests, want)
+	}
+}
+
+func TestReclaimIdleInstanceRetriesAfterLostResponse(t *testing.T) {
+	transport := &lostReclaimResponseTransport{exists: true}
+	client := NewControlClient("agentctl.test", 80, newTestLogger())
+	client.httpClient = &http.Client{Transport: transport}
+	if err := client.ReclaimIdleInstance(context.Background(), "inst-9"); err == nil {
+		t.Fatal("first ReclaimIdleInstance error = nil, want lost response")
+	}
+	if err := client.ReclaimIdleInstance(context.Background(), "inst-9"); err != nil {
+		t.Fatalf("retry after lost response: %v", err)
+	}
+	if transport.posts != 2 {
+		t.Fatalf("reclaim POSTs = %d, want 2", transport.posts)
+	}
+}
+
+type lostReclaimResponseTransport struct {
+	exists bool
+	posts  int
+}
+
+func (t *lostReclaimResponseTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodGet {
+		if !t.exists {
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(`{"error":"instance not found"}`)), Header: make(http.Header), Request: req}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"inst-9","status":"stopping"}`)), Header: make(http.Header), Request: req}, nil
+	}
+	t.posts++
+	if t.posts == 1 {
+		return nil, errors.New("reclaim response lost")
+	}
+	t.exists = false
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header), Request: req}, nil
+}
+
 func TestGetInstance_DecodesEveryField(t *testing.T) {
 	srv, got := captureServer(t, jsonResponder(http.StatusOK, `{
 		"id":"inst-3","port":40001,"status":"running",
@@ -721,7 +915,8 @@ func TestGetInstance_FailureModes(t *testing.T) {
 		body    string
 		wantErr string
 	}{
-		{"not found", http.StatusNotFound, `{}`, `instance not found: "inst-3"`},
+		{"not found", http.StatusNotFound, `{"error":"instance not found"}`, `instance not found: "inst-3"`},
+		{"unrecognized 404", http.StatusNotFound, `404 page not found`, `instance not found: "inst-3"`},
 		{"other status", http.StatusInternalServerError, `{}`, "failed to get instance: status 500"},
 		{"malformed body", http.StatusOK, `{"id":`, "failed to decode response"},
 	}
@@ -739,6 +934,35 @@ func TestGetInstance_FailureModes(t *testing.T) {
 			}
 			if info != nil {
 				t.Errorf("info = %+v, want nil on failure", info)
+			}
+		})
+	}
+}
+
+func TestGetInstanceExact_RequiresExplicitNotFoundResponse(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantNotFound bool
+	}{
+		{"explicit absence", `{"error":"instance not found"}`, true},
+		{"generic 404", `404 page not found`, false},
+		{"unrecognized error", `{"error":"route not found"}`, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(jsonResponder(http.StatusNotFound, tc.body))
+			t.Cleanup(srv.Close)
+
+			info, err := newTestControlClient(t, srv).GetInstanceExact(context.Background(), "inst-3")
+			if err == nil {
+				t.Fatal("GetInstanceExact returned no error for a 404 response")
+			}
+			if errors.Is(err, ErrInstanceNotFound) != tc.wantNotFound {
+				t.Fatalf("not-found classification = %t, want %t (error: %v)", errors.Is(err, ErrInstanceNotFound), tc.wantNotFound, err)
+			}
+			if info != nil {
+				t.Fatalf("info = %+v, want nil on failure", info)
 			}
 		})
 	}
@@ -823,29 +1047,4 @@ func TestClaimOwnership_SuccessReturnsNilError(t *testing.T) {
 	if err := newTestControlClient(t, srv).ClaimOwnership(context.Background()); err != nil {
 		t.Fatalf("ClaimOwnership() error = %v, want nil", err)
 	}
-}
-
-func TestHandshake_OnlyAForbiddenReplyIsARejection(t *testing.T) {
-	for status, rejected := range map[int]bool{
-		http.StatusForbidden: true, http.StatusBadGateway: false, http.StatusInternalServerError: false,
-	} {
-		srv := httptest.NewServer(jsonResponder(status, `{"error":"invalid or already-consumed nonce"}`))
-		c := newTestControlClient(t, srv)
-		_, err := c.Handshake(context.Background(), "n")
-		srv.Close()
-		if err == nil || errors.Is(err, ErrHandshakeRejected) != rejected {
-			t.Fatalf("status %d: error = %v, rejected = %v, want rejected = %v", status, err, errors.Is(err, ErrHandshakeRejected), rejected)
-		}
-	}
-	srv := httptest.NewServer(jsonResponder(http.StatusForbidden, `{}`))
-	defer srv.Close()
-	if _, err := newTestControlClient(t, srv).Handshake(canceledContext(), "n"); errors.Is(err, ErrHandshakeRejected) {
-		t.Fatal("a canceled handshake was reported as a rejection")
-	}
-}
-
-func canceledContext() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
 }

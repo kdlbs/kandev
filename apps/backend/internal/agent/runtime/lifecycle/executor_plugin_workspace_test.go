@@ -183,7 +183,7 @@ func TestRecoveredInstanceMustReportTheRecordedWorkspace(t *testing.T) {
 		runtime.recoveredAgentctlInfoReader = func(context.Context, agentctl.ConnectionLeaseResolver, *logger.Logger, string, string) (*agentctl.InstanceInfo, error) {
 			return &agentctl.InstanceInfo{ID: "execution-1", TaskID: "task-1", SessionID: "session-1", Port: testPluginExecutorInstancePort, WorkspacePath: path}, nil
 		}
-		_, err := runtime.readRecoveredAgentctlInstance(context.Background(), record, state)
+		_, err := runtime.readRecoveredAgentctlInstance(context.Background(), record, state, record.AgentExecutionID, record.TransientAuthToken)
 		if (err == nil) != ok {
 			t.Errorf("reported workspace %q: error = %v, want ok=%v", path, err, ok)
 		}

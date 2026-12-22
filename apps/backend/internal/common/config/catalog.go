@@ -54,9 +54,15 @@ const (
 	officeGateFailureThresholdKey      = "office.gateFailureThreshold"
 )
 
+const (
+	catalogBackendOwner   = "backend"
+	catalogInternalWiring = "internal wiring"
+	catalogPackaging      = "packaging"
+)
+
 var startupCatalog = []CatalogEntry{
 	{Key: "homeDir", EnvVars: []string{"KANDEV_HOME_DIR"}, Owner: "common/config", Default: "~/.kandev"},
-	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: "backend", Default: "0.0.0.0"},
+	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: catalogBackendOwner, Default: defaultServerHost, Description: "Official containers and Kandev-managed services default to 0.0.0.0."},
 	{Key: "server.port", EnvVars: []string{"KANDEV_SERVER_PORT", "KANDEV_BACKEND_PORT", "KANDEV_PORT"}, Owner: "launcher/backend", Default: "38429"},
 	{Key: "server.readTimeout", EnvVars: []string{"KANDEV_SERVER_READTIMEOUT"}, Owner: "backend", Default: "30"},
 	{Key: "server.writeTimeout", EnvVars: []string{"KANDEV_SERVER_WRITETIMEOUT"}, Owner: "backend", Default: "30"},
@@ -74,7 +80,7 @@ var startupCatalog = []CatalogEntry{
 	{Key: "database.sslMode", EnvVars: []string{"KANDEV_DATABASE_SSLMODE"}, Owner: "database", Default: "disable"},
 	{Key: "database.maxConns", EnvVars: []string{"KANDEV_DATABASE_MAXCONNS"}, Owner: "database", Default: "25"},
 	{Key: "database.minConns", EnvVars: []string{"KANDEV_DATABASE_MINCONNS"}, Owner: "database", Default: "5"},
-	{Key: sqliteReaderConnsKey, EnvVars: []string{"KANDEV_SQLITE_READER_CONNS"}, Owner: "database", Default: "4", Description: "SQLite read-only connection pool size. Startup-only; accepts 1 through 64. Ignored for PostgreSQL."},
+	{Key: sqliteReaderConnsKey, EnvVars: []string{"KANDEV_SQLITE_READER_CONNS"}, Owner: "database", Default: "8", Description: "SQLite read-only connection pool size. Startup-only; accepts 1 through 64. Ignored for PostgreSQL."},
 	{Key: "nats.url", EnvVars: []string{"KANDEV_NATS_URL"}, Owner: "events", Default: "", Sensitive: true},
 	{Key: "nats.clusterId", EnvVars: []string{"KANDEV_NATS_CLUSTERID"}, Owner: "events", Default: "kandev-cluster"},
 	{Key: "nats.clientId", EnvVars: []string{"KANDEV_NATS_CLIENTID"}, Owner: "events", Default: "kandev-client"},
@@ -117,6 +123,8 @@ var startupCatalog = []CatalogEntry{
 	{Key: officeSelfTriggerTotalAllowanceKey, EnvVars: []string{"KANDEV_OFFICE_SELF_TRIGGER_TOTAL_ALLOWANCE"}, Owner: "office", Default: "8"},
 	{Key: officeGateFailureThresholdKey, EnvVars: []string{"KANDEV_OFFICE_GATE_FAILURE_THRESHOLD"}, Owner: "office", Default: "3"},
 	{Key: "githubCredentialBroker.publicBaseUrl", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL"}, Owner: "github credential broker", Default: ""},
+	{Key: "githubCredentialBroker.reissueSigningKey", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_REISSUE_SIGNING_KEY"}, Owner: "github credential broker", Default: "", Sensitive: true},
+	{Key: "githubCredentialBroker.disableReissue", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE"}, Owner: "github credential broker", Default: "false"},
 	{Key: "tasks.preparationTimeout", EnvVars: []string{"KANDEV_TASK_PREPARATION_TIMEOUT"}, Owner: "task lifecycle", Default: "10m"},
 	{Key: "tasks.stallDetectionThreshold", EnvVars: []string{"KANDEV_TASK_STALL_DETECTION_THRESHOLD"}, Owner: "task lifecycle", Default: "2h"},
 	{Key: "tasks.deliveryRetention.payloadGrace", EnvVars: []string{"KANDEV_TASK_DELIVERY_RETENTION_PAYLOAD_GRACE"}, Owner: "task delivery retention", Default: "1h"},
@@ -143,20 +151,25 @@ var startupCatalog = []CatalogEntry{
 	{Key: "launcher.webPort", EnvVars: []string{"KANDEV_WEB_PORT"}, Owner: "launcher", Default: "automatic"},
 	{Key: "launcher.healthTimeoutMs", EnvVars: []string{"KANDEV_HEALTH_TIMEOUT_MS"}, Owner: "launcher", Default: "45000"},
 	{Key: "launcher.noBrowser", EnvVars: []string{"KANDEV_NO_BROWSER"}, Owner: "launcher", Default: "false"},
+	{Key: "executors.disabledTypes", EnvVars: []string{"KANDEV_DISABLED_EXECUTOR_TYPES"}, Owner: "executors/policy"},
 	{Key: "executors.sshReachabilityIntervalSeconds", EnvVars: []string{"KANDEV_EXECUTORS_SSHREACHABILITYINTERVALSECONDS"}, Owner: "executors/reachability", Default: "60"},
 }
 
 var startupExclusions = []CatalogExclusion{
+	{EnvVar: "KANDEV_RUNNING_AS_SERVICE", Class: catalogInternalWiring, Reason: "managed service launch context"},
+	{EnvVar: "KANDEV_INTERNAL_CONTAINER_RUNTIME", Class: catalogPackaging, Reason: "official container launch context"},
 	{EnvVar: InternalConfigFileEnv, Class: "internal wiring", Reason: "launcher-selected configuration file handoff"},
 	{EnvVar: InternalConfigHomeFileEnv, Class: "internal wiring", Reason: "launcher-selected home-file handoff"},
 	{EnvVar: InternalAgentctlStartupConfigEnv, Class: "internal wiring", Reason: "resolved agentctl child configuration handoff"},
 	{EnvVar: "KANDEV_LAUNCHER_PARENT_PID", Class: "internal wiring", Reason: "launcher parent-watchdog handoff"},
+	{EnvVar: "KANDEV_INTERNAL_WINDOWS_JOB_NAME", Class: "internal wiring", Reason: "launcher-owned Windows Job Object name handoff to agentctl"},
 	{EnvVar: "KANDEV_BACKEND_PID_FILE", Class: "internal wiring", Reason: "supervisor-owned process state"},
 	{EnvVar: "KANDEV_DESKTOP_HEALTH_TOKEN", Class: "generated", Reason: "per-launch health authentication token"},
 	{EnvVar: "KANDEV_DESKTOP_NATIVE_NOTIFICATIONS", Class: "internal wiring", Reason: "desktop shell capability handoff"},
 	{EnvVar: "KANDEV_DESKTOP_RUNTIME", Class: "internal wiring", Reason: "desktop shell launch-policy handoff"},
 	{EnvVar: "KANDEV_BUNDLE_DIR", Class: "packaging", Reason: "runtime bundle discovery"},
 	{EnvVar: "KANDEV_WEB_DIST_DIR", Class: "packaging", Reason: "embedded web asset override"},
+	{EnvVar: "KANDEV_PREVIEW_PUBLIC_ORIGIN", Class: catalogInternalWiring, Reason: "trusted preview deployment metadata for browser origin checks"},
 	{EnvVar: "KANDEV_TASK_ID", Class: "workspace injection", Reason: "task-owned child process context"},
 	{EnvVar: "KANDEV_SESSION_ID", Class: "workspace injection", Reason: "session-owned child process context"},
 	{EnvVar: "KANDEV_WORKSPACE_ID", Class: "workspace injection", Reason: "workspace-owned child process context"},

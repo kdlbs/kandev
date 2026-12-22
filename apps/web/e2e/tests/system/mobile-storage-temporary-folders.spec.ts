@@ -4,6 +4,9 @@ import {
   mockPartialSystemTemporaryOverview,
   mockTemporaryArtifactOverview,
   mockTemporaryEntryBreakdown,
+  confirmStorageReview,
+  openAllDiskUsage,
+  openStorageRule,
   seedSystemTemporaryFile,
 } from "../../helpers/storage-maintenance";
 
@@ -35,10 +38,9 @@ test.describe("Mobile system temporary folders", () => {
       )
       .toBe(true);
 
+    await viewEntries.tap();
     const trigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await expect(trigger).toBeVisible();
-    await viewEntries.tap();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
   test("keeps partial root details readable without horizontal overflow", async ({
@@ -49,6 +51,7 @@ test.describe("Mobile system temporary folders", () => {
     const fixture = seedSystemTemporaryFile(backend.tmpDir, "mobile-partial.txt");
     await mockPartialSystemTemporaryOverview(testPage, fixture.root);
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const trigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await trigger.tap();
@@ -76,6 +79,7 @@ test.describe("Mobile system temporary folders", () => {
   }) => {
     await mockTemporaryEntryBreakdown(testPage);
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
     const temporaryTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await temporaryTrigger.tap();
     const entries = testPage.getByTestId("storage-temporary-entries");
@@ -90,13 +94,11 @@ test.describe("Mobile system temporary folders", () => {
       caption: "Mobile Storage keeps entry names, ownership, and cleanup review readable inline",
     });
     await review.tap();
-    const cleanupTrigger = testPage.getByTestId("storage-resource-temporary-artifacts-trigger");
-    await expect(cleanupTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect
-      .poll(() =>
-        testPage.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid),
-      )
-      .toBe("storage-resource-temporary-artifacts-trigger");
+    const drawer = testPage.getByTestId("storage-review-drawer");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId("storage-review-option-temporary_artifacts")).toBeChecked();
+    await drawer.getByTestId("storage-review-cancel").tap();
+    await expect(drawer).toBeHidden();
     await expect
       .poll(() =>
         testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -131,6 +133,7 @@ test.describe("Mobile system temporary folders", () => {
     });
 
     await testPage.goto("/settings/system/storage");
+    await openStorageRule(testPage, "temporary-artifacts");
     const toggleTarget = testPage.getByTestId("storage-temporary-artifacts-enabled-target");
     const toggleBox = await toggleTarget.boundingBox();
     expect(toggleBox).not.toBeNull();
@@ -138,8 +141,11 @@ test.describe("Mobile system temporary folders", () => {
     expect(toggleBox!.height).toBeGreaterThanOrEqual(44);
     await toggleTarget.tap({ position: { x: 2, y: 2 } });
     await testPage.getByRole("button", { name: "Save changes" }).tap();
-    await expect(testPage.getByText("Storage policy saved")).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+    ).toBeVisible();
     await testPage.reload();
+    await openStorageRule(testPage, "temporary-artifacts");
     await expect(testPage.getByTestId("storage-temporary-artifacts-enabled")).toHaveAttribute(
       "aria-checked",
       "true",
@@ -151,16 +157,13 @@ test.describe("Mobile system temporary folders", () => {
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await cleanButton.tap();
-    await expect(testPage.getByText("Clean inactive Kandev temporary files?")).toBeVisible();
+    const drawer = testPage.getByTestId("storage-review-drawer");
+    await expect(drawer).toBeVisible();
     await prCapture.screenshot("mobile-system-temporary-cleanup-confirmation", {
-      caption: "Mobile storage keeps explicit registered cleanup in a touch-sized flow",
+      caption: "Mobile storage keeps explicit registered cleanup in a review drawer",
     });
-    await testPage.getByTestId("storage-temporary-artifacts-confirm").tap();
-    await expect(testPage.getByTestId("storage-run-now")).toHaveAttribute(
-      "data-job-state",
-      "succeeded",
-      { timeout: 30_000 },
-    );
+    await confirmStorageReview(testPage);
+    await expect(drawer).toBeHidden({ timeout: 30_000 });
     await expect
       .poll(() =>
         testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

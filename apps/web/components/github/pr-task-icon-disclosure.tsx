@@ -23,7 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import type { TaskPR } from "@/lib/types/github";
+import type { PRCIState, TaskPR } from "@/lib/types/github";
 import type { TaskPRTooltipHydrationStatus } from "@/hooks/domains/github/use-task-pr-tooltip-hydration";
 import { useChangeRequestTaskTooltipState } from "@/components/integrations/use-change-request-task-tooltip-state";
 import type { TaskPRAutomationSummary, TaskPRInfo } from "./pr-task-automation";
@@ -71,6 +71,9 @@ export function createPRTaskIconDisclosureProps({
   ariaLabel,
   automation,
   hasMergeConflicts,
+  ciState,
+  cornerHasProgress,
+  cornerHasFailure,
   hasWorkflowApprovalRequired,
   summaries,
   staleWorkflowPRs,
@@ -78,6 +81,9 @@ export function createPRTaskIconDisclosureProps({
 }: Omit<PRTaskIconDisclosureProps, "icon" | "content"> & {
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
+  ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
   hasWorkflowApprovalRequired: boolean;
   summaries: PRTaskStatusSummaryData[];
   staleWorkflowPRs: StaleWorkflowAttentionPR[];
@@ -100,9 +106,12 @@ export function createPRTaskIconDisclosureProps({
     ariaLabel,
     icon: (
       <PRTaskIconGlyph
+        count={displayCount}
         automation={automation}
         hasMergeConflicts={hasMergeConflicts}
-        hasWorkflowApprovalRequired={hasWorkflowApprovalRequired}
+        ciState={ciState}
+        cornerHasProgress={cornerHasProgress}
+        cornerHasFailure={cornerHasFailure}
       />
     ),
     content: getTaskPRIconDisclosureContent({
@@ -114,6 +123,19 @@ export function createPRTaskIconDisclosureProps({
       hasWorkflowApprovalRequired,
     }),
   };
+}
+
+function WorkflowApprovalExplanation({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation();
+  if (!enabled) return null;
+  return (
+    <p
+      data-testid="pr-workflow-approval-explanation"
+      className="mb-2 text-xs text-muted-foreground"
+    >
+      {t("github:workflowApprovalExplanation")}
+    </p>
+  );
 }
 
 function getTaskPRIconDisclosureContent({
@@ -134,6 +156,7 @@ function getTaskPRIconDisclosureContent({
   if (hasFullData) {
     return (
       <>
+        <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
         <PRTaskStatusSummary summaries={summaries} staleWorkflowPRs={staleWorkflowPRs} />
         <TaskPRAutomationDetails summary={automation} status={hydrationStatus} />
       </>
@@ -141,6 +164,8 @@ function getTaskPRIconDisclosureContent({
   }
   return (
     <>
+      <WorkflowApprovalExplanation enabled={hasWorkflowApprovalRequired} />
+      {summaries.length > 0 && <PRTaskStatusSummary summaries={summaries} />}
       <CompactPRTooltipContent
         status={hydrationStatus}
         workflowApprovalRequired={hasWorkflowApprovalRequired}
@@ -151,18 +176,27 @@ function getTaskPRIconDisclosureContent({
 }
 
 export function PRTaskIconGlyph({
+  count,
   automation,
   hasMergeConflicts,
-  hasWorkflowApprovalRequired,
+  ciState,
+  cornerHasProgress,
+  cornerHasFailure,
 }: {
+  count: number;
   automation: TaskPRAutomationSummary;
   hasMergeConflicts: boolean;
-  hasWorkflowApprovalRequired: boolean;
+  ciState: PRCIState;
+  cornerHasProgress: boolean;
+  cornerHasFailure: boolean;
 }) {
   return (
     <PRStatusGlyph
+      count={count}
       hasMergeConflicts={hasMergeConflicts}
-      hasWorkflowApprovalRequired={hasWorkflowApprovalRequired}
+      ciState={ciState}
+      cornerHasProgress={cornerHasProgress}
+      cornerHasFailure={cornerHasFailure}
       autoFixEnabled={automation.autoFixEnabled}
       autoMergeEnabled={automation.autoMergeEnabled}
     />
@@ -287,6 +321,11 @@ export function PRTaskIconTooltip({
           aria-label={t("github:pullRequestCiStatusReviewsAnd")}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {props.displayCount > 1 && (
+            <p className="mb-2 font-semibold">
+              {t("github:pullRequestCount", { count: props.displayCount })}
+            </p>
+          )}
           {props.content}
         </div>
       </TooltipContent>
@@ -345,15 +384,6 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         : undefined,
       "aria-label": ariaLabel,
     };
-    const hasMultiplePRs = displayCount > 1;
-    const contents = (
-      <span className="inline-flex items-center gap-0.5">
-        {icon}
-        {hasMultiplePRs ? (
-          <span className="text-[9px] font-semibold leading-none tabular-nums">{displayCount}</span>
-        ) : null}
-      </span>
-    );
     if (touch) {
       return (
         <button
@@ -364,13 +394,13 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
           aria-haspopup="dialog"
           aria-expanded={open}
           className={cn(
-            "relative inline-flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[15px] [@media(pointer:coarse)]:after:content-['']",
+            "relative inline-flex min-h-3.5 min-w-3.5 shrink-0 cursor-pointer items-center justify-center [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-[15px] [@media(pointer:coarse)]:after:content-['']",
             iconColor,
           )}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onClick}
         >
-          {contents}
+          {icon}
         </button>
       );
     }
@@ -381,14 +411,14 @@ export const PRTaskIconTrigger = forwardRef<HTMLElement, PRTaskIconTriggerProps>
         {...commonAttributes}
         role="img"
         tabIndex={0}
-        className={cn("inline-flex shrink-0 items-center", hasMultiplePRs && "gap-0.5", iconColor)}
+        className={cn("inline-flex shrink-0 items-center", iconColor)}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         onFocus={onFocus}
         onBlur={onBlur}
         onKeyDown={onKeyDown}
       >
-        {contents}
+        {icon}
       </span>
     );
   },

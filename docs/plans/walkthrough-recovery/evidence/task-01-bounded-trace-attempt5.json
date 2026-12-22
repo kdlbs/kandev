@@ -1,0 +1,13 @@
+{
+  "scenario": "bounded",
+  "attempt": 5,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.2",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "summary": "29 recovery tests passed; large-history, duplicate delivery, attempt bounds, lost response, and API failure regressions remain green.",
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test-attempt5.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test-attempt5.txt",
+    "docs/plans/walkthrough-recovery/evidence/review-attempt5-probes.txt"
+  ]
+}

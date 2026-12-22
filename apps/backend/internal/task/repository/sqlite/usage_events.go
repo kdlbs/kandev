@@ -10,7 +10,6 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	internaldb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -57,61 +56,32 @@ const maxUsageEventTransientAttempts = 3
 // either retry budget: it means the writer could not determine ownership at
 // all, not that a mismatch was found.
 func (r *Repository) CreateTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) error {
-	working := *event
-
-	if err := r.clearMismatchedUsageEventSession(ctx, &working); err != nil {
+	acceptance, err := r.AcceptTaskUsageEvent(ctx, event)
+	if err != nil {
 		return err
 	}
-
-	fkRetried := false
-	transientAttempts := 0
-
-	for {
-		err := r.insertUsageEventAndRollup(ctx, &working)
-		if err == nil {
-			return nil
-		}
-
-		switch {
-		case isUsageEventUniqueViolation(err):
-			return ErrDuplicateUsageEvent
-		case internaldb.IsForeignKeyViolation(err) && !fkRetried:
-			fkRetried = true
-			working.SessionID = ""
-			continue
-		case internaldb.IsTransientError(err):
-			transientAttempts++
-			if transientAttempts >= maxUsageEventTransientAttempts {
-				return err
-			}
-			if sleepErr := sleepOrDone(ctx, usageEventTransientBackoffs[transientAttempts-1]); sleepErr != nil {
-				return sleepErr
-			}
-			continue
-		default:
-			return err
-		}
+	if acceptance != nil && acceptance.Status == models.UsageAcceptanceDuplicate {
+		return ErrDuplicateUsageEvent
 	}
+	return nil
 }
 
 // clearMismatchedUsageEventSession implements AC-33's pre-insert ownership
-// check: if event.SessionID is set, it must belong to event.TaskID. A
-// same-task session (or a session that does not exist at all - the real
-// insert's foreign-key violation handles that case) is left unchanged; a
-// session belonging to a different task has its SessionID cleared, deliberately
-// the same terminal handling as the foreign-key retry in CreateTaskUsageEvent's
-// loop. A lookup error other than "no such session" is returned immediately,
-// uncounted against any retry budget: it means ownership could not be
-// determined at all, not that a mismatch was found.
-func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event *models.TaskUsageEvent) error {
+// check. Legacy events keep the historical clear-and-record behavior; scoped
+// events report the mismatch so the acceptance boundary records a gap receipt
+// instead of detaching provider work into task-only spend.
+func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event *models.TaskUsageEvent, scoped bool) (bool, error) {
 	if event.SessionID == "" {
-		return nil
+		return false, nil
 	}
 	ownerTaskID, err := r.taskIDForSession(ctx, event.SessionID)
 	switch {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("verify usage event session ownership: %w", err)
+		return false, fmt.Errorf("verify usage event session ownership: %w", err)
 	case err == nil && ownerTaskID != event.TaskID:
+		if scoped {
+			return true, nil
+		}
 		if r.log != nil {
 			r.log.Warn("usage event session does not belong to its task; recording without session attribution",
 				zap.String("usage_event_id", event.UsageEventID),
@@ -120,13 +90,12 @@ func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event
 				zap.String("session_owner_task_id", ownerTaskID))
 		}
 		event.SessionID = ""
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
-// sleepOrDone waits d, returning ctx.Err() early if ctx is cancelled first,
-// so a shutdown drain deadline (AC-34) can interrupt a queued backoff
-// instead of blocking the writer's worker goroutine past it.
+// sleepOrDone waits d, returning ctx.Err() early if ctx is cancelled first.
 func sleepOrDone(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
@@ -147,45 +116,18 @@ func (r *Repository) taskIDForSession(ctx context.Context, sessionID string) (st
 	return taskID, err
 }
 
-// insertUsageEventAndRollup is AC-11's atomic unit: the ledger insert and
-// the task_sessions rollup increment, applied in a single transaction so no
-// committed state exists in which one landed and the other did not. Returns
-// the raw, unclassified driver error on failure - classification and
-// reaction belong to CreateTaskUsageEvent.
+// insertUsageEventAndRollup preserves the legacy internal helper for package
+// tests; the production acceptance boundary calls insertUsageEventAndRollupResult
+// directly.
 func (r *Repository) insertUsageEventAndRollup(ctx context.Context, event *models.TaskUsageEvent) error {
-	if r.failUsageEventAttempts > 0 {
-		r.failUsageEventAttempts--
-		return r.failUsageEventErr
-	}
-
-	tx, err := r.db.BeginTxx(ctx, nil)
+	result, err := r.insertUsageEventAndRollupResult(ctx, event, false)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
-
-	if err := r.insertUsageEventRowTx(ctx, tx, event); err != nil {
-		return err
+	if result != nil && result.Status == models.UsageAcceptanceDuplicate {
+		return ErrDuplicateUsageEvent
 	}
-
-	if r.failUsageEventRollupAttempts > 0 {
-		r.failUsageEventRollupAttempts--
-		return r.failUsageEventRollupErr
-	}
-
-	if r.usageEventPreRollupHook != nil {
-		r.usageEventPreRollupHook()
-	}
-
-	if event.SessionID != "" {
-		cachedIn := coalesceInt64(event.TokensCachedRead) + coalesceInt64(event.TokensCachedWrite)
-		if err := r.IncrementTaskSessionUsageTx(ctx, tx, event.SessionID,
-			event.TokensIn, cachedIn, coalesceInt64(event.TokensOut), event.CostSubcents); err != nil {
-			return err
-		}
-	}
-
-	return tx.Commit()
+	return nil
 }
 
 // coalesceInt64 treats a nil *int64 as zero (AC-12): a not-recorded token
@@ -201,8 +143,9 @@ func coalesceInt64(v *int64) int64 {
 func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) error {
 	_, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_usage_events (
-			usage_event_id, task_id, session_id, turn_id,
+			usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 			agent_profile_id, agent_type, model, provider,
+			provider_account_id, provider_epoch,
 			provider_thread_id, provider_turn_id, provider_response_id,
 			native_scope, measurement_source, usage_completeness, usage_schema_version,
 			tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -211,9 +154,11 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 			rate_input_per_million, rate_cached_read_per_million,
 			rate_cached_write_per_million, rate_output_per_million,
 			pricing_catalog_version, contract_version, occurred_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), event.UsageEventID, event.TaskID, nullableString(event.SessionID), nullableString(event.TurnID),
+		event.UsageBindingID,
 		event.AgentProfileID, event.AgentType, event.Model, event.Provider,
+		event.ProviderAccountID, event.ProviderEpoch,
 		event.ProviderThreadID, event.ProviderTurnID, event.ProviderResponseID,
 		event.NativeScope, event.MeasurementSource, event.UsageCompleteness, event.UsageSchemaVersion,
 		event.TokensIn, event.TokensCachedRead, event.TokensCachedWrite, event.TokensOut, event.TokensThought,
@@ -232,8 +177,9 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 // rows both return an empty, non-nil slice and a nil error.
 func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, limit int) ([]*models.TaskUsageEvent, error) {
 	query := `
-		SELECT id, usage_event_id, task_id, session_id, turn_id,
+		SELECT id, usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 		       agent_profile_id, agent_type, model, provider,
+		       provider_account_id, provider_epoch,
 		       provider_thread_id, provider_turn_id, provider_response_id,
 		       native_scope, measurement_source, usage_completeness, usage_schema_version,
 		       tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -269,13 +215,32 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return events, nil
+	entries, err := r.activeCorrectionEntriesForTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	effective := applyUsageCorrectionOverlay(events, entries, taskID, "")
+	sortOverlayUsageEvents(effective)
+	return effective, nil
 }
 
 func (r *Repository) ListSessionUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {
 	if limit <= 0 {
 		limit = 50
 	}
+	var turns []models.TaskUsageTurnCursor
+	if afterID >= 0 {
+		var err error
+		turns, err = r.listRawSessionUsageTurnCursors(ctx, sessionID, afterID, limit)
+		if err != nil || len(turns) == limit {
+			return turns, err
+		}
+	}
+	repaired, err := r.listRepairedUsageTurnCursors(ctx, sessionID, afterID, limit-len(turns))
+	return append(turns, repaired...), err
+}
+
+func (r *Repository) listRawSessionUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT turn_id, MIN(id) AS cursor_id
 		  FROM task_usage_events
@@ -306,8 +271,9 @@ func (r *Repository) ListSessionUsageTurnCursors(ctx context.Context, sessionID 
 
 func (r *Repository) ListSessionUsageEventsByTurn(ctx context.Context, sessionID, turnID string) ([]*models.TaskUsageEvent, error) {
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
-		SELECT id, usage_event_id, task_id, session_id, turn_id,
+		SELECT id, usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 		       agent_profile_id, agent_type, model, provider,
+		       provider_account_id, provider_epoch,
 		       provider_thread_id, provider_turn_id, provider_response_id,
 		       native_scope, measurement_source, usage_completeness, usage_schema_version,
 		       tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -336,20 +302,32 @@ func (r *Repository) ListSessionUsageEventsByTurn(ctx context.Context, sessionID
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return events, nil
+	entries, err := r.activeCorrectionEntriesForSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	events = applyUsageCorrectionOverlay(events, entries, "", sessionID)
+	filtered := events[:0]
+	for _, event := range events {
+		if event.SessionID == sessionID && event.TurnID == turnID {
+			filtered = append(filtered, event)
+		}
+	}
+	return filtered, nil
 }
 
 func scanTaskUsageEventRow(row *sqlx.Rows) (*models.TaskUsageEvent, error) {
 	var (
 		event                                                                models.TaskUsageEvent
-		sessionID, turnID, pricingCatalogVersion                             sql.NullString
+		sessionID, turnID, usageBindingID, pricingCatalogVersion             sql.NullString
 		tokensCachedRead, tokensCachedWrite, tokensOut, tokensThought        sql.NullInt64
 		reasoningOutputTokens, reportedCacheWriteTokens, reportedTotalTokens sql.NullInt64
 		rateInput, rateCachedRead, rateCachedWrite, rateOutput               sql.NullInt64
 	)
 	if err := row.Scan(
-		&event.ID, &event.UsageEventID, &event.TaskID, &sessionID, &turnID,
+		&event.ID, &event.UsageEventID, &event.TaskID, &sessionID, &turnID, &usageBindingID,
 		&event.AgentProfileID, &event.AgentType, &event.Model, &event.Provider,
+		&event.ProviderAccountID, &event.ProviderEpoch,
 		&event.ProviderThreadID, &event.ProviderTurnID, &event.ProviderResponseID,
 		&event.NativeScope, &event.MeasurementSource, &event.UsageCompleteness, &event.UsageSchemaVersion,
 		&event.TokensIn, &tokensCachedRead, &tokensCachedWrite, &tokensOut, &tokensThought,
@@ -363,6 +341,7 @@ func scanTaskUsageEventRow(row *sqlx.Rows) (*models.TaskUsageEvent, error) {
 
 	event.SessionID = sessionID.String
 	event.TurnID = turnID.String
+	event.UsageBindingID = usageBindingID.String
 	event.PricingCatalogVersion = pricingCatalogVersion.String
 	event.TokensCachedRead = nullInt64ToPtr(tokensCachedRead)
 	event.TokensCachedWrite = nullInt64ToPtr(tokensCachedWrite)

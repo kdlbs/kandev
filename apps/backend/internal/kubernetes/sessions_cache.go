@@ -5,6 +5,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
 	kubeclient "k8s.io/client-go/kubernetes"
 )
 
@@ -20,13 +21,15 @@ type podStatusResult struct {
 // A request projects one observed physical state onto every authorized session.
 // Identity and task authorization remain checked separately for every row.
 type sessionStatusCache struct {
-	client       kubeclient.Interface
-	environments map[string]environmentStatusResult
-	pods         map[string]podStatusResult
+	sandboxes     dynamic.Interface
+	sandboxStatus map[string]sandboxStatusResult
+	client        kubeclient.Interface
+	environments  map[string]environmentStatusResult
+	pods          map[string]podStatusResult
 }
 
 func newSessionStatusCache(client kubeclient.Interface) *sessionStatusCache {
-	return &sessionStatusCache{client: client, environments: make(map[string]environmentStatusResult), pods: make(map[string]podStatusResult)}
+	return &sessionStatusCache{sandboxStatus: make(map[string]sandboxStatusResult), client: client, environments: make(map[string]environmentStatusResult), pods: make(map[string]podStatusResult)}
 }
 func (c *sessionStatusCache) pod(ctx context.Context, namespace, name string) (*corev1.Pod, error) {
 	key := namespace + "/" + name

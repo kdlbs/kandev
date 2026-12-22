@@ -1,0 +1,88 @@
+---
+status: active
+system: platform
+created: 2026-12-15
+owners:
+  - kandev
+---
+
+# Remote executor continuity
+
+## Overview
+
+Platform owns the shared recovery outcome across remote executors. Each provider owns its storage lifecycle. This contract extends [durable delivery](durable-agent-delivery.md) and [restart reconciliation](durable-restart-reconciliation.md) to the decision a user makes before leaving a remote task unattended.
+
+## Terminology
+
+- **Workspace lifetime** describes which events can remove working files, including unpushed edits.
+- **Confirmed sync** means that the controller has persisted a contiguous range of output for this session.
+- **Limited recovery** means some output may remain available while the worker lives, with no guarantee of replay after interruption.
+
+## Requirements
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-001: Recover output across repeated disconnects
+
+**Intent:** A completed turn can still have missing messages. Users need an accurate record before continuing.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-001.1:** On a journaled remote turn interrupted during catch-up, Kandev shall automatically reconnect to the verified session and present every retained event once in order after reload, without resending the prompt.
+- **AC-PLATFORM-REMOTE-CONTINUITY-001.2:** On an unverifiable interval, Kandev shall distinguish missing history from unknown coverage, preserve existing evidence and prevent a completion signal alone from establishing complete history. A mismatched or unreachable owner shall never authorize replacement or cleanup.
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-002: Retain Sprites output
+
+**Intent:** A user returning to the same Sprite needs both working files and conversation history.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.1:** New supported Sprites sessions shall retain unacknowledged output across controller restart and helper replacement on the same Sprite. Modified and untracked files shall remain intact.
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.2:** When expected storage cannot be opened, Kandev shall block new prompts with a recovery explanation. A missing Sprite shall never appear to be a recovered workspace. Existing sessions with limited recovery shall retain their original identity and history.
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.3:** If the original Sprite retains the session files and required history but its controller process is gone, explicit Resume shall restore access to the same conversation without manual shell commands, workspace preparation or prompt resubmission. If process ownership or absence cannot be verified, recovery shall stay blocked and preserve the workspace.
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.4:** When a verified interrupted turn leaves an idle agent holding the saved session, explicit Resume shall recover the same conversation without manual process management. Active, foreign or uncertain owners shall remain protected even during simultaneous retries.
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-003: Preserve provider storage boundaries
+
+**Intent:** Users need to know which data survives replacement of remote compute.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-003.1:** SSH task directories, Kubernetes managed or existing persistent claims and retained remote Docker storage shall preserve journal ownership across supported helper or compute replacement. A wrong or absent volume shall never be adopted as the original.
+- **AC-PLATFORM-REMOTE-CONTINUITY-003.2:** Ephemeral Kubernetes storage and plugins without proven retention shall report limited recovery. A capable plugin shall retain output only for the declared resource lifetime and reject a foreign owner.
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-004: Apply the offline budget consistently
+
+**Intent:** Users need to know whether a turn may run unattended and when it will pause.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-004.1:** All journaled remote turns shall follow the existing [offline budget](detached-mcp-call-wait.md) rules, including stable reattachment, single cancellation of the correct turn, cancellation failure and visible terminal outcome.
+- **AC-PLATFORM-REMOTE-CONTINUITY-004.2:** For sessions without durable dispatch tracking, Kandev shall report the lack of automatic cancellation in diagnostics and continue to enforce the supported tool wait limit. Calls of unknown outcome shall never be resent automatically.
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-005: Show recovery guarantees and limits
+
+**Intent:** A user should be able to decide whether to disconnect and whether it is safe to continue.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.1:** Before launch and in an active task on desktop and phone, users shall see how long files are retained and whether missed messages can be recovered, including limitations and unknowns. Explain recovery in plain language without exposing offline duration or policy controls.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.2:** After disconnect and reload, users shall see connection progress, last confirmed sync or unknown, independent history integrity and turn outcome, and a safe next action. Notices shall remain readable and operable without clipping on phones and at zoom.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.3:** On desktop and phone, temporary disconnections shall retry automatically within a bounded interval. A verified live session shall reattach without another prompt. When intervention is safe and necessary, a single Resume action shall reconcile delivery before restoring the conversation. Details shall explain blocked cases and the last confirmed state. Reload, repeated clicks and late responses shall not duplicate work or lose drafts.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.4:** Sustained, measured memory pressure shall warn the user and reduce optional background Git polling until recovery. Missing signals or an isolated high percentage shall not imply an out-of-memory kill. Disconnected views shall mark prior samples as stale. User actions and recovery checks shall remain available.
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.5:** On desktop and phone, users shall be able to inspect sandbox readiness and the active session’s connection, last save, file lifetime and recovery together from the task cloud. Healthy chat shall omit the extra status row. Where the cloud is absent, a compact Connected control above the input shall expose session facts. Interruptions and required recovery actions shall remain visible in chat even when the sandbox is ready.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.6:** Selecting a remote profile shall provide both estimates through an info button next to the selected executor before launch without adding rows under the executor selector or placing copy beside the launch buttons. Switching profiles shall immediately replace or clear both without displacing workflow controls or losing the draft.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.7:** During first preparation, including after reload, users shall see progress without a lost connection warning. When advancing a workflow starts a new session on a prepared environment, show agent startup progress without an unchecked-history warning, Details notice or Resume action for that fresh launch. This holds through tab changes and reload. Setup and agent launch failures shall surface as failures. A real interruption after attachment, including during resume, shall retain its recovery notice and safe controls on desktop and phone.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.8:** In the task creation picker, each profile with a recovery estimate shall offer both facts through an adjacent info icon on hover, keyboard focus or tap. Opening and dismissing details shall preserve search, selection, draft and menu state. Filtering out a profile shall also remove its help affordance. Other profile pickers shall retain their existing information. Keep routine estimates out of the row text and availability restrictions visible. Profiles without estimates shall have no empty control. In the desktop action row, center the existing workspace hint vertically with Cancel and the launch action. Preserve wrapping and compact phone actions.
+
+### REQ-PLATFORM-REMOTE-CONTINUITY-006: Prove recovery after host shutdown
+
+**Intent:** A user returning after a prolonged outage needs to distinguish continuing work, stopped work and unavailable infrastructure.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-006.1:** After graceful shutdown or abrupt loss of the controller, restarting with the same data shall recover the original eligible execution or its verified terminal result, without duplicating work, discarding workspace edits or reviving an explicitly stopped agent. Restart reconciliation alone shall never launch or resume a stopped agent or dispatch queued messages. Opening a task shall reconnect seamlessly to a verified live agent and respect [open-time preferences](../../tasks/requirements/prevent-agent-autostart-on-open.md) and [queue ownership](../../tasks/requirements/queued-session-ownership.md) for all other cases.
+- **AC-PLATFORM-REMOTE-CONTINUITY-006.2:** After a long outage, temporary provider failure or process replacement, Kandev shall reconcile retained history and files separately from process liveness, isolate concurrent sessions and preserve unresolved ownership until verified.
+
+## Out of scope
+
+Guarantees after provider deletion or loss of both stores, perpetual compute, offline credential renewal, new backup services, and changes to explicit archive, reset or deletion policy.

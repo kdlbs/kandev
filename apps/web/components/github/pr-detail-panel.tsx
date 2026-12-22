@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { githubOrigin, githubResourceKey } from "@/lib/github/host";
 import { useTranslation } from "react-i18next";
 import { setPanelTitle } from "@/lib/layout/panel-portal-manager";
@@ -22,6 +22,7 @@ import type { PRFeedbackComment } from "@/lib/state/slices/comments";
 import { useToast } from "@/components/toast-provider";
 import { submitPRReview } from "@/lib/api/domains/github-pr-api";
 import type { TaskPR, PRFeedback, MergeableState } from "@/lib/types/github";
+import { PRChangelog } from "./pr-changelog";
 import { PRMergeButton } from "./pr-merge-button";
 import { PRMergeabilityNotice, buildConflictResolutionMessage } from "./pr-mergeability-notice";
 import { hasActiveMergeQueueEntry, PRMergeQueueStatus } from "./pr-merge-queue-status";
@@ -32,21 +33,19 @@ import { usePRScopedReviewRequest } from "./use-pr-scoped-review-request";
 
 type PRDetailPanelProps = {
   panelId: string;
+  presentation?: "desktop" | "mobile";
   /** Per-PR params; multi-repo panels carry prKey="<owner>/<repo>/<pr_number>". */
   params?: { prKey?: string };
 };
 
-export function PRDetailPanelComponent({ panelId, params }: PRDetailPanelProps) {
+export function PRDetailPanelComponent({ panelId, params, presentation }: PRDetailPanelProps) {
   const { t } = useTranslation();
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
   const { prs } = useTaskPR(activeTaskId);
   const activePR = useActiveTaskPR();
   const sessionId = useAppStore((s) => s.tasks.activeSessionId);
 
-  // Multi-repo: when the panel was opened with a prKey, render the matching
-  // TaskPR. Falls back to the active (primary) PR for legacy single-repo
-  // panels that pre-date the prKey param.
-  const pr = (params?.prKey ? prs.find((p) => prTaskKey(p) === params.prKey) : null) ?? activePR;
+  const pr = params?.prKey ? prs.find((p) => prTaskKey(p) === params.prKey) : activePR;
 
   useEffect(() => {
     const title = pr ? prPanelLabel(pr.pr_number) : t("task:pullRequest2");
@@ -63,7 +62,12 @@ export function PRDetailPanelComponent({ panelId, params }: PRDetailPanelProps) 
 
   return (
     <div data-testid="pr-detail-panel" className="h-full">
-      <PRDetailContent taskPR={pr} sessionId={sessionId} />
+      <PRDetailContent
+        key={`${sessionId}:${prTaskKey(pr)}`}
+        taskPR={pr}
+        sessionId={sessionId}
+        presentation={presentation}
+      />
     </div>
   );
 }
@@ -448,7 +452,58 @@ function PRDetailNotice({
   );
 }
 
-export function PRDetailContent({ taskPR, sessionId }: { taskPR: TaskPR; sessionId: string }) {
+type PRDetailProps = {
+  taskPR: TaskPR;
+  sessionId: string;
+  presentation?: "desktop" | "mobile";
+};
+
+export function PRDetailContent(props: PRDetailProps) {
+  const { taskPR } = props;
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const { t } = useTranslation();
+  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!changelogOpen && wasOpen.current) triggerRef.current?.focus();
+    wasOpen.current = changelogOpen;
+  }, [changelogOpen]);
+  if (changelogOpen && workspaceId) {
+    return (
+      <PRChangelog
+        key={workspaceId}
+        workspaceId={workspaceId}
+        taskPR={taskPR}
+        onBack={() => setChangelogOpen(false)}
+      />
+    );
+  }
+  return (
+    <PRDetailOverview
+      {...props}
+      action={
+        workspaceId && (
+          <Button
+            data-testid="pr-changelog-open"
+            variant="ghost"
+            ref={triggerRef}
+            onClick={() => setChangelogOpen(true)}
+          >
+            {t("github:prChangelogTitle")}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+function PRDetailOverview({
+  taskPR,
+  sessionId,
+  presentation,
+  action,
+}: PRDetailProps & { action: ReactNode }) {
   const { t } = useTranslation();
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
   const { feedback, loading, refresh } = usePRFeedback(
@@ -501,6 +556,7 @@ export function PRDetailContent({ taskPR, sessionId }: { taskPR: TaskPR; session
   return (
     <ChangeRequestDetail
       detail={detail}
+      presentation={presentation}
       loading={loading}
       contentLoading={loading && !feedback}
       onRefresh={refresh}
@@ -517,6 +573,7 @@ export function PRDetailContent({ taskPR, sessionId }: { taskPR: TaskPR; session
             onRefresh={refresh}
           />
           <PRMergeButton taskPR={taskPR} onMerged={refresh} />
+          {action}
         </>
       }
       notice={

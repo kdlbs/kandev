@@ -38,6 +38,14 @@ export type ChangeRequestCheckRow = {
   onAddAsContext?: () => void;
 };
 
+function unlinkActionSizeClassName(mobile: boolean, compact: boolean): string {
+  if (compact) {
+    return "h-7 w-7 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12 [@media(max-width:767px)]:min-h-12 [@media(max-width:767px)]:min-w-12";
+  }
+  if (mobile) return "h-11 w-11";
+  return "h-6 w-6";
+}
+
 function ChangeRequestPopoverHeaderActions({
   number,
   url,
@@ -46,6 +54,8 @@ function ChangeRequestPopoverHeaderActions({
   mobile,
   onUnlink,
   unlinking,
+  unlinkTestId,
+  unlinkLabel,
   unlink,
 }: {
   number: number | string;
@@ -55,6 +65,8 @@ function ChangeRequestPopoverHeaderActions({
   mobile: boolean;
   onUnlink?: (signal: AbortSignal) => void | Promise<void>;
   unlinking: boolean;
+  unlinkTestId?: string;
+  unlinkLabel?: string;
   unlink: () => Promise<void>;
 }) {
   return (
@@ -87,8 +99,12 @@ function ChangeRequestPopoverHeaderActions({
           type="button"
           variant="ghost"
           size="icon"
-          className={`${mobile ? "h-11 w-11" : "h-6 w-6"} cursor-pointer text-muted-foreground hover:text-destructive`}
-          aria-label={t("integrations:unlinkPullRequestNumber", { number })}
+          className={cn(
+            unlinkActionSizeClassName(mobile, Boolean(unlinkTestId)),
+            "cursor-pointer text-muted-foreground hover:text-destructive",
+          )}
+          data-testid={unlinkTestId}
+          aria-label={unlinkLabel ?? t("integrations:unlinkPullRequestNumber", { number })}
           disabled={unlinking}
           onClick={(event) => {
             event.stopPropagation();
@@ -113,6 +129,9 @@ type ChangeRequestPopoverHeaderProps = {
   url?: string;
   onOpenReview?: () => void;
   onUnlink?: (signal: AbortSignal) => void | Promise<void>;
+  unlinking?: boolean;
+  unlinkTestId?: string;
+  unlinkLabel?: string;
   mobile?: boolean;
   externalLabel?: string;
   openDetailsLabel?: string;
@@ -127,13 +146,17 @@ export function ChangeRequestPopoverHeader({
   url,
   onOpenReview,
   onUnlink,
+  unlinking: controlledUnlinking,
+  unlinkTestId,
+  unlinkLabel,
   mobile = false,
   externalLabel,
   openDetailsLabel,
   externalActionLabel,
   className,
 }: ChangeRequestPopoverHeaderProps) {
-  const [unlinking, setUnlinking] = useState(false);
+  const [localUnlinking, setLocalUnlinking] = useState(false);
+  const unlinking = controlledUnlinking ?? localUnlinking;
   const unlinkController = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -145,17 +168,18 @@ export function ChangeRequestPopoverHeader({
   const displayTitle = `#${number} ${title || t("integrations:untitledPullRequest")}`;
   const displayAuthor = author?.trim();
   const unlink = async () => {
-    if (!onUnlink || unlinking) return;
-    unlinkController.current?.abort();
+    if (!onUnlink || unlinking || unlinkController.current) return;
     const controller = new AbortController();
     unlinkController.current = controller;
-    setUnlinking(true);
+    if (controlledUnlinking === undefined) setLocalUnlinking(true);
     try {
       await onUnlink(controller.signal);
     } finally {
       if (unlinkController.current === controller) {
         unlinkController.current = null;
-        if (!controller.signal.aborted) setUnlinking(false);
+        if (controlledUnlinking === undefined && !controller.signal.aborted) {
+          setLocalUnlinking(false);
+        }
       }
     }
   };
@@ -206,6 +230,8 @@ export function ChangeRequestPopoverHeader({
         mobile={mobile}
         onUnlink={onUnlink}
         unlinking={unlinking}
+        unlinkTestId={unlinkTestId}
+        unlinkLabel={unlinkLabel}
         unlink={unlink}
       />
     </div>
@@ -356,6 +382,8 @@ export function ChangeRequestChecksSection({
   rows,
   loading,
   emptyLabel,
+  skippedCount = 0,
+  skippedLabel,
   passRateLabel,
   groupLabels,
 }: {
@@ -363,6 +391,8 @@ export function ChangeRequestChecksSection({
   rows: readonly ChangeRequestCheckRow[];
   loading?: boolean;
   emptyLabel?: string;
+  skippedCount?: number;
+  skippedLabel?: string;
   passRateLabel?: string;
   groupLabels?: Partial<Record<IntegrationChangeRequestPipelineState, string>>;
 }) {
@@ -379,6 +409,14 @@ export function ChangeRequestChecksSection({
   return (
     <div data-testid="pr-checks-section" className="flex flex-col gap-1">
       <ChecksProgress counts={counts} passRateLabel={passRateLabel} />
+      {skippedCount > 0 && skippedLabel ? (
+        <div
+          data-testid="pr-checks-skipped-count"
+          className="px-1 text-[11px] leading-snug text-muted-foreground"
+        >
+          {skippedLabel}
+        </div>
+      ) : null}
       {CHECK_STATES.map((state) => {
         const stateRows = rows.filter((row) => row.state === state);
         const count = countForState(counts, state);

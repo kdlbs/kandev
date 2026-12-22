@@ -3,9 +3,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /**
  * Wait until the composer has actually entered queue ("busy") mode.
  *
- * The `Agent is starting|running` status indicator renders straight off
- * `session.state`, but the composer's queue affordance comes from a separate
- * derivation (`deriveSessionInputMode`: state + foreground_activity +
+ * The live-turn status indicator renders straight off `session.state`, but the
+ * composer's queue affordance comes from a separate derivation
+ * (`deriveSessionInputMode`: state + foreground_activity +
  * supports_steering). Asserting the status alone can therefore return before
  * the toolbar has re-rendered into queue mode, which is why these call sites
  * used to chase it with a fixed sleep.

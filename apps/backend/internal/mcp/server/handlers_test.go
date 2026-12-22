@@ -68,18 +68,18 @@ func TestCreateTask_ToolSchema_HasParentID(t *testing.T) {
 		"parent_id", "workspace_id", "workflow_id", "workflow_step_id", "workspace_mode",
 		"title", "prompt", "priority", "autopilot", "agent_profile_id", "executor_profile_id", "start_agent",
 		"repository_id", "local_path", "repository_url", "base_branch", "external_id",
-		"blocked_by", "start_when_unblocked",
+		"blocked_by", "related_task_ids", "start_when_unblocked",
 	}, propertyNames(props), "unexpected change to the advertised create_task_kandev schema")
 	assert.NotContains(t, props, "description", "legacy alias must not increase the advertised schema")
 	assert.Contains(t, tool.Tool.Description, "persistent Kandev task or subtask")
 	assert.Contains(t, tool.Tool.Description, "native subagent mechanism")
-	assert.Contains(t, tool.Tool.Description, `parent_id="self"`)
 	assert.Contains(t, tool.Tool.Description, "external_id")
 	assert.NotContains(t, tool.Tool.Description, "DELEGATION POLICY")
 	parentProperty, ok := props["parent_id"].(map[string]interface{})
 	require.True(t, ok, "parent_id schema should be an object")
 	parentDescription, ok := parentProperty["description"].(string)
 	require.True(t, ok, "parent_id should have a description")
+	assert.Contains(t, parentDescription, `parent_id="self"`)
 	assert.NotContains(t, parentDescription, "delegated work")
 	promptProp, ok := props["prompt"].(map[string]interface{})
 	require.True(t, ok, "prompt schema should be an object")
@@ -100,23 +100,18 @@ func TestCreateTask_ToolSchema_HasParentID(t *testing.T) {
 	// setting, not accepted arguments. AC-TASKS-MCP-CREATE-TASK-PROFILE-VALIDATION-001.4.
 	assert.Contains(t, agentProfileDesc, "Accepts an agent profile ID only")
 	assert.Contains(t, agentProfileDesc,
-		"the words current_task and workspace_default are values of the mcp_task_agent_profile_default user setting, not accepted arguments")
-	assert.Contains(t, agentProfileDesc, "omit this argument to use the configured policy")
-	assert.Contains(t, agentProfileDesc, "current_task")
-	assert.Contains(t, agentProfileDesc, "workspace_default")
+		"current_task and workspace_default are values of mcp_task_agent_profile_default")
+	assert.Contains(t, agentProfileDesc, "Omit this argument to use the configured policy")
 	assert.Contains(t, agentProfileDesc, "verified creating session")
 	assert.Contains(t, agentProfileDesc, "effective model, mode, and dynamic options")
-	assert.Contains(t, agentProfileDesc, "does not set an Office task's assignee")
-	assert.Contains(t, agentProfileDesc, "PATCH /api/v1/office/tasks/:id")
-	assert.Contains(t, agentProfileDesc, "assignee_agent_profile_id field in the request body")
-	assert.Contains(t, agentProfileDesc, "Agent callers need can_assign_tasks")
+	assert.Contains(t, agentProfileDesc, "Set an Office assignee separately")
 
 	workflowProp, ok := props["workflow_id"].(map[string]interface{})
 	require.True(t, ok, "workflow_id schema should be an object")
 	workflowDesc, ok := workflowProp["description"].(string)
 	require.True(t, ok, "workflow_id should have a description")
 	assert.Contains(t, workflowDesc, "workspace_id is also omitted")
-	assert.Contains(t, workflowDesc, "must belong to the effective workspace_id")
+	assert.Contains(t, workflowDesc, "Must belong to the effective workspace_id")
 
 	workflowStepProp, ok := props["workflow_step_id"].(map[string]interface{})
 	require.True(t, ok, "workflow_step_id schema should be an object")
@@ -130,6 +125,10 @@ func TestCreateTask_ToolSchema_HasParentID(t *testing.T) {
 	require.True(t, ok, "workspace_mode should have a description")
 	assert.Contains(t, workspaceModeDesc, "inherit_parent")
 	assert.Contains(t, workspaceModeDesc, "new_workspace")
+	assert.Contains(t, workspaceModeDesc, "different non-Kubernetes executor")
+	assert.Contains(t, workspaceModeDesc, "separate child-owned workspace")
+	assert.Contains(t, workspaceModeDesc, "does not copy uncommitted parent changes")
+	assert.Contains(t, workspaceModeDesc, "Kubernetes environments cannot be shared across tasks")
 
 	// parent_id, workspace_id, workflow_id, workflow_step_id should NOT be required
 	required, _ := parsed["required"].([]interface{})
@@ -159,6 +158,18 @@ func TestCreateTask_AutopilotPayload(t *testing.T) {
 	payload, ok := backend.lastPayload.(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, true, payload["autopilot"])
+}
+
+func TestCreateTask_RelatedTaskIDsPayload(t *testing.T) {
+	backend := &testBackend{response: map[string]interface{}{"id": "new-task"}}
+	s := newTaskModeServer(t, backend, "task-current")
+	result := callTool(t, s, "create_task_kandev", map[string]interface{}{
+		"title": "Related create", "related_task_ids": []interface{}{"task-a", "task-b"},
+	})
+	require.False(t, result.IsError)
+	payload, ok := backend.lastPayload.(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, []string{"task-a", "task-b"}, payload["related_task_ids"])
 }
 
 func propertyNames(properties map[string]interface{}) []string {
@@ -406,10 +417,8 @@ func TestCreateTask_ExternalMode_AgentProfileDescNotesOfficeAssigneeLimitation(t
 	require.True(t, ok, "agent_profile_id schema should be an object")
 	agentProfileDesc, ok := agentProfileProp["description"].(string)
 	require.True(t, ok, "agent_profile_id should have a description")
-	assert.Contains(t, agentProfileDesc, "does not set an Office task's assignee")
-	assert.Contains(t, agentProfileDesc, "PATCH /api/v1/office/tasks/:id")
-	assert.Contains(t, agentProfileDesc, "assignee_agent_profile_id field in the request body")
-	assert.Contains(t, agentProfileDesc, "Agent callers need can_assign_tasks")
+	assert.Contains(t, agentProfileDesc, "current_task uses the parent task profile")
+	assert.Contains(t, agentProfileDesc, "Set an Office assignee separately")
 }
 
 func TestCreateTask_ExternalModeDoesNotInventSourceSessionID(t *testing.T) {
@@ -659,6 +668,46 @@ func TestAddBranchToTask_ForwardsRepositoryURL(t *testing.T) {
 	assert.Contains(t, text.Text, `"worktree_path": "/task/kandev-feature-x"`)
 	assert.Contains(t, text.Text, `"task_workspace_path": "/task"`)
 	assert.Contains(t, text.Text, `"agent_cwd_changed": false`)
+}
+
+func TestAddBranchToTask_ForwardsWorktreePath(t *testing.T) {
+	backend := &testBackend{
+		response: map[string]interface{}{
+			"id": "tr-1", "task_id": "task-current", "worktree_path": "/task/.claude/worktrees/fix-b",
+			"adopted": true, "already_attached": false,
+		},
+	}
+	s := newTaskModeServer(t, backend, "task-current")
+
+	result := callTool(t, s, "add_branch_to_task_kandev", map[string]interface{}{
+		"worktree_path": "/task/.claude/worktrees/fix-b",
+		"base_branch":   "main",
+	})
+
+	assert.False(t, result.IsError)
+	assert.Equal(t, ws.ActionMCPAddBranchToTask, backend.lastAction)
+	payload, ok := backend.lastPayload.(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, "/task/.claude/worktrees/fix-b", payload["worktree_path"])
+	assert.Equal(t, "main", payload["base_branch"])
+	text, ok := result.Content[0].(mcp.TextContent)
+	require.True(t, ok)
+	assert.Contains(t, text.Text, `"adopted": true`)
+}
+
+func TestAddBranchToTask_RejectsWorktreePathWithLocator(t *testing.T) {
+	backend := &testBackend{}
+	s := newTaskModeServer(t, backend, "task-current")
+	result := callTool(t, s, "add_branch_to_task_kandev", map[string]interface{}{
+		"worktree_path": "/task/.claude/worktrees/fix-b",
+		"repository_id": "repo-1",
+	})
+	assert.True(t, result.IsError)
+	require.NotEmpty(t, result.Content)
+	text, ok := result.Content[0].(mcp.TextContent)
+	require.True(t, ok)
+	assert.Contains(t, text.Text, "worktree_path cannot be combined")
+	assert.Nil(t, backend.lastPayload)
 }
 
 func TestAddBranchToTask_RejectsAnotherTask(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"io"
 	"net/http"
 	"net/url"
@@ -103,6 +104,7 @@ func (c *Controller) httpStartAppInstallation(ctx *gin.Context) {
 	var request struct {
 		WorkspaceID       string `json:"workspace_id"`
 		AppRegistrationID string `json:"app_registration_id"`
+		TeamManaged       *bool  `json:"team_managed,omitempty"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil ||
 		strings.TrimSpace(request.WorkspaceID) == "" ||
@@ -114,7 +116,7 @@ func (c *Controller) httpStartAppInstallation(ctx *gin.Context) {
 	}
 	result, err := c.service.StartAppInstallation(
 		ctx.Request.Context(), strings.TrimSpace(request.WorkspaceID), currentGitHubUserID(ctx),
-		strings.TrimSpace(request.AppRegistrationID),
+		strings.TrimSpace(request.AppRegistrationID), request.TeamManaged,
 	)
 	if err != nil {
 		writeGitHubAuthError(ctx, err)
@@ -257,7 +259,8 @@ func (c *Controller) httpResolveCredentialLease(ctx *gin.Context) {
 	}
 	credential, err := c.service.ResolveGitHubCredential(ctx.Request.Context(), BrokerCredentialRequest{
 		Lease: request.Lease, TaskID: request.TaskID, SessionID: request.SessionID,
-		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo, Host: request.Host, Path: request.Path,
+		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo, Host: request.Host,
+		Protocol: request.Protocol, Path: request.Path,
 		ProviderID: request.ProviderID, ParentProviderID: request.ParentProviderID,
 	})
 	if err != nil {
@@ -276,7 +279,7 @@ func (c *Controller) httpReissueCredentialLease(ctx *gin.Context) {
 	lease, err := c.service.ReissueGitHubCredentialLease(ctx.Request.Context(), CredentialLeaseReissueRequest{
 		Capability: request.ReissueCapability, TaskID: request.TaskID, SessionID: request.SessionID,
 		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo,
-		Host: request.Host, Path: request.Path, ProviderID: request.ProviderID,
+		Host: request.Host, Protocol: request.Protocol, Path: request.Path, ProviderID: request.ProviderID,
 		ParentProviderID: request.ParentProviderID,
 	})
 	if err != nil {
@@ -334,7 +337,8 @@ func genericCredentialBrokerErrorCode(err error) string {
 		return "git_credential_lease_expired"
 	case errors.Is(err, ErrCredentialLeaseRevoked):
 		return "git_credential_lease_revoked"
-	case errors.Is(err, ErrCredentialReissueCapabilityInvalid), errors.Is(err, ErrCredentialReissueCapabilityExpired):
+	case errors.Is(err, ErrCredentialReissueCapabilityInvalid), errors.Is(err, ErrCredentialReissueCapabilityExpired),
+		errors.Is(err, ErrCredentialReissueUnavailable):
 		return "git_credential_reissue_denied"
 	case errors.Is(err, ErrCredentialScopeDenied):
 		return "git_credential_denied"
@@ -354,6 +358,8 @@ func githubAuthErrorResponse(err error) (int, string) {
 	}
 	status, code := http.StatusInternalServerError, "github_internal_error"
 	switch {
+	case errors.Is(err, workspacescope.ErrManagementForbidden):
+		status, code = http.StatusForbidden, "github_management_forbidden"
 	case errors.Is(err, ErrGitHubWorkspaceRequired):
 		status, code = http.StatusBadRequest, "github_workspace_required"
 	case errors.Is(err, ErrGitHubNotConfigured):
@@ -379,7 +385,8 @@ func githubAuthErrorResponse(err error) (int, string) {
 		status, code = http.StatusUnauthorized, "github_credential_lease_expired"
 	case errors.Is(err, ErrCredentialLeaseRevoked):
 		status, code = http.StatusUnauthorized, "github_credential_lease_revoked"
-	case errors.Is(err, ErrCredentialReissueCapabilityInvalid), errors.Is(err, ErrCredentialReissueCapabilityExpired):
+	case errors.Is(err, ErrCredentialReissueCapabilityInvalid), errors.Is(err, ErrCredentialReissueCapabilityExpired),
+		errors.Is(err, ErrCredentialReissueUnavailable):
 		status, code = http.StatusUnauthorized, "github_credential_reissue_denied"
 	case errors.Is(err, ErrCredentialScopeDenied):
 		status, code = http.StatusUnauthorized, "github_credential_denied"
@@ -401,9 +408,19 @@ func writeGitHubOperationalAuthError(ctx *gin.Context, err error) bool {
 		})
 		return true
 	}
+	if errors.Is(err, ErrRepoOutsideWorkspaceScope) {
+		// The public code and message identify the local policy rejection.
+		// Neither the requested repository identity nor the allowlist is returned.
+		ctx.JSON(http.StatusNotFound, gin.H{
+			"code":  "github_repository_out_of_scope",
+			"error": "This repository is outside the workspace's GitHub repository scope. Update the workspace repository scope in Settings to include it.",
+		})
+		return true
+	}
 	if errors.Is(err, ErrRepoNotResolvable) {
-		// A repository outside the workspace scope is indistinguishable from a
-		// missing repository. Do not leak the workspace's authorization details.
+		// Genuinely unresolvable upstream (missing, deleted, or not visible to
+		// the automation identity). Don't leak the workspace's authorization
+		// details.
 		ctx.JSON(http.StatusNotFound, gin.H{
 			"code":  "github_repository_not_found",
 			"error": "GitHub repository is not available in this workspace.",

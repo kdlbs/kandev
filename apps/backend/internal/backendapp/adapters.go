@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/clarification"
 	"github.com/kandev/kandev/internal/common/logger"
 	githubsvc "github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/mcp/origin"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
@@ -314,6 +316,7 @@ var _ interface {
 	GetPromptActivityForSession(ctx context.Context, sessionID string) (executionID string, generation, activityEpoch uint64, lastActivityAt time.Time, err error)
 	SuspendIdle(ctx context.Context, identity runtimeapi.IdleSuspensionIdentity) error
 	CancelIdleSuspension(ctx context.Context, sessionID, executionID string) error
+	ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool
 	CancelAgentForPrompt(ctx context.Context, sessionID, executionID string, generation, activityEpoch uint64) error
 	PreparePassthroughRunning(sessionID string) (func(), error)
 	RegisterInitialPromptDispatchCallbacks(executionID string, onDispatched, onFailure func()) error
@@ -342,17 +345,27 @@ func newLifecycleAdapter(mgr *lifecycle.Manager, reg *registry.Registry, log *lo
 // sentinels into an orchestrator.SessionRecoveryGuardError so callers outside
 // internal/agent/runtime/ can distinguish a retryable in-progress recovery
 // from a non-retryable unstoppable-agent condition without importing
-// lifecycle directly. Errors that are not guard-related pass through
-// unchanged.
-func wrapSessionRecoveryGuardError(err error, sessionID string) error {
+// lifecycle directly. reason names the latest failed retry stage for a
+// retryable refusal. Errors that are not guard-related pass through unchanged.
+func wrapSessionRecoveryGuardError(err error, sessionID, reason string) error {
 	switch {
 	case errors.Is(err, lifecycle.ErrSessionRecoveryGuarded):
-		return &orchestrator.SessionRecoveryGuardError{Cause: err, SessionID: sessionID, Retryable: true}
+		return &orchestrator.SessionRecoveryGuardError{
+			Cause: err, SessionID: sessionID, Retryable: true, Reason: reason,
+		}
 	case errors.Is(err, lifecycle.ErrSessionUnstoppableAgent):
 		return &orchestrator.SessionRecoveryGuardError{Cause: err, SessionID: sessionID, Retryable: false}
 	default:
 		return err
 	}
+}
+
+func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, error) {
+	manager := a.mgr.WorktreeManager()
+	if manager == nil {
+		return "", fmt.Errorf("worktree manager is unavailable")
+	}
+	return manager.PreparationRoot(taskDirName)
 }
 
 func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
@@ -373,7 +386,7 @@ func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.Launch
 	// Create the agentctl execution (does NOT start agent process)
 	execution, err := a.mgr.Launch(ctx, launchReq)
 	if err != nil {
-		return nil, wrapSessionRecoveryGuardError(err, req.SessionID)
+		return nil, wrapSessionRecoveryGuardError(err, req.SessionID, a.mgr.SessionRecoveryGuardReason(req.SessionID))
 	}
 
 	// Extract worktree info from metadata if available
@@ -460,6 +473,7 @@ func buildLifecycleLaunchRequest(
 		TaskScope:                     req.TaskScope,
 		SessionSettingsPolicy:         lifecycleSessionSettingsPolicy(req.SessionSettingsPolicy),
 		RequiredNativeConversationID:  req.RequiredNativeConversationID,
+		RuntimeAdapterVersion:         req.RuntimeAdapterVersion,
 		InterruptedSubmissionID:       req.InterruptedSubmissionID,
 		InterruptedStreamID:           req.InterruptedStreamID,
 		InterruptedHarnessGeneration:  req.InterruptedHarnessGeneration,
@@ -485,10 +499,16 @@ func buildLifecycleLaunchRequest(
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
 		Env:                           req.Env,
+		StateLayout:                   req.StateLayout,
+		StateLayoutKnown:              req.StateLayoutKnown,
+		PersistStateLayout:            req.PersistStateLayout,
+		DurableStateKeepHashes:        append([]string(nil), req.DurableStateKeepHashes...),
+		DurableStateKeepHashesFn:      req.DurableStateKeepHashesFn,
 		AdditionalSkillSlugs:          append([]string(nil), req.AdditionalSkillSlugs...),
 		ApprovedSecretEnvKeys:         append([]string(nil), req.ApprovedSecretEnvKeys...),
 		EnvironmentDefinitions:        append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...),
 		EnvironmentResolutionRequired: req.EnvironmentResolutionRequired,
+		ManagedRuntimeOwnerUserID:     req.OwnerUserID,
 		ACPSessionID:                  req.ACPSessionID,
 		DeliveryStreamID:              req.DeliveryStreamID,
 		DeliveryIncarnationID:         req.DeliveryIncarnationID,
@@ -498,6 +518,11 @@ func buildLifecycleLaunchRequest(
 		ModelOverride:                 req.ModelOverride,
 		ExecutorType:                  req.ExecutorType,
 		ExecutorConfig:                req.ExecutorConfig,
+		ExecutorProfileConfig:         req.ExecutorProfileConfig,
+		ExecutorProfileResolved:       req.ExecutorProfileResolved,
+		ExecutorProfileEnvVars:        append([]models.ProfileEnvVar(nil), req.ExecutorProfileEnvVars...),
+		AgentAuthMode:                 req.AgentAuthMode,
+		AgentAuthModeExplicit:         req.AgentAuthModeExplicit,
 		PreviousExecutionID:           req.PreviousExecutionID,
 		McpMode:                       req.McpMode,
 		McpProviders:                  req.McpProviders,
@@ -513,6 +538,7 @@ func buildLifecycleLaunchRequest(
 		TaskRepositoryID:              req.TaskRepositoryID,
 		RepositoryPath:                req.RepositoryPath,
 		BaseBranch:                    req.BaseBranch,
+		BaseBranchFallbackPolicy:      req.BaseBranchFallbackPolicy,
 		IntegrationRef:                req.IntegrationRef,
 		DefaultBranch:                 req.DefaultBranch,
 		CheckoutBranch:                req.CheckoutBranch,
@@ -537,9 +563,21 @@ func buildLifecycleLaunchRequest(
 		WorkspaceRelativePath:         req.WorkspaceRelativePath,
 	}
 	launchReq.WorkspaceFolders = lifecycleWorkspaceFolders(req.WorkspaceFolders)
+	launchReq.ProjectWorkspace = lifecycleProjectWorkspace(req.ProjectWorkspace)
 	launchReq.RouteOverride = lifecycleRouteOverride(req.RouteOverride)
 	launchReq.Repositories = lifecycleRepoLaunchSpecs(req.Repositories)
 	return launchReq
+}
+
+func lifecycleProjectWorkspace(projectWorkspace *executor.ProjectWorkspaceAccess) *lifecycle.ProjectWorkspaceAccess {
+	if projectWorkspace == nil {
+		return nil
+	}
+	return &lifecycle.ProjectWorkspaceAccess{
+		ContextPath:             projectWorkspace.ContextPath,
+		Tier:                    projectWorkspace.Tier,
+		RepositoryWorktreePaths: append([]string(nil), projectWorkspace.RepositoryWorktreePaths...),
+	}
 }
 
 func lifecycleSessionSettingsPolicy(policy executor.ResumeSettingsPolicy) lifecycle.SessionSettingsPolicy {
@@ -593,6 +631,7 @@ func lifecycleRepoLaunchSpecs(repos []executor.RepoSpec) []lifecycle.RepoLaunchS
 			RepositoryURL:              r.RepositoryURL,
 			RepoName:                   r.RepoName,
 			BaseBranch:                 r.BaseBranch,
+			BaseBranchFallbackPolicy:   r.BaseBranchFallbackPolicy,
 			IntegrationRef:             r.IntegrationRef,
 			DefaultBranch:              r.DefaultBranch,
 			CheckoutBranch:             r.CheckoutBranch,
@@ -631,7 +670,7 @@ func convertToLifecycleAttachments(attachments []v1.MessageAttachment) []lifecyc
 	result := make([]lifecycle.MessageAttachment, len(attachments))
 	for i, att := range attachments {
 		result[i] = lifecycle.MessageAttachment{
-			AttachmentID: att.AttachmentID,
+			CommentID: att.CommentID, AttachmentID: att.AttachmentID,
 			Type:         att.Type,
 			Data:         att.Data,
 			MimeType:     att.MimeType,
@@ -668,6 +707,21 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 	return a.mgr.ShouldApplyPreferredShell(executorType)
 }
 
+// ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
+// the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
+func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
+	return a.mgr.ValidateExecutorRuntime(executorType)
+}
+
+// ValidateExecutionRuntime implements executor.ExecutorExecutionRuntimeAdmission.
+func (a *lifecycleAdapter) ValidateExecutionRuntime(ctx context.Context, sessionID, taskEnvironmentID, executorType string) error {
+	return a.mgr.ValidateExecutionRuntime(ctx, sessionID, taskEnvironmentID, executorType)
+}
+
 // SetExecutionEnv updates per-run env vars in an existing execution.
 func (a *lifecycleAdapter) SetExecutionEnv(ctx context.Context, agentExecutionID string, env map[string]string) error {
 	return a.mgr.SetExecutionEnv(ctx, agentExecutionID, env)
@@ -701,6 +755,16 @@ func (a *lifecycleAdapter) IsAgentCommandConfigured(agentInstanceID string) bool
 }
 
 // StopAgent stops a running agent
+// RemoveSessionDurableState forwards the post-commit session-state removal to
+// the lifecycle manager. The orchestrator asserts this method through a narrow
+// interface; omitting the forwarder silently disables durable cleanup.
+func (a *lifecycleAdapter) RemoveSessionDurableState(
+	ctx context.Context,
+	removal *lifecycle.SessionDurableStateRemoval,
+) error {
+	return a.mgr.RemoveSessionDurableState(ctx, removal)
+}
+
 func (a *lifecycleAdapter) StopAgent(ctx context.Context, agentInstanceID string, force bool) error {
 	return a.mgr.StopAgent(ctx, agentInstanceID, force)
 }
@@ -721,7 +785,7 @@ func normalizeRuntimeStopError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(runtimeapi.ErrNotFound, err)
 	}
 	return err
@@ -982,12 +1046,24 @@ func (a *lifecycleAdapter) SetSessionModelBySessionID(ctx context.Context, sessi
 	return a.mgr.SetSessionModelBySessionID(ctx, sessionID, modelID)
 }
 
+// SetSessionModelBySessionIDWithResult returns the provider-confirmed model
+// response for workflow session configuration.
+func (a *lifecycleAdapter) SetSessionModelBySessionIDWithResult(ctx context.Context, sessionID, modelID string) (lifecycle.SessionConfigurationResult, error) {
+	return a.mgr.SetSessionModelBySessionIDWithResult(ctx, sessionID, modelID)
+}
+
 // SetSessionConfigOptionBySessionID applies an ACP dynamic session option.
 // Workflow conditional configuration uses this optional seam so older agent
 // manager test doubles and non-ACP providers can fail closed without widening
 // the executor launch contract.
 func (a *lifecycleAdapter) SetSessionConfigOptionBySessionID(ctx context.Context, sessionID, configID, value string) error {
 	return a.mgr.SetSessionConfigOptionBySessionID(ctx, sessionID, configID, value)
+}
+
+// SetSessionConfigOptionBySessionIDWithResult returns the provider-confirmed
+// option response for workflow session configuration.
+func (a *lifecycleAdapter) SetSessionConfigOptionBySessionIDWithResult(ctx context.Context, sessionID, configID, value string) (lifecycle.SessionConfigurationResult, error) {
+	return a.mgr.SetSessionConfigOptionBySessionIDWithResult(ctx, sessionID, configID, value)
 }
 
 // SetSessionModeBySessionID applies a session permission mode via ACP session/set_mode.
@@ -1079,6 +1155,12 @@ func (a *lifecycleAdapter) IsPassthroughSession(ctx context.Context, sessionID s
 	return a.mgr.IsPassthroughSession(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) PrepareRemotePassthroughCommentPrompt(
+	ctx context.Context, sessionID, prompt string, files []v1.MessageAttachment,
+) (string, bool, error) {
+	return a.mgr.PrepareRemotePassthroughCommentPrompt(ctx, sessionID, prompt, files)
+}
+
 func (a *lifecycleAdapter) WritePassthroughStdin(ctx context.Context, sessionID string, data string) error {
 	return a.mgr.WritePassthroughStdin(ctx, sessionID, data)
 }
@@ -1133,9 +1215,17 @@ func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrent(
 	)
 }
 
+func (a *lifecycleAdapter) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	return a.mgr.CleanupLiveExecutionIfCurrent(ctx, sessionID, executionID, updatedAt)
+}
+
+func (a *lifecycleAdapter) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
+	return a.mgr.ConfirmTerminalRuntimeUnavailable(ctx, expected)
+}
+
 func (a *lifecycleAdapter) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) error {
 	_, err := a.mgr.EnsureWorkspaceExecutionForSession(ctx, taskID, sessionID)
-	return err
+	return wrapSessionRecoveryGuardError(err, sessionID, a.mgr.SessionRecoveryGuardReason(sessionID))
 }
 
 func (a *lifecycleAdapter) CleanupFailedRestoreIfCurrent(
@@ -1147,6 +1237,12 @@ func (a *lifecycleAdapter) CleanupFailedRestoreIfCurrent(
 
 func (a *lifecycleAdapter) GetExecutionIDForSession(ctx context.Context, sessionID string) (string, error) {
 	return a.mgr.GetExecutionIDForSession(ctx, sessionID)
+}
+
+func (a *lifecycleAdapter) ReadHistoryContinuationDelivery(
+	ctx context.Context, executionID, nativeID, submissionID string, generation *models.HarnessSessionGeneration,
+) (*runtimeapi.DeliveryRecordSubmission, error) {
+	return a.mgr.ReadHistoryContinuationDelivery(ctx, executionID, nativeID, submissionID, generation)
 }
 
 func (a *lifecycleAdapter) DurableDeliveryCapabilityForExecution(
@@ -1203,6 +1299,7 @@ func (a *lifecycleAdapter) ResolveAgentProfile(ctx context.Context, profileID st
 		return nil, err
 	}
 	return &executor.AgentProfileInfo{
+		ExecutionGrade:             info.ExecutionGrade,
 		ProfileID:                  info.ProfileID,
 		ProfileName:                info.ProfileName,
 		AgentID:                    info.AgentID,
@@ -1296,6 +1393,43 @@ func (a *lifecycleAdapter) GetGitStatusFresh(ctx context.Context, sessionID stri
 	return agentClient.GetGitStatusFresh(ctx)
 }
 
+// PinArchiveGitObservation pins both archive Git reads to one execution and
+// one acquired agentctl client. The execution's environment must match the
+// environment the caller resolved, so a replacement cannot mix checkouts.
+func (a *lifecycleAdapter) PinArchiveGitObservation(
+	sessionID, taskEnvironmentID string,
+) (orchestrator.ArchiveGitObservation, func(), bool) {
+	if sessionID == "" || taskEnvironmentID == "" {
+		return nil, nil, false
+	}
+	execution, ok := a.mgr.GetExecutionBySessionID(sessionID)
+	if !ok || execution == nil || execution.TaskEnvironmentID != taskEnvironmentID {
+		return nil, nil, false
+	}
+	agentClient, releaseClient := execution.AcquireAgentCtlClient()
+	if agentClient == nil {
+		releaseClient()
+		return nil, nil, false
+	}
+	return &pinnedArchiveGitObservation{client: agentClient}, releaseClient, true
+}
+
+type pinnedArchiveGitObservation struct {
+	client *client.Client
+}
+
+func (p *pinnedArchiveGitObservation) GetCumulativeDiff(
+	ctx context.Context, baseCommit string,
+) (*client.CumulativeDiffResult, error) {
+	return p.client.GetCumulativeDiff(ctx, baseCommit, "")
+}
+
+func (p *pinnedArchiveGitObservation) GetGitStatusWithDetails(
+	ctx context.Context,
+) (*client.GitStatusResult, error) {
+	return p.client.GetGitStatusWithDetails(ctx)
+}
+
 // GetGitStatusWithDetails retrieves a fresh status after enrichment completes.
 func (a *lifecycleAdapter) GetGitStatusWithDetails(ctx context.Context, sessionID string) (*client.GitStatusResult, error) {
 	execution, ok := a.mgr.GetExecutionBySessionID(sessionID)
@@ -1312,7 +1446,11 @@ func (a *lifecycleAdapter) GetGitStatusWithDetails(ctx context.Context, sessionI
 
 // WaitForAgentctlReady waits for the agentctl HTTP server to be ready for a session.
 func (a *lifecycleAdapter) WaitForAgentctlReady(ctx context.Context, sessionID string) error {
-	return a.mgr.WaitForAgentctlReadyForSession(ctx, sessionID)
+	err := a.mgr.WaitForAgentctlReadyForSession(ctx, sessionID)
+	if errors.Is(err, lifecycle.ErrAgentctlClientUnavailable) || errors.Is(err, lifecycle.ErrNoExecutionForSession) {
+		return fmt.Errorf("%w: %v", executor.ErrAgentctlClientUnavailable, err)
+	}
+	return err
 }
 
 // orchestratorWrapper wraps orchestrator.Service to implement taskhandlers.OrchestratorService.
@@ -1591,6 +1729,11 @@ func (w *orchestratorWrapper) QueueUserPrompt(ctx context.Context, taskID, sessi
 	return w.svc.QueueUserPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded)
 }
 
+// QueueUserPromptWithReceipt forwards the accepted workflow queue identity.
+func (w *orchestratorWrapper) QueueUserPromptWithReceipt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool) (string, error) {
+	return w.svc.QueueUserPromptWithReceipt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded)
+}
+
 func (w *orchestratorWrapper) MaxQueuedPromptsPerSession() int {
 	return w.svc.MaxQueuedPromptsPerSession()
 }
@@ -1618,10 +1761,22 @@ func (w *orchestratorWrapper) StepRequiresCompletionSignal(ctx context.Context, 
 	return w.svc.StepRequiresCompletionSignal(ctx, taskID)
 }
 
+// TaskSessionPostMessageGuidance forwards the resolved post-message capability
+// used when message handlers build the first prompt.
+func (w *orchestratorWrapper) TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
+}
+
 // TaskSessionCanvasGuidanceEnabled forwards the resolved capability used when
 // the message handler persists a first-turn prompt.
 func (w *orchestratorWrapper) TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
 	return w.svc.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+// WorktreeAdoptionGuidance forwards the executor capability that controls the
+// worktree adoption section in a first-turn prompt.
+func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.WorktreeAdoptionGuidance(ctx, taskID, sessionID)
 }
 
 // ForegroundActivity forwards to the orchestrator service (ADR-0049).
@@ -1655,6 +1810,9 @@ func (a *subagentContextAdapter) RecordSubagentContext(ctx context.Context, req 
 type messageCreatorAdapter struct {
 	svc    *taskservice.Service
 	logger *logger.Logger
+	// duplicates hides older unanswered bundles a new bundle repeats. Nil
+	// disables duplicate merging.
+	duplicates clarificationDuplicateMerger
 
 	// sessionModelCache caches the resolved model per session to avoid repeated DB lookups.
 	// Invalidated via InvalidateModelCache when the model changes (e.g., model switch).
@@ -1699,19 +1857,29 @@ func (a *messageCreatorAdapter) InvalidateModelCache(sessionID string) {
 	a.sessionModelMu.Unlock()
 }
 
-// CreateAgentMessage creates a message with author_type="agent"
-func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) agentMessageMetadata(ctx context.Context, agentSessionID, parentToolCallID string) map[string]interface{} {
 	var metadata map[string]interface{}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata = map[string]interface{}{"model": model}
 	}
+	if parentToolCallID != "" {
+		if metadata == nil {
+			metadata = map[string]interface{}{}
+		}
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
+	return metadata
+}
+
+// CreateAgentMessage creates a message with author_type="agent"
+func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -1862,17 +2030,70 @@ func (a *messageCreatorAdapter) CreateSessionMessageIdempotent(
 	messageID, taskID, content, agentSessionID, messageType, turnID string,
 	metadata map[string]interface{}, requestsInput bool,
 ) error {
-	_, err := a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+	_, err := a.createSessionMessageIdempotent(
+		ctx, messageID, taskID, content, agentSessionID, messageType, turnID, metadata, requestsInput, false,
+	)
+	return err
+}
+
+func (a *messageCreatorAdapter) CreateSessionLifecycleMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, agentSessionID, messageType string,
+	metadata map[string]interface{},
+) error {
+	message, err := a.createSessionMessageIdempotent(
+		ctx, messageID, taskID, content, agentSessionID, messageType, "", metadata, false, true,
+	)
+	if err != nil {
+		return err
+	}
+	if !matchesLifecycleSessionMessage(message, taskID, agentSessionID, messageType, metadata) {
+		return taskservice.ErrMessageIDConflict
+	}
+	return nil
+}
+
+func (a *messageCreatorAdapter) createSessionMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, agentSessionID, messageType, turnID string,
+	metadata map[string]interface{}, requestsInput, completedTurn bool,
+) (*models.Message, error) {
+	return a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
+		CompletedTurn: completedTurn,
 		Content:       content,
 		AuthorType:    "agent",
 		Type:          messageType,
 		Metadata:      metadata,
 		RequestsInput: requestsInput,
 	})
-	return err
+}
+
+func matchesLifecycleSessionMessage(
+	message *models.Message,
+	taskID, sessionID, messageType string,
+	metadata map[string]interface{},
+) bool {
+	if message == nil || message.TaskID != taskID || message.TaskSessionID != sessionID ||
+		message.AuthorType != models.MessageAuthorAgent || message.Type != models.MessageType(messageType) {
+		return false
+	}
+	if expectedKind, hasKind := metadata["kind"]; hasKind {
+		want, expectedKindIsString := expectedKind.(string)
+		got, actualKindIsString := message.Metadata["kind"].(string)
+		return expectedKindIsString && actualKindIsString && got == want
+	}
+	return true
+}
+
+func (a *messageCreatorAdapter) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := a.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 // SessionMessageCreatedAt resolves the persisted message's immutable creation
@@ -1973,6 +2194,9 @@ func clarificationQuestionData(question clarification.Question, options []interf
 	if len(question.Images) > 0 {
 		data["images"] = question.Images
 	}
+	if len(question.ImageGroups) > 0 {
+		data["image_groups"] = question.ImageGroups
+	}
 	if question.AllowCustomText != nil {
 		data["allow_custom_text"] = *question.AllowCustomText
 	}
@@ -2014,8 +2238,7 @@ func (a *messageCreatorAdapter) CreateClarificationRequestMessages(ctx context.C
 		// Only the last message marks the session as waiting for input so the
 		// chat scrolls to the end of the group when the bundle arrives.
 		requestsInput := i == total-1
-
-		msg, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
+		request := &taskservice.CreateMessageRequest{
 			TaskSessionID: sessionID,
 			TaskID:        taskID,
 			Content:       question.Prompt,
@@ -2023,14 +2246,46 @@ func (a *messageCreatorAdapter) CreateClarificationRequestMessages(ctx context.C
 			Type:          "clarification_request",
 			Metadata:      metadata,
 			RequestsInput: requestsInput,
-		})
+		}
+		if deliveryOrigin, ok := origin.DeliveryOriginFromContext(ctx); ok {
+			request.TurnOriginStreamID = deliveryOrigin.StreamID
+			request.TurnOriginSequence = deliveryOrigin.Sequence
+		}
+
+		msg, err := a.svc.CreateMessage(ctx, request)
 		if err != nil {
 			a.rollbackPartialBundle(ctx, ids, pendingID)
 			return nil, err
 		}
 		ids = append(ids, msg.ID)
 	}
+	a.mergeUnansweredDuplicates(ctx, taskID, pendingID, questions)
 	return ids, nil
+}
+
+// clarificationDuplicateMerger is the repository write that marks older
+// unanswered bundles merged into a newly asked one.
+type clarificationDuplicateMerger interface {
+	MergeUnansweredClarificationDuplicates(ctx context.Context, taskID, pendingID string, questions []models.ClarificationQuestionIdentity) ([]string, error)
+}
+
+// mergeUnansweredDuplicates is best-effort: the new bundle is already
+// durable and answerable, so a failed merge only leaves the older duplicate
+// listed as unanswered.
+func (a *messageCreatorAdapter) mergeUnansweredDuplicates(ctx context.Context, taskID, pendingID string, questions []clarification.Question) {
+	if a.duplicates == nil {
+		return
+	}
+	merged, err := a.duplicates.MergeUnansweredClarificationDuplicates(ctx, taskID, pendingID, clarification.QuestionIdentities(questions))
+	if err != nil {
+		a.logger.Warn("failed to merge duplicate unanswered clarifications",
+			zap.String("pending_id", pendingID), zap.String("task_id", taskID), zap.Error(err))
+		return
+	}
+	if len(merged) > 0 {
+		a.logger.Info("merged duplicate unanswered clarifications",
+			zap.String("pending_id", pendingID), zap.Strings("merged_pending_ids", merged))
+	}
 }
 
 // rollbackPartialBundle removes the messages already created when later writes
@@ -2106,18 +2361,14 @@ func (a *messageCreatorAdapter) PublishClarificationBundleUpdates(
 
 // CreateAgentMessageStreaming creates a new agent message with a pre-generated ID.
 // This is used for real-time streaming where content arrives incrementally.
-func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
-	var metadata map[string]interface{}
-	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
-		metadata = map[string]interface{}{"model": model}
-	}
+func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -2130,18 +2381,21 @@ func (a *messageCreatorAdapter) AppendAgentMessage(ctx context.Context, messageI
 // PublishMessageEvent announces a message that was already persisted by a
 // canonical projector. It is used by the orchestrator's durable streaming
 // path to notify connected clients without repeating the message write.
-func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventType string, message *models.Message) error {
-	return a.svc.PublishMessageEvent(ctx, eventType, message)
+func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventType string, message *models.Message, receipts ...*models.ConversationMutationReceipt) error {
+	return a.svc.PublishMessageEvent(ctx, eventType, message, receipts...)
 }
 
 // CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID.
 // This is used for real-time streaming of agent thinking/reasoning content.
-func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	metadata := map[string]interface{}{
 		"thinking": content,
 	}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata["model"] = model
+	}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
 	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,

@@ -44,6 +44,18 @@ func shouldPreserveRemoteDockerRuntime(execution *AgentExecution, reason string)
 	return reason == StopReasonAgentBootstrapFailed && execution.attachedExistingCompute
 }
 
+// shouldPreserveDockerRuntime retains a Local Docker container this attempt
+// attached to. A fresh allocation still rolls back destructively.
+func shouldPreserveDockerRuntime(execution *AgentExecution, reason string) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker {
+		return false
+	}
+	if reason == StopReasonRecoverableAgentFailure {
+		return true
+	}
+	return reason == StopReasonAgentBootstrapFailed && execution.attachedExistingCompute
+}
+
 func shouldPreserveRecoverableRuntime(execution *AgentExecution, reason string) bool {
 	if shouldPreserveKubernetesRuntime(execution, reason) {
 		return true
@@ -51,7 +63,7 @@ func shouldPreserveRecoverableRuntime(execution *AgentExecution, reason string) 
 	if shouldPreserveRemoteDockerRuntime(execution, reason) {
 		return true
 	}
-	return execution != nil && execution.RuntimeName == executor.NameDocker && reason == StopReasonRecoverableAgentFailure
+	return shouldPreserveDockerRuntime(execution, reason)
 }
 
 // retainsRuntimeOnLaunchRollback reports whether a failed registered launch
@@ -60,8 +72,13 @@ func retainsRuntimeOnLaunchRollback(execution *AgentExecution) bool {
 	if execution == nil {
 		return false
 	}
+	if execution.RuntimeName == agentruntime.RuntimeStandalone &&
+		execution.startupDispositionSnapshot() == AgentStartupReattachedExisting {
+		return true
+	}
 	if execution.RuntimeName == agentruntime.RuntimeKubernetes {
 		return execution.isResumedSession || execution.attachedExistingCompute
 	}
-	return execution.RuntimeName == agentruntime.RuntimeRemoteDocker && execution.attachedExistingCompute
+	return (execution.RuntimeName == agentruntime.RuntimeRemoteDocker ||
+		execution.RuntimeName == agentruntime.RuntimeDocker) && execution.attachedExistingCompute
 }

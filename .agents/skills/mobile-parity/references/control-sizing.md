@@ -25,6 +25,40 @@ Selection cards, navigation rows, multiline fields, and menu options have conten
 geometry. Do not force their entire surface to the ordinary button height.
 Their embedded ordinary buttons still follow the control contract.
 
+## Phone toolbar and list actions
+
+Below 768px, use a 36px (2.25rem) visible face for routine toolbar and
+list-header actions. Center it inside a single semantic button with a minimum
+44px target in both axes. At the default scale a single action row occupies
+44px. The 4px above and below the face already contributes to separation.
+Keep the full target inside its container and clear of neighboring targets.
+Do not grow hit areas over adjacent actions with absolute overlays.
+
+Choose one visible height for every button in an action row, including
+icon-only and secondary actions. Align top and bottom edges, use matching
+padding and let widths follow labels. Use color or emphasis for priority.
+
+Check available width inside the container after page insets. Use intrinsic
+widths, a single icon-to-label gap and consistent horizontal padding. Remove
+redundant decorative icons if the label already communicates the action.
+When a button would wrap alone, keep the primary command visible and group
+secondary commands in a visible, accessibly named menu. Keep the grouping
+stable across phone widths. Preserve text size and touch targets.
+
+For icon rows, count the transparent insets as the gap between faces.
+Remove decorative separators and redundant gaps before grouping actions.
+Six 44px targets need 264px. Keep every icon directly available when it fits.
+
+At 320px, 360px and 390px, check that related actions share one line at
+default English text size. Compare their vertical centers and check that
+the whole group fits its parent. A page overflow check misses wrapped rows.
+Let longer translations and larger type reflow without clipping. Measure
+painted bounds and edge taps, including near adjacent actions.
+
+Keep existing field groups, menu and navigation rows, floating creation
+buttons, dialog footers and specialized mobile chrome at their own sizes.
+Coarse tablets retain the existing touch treatment.
+
 ## Shared implementation
 
 Use existing shared primitives and sizing helpers before adding local classes.
@@ -93,3 +127,11 @@ Check translated labels without reducing their text size to fit a fixed height.
 
 The durable contract is in
 [Control sizing requirements](../../../../docs/specs/ui/requirements/control-sizing.md).
+
+## Inline agent task references
+
+Agent-authored task links inside prose use a 24px minimum height on phones
+and coarse pointers. This user-approved exception preserves the surrounding
+text line height; long titles grow with their content. Keep hit areas within
+the visible chip to avoid overlapping adjacent text links. Verify wrapping
+and direct tap navigation in the mobile task-reference browser test.

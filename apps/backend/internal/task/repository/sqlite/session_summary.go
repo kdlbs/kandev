@@ -22,7 +22,7 @@ func (r *Repository) BatchGetTaskSessionSummaryObservations(
 	}
 	for _, chunk := range chunkIDs(ids, sqliteMaxHostParams) {
 		placeholders, args := buildInPlaceholders(chunk)
-		query := `SELECT ` + taskSessionSummarySelectCols(r.ro.DriverName()) + ` ` + taskSessionFromClause +
+		query := `SELECT ` + taskSessionSummarySelectCols(r.ro.DriverName()) + ` ` + taskSessionSummaryFromClause(r.ro.DriverName()) +
 			` LEFT JOIN executors e ON e.id = ts.executor_id` +
 			` WHERE ts.task_id IN (` + placeholders + `) ORDER BY ts.task_id, ts.started_at DESC`
 		rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
@@ -45,6 +45,9 @@ func (r *Repository) BatchGetTaskSessionSummaryObservations(
 		if closeErr != nil {
 			return nil, fmt.Errorf("close task session summaries: %w", closeErr)
 		}
+	}
+	for _, sessions := range result {
+		models.ProjectDefaultSessions(sessions)
 	}
 	return result, nil
 }
@@ -91,32 +94,67 @@ func uniqueSessionSummaryTaskIDs(taskIDs []string) []string {
 	return ids
 }
 
+// taskSessionSummarySelectCols returns the ordered projection for both drivers.
+// Keep the column order aligned with scanTaskSessionSummaryObservation.
+// PostgreSQL expressions reference aliases from taskSessionSummaryFromClause.
 func taskSessionSummarySelectCols(driver string) string {
-	metadata := "CASE WHEN ts.metadata IS NULL OR ts.metadata = 'null' OR ts.metadata = '' THEN '{}' ELSE ts.metadata END"
+	var (
+		agentProfileName    string
+		agentProfileAgentID string
+		repositoryPath      string
+		lastAgentErrorJSON  string
+		workflowReplacement string
+		modelID             string
+		modelName           string
+		parkingColumn       string
+	)
 	if dialect.IsPostgres(driver) {
-		metadata = "CASE WHEN ts.metadata IS NULL OR ts.metadata = 'null' OR ts.metadata = '' THEN '{}'::jsonb ELSE ts.metadata::jsonb END"
+		agentProfileName = "ms.prof ->> 'name'"
+		agentProfileAgentID = "ms.prof ->> 'agent_id'"
+		repositoryPath = "ms.repo ->> 'path'"
+		lastAgentErrorJSON = "mm.meta ->> '" + models.SessionMetaKeyLastAgentError + "'"
+		workflowReplacement = "mm.meta ->> '" + models.SessionMetaKeyWorkflowReplacement + "'"
+		parkingColumn = "mm.meta ->> '" + models.SessionMetaKeyWorkflowParking + "'"
+		modelID, modelName = postgresSessionSummaryModelColumns()
+	} else {
+		metadata := "(CASE WHEN ts.metadata IS NULL OR ts.metadata = 'null' OR ts.metadata = '' THEN '{}' ELSE ts.metadata END)"
+		agentProfileName = dialect.JSONExtract(driver, "ts.agent_profile_snapshot", "name")
+		agentProfileAgentID = dialect.JSONExtract(driver, "ts.agent_profile_snapshot", "agent_id")
+		repositoryPath = dialect.JSONExtract(driver, "ts.repository_snapshot", "path")
+		lastAgentErrorJSON = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyLastAgentError)
+		workflowReplacement = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyWorkflowReplacement)
+		parkingColumn = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyWorkflowParking)
+		modelID, modelName = sessionSummaryModelColumns(metadata)
 	}
-	metadata = "(" + metadata + ")"
-	modelID, modelName := sessionSummaryModelColumns(driver, metadata)
 	return strings.Join([]string{
 		"ts.id", "ts.task_id", "ts.queue_incarnation_id",
-		"COALESCE(er.agent_execution_id, '')", "COALESCE(er.container_id, '')",
+		"COALESCE(er.agent_execution_id, '')", "COALESCE(er.container_id, '')", "COALESCE(er.runtime, '')",
 		"ts.agent_profile_id", "ts.execution_profile_id", "ts.route_generation", "ts.route_state", "ts.route_reason",
 		"ts.executor_id", "ts.executor_profile_id", "ts.environment_id",
 		"ts.repository_id", "ts.base_branch", "ts.base_commit_sha",
 		"COALESCE(NULLIF(te.workspace_path, ''), ts.workspace_path)",
-		dialect.JSONExtract(driver, "ts.agent_profile_snapshot", "name"),
-		dialect.JSONExtract(driver, "ts.agent_profile_snapshot", "agent_id"),
-		"e.type AS executor_type", "e.name AS executor_name",
-		dialect.JSONExtract(driver, "ts.repository_snapshot", "path"),
-		"ts.state", "ts.error_message", dialect.JSONExtract(driver, metadata, models.SessionMetaKeyLastAgentError), modelID, modelName,
-		"ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
-		"ts.is_passthrough", "ts.task_environment_id", "ts.name", "ts.last_read_message_id",
+		taskSessionAgentWorkspaceSelect,
+		agentProfileName, agentProfileAgentID,
+		"e.type AS executor_type", "e.name AS executor_name", "ep.name AS executor_profile_name",
+		repositoryPath,
+		"ts.state", "ts.error_message", lastAgentErrorJSON, workflowReplacement, modelID, modelName,
+		selectionHealthColumns(parkingColumn), "ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
+		"ts.is_passthrough", "ts.task_environment_id", "ts.name", "ts.last_read_message_id", "ts.admitted_execution_grade, ts.admitted_execution_grade_known",
 	}, ", ")
+}
+
+// taskSessionSummaryFromClause returns the FROM clause that pairs with
+// taskSessionSummarySelectCols for the same driver.
+func taskSessionSummaryFromClause(driver string) string {
+	if dialect.IsPostgres(driver) {
+		return taskSessionFromClause + postgresSessionSummaryLateralFrom
+	}
+	return taskSessionFromClause
 }
 
 func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSummaryObservation, error) {
 	var observation models.TaskSessionSummaryObservation
+	var parking sql.NullString
 	var (
 		queueIncarnationID  sql.NullString
 		agentProfileID      sql.NullString
@@ -130,16 +168,19 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		baseBranch          sql.NullString
 		baseCommitSHA       sql.NullString
 		workspacePath       sql.NullString
+		agentWorkspacePath  sql.NullString
 		agentProfileName    sql.NullString
 		agentProfileAgentID sql.NullString
 		executorType        sql.NullString
 		executorName        sql.NullString
+		executorProfileName sql.NullString
 		repositoryPath      sql.NullString
 		state               sql.NullString
 		errorMessage        sql.NullString
 		modelID             sql.NullString
 		modelName           sql.NullString
 		lastAgentErrorJSON  sql.NullString
+		workflowReplacement sql.NullString
 		completedAt         sql.NullTime
 		isPrimary           int
 		reviewStatus        sql.NullString
@@ -150,17 +191,19 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	)
 	if err := rows.Scan(
 		&observation.ID, &observation.TaskID, &queueIncarnationID,
-		&observation.AgentExecutionID, &observation.ContainerID,
+		&observation.AgentExecutionID, &observation.ContainerID, &observation.ExecutionRuntime,
 		&agentProfileID, &executionProfileID, &observation.RouteGeneration,
 		&routeState, &routeReason, &executorID, &executorProfileID,
-		&environmentID, &repositoryID, &baseBranch, &baseCommitSHA, &workspacePath,
-		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &repositoryPath,
-		&state, &errorMessage, &lastAgentErrorJSON, &modelID, &modelName,
-		&observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
+		&environmentID, &repositoryID, &baseBranch, &baseCommitSHA, &workspacePath, &agentWorkspacePath,
+		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &executorProfileName, &repositoryPath,
+		&state, &errorMessage, &lastAgentErrorJSON, &workflowReplacement, &modelID, &modelName,
+		&observation.NeedsRecovery, &parking, &observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
 		&reviewStatus, &isPassthrough, &taskEnvironmentID, &name, &lastReadMessageID,
+		&observation.AdmittedExecutionGrade, &observation.AdmittedExecutionGradeKnown,
 	); err != nil {
 		return nil, err
 	}
+	observation.WorkflowParked = validParkingMarker(parking)
 	observation.QueueIncarnationID = sessionSummaryNullableString(queueIncarnationID)
 	observation.AgentProfileID = sessionSummaryNullableString(agentProfileID)
 	observation.ExecutionProfileID = sessionSummaryNullableString(executionProfileID)
@@ -173,10 +216,12 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	observation.BaseBranch = sessionSummaryNullableString(baseBranch)
 	observation.BaseCommitSHA = sessionSummaryNullableString(baseCommitSHA)
 	observation.WorkspacePath = sessionSummaryNullableString(workspacePath)
+	observation.AgentWorkspacePath = sessionSummaryNullableString(agentWorkspacePath)
 	observation.AgentProfileName = sessionSummaryNullableString(agentProfileName)
 	observation.AgentProfileAgentID = sessionSummaryNullableString(agentProfileAgentID)
 	observation.ExecutorType = sessionSummaryNullableString(executorType)
 	observation.ExecutorName = sessionSummaryNullableString(executorName)
+	observation.ExecutorProfileName = sessionSummaryNullableString(executorProfileName)
 	observation.RepositoryPath = sessionSummaryNullableString(repositoryPath)
 	observation.State = models.TaskSessionState(sessionSummaryNullableString(state))
 	observation.ErrorMessage = sessionSummaryNullableString(errorMessage)
@@ -189,7 +234,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	if completedAt.Valid {
 		observation.CompletedAt = &completedAt.Time
 	}
-	metadata, err := sessionSummaryMetadata(lastAgentErrorJSON, modelID.String, modelName.String)
+	metadata, err := sessionSummaryMetadata(lastAgentErrorJSON, workflowReplacement, modelID.String, modelName.String)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +242,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	return &observation, nil
 }
 
-func sessionSummaryMetadata(lastAgentErrorJSON sql.NullString, modelID, modelName string) (map[string]interface{}, error) {
+func sessionSummaryMetadata(lastAgentErrorJSON, workflowReplacement sql.NullString, modelID, modelName string) (map[string]interface{}, error) {
 	metadata := map[string]interface{}{models.SessionMetaKeyLastAgentError: nil}
 	if lastAgentErrorJSON.Valid && lastAgentErrorJSON.String != "" && lastAgentErrorJSON.String != "null" {
 		var lastAgentError interface{}
@@ -205,6 +250,10 @@ func sessionSummaryMetadata(lastAgentErrorJSON sql.NullString, modelID, modelNam
 			return nil, fmt.Errorf("decode last agent error projection: %w", err)
 		}
 		metadata[models.SessionMetaKeyLastAgentError] = lastAgentError
+	}
+	if workflowReplacement.Valid &&
+		(workflowReplacement.String == "1" || strings.EqualFold(workflowReplacement.String, "true")) {
+		metadata[models.SessionMetaKeyWorkflowReplacement] = true
 	}
 	if label := models.SessionModelLabelMetadata(modelID, modelName); label != nil {
 		metadata[models.SessionMetaKeyACPModelState] = label

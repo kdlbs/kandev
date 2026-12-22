@@ -53,9 +53,13 @@ jobs:
       - name: Test Claude Code review workflow contract
         run: python3 .github/scripts/claude-code-review-workflow-contract_test.py
 
+      - name: Test Claude initial review admission
+        run: node --test .github/scripts/claude-initial-review.test.cjs
+
       - name: Test PR walkthrough workflow contract
         run: |
           python3 .github/scripts/pr-walkthrough-workflow-contract_test.py
+          python3 .github/scripts/pr-walkthrough-recovery_test.py
           python3 .github/scripts/pr-walkthrough-runner_test.py
           bash .github/scripts/pr-walkthrough-history_test.sh
           python3 scripts/pr-walkthrough-pr-body.test.py
@@ -86,6 +90,11 @@ jobs:
       - name: Test CI efficiency and required gates
         run: |
           python3 .github/scripts/ci-efficiency_test.py
+          python3 .github/scripts/ci-impact_test.py
+          python3 .github/scripts/ci-dependencies_test.py
+          node --test .github/scripts/ci-web-dependencies.test.mjs
+          python3 .github/scripts/ci-reuse_test.py
+          python3 .github/scripts/ci-shadow_test.py
           python3 .github/scripts/ci-gates_test.py
           python3 .github/scripts/ci-test-only-changes_test.py
           python3 docs/plans/ci-performance/experiments/measurement-scripts_test.py
@@ -143,8 +152,20 @@ jobs:
       - name: Test pull request documentation validator
         run: node --test .github/scripts/pr-docs-git.test.cjs .github/scripts/pr-docs.test.cjs
 
+      - name: Test PR changelog validators
+        run: node --test scripts/release/pr-changelog-validation.test.mjs plugin-registry/plugin-changelog.test.mjs
+
+      - name: Test UI screenshot evidence workflow contract
+        run: python3 .github/scripts/pr-ui-evidence-workflow-contract_test.py
+
+      - name: Test UI screenshot evidence validator
+        run: node --test .github/scripts/pr-ui-evidence.test.cjs
+
       - name: Test managed runtime pin update workflow contract
         run: python3 .github/scripts/update-agent-runtime-pins-workflow-contract_test.py
+
+      - name: Test managed runtime pin delivery record generator
+        run: node --test .github/scripts/record-agent-runtime-pin-refresh.test.mjs
 
       - name: Test backend tests workflow contract
         run: python3 .github/scripts/backend-tests-workflow-contract_test.py
@@ -164,7 +185,7 @@ jobs:
         run: bash scripts/release/signpath-signing-ready.test.sh
 
       - name: Test npm release helpers
-        run: node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs
+        run: node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs scripts/release/existing-release.test.mjs
 
       - name: Verify action refs
         run: python3 .github/scripts/lint-action-pinning.py

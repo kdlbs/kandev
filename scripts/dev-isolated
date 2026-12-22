@@ -128,6 +128,16 @@ WEB_PORT="${FORCE_WEB_PORT:-$(pick_port "$WEB_BASE")}"
 AGENTCTL_PORT="${FORCE_AGENTCTL_PORT:-$(pick_port "$AGENTCTL_BASE")}"
 
 # Reserve an agentctl instance range above the base for spawned agent procs.
+if [[ -n "${KDEV_CONTROL_DIR:-}" && -z "$FORCE_AGENTCTL_PORT" ]]; then
+  AGENTCTL_PORT="$AGENTCTL_BASE"
+  while port_in_use "$AGENTCTL_PORT"; do
+    AGENTCTL_PORT=$((AGENTCTL_PORT + 200))
+    if (( AGENTCTL_PORT > AGENTCTL_BASE + 2000 )); then
+      echo "dev-isolated: no free agentctl slot" >&2
+      exit 1
+    fi
+  done
+fi
 AGENTCTL_RANGE_BASE=$((AGENTCTL_PORT + 100))
 AGENTCTL_RANGE_MAX=$((AGENTCTL_RANGE_BASE + 99))
 
@@ -198,6 +208,10 @@ fi
 
 # --- Create the isolated home / data dir ---
 TMPDIR_ISO="$(mktemp -d "/tmp/kandev-iso-${BACKEND_PORT}-XXXXXX")"
+if [[ -n "${KDEV_CONTROL_DIR:-}" ]]; then
+  printf '%s\n' "${KDEV_CONTROL_OWNER:?}" >"$TMPDIR_ISO/.control-owner"
+  printf '%s\n' "$TMPDIR_ISO" "$BACKEND_PORT" "$WEB_PORT" >"$KDEV_CONTROL_DIR/instance"
+fi
 HOME_ISO="$TMPDIR_ISO/home"
 KHOME="$HOME_ISO/.kandev"
 DATA_DIR="$KHOME/data"
@@ -228,13 +242,27 @@ BACKEND_LOG="$TMPDIR_ISO/backend.log"
 WEB_LOG="$TMPDIR_ISO/web.log"
 PIDFILE="/tmp/kandev-dev-isolated-${BACKEND_PORT}.pid"
 WEB_PIDFILE="/tmp/kandev-dev-isolated-${BACKEND_PORT}.web.pid"
+if [[ -n "${KDEV_CONTROL_DIR:-}" ]]; then
+  PIDFILE="$KDEV_CONTROL_DIR/backend.pid"
+  WEB_PIDFILE="$KDEV_CONTROL_DIR/web.pid"
+fi
 
 # --- Launch the backend (detached process-group leader, logs to file) ---
 # KANDEV_DEBUG_DEV_MODE=true selects the `dev` profile (mock agent, pprof,
 # feature flags) from profiles.yaml. We also force mock providers so the
 # isolated instance needs no real GitHub/agents.
 echo "dev-isolated: starting backend on :$BACKEND_PORT ..."
+session=(setsid)
+if ! command -v setsid >/dev/null; then
+  session=(python3 -c 'import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])')
+fi
+flags=()
+if [[ -n "${KDEV_CONTROL_FLAG:-}" && "$KDEV_CONTROL_FLAG" =~ ^KANDEV_FEATURES_[A-Z_0-9]+=(true|false)$ ]]; then
+  flags+=("$KDEV_CONTROL_FLAG")
+fi
 env -i \
+  ${flags[@]+"${flags[@]}"} \
+  KDEV_CONTROL_OWNER="${KDEV_CONTROL_OWNER:-}" \
   PATH="$PATH" \
   HOME="$HOME_ISO" \
   KANDEV_HOME_DIR="$KHOME" \
@@ -250,7 +278,7 @@ env -i \
   KANDEV_MOCK_JIRA=true \
   KANDEV_MOCK_LINEAR=true \
   KANDEV_LOG_LEVEL="${KANDEV_LOG_LEVEL:-info}" \
-  setsid "$BACKEND_BIN" __backend >"$BACKEND_LOG" 2>&1 &
+  "${session[@]}" "$BACKEND_BIN" __backend >"$BACKEND_LOG" 2>&1 &
 BACKEND_PID=$!
 echo "$BACKEND_PID" >"$PIDFILE"
 
@@ -291,7 +319,7 @@ if [[ "$WANT_WEB" -eq 1 ]]; then
     PORT="$WEB_PORT" \
     HOSTNAME="127.0.0.1" \
     VITE_KANDEV_DEBUG="true" \
-    setsid pnpm -C "$REPO_ROOT/apps" --filter @kandev/web dev >"$WEB_LOG" 2>&1 &
+    "${session[@]}" pnpm -C "$REPO_ROOT/apps" --filter @kandev/web dev >"$WEB_LOG" 2>&1 &
   WEB_PID=$!
   echo "$WEB_PID" >"$WEB_PIDFILE"
 

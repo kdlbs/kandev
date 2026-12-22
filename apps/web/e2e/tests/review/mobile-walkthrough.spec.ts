@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { exerciseWalkthroughFeedback, checkFeedbackReload } from "./walkthrough-feedback";
 import { watchWs } from "../../helpers/causal-waits";
 import { expect, test } from "../../fixtures/test-base";
@@ -391,10 +392,7 @@ test.describe("Mobile code walkthrough", () => {
   }) => {
     await seedWalkthroughTask(testPage, apiClient, seedData, "walkthrough-setup", "changes ready");
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .click();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
     await expect(changes).toBeVisible({ timeout: 15_000 });
     const request = changes.getByTestId("changes-request-walkthrough");
@@ -419,9 +417,10 @@ test.describe("Mobile code walkthrough", () => {
     });
     await request.click();
 
-    await testPage.getByRole("button", { name: "Chat", exact: true }).click();
+    await switchMobileTaskView(testPage, "Chat");
     const session = new SessionPage(testPage);
     await session.waitForLoad();
+    await session.activeChat().getByTestId("activity-toggle").last().click({ timeout: 45_000 });
     await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
       timeout: 45_000,
     });

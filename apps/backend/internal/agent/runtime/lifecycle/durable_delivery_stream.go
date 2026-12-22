@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"go.uber.org/zap"
+
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -41,6 +43,13 @@ type canonicalAgentDeliveryBatchProjector interface {
 // can admit and project one compatible output batch in one writer transaction.
 type canonicalAgentDeliveryBatchReceiver interface {
 	ReceiveAndProjectCanonicalAgentDeliveryEvents(ctx context.Context, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect, remoteHighWater int64) ([]models.CanonicalAgentDeliveryProjectionResult, error)
+}
+
+// copilotManagedPluginsWarningProjector is implemented by the backend
+// repository that can report the first warning write from inside the delivery
+// projection transaction.
+type copilotManagedPluginsWarningProjector interface {
+	ProjectCopilotManagedPluginsWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotManagedPluginsWarningProjection, error)
 }
 
 type agentDeliveryAcknowledger interface {
@@ -108,26 +117,37 @@ func (sm *StreamManager) replayRecoveredDelivery(
 	if after > target {
 		return fmt.Errorf("durable recovery cursor %d is ahead of captured high-water %d", after, target)
 	}
+	// Capture the client identity. Each synchronous replay request takes its
+	// own lease so SQL operations and lifecycle callbacks can run without it.
 	client, releaseClient := execution.AcquireAgentCtlClient()
+	releaseClient()
 	if client == nil {
 		return errors.New("durable recovery agentctl client is unavailable")
 	}
-	defer releaseClient()
 	if after > 0 && !suppressLifecycleCallbacks {
 		sm.scheduleDurableDeliveryAck(execution, client, agentctl.AgentEvent{DeliveryStreamID: streamID, DeliverySequence: after})
 	}
 
 	startupGeneration := execution.startupAttemptSnapshot()
+	sawTerminalProof := false
 	for after < target {
 		next, err := sm.replayRecoveredDeliveryPage(
 			ctx, execution, client, delivery, streamID, after, target, startupGeneration,
-			suppressLifecycleCallbacks, ownerCurrent,
+			suppressLifecycleCallbacks, ownerCurrent, &sawTerminalProof,
 		)
 		if err != nil {
 			return err
 		}
 		after = next
 		execution.DeliveryReplayCursor = after
+	}
+	if !suppressLifecycleCallbacks && !sawTerminalProof {
+		sm.logger.Info("durable delivery replay completed without terminal proof; keeping turn open",
+			zap.String("execution_id", execution.ID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("stream_id", streamID),
+			zap.Uint64("high_water", target),
+			zap.String("reason", "terminal_proof_missing"))
 	}
 	return nil
 }
@@ -141,6 +161,7 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	after, target, startupGeneration uint64,
 	suppressLifecycleCallbacks bool,
 	ownerCurrent func() error,
+	sawTerminalProof *bool,
 ) (uint64, error) {
 	remaining := target - after
 	limit := durableDeliveryReplayPageSize
@@ -152,9 +173,11 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	if remaining < uint64(limit) {
 		limit = int(remaining)
 	}
-	page, stream, err := client.ReplayDelivery(ctx, streamID, after, limit)
+	peer := recoveredReplayClient{execution: execution, client: client}
+	page, stream, err := peer.replayPage(ctx, streamID, after, limit)
 	if err != nil {
-		return after, fmt.Errorf("replay durable delivery after sequence %d: %w", after, err)
+		return after, fmt.Errorf("%w: replay durable delivery after sequence %d: %v",
+			ErrDurableAdoptionEvidenceUnavailable, after, err)
 	}
 	if ownerCurrent != nil {
 		if err := ownerCurrent(); err != nil {
@@ -164,8 +187,13 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	if err := validateRecoveredReplayStream(stream, execution, streamID, target); err != nil {
 		return after, err
 	}
+	if stream.FirstRetained > 0 && stream.FirstRetained <= stream.HighWater+1 && after+1 < stream.FirstRetained {
+		return after, fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(streamID, int64(after)+1, int64(stream.FirstRetained)-1))
+	}
 	if len(page) == 0 {
-		return after, fmt.Errorf("durable replay has a gap after sequence %d before high-water %d", after, target)
+		return after, fmt.Errorf("%w: durable replay has a gap after sequence %d before high-water %d",
+			ErrAgentDeliveryHistoryGap, after, target)
 	}
 	start := after
 	for _, committed := range page {
@@ -185,12 +213,59 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 		); err != nil {
 			return after, err
 		}
+		if sawTerminalProof != nil && (committed.Terminal || committed.Type == streams.EventTypeComplete ||
+			committed.Type == streams.EventTypeError) {
+			*sawTerminalProof = true
+		}
 		after = committed.Sequence
 	}
 	if after == start {
 		return after, fmt.Errorf("durable replay made no progress after sequence %d", after)
 	}
 	return after, nil
+}
+
+// recoveredReplayClient keeps synchronous requests on the client that started
+// the replay. Each method takes a lease only for its request.
+type recoveredReplayClient struct {
+	execution *AgentExecution
+	client    *agentctl.Client
+}
+
+func (p recoveredReplayClient) acquire() (func(), error) {
+	current, release := p.execution.AcquireAgentCtlClient()
+	if current == nil || current != p.client {
+		release()
+		return nil, errors.New("durable recovery agentctl client changed during replay")
+	}
+	if current.IsClosed() {
+		release()
+		return nil, errors.New("durable recovery agentctl client closed during replay")
+	}
+	return release, nil
+}
+
+func (p recoveredReplayClient) replayPage(
+	ctx context.Context,
+	streamID string,
+	after uint64,
+	limit int,
+) ([]journal.Event, journal.Stream, error) {
+	release, err := p.acquire()
+	if err != nil {
+		return nil, journal.Stream{}, err
+	}
+	defer release()
+	return p.client.ReplayDelivery(ctx, streamID, after, limit)
+}
+
+func (p recoveredReplayClient) GetDeliveryStatus(ctx context.Context, streamID string) (*agentctl.DeliveryStatus, error) {
+	release, err := p.acquire()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return p.client.GetDeliveryStatus(ctx, streamID)
 }
 
 func validateRecoveredReplayStream(
@@ -203,7 +278,8 @@ func validateRecoveredReplayStream(
 		stream.IncarnationID != execution.DeliveryIncarnationID ||
 		stream.HarnessGeneration != execution.DeliveryHarnessGeneration ||
 		stream.HighWater < target {
-		return errors.New("durable replay returned an inconsistent stream owner or high-water mark")
+		return fmt.Errorf("%w: durable replay returned an inconsistent stream owner or high-water mark",
+			ErrDurableAdoptionIdentityMismatch)
 	}
 	return nil
 }
@@ -231,7 +307,8 @@ func (sm *StreamManager) processRecoveredDeliveryEvent(
 	event.DeliverySubmissionID = committed.SubmissionID
 	event.Recovered = true
 	event.RecoveredActivityAt = &committed.CreatedAt
-	prepared, err := sm.prepareAgentEvent(ctx, execution, client, delivery, event)
+	peer := recoveredReplayClient{execution: execution, client: client}
+	prepared, err := sm.prepareAgentEvent(ctx, execution, peer, delivery, event)
 	if err != nil {
 		return fmt.Errorf("durable replay event ownership check: %w", err)
 	}
@@ -361,27 +438,47 @@ func (sm *StreamManager) projectDurableAgentDeliveryEventWithEffect(
 	deliveryEvent *models.AgentDeliveryEvent,
 	repository AgentDeliveryRepository,
 	effect *models.AgentDeliveryEffect,
-) error {
+) (bool, error) {
 	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
-		return nil
+		return false, nil
 	}
-	_, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
+	projected, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
 	if returnError != nil {
-		return returnError
+		return projected, returnError
 	}
 	if !deliveryEvent.Terminal || deliveryEvent.SubmissionID == "" {
-		return nil
+		return projected, nil
 	}
 	outcome := projectedDeliveryTerminalOutcome(deliveryEvent)
 	if outcome == "" {
-		return nil
+		return projected, nil
 	}
 	settler, ok := repository.(agentDeliveryTerminalSettler)
 	if !ok {
-		return nil
+		return projected, nil
 	}
 	_, err := settler.SettleAgentDeliveryTerminal(ctx, deliveryEvent.StreamID, deliveryEvent.Sequence, outcome, time.Now().UTC())
-	return err
+	return projected, err
+}
+
+// projectCopilotManagedPluginsWarningEventWithEffect keeps the warning's
+// first-write evidence when the repository supports it and otherwise falls back
+// to the generic projection without inventing publication.
+func (sm *StreamManager) projectCopilotManagedPluginsWarningEventWithEffect(
+	ctx context.Context,
+	deliveryEvent *models.AgentDeliveryEvent,
+	repository AgentDeliveryRepository,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	var projection models.CopilotManagedPluginsWarningProjection
+	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
+		return projection, nil
+	}
+	if projector, ok := repository.(copilotManagedPluginsWarningProjector); ok {
+		return projector.ProjectCopilotManagedPluginsWarningEvent(ctx, deliveryEvent, effect)
+	}
+	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
+	return projection, err
 }
 
 func projectedDeliveryTerminalOutcome(event *models.AgentDeliveryEvent) models.DeliverySubmissionState {
@@ -467,6 +564,7 @@ func deliveryEventIsStale(
 	execution *AgentExecution,
 	event *models.AgentDeliveryEvent,
 	repository AgentDeliveryRepository,
+	attempt *deliveryStartupAttempt,
 ) (bool, error) {
 	if event == nil || event.HarnessGeneration == 0 || event.IncarnationID == "" {
 		return false, nil
@@ -480,7 +578,7 @@ func deliveryEventIsStale(
 	if execution != nil && execution.SessionID != "" {
 		sessionID = execution.SessionID
 	}
-	current, err := deliveryHarnessGeneration(ctx, execution, reader, sessionID, event.IncarnationID)
+	current, err := deliveryHarnessGeneration(ctx, execution, attempt, reader, sessionID, event.IncarnationID)
 	if errors.Is(err, models.ErrTaskSessionNotFound) {
 		if authenticated {
 			return false, ErrDurableAdoptionIdentityMismatch
@@ -499,27 +597,120 @@ func deliveryEventIsStale(
 }
 
 func deliveryHarnessGeneration(
-	ctx context.Context, execution *AgentExecution, reader harnessGenerationReader, sessionID, incarnationID string,
+	ctx context.Context,
+	execution *AgentExecution,
+	attempt *deliveryStartupAttempt,
+	reader harnessGenerationReader,
+	sessionID, incarnationID string,
 ) (*models.HarnessSessionGeneration, error) {
 	if execution == nil || !execution.deliveryBootstrap.Load() {
 		return awaitSilentRestoreGeneration(ctx, execution, reader, sessionID, incarnationID)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	if attempt == nil {
+		attempt = execution.deliveryStartupSnapshot()
+	}
+	if attempt == nil {
+		return awaitBootstrapGeneration(ctx, execution, nil, reader, sessionID, incarnationID, time.Time{})
+	}
+	// Native initialization must finish before a missing SQL generation means
+	// anything. Its result owns the wait; no event timer can expire first.
+	if err := attempt.awaitNative(ctx); err != nil {
+		return nil, err
+	}
+	return awaitBootstrapGeneration(ctx, execution, attempt, reader, sessionID, incarnationID, attempt.nativeCompletedAt())
+}
+
+// bootstrapAuthorityContext bounds one authority query. Within the remaining
+// native-anchored budget the query shares that deadline; an already-expired
+// attempt gets a separate short probe so a late event can observe a commit
+// without restarting the budget.
+func bootstrapAuthorityContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
+	if time.Now().Before(deadline) {
+		return context.WithDeadline(ctx, deadline)
+	}
+	return context.WithTimeout(ctx, deliveryStartupAuthorityProbe)
+}
+
+// awaitBootstrapGeneration waits for the generation-one SQL authority after
+// native success. A captured attempt anchors the single budget at its native
+// completion; later events cannot restart it. The connected stream owns the
+// wait, so routine startup-context cleanup cannot cancel a commit.
+func awaitBootstrapGeneration(
+	ctx context.Context,
+	execution *AgentExecution,
+	attempt *deliveryStartupAttempt,
+	reader harnessGenerationReader,
+	sessionID, incarnationID string,
+	anchoredAt time.Time,
+) (*models.HarnessSessionGeneration, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	deadline := time.Now().Add(deliveryStartupAuthorityBudget)
+	if !anchoredAt.IsZero() {
+		deadline = anchoredAt.Add(deliveryStartupAuthorityBudget)
+	}
+	// An event can arrive after the budget ended with authority already
+	// committed. Probe once with its own short bound instead of the stream
+	// lifetime, and never restart the native-anchored budget.
+	readCtx, cancelRead := bootstrapAuthorityContext(ctx, deadline)
+	current, err := reader.GetCurrentHarnessSessionGeneration(readCtx, sessionID, incarnationID)
+	cancelRead()
+	if err == nil {
+		execution.clearDeliveryBootstrapForAttempt(attempt)
+		return current, nil
+	}
+	if !errors.Is(err, models.ErrTaskSessionNotFound) {
+		// A transient read failure does not prove that authority is absent.
+		// Keep bootstrap admission so a reattached stream can retry the wait.
+		return nil, err
+	}
+	waitCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	for {
-		current, err := reader.GetCurrentHarnessSessionGeneration(ctx, sessionID, incarnationID)
-		if !errors.Is(err, models.ErrTaskSessionNotFound) {
-			execution.deliveryBootstrap.Store(false)
-			return current, err
-		}
-		timer := time.NewTimer(25 * time.Millisecond)
+		timer := time.NewTimer(deliveryStartupPollInterval)
 		select {
-		case <-ctx.Done():
+		case <-waitCtx.Done():
 			timer.Stop()
-			return nil, ctx.Err()
+			return finalBootstrapAuthorityRead(ctx, execution, attempt, reader, sessionID, incarnationID, waitCtx.Err())
 		case <-timer.C:
 		}
+		if waitCtx.Err() != nil {
+			return finalBootstrapAuthorityRead(ctx, execution, attempt, reader, sessionID, incarnationID, waitCtx.Err())
+		}
+		current, err = reader.GetCurrentHarnessSessionGeneration(waitCtx, sessionID, incarnationID)
+		if err == nil {
+			execution.clearDeliveryBootstrapForAttempt(attempt)
+			return current, nil
+		}
+		if !errors.Is(err, models.ErrTaskSessionNotFound) {
+			if waitCtx.Err() != nil {
+				return finalBootstrapAuthorityRead(ctx, execution, attempt, reader, sessionID, incarnationID, waitCtx.Err())
+			}
+			return nil, err
+		}
 	}
+}
+
+// finalBootstrapAuthorityRead gives a commit that landed in the last poll
+// interval one bounded chance before the expired wait is reported. The
+// connected stream still owns the read; stream cancellation ends it promptly.
+func finalBootstrapAuthorityRead(
+	ctx context.Context,
+	execution *AgentExecution,
+	attempt *deliveryStartupAttempt,
+	reader harnessGenerationReader,
+	sessionID, incarnationID string,
+	waitErr error,
+) (*models.HarnessSessionGeneration, error) {
+	readCtx, cancel := context.WithTimeout(ctx, deliveryStartupAuthorityProbe)
+	defer cancel()
+	current, err := reader.GetCurrentHarnessSessionGeneration(readCtx, sessionID, incarnationID)
+	if err != nil {
+		return nil, waitErr
+	}
+	execution.clearDeliveryBootstrapForAttempt(attempt)
+	return current, nil
 }
 
 func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *models.AgentDeliveryEvent {
@@ -545,11 +736,22 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		harnessGeneration = 1
 	}
 	payloadEvent := event
-	if payloadEvent.TurnID == "" && execution != nil {
-		payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
+	sessionNotice := streams.IsSessionNoticeEvent(event.Type)
+	if payloadEvent.TurnID == "" && execution != nil && !sessionNotice {
+		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
+			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
+		} else {
+			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
+		}
 	}
-	payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, event)
-	payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	if sessionNotice {
+		payloadEvent.TurnID = ""
+		payloadEvent.CanonicalMessageBaseID = ""
+		payloadEvent.CanonicalMessageID = ""
+	} else {
+		payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, payloadEvent)
+		payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	}
 	payloadEvent.CanonicalProjection = false
 	payloadEvent.CanonicalMessageAppend = false
 	payloadEvent.DeliveryStreamID = ""
@@ -558,6 +760,10 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySequence = 0
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
+	submissionID := event.DeliverySubmissionID
+	if sessionNotice {
+		submissionID = ""
+	}
 	return &models.AgentDeliveryEvent{
 		SessionID:         sessionID,
 		IncarnationID:     incarnationID,
@@ -568,7 +774,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		ExpectedStreamID:  durableEventExpectedStreamID(execution),
 		StreamID:          event.DeliveryStreamID,
 		Sequence:          int64(event.DeliverySequence),
-		SubmissionID:      event.DeliverySubmissionID,
+		SubmissionID:      submissionID,
 		EventType:         event.Type,
 		Payload:           payload,
 		Terminal:          event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError,
@@ -604,10 +810,13 @@ func durableEventExpectedStreamID(execution *AgentExecution) string {
 }
 
 func canonicalAgentDeliveryEvent(event agentctl.AgentEvent) bool {
-	return event.Type == streams.EventTypeMessageChunk || event.Type == streams.EventTypeReasoning || event.Type == streams.EventTypeShellOutputUpdate || canonicalShellStartEvent(event)
+	return event.Type == streams.EventTypeMessageChunk || event.Type == streams.EventTypeReasoning || event.Type == streams.EventTypeShellOutputUpdate || canonicalShellStartEvent(event) || event.Type == streams.EventTypeContextCompactionObservation
 }
 
 func canonicalMessageType(event agentctl.AgentEvent) string {
+	if event.TurnID != "" && streams.CopilotInterruptionNoticeType(event.Data) != "" {
+		return string(models.MessageTypeStatus)
+	}
 	if event.Type == streams.EventTypeReasoning {
 		return "thinking"
 	}
@@ -615,10 +824,20 @@ func canonicalMessageType(event agentctl.AgentEvent) string {
 }
 
 func canonicalAgentMessageID(execution *AgentExecution, event agentctl.AgentEvent) string {
+	noticeType := ""
+	if event.TurnID != "" {
+		noticeType = streams.CopilotInterruptionNoticeType(event.Data)
+	}
 	if event.CanonicalMessageBaseID != "" {
+		if noticeType != "" {
+			return copilotInterruptionCanonicalMessageID(event.CanonicalMessageBaseID, noticeType)
+		}
 		return event.CanonicalMessageBaseID
 	}
 	if event.CanonicalMessageID != "" {
+		if noticeType != "" {
+			return copilotInterruptionCanonicalMessageID(event.CanonicalMessageID, noticeType)
+		}
 		return event.CanonicalMessageID
 	}
 	streamID := event.DeliveryStreamID
@@ -654,6 +873,15 @@ func canonicalAgentMessageID(execution *AgentExecution, event agentctl.AgentEven
 		// merging unrelated native replies into one stream-wide transcript row.
 		scope = "sequence:" + strconv.FormatUint(event.DeliverySequence, 10)
 	}
-	digest := sha256.Sum256([]byte(streamID + ":" + event.Type + ":" + scope))
+	eventKind := event.Type
+	if noticeType := streams.CopilotInterruptionNoticeType(event.Data); event.TurnID != "" && noticeType != "" {
+		eventKind += ":copilot-interruption:" + noticeType
+	}
+	digest := sha256.Sum256([]byte(streamID + ":" + eventKind + ":" + scope))
 	return "agent-delivery-" + fmt.Sprintf("%x", digest[:16])
+}
+
+func copilotInterruptionCanonicalMessageID(baseID, classification string) string {
+	digest := sha256.Sum256([]byte(baseID + ":copilot-interruption:" + classification))
+	return "copilot-interruption-" + fmt.Sprintf("%x", digest[:16])
 }

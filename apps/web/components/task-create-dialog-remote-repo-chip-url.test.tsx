@@ -5,18 +5,28 @@ import type { ComponentProps } from "react";
 import type { UseRemoteRepositoriesResult } from "@/hooks/domains/integrations/use-remote-repositories";
 import type { TaskRemoteRepoRow } from "./task-create-dialog-types";
 import { RemoteRepoChip } from "./task-create-dialog-remote-repo-chip";
+import { matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
+import { pluginRegistry } from "@/lib/plugins/registry";
 
 const TRIGGER_TID = "remote-repo-chip-trigger";
 const INPUT_TID = "remote-repo-input";
 const URL_FOO_BAR_PR = "https://github.com/foo/bar/pull/42";
+const GITLAB_HOST = "https://gitlab.example.test:8443";
+const GITLAB_URL = `${GITLAB_HOST}/group/subgroup/project.git`;
+const PLUGIN_ID = "gitlab-paste-overlap-plugin";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  pluginRegistry.unregisterPlugin(PLUGIN_ID);
+});
 
 function row(): TaskRemoteRepoRow {
   return { key: "remote-0", url: "", branch: "", source: "paste" };
 }
 
-function accessibleRepos(): UseRemoteRepositoriesResult {
+function accessibleRepos(
+  overrides: Partial<UseRemoteRepositoriesResult> = {},
+): UseRemoteRepositoriesResult {
   return {
     repos: [],
     availableProviders: [],
@@ -24,23 +34,34 @@ function accessibleRepos(): UseRemoteRepositoriesResult {
     unavailable: false,
     error: null,
     search: () => undefined,
+    ...overrides,
   };
 }
 
-function renderChip(onURLChange: ComponentProps<typeof RemoteRepoChip>["onURLChange"]) {
+function renderChip(
+  onURLChange: ComponentProps<typeof RemoteRepoChip>["onURLChange"],
+  accessible: Partial<UseRemoteRepositoriesResult> = {},
+) {
   return render(
     <TooltipProvider>
       <RemoteRepoChip
         row={row()}
         branches={[]}
         branchesLoading={false}
-        accessibleRepos={accessibleRepos()}
+        accessibleRepos={accessibleRepos(accessible)}
         onURLChange={onURLChange}
         onBranchChange={() => undefined}
         onRemove={() => undefined}
       />
     </TooltipProvider>,
   );
+}
+
+function configuredGitLabAccess(): Partial<UseRemoteRepositoriesResult> {
+  return {
+    gitlabHost: GITLAB_HOST,
+    matchesURL: (url) => Boolean(matchGitLabProjectURL(url, GITLAB_HOST)),
+  };
 }
 
 function openInput(): HTMLInputElement {
@@ -127,7 +148,75 @@ describe("RemoteRepoChip URL entry", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByRole("alert").textContent).toContain("GitHub, GitLab, or Azure DevOps");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "GitHub, GitLab, or connected plugin provider",
+    );
     expect(onURLChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("RemoteRepoChip configured GitLab paste", () => {
+  it("submits a configured self-managed project with its origin hint", () => {
+    const onURLChange = vi.fn();
+    renderChip(onURLChange, configuredGitLabAccess());
+    const input = openInput();
+    fireEvent.change(input, { target: { value: ` ${GITLAB_URL} ` } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onURLChange).toHaveBeenCalledTimes(1);
+    expect(onURLChange).toHaveBeenCalledWith(GITLAB_URL, "paste", {
+      provider: "gitlab",
+      fullName: "group/subgroup/project",
+      defaultBranch: "",
+      providerHost: GITLAB_HOST,
+      providerOwner: "group/subgroup",
+      providerName: "project",
+    });
+  });
+
+  it("keeps a plugin candidate on the existing bare inspection route", () => {
+    pluginRegistry.forPlugin(PLUGIN_ID).registerRepositoryProvider({
+      id: "overlap",
+      label: "Overlap",
+      listRepositories: async () => [],
+      matchesURL: (url) => url.startsWith(GITLAB_HOST),
+      inspectURL: async () => null,
+      listBranches: async () => [],
+    });
+    const onURLChange = vi.fn();
+    renderChip(onURLChange, {
+      ...configuredGitLabAccess(),
+      matchesURL: () => true,
+    });
+    const input = openInput();
+    fireEvent.change(input, { target: { value: GITLAB_URL } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onURLChange).toHaveBeenCalledWith(GITLAB_URL, "paste");
+  });
+
+  it("keeps a public GitLab URL on the existing bare route", () => {
+    const onURLChange = vi.fn();
+    renderChip(onURLChange);
+    const input = openInput();
+    const url = "https://gitlab.com/acme/platform";
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onURLChange).toHaveBeenCalledWith(url, "paste");
+  });
+
+  it("keeps a connected public GitLab workspace on the bare route", () => {
+    const onURLChange = vi.fn();
+    renderChip(onURLChange, {
+      gitlabHost: "https://gitlab.com",
+      matchesURL: () => true,
+    });
+    const input = openInput();
+    const url = "https://gitlab.com/acme/platform";
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onURLChange).toHaveBeenCalledWith(url, "paste");
   });
 });

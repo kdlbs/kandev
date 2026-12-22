@@ -12,7 +12,8 @@ const (
 	kubernetesRetentionTerminating = "terminating"
 	kubernetesRetentionTerminal    = "terminal"
 	kubernetesRetentionMissing     = "missing"
-	kubernetesRetentionUnknown     = "unknown"
+	kubernetesStateUnknown         = "unknown"
+	kubernetesRetentionUnknown     = kubernetesStateUnknown
 )
 
 // MainContainerRequests contains only configured requests from the verified
@@ -38,6 +39,8 @@ func isKnownTaskSessionState(state models.TaskSessionState) bool {
 	return false
 }
 
+const kubernetesStateRunning = "running"
+
 func populatePodStatus(
 	row *SessionRow,
 	pod *corev1.Pod,
@@ -45,7 +48,7 @@ func populatePodStatus(
 	sessionState models.TaskSessionState,
 ) {
 	row.PodPhase = string(pod.Status.Phase)
-	row.ContainerState = "unknown"
+	row.ContainerState = kubernetesStateUnknown
 	failureReason := pod.Status.Reason
 	mainSpecFound := false
 	for _, container := range pod.Spec.Containers {
@@ -70,7 +73,7 @@ func populatePodStatus(
 		row.Restarts = status.RestartCount
 		switch {
 		case status.State.Running != nil:
-			row.ContainerState = "running"
+			row.ContainerState = kubernetesStateRunning
 		case status.State.Waiting != nil:
 			row.ContainerState = "waiting"
 			failureReason = status.State.Waiting.Reason

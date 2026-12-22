@@ -49,12 +49,19 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
+    # Select before checkout. Only canonical positive percentages enable burst prerequisites.
+    runs-on: >-
+      ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
+          contains(fromJSON('["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20",
+          "21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40",
+          "41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60",
+          "61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80",
+          "81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100"]'), vars.KANDEV_CI_EXTERNAL_PERCENT) &&
+          vars.KANDEV_CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
+      impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
 
@@ -67,6 +74,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Classify cumulative PR impact
+        id: impact
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-impact.py
+
       - name: Plan runner allocation
         id: plan
         uses: ./.github/actions/plan-external-runners
@@ -74,7 +87,17 @@ jobs:
           workflow: backend
           run-id: ${{ github.run_id }}
           families: >-
-            [{"name":"test","tier":"light"}]
+            [
+              {"name":"test","tier":"light"},
+              {"name":"static_checks","tier":"standard"},
+              {"name":"test_shards","tier":"standard","instances":[
+                {"shard":1,"index":0},{"shard":2,"index":1},
+                {"shard":3,"index":2},{"shard":4,"index":3}
+              ]},
+              {"name":"repository_tests","tier":"standard","instances":[
+                {"shard":1},{"shard":2},{"shard":3}
+              ]}
+            ]
           burst: ${{ vars.KANDEV_CI_EXTERNAL_ENABLED }}
           percent: ${{ vars.KANDEV_CI_EXTERNAL_PERCENT }}
           light-label: ${{ vars.KANDEV_CI_RUNNER_LIGHT }}
@@ -92,6 +115,7 @@ jobs:
             pluginsdk/**
             scripts/pluginsdk/**
             scripts/release/*plugin-sdk*
+            scripts/release/npm-auth-preflight*
             scripts/release/sdk-*
             .github/scripts/plugin-sdk-ci-contract_test.py
             apps/web/lib/settings-discovery/contract.generated.json
@@ -111,6 +135,7 @@ jobs:
             .github/actions/cache-go/**
             .github/scripts/go-cache-identity.*
             .github/scripts/repository-test-shard.py
+            .github/scripts/ci-*
             .github/scripts/changed-paths.py
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
@@ -217,18 +242,16 @@ jobs:
         run: |
           node scripts/pluginsdk/sync-record.mjs --check
           node scripts/release/plugin-sdk.mjs --check
-          node --test scripts/pluginsdk/sync-record.test.mjs scripts/pluginsdk/pack-candidate.test.mjs scripts/pluginsdk/npm-workspace.test.mjs scripts/pluginsdk/public-trust.test.mjs scripts/release/plugin-sdk.test.mjs scripts/release/publish-plugin-sdk.test.mjs scripts/release/sdk-*.test.mjs
+          node --test scripts/pluginsdk/sync-record.test.mjs scripts/pluginsdk/pack-candidate.test.mjs scripts/pluginsdk/npm-workspace.test.mjs scripts/pluginsdk/public-trust.test.mjs scripts/release/plugin-sdk.test.mjs scripts/release/publish-plugin-sdk.test.mjs scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-*.test.mjs
           node scripts/pluginsdk/consumer-smoke.mjs --mode local
 
   static_checks:
     name: Backend Static Checks
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
-    # Include cold builds, SDK consumers, the 15-minute lint budget, and cache cleanup.
-    timeout-minutes: 30
+    runs-on: ${{ fromJSON(needs.changes.outputs.plan).static_checks_runner }}
+    # Include cold builds, SDK consumers, the 20-minute lint budget, and cache cleanup.
+    timeout-minutes: 35
     # Pre-baked image bundles Go, golangci-lint, go-licenses, Docker CLI, Node,
     # pnpm, and the Playwright base — see .github/docker/ci-base/Dockerfile.
     # Skips the per-run setup-go / golangci-lint download steps below.
@@ -267,6 +290,9 @@ jobs:
       - name: Build
         run: go build -v ./cmd/kandev
 
+      - name: Check external OpenAPI bindings
+        run: make check-external-openapi
+
       - name: Guard agentctl dependency graph
         working-directory: ${{ github.workspace }}
         run: bash scripts/check-agentctl-deps.sh
@@ -277,12 +303,6 @@ jobs:
 
       - name: Check required-store SQL portability
         run: go run ./cmd/sqlguard ./internal
-
-      - name: Run catalog and SQLite conformance gates
-        run: |
-          set -euo pipefail
-          go test -v -race ./internal/persistence/storeconformance \
-            -run '^(TestStoreCatalogCompleteness|TestStoreConformance|TestUpgradeFixtureManifest|TestPreviousStableUpgrade)$'
 
       # Assert the run/dev/start-debug targets expand to the right per-shell
       # command line (native Windows / Git Bash / Unix). The windows-latest job
@@ -370,33 +390,23 @@ jobs:
           fi
 
       - name: Run golangci-lint
-        # golangci-lint is preinstalled in the kandev-ci image; invoke it
-        # directly instead of going through `golangci/golangci-lint-action`,
-        # which would re-download its own binary on every run. `--timeout=5m`
-        # was too short for a cold cache; keep the explicit budget finite while
-        # allowing the full repository analysis to finish reliably.
+        # Allow for cold package loads within the per-process memory target.
         shell: bash
-        run: golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=15m
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 5GiB
+        run: |
+          export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=${GOMAXPROCS}"
+          golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=20m --concurrency="${GOMAXPROCS}"
 
   test_shards:
     name: Backend Tests (${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - shard: 1
-            index: 0
-          - shard: 2
-            index: 1
-          - shard: 3
-            index: 2
-          - shard: 4
-            index: 3
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).test_shards_matrix }}
     # Pre-baked image bundles Go and jq, so test shards can start immediately
     # without repeating tool installation.
     container: ghcr.io/kdlbs/kandev-ci:build-latest
@@ -428,6 +438,8 @@ jobs:
         env:
           SHARD_INDEX: ${{ matrix.index }}
           SHARD_NUMBER: ${{ matrix.shard }}
+          # Reduce compiler heap growth in race and coverage builds.
+          GOGC: "50"
         run: |
           set -euo pipefail
 
@@ -438,8 +450,20 @@ jobs:
           fi
 
           mapfile -t all_packages <<<"${package_list}"
+          storeconformance_package="github.com/kandev/kandev/internal/persistence/storeconformance"
+          storeconformance_inventory=0
+          storeconformance_shard=-1
+          retention_package="github.com/kandev/kandev/internal/agentctl/server/process"
+          retention_inventory=0
+          retention_shard=-1
           shard_packages=()
           for package in "${all_packages[@]}"; do
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_inventory=$((storeconformance_inventory + 1))
+            fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_inventory=$((retention_inventory + 1))
+            fi
             # The required repository matrix owns this package's complete inventory.
             if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi
             # Keep measured heavy integration packages on the otherwise light
@@ -452,19 +476,79 @@ jobs:
                 checksum="${checksum%% *}"
                 package_shard=$(( checksum % 4 )) ;;
             esac
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_shard="${package_shard}"
+            fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_shard="${package_shard}"
+            fi
             if (( package_shard == SHARD_INDEX )); then
               shard_packages+=("${package}")
             fi
           done
+
+          if (( storeconformance_inventory == 0 )); then
+            echo "Complete package inventory is missing ${storeconformance_package}" >&2
+            exit 1
+          fi
+          if (( storeconformance_inventory > 1 )); then
+            echo "Complete package inventory contains ${storeconformance_package} ${storeconformance_inventory} times" >&2
+            exit 1
+          fi
+          if (( storeconformance_shard < 0 || storeconformance_shard > 3 )); then
+            echo "Complete package inventory assigned ${storeconformance_package} invalid shard ${storeconformance_shard}" >&2
+            exit 1
+          fi
+          if (( retention_inventory == 0 )); then
+            echo "Complete package inventory is missing ${retention_package}" >&2
+            exit 1
+          fi
+          if (( retention_inventory > 1 )); then
+            echo "Complete package inventory contains ${retention_package} ${retention_inventory} times" >&2
+            exit 1
+          fi
+          if (( retention_shard < 0 || retention_shard > 3 )); then
+            echo "Complete package inventory assigned ${retention_package} invalid shard ${retention_shard}" >&2
+            exit 1
+          fi
 
           if (( ${#shard_packages[@]} == 0 )); then
             echo "Shard ${SHARD_NUMBER}/4 selected no packages"
             exit 1
           fi
 
+          storeconformance_owner=0
+          retention_owner=0
+          for package in "${shard_packages[@]}"; do
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_owner=$((storeconformance_owner + 1))
+            fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_owner=$((retention_owner + 1))
+            fi
+          done
+          storeconformance_expected_owner=0
+          retention_expected_owner=0
+          if (( storeconformance_shard == SHARD_INDEX )); then
+            storeconformance_expected_owner=1
+          fi
+          if (( retention_shard == SHARD_INDEX )); then
+            retention_expected_owner=1
+          fi
+          if (( storeconformance_owner != storeconformance_expected_owner )); then
+            echo "Shard ${SHARD_NUMBER}/4 selected ${storeconformance_package} ${storeconformance_owner} times; expected ${storeconformance_expected_owner} for inventory partition ${storeconformance_shard}" >&2
+            exit 1
+          fi
+          if (( retention_owner != retention_expected_owner )); then
+            echo "Shard ${SHARD_NUMBER}/4 selected ${retention_package} ${retention_owner} times; expected ${retention_expected_owner} for inventory partition ${retention_shard}" >&2
+            exit 1
+          fi
+
           echo "Running ${#shard_packages[@]} packages in shard ${SHARD_NUMBER}/4"
-          # Keep complete JSON for reports/artifacts while limiting live output
-          # to compiler/process lines and package-level pass/fail summaries.
+          # Keep complete JSON on stdout for reports/artifacts and stderr separate
+          # for diagnostics while limiting live output to package summaries.
+          stderr_file="test-stderr-${SHARD_NUMBER}.log"
+          set +e
           go test \
             -race \
             -timeout=15m \
@@ -472,7 +556,7 @@ jobs:
             -covermode=atomic \
             -json \
             "${shard_packages[@]}" \
-            2>&1 \
+            2>"${stderr_file}" \
             | tee "test-results-${SHARD_NUMBER}.json" \
             | jq --unbuffered -Rr '
                 . as $line
@@ -485,6 +569,301 @@ jobs:
                     empty
                   end
               '
+          pipeline_status=("${PIPESTATUS[@]}")
+          set -e
+          if [[ -s "${stderr_file}" ]]; then
+            echo "go test stderr (shard ${SHARD_NUMBER}/4):" >&2
+            cat "${stderr_file}" >&2
+          fi
+          pipeline_failure=0
+          for status in "${pipeline_status[@]}"; do
+            if (( status != 0 )); then
+              pipeline_failure=$status
+              break
+            fi
+          done
+          if (( pipeline_failure != 0 )); then
+            echo "Test pipeline failed with statuses: ${pipeline_status[*]}" >&2
+            exit "${pipeline_failure}"
+          fi
+
+          if (( storeconformance_owner == 1 )); then
+            python3 - \
+              "$PWD/internal/persistence/storeconformance/testdata/upgrades" \
+              "test-results-${SHARD_NUMBER}.json" <<'PY_STORECONFORMANCE'
+          import json
+          import sys
+          from pathlib import Path
+
+          PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
+          REQUIRED_TESTS = (
+              "TestStoreCatalogCompleteness",
+              "TestStoreConformance",
+              "TestUpgradeFixtureManifest",
+              "TestPreviousStableUpgrade",
+          )
+          REQUIRED_SQLITE_STORES = (
+              "agent-settings",
+              "analytics",
+              "auth",
+              "auth-hostnames",
+              "automation",
+              "canvas",
+              "coordinator",
+              "delivery",
+              "editor",
+              "github",
+              "gitlab",
+              "jira",
+              "linear",
+              "message-queue",
+              "notification",
+              "office",
+              "office-config-sync",
+              "organization-units",
+              "organizations",
+              "plugin-command-receipts",
+              "plugin-instance-state",
+              "plugin-instances",
+              "plugin-marketplace",
+              "plugin-settings",
+              "plugin-source-issue-links",
+              "plugin-state",
+              "plugin-user-state",
+              "prompt-sync",
+              "prompts",
+              "quick-terminal",
+              "runtime-flags",
+              "schema-meta",
+              "secrets",
+              "sentry",
+              "ssh-connections",
+              "storage",
+              "system-settings",
+              "task",
+              "task-share",
+              "telemetry-contract",
+              "terminal",
+              "user",
+              "utility",
+              "workflow",
+              "workflow-sync",
+          )
+          REQUIRED_SQLITE_BASE_SCENARIOS = ("fresh", "replay", "crud")
+          REQUIRED_SQLITE_CAPABILITIES = {
+              "agent-settings": ("boolean", "conflict", "timestamp"),
+              "analytics": ("timestamp",),
+              "auth": ("boolean", "conflict", "timestamp", "transaction"),
+              "auth-hostnames": ("conflict", "timestamp"),
+              "automation": ("boolean", "conflict", "timestamp", "transaction"),
+              "canvas": ("boolean", "conflict", "timestamp", "transaction"),
+              "coordinator": ("boolean", "conflict", "timestamp", "transaction"),
+              "delivery": ("conflict", "timestamp", "transaction"),
+              "editor": ("conflict", "timestamp"),
+              "github": ("boolean", "conflict", "timestamp"),
+              "gitlab": ("boolean", "conflict", "timestamp"),
+              "jira": ("boolean", "conflict", "timestamp"),
+              "linear": ("boolean", "conflict", "timestamp"),
+              "message-queue": ("boolean", "conflict", "timestamp", "transaction"),
+              "notification": ("boolean", "conflict", "timestamp"),
+              "office": ("boolean", "conflict", "timestamp", "transaction"),
+              "office-config-sync": ("boolean", "conflict", "timestamp"),
+              "organization-units": ("conflict", "timestamp"),
+              "organizations": ("boolean", "conflict", "timestamp"),
+              "plugin-command-receipts": (),
+              "plugin-instance-state": ("boolean", "conflict", "timestamp"),
+              "plugin-instances": ("boolean", "conflict", "timestamp"),
+              "plugin-marketplace": ("boolean", "conflict", "timestamp"),
+              "plugin-settings": ("boolean", "conflict", "timestamp"),
+              "plugin-source-issue-links": ("conflict", "transaction"),
+              "plugin-state": ("boolean", "conflict", "timestamp"),
+              "plugin-user-state": ("boolean", "conflict", "timestamp"),
+              "prompt-sync": ("boolean", "conflict", "timestamp"),
+              "prompts": ("conflict", "timestamp"),
+              "quick-terminal": ("conflict", "timestamp"),
+              "runtime-flags": ("boolean", "conflict", "timestamp"),
+              "schema-meta": (),
+              "secrets": ("conflict", "timestamp", "transaction"),
+              "sentry": ("boolean", "conflict", "timestamp"),
+              "ssh-connections": ("conflict", "transaction"),
+              "storage": ("conflict", "timestamp", "transaction"),
+              "system-settings": ("conflict", "timestamp"),
+              "task": ("boolean", "conflict", "timestamp", "transaction"),
+              "task-share": ("conflict", "timestamp"),
+              "telemetry-contract": ("conflict", "timestamp"),
+              "terminal": ("boolean", "conflict", "timestamp"),
+              "user": ("boolean", "conflict", "timestamp"),
+              "utility": ("boolean", "conflict", "timestamp"),
+              "workflow": ("conflict", "timestamp", "transaction"),
+              "workflow-sync": ("boolean", "conflict", "timestamp"),
+          }
+
+
+          def fail(message):
+              print(f"storeconformance evidence: {message}", file=sys.stderr)
+              raise SystemExit(1)
+
+
+          if set(REQUIRED_SQLITE_CAPABILITIES) != set(REQUIRED_SQLITE_STORES):
+              fail("required SQLite store capability mapping is incomplete")
+
+          upgrades_dir = Path(sys.argv[1])
+          results_path = Path(sys.argv[2])
+          manifest_files = sorted(upgrades_dir.glob("*/manifest.json"))
+          if not manifest_files:
+              fail(f"no upgrade manifest under {upgrades_dir}")
+          tags = []
+          for manifest_path in manifest_files:
+              try:
+                  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              except (OSError, ValueError) as error:
+                  fail(f"unreadable upgrade manifest {manifest_path}: {error}")
+              tag = manifest.get("tag") if isinstance(manifest, dict) else None
+              if not isinstance(tag, str) or not tag.strip():
+                  fail(f"upgrade manifest {manifest_path} has no tag")
+              tags.append(tag)
+
+          if not results_path.is_file() or results_path.stat().st_size == 0:
+              fail(f"missing JSONL evidence {results_path}")
+
+          root = {name: {"pass": 0, "skip": 0} for name in REQUIRED_TESTS}
+          children = {}
+          package_passes = 0
+          for number, line in enumerate(results_path.read_text(encoding="utf-8").splitlines(), 1):
+              if not line.strip():
+                  continue
+              try:
+                  event = json.loads(line)
+              except ValueError as error:
+                  fail(f"malformed JSON at line {number}: {error}")
+              if not isinstance(event, dict):
+                  fail(f"line {number} is not a JSON object")
+              action = event.get("Action")
+              if action == "fail":
+                  fail(f"test failure reported at line {number}: {event.get('Package')} {event.get('Test', '')}".strip())
+              if event.get("Package") != PACKAGE:
+                  continue
+              test = event.get("Test")
+              if test is not None and not isinstance(test, str):
+                  fail(f"non-string test name at line {number}")
+              if test is None:
+                  if action == "skip":
+                      fail("owning package was skipped")
+                  if action == "pass":
+                      package_passes += 1
+                  continue
+              if test in root and action in ("pass", "skip"):
+                  root[test][action] += 1
+              elif "/" in test and action in ("pass", "skip"):
+                  counts = children.setdefault(test, {"pass": 0, "skip": 0})
+                  counts[action] += 1
+
+          if package_passes != 1:
+              fail(f"expected one owning package pass event, found {package_passes}")
+          for test in REQUIRED_TESTS:
+              counts = root[test]
+              if counts["skip"]:
+                  fail(f"required test {test} was skipped")
+              if counts["pass"] != 1:
+                  fail(f"required test {test} must pass exactly once, found {counts['pass']}")
+
+          required_children = [
+              "TestStoreConformance/harness/sqlite3",
+              "TestStoreConformance/harness/sqlite3/engine-behavior",
+              *(f"TestStoreConformance/sqlite3/{store}" for store in REQUIRED_SQLITE_STORES),
+              *(
+                  f"TestStoreConformance/sqlite3/{store}/{scenario}"
+                  for store in REQUIRED_SQLITE_STORES
+                  for scenario in (
+                      *REQUIRED_SQLITE_BASE_SCENARIOS,
+                      *REQUIRED_SQLITE_CAPABILITIES[store],
+                  )
+              ),
+              *(f"TestPreviousStableUpgrade/sqlite3/{tag}" for tag in tags),
+          ]
+          for test in required_children:
+              counts = children.get(test, {"pass": 0, "skip": 0})
+              if counts["skip"]:
+                  fail(f"required SQLite child {test} was skipped")
+              if counts["pass"] != 1:
+                  fail(f"required SQLite child {test} must pass exactly once, found {counts['pass']}")
+
+          for test, counts in children.items():
+              if "sqlite3" not in test.split("/"):
+                  continue
+              if counts["skip"]:
+                  fail(f"SQLite child {test} was skipped")
+              if counts["pass"] != 1:
+                  fail(f"SQLite child {test} must pass exactly once, found {counts['pass']}")
+          PY_STORECONFORMANCE
+          fi
+
+          if (( retention_owner == 1 )); then
+            python3 - "test-results-${SHARD_NUMBER}.json" <<'PY_RETENTION'
+          import json
+          import sys
+          from pathlib import Path
+
+          PACKAGE = "github.com/kandev/kandev/internal/agentctl/server/process"
+          REQUIRED_TEST = "TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit"
+
+
+          def fail(message):
+              print(f"retention evidence: {message}", file=sys.stderr)
+              raise SystemExit(1)
+
+
+          results_path = Path(sys.argv[1])
+          if not results_path.is_file() or results_path.stat().st_size == 0:
+              fail(f"missing JSONL evidence {results_path}")
+
+          passes = 0
+          package_passes = 0
+          for number, line in enumerate(results_path.read_text(encoding="utf-8").splitlines(), 1):
+              if not line.strip():
+                  continue
+              try:
+                  event = json.loads(line)
+              except ValueError as error:
+                  fail(f"malformed JSON at line {number}: {error}")
+              if not isinstance(event, dict):
+                  fail(f"line {number} is not a JSON object")
+              action = event.get("Action")
+              if action == "fail":
+                  fail(
+                      f"test failure reported at line {number}: "
+                      f"{event.get('Package')} {event.get('Test', '')}".strip()
+                  )
+              if event.get("Package") != PACKAGE:
+                  continue
+              test = event.get("Test")
+              if test is None:
+                  if action == "skip":
+                      fail("owning package was skipped")
+                  if action == "pass":
+                      package_passes += 1
+                  continue
+              if test != REQUIRED_TEST:
+                  continue
+              if action == "skip":
+                  fail(f"required test {REQUIRED_TEST} was skipped")
+              if action == "pass":
+                  passes += 1
+
+          if package_passes != 1:
+              fail(f"expected one owning package pass event, found {package_passes}")
+          if passes != 1:
+              fail(f"required test {REQUIRED_TEST} must pass exactly once, found {passes}")
+          PY_RETENTION
+          fi
+
+      - name: Observe Go reverse dependencies
+        if: always() && !cancelled() && matrix.shard == 1 && fromJSON(needs.changes.outputs.impact).reason == 'go-shadow'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          IMPACT: ${{ needs.changes.outputs.impact }}
+        run: python3 ../../.github/scripts/ci-dependencies.py
 
       # Run the pinned reporter as a child process so its summary target can be
       # redirected. A `uses:` step cannot override GITHUB_STEP_SUMMARY because
@@ -534,17 +913,18 @@ jobs:
           path: |
             apps/backend/coverage-${{ matrix.shard }}.out
             apps/backend/test-results-${{ matrix.shard }}.json
+            apps/backend/go-impact.json
+            apps/backend/test-stderr-${{ matrix.shard }}.log
           retention-days: 30
 
   repository_tests:
     name: Backend Repository (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).repository_tests_matrix }}
     container: ghcr.io/kdlbs/kandev-ci:build-latest
     defaults:
       run:
@@ -628,7 +1008,7 @@ jobs:
           KANDEV_GITLAB_HOST: https://gitlab.ambient-ci.invalid
           GITLAB_HOST: https://gitlab.ambient-ci.invalid
           GITLAB_TOKEN: glpat-ambient-ci-not-a-real-token
-        run: go test -race -timeout 25m ./internal/gitlab/... ./internal/agentctl/server/process/...
+        run: go test -race -timeout 25m -skip '^TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit$' ./internal/gitlab/... ./internal/agentctl/server/process/...
 
       - name: Run GitHub-facing package under a poisoned ambient environment
         env:
@@ -790,7 +1170,6 @@ jobs:
             ./internal/agent/settings/store
             ./internal/analytics/repository/sqlite
             ./internal/automation
-            ./internal/azuredevops
             ./internal/backendapp
             ./internal/coordinator
             ./internal/coordinator/ledger
@@ -819,6 +1198,7 @@ jobs:
             ./internal/telemetrycontract
             ./internal/terminal/repository
             ./internal/user/store
+            ./internal/utility/store
             ./internal/workflow/repository
             ./internal/workflowsync
             ./internal/worktree
@@ -1140,7 +1520,22 @@ jobs:
 
       - name: Vet
         if: matrix.suite == 'compile'
-        run: go vet ./...
+        shell: bash
+        env:
+          GOTMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          package_list="$(go list ./...)"
+          if [[ -z "$package_list" ]]; then
+            echo "::error::No Go packages found for Windows vet"
+            exit 1
+          fi
+          mapfile -t packages <<< "${package_list//$'\r'/}"
+          # Each invocation releases its temporary build files before the next batch.
+          batch_size=24
+          for ((start=0; start<${#packages[@]}; start+=batch_size)); do
+            go vet -p=2 "${packages[@]:start:batch_size}"
+          done
 
       - name: Test Windows process cohort runner
         if: matrix.suite == 'process'
@@ -1160,7 +1555,19 @@ jobs:
       # every platform.
       - name: Test windows-sensitive packages
         if: matrix.suite == 'native'
-        run: go test -race -v -json -timeout 25m ./internal/agent/runtime/agentctl/launcher/... ./internal/common/ptyexec/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/... ./cmd/kandev/... ./cmd/winjob/...
+        run: go test -race -v -json -timeout 25m ./internal/common/winpath/... ./internal/agent/runtime/agentctl/launcher/... ./internal/common/ptyexec/... ./internal/backendapp/ownershiplock/... ./internal/system/storage/workspaces/... ./cmd/kandev/... ./cmd/winjob/... ./internal/common/processidentity/...
+
+
+      # The cooperative shutdown event is Win32-only; these targeted tests
+      # cover its listener, the backend signal controller, and the launcher.
+      - name: Test Windows cooperative shutdown
+        if: matrix.suite == 'native'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -v -timeout 10m ./internal/common/winproc/...
+          go test -tags fts5 -race -v -timeout 10m ./internal/backendapp -run '^TestStartupSignalController'
+          go test -race -v -timeout 10m ./internal/launcher -run '^(TestWindowsManagedProcessGracefulStopReachesConsolelessChild|TestWindowsManagedProcessGroupPreservesTaskkillErrorAfterRootExit|TestWindowsManagedProcessTreeCleanupWaitsForDescendantsAfterRootExit|TestSupervisorShutdownAdmission|TestFinishGracefulShutdownReportsDescendantCleanup)$'
 
       - name: Test Windows recovery mode preservation
         if: matrix.suite == 'native'
@@ -1176,7 +1583,32 @@ jobs:
         env:
           GOMAXPROCS: '2'
           GOMEMLIMIT: 2GiB
-        run: go test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 5m ./internal/agent/agents -run '^Test(HermesACP|RunCommandCheck)'
+        run: go test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 5m ./internal/agent/agents -run '^Test(HermesACP|RunCommandCheck|NativeUpdateCheckResolverPlatformCase)'
+
+      # Native update checks contain the check in a kill-on-close job on
+      # Windows; these helper-process tests cover timeout, overflow,
+      # cancellation and descendant cleanup against that branch.
+      - name: Test Windows native update check containment
+        if: matrix.suite == 'native'
+        timeout-minutes: 15
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 2GiB
+        run: |
+          go test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 10m ./internal/agent/proctree/...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -trimpath -tags fts5 -race -p=1 -count=1 -v -timeout 10m ./internal/agent/settings/controller -run '^TestNativeCheckRunner'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test Windows provider quota classification
+        if: matrix.suite == 'native'
+        timeout-minutes: 10
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 2GiB
+        run: |
+          go test -trimpath -tags fts5 -race -p=1 -count=1 -timeout=5m ./internal/agent/runtime/routingerr ./internal/agentctl/server/adapter/transport/acp -run '^(TestClassifyClaudeFiveHourLimit.*|TestClassifyClaudeUsageLimit|TestClassifyCodexWorkspaceCredits|TestProviderQuotaNoticeCollisionsAndPrecedence|TestCodexWorkspaceCreditsProjectsMatchingGenericPromptError|TestCodexWorkspaceCreditsPreservesPromptIsolation)$'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Keep this targeted: these packages have broader tests, while these
       # native tests verify hidden consoles retain handles for descendants.
@@ -1184,8 +1616,8 @@ jobs:
         if: matrix.suite == 'native'
         run: >-
           go test -tags fts5 -race -v
-          -run '^(TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$'
-          ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg
+          -run '^(TestNoConsoleWindowFlagLeavesFlagsWithConsoleWindow|TestNoConsoleWindowFlagSuppressesWindowWithoutConsole|TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestWindowsManagedGitJobCleanup|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$'
+          ./internal/common/winproc ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg
 
       - name: Test Windows runtime observation command shims
         if: matrix.suite == 'native'
@@ -1304,6 +1736,13 @@ jobs:
       - name: Test Windows agent-survival flag availability
         if: matrix.suite == 'native'
         run: go test -race -v -run '^TestAgentSurvivalAvailabilityMatchesPlatformScope$' ./internal/runtimeflags
+
+      # Runs generated PowerShell through cmd.exe /c, as stock Win32 OpenSSH
+      # does, including a WMI-launched stand-in agentctl.exe and NTFS helper
+      # replacement. Fake-server unit tests cannot prove these semantics.
+      - name: Test Windows SSH remote executor
+        if: matrix.suite == 'native'
+        run: go test -trimpath -race -tags fts5 -v -run '^TestSSHWindows|^TestResumeSuspendedProcess' ./internal/agent/runtime/lifecycle ./internal/ssh ./internal/agentctl/server/shell ./internal/common/winproc ./cmd/agentctl
 
       - name: Save Windows Go modules
         if: success() && matrix.suite == 'compile' && steps.windows_module_cache.outputs.cache-hit != 'true'

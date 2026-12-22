@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "./secret-options-status";
+
 import { ExecutorOwnershipCard } from "./executor-ownership";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -167,32 +169,35 @@ function PluginExecutorCredentialsCard({
 }: {
   credentials: ReturnType<typeof usePluginExecutorCredentials>;
 }) {
-  const { items: secrets } = useSecrets();
+  const { items: secrets, loading, failed } = useSecrets("global", undefined, undefined, true);
   const { form, baseline } = credentials;
   return (
-    <RemoteCredentialsCard
-      isRemote
-      selectedIds={form.remoteCredentials}
-      baselineSelectedIds={baseline.remoteCredentials}
-      onChange={credentials.setRemoteCredentials}
-      configBundleIds={form.configBundleIds}
-      baselineConfigBundleIds={baseline.configBundleIds}
-      onConfigBundleChange={credentials.setConfigBundleIds}
-      agentEnvVars={form.agentEnvVars}
-      baselineAgentEnvVars={baseline.agentEnvVars}
-      onAgentEnvVarChange={credentials.onAgentEnvVarChange}
-      secrets={secrets}
-      gitIdentityMode={form.gitIdentityMode}
-      baselineGitIdentityMode={baseline.gitIdentityMode}
-      onGitIdentityModeChange={credentials.setGitIdentityMode}
-      gitUserName={form.gitUserName}
-      gitUserEmail={form.gitUserEmail}
-      baselineGitUserName={baseline.gitUserName}
-      baselineGitUserEmail={baseline.gitUserEmail}
-      onGitUserNameChange={credentials.setGitUserName}
-      onGitUserEmailChange={credentials.setGitUserEmail}
-      localGitIdentity={form.localGitIdentity}
-    />
+    <>
+      <SecretOptionsStatus loading={loading} failed={failed} />
+      <RemoteCredentialsCard
+        isRemote
+        selectedIds={form.remoteCredentials}
+        baselineSelectedIds={baseline.remoteCredentials}
+        onChange={credentials.setRemoteCredentials}
+        configBundleIds={form.configBundleIds}
+        baselineConfigBundleIds={baseline.configBundleIds}
+        onConfigBundleChange={credentials.setConfigBundleIds}
+        agentEnvVars={form.agentEnvVars}
+        baselineAgentEnvVars={baseline.agentEnvVars}
+        onAgentEnvVarChange={credentials.onAgentEnvVarChange}
+        secrets={secrets}
+        gitIdentityMode={form.gitIdentityMode}
+        baselineGitIdentityMode={baseline.gitIdentityMode}
+        onGitIdentityModeChange={credentials.setGitIdentityMode}
+        gitUserName={form.gitUserName}
+        gitUserEmail={form.gitUserEmail}
+        baselineGitUserName={baseline.gitUserName}
+        baselineGitUserEmail={baseline.gitUserEmail}
+        onGitUserNameChange={credentials.setGitUserName}
+        onGitUserEmailChange={credentials.setGitUserEmail}
+        localGitIdentity={form.localGitIdentity}
+      />
+    </>
   );
 }
 

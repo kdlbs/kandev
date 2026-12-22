@@ -123,13 +123,19 @@ func (s *CostService) spendWindowForPolicy(
 		return models.SpendWindow{}, fmt.Errorf("unrecognized period %q for policy %s", p.Period, p.ID)
 	}
 	hasStart := p.Period != models.BudgetPeriodTotal
+	return s.spendWindowForPolicyBounds(ctx, workspaceID, p, start, hasStart, at)
+}
+
+func (s *CostService) spendWindowForPolicyBounds(
+	ctx context.Context, workspaceID string, p *models.BudgetPolicy, start time.Time, hasStart bool, before time.Time,
+) (models.SpendWindow, error) {
 	switch p.ScopeType {
 	case models.BudgetScopeAgent:
-		return s.repo.SpendWindowForAgent(ctx, p.ScopeID, start, hasStart, at)
+		return s.repo.SpendWindowForAgent(ctx, p.ScopeID, start, hasStart, before)
 	case models.BudgetScopeProject:
-		return s.repo.SpendWindowForProject(ctx, p.ScopeID, start, hasStart, at)
+		return s.repo.SpendWindowForProject(ctx, p.ScopeID, start, hasStart, before)
 	default:
-		return s.repo.SpendWindowForWorkspace(ctx, workspaceID, start, hasStart, at)
+		return s.repo.SpendWindowForWorkspace(ctx, workspaceID, start, hasStart, before)
 	}
 }
 

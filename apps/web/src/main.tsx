@@ -1,3 +1,5 @@
+import { ExecutorAvailabilityProvider } from "@/hooks/domains/system/use-executor-policy";
+import { ShortcutTargetProvider } from "@/lib/keyboard/shortcut-targets";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
@@ -58,14 +60,16 @@ function AppBody({ payload }: { payload: BootPayload }) {
   }
   return (
     <SystemInfoQueryProvider bootId={payload.runtime?.bootId}>
-      <>
-        <PluginBootBridge plugins={payload.plugins} />
-        <AppShell>
-          <RouteErrorBoundary>
-            <SpaRoutes routeData={payload.routeData} />
-          </RouteErrorBoundary>
-        </AppShell>
-      </>
+      <ExecutorAvailabilityProvider>
+        <PluginBootBridge plugins={payload.plugins} sidebarGroupings={payload.sidebarGroupings} />
+        <ShortcutTargetProvider>
+          <AppShell>
+            <RouteErrorBoundary>
+              <SpaRoutes routeData={payload.routeData} />
+            </RouteErrorBoundary>
+          </AppShell>
+        </ShortcutTargetProvider>
+      </ExecutorAvailabilityProvider>
     </SystemInfoQueryProvider>
   );
 }

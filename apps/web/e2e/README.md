@@ -2,6 +2,12 @@
 
 Playwright-based end-to-end tests. Each Playwright worker spawns its own real Go backend (no mocks of internal services) on isolated ports; that backend serves the Vite SPA assets and boot data while Playwright drives a real Chromium against it.
 
+Managed capture runs start with a fresh `.pr-assets` directory and move the
+prior set to `.pr-assets-history/run.*/assets` under `apps/web`. Verify inputs
+before reuse. Concurrent managed captures or explicit cleanup in the same
+checkout fail fast while a writer holds the lock. Wait for the active run
+before retrying. After preserving required proof, `pnpm e2e:clean` removes both.
+
 ## Project layout
 
 | Folder                 | What's in it                                                                                                                                 |
@@ -28,6 +34,11 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task
 On Linux, `--with-deps` also installs Chromium's required system libraries and
 may request administrator privileges.
 
+For ordinary host projects, the managed runner uses the backend's `build-dev`
+target, retaining the native binaries and development Linux helper without
+building every remote platform. Container projects and Docker runner mode retain
+the complete backend build. Delivery, send-now, and plugin fixtures still build.
+
 Run the two test commands sequentially. The managed runner builds the backend,
 Vite assets, and fixture plugin, then starts and cleans up isolated test instances.
 `--host` uses the local toolchain; these two projects do not need Docker or
@@ -35,7 +46,8 @@ provider API keys. The mobile project uses Chromium with Pixel-5 emulation,
 so the same browser installation serves both commands.
 
 Select the project before the spec path. The default `chromium` project excludes
-`mobile-*.spec.ts`, auth, routing, and container suites. If a file reports
+mobile specs, auth and routing suites, container tests, and the isolated
+first-profile tests. If a file reports
 `No tests found`, check its owning project before changing the file or filters.
 Pass runner options such as `--project` before any `--` separator; options after
 the separator are forwarded to Playwright and do not select the managed runner's
@@ -84,17 +96,22 @@ artifact, and each shard validates that immutable identity after download.
 `KANDEV_E2E_BIN` selects a custom backend binary. The setup still checks the
 local mock agent and other required artifacts.
 
-Recovery tests also require `bin/e2e-delivery-fixture`, and Send Now claim-loss
-tests require `bin/e2e-send-now-fixture`. The managed runner builds both with
-`make build-e2e-delivery-fixture build-e2e-send-now-fixture`. CI and Docker runs
-use the compiled
-fixture, so test execution does not require Go. Its test-only source has its own
-freshness check. The fixture fills an isolated, stopped session's retained
-journal to the shipped 256 MiB limit and checks pruning after Retry.
+Recovery tests require `bin/e2e-delivery-fixture`, and Send Now claim-loss tests
+require `bin/e2e-send-now-fixture`. The managed runner resolves exact audited
+spec paths before building and uses the same fixture selection in host builds,
+Docker builds, and global setup. Task creation composition needs neither
+specialized fixture. Unknown paths, globs, and full suites default to both;
+global setup still checks every selected artifact for presence and freshness.
+Direct Playwright runs use the same path audit, while raw runs without an exact
+audited selection keep the full fixture set. Test execution uses the compiled
+fixture and does not require Go. The delivery fixture's test-only source has its
+own freshness check. It fills an isolated, stopped session's retained journal
+to the shipped 256 MiB limit and checks pruning after Retry.
 
 ## Playwright projects
 
-The suite is split into six projects. Pick one with `--project=<name>`.
+The suite uses separate projects for browser targets and tests that need an
+isolated backend worker. Pick one with `--project=<name>`.
 
 ### `routing`
 
@@ -130,6 +147,12 @@ pnpm e2e:raw
 ### `mobile-chrome`
 
 Same as `chromium` but on Playwright's Pixel-5 viewport, gated on `tests/**/mobile-*.spec.ts`. Runs in the same CI shard matrix as `chromium`.
+
+### `first-profile-capability` and `mobile-first-profile-capability`
+
+Run the desktop and phone first-profile capability tests in dedicated backend
+workers. These tests require a clean agent registry and database before they
+create the first saved profile. The projects run in the normal CI shard matrix.
 
 ### `containers` — **Docker required**
 
@@ -257,8 +280,9 @@ Common flags: `--shard=1/4`, `-g "fragment of test name"`, `--repeat-each=3` (fl
 ### Duration-aware CI sharding
 
 CI creates an ephemeral manifest for each cohort from the current test catalog.
-The normal cohort has 28 shards and runs `chromium` plus `mobile-chrome`; the
-container cohort has 6 shards and runs `containers`. The independent
+The normal cohort has 28 shards and runs desktop, phone, and isolated
+first-profile projects. The container cohort has 6 shards and runs
+`containers`. The independent
 `kubernetes-compat` matrix is deliberately excluded from both catalogs. The manifest assigns
 project/file units with a deterministic longest-processing-time planner. Matrix
 jobs pass the assigned files to `run-planned-shard.sh`; they do not use ordinal
@@ -386,9 +410,26 @@ pnpm e2e:run --shards 3                        # up to 3 local shards (isolated 
 pnpm e2e:run tests/chat/foo.spec.ts            # extra args pass straight through to Playwright
 pnpm e2e:run --project auth tests/auth/auth-lifecycle.spec.ts
 pnpm e2e:run --host --no-build -- --grep "x"   # force host, skip rebuild, forward flags after --
+pnpm e2e:run --host --reuse-build tests/a.spec.ts tests/b.spec.ts  # group compatible specs
 pnpm e2e:docker                                # force the docker CI image (full isolation from a host dev instance)
 pnpm e2e:clean                                 # remove build/test artifacts, incl. root-owned ones from prior docker runs
 ```
+
+For repeated runs in a trusted, single-writer local checkout, start with
+`--host --reuse-build` and keep that flag on subsequent runs. This requires
+Python 3.9+ and Git. The first run builds missing groups. Later runs compare
+source and artifact hashes for the backend, web bundle and plugin package
+using local receipts under `apps/backend/.build`. Tests always run. Editing
+Playwright specs alone normally reuses builds, though changing the Git revision
+or dirty marker changes the version embedded in the backend. Run without the
+flag after external toolchain, dependency installation or environment changes
+that the checkout cannot capture. CI and container profiles require fresh
+builds. Do not combine checked reuse with `--no-build`.
+
+The managed runner checks the checkout and temporary filesystems before
+building. `KANDEV_E2E_MIN_FREE_MIB` sets the positive free-space floor
+(default 4096 MiB). This is a point-in-time check. It cannot reserve space
+against concurrent tasks. No automatic cleanup runs on low space.
 
 Why a script instead of raw `docker run`: in docker mode it builds the CGO/`fts5` backend on the **host** and runs it in the runtime image — a host glibc that's the same or older than the image's (the usual case; the image tracks recent Ubuntu) is forward-compatible, so no build image is needed. The runner smoke-tests the binary in the image first and only falls back to the build image (`KANDEV_CI_BUILD_IMAGE`, default `…/kandev-ci:build-latest`) if your host glibc is _newer_. It also builds the Vite web assets on the host, points Playwright output at a container-local dir, and cleans up. Run `clean` if a previous bare `docker run` left root-owned files you can't delete.
 
@@ -434,7 +475,7 @@ storage reporting are filtered by the process-scoped ownership label.
 
 ## Mocked vs real
 
-- **Mocked**: Azure DevOps (`KANDEV_MOCK_AZURE_DEVOPS=true`), Jira (`KANDEV_MOCK_JIRA=true`), Linear (`KANDEV_MOCK_LINEAR=true`), GitHub (`KANDEV_MOCK_GITHUB=true`), and the agent process itself (`KANDEV_MOCK_AGENT=only`). These are third-party services or external processes we don't want CI to depend on.
+- **Mocked**: Jira (`KANDEV_MOCK_JIRA=true`), Linear (`KANDEV_MOCK_LINEAR=true`), GitHub (`KANDEV_MOCK_GITHUB=true`), and the agent process itself (`KANDEV_MOCK_AGENT=only`). These are third-party services or external processes we don't want CI to depend on.
 - **Real**: Everything inside the kandev backend — orchestrator, lifecycle manager, agentctl, SSH/SFTP, Docker SDK, Kubernetes API/exec/port-forward, git, and worktree manager. The point of e2e is to exercise the real code paths.
 
 The SSH and Kubernetes executors have no mock controller. SSH tests use a real Docker-hosted sshd target. Kubernetes tests use a real Kind API server, node, scheduler, storage provisioner, Pod exec, and port-forward; fault injection operates on those resources directly.

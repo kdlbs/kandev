@@ -26,6 +26,8 @@ for (const width of [393, 390]) {
       await apiClient.queueMessage(identity, "First mobile message");
       await apiClient.queueMessage(identity, "Newest mobile message");
       const newest = (await timestampEntries(apiClient, identity))[1];
+      // Keep the relative counterpart stable when opening the drawer rerenders it.
+      await testPage.clock.setFixedTime(new Date(Date.parse(newest.queued_at) + 60_000));
       const gateway = watchWs(testPage);
       const panel = await openTimestampQueue(testPage, task.id);
       const merged = gateway.waitForResponse("message.queue.merge");
@@ -55,13 +57,14 @@ for (const width of [393, 390]) {
       await prCapture.screenshot(`queued-message-timestamp-mobile-${width}`, {
         caption: "Long queue timestamp remains contained beside touch actions.",
       });
-      const counterpart = await timestamp.getAttribute("title");
+      const counterpart = "1 minute ago";
+      await expect(timestamp).toHaveAttribute("title", counterpart);
       await trigger.tap();
       const drawer = testPage.getByTestId("message-timestamp-drawer");
       await expect(drawer).toBeVisible();
-      await expect(drawer).toContainText(counterpart!);
+      await expect(drawer).toHaveAccessibleDescription(counterpart);
       await waitForFiniteAnimations(drawer);
-      await expect(drawer.getByText(counterpart!, { exact: true })).toBeInViewport();
+      await expect(drawer.getByText(counterpart, { exact: true })).toBeInViewport();
       await prCapture.screenshot(`queued-message-timestamp-details-${width}`, {
         caption: "Tapping the queued timestamp reveals its counterpart.",
       });

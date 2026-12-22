@@ -21,6 +21,8 @@ This design preserves the existing Dynamic routing decision. It adds no routing 
 | --------------------------------------------------- | ------------------- |
 | AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.1, 001.5     | Profile validation  |
 | AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.11, 001.14   | Completion recovery |
+| AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.11, 001.16   | Destination executor admission |
+| AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.11, 001.15   | Replacement workspace attachment |
 | AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.1, 001.3, 001.7 | Profile validation  |
 
 ## Components and responsibilities
@@ -64,6 +66,75 @@ The transition must not commit, retire the source, create a destination prompt, 
 The already-completed turn remains complete. Duplicate READY or complete events must not repeat entry actions or disturb a later turn.
 Complete-stream handling must not depend on a second READY event that will never arrive.
 
+## Destination executor admission
+
+Destination executor admission uses the same `PrepareExecutorAdmission`
+boundary as session preparation, called without a session ID so it writes
+nothing. A binding that admission refuses for every caller, such as a deleted
+executor profile, confers no compute
+([per-user ownership](../../executors/system-design/per-user-ownership.md#autonomous-attribution)).
+The switch therefore never substitutes the executor's default profile or
+another profile. The task service maps the typed
+`workflowmove.ErrDestinationExecutorUnavailable` to HTTP 409 and the WebSocket
+`CONFLICT` code with `task_move_executor_unavailable`. The response carries no
+profile ID or ownership details. Automatic transitions reuse the same
+preflight, so completion recovery above applies to them.
+
+The orchestrator records the task state before it writes `SCHEDULING`. If the
+switch returns an error afterward, it restores that state only when the task
+is still `SCHEDULING` (`UpdateTaskStateIfCurrentIn`), then publishes the task
+update. A concurrent writer that already moved the task wins. Restoring the
+source session to `WAITING_FOR_INPUT` does not restore task state, because
+that helper skips the task write when the session was already waiting.
+
+## Replacement workspace attachment
+
+After allocation, `prepareWorkflowReplacementSession` attaches the workspace
+before promotion. This operation uses `StartAgent: false`. There is no process
+start attempt to authorize a failure write. The replacement owns its own
+execution identity even when both conversations use the same environment.
+Retained plugin attachment still requires the requesting session's inventory.
+
+On a definitive attach refusal, the orchestrator settles only the newly
+allocated destination. Serialize with prompt admission. Under the session
+row lock, conditionally write `FAILED`, completion time, safe error summary
+and stamped `last_agent_error` together. Match the task, destination, session
+incarnation and resolved route generation. Require a non-primary `CREATED`
+row with no start attempt, execution owner, parking handoff or prior error.
+Keep unrelated metadata. A stale write, a superseded launch or a retryable
+recovery guard produces no failure side effects. Agent starts retain their
+existing nonempty attempt check.
+
+For an accepted write, release the destination reservation. Apply Dynamic
+`action_required` for that generation without a separate state event, persist
+the recovery entry through the completed lifecycle-history path, then publish
+one authoritative `FAILED` transition with the refreshed row and updated
+timestamp. Use the existing
+[session history](task-launch-failure-recovery.md#durable-session-history)
+marker and error stamp before terminal publication. Leave the prepared route
+in place for replay refusal. Return the attach error to the switch caller so
+scheduling rollback and source recovery still run. A committed step move does
+not imply a committed recipient. No prompt, queue transfer or source
+retirement follows this failure.
+
+A retryable recovery guard, an already-running launch, or a lost ownership
+check never marks the route or publishes a failure. The completed recovery
+entry uses a lifecycle-only turn because the replacement never started; it
+must not open an active foreground turn.
+
+Message writes that fail after the accepted failure stay retryable. A later
+settlement for the same destination reads the stored error, reuses its stamp
+and deterministic message IDs, and completes the missing history or source
+notice without releasing the reservation or publishing another terminal
+event. An unrelated failed session never enters this completion path.
+
+The source chat receives a durable workflow status explaining that the next
+step could not attach its workspace. Key it by the failed destination and
+render its stable kind with localized copy in the shared desktop and phone
+transcript. It has no recovery controls and leaves focus and the composer
+alone. The replacement owns the detailed error. Preserve independent shared
+task alerts. Neither message includes raw provider output or credentials.
+
 ## Failure and recovery
 
 The existing error channel reports the validation failure. The source remains primary on its current workflow step.
@@ -98,3 +169,5 @@ Evidence must distinguish a completed turn from an active execution before repor
 ## Implementation plans
 
 - [Dynamic workflow completion](../../../plans/dynamic-workflow-completion/plan.md)
+- [Destination executor admission](../../../plans/workflow-switch-executor-admission/plan.md)
+- [Workflow replacement attach failure](../../../plans/workflow-replacement-attach-failure/plan.md)

@@ -34,7 +34,7 @@ semantics.
 
 ## Failure modes
 
-- **Approver gate violation.** A `done` transition while approvers are pending is rejected with 409 and a typed error naming the missing approvals. The UI redirects the transition to `in_review` as a convenience.
+- **Approver gate violation.** A `done` transition while approvers are pending is rejected with 409 and a typed error naming the missing approvals. The UI redirects the transition to `in_review` as a convenience. A user's `done` request on a task before its final workflow step is handled by [human Done](human-done-final-step.md) instead: the task moves to the final step, and a refusal changes nothing.
 - **Blocker cycle.** Adding a blocker that would create a cycle returns 400 with the cycle path. The frontend rolls back the optimistic chip and toasts the message.
 - **Optimistic property edit failure.** The UI reverts the row to the prior value and shows a toast. No partial server state.
 - **ACP `session/load` failure.** Fall back to `session/new`, overwrite the stored `acp_session_id`, treat the conversation as fresh. Row identity at the kandev level persists; chat history at the office level (comments, decision rows, timeline events) is unaffected.
@@ -185,3 +185,27 @@ semantics.
 - For `mentioned` wakeups: do we resolve `@name` against agent names, agent slugs, or both? The implementation plan picks one and documents the matching rule.
 - Decision records on policy transitions: one row per stage entry or one per stage exit (with verdict)? The implementation plan picks one.
 - Use a new `office.task.cancelled` event subject, or piggyback on `office.task.status_changed` with the new status? The implementation plan picks one.
+
+## Advanced follow-ups and narrow layouts
+
+For REQ-OFFICE-TASKS-001 criteria .13 through .15, the Office Dockview host
+supplies Office submission behavior to the shared chat panel. Keep its transcript
+and editor. Route sends through the same task comment and wakeup path as simple
+mode. Opening files or a terminal may ensure an execution but cannot send a turn.
+Keep the orchestrator's generic resume refusal. Non-Office chat stays unchanged.
+
+Bind submission to workspace, task, assignee, current session and a stable client
+submission ID. Validate the assignment on the server before writing. If the selected
+session belongs to a different participant, show the recipient mismatch and retain
+the draft. Reuse the committed comment identity for retry and the existing comment
+wake key. Bind duplicate requests to the original author and target. On a lost
+response reconcile by submission ID before retry. Only clear acknowledged drafts.
+Render accepted, paused and failed states from the recorded comment and linked run.
+Use the normal resume prompt with current permissions and skill snapshot. The
+session bridge owns the reply. Never post the same message into both transports.
+
+Keep the desktop split. At the mobile breakpoint use the task workbench picker
+pattern with one full-height panel, a compact title and a separate mode action.
+Keep the editor above the keyboard and preserve the terminal connection and
+draft across panel switches. Keep phone selection separate from saved Dockview
+placement. Restore focus to the panel selector after dismissal.

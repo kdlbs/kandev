@@ -4,15 +4,12 @@ import type { AppState } from "@/lib/state/store";
 import type { KanbanState } from "@/lib/state/slices";
 import type { TaskSession } from "@/lib/types/http";
 import { linkToTask, linkToTaskOverview } from "@/lib/links";
-import { listTaskSessions } from "@/lib/api";
 import {
   selectNextTaskAfterRemoval,
   taskHasSafeRemovalAncestry,
   taskIsLive,
 } from "./task-removal-candidates";
-import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hydration-epochs";
 import { performLayoutSwitch } from "@/lib/state/dockview-store";
-import { createAbortError, isAbortError } from "@/lib/utils/abort-error";
 import { softNavigate } from "@/lib/routing/client-router";
 import {
   cascadeTaskRemovalTaskIds,
@@ -23,8 +20,10 @@ import {
 } from "@/lib/state/task-removal";
 import { coordinateTaskRemovalBatch } from "./task-removal-coordinator";
 import { findSidebarFallbackTask } from "./task-removal-sidebar-fallback";
-import { useToast } from "@/components/toast-provider";
-import { useTranslation } from "react-i18next";
+import {
+  loadTaskSessionsForTaskFromStore,
+  type TaskSessionLoadOptions,
+} from "./task-removal-session-loading";
 
 type TaskRemovalOptions = {
   store: StoreApi<AppState>;
@@ -32,17 +31,6 @@ type TaskRemovalOptions = {
   useLayoutSwitch?: boolean;
   /** Listing surfaces own their viewport selection and must not navigate to task detail. */
   stayOnListing?: boolean;
-  /** Show one localized success message after a fully successful operation. */
-  notifySuccess?: TaskRemovalSuccessNotifier;
-};
-
-export type TaskRemovalSuccessNotifier = (action: TaskRemovalAction, count: number) => void;
-
-export type TaskSessionLoadOptions = {
-  /** Ignore the local task-session cache and request an authoritative snapshot. */
-  force?: boolean;
-  /** Cancel the authoritative request when its task selection is superseded. */
-  signal?: AbortSignal;
 };
 
 export type RemoveFromBoardOptions = {
@@ -101,109 +89,6 @@ export type TaskRemovalRunResult = {
 export type TaskRemovalBatchResult = TaskRemovalRunResult & {
   errorsByTaskId: Record<string, unknown>;
 };
-
-export function useTaskRemovalSuccessNotifier(): TaskRemovalSuccessNotifier {
-  const { toast } = useToast();
-  const { t } = useTranslation();
-  return useCallback(
-    (action: TaskRemovalAction, count: number) => {
-      const key = action === "archive" ? "tasks:taskArchiveCompleted" : "tasks:taskDeleteCompleted";
-      toast({ title: t(key, { count }), variant: "success" });
-    },
-    [t, toast],
-  );
-}
-
-const taskSessionLoadGenerations = new WeakMap<StoreApi<AppState>, Map<string, number>>();
-
-function beginTaskSessionLoad(store: StoreApi<AppState>, taskId: string): number {
-  let generations = taskSessionLoadGenerations.get(store);
-  if (!generations) {
-    generations = new Map();
-    taskSessionLoadGenerations.set(store, generations);
-  }
-  const generation = (generations.get(taskId) ?? 0) + 1;
-  generations.set(taskId, generation);
-  return generation;
-}
-
-function taskSessionLoadIsCurrent(
-  store: StoreApi<AppState>,
-  taskId: string,
-  generation: number,
-): boolean {
-  return taskSessionLoadGenerations.get(store)?.get(taskId) === generation;
-}
-
-function cachedSessionsHaveEnvIds(sessions: TaskSession[]): boolean {
-  return sessions.length === 0 || sessions.every((session) => !!session.task_environment_id);
-}
-
-function taskSessionListRequestOptions(signal?: AbortSignal) {
-  return signal ? { cache: "no-store" as const, init: { signal } } : { cache: "no-store" as const };
-}
-
-type TaskSessionLoadCommit = {
-  sessions: TaskSession[];
-  force: boolean;
-  hydrationEpochsAtRequestStart: ReturnType<typeof captureTaskSessionHydrationEpochs>;
-};
-
-function commitTaskSessionLoad(
-  store: StoreApi<AppState>,
-  taskId: string,
-  generation: number,
-  commit: TaskSessionLoadCommit,
-): TaskSession[] {
-  const { sessions, force, hydrationEpochsAtRequestStart } = commit;
-  if (taskSessionLoadIsCurrent(store, taskId, generation)) {
-    store.getState().setTaskSessionsForTask(taskId, sessions, hydrationEpochsAtRequestStart);
-    return sessions;
-  }
-  // Forced callers use this result to choose a pending-action owner. Never
-  // let a superseded response escape even though its cache write was gated.
-  if (force) {
-    throw createAbortError("Task session load was superseded");
-  }
-  return store.getState().taskSessionsByTask.itemsByTaskId[taskId] ?? [];
-}
-
-async function loadTaskSessionsForTaskFromStore(
-  store: StoreApi<AppState>,
-  taskId: string,
-  options?: TaskSessionLoadOptions,
-): Promise<TaskSession[]> {
-  const state = store.getState();
-  const force = options?.force === true;
-  const signal = options?.signal;
-  const cachedSessions = state.taskSessionsByTask.itemsByTaskId[taskId] ?? [];
-  if (!force && state.taskSessionsByTask.loadedByTaskId[taskId]) {
-    if (cachedSessionsHaveEnvIds(cachedSessions)) return cachedSessions;
-  }
-  if (!force && state.taskSessionsByTask.loadingByTaskId[taskId]) {
-    return cachedSessions;
-  }
-  const loadGeneration = beginTaskSessionLoad(store, taskId);
-  const hydrationEpochsAtRequestStart = captureTaskSessionHydrationEpochs(store.getState(), taskId);
-  store.getState().setTaskSessionsLoading(taskId, true);
-  try {
-    const response = await listTaskSessions(taskId, taskSessionListRequestOptions(signal));
-    const sessions = response.sessions ?? [];
-    return commitTaskSessionLoad(store, taskId, loadGeneration, {
-      sessions,
-      force,
-      hydrationEpochsAtRequestStart,
-    });
-  } catch (error) {
-    if (!isAbortError(error)) console.error("Failed to load task sessions:", error);
-    if (force) throw error;
-    return cachedSessions;
-  } finally {
-    if (taskSessionLoadIsCurrent(store, taskId, loadGeneration)) {
-      store.getState().setTaskSessionsLoading(taskId, false);
-    }
-  }
-}
 
 function removeTasksFromSnapshots(store: StoreApi<AppState>, taskIds: ReadonlySet<string>): void {
   const currentSnapshots = store.getState().kanbanMulti.snapshots;
@@ -629,7 +514,6 @@ export function useTaskRemoval({
   store,
   useLayoutSwitch = false,
   stayOnListing = false,
-  notifySuccess,
 }: TaskRemovalOptions) {
   const loadTaskSessionsForTask = useCallback(
     (taskId: string, options?: TaskSessionLoadOptions) =>
@@ -673,12 +557,12 @@ export function useTaskRemoval({
       opts?: TaskRemovalRunOptions,
     ): Promise<TaskRemovalBatchResult> =>
       coordinateTaskRemovalBatch(
-        { store, removeTaskFromBoard, getRemovalIds, notifySuccess, stayOnListing },
+        { store, removeTaskFromBoard, getRemovalIds, stayOnListing },
         action,
         requests,
         opts,
       ),
-    [getRemovalIds, notifySuccess, removeTaskFromBoard, stayOnListing, store],
+    [getRemovalIds, removeTaskFromBoard, stayOnListing, store],
   );
 
   const runTaskRemoval = useCallback(

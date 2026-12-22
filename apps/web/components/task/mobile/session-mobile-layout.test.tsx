@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, renderHook, act, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { OpenFileTab } from "@/lib/types/backend";
+import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { ReviewItemSummary } from "@/lib/plugins/types";
+import { ROOT_ACTIVATE_EVENT, ROOT_FOCUS_EVENT } from "../root-context-menu";
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
@@ -41,9 +43,15 @@ vi.mock("../review-item-selector", () => ({
   ),
 }));
 
-vi.mock("@/components/state-provider", () => ({
+vi.mock("@/components/state-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/state-provider")>()),
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ tasks: { activeTaskId: "task-1", activeSessionId: "session-1" } }),
+    selector({
+      tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
+      taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
+      taskPlans: { byTaskId: {} },
+      markTaskPlanSeen: vi.fn(),
+    }),
 }));
 
 vi.mock("../review-detail-panel", async () => {
@@ -114,7 +122,12 @@ describe("mobilePanelTopPadding", () => {
 function renderHandlers(initialSid: string | null = "s1") {
   const handlePanelChange = vi.fn();
   const view = renderHook(
-    ({ sid }) => useMobilePanelHandlers({ effectiveSessionId: sid, handlePanelChange }),
+    ({ sid }) =>
+      useMobilePanelHandlers({
+        effectiveSessionId: sid,
+        handlePanelChange,
+        activePanel: "chat",
+      }),
     { initialProps: { sid: initialSid } },
   );
   return { handlePanelChange, ...view };
@@ -194,6 +207,44 @@ describe("useMobilePanelHandlers", () => {
     expect(fetchAndOpenFileMock).not.toHaveBeenCalled();
     expect(result.current.selectedFile).toBeNull();
   });
+
+  it("activates the destination panel before revealing the root", () => {
+    const handlePanelChange = vi.fn();
+    const view = renderHook(
+      ({ panel }: { panel: MobileSessionPanel }) =>
+        useMobilePanelHandlers({
+          effectiveSessionId: "s1",
+          handlePanelChange,
+          activePanel: panel,
+        }),
+      { initialProps: { panel: "chat" as MobileSessionPanel } },
+    );
+    const focus = vi.fn();
+    window.addEventListener(ROOT_FOCUS_EVENT, focus);
+    try {
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent(ROOT_ACTIVATE_EVENT, {
+            detail: {
+              surface: "files",
+              trackerName: ".claude/worktrees/fix-b",
+              repositoryName: "kandev",
+              path: ".claude/worktrees/fix-b",
+            },
+          }),
+        );
+      });
+      expect(handlePanelChange).toHaveBeenCalledWith("files");
+      expect(focus).not.toHaveBeenCalled();
+
+      act(() => view.rerender({ panel: "files" }));
+      expect(focus).toHaveBeenCalledTimes(1);
+      const focusEvent = focus.mock.calls[0]?.[0] as CustomEvent | undefined;
+      expect(focusEvent?.detail.surface).toBe("files");
+    } finally {
+      window.removeEventListener(ROOT_FOCUS_EVENT, focus);
+    }
+  });
 });
 
 describe("useMobilePanelHandlers selection state", () => {
@@ -259,6 +310,42 @@ describe("useMobilePanelHandlers selection state", () => {
       result.current.handleOpenFile(OTHER_FILE);
     });
     expect(result.current.selectedFile).toEqual(OTHER_FILE);
+  });
+});
+
+describe("useMobilePanelHandlers file viewer close", () => {
+  beforeEach(() => {
+    fetchAndOpenFileMock.mockReset();
+  });
+
+  it("closes a chat-opened viewer back to chat", () => {
+    const { result, handlePanelChange } = renderHandlers();
+    act(() => result.current.handleOpenFileFromChat(CHAT_LINK_PATH));
+    const openFile = fetchAndOpenFileMock.mock.calls[0]?.[2] as (file: OpenFileTab) => void;
+    act(() => openFile(MOCK_FILE));
+    expect(handlePanelChange).toHaveBeenLastCalledWith("files");
+
+    act(() => result.current.handleCloseFileViewer());
+
+    expect(result.current.selectedFile).toBeNull();
+    expect(handlePanelChange).toHaveBeenLastCalledWith("chat");
+  });
+
+  it("closes a Files viewer back to Files", () => {
+    const handlePanelChange = vi.fn();
+    const { result } = renderHook(() =>
+      useMobilePanelHandlers({
+        effectiveSessionId: "s1",
+        handlePanelChange,
+        activePanel: "files",
+      }),
+    );
+    act(() => result.current.handleOpenFile(MOCK_FILE));
+
+    act(() => result.current.handleCloseFileViewer());
+
+    expect(result.current.selectedFile).toBeNull();
+    expect(handlePanelChange).toHaveBeenLastCalledWith("files");
   });
 });
 
@@ -393,7 +480,6 @@ describe("MobilePanelArea PR identity", () => {
           onNavigateToPrompt={vi.fn()}
           mobileScrollTarget={null}
           topPadding="3.5rem"
-          bottomNavHeight="3.25rem"
           reviews={reviews}
           selectedReview={selectedReview}
           onSelectReview={setSelectedReview}
@@ -412,7 +498,7 @@ describe("MobilePanelArea PR identity", () => {
 });
 
 describe("MobilePanelArea Plan formatting offset", () => {
-  it("passes the bottom navigation height to the Plan panel", () => {
+  it("leaves the Plan panel free of a footer offset", () => {
     render(
       <MobilePanelArea
         currentMobilePanel="plan"
@@ -429,7 +515,6 @@ describe("MobilePanelArea Plan formatting offset", () => {
         onNavigateToPrompt={vi.fn()}
         mobileScrollTarget={null}
         topPadding="3.5rem"
-        bottomNavHeight="3.25rem"
         reviews={[]}
         selectedReview={null}
         onSelectReview={vi.fn()}
@@ -439,7 +524,7 @@ describe("MobilePanelArea Plan formatting offset", () => {
     expect(screen.getByTestId("mock-task-plan-panel").getAttribute("data-task-id")).toBe("task-1");
     expect(
       screen.getByTestId("mock-task-plan-panel").getAttribute("data-mobile-bottom-offset"),
-    ).toBe("3.25rem");
+    ).toBeNull();
   });
 });
 
@@ -460,7 +545,6 @@ function renderMobilePanel(currentMobilePanel: string) {
       onNavigateToPrompt={vi.fn()}
       mobileScrollTarget={null}
       topPadding="3.5rem"
-      bottomNavHeight="3.25rem"
       reviews={[]}
       selectedReview={null}
       onSelectReview={vi.fn()}
@@ -474,10 +558,15 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
   });
 
   it("renders the plugin's Component with mobile presentation when selected", () => {
-    function Notes(props: { panelId: string; taskId: string; presentation: string }) {
+    function Notes(props: {
+      panelId: string;
+      taskId: string;
+      workspaceId: string;
+      presentation: string;
+    }) {
       return (
         <div data-testid="notes-mobile-body">
-          {props.panelId}|{props.taskId}|{props.presentation}
+          {props.panelId}|{props.taskId}|{props.workspaceId}|{props.presentation}
         </div>
       );
     }
@@ -488,7 +577,7 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
     renderMobilePanel("plugin:kandev-plugin-notes:notes");
 
     expect(screen.getByTestId("notes-mobile-body").textContent).toBe(
-      "plugin:kandev-plugin-notes:notes|task-1|mobile",
+      "plugin:kandev-plugin-notes:notes|task-1|workspace-mobile|mobile",
     );
   });
 
@@ -500,14 +589,14 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
 
 describe("terminalPaddingBottom", () => {
   it("pads by the keybar height alone when the keyboard is closed", () => {
-    expect(terminalPaddingBottom(false, 0, "3.25rem")).toBe("58px");
+    expect(terminalPaddingBottom(false, 0)).toBe("58px");
     // bottomOffset is irrelevant while the keyboard is closed.
-    expect(terminalPaddingBottom(false, 300, "3.25rem")).toBe("58px");
+    expect(terminalPaddingBottom(false, 300)).toBe("58px");
   });
 
-  it("subtracts the bottom nav and adds the live keyboard offset when the keyboard is open", () => {
-    expect(terminalPaddingBottom(true, 300, "3.25rem")).toBe(
-      "calc(358px - 3.25rem - env(safe-area-inset-bottom, 0px))",
+  it("uses the live keyboard offset with the safe-area padding already applied when the keyboard is open", () => {
+    expect(terminalPaddingBottom(true, 300)).toBe(
+      "calc(58px + max(0px, 300px - env(safe-area-inset-bottom, 0px)))",
     );
   });
 });

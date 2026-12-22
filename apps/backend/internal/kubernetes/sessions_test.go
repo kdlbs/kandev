@@ -36,6 +36,7 @@ func TestHTTPListSessionsAllowsMemberAndGetsOnlyAuthorizedRecordedPods(t *testin
 			kubernetesRunningRow("instance-2", "session-2", "task-2", "pod-2", "pod-uid-2", createdAt),
 			{ID: "ssh-instance", Runtime: agentruntime.RuntimeSSH, SessionID: "ssh-session"},
 		},
+		taskTitles: map[string]string{"task-1": "Review Inline Sandbox", "task-2": "Hidden task"},
 		sessions: map[string]*models.TaskSession{
 			"session-1": kubernetesTaskSession("session-1", "task-1", "executor-1", "profile-1"),
 			"session-2": kubernetesTaskSession("session-2", "task-2", "executor-1", "profile-1"),
@@ -64,11 +65,12 @@ func TestHTTPListSessionsAllowsMemberAndGetsOnlyAuthorizedRecordedPods(t *testin
 	var rows []SessionRow
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &rows))
 	require.Equal(t, []SessionRow{{
-		SessionID: "session-1", TaskID: "task-1", PodName: "pod-1",
+		SessionID: "session-1", TaskID: "task-1", TaskTitle: "Review Inline Sandbox", PodName: "pod-1",
 		PodPhase: "Running", ContainerState: "running", Restarts: 2,
 		WorkspaceKind: "empty_dir", CreatedAt: createdAt.Format(time.RFC3339),
 		SessionState: "RUNNING", RetentionState: "active",
 	}}, rows)
+	require.Equal(t, []string{"task-1"}, repo.taskTitleReads)
 	require.Equal(t, []string{"task-1", "task-2"}, access.calls)
 	require.Len(t, clientset.Actions(), 1)
 	getAction, ok := clientset.Actions()[0].(k8stesting.GetAction)
@@ -646,12 +648,14 @@ func TestValidateSessionInventoryRequiresEntireRecordedIdentity(t *testing.T) {
 }
 
 type fakeResourceRepository struct {
-	executor    *models.Executor
-	executorErr error
-	runs        []*models.ExecutorRunning
-	runsErr     error
-	sessions    map[string]*models.TaskSession
-	sessionErrs map[string]error
+	executor       *models.Executor
+	executorErr    error
+	runs           []*models.ExecutorRunning
+	runsErr        error
+	sessions       map[string]*models.TaskSession
+	sessionErrs    map[string]error
+	taskTitles     map[string]string
+	taskTitleReads []string
 }
 
 func (r *fakeResourceRepository) ListExecutorsRunning(context.Context) ([]*models.ExecutorRunning, error) {
@@ -667,6 +671,11 @@ func (r *fakeResourceRepository) GetTaskSession(_ context.Context, id string) (*
 		return nil, errors.New("session not found")
 	}
 	return session, nil
+}
+
+func (r *fakeResourceRepository) GetTask(_ context.Context, id string) (*models.Task, error) {
+	r.taskTitleReads = append(r.taskTitleReads, id)
+	return &models.Task{ID: id, Title: r.taskTitles[id]}, nil
 }
 
 func (r *fakeResourceRepository) GetExecutor(context.Context, string) (*models.Executor, error) {

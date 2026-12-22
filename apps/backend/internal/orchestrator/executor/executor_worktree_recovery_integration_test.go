@@ -69,10 +69,21 @@ func seedSelectedWorktreeRecoveryEnvironment(
 }
 
 func TestWorktreeRecoveryLaunchIntegration(t *testing.T) {
+	t.Run("bound session", func(t *testing.T) {
+		assertLaunchRecoveryBinding(t, "environment-recovery")
+	})
+	t.Run("new Office session", func(t *testing.T) {
+		assertLaunchRecoveryBinding(t, "")
+	})
+}
+
+func assertLaunchRecoveryBinding(t *testing.T, storedEnvironmentID string) {
+	t.Helper()
 	const taskID = "task-recovery-launch"
 	const sessionID = "session-recovery-launch"
 	repo := newMockRepository()
 	seedSelectedWorktreeRecoveryEnvironment(repo, taskID, sessionID, models.TaskSessionStateCreated)
+	repo.sessions[sessionID].TaskEnvironmentID = storedEnvironmentID
 
 	var admissionRequest worktree.RecoveryAdmissionRequest
 	admissionCalls := 0
@@ -97,6 +108,12 @@ func TestWorktreeRecoveryLaunchIntegration(t *testing.T) {
 		t.Fatalf("selected recovery admission calls = %d, want 1", admissionCalls)
 	}
 	assertSelectedWorktreeRecoveryRequest(t, admissionRequest, taskID, sessionID)
+	if got := admissionRequest.SelectionSnapshot.SessionTaskEnvironmentID; got != storedEnvironmentID {
+		t.Fatalf("snapshot session environment ID = %q, want stored binding %q", got, storedEnvironmentID)
+	}
+	if !admissionRequest.SelectionSnapshot.SessionEnvironmentMatchesSelected() {
+		t.Fatal("snapshot does not authorize inspection of the selected workspace")
+	}
 }
 
 func TestPreparedSessionRecoveryBindsSelectedEnvironmentBeforeAdmission(t *testing.T) {
@@ -369,12 +386,36 @@ func TestManagedCloneRelocationProofIncludesLegacyOwnerNamePath(t *testing.T) {
 		ID: "repo-legacy", WorkspaceID: "workspace-legacy", SourceType: "provider", Provider: "github",
 		ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: "widget",
 	}
+	_, _, _, destination, managed, err := cloner.ManagedCloneRelocationPaths(repository)
+	if err != nil || !managed {
+		t.Fatalf("ManagedCloneRelocationPaths() = destination %q, managed %t, err %v", destination, managed, err)
+	}
+	if err := os.MkdirAll(destination, 0o755); err != nil {
+		t.Fatalf("create managed destination: %v", err)
+	}
+	repository.LocalPath = destination
 	proof := managedCloneRelocationProof(cloner, repository, "", "")
 	if proof == nil {
 		t.Fatal("managedCloneRelocationProof() returned nil for a managed provider repository")
 	}
 	if want := filepath.Join(root, "acme", "widget"); proof.LegacyOwnerNameSourcePath != want {
 		t.Fatalf("legacy owner/name source = %q, want %q", proof.LegacyOwnerNameSourcePath, want)
+	}
+}
+
+func TestManagedCloneRelocationProofIgnoresProviderTaggedExternalCheckout(t *testing.T) {
+	root := t.TempDir()
+	cloner := repoclone.NewCloner(repoclone.Config{BasePath: filepath.Join(root, "managed-repos")}, repoclone.ProtocolHTTPS, "", nil)
+	externalCheckout := filepath.Join(root, "fixture-checkout")
+	if err := os.MkdirAll(externalCheckout, 0o755); err != nil {
+		t.Fatalf("create external checkout: %v", err)
+	}
+	repository := &models.Repository{
+		ID: "repo-external", WorkspaceID: "workspace-external", SourceType: "provider", Provider: "github",
+		ProviderHost: "https://github.com", ProviderOwner: "fixture", ProviderName: "repo", LocalPath: externalCheckout,
+	}
+	if proof := managedCloneRelocationProof(cloner, repository, "", ""); proof != nil {
+		t.Fatalf("managedCloneRelocationProof() = %+v, want nil for external checkout", proof)
 	}
 }
 

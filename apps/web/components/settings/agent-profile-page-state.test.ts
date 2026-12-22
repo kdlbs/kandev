@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { updateAgentProfileAction } from "@/app/actions/agents";
+import { deleteAgentProfileAction, updateAgentProfileAction } from "@/app/actions/agents";
+import { ApiError } from "@/lib/api/client";
 import type { Agent } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -8,6 +9,7 @@ import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import {
   reconcileAgentProfileOptions,
   shouldSyncProfileSaveResponse,
+  useProfileDelete,
   useProfileSave,
 } from "./agent-profile-page-state";
 
@@ -149,6 +151,79 @@ describe("shouldSyncProfileSaveResponse", () => {
   });
 });
 
+describe("useProfileDelete dynamic profile conflicts", () => {
+  const conflictResult = {
+    status: "conflict" as const,
+    activeSessions: [],
+    watchers: [],
+    routingTiers: [],
+    automations: [],
+    utilityAgents: [],
+    dynamicProfiles: [{ id: "d1", name: "Balanced selector" }],
+  };
+
+  it("keeps dynamic profiles in the conflict and re-requests with force", async () => {
+    vi.mocked(deleteAgentProfileAction).mockResolvedValue(conflictResult);
+    const owner = agent("a1", "p1");
+    const { result } = renderHook(() =>
+      useProfileDelete(owner, owner.profiles[0], [owner], vi.fn(), vi.fn()),
+    );
+
+    await act(async () => {
+      await result.current.handleDeleteProfile();
+    });
+    expect(result.current.conflict?.dynamicProfiles).toEqual([
+      { id: "d1", name: "Balanced selector" },
+    ]);
+
+    await act(async () => {
+      await result.current.handleForceDelete();
+    });
+    expect(deleteAgentProfileAction).toHaveBeenLastCalledWith("p1", true);
+  });
+});
+
+describe("useProfileSave conflict handling", () => {
+  it("opens the conflict dialog without also showing the generic toast", async () => {
+    const savedProfile = agent("a1", "p1").profiles[0];
+    const draft = { ...savedProfile, name: "renamed profile" };
+    vi.mocked(updateAgentProfileAction).mockRejectedValue(
+      new ApiError("agent profile is used by 1 utility agent(s)", 409, {
+        utility_agents: [{ id: "u1", name: "Reviewer" }],
+      }),
+    );
+    const agents = [{ ...agent("a1", "p1"), profiles: [savedProfile] }];
+    vi.mocked(useAppStoreApi).mockReturnValue(
+      createAppStore({ settingsAgents: { items: agents } }),
+    );
+    const toast = vi.fn();
+    const onProfileConflict = vi.fn();
+
+    const { result } = renderHook(() =>
+      useProfileSave({
+        agent: agents[0],
+        draft,
+        savedProfile,
+        setSaveStatus: vi.fn(),
+        markProfileSubmitted: vi.fn(),
+        acceptProfileSaveResponse: () => true,
+        toast,
+        onProfileConflict,
+      }),
+    );
+
+    await act(async () => {
+      await expect(result.current()).rejects.toBeInstanceOf(ApiError);
+    });
+
+    expect(onProfileConflict).toHaveBeenCalledWith({
+      utilityAgents: [{ id: "u1", name: "Reviewer" }],
+      dynamicProfiles: [],
+    });
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
 describe("useProfileSave Cursor MCP auth preference", () => {
   it("sends the changed preference when saving the profile editor", async () => {
     const savedProfile = { ...agent("a1", "p1").profiles[0], cursorMcpAuthEnabled: true };
@@ -216,4 +291,48 @@ describe("useProfileSave Cursor MCP auth preference", () => {
       false,
     );
   });
+});
+
+it("authorizes omission only for saved workspace declarations intentionally removed from the payload", async () => {
+  const savedProfile = {
+    ...agent("a1", "p1").profiles[0],
+    envVars: [
+      { key: "REMOVE", workspace_secret_slot_id: "remove" },
+      { key: "KEEP", workspace_secret_slot_id: "keep" },
+      { key: "LITERAL", value: "ordinary" },
+    ],
+  };
+  const draft = {
+    ...savedProfile,
+    envVars: [
+      { key: "KEEP", workspace_secret_slot_id: "keep" },
+      { key: "NEW", workspace_provided: true },
+    ],
+  };
+  vi.mocked(updateAgentProfileAction).mockResolvedValue(draft);
+  const agents = [{ ...agent("a1", "p1"), profiles: [savedProfile] }];
+  vi.mocked(useAppStoreApi).mockReturnValue(createAppStore({ settingsAgents: { items: agents } }));
+  const { result } = renderHook(() =>
+    useProfileSave({
+      agent: agents[0],
+      draft,
+      savedProfile,
+      setSaveStatus: vi.fn(),
+      markProfileSubmitted: vi.fn(),
+      acceptProfileSaveResponse: () => true,
+      toast: vi.fn(),
+    }),
+  );
+  await act(async () => result.current());
+  expect(updateAgentProfileAction).toHaveBeenLastCalledWith(
+    "p1",
+    expect.objectContaining({
+      removed_workspace_secret_slot_ids: ["remove"],
+      env_vars: [
+        { key: "KEEP", workspace_secret_slot_id: "keep", workspace_provided: true },
+        { key: "NEW", workspace_provided: true },
+      ],
+    }),
+    false,
+  );
 });

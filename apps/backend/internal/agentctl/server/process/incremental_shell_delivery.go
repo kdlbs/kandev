@@ -91,7 +91,7 @@ func (m *Manager) prepareShellDelivery(update adapter.AgentEvent, baselines map[
 	update = compactShellDeliveryEvent(update, patch)
 	baseline = advanceShellDeliveryBaseline(baseline, state, patch, update.ToolStatus)
 	baselines[key] = baseline
-	if shellDeliveryTerminal(update.ToolStatus) {
+	if terminalToolStatus(update.ToolStatus) {
 		delete(baselines, key)
 	}
 	return update, nil
@@ -125,7 +125,7 @@ func prepareShellOutputPatch(update adapter.AgentEvent, baseline shellDeliveryBa
 		base = nil
 	}
 	output := *update.NormalizedPayload.ShellExec().Output
-	terminal := shellDeliveryTerminal(update.ToolStatus)
+	terminal := terminalToolStatus(update.ToolStatus)
 	patch, err := streams.EncodeShellOutputPatch(base, output, baseline.State.Epoch, false)
 	if err != nil {
 		return nil, nil, err
@@ -174,7 +174,7 @@ func advanceShellDeliveryBaseline(baseline shellDeliveryBaseline, state *streams
 	return baseline
 }
 
-func shellDeliveryTerminal(status string) bool {
+func terminalToolStatus(status string) bool {
 	switch status {
 	case shellDeliveryComplete, "completed", "success", "error", "failed", "cancelled":
 		return true

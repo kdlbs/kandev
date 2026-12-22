@@ -23,6 +23,18 @@ func (d tenancyReviewDirectory) LookupStatus(_ context.Context, userID string) (
 	return status, string(authz.OrgRoleMember), ok, nil
 }
 
+func (d tenancyReviewDirectory) LookupStatuses(
+	_ context.Context, userIDs []string,
+) (map[string]UserAccountStatus, error) {
+	out := make(map[string]UserAccountStatus, len(userIDs))
+	for _, userID := range userIDs {
+		if status, ok := d.users[userID]; ok {
+			out[userID] = UserAccountStatus{Status: status, Role: string(authz.OrgRoleMember)}
+		}
+	}
+	return out, nil
+}
+
 func TestWorkspaceMembershipRejectsUserFromAnotherOrganization(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()

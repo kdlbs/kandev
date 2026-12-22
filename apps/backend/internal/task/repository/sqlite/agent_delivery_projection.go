@@ -46,19 +46,33 @@ func (r *Repository) ProjectCanonicalAgentDeliveryEvents(
 	events []*models.AgentDeliveryEvent,
 	effects []*models.AgentDeliveryEffect,
 ) ([]models.CanonicalAgentDeliveryProjectionResult, error) {
+	results, _, err := r.ProjectCanonicalAgentDeliveryEventsWithReceipt(ctx, events, effects)
+	return results, err
+}
+
+// ProjectCanonicalAgentDeliveryEventsWithReceipt returns source snapshots only
+// after the message writes and inbox cursor commit together.
+func (r *Repository) ProjectCanonicalAgentDeliveryEventsWithReceipt(
+	ctx context.Context, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect,
+) ([]models.CanonicalAgentDeliveryProjectionResult, *models.ConversationMutationReceipt, error) {
 	streamID, err := validateCanonicalDeliveryBatch(events, effects)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(events) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err := r.prepareAgentDeliveryReceiptStatement(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return projectCanonicalDeliveryWithRetry(ctx, func() ([]models.CanonicalAgentDeliveryProjectionResult, error) {
-		return r.projectCanonicalDeliveryAttempt(ctx, streamID, events, effects)
+	var receipt *models.ConversationMutationReceipt
+	results, err := projectCanonicalDeliveryWithRetry(ctx, func() ([]models.CanonicalAgentDeliveryProjectionResult, error) {
+		var attemptResults []models.CanonicalAgentDeliveryProjectionResult
+		var attemptErr error
+		attemptResults, receipt, attemptErr = r.projectCanonicalDeliveryAttempt(ctx, streamID, events, effects)
+		return attemptResults, attemptErr
 	})
+	return results, receipt, err
 }
 
 func projectCanonicalDeliveryWithRetry(ctx context.Context, attempt func() ([]models.CanonicalAgentDeliveryProjectionResult, error)) ([]models.CanonicalAgentDeliveryProjectionResult, error) {
@@ -87,10 +101,10 @@ func projectCanonicalDeliveryWithRetry(ctx context.Context, attempt func() ([]mo
 	}
 }
 
-func (r *Repository) projectCanonicalDeliveryAttempt(ctx context.Context, streamID string, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect) ([]models.CanonicalAgentDeliveryProjectionResult, error) {
+func (r *Repository) projectCanonicalDeliveryAttempt(ctx context.Context, streamID string, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect) ([]models.CanonicalAgentDeliveryProjectionResult, *models.ConversationMutationReceipt, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	sessionIDs := make([]string, 0, len(events))
@@ -98,26 +112,35 @@ func (r *Repository) projectCanonicalDeliveryAttempt(ctx context.Context, stream
 		sessionIDs = append(sessionIDs, event.SessionID)
 	}
 	if err := lockAgentDeliveryEventWritesMode(ctx, tx, r.db.DriverName(), sessionIDs, []string{streamID}, sharedCanonicalDeliverySession(events, effects)); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	changes, err := r.beginCanonicalConversationChanges(ctx, tx, events)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var projectedSequence int64
 	var boundary sql.NullInt64
 	projectedSequence, boundary, err = loadCanonicalDeliveryCursorTx(ctx, tx, r.db.Rebind, streamID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	results := make([]models.CanonicalAgentDeliveryProjectionResult, len(events))
 	if err := r.projectCanonicalDeliveryBatchTx(
-		ctx, tx, events, effects, results, projectedSequence, boundary,
+		ctx, tx, events, effects, results, projectedSequence, boundary, changes,
 	); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	receipt, err := changes.receipt(ctx, r, tx)
+	if err != nil {
+		return nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r.refreshAgentDeliveryLag(ctx)
-	return results, nil
+	return results, receipt, nil
 }
 
 func (r *Repository) projectCanonicalDeliveryBatchTx(
@@ -128,6 +151,7 @@ func (r *Repository) projectCanonicalDeliveryBatchTx(
 	results []models.CanonicalAgentDeliveryProjectionResult,
 	projectedSequence int64,
 	boundary sql.NullInt64,
+	changes *canonicalConversationChanges,
 ) error {
 	initialProjectedSequence := projectedSequence
 	boundarySequence := boundary.Int64
@@ -144,7 +168,7 @@ func (r *Repository) projectCanonicalDeliveryBatchTx(
 		if len(group) == 0 {
 			return nil
 		}
-		if err := r.projectCanonicalDeliveryBatchGroupTx(ctx, tx, group, results); err != nil {
+		if err := r.projectCanonicalDeliveryBatchGroupTx(ctx, tx, group, results, changes); err != nil {
 			return err
 		}
 		group = group[:0]
@@ -188,20 +212,21 @@ func (r *Repository) projectCanonicalDeliveryBatchTx(
 			return fmt.Errorf("decode canonical agent event: %w", err)
 		}
 		initializeBoundary()
-		if agentEvent.Type == streams.EventTypeToolCall && agentEvent.ParentToolCallID == "" {
+		if canonicalDeliverySegmentBoundary(agentEvent) {
 			if err := flushGroup(); err != nil {
 				return err
 			}
 			boundarySequence = stored.Sequence
 		}
-		if agentEvent.Type == streams.EventTypeMessageChunk {
+		if agentEvent.Type == streams.EventTypeMessageChunk || agentEvent.Type == streams.EventTypeReasoning {
 			if agentEvent.CanonicalMessageBaseID == "" {
 				agentEvent.CanonicalMessageBaseID = agentEvent.CanonicalMessageID
 			}
-			agentEvent.CanonicalMessageID = canonicalDeliverySegmentMessageID(agentEvent, boundarySequence)
+			agentEvent.CanonicalMessageID = canonicalDeliverySegmentMessageID(agentEvent, stored.ExecutionID, boundarySequence)
 		}
 		results[i].CanonicalMessageID = agentEvent.CanonicalMessageID
-		if len(group) > 0 && !compatibleCanonicalDeliveryEvents(group[0].agentEvent, agentEvent) {
+		if len(group) > 0 && (!compatibleCanonicalDeliveryEvents(group[0].agentEvent, agentEvent) ||
+			group[0].stored.ExecutionID != stored.ExecutionID) {
 			if err := flushGroup(); err != nil {
 				return err
 			}
@@ -227,22 +252,52 @@ type canonicalDeliveryBatchEntry struct {
 	agentEvent                     streams.AgentEvent
 	effect                         *models.AgentDeliveryEffect
 	messageSegmentBoundarySequence int64
+	unresolved                     bool
+}
+
+// canonicalDeliverySegmentBoundary reports whether streamed text after this
+// event must start a new row: a top-level tool call, or an agent-posted
+// message, which keeps its own ID and must not have later text join the row
+// above it.
+func canonicalDeliverySegmentBoundary(event streams.AgentEvent) bool {
+	if event.Type == streams.EventTypeToolCall && event.ParentToolCallID == "" {
+		return true
+	}
+	return streams.PostedMessageMetadata(event.Data) != nil
 }
 
 func compatibleCanonicalDeliveryEvents(previous, next streams.AgentEvent) bool {
 	return previous.Type == next.Type && previous.CanonicalMessageID != "" &&
-		previous.CanonicalMessageID == next.CanonicalMessageID
+		previous.CanonicalMessageID == next.CanonicalMessageID && !next.ReplaceMessageContent &&
+		previous.ParentToolCallID == next.ParentToolCallID && previous.TurnID == next.TurnID
 }
 
-func canonicalDeliverySegmentMessageID(event streams.AgentEvent, boundary int64) string {
-	if event.Type != streams.EventTypeMessageChunk || event.Role == authorKindUser || event.ProtocolMessageID != "" {
+func canonicalDeliverySegmentMessageID(event streams.AgentEvent, executionID string, boundary int64) string {
+	if event.Role == authorKindUser {
+		return event.CanonicalMessageID
+	}
+	if event.Type != streams.EventTypeMessageChunk && event.Type != streams.EventTypeReasoning {
 		return event.CanonicalMessageID
 	}
 	baseID := event.CanonicalMessageBaseID
 	if baseID == "" {
 		baseID = event.CanonicalMessageID
 	}
-	if baseID == "" || boundary <= 0 {
+	if baseID == "" {
+		return baseID
+	}
+	if event.ParentToolCallID != "" {
+		scope := baseID + ":" + normalizeSubagentExecutionID(executionID) + ":" + event.ParentToolCallID
+		if event.ProtocolMessageID == "" && boundary > 0 {
+			scope += ":" + fmt.Sprint(boundary)
+		}
+		digest := sha256.Sum256([]byte(scope))
+		return "agent-delivery-segment-" + fmt.Sprintf("%x", digest[:16])
+	}
+	if event.ProtocolMessageID != "" {
+		return event.CanonicalMessageID
+	}
+	if event.Type != streams.EventTypeMessageChunk || boundary <= 0 {
 		return baseID
 	}
 	digest := sha256.Sum256([]byte(baseID + ":" + fmt.Sprint(boundary)))
@@ -254,21 +309,40 @@ func (r *Repository) projectCanonicalDeliveryBatchGroupTx(
 	tx *sqlx.Tx,
 	group []canonicalDeliveryBatchEntry,
 	results []models.CanonicalAgentDeliveryProjectionResult,
+	changes *canonicalConversationChanges,
 ) error {
-	for _, item := range group {
+	for index := range group {
+		item := &group[index]
 		if item.agentEvent.Type == streams.EventTypeToolCall {
-			appended, err := r.persistCanonicalShellStartTx(ctx, tx, &item.stored, item.agentEvent)
+			appended, unresolved, err := r.persistCanonicalShellStartTx(ctx, tx, &item.stored, item.agentEvent)
 			if err != nil {
 				return err
 			}
 			results[item.index].Appended = appended
+			if unresolved {
+				item.unresolved = true
+				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
+			}
 		} else if item.agentEvent.ShellOutput != nil || item.agentEvent.Type == streams.EventTypeShellOutputUpdate {
-			if err := r.persistCanonicalShellOutputTx(ctx, tx, &item.stored, item.agentEvent); err != nil {
+			unresolved, err := r.persistCanonicalShellOutputTx(ctx, tx, &item.stored, item.agentEvent)
+			if err != nil {
 				return err
+			}
+			if unresolved {
+				item.unresolved = true
+				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
 			}
 		}
 	}
 	if group[0].agentEvent.Type == streams.EventTypeToolCall {
+		return r.markCanonicalDeliveryBatchProjectedTx(ctx, tx, group)
+	}
+	if group[0].agentEvent.Type == streams.EventTypeContextCompactionObservation {
+		if err := r.projectContextCompactionGroupTx(ctx, tx, group, results); err != nil {
+			return err
+		}
 		return r.markCanonicalDeliveryBatchProjectedTx(ctx, tx, group)
 	}
 	firstContent, content := canonicalDeliveryBatchContent(group)
@@ -279,13 +353,25 @@ func (r *Repository) projectCanonicalDeliveryBatchGroupTx(
 		} else {
 			aggregate.Text = content
 		}
-		appended, err := r.persistCanonicalAgentMessageTx(
-			ctx, tx, &group[firstContent].stored, aggregate,
+		appended, unresolved, err := r.persistCanonicalAgentMessageTx(
+			ctx, tx, &group[firstContent].stored, aggregate, changes,
 		)
 		if err != nil {
 			return err
 		}
-		setCanonicalDeliveryProjectionResults(group, results, firstContent, appended)
+		if unresolved {
+			for index := range group {
+				item := &group[index]
+				if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent {
+					continue
+				}
+				item.unresolved = true
+				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
+			}
+		} else {
+			setCanonicalDeliveryProjectionResults(group, results, firstContent, appended)
+		}
 	}
 	return r.markCanonicalDeliveryBatchProjectedTx(ctx, tx, group)
 }
@@ -295,7 +381,7 @@ func canonicalDeliveryBatchContent(group []canonicalDeliveryBatchEntry) (int, st
 	var content strings.Builder
 	for index, item := range group {
 		chunk := canonicalDeliveryEventContent(item.agentEvent)
-		if chunk == "" {
+		if chunk == "" && !item.agentEvent.ReplaceMessageContent {
 			continue
 		}
 		if firstContent == -1 {
@@ -313,7 +399,7 @@ func setCanonicalDeliveryProjectionResults(
 	appended bool,
 ) {
 	for index, item := range group {
-		if canonicalDeliveryEventContent(item.agentEvent) == "" {
+		if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent {
 			continue
 		}
 		results[item.index].Appended = appended || index > firstContent
@@ -342,6 +428,24 @@ func (r *Repository) markCanonicalDeliveryBatchProjectedTx(
 			}
 		}
 		switch {
+		case item.unresolved:
+			preserved := item.agentEvent
+			preserved.CanonicalMessageID = ""
+			preserved.CanonicalMessageBaseID = ""
+			preserved.CanonicalProjection = false
+			preserved.CanonicalMessageAppend = false
+			payload, err := json.Marshal(preserved)
+			if err != nil {
+				return fmt.Errorf("encode unresolved canonical agent event: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, r.db.Rebind(`
+				UPDATE agent_delivery_inbox
+				SET payload = ?, payload_bytes = ?, canonical_message_id = '', projected_at = ?
+				WHERE stream_id = ? AND sequence = ?`),
+				payload, len(payload), now,
+				item.stored.StreamID, item.stored.Sequence); err != nil {
+				return err
+			}
 		case item.agentEvent.CanonicalMessageID == "":
 			if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 				UPDATE agent_delivery_inbox SET projected_at = ?
@@ -431,50 +535,189 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 	tx *sqlx.Tx,
 	event *models.AgentDeliveryEvent,
 	agentEvent streams.AgentEvent,
-) (bool, error) {
+	changes *canonicalConversationChanges,
+) (bool, bool, error) {
 	if agentEvent.Role == authorKindUser {
-		return false, nil
+		return false, false, nil
 	}
 	content := agentEvent.Text
 	messageType := "message"
+	noticeType := streams.CopilotInterruptionNoticeType(agentEvent.Data)
 	if agentEvent.Type == streams.EventTypeReasoning {
 		content = agentEvent.ReasoningText
 		messageType = string(models.MessageTypeThinking)
+	} else if noticeType != "" && agentEvent.TurnID != "" {
+		messageType = string(models.MessageTypeStatus)
 	}
-	if content == "" {
-		return false, nil
-	}
-
-	var taskID string
-	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
-		SELECT task_id FROM task_sessions WHERE id = ?`), event.SessionID).Scan(&taskID); err != nil {
-		return false, fmt.Errorf("load canonical message task: %w", err)
-	}
-	turnID, err := r.canonicalDeliveryTurnTx(ctx, tx, event.SessionID, taskID, agentEvent.TurnID, event)
-	if err != nil {
-		return false, err
+	if content == "" && !agentEvent.ReplaceMessageContent {
+		return false, false, nil
 	}
 	messageID := agentEvent.CanonicalMessageID
 	if messageID == "" {
 		messageID = fmt.Sprintf("agent-delivery-%s-%d", event.StreamID, event.Sequence)
 	}
+	existing, existingErr := r.loadCanonicalMessageStateTx(ctx, tx, messageID)
+	if existingErr != nil && existingErr != sql.ErrNoRows {
+		return false, false, fmt.Errorf("load canonical agent message: %w", existingErr)
+	}
 	now := r.nowUTC()
-	var existingContent string
-	var existingMetadata string
-	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
-		SELECT content, metadata FROM task_session_messages WHERE id = ?`), messageID).Scan(&existingContent, &existingMetadata)
-	switch {
-	case err == nil:
-		return r.updateCanonicalAgentMessageTx(
-			ctx, tx, messageID, messageType, existingContent, existingMetadata, content, now,
+	if existingErr == nil {
+		return r.updateExistingCanonicalAgentMessageTx(
+			ctx, tx, event, agentEvent, messageID, messageType, content, noticeType, existing, now, changes,
 		)
-	case err != sql.ErrNoRows:
-		return false, fmt.Errorf("load canonical agent message: %w", err)
+	}
+	turnID, createdTurn, unresolved, err := r.resolveCanonicalMessageTurnTx(ctx, tx, event, agentEvent)
+	if err != nil {
+		return false, false, err
+	}
+	if unresolved {
+		return false, true, nil
+	}
+	if createdTurn {
+		changes.record(models.ConversationEntityTurn, turnID)
+	}
+	changes.record(models.ConversationEntityMessage, messageID)
+	if err := r.insertCanonicalAgentMessageTx(
+		ctx, tx, event, agentEvent, messageID, messageType, content, noticeType, turnID, now,
+	); err != nil {
+		return false, false, err
+	}
+	return false, false, nil
+}
+
+func (r *Repository) updateExistingCanonicalAgentMessageTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	agentEvent streams.AgentEvent,
+	messageID, messageType, content, noticeType string,
+	existing canonicalMessageState,
+	now time.Time,
+	changes *canonicalConversationChanges,
+) (bool, bool, error) {
+	turnID, unresolved, err := r.resolveExistingCanonicalMessageTurnTx(ctx, tx, event, agentEvent, existing)
+	if err != nil {
+		return false, false, err
+	}
+	if unresolved {
+		return false, true, nil
+	}
+	compatible, err := canonicalMessageOwnerMatches(existing, turnID, agentEvent.ParentToolCallID)
+	if err != nil {
+		return false, false, err
+	}
+	if !compatible {
+		return false, true, nil
+	}
+	changes.record(models.ConversationEntityMessage, messageID)
+	appended, err := r.updateCanonicalAgentMessageTx(
+		ctx, tx, messageID, messageType, existing.content, existing.metadata, content, now, agentEvent.ReplaceMessageContent,
+	)
+	return appended, false, err
+}
+
+func (r *Repository) resolveExistingCanonicalMessageTurnTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	agentEvent streams.AgentEvent,
+	existing canonicalMessageState,
+) (string, bool, error) {
+	if agentEvent.ParentToolCallID != "" {
+		turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agentEvent)
+		if err != nil || !resolved {
+			return "", !resolved, err
+		}
+		return turnID, false, nil
+	}
+	if agentEvent.TurnID != "" {
+		return agentEvent.TurnID, false, nil
+	}
+	return existing.turnID, false, nil
+}
+
+func (r *Repository) resolveCanonicalMessageTurnTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	agentEvent streams.AgentEvent,
+) (string, bool, bool, error) {
+	var taskID string
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT task_id FROM task_sessions WHERE id = ?`), event.SessionID).Scan(&taskID); err != nil {
+		return "", false, false, fmt.Errorf("load canonical message task: %w", err)
+	}
+	if agentEvent.ParentToolCallID != "" {
+		turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agentEvent)
+		if err != nil || !resolved {
+			return "", false, !resolved, err
+		}
+		return turnID, false, false, nil
+	}
+	turnID, createdTurn, err := r.canonicalDeliveryTurnWithCreationTx(
+		ctx, tx, event.SessionID, taskID, agentEvent.TurnID, event,
+	)
+	return turnID, createdTurn, false, err
+}
+
+type canonicalMessageState struct {
+	content  string
+	metadata string
+	turnID   string
+}
+
+func (r *Repository) loadCanonicalMessageStateTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	messageID string,
+) (canonicalMessageState, error) {
+	var state canonicalMessageState
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT content, metadata, turn_id FROM task_session_messages WHERE id = ?`), messageID,
+	).Scan(&state.content, &state.metadata, &state.turnID)
+	return state, err
+}
+
+func canonicalMessageOwnerMatches(
+	existing canonicalMessageState,
+	turnID, parentToolCallID string,
+) (bool, error) {
+	existingParent, err := canonicalMessageParentToolCallID(existing.metadata)
+	if err != nil {
+		return false, err
+	}
+	return existing.turnID == turnID && existingParent == parentToolCallID, nil
+}
+
+func (r *Repository) insertCanonicalAgentMessageTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	agentEvent streams.AgentEvent,
+	messageID, messageType, content, noticeType, turnID string,
+	now time.Time,
+) error {
+	var taskID string
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT task_id FROM task_sessions WHERE id = ?`), event.SessionID).Scan(&taskID); err != nil {
+		return fmt.Errorf("load canonical message task: %w", err)
 	}
 	messageMetadata := map[string]interface{}{
 		"durable_delivery":   true,
 		"delivery_stream_id": event.StreamID,
 		"delivery_sequence":  event.Sequence,
+	}
+	if agentEvent.ParentToolCallID != "" {
+		messageMetadata["parent_tool_call_id"] = agentEvent.ParentToolCallID
+	}
+	if noticeType != "" && agentEvent.TurnID != "" {
+		messageMetadata[streams.AgentEventDataCopilotInterruptionNotice] = noticeType
+		messageMetadata["variant"] = streams.EventTypeCopilotInterruptionNotice
+	}
+	if messageType == string(models.MessageTypeMessage) {
+		for key, value := range streams.PostedMessageMetadata(agentEvent.Data) {
+			messageMetadata[key] = value
+		}
 	}
 	if messageType == string(models.MessageTypeThinking) {
 		messageMetadata["thinking"] = content
@@ -482,7 +725,7 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 	}
 	metadata, err := json.Marshal(messageMetadata)
 	if err != nil {
-		return false, fmt.Errorf("encode canonical agent message metadata: %w", err)
+		return fmt.Errorf("encode canonical agent message metadata: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_session_messages
@@ -491,9 +734,21 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`),
 		messageID, event.SessionID, taskID, turnID, string(models.MessageAuthorAgent),
 		event.SubmissionID, content, messageType, string(metadata), now, now); err != nil {
-		return false, fmt.Errorf("insert canonical agent message: %w", err)
+		return fmt.Errorf("insert canonical agent message: %w", err)
 	}
-	return false, nil
+	return nil
+}
+
+func canonicalMessageParentToolCallID(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" || strings.TrimSpace(raw) == "{}" {
+		return "", nil
+	}
+	var metadata map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &metadata); err != nil {
+		return "", fmt.Errorf("decode canonical agent message metadata: %w", err)
+	}
+	parent, _ := metadata["parent_tool_call_id"].(string)
+	return parent, nil
 }
 
 func (r *Repository) updateCanonicalAgentMessageTx(
@@ -501,9 +756,10 @@ func (r *Repository) updateCanonicalAgentMessageTx(
 	tx *sqlx.Tx,
 	messageID, messageType, existingContent, existingMetadata, content string,
 	now time.Time,
+	replace bool,
 ) (bool, error) {
 	if messageType == string(models.MessageTypeThinking) {
-		metadata, err := mergeThinkingMetadata(existingMetadata, content)
+		metadata, err := mergeThinkingMetadata(existingMetadata, content, replace)
 		if err != nil {
 			return false, err
 		}
@@ -515,24 +771,30 @@ func (r *Repository) updateCanonicalAgentMessageTx(
 		}
 		return true, nil
 	}
+	if !replace {
+		content = existingContent + content
+	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_session_messages
 		SET content = ?, updated_at = ?
-		WHERE id = ?`), existingContent+content, now, messageID); err != nil {
-		return false, fmt.Errorf("append canonical agent message: %w", err)
+		WHERE id = ?`), content, now, messageID); err != nil {
+		return false, fmt.Errorf("update canonical agent message: %w", err)
 	}
 	return true, nil
 }
 
-func mergeThinkingMetadata(raw, content string) (string, error) {
+func mergeThinkingMetadata(raw, content string, replace bool) (string, error) {
 	metadata := make(map[string]interface{})
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &metadata); err != nil {
 			return "", fmt.Errorf("decode canonical agent thinking metadata: %w", err)
 		}
 	}
-	existing, _ := metadata["thinking"].(string)
-	metadata["thinking"] = existing + content
+	if !replace {
+		existing, _ := metadata["thinking"].(string)
+		content = existing + content
+	}
+	metadata["thinking"] = content
 	encoded, err := json.Marshal(metadata)
 	if err != nil {
 		return "", fmt.Errorf("encode canonical agent thinking metadata: %w", err)
@@ -540,14 +802,14 @@ func mergeThinkingMetadata(raw, content string) (string, error) {
 	return string(encoded), nil
 }
 
-func (r *Repository) canonicalDeliveryTurnTx(
+func (r *Repository) canonicalDeliveryTurnWithCreationTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	sessionID, taskID, requestedTurnID string,
 	event *models.AgentDeliveryEvent,
-) (string, error) {
+) (string, bool, error) {
 	if requestedTurnID != "" {
-		return requestedTurnID, nil
+		return requestedTurnID, false, nil
 	}
 	var turnID string
 	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
@@ -555,27 +817,28 @@ func (r *Repository) canonicalDeliveryTurnTx(
 		WHERE task_session_id = ? AND completed_at IS NULL
 		ORDER BY started_at DESC, id DESC LIMIT 1`), sessionID).Scan(&turnID)
 	if err == nil {
-		return turnID, nil
+		return turnID, false, nil
 	}
 	if err != sql.ErrNoRows {
-		return "", fmt.Errorf("load canonical delivery turn: %w", err)
+		return "", false, fmt.Errorf("load canonical delivery turn: %w", err)
 	}
 	turnID = fmt.Sprintf("agent-delivery-turn-%s-%d", event.StreamID, event.Sequence)
 	metadata, err := r.canonicalDeliveryTurnMetadataTx(ctx, tx, taskID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	now := r.nowUTC()
-	_, err = tx.ExecContext(ctx, r.db.Rebind(`
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_session_turns
 		(id, task_session_id, task_id, started_at, completed_at, execution_profile_id,
 		route_generation, metadata, created_at, updated_at)
 		VALUES (?, ?, ?, ?, NULL, '', 0, ?, ?, ?)
 		ON CONFLICT (id) DO NOTHING`), turnID, sessionID, taskID, now, metadata, now, now)
 	if err != nil {
-		return "", fmt.Errorf("create canonical delivery turn: %w", err)
+		return "", false, fmt.Errorf("create canonical delivery turn: %w", err)
 	}
-	return turnID, nil
+	rows, err := result.RowsAffected()
+	return turnID, rows == 1, err
 }
 
 func (r *Repository) canonicalDeliveryTurnMetadataTx(ctx context.Context, tx *sqlx.Tx, taskID string) (string, error) {
@@ -600,4 +863,9 @@ func (r *Repository) canonicalDeliveryTurnMetadataTx(ctx context.Context, tx *sq
 		return "", fmt.Errorf("encode canonical turn workflow stamp: %w", err)
 	}
 	return string(raw), nil
+}
+
+func (r *Repository) canonicalDeliveryTurnTx(ctx context.Context, tx *sqlx.Tx, sessionID, taskID, requestedTurnID string, event *models.AgentDeliveryEvent) (string, error) {
+	id, _, err := r.canonicalDeliveryTurnWithCreationTx(ctx, tx, sessionID, taskID, requestedTurnID, event)
+	return id, err
 }

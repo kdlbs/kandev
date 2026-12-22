@@ -103,29 +103,44 @@ func RegisterRoutes(
 	// other mutating route here (uninstall, enable, disable, config) is
 	// already RequireAdmin; gating install any lower would let an org admin
 	// add a plugin they cannot remove.
-	api.POST("/install", authn.RequireAdmin(), ctrl.install)
-	api.POST("/sync", authn.RequireAdmin(), ctrl.sync)
+	api.POST("/install", svc.requireNativeAdmin(), ctrl.install)
+	api.POST("/sync", svc.requireNativeAdmin(), ctrl.sync)
 	// Register the static /marketplace and /settings routes before the /:id
 	// wildcard, matching the /install and /sync ordering — some gin/httprouter
 	// tree versions reject a static sibling added after an existing wildcard for
 	// the same method.
 	ctrl.registerMarketplaceRoutes(api)
+	ctrl.registerThemeRoutes(api)
 	api.GET("/workspaces/:workspace_id/managed-conversation-destinations", ctrl.managedConversationDestinations)
 	api.GET("/settings", ctrl.getSettings)
 	api.GET("/host-capabilities", authn.RequireAdmin(), ctrl.hostCapabilities)
-	api.PUT("/settings", authn.RequireAdmin(), ctrl.updateSettings)
+	api.PUT("/settings", svc.requireNativeAdmin(), ctrl.updateSettings)
 	api.POST("/host/interactions/response-receipts", ctrl.issueHumanInteractionResponseReceipt)
+	api.GET("/sidebar-groupings", func(ctx *gin.Context) {
+		ctx.JSON(http.StatusOK, gin.H{"groupings": svc.SidebarGroupingCatalog()})
+	})
 	api.GET("", ctrl.list)
 	api.GET("/:id", ctrl.get)
 	api.GET("/:id/config", ctrl.getConfig)
+	api.POST("/:id/file-previews", ctrl.prepareFilePreview)
+	api.POST("/:id/file-previews/:previewID/range", ctrl.readFilePreviewRange)
+	api.POST("/:id/file-previews/:previewID/approve", ctrl.approveFilePreview)
+	api.POST("/:id/file-previews/:previewID/read", ctrl.readFilePreview)
+	api.DELETE("/:id/file-previews/:previewID", ctrl.cancelFilePreview)
+	api.GET("/:id/file-preview-policy", ctrl.getFilePreviewPolicy)
+	api.PUT("/:id/file-preview-policy", ctrl.setFilePreviewPolicy)
 	api.GET("/:id/capability-approvals", ctrl.getCapabilityApprovals)
 	api.PUT("/:id/capability-approvals", ctrl.updateCapabilityApprovals)
 	api.DELETE("/:id/capability-approvals", ctrl.revokeCapabilityApprovals)
-	api.PATCH("/:id", authn.RequireAdmin(), ctrl.updateConfig)
-	api.PUT("/:id/auto-update", authn.RequireAdmin(), ctrl.setAutoUpdate)
-	api.DELETE("/:id", authn.RequireAdmin(), ctrl.uninstall)
-	api.POST("/:id/enable", authn.RequireAdmin(), ctrl.enable)
-	api.POST("/:id/disable", authn.RequireAdmin(), ctrl.disable)
+	api.GET("/:id/identity-links", ctrl.listIdentityLinks)
+	api.POST("/:id/identity-links/codes", ctrl.createIdentityLinkCode)
+	api.DELETE("/:id/identity-links/:link_id", ctrl.revokeIdentityLink)
+	api.PATCH("/:id", svc.requireNativeAdmin(), ctrl.updateConfig)
+	api.PUT("/:id/auto-update", svc.requireNativeAdmin(), ctrl.setAutoUpdate)
+	api.PUT("/:id/insecure-http", svc.requireNativeAdmin(), ctrl.setAllowInsecureHTTP)
+	api.DELETE("/:id", svc.requireNativeAdmin(), ctrl.uninstall)
+	api.POST("/:id/enable", svc.requireNativeAdmin(), ctrl.enable)
+	api.POST("/:id/disable", svc.requireNativeAdmin(), ctrl.disable)
 
 	api.GET("/:id/bundle", ctrl.bundle)
 	api.GET("/:id/ui/*path", ctrl.ui)
@@ -137,6 +152,28 @@ func RegisterRoutes(
 	registerConversationRoutes(api, ctrl)
 	api.POST("/:id/webhooks/:key", ctrl.webhook)
 	api.GET("/:id/webhooks/:key", ctrl.webhook)
+}
+
+func (s *Service) requireNativeAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if guard := s.ssoControlAuthorityGuard(); guard != nil {
+			identity, _ := authn.FromGin(c)
+			active, allowed, err := guard(c.Request.Context(), identity)
+			if err != nil {
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "authentication temporarily unavailable"})
+				return
+			}
+			if active {
+				if !allowed {
+					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+					return
+				}
+				c.Next()
+				return
+			}
+		}
+		authn.RequireAdmin()(c)
+	}
 }
 
 func (c *Controller) managedConversationDestinations(ctx *gin.Context) {
@@ -195,7 +232,23 @@ func (c *Controller) installFromRequest(ctx *gin.Context) (*store.Record, error)
 	if err := ctx.ShouldBindJSON(&req); err != nil || req.URL == "" {
 		return nil, errBadRequest("invalid payload: url required (or a multipart \"package\" upload)")
 	}
-	return c.svc.InstallFromURL(ctx.Request.Context(), req.URL)
+	return c.installFromURL(ctx, req.URL)
+}
+
+func (c *Controller) installFromURL(ctx *gin.Context, url string) (*store.Record, error) {
+	server, ok := ctx.Request.Context().Value(http.ServerContextKey).(*http.Server)
+	if !ok || server.WriteTimeout <= 0 {
+		return c.svc.InstallFromURL(ctx.Request.Context(), url)
+	}
+
+	response := http.NewResponseController(ctx.Writer)
+	if err := response.SetWriteDeadline(time.Time{}); err != nil {
+		return nil, fmt.Errorf("plugins: clear write deadline for URL install: %w", err)
+	}
+	defer func() {
+		_ = response.SetWriteDeadline(time.Now().Add(server.WriteTimeout))
+	}()
+	return c.svc.InstallFromURL(ctx.Request.Context(), url)
 }
 
 // errBadRequest is a sentinel-ish wrapper writeInstallError recognizes to
@@ -360,9 +413,38 @@ func (c *Controller) setAutoUpdate(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, rec)
 }
 
+// setAllowInsecureHTTP serves PUT /api/plugins/:id/insecure-http. The policy is
+// instance-level and admin-only because it lowers a transport security boundary
+// for every user of the plugin's repositories.
+func (c *Controller) setAllowInsecureHTTP(ctx *gin.Context) {
+	var req SetAllowInsecureHTTPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil || req.AllowInsecureHTTP == nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	rec, err := c.svc.SetPluginAllowInsecureHTTP(ctx.Param("id"), *req.AllowInsecureHTTP)
+	if errors.Is(err, ErrPluginNotRepositoryProvider) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		c.writeLookupError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, rec)
+}
+
 // writeLookupError maps common Service errors to HTTP status codes shared
 // by most management handlers.
 func (c *Controller) writeLookupError(ctx *gin.Context, err error) {
+	if errors.Is(err, ErrSSOControlDenied) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+	if errors.Is(err, ErrSSOControlUnavailable) {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "authentication temporarily unavailable"})
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -434,8 +516,12 @@ func (c *Controller) ui(ctx *gin.Context) {
 // this is the "path-traversal safe via http.FileServer on a rooted FS"
 // requirement. contentType, if non-empty, is set before serving so
 // FileServer's extension-based sniffing is skipped (net/http only
-// auto-detects when the header is unset).
+// auto-detects when the header is unset). The URLs carry only the plugin
+// version, so a reinstall of the same version keeps the same URL; no-cache
+// makes the browser revalidate (FileServer answers 304 from Last-Modified)
+// instead of reusing a stale copy under heuristic freshness.
 func serveInstalledFile(ctx *gin.Context, root, relPath, contentType string) {
+	ctx.Writer.Header().Set("Cache-Control", "no-cache")
 	if contentType != "" {
 		ctx.Writer.Header().Set(contentTypeHeader, contentType)
 	}
@@ -594,7 +680,7 @@ func webhookCallerAuthorized(ctx *gin.Context, public bool) bool {
 // the PAT, which is not ambient and is not gated here at all.
 func webhookSameOriginRequest(ctx *gin.Context) bool {
 	if origin := ctx.GetHeader("Origin"); origin != "" {
-		return commonhttpmw.AllowedOrigin(origin, ctx.Request.Host)
+		return commonhttpmw.AllowedRequestOrigin(origin, ctx.Request)
 	}
 	// Fetch Metadata values are lowercase per spec; match leniently, which
 	// cannot admit a value outside the accepted set. An absent header falls to
@@ -626,14 +712,11 @@ func webhookStatusForResponse(status int32) (int, bool) {
 // HTTP response: an out-of-range Status is rejected as 502 (see
 // webhookStatusForResponse) before ever reaching ctx.Writer.WriteHeader.
 //
-// Before relaying, it consumes the reserved SSO login directive (an
-// auth-capable plugin asserting a validated external identity — OIDC/SAML)
-// and, when accepted, mints and sets the session cookie host-side so the
-// plugin never handles the raw token. Plugin-supplied Set-Cookie headers are
-// dropped: a relayed webhook has no legitimate reason to set browser cookies,
-// and dropping them stops a plugin from overwriting the session cookie the
-// host just minted or fixating any other. Remaining headers, status, and body
-// are relayed verbatim.
+// Before relaying, it consumes the reserved legacy SSO login directive from an
+// auth-capable plugin without a private auth contract. When accepted, the host
+// mints the session cookie so the plugin never handles the raw token. Plugin
+// Set-Cookie headers are dropped. Remaining headers, status, and body are
+// relayed verbatim.
 func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record, resp *pluginsdk.WebhookResponse) {
 	status, ok := webhookStatusForResponse(resp.Status)
 	if !ok {
@@ -671,11 +754,13 @@ func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record
 	_, _ = ctx.Writer.Write(resp.Body)
 }
 
-// applyAuthLogin establishes a browser session from a plugin's external-identity
-// assertion. It requires the plugin to declare the `auth` capability and the
-// SSO login bridge to be wired (auth enabled); a plugin that emits the directive
-// without the capability is rejected rather than silently ignored.
+// applyAuthLogin establishes a browser session from a legacy plugin assertion.
+// It only accepts manifests without a private auth contract, with the auth
+// capability declared and the SSO login bridge wired.
 func (c *Controller) applyAuthLogin(ctx *gin.Context, record *store.Record, raw string) error {
+	if record.AuthContract != 0 {
+		return fmt.Errorf("plugin %q cannot use the legacy auth login directive with auth contract %d", record.ID, record.AuthContract)
+	}
 	if !record.Capabilities.Auth {
 		return fmt.Errorf("plugin %q used the auth login directive without the 'auth' capability", record.ID)
 	}
@@ -798,15 +883,12 @@ func isKandevPATCredential(value string) bool {
 // header value ("a=1; b=2"). keep is false when no cookies remain, so the
 // caller can omit the header entirely rather than send an empty one.
 func stripSessionCookie(header, sessionCookieName string) (stripped string, keep bool) {
-	if sessionCookieName == "" {
-		return header, true
-	}
 	parts := strings.Split(header, ";")
 	kept := make([]string, 0, len(parts))
 	for _, p := range parts {
 		trimmed := strings.TrimSpace(p)
 		name, _, found := strings.Cut(trimmed, "=")
-		if found && name == sessionCookieName {
+		if found && (matchesSessionCookieName(name, sessionCookieName) || matchesPortScopedCookieName(name, "kandev_sso_browser")) {
 			continue
 		}
 		if trimmed != "" {
@@ -817,4 +899,44 @@ func stripSessionCookie(header, sessionCookieName string) (stripped string, keep
 		return "", false
 	}
 	return strings.Join(kept, "; "), true
+}
+
+func matchesSessionCookieName(name, base string) bool {
+	if base == "" || name == "" {
+		return false
+	}
+	if name == base {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(name, base+"_")
+	if !ok {
+		return false
+	}
+	if strings.HasPrefix(suffix, "g") {
+		return decimalDigits(suffix[1:])
+	}
+	if port, generation, found := strings.Cut(suffix, "_g"); found {
+		return decimalDigits(port) && decimalDigits(generation)
+	}
+	return decimalDigits(suffix)
+}
+
+func matchesPortScopedCookieName(name, base string) bool {
+	if base == "" || name == base {
+		return name == base && base != ""
+	}
+	suffix, ok := strings.CutPrefix(name, base+"_")
+	return ok && decimalDigits(suffix)
+}
+
+func decimalDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }

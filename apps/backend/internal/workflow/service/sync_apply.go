@@ -21,6 +21,7 @@ type SyncWorkflowOps interface {
 	CountTasksByWorkflow(ctx context.Context, workflowID string) (int, error)
 	CountTasksByWorkflowStep(ctx context.Context, stepID string) (int, error)
 	SetWorkflowSource(ctx context.Context, id, source, sourcePath string) error
+	ListWorkflowBlockerTasks(ctx context.Context, workspaceID string, workflowIDs []string) ([]taskmodels.WorkflowSyncBlockerTask, error)
 }
 
 // SetSyncWorkflowOps wires the task-domain operations used when applying a
@@ -46,6 +47,9 @@ type SyncApplyResult struct {
 	Updated  []string `json:"updated"`
 	Deleted  []string `json:"deleted"`
 	Warnings []string `json:"warnings"`
+	// BlockedWorkflows pairs each retained-workflow warning with the workflow
+	// identity it is about. WarningIndex points into Warnings.
+	BlockedWorkflows []models.SyncBlockerRef `json:"blocked_workflows,omitempty"`
 }
 
 func syncKey(sourcePath, name string) string {
@@ -75,6 +79,7 @@ func (s *Service) ApplySyncedWorkflows(ctx context.Context, workspaceID string, 
 	}
 
 	result := &SyncApplyResult{}
+	var applied []models.WorkflowPortable
 	desired := make(map[string]bool)
 	frozenPaths := make(map[string]bool)
 	for _, f := range files {
@@ -99,9 +104,11 @@ func (s *Service) ApplySyncedWorkflows(ctx context.Context, workspaceID string, 
 			} else {
 				s.createSyncedWorkflow(ctx, workspaceID, pw, f.Path, result, bindings)
 			}
+			applied = append(applied, pw)
 		}
 	}
 	s.deleteVanishedWorkflows(ctx, synced, desired, frozenPaths, result)
+	result.Warnings = append(result.Warnings, syncWarningTexts(s.exclusionWarnings(ctx, workspaceID, applied))...)
 
 	sort.Strings(result.Created)
 	sort.Strings(result.Updated)
@@ -513,6 +520,12 @@ func (s *Service) deleteVanishedWorkflows(ctx context.Context, synced map[string
 		}
 		if count > 0 {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("workflow %q was removed from the sync source but still has %d task(s); move or archive them, then sync again", wf.Name, count))
+			result.BlockedWorkflows = append(result.BlockedWorkflows, models.SyncBlockerRef{
+				WorkflowID:   wf.ID,
+				SourcePath:   wf.SourcePath,
+				Name:         wf.Name,
+				WarningIndex: len(result.Warnings) - 1,
+			})
 			continue
 		}
 		if err := s.syncOps.DeleteWorkflow(ctx, wf.ID); err != nil {

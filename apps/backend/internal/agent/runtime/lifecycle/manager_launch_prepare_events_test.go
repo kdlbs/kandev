@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
@@ -54,6 +55,38 @@ func TestPreparationAttemptKeepsEnvironmentOutcome(t *testing.T) {
 			require.Equal(t, PrepareStepFailed, result.Steps[0].Status)
 		})
 	}
+}
+
+func TestLaunchPrepareCompletionProjectsSpriteControllerFailure(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-sprite-failure")
+	startedAt := time.Now().UTC()
+	req := &LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"}
+	failure := spriteControllerBootstrapFailure(&ExecutorCreateRequest{}, errors.Join(
+		&spriteCommandExitError{status: 36}, errors.New("provider diagnostic sentinel"),
+	))
+	recorder := newPrepareProgressRecorder(nil)
+	recorder.preparationID = "preparation-sprite"
+	recorder.preparationStartedAt = startedAt
+	recorder.AppendStep(PrepareStep{
+		Name: "Uploading agent controller", Status: PrepareStepFailed,
+		Error: "provider diagnostic sentinel", Output: "provider diagnostic sentinel",
+	})
+	result := &EnvPrepareResult{Success: true}
+	mgr.publishLaunchPrepareCompleted(req, result, recorder, "/workspace", false, failure)
+
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Equal(t, "preparation-sprite", completed[0].PreparationID)
+	require.Equal(t, startedAt.Format(time.RFC3339Nano), completed[0].PreparationStartedAt)
+	require.Equal(t, failure.SafeDetail(), completed[0].ErrorMessage)
+	require.NotContains(t, completed[0].ErrorMessage, "provider diagnostic sentinel")
+	require.Equal(t, failure.SafeDetail(), completed[0].Steps[0].Error)
+	require.Empty(t, completed[0].Steps[0].Output)
+	require.Equal(t, failure.SafeDetail(), result.ErrorMessage)
+	require.Equal(t, failure.SafeDetail(), result.Steps[0].Error)
+	encoded, marshalErr := json.Marshal(completed[0])
+	require.NoError(t, marshalErr)
+	require.NotContains(t, string(encoded), "provider diagnostic sentinel")
 }
 
 func TestExecutionPrepareCompletionFatalErrorUpdatesResultAndEvent(t *testing.T) {
@@ -129,8 +162,10 @@ func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *t
 	execution := &AgentExecution{
 		ID: "workspace-only-mcp", TaskID: "task-promotion-mcp", SessionID: "session-promotion-mcp",
 		AgentProfileID: profile.ProfileID, WorkspacePath: workspace, ExecutorType: "local",
-		metadata: map[string]interface{}{MetadataKeyRepositoryConfigured: false},
+		RuntimeName: agentruntime.RuntimeStandalone,
+		metadata:    map[string]interface{}{MetadataKeyRepositoryConfigured: false},
 	}
+	attachLegacyMCPRouteClient(execution)
 	execution.setRuntimeEnvironment(map[string]string{"HOME": home})
 	execution.setMetadataValue("executor_mcp_policy", mcpconfig.Policy{AllowHTTP: true})
 	require.NoError(t, manager.executionStore.Add(execution))

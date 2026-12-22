@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-11-02
+updated: 2026-12-09
 owners:
   - kandev
 ---
@@ -30,8 +30,9 @@ are implemented. Delivery and verification are recorded in the
 
 ## Terminology
 
-- **Session ceiling:** The maximum number of sessions in `STARTING` or `RUNNING`
-  state, including launches admitted in the current process.
+- **Session ceiling:** The maximum number of task sessions in `STARTING` or
+  `RUNNING` and taskless Office run sessions in `preparing` or `running`, including
+  launches admitted in the current process.
 - **Deferred launch:** A durable task record that contains the complete launch
   kind and payload for an automatic request that the ceiling refused.
 - **Manual override:** Capacity admission requested through an explicit Start,
@@ -56,12 +57,15 @@ bounded instance capacity, so that one installation does not overload its host.
 - **AC-AGENTS-SESSION-CEILING-001.1:** When an automatic launch would exceed the
   configured ceiling, the system shall refuse the launch and persist its kind,
   replay payload, origin, reason, and enqueue time on the task.
-- **AC-AGENTS-SESSION-CEILING-001.2:** When a manual launch would exceed the
-  ceiling, the system shall admit it and record that it used a manual override.
-  Ordinary message submission shall follow requirement 003.
-- **AC-AGENTS-SESSION-CEILING-001.3:** The ceiling shall count sessions in
-  `STARTING` and `RUNNING` state together with in-flight reservations, and shall
-  release a reservation only after its launch reaches a counted state or fails.
+- **AC-AGENTS-SESSION-CEILING-001.2:** Under the automatic-only policy, when a
+  manual launch would exceed the ceiling, the system shall admit it and record
+  that it used a manual override. Under the all-execution policy, manual launches
+  shall follow the configured total and grade limits. Ordinary message
+  submission shall follow requirement 003.
+- **AC-AGENTS-SESSION-CEILING-001.3:** The ceiling shall count task sessions in
+  `STARTING` or `RUNNING` and taskless Office run sessions in `preparing` or
+  `running`, together with in-flight reservations. It shall release a reservation
+  only after its launch reaches a counted state or cleanup is confirmed.
 - **AC-AGENTS-SESSION-CEILING-001.4:** A deferred launch shall retain its first
   payload when a different launch for the same task arrives, and the second
   caller shall receive an explicit conflict so it retains ownership.
@@ -69,7 +73,9 @@ bounded instance capacity, so that one installation does not overload its host.
   launches by their stored kind. It shall preserve a record when capacity is
   still full or replay fails for a non-ceiling reason, except for the
   permanent failures in AC-AGENTS-SESSION-CEILING-001.11 and
-  AC-AGENTS-SESSION-CEILING-001.12. The log entry for a preserved non-ceiling
+  AC-AGENTS-SESSION-CEILING-001.12. A `start_created` record with a required
+  `CREATED` state shall stay queued after a state mismatch while its workflow
+  ownership is current or uncertain. The log entry for a preserved non-ceiling
   failure shall name its cause.
 - **AC-AGENTS-SESSION-CEILING-001.6:** A callback from an older execution shall
   not release or confirm a reservation held by a successor execution for the
@@ -114,8 +120,31 @@ bounded instance capacity, so that one installation does not overload its host.
   become valid, the sweep shall drop it as superseded. This covers a legacy
   `start` with no recipient session, a binding that cannot be derived or is
   incomplete, an unrouted entry whose step now routes sessions, and a task with
-  no durable entry identity. A failed step, transition, or task read during that
-  check shall preserve the record for a later pass.
+  no durable entry identity. A committed successor route shall also supersede
+  a record bound to the previous route, including when a state mismatch
+  interrupts replay. A failed step, transition, or task read during that check
+  shall preserve the record for a later pass.
+- **AC-AGENTS-SESSION-CEILING-001.13:** When `create_task_kandev` directly starts
+  a task because `start_agent` is true, the ceiling shall admit the start and
+  its session-capacity replay as automatic. Replay shall preserve the explicit
+  agent request and apply `OnEnterAutoStartAgent` eligibility only to
+  workflow-triggered starts. It shall retain task, workflow-entry, route,
+  ownership, and terminal-PR checks. Dependency-delayed starts,
+  `spawn_session`, and follow-up resumes keep their existing admission policy.
+  A user's own start keeps the manual override. Delivery is recorded in the
+  [agent origin package](../../../plans/agent-origin-ceiling-admission/plan.md).
+- **AC-AGENTS-SESSION-CEILING-001.14:** The admitted population shall include
+  each taskless Office run session in `preparing` or `running` state once,
+  read at decision time like task sessions. Under the all-execution policy its
+  grade shall be the Office agent's explicit logical grade, and an unreadable
+  grade shall be unknown. This counts existing work only; it does not change
+  how Office claims or launches its own runs. Delivery is recorded in the
+  [Office run capacity package](../../../plans/office-run-capacity-population/plan.md).
+- **AC-AGENTS-SESSION-CEILING-001.15:** If an optional admitted-execution source
+  is unreadable, the total population shall be unknown and new bounded work shall
+  be refused. A known task-session membership or held reservation shall retain
+  ownership for a same-session handoff or message turn, which shall not consume
+  another slot.
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
 
@@ -134,7 +163,8 @@ bounded instance capacity, so that one installation does not overload its host.
 - **AC-AGENTS-SESSION-CEILING-002.3:** Enabling or lowering the ceiling shall
   preserve running sessions and already admitted launches. Later automatic
   launches shall wait until capacity permits them. Manual starts retain their
-  existing override behavior.
+  override only under the automatic-only policy. Under the all-execution policy,
+  they shall follow its configured limits.
 - **AC-AGENTS-SESSION-CEILING-002.4:** An explicit valid environment override
   shall take precedence over the saved setting. Settings shall show the effective
   value and its source and prevent changes while this override applies. Removing
@@ -153,6 +183,15 @@ bounded instance capacity, so that one installation does not overload its host.
   It shall name the explicit execution controls that can exceed the limit and
   distinguish workflow WIP. The default maximum offered after enabling shall not activate
   the ceiling before the user saves.
+- **AC-AGENTS-SESSION-CEILING-002.8:** `GET` settings with `?observation=true`
+  shall also return a read-only `observation` of the live admission controller
+  (`policy`, `enabled`, `known`, `limit`, `grade_limits`, and `observed_at`). The
+  observation shall include `needs_configuration` when true and `in_use` only
+  when the total population is known. Under the `all` policy, it shall include
+  `grade_in_use` only when grade population data is known. It shall return
+  `grade_limits` as an object, including `{}` when none are configured. Without
+  the query, the response shall be unchanged. The observation shall not reserve
+  capacity or change admission, release, or dispatch behavior.
 
 ### REQ-AGENTS-SESSION-CEILING-003: Bound message turns
 
@@ -202,10 +241,49 @@ capacity check or queue.
   execution overrides and accepted-turn continuations shall retain their
   existing admission and audit behavior.
 
+- **AC-AGENTS-SESSION-CEILING-003.9:** When Send accepts a message into the
+  queue because session capacity is unavailable, desktop and phone chat shall
+  explain the reason in a yellow composer warning, even with the queue collapsed.
+  The warning shall include the effective session limit when available.
+  The notice shall explain automatic delivery when enabled and how to resume
+  it when Auto-run is off. A user shall never need to resend accepted input.
+- **AC-AGENTS-SESSION-CEILING-003.10:** The notice shall remain available
+  across reload and session navigation while a matching entry is pending.
+  It shall clear when the last matching entry leaves the queue. Ordinary
+  queued input, rejected sends and sibling sessions shall not trigger it.
+
+### REQ-AGENTS-SESSION-CEILING-005: Opt into total and execution-grade limits
+
+**Intent:** Administrators can explicitly include manual task launches in a
+shared total and per-grade capacity policy without changing automatic-only defaults.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-SESSION-CEILING-005.1:** The absent setting remains disabled with
+  the automatic-only policy. The optional all-execution policy applies the total
+  and configured grade limits together; the grade-limit map shall contain no
+  more than 64 entries. Saving settings preserves admitted work.
+- **AC-AGENTS-SESSION-CEILING-005.2:** Profiles and tasks accept explicit grade
+  names. An empty value is unconfigured. A task's nonempty grade overrides its
+  selected logical profile's grade. Prepared profiles preserve the value, and
+  admission freezes it on the session rather than rereading later edits.
+  Message turns check both limits before warm dispatch or cold resume and
+  retain that grade on their tickets through nested launches.
+- **AC-AGENTS-SESSION-CEILING-005.3:** Missing configuration and unknown admitted
+  grades remain distinguishable from zero usage. Reservations and persisted
+  active sessions are counted once under the existing admission owner lock.
+- **AC-AGENTS-SESSION-CEILING-005.4:** All-policy deferred launches replay in
+  arrival order. A selected workflow destination retains its identity through
+  admission and rechecks capacity if that selection loses its promotion.
+- **AC-AGENTS-SESSION-CEILING-005.5:** Settings expose total and grade limits;
+  queue status exposes the same admission snapshot, including unavailable and
+  stale observations. This policy does not change workflow WIP limits.
+
 ## Out of scope
 
 - Per-workspace or per-user ceilings.
-- Changing workflow WIP limits or imposing a hard limit on manual launches.
+- Changing workflow WIP limits or changing manual-launch behavior under the
+  default automatic-only policy.
 - A new release toggle, YAML setting, or automatic CPU-based capacity selection.
 - Replacing the orchestrator's existing launch seams or task repository.
 - A separate message-capacity setting or a new release toggle.

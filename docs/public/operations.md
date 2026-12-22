@@ -35,6 +35,8 @@ Provider startup can take longer when network requests time out. Native startup 
 
 The interrupted prompt's historical outcome remains unknown unless a retained terminal event proves it. Recovery also reconciles a shutdown failure label that lacks terminal evidence with the backend's unknown outcome. It preserves both historical records and repairs missing recovery associations only after verifying the saved conversation and retired work. Missing native state, conflicting records, or an owner whose termination cannot be verified keep the session blocked. **Retry connection** checks retained evidence without sending another prompt. A successful native **Resume** clears the matching interrupted notice, including after a page reload, while preserving the conversation history.
 
+If the session you are viewing fails to start or resume, its transcript and recovery actions stay on screen on desktop and phone. Kandev does not switch to a sibling just because that sibling becomes primary. Reading the failed session does not mark other sessions read.
+
 If an older crash left journal acknowledgments ahead of saved output, Kandev
 can restore a verified conversation on a new delivery generation while keeping
 the missing history explicit. **Resume** uses the same guarded recovery. A
@@ -210,11 +212,13 @@ Add `--system` to both commands for a system service.
 
 ## Message queue settings
 
-Open **Settings > Preferences > Task Behavior > Runtime** to manage install-wide queue behavior. The default capacity is `10`; `0` means unlimited. Admin saves apply immediately to later admissions. Lowering the limit does not prune rows already waiting. At or above the new limit, only an eligible direct automatic fold into the existing tail can still succeed; other work is rejected until messages run or are removed. Staged attachments are rejected before a fold or claim. Delivery retries for work accepted before the change are not discarded by the lower cap.
+Open **Settings > Preferences > Task Behavior > Runtime** to manage install-wide queue behavior. The default capacity is `10`; `0` means unlimited. Admin saves apply immediately to later admissions. Lowering the limit does not prune rows already waiting. At or above the new limit, only an eligible direct automatic fold into an existing target can still succeed; other work is rejected until messages run or are removed. Staged attachments are rejected before a fold or claim. Delivery retries for work accepted before the change are not discarded by the lower cap.
 
 `KANDEV_QUEUE_MAX_PER_SESSION` has higher precedence than the saved capacity. A valid environment value makes only that field read-only; zero or a negative value means unlimited. Invalid text is logged and ignored in favor of the saved setting or default. Environment changes require a backend restart, while UI changes do not.
 
-**Automatically merge consecutive messages** is on by default. It is the fallback for every session that has not changed its compact **Auto-merge** queue pill. Untouched sessions follow later global changes. The first per-session change creates an explicit override that survives empty queues and restarts and remains independent for that session's lifetime. An eligible direct admission may fold into the immediate pending predecessor even at capacity because it does not create another row; staged-attachment admissions cannot use this path. Both rows must have the same strict source and compatible task, model, mode, metadata, attachments, and references. Any mismatch or combined limit leaves the new row separate when capacity permits. The earlier row survives and its ID is returned. Turning either setting on does not compact existing rows. This behavior is independent from **Enable queued message merging**, which controls the manual queue action.
+**Automatically merge queued messages** is on by default. It is the fallback for every session that has not changed its compact **Auto-merge** queue pill. Untouched sessions follow later global changes. The first per-session change creates an override that survives empty queues and restarts. Compatible adjacent messages fold into the immediate pending predecessor; agent sub-task messages additionally merge into their sender task's latest queued entry across intervening ordinary messages. Eligible direct folds can succeed at capacity, but staged-attachment admissions cannot use this path. Both rows must have the same strict source and compatible task, model, mode, metadata, attachments, and references. The target's ID survives. Automatic merging remains independent from manual **Enable queued message merging**.
+
+Turning a session's Auto-merge from OFF to ON immediately compacts compatible pending messages, without changing Auto-run or starting delivery. Global changes affect later messages only and never compact the backlog. ON-to-ON and OFF writes do not compact; OFF disables both automatic fold paths without splitting previously merged content. User messages never move across intervening entries. See [queue grouping rules](coordination.md#coordinate-with-targeted-messages).
 
 Each queued message shows a timestamp using your message-time display setting. Merged messages show the latest queued time among their contributing messages.
 
@@ -228,9 +232,10 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | --- | --- |
 | `data/kandev.db`, `-wal`, `-shm` | Default SQLite database and transient WAL files |
 | `kandev.db`, `-wal`, `-shm` | Legacy default SQLite database checked during startup; Kandev retains it after adoption until you verify the current database |
-| `data/master.key` | Owner-only AES-256 key used to decrypt secrets stored in the database; a database copy without the matching key cannot recover those secret values |
+| `data/master.key` | Owner-only AES-256 key used to decrypt database secrets and derive the default managed Git reissue signer; losing it makes existing secrets unreadable and outstanding default capabilities unverifiable |
 | `data/backups/` | SQLite snapshots when the database uses the default path |
 | `tasks/` and legacy `worktrees/` | Managed Git worktrees and per-task files; may contain uncommitted or untracked work |
+| `agent-projects/` | Shared Agent Project context files; not included in database snapshots |
 | `repos/` | Kandev-managed source clones |
 | `sessions/`, `quick-chat/`, `agent-sessions/` | Session history, ephemeral workspaces, and isolated agent homes when used |
 | `logs/` | Service and optional ACP debug logs |
@@ -238,9 +243,9 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | `lsp-servers/`, `runtime/`, `workspaces/` | Installed tools and feature-specific materialized state |
 | `plugins/webapps/` | Immutable static web-app release artifacts, required with the database for canvas recovery |
 
-Database snapshots do not contain Git worktrees, clones, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
+Database snapshots do not contain Git worktrees, clones, Agent Project context, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
 
-The **Data & Logs > Database** tab and its Backups section use the configured SQLite file path. They use `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
+The **Data & Logs > Database** and **Data & Logs > Backups** tabs use the configured SQLite file path. Snapshots live in `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
 
 ### Canvas artifacts and recovery
 
@@ -299,13 +304,10 @@ manual database compaction are separate maintenance operations.
 <details>
 <summary>Storage maintenance details</summary>
 
-Open **Settings > System > Storage > Host** to inspect Kandev-managed disk usage and
-configure cleanup. When Office is enabled, open **Storage > Office retention** for Office history policy and status.
-**Analyze** is read-only. **Run now** applies only the enabled cleanup rules and refuses to start
-while another maintenance run owns the cleanup gate. Cleanup normally waits for active task
+Open **Settings > System > Storage** to inspect Kandev-managed disk usage and configure cleanup. When Office is enabled, the page has **Host** and **Office retention** tabs; when Office is disabled, the tabs are hidden and only the storage controls appear.
+**Analyze** is read-only. **Review cleanup** opens a scoped review of applicable cleanup choices. Only the selected resources run, and **Clean selected** stays disabled when nothing is selected or while policy edits are unsaved. The review shows estimates where reliable and **Unknown** otherwise. It refuses to start while another maintenance run owns the cleanup gate or when the selected resource is busy. Cleanup normally waits for active task
 resources to become idle. If they are active, the page names the work and offers **Run anyway**
-after an explicit disruption warning. Use that override only when the active work can tolerate
-cleanup running alongside it.
+only when permitted, after an explicit disruption warning. Use that override only when the active work can tolerate cleanup running alongside it. Desktop uses a dialog and phones use a bottom drawer; canceling or dismissing either returns focus to the control that opened it. Partial and failed cleanup jobs remain in the review with **View history** and **Close** actions. The review sends one deduplicated allowlist and never replays an ambiguous request.
 
 ![Settings > System > Storage showing disk capacity, storage analysis, and cleanup controls.](../screenshots/system-storage.png)
 
@@ -321,10 +323,7 @@ snapshot shows the scan duration, the 15-minute cache lifetime, and the next ref
 that remains open requests a new overview at that time. Restarting the backend clears the
 in-memory snapshot, so the next Storage-page read starts a new scan.
 
-The page also shows the current percentage used on the filesystem containing Kandev's storage,
-along with used, available, and total capacity. This is host-volume capacity, not just the bytes
-that Kandev can classify. The card warns at 80% full and uses a critical style at 90%; these
-thresholds do not trigger cleanup.
+The page groups two compact capacity meters: the filesystem containing Kandev's storage and the effective temporary filesystem. Additional temporary volumes appear as extra rows. Each meter shows the current percentage used, numeric free and total capacity, the last measured time, and stale or unavailable states. Known temporary path aliases collapse into one meter; expand **Details** to read all paths, warnings and the relationship to Kandev home, including when that relationship is unknown. This is host-volume capacity, not just the bytes that Kandev can classify. The meters warn at 80% used and use a critical style at 90% or when no space is available; these thresholds do not trigger cleanup.
 
 The storage analysis total is a classified Kandev total. It does not represent all host filesystem
 usage. In addition to workspaces, caches, quarantine, temporary artifacts, and Docker resources,
@@ -343,16 +342,18 @@ added to the total and is marked as unavailable. Database rows are not applicabl
 drivers. During a first scan, pending or active rows show their measurement progress.
 
 Scheduled cleanup is disabled by default. It normally starts only after the configured resource-idle
-period. Orphaned task workspaces and eligible temporary artifacts move into Kandev's quarantine
+period. **Automatic cleanup** provides **Conservative**, **Balanced**, **Aggressive** and **Custom** presets. Choosing a preset changes only the check interval, idle period, orphan grace period and quarantine retention; it does not enable permissions, dependencies, Docker cleanup, external cache adoption or Go cleanup during active builds. A matching preset is derived from saved timing fields. Manual timing edits select **Custom** and keep it selected until you reset or reload, even when the edited values match a named preset. **Custom** reveals the check interval and idle-period fields. The schedule summary shows the saved schedule, and the draft summary shows the changed periods before you save. Six collapsible cleanup rules show each provider's status and known size, keep disabled rules editable, and reveal inline validation errors by opening the owning rule and focusing the invalid field or its enabling switch.
+
+Orphaned task workspaces and eligible temporary artifacts move into Kandev's quarantine
 before permanent deletion. Each entry shows its `delete_after` retention deadline: **Delete** and
 **Clear eligible** cannot remove it before that time. The deadline is the earliest safe deletion
-time, not an exact promise. The first scheduled or full manual maintenance run that reaches the
+time, not an exact promise. The first scheduled maintenance run or explicit quarantine action that reaches the
 quarantine provider after the deadline performs the purge. That provider still must pass the idle
 gate and avoid preemption. A run that cleans only the Go cache does not purge quarantine entries.
 
 **Maintenance history** lists each run with a localized status and trigger. **Incomplete** means the
 run reached its bounded entry limit and can continue on a later run. **Partial** means some cleanup
-succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The expanded
+succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The cleanup outcome strip above the rules shows the latest cleanup result and measured removal when available; **History** expands and focuses that row. The expanded
 Go-cache result shows removed and remaining bytes, or an unknown remaining size, with one
 explanation per distinct issue. Other providers show their own result facts when available. Skipped
 resources are reported separately and do not turn bounded progress into a failure.
@@ -366,15 +367,20 @@ corpus, while the cleanup-eligible size and trigger exclude it.
 
 - The configured size is a cleanup trigger, not a quota. The cache can grow between maintenance
   runs.
+- Above the trigger, cleanup targets 75 percent of the trigger (`floor(3 * max_bytes / 4)`). The rule shows the trigger, physical usage and target separately.
 - Cleanup permanently deletes eligible build-cache data without a restorable quarantine entry. It
   keeps the cache root and ownership marker, and preserves Go's `fuzz` corpus.
+- Cleanup uses UTC modification-hour buckets for deletion order and protects entries modified within the hour before the scan starts. Only critically low disk capacity (less than 10 percent available) may release protected hot entries; it still does not waive the trigger or the opt-in.
+- Before deleting a file, cleanup rechecks its parent, mount, identity, size and timestamp. If observed changes could invalidate the scan, cleanup stops that pass with a partial result instead of deleting stale data. A scan examines at most 100,000 candidates per pass and may report a partial result when it reaches that bound or when protection prevents reaching the target.
 - Deleted build-cache data cannot be restored.
 
 The Go-cache policy includes an off-by-default **Allow cleanup while tasks are running** switch.
 When enabled, Go-cache cleanup skips task-activity and idle-period checks, but it still waits for
 other maintenance runs to finish. Scheduled cleanup still requires scheduling and Go-cache cleanup
 to be enabled and the cleanup-eligible size to exceed its trigger. Explicit Go-cache cleanup can
-also use this setting without a second force prompt.
+also use this setting without a second force prompt. **Advanced options** holds the external path adoption flow and remains separate from saving the policy draft.
+
+Scheduled Go-only cleanup may continue after a bounded pass with forward progress. After a scheduled run reports only Go budget exhaustion with progress, the scheduler arms a 30-second follow-up and permits at most eight follow-ups per full interval. A full due run supersedes a pending follow-up. Follow-ups run only the Go provider through the existing scheduled activity and mutation gates; they require a matching live session token and recheck the saved settings before dispatch. Continuation stops on no progress, a real error, a policy wake, cancellation or loss of the session, and it is never used to retry a manual request or purge quarantine. A backend restart waits for the next normal interval.
 
 Other cleanup providers keep their existing admission rules. A build can fail if cleanup removes a
 file that it needs, and Kandev does not retry the build automatically. A later build can repopulate
@@ -396,6 +402,14 @@ deleted. Safety-validation or deletion failures may leave entries visible and re
 override bypasses only the retention timestamp; path, ownership, state, and filesystem safety
 checks still apply.
 
+Workspaces often contain owner read-only directories, such as Bazel outputs or a Go module cache.
+On macOS and Linux, permanent deletion and archive cleanup grant owner access (`rwx`) to
+service-user-owned directories inside the tree being removed when a permission error occurs, so
+they no longer stay in quarantine with a `permission denied` failure. Deletion can still fail for
+directories without owner read permission, entries owned by another user, or immutable flags, and
+those failures remain retryable. Symlink targets and paths outside the removed tree keep their
+permissions.
+
 ![Settings > System > Storage showing quarantined resources with restore, delete, and force-clear controls.](../screenshots/system-quarantine.png)
 
 New Go-cache cleanup does not rotate or retain cache generations. Historical Go-cache quarantine
@@ -407,8 +421,8 @@ If a historical Go-cache quarantine payload is already missing, **Delete**, **Cl
 zero deleted bytes for that entry. **Restore** remains unavailable because Kandev cannot prove which
 cache contents are currently live.
 
-If scheduled cleanup is disabled, no independent quarantine sweeper runs. Use a full **Run now** or
-a quarantine action to purge eligible historical entries.
+If scheduled cleanup is disabled, no independent quarantine sweeper runs. Use a quarantine action or
+enable scheduling for a scheduled run to purge eligible historical entries.
 
 Archived Git worktrees use the task cleanup worker, not the optional storage schedule. Archive
 removes eligible managed worktrees and all local changes during its cleanup attempt, including
@@ -439,10 +453,7 @@ Do not enable those rules on a daemon shared with unrelated workloads.
 
 ![Settings > System > Storage showing Docker cleanup controls, cache retention, unused image cleanup, and quarantine safety.](../screenshots/system-docker-cleanup.png)
 
-The Host tab reports capacity for the filesystem containing Kandev home and for the service's
-effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root.
-Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Host
-tab is visible. A warning starts at 80% used; a critical warning starts at 90% used or when no space
+The top capacity group reports the filesystem containing Kandev home and the service's effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root, with additional rows for extra volumes. Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Host tab is visible, or while the untabbed Storage page is visible when Office is disabled. A warning starts at 80% used; a critical warning starts at 90% used or when no space
 is available. Temporary-file operations can fail when this filesystem is full, even if task
 workspaces have free space. When Kandev can identify a shared filesystem, the page shows the
 relationship and does not add its capacity twice. These measurements do not change temporary
@@ -479,11 +490,11 @@ eligibility and confirmation rules remain in effect. It does not start cleanup o
 entry to a delete action. Reported candidate bytes do not predict how much filesystem capacity
 cleanup will free.
 
-The Host tab separately reports **Temporary Kandev files** created by services that need a short-lived
+The Storage page separately reports **Temporary Kandev files** created by services that need a short-lived
 directory under the host temporary root. Each current file is registered in the Kandev database
 and carries an owner-only marker in its exact directory. Active files and files created within the
 last 24 hours are protected. The **Clean inactive Kandev temporary files** policy is off
-by default. When enabled, scheduled maintenance and a full **Run now** may move eligible, registered
+by default. When enabled, scheduled maintenance and an explicit review cleanup may move eligible, registered
 files into Kandev quarantine. Kandev uses a same-filesystem rename when possible. If the
 quarantine is on another filesystem, it stages and verifies a copy before publishing it and removes
 the original only after revalidating its identity. An explicit **Clean inactive files** action is
@@ -551,70 +562,79 @@ To disable automatic deletion:
 3. Select **Save changes**.
 4. Check the retention status. It must show that deletion is disabled.
 
-## History compaction
+## Database cleanup
 
-Open **Settings > System > Data & Logs > Database** to reduce old tool details and
-historical turn diffs in a SQLite database. **History compaction** is independent of
-Office run history retention and is disabled by default. The initial period is three
-calendar months.
+Open **Settings > System > Data & Logs > Database** to inspect storage and remove
+selected old details without losing recorded usage. Database cleanup is independent
+of Office run history retention and is unavailable on non-SQLite engines.
 
-1. Set **Tasks inactive for** to whole weeks or calendar months.
-2. Select **Analyze savings** to estimate both categories before enabling cleanup.
-   Analysis is optional and does not remove message payloads or turn diffs.
-3. Select **Automatic compaction**.
-4. Choose **Create backup (recommended)** or **Continue without backup**.
-5. Select **Save changes**. A selected backup must finish verification before
-   cleanup starts. If preparation fails, retry it or cancel preparation.
+The **Storage and cleanup** summary shows Database, Reusable, Backups and Recovery
+copies with their measurement times. Growth compares two comparable daily samples.
+Backups and recovery copies are separate and cleanup never deletes backups;
+automatic snapshots have separate retention that keeps the two newest and prunes
+older automatic files after a successful snapshot. Open **Data & Logs > Backups** to manage snapshots. **Details** shows the database driver,
+path, size, WAL, schema version, logical totals and storage source status. When
+logical totals are stale or unavailable, use **Retry measurement** or **Retry**.
+Details also stores an optional local size warning for the current browser,
+signed-in user and database. It only warns and never starts cleanup.
 
-The first cleanup starts after preparation. Later checks run every 24 hours while the
-backend is running. **Compact history now** uses the saved policy. Disabling cleanup
-stops later batches, but does not restore content already removed. A task used
-recently, a running or waiting session, queued work, and pending input protect the
-whole task cohort. The task is rechecked when cleanup starts mutating its history.
+To run a one-time cleanup:
 
-Activity includes task and session updates and conversation messages. Renaming
-a task can extend its protection. Recent activity, active or waiting sessions,
-queued work, pending input, and in-flight history reads protect a task at any age.
+1. Choose a period (7, 30 or 90 days) or **Custom** for independent category ages.
+   The default scope is finished or archived tasks. **Any inactive task** is wider
+   and warns that older unfinished tasks can qualify.
+2. Select categories. Tool results and terminal output, historical diffs and
+   completed cleanup job details are standard. Advanced categories stay off by
+   default and are unavailable when safe identity checks are missing.
+3. Select **Analyze**. Analysis is read-only, bounded, cancellable and shows one
+   current estimate with counts, logical removal, allocated bytes, external storage
+   and skip counts. Editing the selection marks the estimate stale and disables
+   review until analysis runs again. Empty, partial, expired, stale, offline and
+   failed states explain the next action.
+4. Select **Review cleanup**. Review repeats the scope and ages, the permanent
+   losses, and the information always kept: conversation text, attachments, task
+   and session identities, summaries, costs, models and token usage. Choose
+   **Create and verify a backup first** (recommended) or explicitly acknowledge
+   continuing without a backup. **Shrink the database file after cleanup** is
+   optional and off by default.
+5. Confirm **Run cleanup once**. One confirmation authorizes one matching run.
+   Progress replaces review and reconnects after reload. Backup and cleanup can be
+   cancelled between batches; shrinking cannot.
+6. The receipt reports backup, cleanup and shrink outcomes separately, with measured
+   database size change and net disk-use change. A new backup can increase net disk
+   use even when cleanup shrinks the database. Committed progress remains after a
+   reload or failure. **Retry shrink** never repeats deletion. A completed or failed
+   run retires its estimate; analyze again before another cleanup.
 
-Cleanup retains tool messages, titles, commands, status, timestamps, and useful
-summaries. It removes supported result bodies and generic tool inputs. Old
-conversations show when tool details were removed. Human and assistant prose,
-plans, permissions, todos, and attachment records remain. Unknown formats,
-protected structured results, and oversized payloads appear in skipped counts.
-If an eligibility check times out, Kandev keeps that task and reports a partial
-result. The next daily pass can retry it.
+Cleanup preserves every recorded usage event and its original attribution, provider,
+model, timestamps, token breakdown, costs and pricing inputs. It preserves
+conversation prose, attachments, task and session identities, plans, permissions,
+and summaries. Active, queued, recently changed and protected work is skipped.
+Bounded scans report partial coverage separately from zero, and skipped reasons are
+aggregated without exposing content. Existing backups keep their size.
 
-Each completed turn keeps its file counts, file names, and conversation anchor.
-Kandev renders a turn diff on demand from the retained Git checkpoint pair, so a
-removed worktree does not change the historical view. Local worktrees use the
-surviving common Git object store. Disposable and remote executors first transfer
-only missing accepted objects into Kandev-owned storage. Cleanup removes only
-Kandev-owned checkpoint refs and reclaims owned archive objects after every
-retained reference releases them. Shared user repositories keep their branches
-and normal Git maintenance. Task and session deletion stages its own ref-cleanup
-intent, so cascades cannot orphan archive objects. After expiry, the turn card
-keeps its summary and shows that its historical diff is no longer available.
+Tool cleanup keeps tool messages, titles, commands, status, timestamps and useful
+summaries while removing supported result bodies and generic tool inputs. Historical
+diff expiry retains turn/file summaries and applies ownership checks to checkpoint
+refs and archive objects. Shared user repositories keep their branches and normal Git
+maintenance. After expiry, the turn card keeps its summary and shows that the
+historical diff is no longer available.
 
-Analysis details separate tool-detail bytes, SQL history bytes, and retained Git
-checkpoint bytes. Shared Git objects are not counted as uniquely reclaimable, and
-ref deletion can leave objects for later Git maintenance. The estimate does not
-predict a database-file size or backup-duration reduction. Cleanup makes SQLite
-space reusable. Use the separate database compaction action during a quiet period
-to shrink the file. Existing backups keep their size, and creating a backup needs
-more disk space.
-
-Removal is permanent within the current database. Restoring a backup replaces
-the whole database and can remove newer changes. Combined backups include both the
-database image and the checkpoint sources; downloading one produces a zip with
-both parts, and restoring it verifies the checkpoint inventory against that exact
-image. Keep any backup you need before deleting it. Other database engines keep
-their existing fixed-deadline history behavior and show this feature as unavailable.
+Automatic cleanup is off by default and is authorized separately from a one-time
+run. After upgrade, existing history-compaction and history-retention approvals keep
+their original scope, cadence and next due time as preserved rules until an
+administrator explicitly reviews and replaces them. The schedule editor shows those
+rules, requires a fresh backup choice and saves with a revision check. Enabled
+schedules run every 24 hours while the backend is running, never schedule shrink,
+and do not inherit a one-time backup waiver. The previous cleanup settings remain
+readable for compatibility and reject changes with `cleanup_policy_adopted` pointing
+to the new page. Old bookmark routes redirect to the owning Database or Backups tab.
 
 ## Backend delivery retention
 
 Kandev automatically removes redundant backend transport data on SQLite and PostgreSQL.
 It preserves canonical messages, tool history, turns, and unresolved recovery evidence.
-This cleanup is separate from **History compaction** and agentctl journal pruning.
+This cleanup is separate from **Database cleanup** and agentctl journal pruning.
 
 The default payload grace is one hour. Eligible projected event payloads and fully settled prompt payloads expire after this grace.
 Cleanup retains compact identities, hashes, outcomes, and settlement evidence.
@@ -679,6 +699,21 @@ Backups can still contain payload bytes removed from the live database.
 
 ## Database operation
 
+Task archive, task or session deletion, transcript pruning, and message compaction preserve accepted [usage accounting](usage-history.md).
+This includes native agent usage and accepted external collector observations.
+Stored daily summaries and indexed records support reports without conversation or collector-file scans.
+
+Retained accounting includes amounts and source, calendar, organization, and user evidence.
+Changes to current ownership or membership do not reassign that evidence.
+Unknown or mixed users remain explicit.
+
+Explicit workspace or organization deletion erases the affected retained accounting from the live database.
+Backups remain separate retained copies. Restoring an older backup can restore accounting erased after that backup.
+External provider records follow their own retention rules.
+
+Five-year benchmark evidence remains pending.
+Database and backup capacity planning requires measurements of the deployed workload.
+
 > **Single-owner rule:** SQLite uses one writer connection in WAL mode; only one Kandev backend should own the file. **Factory reset** is destructive and removes managed data after creating a pre-reset backup.
 
 <details>
@@ -716,7 +751,7 @@ explicit path skips legacy discovery. When both defaults contain task history,
 Kandev keeps the current default and does not merge the databases. Use a
 verified snapshot or a later deliberate recovery procedure to reconcile them.
 
-Open **Settings > System > Data & Logs > Database** to see database size, WAL size, schema version, path, and the newest modification time among regular entries in the sibling `backups/` directory. That timestamp is a filesystem hint, not proof of a valid snapshot: an unrelated or temporary file in the directory can affect it. SQLite exposes three maintenance actions:
+Open **Settings > System > Data & Logs > Database** to see the storage summary. Select **Details** for database driver, path, size, WAL, schema version, logical totals, source status, and the newest modification time among regular entries in the sibling `backups/` directory. That timestamp is a filesystem hint, not proof of a valid snapshot: an unrelated or temporary file in the directory can affect it. SQLite exposes three maintenance actions:
 
 Logical storage totals are measured in the background and shown with their last
 measurement time. During the first scan, the page still shows database details
@@ -786,7 +821,7 @@ pg_dump --host "$PGHOST" --port "${PGPORT:-5432}" \
 
 Some releases perform a one-time schema cutover that rewrites ownership tables and drops legacy schema (for example the task-worktree ownership normalization). Before such an upgrade:
 
-1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Backups** (or `sqlite3` `VACUUM INTO`) and verify it: the automatic pre-migration snapshot is taken during startup of the new binary, so it cannot be verified before the upgrade starts.
+1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Data & Logs > Backups** (or `sqlite3` `VACUUM INTO`) and verify it: the automatic pre-migration snapshot is taken during startup of the new binary, so it cannot be verified before the upgrade starts.
 2. Stop all backend writers during the cutover. Do not run a mixed-version fleet across the upgrade; the migration takes a database advisory lock and aborts on lock timeout without changing the schema or data.
 3. Let exactly one schema initializer run and reach a healthy state before starting additional instances.
 
@@ -818,7 +853,7 @@ completion.
 To upgrade safely:
 
 1. Take and verify a SQLite backup as described above (manual snapshot from
-   **Settings > System > Backups**, or `sqlite3` `VACUUM INTO`); the automatic
+   **Settings > System > Data & Logs > Backups**, or `sqlite3` `VACUUM INTO`); the automatic
    pre-migration snapshot is taken during the new binary's startup, so it
    cannot be verified beforehand.
 2. Stop all backend writers before starting the new binary; do not run a
@@ -849,12 +884,12 @@ migration is safe to retry because it is idempotent.
 <details>
 <summary>Backup details</summary>
 
-Open **Settings > System > Backups**.
+Open **Settings > System > Data & Logs > Backups**.
 
 1. Click **Create snapshot**. Kandev runs SQLite `VACUUM INTO`, including committed WAL frames, writes into a private temporary directory, then atomically publishes the snapshot to `manual-<nanoseconds>.db`.
 2. Wait for the manual row to appear. The browser waits up to 15 seconds; on a large database the backend job can continue after that UI timeout, so reload before retrying.
 3. Download the snapshot and copy it off the host.
-4. Back up `<home>/data/master.key` with owner-only access if you need encrypted secrets to remain usable.
+4. Back up the matching `<home>/data/master.key` with owner-only access. It is required to decrypt stored secrets and verify outstanding default managed Git capabilities. If Kandev cannot load a valid 32-byte key at startup, it tries to generate and save a replacement; a replacement does not restore access to data signed or encrypted with the old key.
 5. If canvases are enabled, copy the matching `<home>/plugins/webapps/` artifact directory.
 6. Separately preserve unpushed Git work, executor/provider state, service configuration, and required CLI login files.
 7. Restore into an isolated instance and verify tasks, workflows, secrets, repository references, and canvas releases before calling the backup tested.
@@ -880,14 +915,23 @@ Adapt the source for a custom `--home-dir`. This archive still does not include 
 <details>
 <summary>Restore details</summary>
 
+### Duplicate environment preservation during upgrade
+
+Startup keeps one active environment per task while preserving proven
+repository inventory and Git snapshot history before it removes duplicate
+rows. Only exact compatible worktree ownership is transferred. Conflicting
+slots, resource handles or recovery records stop initialization and roll back
+the healing transaction. Keep the original database and its matching runtime;
+do not remove rows or recovery claims to force startup.
+
 ### Restore a System snapshot
 
 The UI flow applies to the configured SQLite path:
 
 1. Stop or finish active agent sessions and preserve unpushed work.
-2. Open **Settings > System > Backups**, choose **Restore**, type `RESTORE`, and confirm.
+2. Open **Settings > System > Data & Logs > Backups**, choose **Restore**, type `RESTORE`, and confirm.
 3. Kandev copies the selected snapshot to `<configured-database-path>.new` and checks the staged SQLite file for integrity. If the snapshot is damaged, truncated, or not a SQLite database, the job fails, removes the staged copy, and leaves current data and database-backed work available without requiring a restart. After verification succeeds, Kandev stops scheduling, active executions, and database-backed workers, validates the SQLite checkpoint result, and closes the pool. It then quarantines the configured database and its `-wal`/`-shm` sidecars before installing the staged file. If installation fails, Kandev restores the quarantined files. The restore job remains available long enough to report `restart_required` before process shutdown.
-4. Click **Restart Kandev** in the success dialog. If automatic restart is unavailable, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
+4. Keep the restore dialog open if the connection drops. It can check the result after reconnecting, even while the database is closed. Once the restore succeeds, click **Restart Kandev** if available. Otherwise, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
 5. Check `/ready`, **System > Status**, database schema version, secrets, and representative tasks.
 
 Restore does not roll back worktrees or remote/provider state. A database may therefore refer to files, containers, pull requests, or credentials from a different point in time. Reconcile them before restarting automation.
@@ -909,7 +953,7 @@ Restart one backend, allow schema initialization to complete, then validate it a
 
 ## Factory reset
 
-In **Settings > System > Database**, click **Factory reset**, type `RESET`, and confirm. This is SQLite-only. The job:
+In **Settings > System > Data & Logs > Database > Database maintenance**, click **Factory reset**, type `RESET`, and confirm. This is SQLite-only. The job:
 
 1. stops the orchestrator;
 2. creates `<database-dir>/backups/kandev-pre-reset-<unix>.db` beside the configured SQLite file;
@@ -953,7 +997,11 @@ When reporting an incident, record timestamp/timezone, Kandev version and commit
 
 **Settings > System > Status** walks `data`, worktrees, repositories, sessions, tasks, quick chat, and the default `data/backups` directory. Results are cached for two hours; **Refresh** forces a new single-flight walk. Permission failures appear as warnings. Backup files outside the resolved home are not included in the total. The displayed total intentionally counts `data/backups` both inside the `data` row and again as the separate `backups` row, so use filesystem or volume metrics for quota enforcement.
 
-Archiving or deleting a task stops active sessions and starts durable asynchronous cleanup. Archive removes eligible managed Git worktrees and their local changes during cleanup, including staged, unstaged, untracked, and ignored files. It does not wait for a clean checkout. Existing worktrees retained under the earlier policy are reconsidered after upgrade without the old 24-hour cleanliness delay. This task cleanup runs independently of optional scheduled storage cleanup. Unpublished and ambiguous local branches remain. Kandev can remove an integrated managed branch. The environment identity remains for later recovery. Delete can also remove the local task branch. Other cleanup can remove a container, the exact Kubernetes Pod, and a Kandev-managed PVC. It keeps an existing claim. It can destroy a Sprite, reap a host-local agent process tree, or stop a remote SSH controller. SSH cleanup removes only the per-session runtime directory. Failed cleanup remains retryable across a backend restart. Kandev does not sweep arbitrary files from the shared temporary directory during archive or delete. The remote SSH task directory and existing Kubernetes claims remain for deliberate cleanup. The task can disappear from the UI before cleanup finishes.
+Archiving or deleting a task stops active sessions and starts durable asynchronous cleanup. Archive removes eligible managed Git worktrees and their local changes during cleanup, including staged, unstaged, untracked, and ignored files. It does not wait for a clean checkout. Existing worktrees retained under the earlier policy are reconsidered after upgrade without the old 24-hour cleanliness delay. This task cleanup runs independently of optional scheduled storage cleanup. Unpublished and ambiguous local branches remain. Kandev can remove an integrated managed branch. The environment identity remains for later recovery. Delete can also remove the local task branch. Other cleanup can remove a container, the exact Kubernetes Pod, and a Kandev-managed PVC. It keeps an existing claim. It can destroy a Sprite, reap a host-local agent process tree, or stop a remote SSH controller.
+
+SSH cleanup removes the per-session runtime directory. When reclamation is enabled, terminal archive or delete can also remove the SSH task directory, including ignored files and secrets. See the [SSH repository cleanup policy](executors.md#repository-sources-and-cleanup) for the opt-in and safety rules. The task directory remains when reclamation is disabled or Git safety checks skip it; Kandev does not sweep old directories.
+
+Failed cleanup remains retryable across a backend restart. Kandev does not sweep arbitrary files from the shared temporary directory during archive or delete. Existing Kubernetes claims remain for deliberate cleanup. The task can disappear from the UI before cleanup finishes.
 
 **Reset Environment** uses a separate teardown path. For Sprites, the current reset request can lose the profile credential context and report success while leaving the provider sandbox behind. After a Sprites reset, inspect **Settings > Executors > Sprites.dev** and explicitly destroy the old sandbox there if it remains. See [Executors](executors.md#spritesdev) for the executor-specific lifecycle.
 
@@ -966,6 +1014,19 @@ Before archive, delete, reset, or manual cleanup:
 5. check logs and the remote provider afterward, because timeout, network, or permission failures can leave a container, directory, or sandbox behind.
 
 Never delete a managed task directory merely because its database row looks terminal. A borrowed environment or pending asynchronous cleanup can still own it.
+
+### Retry an interrupted Worktree launch
+
+Worktree launch gives optional submodule initialization up to 90 seconds per
+repository, plus time to stop Git and its child processes. If the step times
+out, Kandev logs a warning and can continue with the rest of the checkout.
+
+If a task-local Worktree launch stops before Kandev publishes its repository
+inventory, retry the launch. After Kandev confirms the first attempt has no
+active owner or consumer, it can preserve the recorded preparation directory
+and launch in a new directory. Files in the preserved directory stay there.
+Earlier checkouts without a recorded preparation directory still need the
+identity evidence described below.
 
 ### Recover a preserved Worktree inventory mismatch
 
@@ -1043,9 +1104,13 @@ After restart, verify `/ready`, **System > About**, **System > Status**, the dat
 
 Configure sampling at **Settings > Preferences > Appearance > Resource Metrics**. Defaults are CPU, memory, and disk percentage every five seconds, backend disk path `/`, and execution-environment collection off. Valid intervals are 1–300 seconds; at least one of CPU, memory, disk, CPU temperature, or 1-minute system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count. Enable **Simplified metrics** to show only each metric icon and value in the status bar, fallback top bar, or phone Status drawer, without the Host marker or percentage progress bars.
 
-On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but host metrics are enabled.
+On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but resource metrics are enabled.
 
-Collection starts only while at least one connected client displays metrics in the status bar, fallback top bar, or an open phone Status drawer. Phone clients subscribe only while their Status drawer is open. The built-in status surface renders the Kandev host source only. Enabling execution metrics also adds active Docker, Kubernetes, SSH, and Sprites `agentctl` sources to the metrics stream for separately owned consumers such as plugins; execution disk sampling uses `/`. A provider hook also exists for remote Docker, but creating that runtime currently returns a not-implemented error. Missing platform APIs, container permissions, an invalid disk path, a disconnected executor, macOS/Windows temperature support, or Windows load-average support produce unavailable samples rather than quotas.
+Enable **Show resource metrics in status bar** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Collect execution environment metrics** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement.
+
+Open the task cloud to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`.
+
+Collection runs while a connected client subscribes to metrics. Missing platform APIs, insufficient permissions or an invalid disk path can make individual readings unavailable.
 
 These metrics are lightweight UI observability. Set alerts, retention, CPU/memory limits, and disk quotas in the host, container platform, or external monitoring stack.
 
@@ -1055,7 +1120,7 @@ These metrics are lightweight UI observability. Set alerts, retention, CPU/memor
 
 The status surface is off by default for each user. Open **Settings > Preferences > Appearance > Status Bar**, enable **Show status bar**, and use the page's shared **Save changes** action. The portable preference applies immediately without restarting Kandev. It shows a 24 px bottom bar on desktop and fine-pointer tablets; phones use native Status controls and an inset Status drawer.
 
-Turning it off removes ordinary status chrome. Host metrics remain controlled separately by **Show host metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
+Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show resource metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
 
 ## WebSocket connectivity warnings
 
@@ -1106,7 +1171,7 @@ drawer mirrors it as the saved left sequence followed by the saved right sequenc
 | Metrics show unavailable                                  | OS support, disk path, executor connectivity                       | Select supported metrics and verify permissions/network; the collector reports errors per sample                                                                                                                                                              |
 | Disk total exceeds filesystem expectation                 | Separate `data` and `backups` rows                                 | Backups are counted twice in the UI total; use volume metrics for capacity decisions                                                                                                                                                                          |
 | Legacy `/tmp/kandev-agent/*` uses disk                    | Process inventory and open-file references for the exact directory | This is data from older Kandev versions, not a current Storage resource. Stop Kandev, confirm no live process references the target, then remove only the confirmed-inactive legacy directory through host administration.                                    |
-| Archived task's remote resource remains                   | Backend, Docker/Kubernetes/SSH/Sprites, and provider logs          | Cleanup is asynchronous and bounded. SSH task directories and existing Kubernetes claims are retained by design; for other leftovers, verify work is preserved, then remove the exact resource manually                                                       |
+| Archived task's remote resource remains                   | Backend, Docker/Kubernetes/SSH/Sprites, and provider logs          | Cleanup is asynchronous and bounded. SSH task directories remain when reclamation is off or Git safety checks skip them. Existing Kubernetes claims are retained by design; for other leftovers, verify work is preserved, then remove the exact resource manually |
 | Sprites reset removed the environment but not the sandbox | **Settings > Executors > Sprites.dev**                             | Current reset can omit the provider credential during destroy; find the old Kandev-named sandbox and destroy it explicitly                                                                                                                                    |
 
 ## Related pages

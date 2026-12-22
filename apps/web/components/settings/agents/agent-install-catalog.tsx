@@ -74,7 +74,23 @@ function InstallGuidance({
     );
   }
   if (agent.supports_local_install) {
-    return <p className="text-xs text-muted-foreground">{t("agents:localInstallHint")}</p>;
+    return (
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">{t("agents:localInstallHint")}</p>
+        {agent.name === "antigravity-acp" && (
+          <a
+            href="https://antigravity.google/docs/cli"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1 text-xs text-primary underline underline-offset-4 cursor-pointer"
+            data-testid="antigravity-cli-setup-guide"
+          >
+            <IconExternalLink className="h-3 w-3" />
+            {t("agents:antigravityCLISetupGuide")}
+          </a>
+        )}
+      </div>
+    );
   }
   return null;
 }
@@ -221,7 +237,7 @@ function useInstallAgent(onSuccess: () => Promise<void>) {
 }
 
 /** The install catalogue: every not-yet-installed agent and companion tool. */
-export function AgentInstallCatalog() {
+export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
   const { t } = useTranslation();
   const { copiedValue, copy } = useCopyCommand();
   const { items: availableAgents, tools } = useAvailableAgents();
@@ -247,6 +263,13 @@ export function AgentInstallCatalog() {
     () => availableAgents.filter((a: AvailableAgent) => !a.available && canInstallAgent(a)),
     [availableAgents],
   );
+  const orderedNotInstalledAgents = useMemo(() => {
+    if (!agentHint) return notInstalledAgents;
+    const preferredAgent = notInstalledAgents.find((agent) => agent.name === agentHint);
+    return preferredAgent
+      ? [preferredAgent, ...notInstalledAgents.filter((agent) => agent.name !== agentHint)]
+      : notInstalledAgents;
+  }, [agentHint, notInstalledAgents]);
   const notInstalledTools = tools.filter((tool: ToolStatus) => !tool.available);
 
   if (notInstalledAgents.length === 0 && notInstalledTools.length === 0) {
@@ -261,7 +284,7 @@ export function AgentInstallCatalog() {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {notInstalledAgents.map((agent) => (
+      {orderedNotInstalledAgents.map((agent) => (
         <InstallCard
           key={agent.name}
           agent={agent}

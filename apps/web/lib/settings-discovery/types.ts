@@ -1,17 +1,28 @@
 export type SettingsDiscoveryKind = "page" | "section" | "control";
 
+import type { PluginRecord } from "@/lib/types/plugins";
+
 export type SettingsDiscoveryDefinition = {
   id: string;
   kind: SettingsDiscoveryKind;
   labelKey?: string;
   label?: string;
   aliasesKey?: string;
+  /** Untranslated descriptive text, such as a plugin's manifest description. */
+  aliases?: string[];
   parentId?: string;
   groupId: string;
   href: string;
   targetId?: string;
   order: number;
-  requires?: "account" | "users" | "workspace" | "organizations" | "office";
+  requires?:
+    | "account"
+    | "users"
+    | "workspace"
+    | "organizations"
+    | "sshConnections"
+    | "office"
+    | "executor-policy";
 };
 
 export type SettingsDiscoveryGroupDefinition = {
@@ -38,10 +49,14 @@ export type SettingsDiscoveryContext = {
   showAccount: boolean;
   showUsers: boolean;
   showOrganizations: boolean;
+  canManageExecutorPolicy?: boolean;
   /** Gates the per-workspace Coordinators entry. Defaults to false (flag off). */
   coordinatorEnabled?: boolean;
+  showSSHConnections?: boolean;
   officeEnabled?: boolean;
   workspaces: Array<{ id: string; name: string }>;
+  /** Installed plugin records the viewer can open under Settings > Plugins. */
+  plugins?: PluginRecord[];
   agents: Array<{
     name: string;
     profiles: Array<{ id: string; name: string; agentDisplayName?: string }>;

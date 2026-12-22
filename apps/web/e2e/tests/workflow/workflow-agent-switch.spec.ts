@@ -734,8 +734,8 @@ test.describe("Workflow agent profile switching", () => {
 
     const step1EnvironmentId = await waitForSessionEnvironmentId(apiClient, task.id, profileA.id);
 
-    // Move to Step2 — triggers new session with profileB
-    await apiClient.moveTask(task.id, workflow.id, step2.id);
+    // Move through the visible workflow stepper — this triggers profileB's launch.
+    await session.moveToWorkflowStep({ id: step2.id, name: "Step2" });
 
     // The new Profile B session tab should appear and the primary star should move to it.
     // The active tab stays on Profile A because the SSR-load pin protects it.

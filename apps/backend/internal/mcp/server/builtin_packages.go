@@ -83,8 +83,12 @@ func (s *Server) registeredToolPackage(name string) mcpprofile.PackageID {
 func (s *Server) initializeBuiltinTransports(port int) {
 	for id, view := range s.builtinPackages {
 		suffix := "/packages/" + string(id)
-		view.http = server.NewStreamableHTTPServer(view.registry, server.WithEndpointPath("/mcp"+suffix), server.WithStateful(true), server.WithHTTPContextFunc(s.mcpHTTPContext))
-		view.sse = server.NewSSEServer(view.registry, server.WithBaseURL(s.sseBaseURLForPort(port)), server.WithSSEEndpoint("/sse"+suffix), server.WithMessageEndpoint("/message"+suffix))
+		view.http = server.NewStreamableHTTPServer(view.registry, server.WithEndpointPath(s.nativeRoutePath("/mcp"+suffix)), server.WithStateful(true), server.WithHTTPContextFunc(s.mcpHTTPContext))
+		sseOptions := []server.SSEOption{server.WithBaseURL(s.sseBaseURLForPort(port)), server.WithSSEEndpoint("/sse" + suffix), server.WithMessageEndpoint("/message" + suffix)}
+		if s.nativeRoutePrefix != "" {
+			sseOptions = append(sseOptions, server.WithStaticBasePath(s.nativeRoutePrefix))
+		}
+		view.sse = server.NewSSEServer(view.registry, sseOptions...)
 	}
 }
 
@@ -103,6 +107,9 @@ func (s *Server) registerBuiltinRoutes(router gin.IRouter) {
 
 func (s *Server) serveBuiltinPackage(id mcpprofile.PackageID, transport string) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if !s.allowGenerationTransport(c) {
+			return
+		}
 		s.mu.RLock()
 		view := s.builtinPackages[id]
 		s.mu.RUnlock()
@@ -132,14 +139,12 @@ func (s *Server) closeBuiltinPackages(ctx context.Context) {
 	}
 }
 
-// BuiltinCatalog returns expected canonical tool names for the bound packages.
-// Registration is configuration evidence, not an observation of a connection.
+// BuiltinCatalog returns canonical names from the live Core registry and any
+// bound package registries. Registration is evidence of the server's tools,
+// not an observation of a client connection.
 func (s *Server) BuiltinCatalog() map[mcpprofile.PackageID][]string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.profile.BuiltinPackages == nil {
-		return nil
-	}
 	result := make(map[mcpprofile.PackageID][]string, len(s.builtinPackages)+1)
 	result[mcpprofile.PackageCore] = registeredPackageNames(s.mcpServer)
 	for id, view := range s.builtinPackages {
@@ -160,7 +165,7 @@ func registeredPackageNames(registry *server.MCPServer) []string {
 
 func (s *Server) newBuiltinRegistry(id mcpprofile.PackageID) *server.MCPServer {
 	hooks := new(server.Hooks)
-	registry := server.NewMCPServer("kandev-"+string(id), "1.0.0", server.WithToolCapabilities(true), server.WithHooks(hooks))
+	registry := server.NewMCPServer("kandev-"+string(id), "1.0.0", server.WithToolCapabilities(true), server.WithHooks(hooks), server.WithInstructions(s.providerInstructions))
 	hooks.AddBeforeCallTool(func(_ context.Context, requestID any, request *mcp.CallToolRequest) {
 		s.restorePackageToolName(registry, request)
 		stampTransportRequestID(request, requestID)

@@ -3,6 +3,7 @@ package launcher
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -276,6 +277,52 @@ func TestChildLogIntegerBounds(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.36
+// @covers AC-AGENTS-MANAGED-RUNTIME-RECOVERY-004.8
+func TestPipeOutputPreservesStartupExitContext(t *testing.T) {
+	line := encodeChildLogLine(t, zapcore.ErrorLevel, "agent process exited with error",
+		zap.Int("exit_code", 1),
+		zap.String("exit_disposition", "ordinary_exit"),
+		zap.Uint64("process_generation", 7),
+		zap.String("process_reason", "mise_config_untrusted"),
+		zap.Strings("recent_stderr", []string{"private raw stderr"}),
+		zap.Error(errors.New("private raw error")),
+	)
+	observed, _ := forwardChildLogLineAt(t, line, zapcore.DebugLevel)
+	entries := observed.All()
+	require.Len(t, entries, 1)
+	decoded := decodedChildMessage(t, entries[0].Message)
+	require.Equal(t, float64(1), decoded["exit_code"])
+	require.Equal(t, "ordinary_exit", decoded["exit_disposition"])
+	require.Equal(t, float64(7), decoded["process_generation"])
+	require.Equal(t, "mise_config_untrusted", decoded["process_reason"])
+	for _, sensitive := range []string{"private raw stderr", "private raw error", "recent_stderr"} {
+		require.NotContains(t, entries[0].Message, sensitive)
+	}
+}
+
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.36
+func TestPipeOutputRejectsUnsafeStartupExitContext(t *testing.T) {
+	invalid := []struct {
+		key   string
+		value any
+	}{
+		{"exit_disposition", "ordinary"},
+		{"exit_disposition", "killed"},
+		{"process_reason", "mise"},
+		{"process_reason", "/private/mise.toml"},
+		{"process_generation", 0},
+		{"process_generation", -1},
+		{"process_generation", 1.5},
+		{"process_generation", "7"},
+	}
+	for _, tt := range invalid {
+		raw, err := json.Marshal(tt.value)
+		require.NoError(t, err)
+		require.False(t, childLogContextValidators[tt.key](raw), "%s=%v", tt.key, tt.value)
+	}
+}
+
 // @covers AC-PLATFORM-DIAGNOSTIC-SIGNAL-001.5
 func TestChildLogContextAcceptsPollTrigger(t *testing.T) {
 	if !childLogContextValidators["trigger"](json.RawMessage(`"poll"`)) {
@@ -321,6 +368,62 @@ func TestPipeOutputForwardsAgentFailureContext(t *testing.T) {
 			require.NotContains(t, entries[0].Message, "raw failure must not cross")
 		})
 	}
+}
+
+// @covers AC-PLATFORM-DIAGNOSTIC-SIGNAL-001.5
+func TestPipeOutputForwardsDeliveryFailureContext(t *testing.T) {
+	for _, reason := range []string{"stream_limit_reached", "event_too_large"} {
+		t.Run(reason, func(t *testing.T) {
+			line := encodeChildLogLine(t, zapcore.ErrorLevel, "durable delivery write failed",
+				zap.String("reason", reason),
+				zap.String("error_class", "event_too_large"),
+				zap.Int64("retained_bytes", 32768),
+				zap.Int64("limit_bytes", 4096),
+				zap.String("error", "private storage error"),
+			)
+
+			observed, _ := forwardChildLogLine(t, line)
+			entries := observed.All()
+			require.Len(t, entries, 1)
+			decoded := decodedChildMessage(t, entries[0].Message)
+			require.Equal(t, reason, decoded["reason"])
+			require.NotContains(t, decoded, "error_class")
+			require.Equal(t, float64(32768), decoded["retained_bytes"])
+			require.Equal(t, float64(4096), decoded["limit_bytes"])
+			require.NotContains(t, entries[0].Message, "private storage error")
+		})
+	}
+}
+
+// @covers AC-PLATFORM-DIAGNOSTIC-SIGNAL-001.5
+func TestPipeOutputRejectsUnsafeDeliveryFailureContext(t *testing.T) {
+	t.Run("unknown reason and invalid measurement", func(t *testing.T) {
+		line := encodeChildLogLine(t, zapcore.ErrorLevel, "durable delivery write failed",
+			zap.String("reason", "filesystem mystery"),
+			zap.Int64("retained_bytes", -1),
+			zap.Int64("limit_bytes", 4096),
+			zap.String("error", "private storage error"),
+		)
+		observed, _ := forwardChildLogLine(t, line)
+		entries := observed.All()
+		require.Len(t, entries, 1)
+		decoded := decodedChildMessage(t, entries[0].Message)
+		require.NotContains(t, decoded, "reason")
+		require.NotContains(t, decoded, "retained_bytes")
+		require.Equal(t, float64(4096), decoded["limit_bytes"])
+		require.NotContains(t, entries[0].Message, "private storage error")
+	})
+
+	t.Run("duplicate reason", func(t *testing.T) {
+		line := encodeChildLogLine(t, zapcore.ErrorLevel, "durable delivery write failed",
+			zap.String("reason", "stream_limit_reached"),
+			zap.String("reason", "stream_limit_reached"),
+		)
+		observed, _ := forwardChildLogLine(t, line)
+		entries := observed.All()
+		require.Len(t, entries, 1)
+		require.NotContains(t, decodedChildMessage(t, entries[0].Message), "reason")
+	})
 }
 
 // @covers AC-PLATFORM-DIAGNOSTIC-SIGNAL-001.5

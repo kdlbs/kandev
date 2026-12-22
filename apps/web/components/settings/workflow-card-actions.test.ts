@@ -577,3 +577,38 @@ describe("useStepDeleteHandlers retry safety", () => {
     expect(refreshWorkflowSteps).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("persistWorkflowDraft fork CI policy", () => {
+  beforeEach(() => {
+    vi.mocked(updateWorkflowAction).mockResolvedValue(workflow as Workflow);
+  });
+
+  it("omits a stale policy on an unrelated edit and submits an explicit change", async () => {
+    const saved = { ...workflow, auto_approve_fork_ci: true } as Workflow;
+    await persistWorkflowDraft({
+      workflow: { ...saved, name: "Renamed only", auto_approve_fork_ci: false },
+      draftSteps: [],
+      savedSteps: [],
+      progress: createWorkflowDraftSaveProgress(),
+    });
+    expect(updateWorkflowAction).toHaveBeenLastCalledWith(
+      saved.id,
+      expect.not.objectContaining({ auto_approve_fork_ci: expect.anything() }),
+    );
+
+    await persistWorkflowDraft({
+      workflow: {
+        ...saved,
+        auto_approve_fork_ci: false,
+        auto_approve_fork_ci_touched: true,
+      },
+      draftSteps: [],
+      savedSteps: [],
+      progress: createWorkflowDraftSaveProgress(),
+    });
+    expect(updateWorkflowAction).toHaveBeenLastCalledWith(
+      saved.id,
+      expect.objectContaining({ auto_approve_fork_ci: false }),
+    );
+  });
+});

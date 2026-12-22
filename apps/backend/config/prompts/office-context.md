@@ -4,10 +4,15 @@ Kandev Task ID: {task_id}
 Kandev Session ID: {session_id}
 Use these IDs when a tool requires task_id or session_id.
 
+TASK REFERENCES:
+In chat, write `[Task title](/t/task-id)` using Kandev's exact task ID and known title. Escape Markdown punctuation.
+If the ID is unknown, use plain text. Do not guess an ID.
+A task reference does not authorize creating or changing a task.
+
 {builtin_package_section}
 
 Available tools:
-- ask_user_question_kandev: Ask the user one or more clarifying questions in a single call. Required: questions (1-4 items, each with prompt and 2-6 labeled options). Optional: context.
+{office_post_message_tool}- ask_user_question_kandev: Ask the user one or more clarifying questions in a single call. Required: questions (1-4 items, each with prompt and 2-6 labeled options). Optional: context.
 - create_task_plan_kandev: Save an implementation plan. This replaces existing content only with the current expected_version; use edit_task_plan_kandev for a local change or update_task_plan_kandev with mode="append" for a new section. Required: task_id, content. Optional: title, expected_version, allow_truncation.
 - get_task_plan_kandev: Retrieve the current task plan, including user edits and the current version. Optional: task_id, offset, limit, expected_version. Supply offset or limit for a bounded fragment; omit both for a full read. Ranges count Unicode code points. Continue with next_offset and the first page's version as expected_version; reconcile conflicts.
 - update_task_plan_kandev: Update the current task plan. Use mode="replace" with expected_version for the whole document, or mode="append" for a new section without reading first. Required: task_id, content. Optional: title, mode, expected_version, allow_truncation.

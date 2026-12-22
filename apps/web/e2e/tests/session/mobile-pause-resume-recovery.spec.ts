@@ -1,15 +1,52 @@
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { seedIdleSession } from "../../helpers/session";
 import { typeWhileBusy } from "../../helpers/type-while-busy";
 import { SessionPage } from "../../pages/session-page";
 
 test.describe("mobile: pause queue recovery", () => {
+  test("Escape from the focused composer cancels a running turn", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    const ws = watchWs(testPage);
+    await apiClient.saveUserSettings({ escape_cancels_agent: true });
+    await apiClient.updateWorkflowStep(seedData.startStepId, {
+      cancel_triggers_turn_complete: false,
+    });
+    const session = await seedIdleSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Mobile Escape cancels focused chat turn",
+    );
+
+    await session.sendMessageViaButton("/slow 8s");
+    await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+    await session.cancelAgentButton().focus();
+    await testPage.keyboard.press("Escape");
+    await dwell(testPage, 300, "negative-assertion", "Escape outside the composer must not cancel");
+    await expect(session.agentStatus()).toBeVisible();
+
+    const editor = session.activeChat().locator(".tiptap.ProseMirror:visible").first();
+    await editor.focus();
+    const cancelResponse = ws.waitForResponse("agent.cancel");
+    await editor.press("Escape");
+    await cancelResponse;
+    await expect(session.agentStatus()).not.toBeVisible();
+    await expect(session.idleInput()).toBeVisible();
+    await assertNoDocumentHorizontalOverflow(testPage);
+  });
+
   test("Cancel persists Auto-run OFF across reload and the switch resumes", async ({
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(90_000);
 
@@ -28,8 +65,12 @@ test.describe("mobile: pause queue recovery", () => {
     );
     const chat = session.activeChat();
 
-    await session.sendMessageViaButton("/slow 8s");
+    // Keep the active turn alive while this test creates and parks a queued prompt.
+    await session.sendMessageViaButton("/slow 30s");
     await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+    await expect(chat.getByText("Running slow response", { exact: false })).toBeVisible({
+      timeout: 30_000,
+    });
 
     const editor = chat.locator(".tiptap.ProseMirror");
     await typeWhileBusy(testPage, editor, "/e2e:simple-message");
@@ -46,6 +87,7 @@ test.describe("mobile: pause queue recovery", () => {
     await expect(chat.getByText("simple mock response", { exact: false }).nth(1)).not.toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage);
 
+    await backend.restart();
     await testPage.reload();
     await session.waitForLoad();
     await expect(chat.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
@@ -57,6 +99,10 @@ test.describe("mobile: pause queue recovery", () => {
 
     await expect(chat.getByTestId("queue-chip")).not.toBeVisible({ timeout: 30_000 });
     await session.expectChatResponseVisible("simple mock response", 1, { timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(
+      session.activeChat().getByText("simple mock response", { exact: false }),
+    ).toHaveCount(2);
   });
 
   test("a compact stalled notice remains touch-safe without expanding to full width", async ({

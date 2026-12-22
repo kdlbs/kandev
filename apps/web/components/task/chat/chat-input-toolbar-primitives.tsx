@@ -5,6 +5,7 @@ import {
   IconArrowUp,
   IconFileTextSpark,
   IconPaperclip,
+  IconPlayerStopFilled,
   IconPlayerPauseFilled,
 } from "@tabler/icons-react";
 
@@ -25,6 +26,7 @@ import { t } from "@/lib/i18n";
 import { useComposerActivity } from "./composer-disclosure";
 
 type SubmitButtonProps = {
+  standardPhone?: boolean;
   isAgentBusy: boolean;
   canCancelAgent?: boolean;
   sessionId: string | null;
@@ -69,6 +71,15 @@ function submitTooltipDescription(
   return undefined;
 }
 
+function mobileSubmitName(
+  presentation: PluginPresentation,
+  isAgentBusy: boolean,
+  planModeEnabled: boolean,
+) {
+  if (presentation !== "mobile") return undefined;
+  return submitTooltipDescription(isAgentBusy, planModeEnabled) ?? t("task:send");
+}
+
 function SendSubmitButton({
   isAgentBusy,
   sessionId,
@@ -100,11 +111,12 @@ function SendSubmitButton({
           size="icon"
           className={cn(
             presentation === "mobile"
-              ? "min-h-11 min-w-11 rounded-full cursor-pointer"
+              ? "phone-action min-h-11 min-w-11 rounded-full cursor-pointer"
               : "h-7 w-7 rounded-full cursor-pointer",
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
           )}
           disabled={isDisabled}
+          aria-label={mobileSubmitName(presentation, isAgentBusy, planModeEnabled)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onSubmit}
           data-testid="submit-message-button"
@@ -129,6 +141,7 @@ function SendSubmitButton({
 }
 
 export function SubmitButton({
+  standardPhone,
   isAgentBusy,
   canCancelAgent = false,
   sessionId,
@@ -145,6 +158,7 @@ export function SubmitButton({
   presentation = "desktop",
 }: SubmitButtonProps) {
   const { t } = useTranslation();
+  const StopIcon = standardPhone ? IconPlayerStopFilled : IconPlayerPauseFilled;
   const showSendButton = !isAgentBusy || hasContent;
   const storeApi = useAppStoreApi();
   const isCancelling = useAppStore((state) => {
@@ -174,7 +188,7 @@ export function SubmitButton({
   }, [onCancel, sessionId, storeApi]);
 
   return (
-    <div className="flex items-center gap-1">
+    <div className={cn("flex items-center", !standardPhone && "gap-1")}>
       {canCancelAgent && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -183,7 +197,7 @@ export function SubmitButton({
               variant="secondary"
               size="icon"
               className={cn(
-                presentation === "mobile" ? "min-h-11 min-w-11" : "h-7 w-7",
+                presentation === "mobile" ? "phone-action min-h-11 min-w-11" : "h-7 w-7",
                 "rounded-full cursor-pointer bg-destructive/10 text-destructive hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-70",
               )}
               onClick={handleCancelClick}
@@ -194,7 +208,7 @@ export function SubmitButton({
               {isCancelling ? (
                 <GridSpinner className="text-destructive" ariaLabel={t("task:cancelling")} />
               ) : (
-                <IconPlayerPauseFilled className="h-3.5 w-3.5" />
+                <StopIcon className="h-3.5 w-3.5" />
               )}
             </Button>
           </TooltipTrigger>
@@ -233,11 +247,12 @@ export function PlanToggleButton({
   onPlanModeChange: (enabled: boolean) => void;
   presentation?: "desktop" | "mobile";
 }) {
+  const { t } = useTranslation();
   const keyboardShortcuts = useAppStore((s) => s.userSettings.keyboardShortcuts);
-  const planModeShortcutLabel = formatShortcut(getShortcut("TOGGLE_PLAN_MODE", keyboardShortcuts));
+  const shortcut = formatShortcut(getShortcut("TOGGLE_PLAN_MODE", keyboardShortcuts));
   const tooltip = planModeAvailable
-    ? `Toggle plan mode (${planModeShortcutLabel}) - Agent collaborates on the plan without implementing changes`
-    : `Toggle plan layout (${planModeShortcutLabel}) - View and edit the plan (agent cannot read/write it without MCP)`;
+    ? t("task:planModeToggleTooltip", { shortcut })
+    : t("task:planLayoutToggleTooltip", { shortcut });
 
   return (
     <Tooltip>

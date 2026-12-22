@@ -46,6 +46,20 @@ type BuiltinPolicyService struct {
 	repo      BuiltinPolicyRepository
 	authorize BuiltinPolicyAuthorizer
 	taskScope BuiltinTaskScope
+	taskSaved func(string)
+}
+
+type automationTaskCreationContextKey struct{}
+
+// WithAutomationTaskCreation marks policy checks for a server-owned
+// automation task creation. The task service sets this only for its
+// internal AutomationStartOwned request path.
+func WithAutomationTaskCreation(ctx context.Context, runID string) context.Context {
+	actor := "automation"
+	if runID != "" {
+		actor = "automation-run:" + runID
+	}
+	return context.WithValue(ctx, automationTaskCreationContextKey{}, actor)
 }
 
 func NewBuiltinPolicyService(repo BuiltinPolicyRepository, authorize BuiltinPolicyAuthorizer, taskScope BuiltinTaskScope) *BuiltinPolicyService {
@@ -98,15 +112,29 @@ func (s *BuiltinPolicyService) UpdateTask(ctx context.Context, taskID string, ex
 			delete(preferences.Packages, id)
 		}
 	}
-	return s.repo.PutBuiltinTaskPreferences(ctx, preferences, expectedRevision, expectedPolicyRevision, surface)
+	snapshot, err := s.repo.PutBuiltinTaskPreferences(ctx, preferences, expectedRevision, expectedPolicyRevision, surface)
+	if err == nil && s.taskSaved != nil {
+		s.taskSaved(taskID)
+	}
+	return snapshot, err
 }
 
 func builtinHumanActor(ctx context.Context) (string, error) {
 	identity, identified := authn.IdentityFromContext(ctx)
 	_, agent := scope.PrincipalFromContext(ctx)
 	_, execution := streams.MCPExecutionContextFromContext(ctx)
-	if !identified || identity.UserID == "" || agent || execution || origin.IsTrustedExternalTransport(ctx) || origin.IsTrustedInternalCall(ctx) {
+	automationActor, automationCreation := ctx.Value(automationTaskCreationContextKey{}).(string)
+	if agent || execution || origin.IsTrustedExternalTransport(ctx) || origin.IsTrustedInternalCall(ctx) {
 		return "", ErrBuiltinHumanRequired
+	}
+	if !identified || identity.UserID == "" {
+		if automationCreation {
+			return automationActor, nil
+		}
+		return "", ErrBuiltinHumanRequired
+	}
+	if automationCreation && identity.Synthetic {
+		return automationActor, nil
 	}
 	return identity.UserID, nil
 }
@@ -117,3 +145,11 @@ func (s *BuiltinPolicyService) authorizeWorkspace(ctx context.Context, workspace
 	}
 	return s.authorize(ctx, workspaceID, requested)
 }
+
+// SetTaskSavedCallback installs the coalesced application wake after commit.
+func (s *BuiltinPolicyService) SetTaskSavedCallback(callback func(string)) { s.taskSaved = callback }
+
+// BuiltinHumanActor is the management boundary for explicit application Retry.
+func BuiltinHumanActor(ctx context.Context) (string, error) { return builtinHumanActor(ctx) }
+
+var ErrBuiltinApplicationConflict = errors.New("built-in MCP application request changed")

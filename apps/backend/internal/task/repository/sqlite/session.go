@@ -49,7 +49,7 @@ func (r *Repository) CreateTurn(ctx context.Context, turn *models.Turn) error {
 func (r *Repository) CreateTurnWithStepStamp(ctx context.Context, turn *models.Turn) (bool, error) {
 	stampTurnDefaults(turn)
 
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, r.insertTurnWithSessionLock(ctx, turn)
 	}
@@ -123,9 +123,9 @@ func stampTurnDefaults(turn *models.Turn) {
 	turn.UpdatedAt = now
 }
 
-// insertTurnRow inserts turn's row via execer, which is either r.db (a plain,
-// non-transactional insert) or a *sql.Tx (participating in the caller's
-// transaction). A new turn is session activity, so the same statement batch
+// insertTurnRow inserts the turn in the caller's transaction. With retention
+// enabled, execer must be a *sqlx.Tx so the usage binding and turn commit or
+// roll back together. A new turn is session activity, so the same statement batch
 // also refreshes task_sessions.updated_at: the session reconciliation sweep
 // measures event silence from that row (and the newest message), and a turn
 // dispatched without a user message (auto-start, workflow on_enter) must
@@ -133,6 +133,15 @@ func stampTurnDefaults(turn *models.Turn) {
 func (r *Repository) insertTurnRow(ctx context.Context, execer taskSessionExecutor, turn *models.Turn) error {
 	if err := r.authorizeManualCreation(ctx, execer, "turn", turn.ID, turn.TaskID); err != nil {
 		return err
+	}
+	if r.usageHistoryRetainer != nil && r.usageHistoryIsEnabled() {
+		tx, ok := execer.(*sqlx.Tx)
+		if !ok {
+			return fmt.Errorf("retained turn binding requires the turn transaction")
+		}
+		if err := r.bindTurnUsageTx(ctx, tx, turn); err != nil {
+			return err
+		}
 	}
 	metadataJSON := "{}"
 	if turn.Metadata != nil {
@@ -144,9 +153,9 @@ func (r *Repository) insertTurnRow(ctx context.Context, execer taskSessionExecut
 	}
 
 	if _, err := execer.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO task_session_turns (id, task_session_id, task_id, execution_profile_id, route_generation, started_at, completed_at, metadata, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), turn.ID, turn.TaskSessionID, turn.TaskID, turn.ExecutionProfileID, turn.RouteGeneration, turn.StartedAt, turn.CompletedAt, metadataJSON, turn.CreatedAt, turn.UpdatedAt); err != nil {
+		INSERT INTO task_session_turns (id, task_session_id, task_id, execution_profile_id, route_generation, usage_binding_id, started_at, completed_at, metadata, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), turn.ID, turn.TaskSessionID, turn.TaskID, turn.ExecutionProfileID, turn.RouteGeneration, turn.UsageBindingID, turn.StartedAt, turn.CompletedAt, metadataJSON, turn.CreatedAt, turn.UpdatedAt); err != nil {
 		return err
 	}
 	if err := r.clearManualCreation(ctx, execer, "turn", turn.ID, turn.TaskID); err != nil {
@@ -225,7 +234,7 @@ func scanTurn(scanner turnScanner) (*models.Turn, error) {
 	turn := &models.Turn{}
 	var metadataJSON string
 	var completedAt sql.NullTime
-	err := scanner.Scan(&turn.ID, &turn.TaskSessionID, &turn.TaskID, &turn.ExecutionProfileID, &turn.RouteGeneration, &turn.StartedAt, &completedAt, &metadataJSON, &turn.CreatedAt, &turn.UpdatedAt)
+	err := scanner.Scan(&turn.ID, &turn.TaskSessionID, &turn.TaskID, &turn.ExecutionProfileID, &turn.RouteGeneration, &turn.UsageBindingID, &turn.StartedAt, &completedAt, &metadataJSON, &turn.CreatedAt, &turn.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +256,7 @@ func scanTurnRow(row *sql.Row) (*models.Turn, error) {
 // GetTurn retrieves a turn by ID
 func (r *Repository) GetTurn(ctx context.Context, id string) (*models.Turn, error) {
 	row := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, started_at, completed_at, metadata, created_at, updated_at
+		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, usage_binding_id, started_at, completed_at, metadata, created_at, updated_at
 		FROM task_session_turns WHERE id = ?
 	`), id)
 	return scanTurnRow(row)
@@ -260,7 +269,7 @@ func (r *Repository) GetTurn(ctx context.Context, id string) (*models.Turn, erro
 func (r *Repository) GetActiveTurnBySessionID(ctx context.Context, sessionID string) (*models.Turn, error) {
 	predicate, orderBy := currentTurnAuthority(r.ro.DriverName(), "turn_row")
 	query := fmt.Sprintf(`
-		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, started_at, completed_at, metadata, created_at, updated_at
+		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, usage_binding_id, started_at, completed_at, metadata, created_at, updated_at
 		FROM task_session_turns turn_row
 		WHERE turn_row.task_session_id = ?
 		  AND turn_row.completed_at IS NULL
@@ -469,7 +478,7 @@ func (r *Repository) AbandonTurn(ctx context.Context, id string) error {
 // for the session, or nil when the session has no turns.
 func (r *Repository) GetLatestTurnBySessionID(ctx context.Context, sessionID string) (*models.Turn, error) {
 	query := fmt.Sprintf(`
-		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, started_at, completed_at, metadata, created_at, updated_at
+		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, usage_binding_id, started_at, completed_at, metadata, created_at, updated_at
 		FROM task_session_turns turn_row
 		WHERE turn_row.task_session_id = ? AND %s
 		ORDER BY turn_row.started_at DESC, turn_row.created_at DESC, turn_row.id DESC
@@ -510,7 +519,7 @@ func (r *Repository) ListTurnsBySession(ctx context.Context, sessionID string) (
 	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListTurnsBySession")
 	defer span.End()
 	query := fmt.Sprintf(`
-		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, started_at, completed_at, metadata, created_at, updated_at
+		SELECT id, task_session_id, task_id, execution_profile_id, route_generation, usage_binding_id, started_at, completed_at, metadata, created_at, updated_at
 		FROM task_session_turns turn_row
 		WHERE turn_row.task_session_id = ? AND %s
 		ORDER BY turn_row.started_at ASC, turn_row.created_at ASC, turn_row.id ASC
@@ -535,6 +544,22 @@ func (r *Repository) ListTurnsBySession(ctx context.Context, sessionID string) (
 	return result, nil
 }
 
+// taskSessionAgentWorkspaceSelect projects the confirmed native workspace from
+// the current incarnation's latest committed harness generation. The raw
+// task_sessions.workspace_path column is mutable and can be overwritten with
+// the effective environment root, so it is not durable evidence of the
+// agent's checkout. The correlated subquery reuses the existing
+// (session_id, incarnation_id, generation DESC) index and stays portable
+// across SQLite and PostgreSQL.
+const taskSessionAgentWorkspaceSelect = `COALESCE((
+		SELECT NULLIF(hg.current_workspace, '')
+		FROM harness_session_generations hg
+		WHERE hg.session_id = ts.id
+		  AND hg.incarnation_id = COALESCE(NULLIF(ts.queue_incarnation_id, ''), ts.id)
+		ORDER BY hg.generation DESC
+		LIMIT 1
+	), '')`
+
 // taskSessionSelectCols is the column list used by every SELECT that scans
 // into a *models.TaskSession via scanTaskSession / scanTaskSessionRow. Centralised
 // so columns can be added in one place. Order MUST match the scan helpers.
@@ -549,21 +574,24 @@ func (r *Repository) ListTurnsBySession(ctx context.Context, sessionID string) (
 // shallow profile) and office (FK to a per-workspace rich profile) sessions —
 // the two column names that used to live here have collapsed into one.
 const taskSessionSelectCols = `ts.id, ts.task_id, ts.queue_incarnation_id,
-	COALESCE(er.agent_execution_id, ''), COALESCE(er.container_id, ''),
-	ts.agent_profile_id, ts.execution_profile_id, ts.route_generation, ts.route_state, ts.route_reason, ts.downstream_acp_session_id,
-	ts.executor_id, ts.executor_profile_id, ts.environment_id,
+	COALESCE(er.agent_execution_id, ''), COALESCE(er.container_id, ''), COALESCE(er.runtime, ''),
+	ts.agent_profile_id, ts.execution_profile_id, ts.route_generation, ts.route_state, ts.route_reason, ts.downstream_acp_session_id, ts.state_layout,
+	ts.executor_id, ts.executor_profile_id, COALESCE(ep.name, ''), ts.environment_id,
 	ts.repository_id, ts.base_branch, ts.base_commit_sha,
 	COALESCE(NULLIF(te.workspace_path, ''), ts.workspace_path),
+	` + taskSessionAgentWorkspaceSelect + `,
 	ts.agent_profile_snapshot, ts.executor_snapshot, ts.environment_snapshot, ts.repository_snapshot,
 	ts.state, ts.error_message, ts.metadata, ts.started_at, ts.completed_at, ts.updated_at,
 	ts.is_primary, ts.review_status, ts.is_passthrough, ts.task_environment_id, ts.name, ts.last_read_message_id,
-	ts.cost_subcents, ts.tokens_in, ts.tokens_cached_in, ts.tokens_out, ts.executor_actor_user_id`
+	ts.copilot_managed_plugins_warning_at,
+	ts.cost_subcents, ts.tokens_in, ts.tokens_cached_in, ts.tokens_out, ts.executor_actor_user_id, ts.admitted_execution_grade, ts.admitted_execution_grade_known`
 
 // taskSessionFromClause is the FROM clause that pairs with taskSessionSelectCols.
 // Always reference task_sessions as `ts` and executors_running as `er` in WHERE/ORDER.
 const taskSessionFromClause = `FROM task_sessions ts
 	LEFT JOIN executors_running er ON er.session_id = ts.id
-	LEFT JOIN task_environments te ON te.id = ts.task_environment_id`
+	LEFT JOIN task_environments te ON te.id = ts.task_environment_id
+	LEFT JOIN executor_profiles ep ON ep.id = ts.executor_profile_id`
 
 // Task Session operations
 
@@ -619,6 +647,9 @@ func (r *Repository) createTaskSessionWithInitialRuntimeSeed(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := r.admitWorkflowAllocationTx(ctx, tx, session.TaskID, route); err != nil {
+		return err
+	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, session.TaskID); err != nil {
 		return err
 	}
@@ -648,6 +679,9 @@ func (r *Repository) CreateTaskSessionWithWorkflowSessionRoute(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.admitWorkflowAllocationTx(ctx, tx, session.TaskID, route); err != nil {
+		return err
+	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, session.TaskID); err != nil {
 		return err
 	}
@@ -713,28 +747,24 @@ func (r *Repository) createTaskSessionWithWorkspaceBinding(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.admitWorkflowAllocationTx(ctx, tx, session.TaskID, route); err != nil {
+		return err
+	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, session.TaskID); err != nil {
 		return err
 	}
 
-	var envID, status, materializationSessionID string
+	var envID, status, materializationSessionID, preparationRoot string
 	var claimUpdatedAt time.Time
 	if err := r.lockTaskMaterializationForBindingTx(ctx, tx, session.TaskID); err != nil {
 		return err
 	}
 	err = tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT id, status, materialization_session_id, updated_at FROM task_environments WHERE task_id = ?
-	`), session.TaskID).Scan(&envID, &status, &materializationSessionID, &claimUpdatedAt)
+		SELECT id, status, materialization_session_id, updated_at, COALESCE(worktree_preparation_root, '') FROM task_environments WHERE task_id = ? AND retired_at IS NULL
+	`), session.TaskID).Scan(&envID, &status, &materializationSessionID, &claimUpdatedAt, &preparationRoot)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		if candidate.ID == "" {
-			candidate.ID = uuid.New().String()
-		}
-		candidate.Status = models.TaskEnvironmentStatusCreating
-		candidate.MaterializationSessionID = session.ID
-		candidate.CreatedAt = r.nowUTC()
-		candidate.UpdatedAt = candidate.CreatedAt
-		if err := r.insertCreatingWorkspaceEnvironment(ctx, tx, candidate); err != nil {
+		if err := r.reserveInitialWorkspaceEnvironmentTx(ctx, tx, candidate, session.ID); err != nil {
 			return err
 		}
 		session.TaskEnvironmentID = candidate.ID
@@ -745,23 +775,19 @@ func (r *Repository) createTaskSessionWithWorkspaceBinding(
 		if err != nil {
 			return err
 		}
-		if outcome == materializationClaimFailed {
-			if err := tx.Commit(); err != nil {
-				return fmt.Errorf("persist abandoned workspace materialization failure: %w", err)
-			}
-			return fmt.Errorf("%w: the initial workspace materialization did not complete", models.ErrWorkspaceReuseUnsafe)
+		selected, err := r.selectSettledInitialWorkspaceTx(ctx, tx, outcome, preparationRoot, envID, session.ID, candidate)
+		if err != nil {
+			return err
 		}
-		if outcome != materializationClaimTakenOver {
-			return &models.WorkspacePreparingError{EnvironmentID: envID, Reason: "retry after the initial workspace launch completes"}
-		}
-		session.TaskEnvironmentID = envID
+		session.TaskEnvironmentID = selected
 	case models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusReady || models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusStopped:
 		session.TaskEnvironmentID = envID
 	case models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusFailed:
-		if err := r.reelectFailedWorkspaceMaterializationTx(ctx, tx, envID, session.ID); err != nil {
+		selected, err := r.bindFailedWorkspaceEnvironmentTx(ctx, tx, envID, session.ID, candidate)
+		if err != nil {
 			return err
 		}
-		session.TaskEnvironmentID = envID
+		session.TaskEnvironmentID = selected
 	default:
 		return fmt.Errorf("%w: existing task environment is not attachable", models.ErrWorkspaceReuseUnsafe)
 	}
@@ -832,8 +858,16 @@ func (r *Repository) createTaskSessionWithSharedGroupWorkspaceBinding(
 	if err := r.lockSharedMaterializationTasksTx(ctx, tx, groupID, session.TaskID); err != nil {
 		return err
 	}
+	if err := r.admitWorkflowAllocationTx(ctx, tx, session.TaskID, route); err != nil {
+		return err
+	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, session.TaskID); err != nil {
 		return err
+	}
+	if bound, err := r.bindExistingTaskWorkspaceForSessionTx(ctx, tx, session, candidate.ExecutorType, route); err != nil {
+		return err
+	} else if bound {
+		return nil
 	}
 
 	if candidate.ID == "" {
@@ -892,7 +926,8 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 	groupID string,
 	route *models.WorkflowSessionRoute,
 ) error {
-	var environmentID, status, materializationSessionID, ownerID, executorType string
+	var environmentID, status, materializationSessionID, ownerID string
+	var environment models.TaskEnvironment
 	var claimUpdatedAt sql.NullTime
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT materialized_environment_id FROM task_workspace_groups WHERE id = ?
@@ -904,20 +939,48 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 	}
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT COALESCE(e.id, ''), COALESCE(e.status, ''), COALESCE(e.materialization_session_id, ''), e.updated_at,
-		       COALESCE(e.task_id, ''), COALESCE(e.executor_type, '')
+	       COALESCE(e.task_id, ''), COALESCE(e.executor_type, ''), COALESCE(e.executor_id, ''),
+	       COALESCE(e.executor_profile_id, ''), COALESCE(e.container_id, ''),
+	       COALESCE(e.container_bootstrap_nonce_secret_id, ''),
+	       COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sandbox_id, '')
 		FROM task_workspace_groups g
 		JOIN task_workspace_group_members m
 		  ON m.workspace_group_id = g.id AND m.task_id = ? AND m.released_at IS NULL
-		LEFT JOIN task_environments e ON e.id = g.materialized_environment_id
+		LEFT JOIN task_environments e ON e.id = g.materialized_environment_id AND e.retired_at IS NULL
 		WHERE g.id = ?
-	`), session.TaskID, groupID).Scan(&environmentID, &status, &materializationSessionID, &claimUpdatedAt, &ownerID, &executorType)
+	`), session.TaskID, groupID).Scan(
+		&environmentID, &status, &materializationSessionID, &claimUpdatedAt, &ownerID,
+		&environment.ExecutorType, &environment.ExecutorID, &environment.ExecutorProfileID,
+		&environment.ContainerID, &environment.ContainerBootstrapNonceSecretID,
+		&environment.ContainerControlAuthTokenSecretID, &environment.SandboxID,
+	)
 	if errors.Is(err, sql.ErrNoRows) || environmentID == "" {
 		return fmt.Errorf("%w: shared workspace group is unavailable", models.ErrWorkspaceReuseUnsafe)
 	}
 	if err != nil {
 		return fmt.Errorf("load shared workspace environment: %w", err)
 	}
-	if err := validateSharedWorkspaceExecutor(session.TaskID, ownerID, executorType, requestedExecutorType); err != nil {
+	executorType, known := environment.EffectiveExecutorType()
+	if !known {
+		return fmt.Errorf("%w: shared workspace executor could not be verified", models.ErrWorkspaceReuseUnsafe)
+	}
+	if eligibleSharedGroupExecutorTransition(session.TaskID, ownerID, string(executorType), requestedExecutorType) {
+		if err := r.validateSharedGroupTransitionOwnerTx(ctx, tx, ownerID); err != nil {
+			return err
+		}
+		session.TaskEnvironmentID = environmentID
+		if err := r.applyInitialRuntimeSeedTx(ctx, tx, session); err != nil {
+			return err
+		}
+		if err := r.createTaskSession(ctx, tx, session); err != nil {
+			return err
+		}
+		if err := r.persistWorkflowSessionRouteTx(ctx, tx, session.TaskID, session.ID, route); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if err := validateSharedWorkspaceExecutor(session.TaskID, ownerID, string(executorType), requestedExecutorType); err != nil {
 		return err
 	}
 	switch models.TaskEnvironmentStatus(status) {
@@ -961,10 +1024,201 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 	return tx.Commit()
 }
 
+func (r *Repository) bindExistingTaskWorkspaceForSessionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	session *models.TaskSession,
+	requestedExecutorType string,
+	route *models.WorkflowSessionRoute,
+) (bool, error) {
+	workspace, err := r.loadCanonicalTaskWorkspaceForSessionTx(ctx, tx, session.TaskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	workspaceExecutorType, known := workspace.effectiveExecutorType()
+	if !known {
+		return false, fmt.Errorf("%w: canonical task environment executor could not be verified", models.ErrWorkspaceReuseUnsafe)
+	}
+	if requestedExecutorType != "" && string(workspaceExecutorType) != requestedExecutorType {
+		return false, fmt.Errorf("%w: canonical task environment uses executor %q; selected executor is %q",
+			models.ErrWorkspaceExecutorMismatch, workspaceExecutorType, requestedExecutorType)
+	}
+	if err := r.prepareCanonicalTaskWorkspaceForSessionTx(ctx, tx, workspace, session.ID); err != nil {
+		return false, err
+	}
+	session.TaskEnvironmentID = workspace.ID
+	if err := r.persistCanonicalTaskWorkspaceSessionTx(ctx, tx, session, route); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+type canonicalTaskWorkspace struct {
+	ID                                string
+	ExecutorType                      string
+	ExecutorID                        string
+	ExecutorProfileID                 string
+	ContainerID                       string
+	ContainerBootstrapNonceSecretID   string
+	ContainerControlAuthTokenSecretID string
+	SandboxID                         string
+	Status                            string
+	MaterializerID                    string
+	ClaimUpdatedAt                    sql.NullTime
+}
+
+func (workspace *canonicalTaskWorkspace) effectiveExecutorType() (models.ExecutorType, bool) {
+	return (&models.TaskEnvironment{
+		ExecutorType: workspace.ExecutorType, ExecutorID: workspace.ExecutorID,
+		ExecutorProfileID: workspace.ExecutorProfileID, ContainerID: workspace.ContainerID,
+		ContainerBootstrapNonceSecretID:   workspace.ContainerBootstrapNonceSecretID,
+		ContainerControlAuthTokenSecretID: workspace.ContainerControlAuthTokenSecretID,
+		SandboxID:                         workspace.SandboxID,
+	}).EffectiveExecutorType()
+}
+
+func (r *Repository) loadCanonicalTaskWorkspaceForSessionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	taskID string,
+) (*canonicalTaskWorkspace, error) {
+	workspace := &canonicalTaskWorkspace{}
+	err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT id, executor_type, executor_id, executor_profile_id,
+			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
+			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			status, COALESCE(materialization_session_id, ''), updated_at
+		FROM task_environments WHERE task_id = ? AND retired_at IS NULL
+	`), taskID).Scan(
+		&workspace.ID, &workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
+		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, workspace.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT executor_type, executor_id, executor_profile_id,
+			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
+			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			status, COALESCE(materialization_session_id, ''), updated_at
+		FROM task_environments WHERE id = ? AND retired_at IS NULL
+	`), workspace.ID).Scan(
+		&workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
+		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
+	); err != nil {
+		return nil, fmt.Errorf("reload canonical task workspace: %w", err)
+	}
+	return workspace, nil
+}
+
+func (r *Repository) prepareCanonicalTaskWorkspaceForSessionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	workspace *canonicalTaskWorkspace,
+	sessionID string,
+) error {
+	switch models.TaskEnvironmentStatus(workspace.Status) {
+	case models.TaskEnvironmentStatusCreating:
+		if workspace.MaterializerID == sessionID {
+			return nil
+		}
+		return r.takeOverCanonicalTaskWorkspaceClaimTx(ctx, tx, workspace, sessionID)
+	case models.TaskEnvironmentStatusFailed:
+		return r.reelectFailedWorkspaceMaterializationTx(ctx, tx, workspace.ID, sessionID)
+	case models.TaskEnvironmentStatusReady, models.TaskEnvironmentStatusStopped:
+		return nil
+	default:
+		return fmt.Errorf("%w: canonical task workspace is not attachable", models.ErrWorkspaceReuseUnsafe)
+	}
+}
+
+func (r *Repository) takeOverCanonicalTaskWorkspaceClaimTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	workspace *canonicalTaskWorkspace,
+	sessionID string,
+) error {
+	outcome, err := r.settleWorkspaceMaterializationClaim(
+		ctx, tx, workspace.ID, workspace.MaterializerID, workspace.ClaimUpdatedAt.Time, sessionID,
+	)
+	if err != nil {
+		return err
+	}
+	switch outcome {
+	case materializationClaimFailed:
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("persist abandoned task workspace failure: %w", err)
+		}
+		return fmt.Errorf("%w: abandoned task workspace materialization had physical resources", models.ErrWorkspaceReuseUnsafe)
+	case materializationClaimTakenOver:
+		return nil
+	default:
+		return &models.WorkspacePreparingError{EnvironmentID: workspace.ID, Reason: "retry after the task workspace launch completes"}
+	}
+}
+
+func (r *Repository) persistCanonicalTaskWorkspaceSessionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	session *models.TaskSession,
+	route *models.WorkflowSessionRoute,
+) error {
+	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, session.TaskEnvironmentID); err != nil {
+		return err
+	}
+	if err := r.applyInitialRuntimeSeedTx(ctx, tx, session); err != nil {
+		return err
+	}
+	if err := r.createTaskSession(ctx, tx, session); err != nil {
+		return err
+	}
+	if err := r.persistWorkflowSessionRouteTx(ctx, tx, session.TaskID, session.ID, route); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func eligibleSharedGroupExecutorTransition(taskID, ownerID, currentExecutorType, requestedExecutorType string) bool {
+	return taskID != "" && ownerID != "" && ownerID != taskID && currentExecutorType != "" &&
+		requestedExecutorType != "" && currentExecutorType != string(models.ExecutorTypeKubernetes) &&
+		requestedExecutorType != string(models.ExecutorTypeKubernetes) &&
+		currentExecutorType != requestedExecutorType
+}
+
+func (r *Repository) validateSharedGroupTransitionOwnerTx(ctx context.Context, tx *sqlx.Tx, ownerID string) error {
+	var archivedAt sql.NullTime
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT archived_at FROM tasks WHERE id = ?`), ownerID).Scan(&archivedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: shared workspace owner %s could not be verified", models.ErrWorkspaceReuseUnsafe, ownerID)
+		}
+		return fmt.Errorf("load shared workspace owner: %w", err)
+	}
+	if archivedAt.Valid {
+		return fmt.Errorf("%w: shared workspace owner %s is archived", models.ErrWorkspaceReuseUnsafe, ownerID)
+	}
+	return nil
+}
+
 // The elected environment can change after preflight. Ownership and executor
 // compatibility must hold before binding or electing a replacement materializer.
 func validateSharedWorkspaceExecutor(taskID, ownerID, executorType, requestedExecutorType string) error {
-	if executorType != "" && executorType != requestedExecutorType {
+	if ownerID == "" || executorType == "" {
+		return fmt.Errorf("%w: shared workspace owner or executor could not be verified", models.ErrWorkspaceReuseUnsafe)
+	}
+	if executorType != requestedExecutorType {
 		return fmt.Errorf("%w: shared workspace executor does not match the selected executor", models.ErrWorkspaceReuseUnsafe)
 	}
 	if requestedExecutorType == string(models.ExecutorTypeKubernetes) && ownerID != taskID {
@@ -1139,6 +1393,7 @@ func (r *Repository) applyInitialRuntimeSeedTx(ctx context.Context, tx *sqlx.Tx,
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == session.AgentProfileID {
 			session.Metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
+			session.Metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 		}
 	} else if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -1278,6 +1533,28 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 	if session.State == "" {
 		session.State = models.TaskSessionStateCreated
 	}
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	terminal := session.State == models.TaskSessionStateCompleted ||
+		session.State == models.TaskSessionStateFailed ||
+		session.State == models.TaskSessionStateCancelled
+	if !session.IsPassthrough && !terminal {
+		if _, exists := session.Metadata[models.SessionMetaKeyStartingConfigCapturePending]; !exists {
+			session.Metadata[models.SessionMetaKeyStartingConfigCapturePending] = true
+		}
+		if _, recorded := session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID]; !recorded && session.TaskID != "" {
+			var workflowStepID string
+			if err := exec.QueryRowContext(ctx, r.db.Rebind(
+				`SELECT COALESCE(workflow_step_id, '') FROM tasks WHERE id = ?`,
+			), session.TaskID).Scan(&workflowStepID); err == nil && workflowStepID != "" {
+				session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID] = workflowStepID
+			}
+		}
+	}
+	// A new row always carries an explicit layout value, even when it is empty.
+	// SQL NULL is reserved for historical rows that predate the column.
+	session.StateLayoutKnown = true
 	if tx, ok := exec.(*sqlx.Tx); ok {
 		if err := r.verifyTaskRunnerResolutionTx(ctx, tx, session); err != nil {
 			return err
@@ -1335,12 +1612,13 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 			repository_id, base_branch, base_commit_sha, workspace_path,
 			agent_profile_snapshot, executor_snapshot, environment_snapshot, repository_snapshot,
 			state, error_message, metadata, started_at, completed_at, updated_at,
-			is_primary, review_status, is_passthrough, task_environment_id, name, executor_actor_user_id
+			is_primary, review_status, is_passthrough, task_environment_id, name, executor_actor_user_id, admitted_execution_grade, admitted_execution_grade_known,
+			state_layout
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?
+			?, ?, ?, ?, ?
 		)
 	`), session.ID, session.TaskID, session.QueueIncarnationID, agentProfileID,
 		session.ExecutionProfileID, session.RouteGeneration, session.RouteState, session.RouteReason, session.DownstreamACPSessionID,
@@ -1349,12 +1627,26 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 		string(session.State), session.ErrorMessage, string(metadataJSON),
 		session.StartedAt, session.CompletedAt, session.UpdatedAt,
 		dialect.BoolToInt(session.IsPrimary), session.ReviewStatus,
-		dialect.BoolToInt(session.IsPassthrough), session.TaskEnvironmentID, session.Name, session.ExecutorActorUserID)
+		dialect.BoolToInt(session.IsPassthrough), session.TaskEnvironmentID, session.Name, session.ExecutorActorUserID, session.AdmittedExecutionGrade, dialect.BoolToInt(session.AdmittedExecutionGradeKnown),
+		stateLayoutInsertValue(session))
 
 	if err != nil {
 		return err
 	}
+	if err := r.captureUsageCollectionSessionTx(ctx, exec, session.TaskID, session.ID); err != nil {
+		return err
+	}
 	return r.clearManualCreation(ctx, exec, "session", session.ID, session.TaskID)
+}
+
+// stateLayoutInsertValue writes an explicit empty value for every newly
+// created session. SQL NULL is reserved for rows that predate the column and
+// is produced only by migrations, never by the insert path.
+func stateLayoutInsertValue(session *models.TaskSession) interface{} {
+	if session == nil {
+		return ""
+	}
+	return string(session.StateLayout)
 }
 
 // electInitialSessionPrimaryTx resolves an election-if-missing request under
@@ -1605,17 +1897,22 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	var agentProfileID sql.NullString
 	var name sql.NullString
 	var lastReadMessageID sql.NullString
+	var copilotManagedPluginsWarningAt sql.NullTime
+	var stateLayout sql.NullString
+	var executorProfileName string
 
 	err := row.Scan(
 		&session.ID, &session.TaskID, &session.QueueIncarnationID,
-		&session.AgentExecutionID, &session.ContainerID, &agentProfileID,
-		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID,
-		&session.ExecutorID, &session.ExecutorProfileID, &session.EnvironmentID,
+		&session.AgentExecutionID, &session.ContainerID, &session.ExecutionRuntime, &agentProfileID,
+		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID, &stateLayout,
+		&session.ExecutorID, &session.ExecutorProfileID, &executorProfileName, &session.EnvironmentID,
 		&session.RepositoryID, &session.BaseBranch, &session.BaseCommitSHA, &session.WorkspacePath,
+		&session.AgentWorkspacePath,
 		&agentProfileSnapshotJSON, &executorSnapshotJSON, &environmentSnapshotJSON, &repositorySnapshotJSON,
 		&state, &session.ErrorMessage, &metadataJSON, &session.StartedAt, &completedAt, &session.UpdatedAt,
 		&isPrimary, &reviewStatus, &isPassthrough, &session.TaskEnvironmentID, &name, &lastReadMessageID,
-		&session.CostSubcents, &session.TokensIn, &session.TokensCachedIn, &session.TokensOut, &session.ExecutorActorUserID,
+		&copilotManagedPluginsWarningAt,
+		&session.CostSubcents, &session.TokensIn, &session.TokensCachedIn, &session.TokensOut, &session.ExecutorActorUserID, &session.AdmittedExecutionGrade, &session.AdmittedExecutionGradeKnown,
 	)
 
 	if err == sql.ErrNoRows {
@@ -1628,6 +1925,10 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	session.State = models.TaskSessionState(state)
 	session.IsPrimary = isPrimary == 1
 	session.IsPassthrough = isPassthrough == 1
+	if stateLayout.Valid {
+		session.StateLayout = models.TaskSessionStateLayout(stateLayout.String)
+		session.StateLayoutKnown = true
+	}
 	if reviewStatus.Valid {
 		session.ReviewStatus = models.ReviewStatus(reviewStatus.String)
 	}
@@ -1639,6 +1940,9 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	}
 	if lastReadMessageID.Valid {
 		session.LastReadMessageID = lastReadMessageID.String
+	}
+	if copilotManagedPluginsWarningAt.Valid {
+		session.CopilotManagedPluginsWarningAt = &copilotManagedPluginsWarningAt.Time
 	}
 	if completedAt.Valid {
 		session.CompletedAt = &completedAt.Time
@@ -1658,6 +1962,7 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	if err := unmarshalSessionJSON(repositorySnapshotJSON, &session.RepositorySnapshot, "repository snapshot"); err != nil {
 		return nil, err
 	}
+	setSessionExecutorProfileName(session, executorProfileName)
 
 	worktrees, err := r.ListTaskSessionWorktrees(ctx, session.ID)
 	if err != nil {
@@ -2112,12 +2417,28 @@ func (r *Repository) UpdateTaskSessionIfCurrentStateWithStartAttempt(
 	expected models.TaskSessionState,
 	attemptID string,
 ) (bool, error) {
-	if attemptID == "" {
-		return false, nil
+	return r.UpdateTaskSessionIfCurrentStateForLaunch(ctx, session, expected, attemptID)
+}
+
+// UpdateTaskSessionIfCurrentStateForLaunch atomically persists launch state,
+// its optional startup attempt, and the parking stamp observed by the launch.
+// A newer park for this session prevents the stale launch from committing.
+func (r *Repository) UpdateTaskSessionIfCurrentStateForLaunch(
+	ctx context.Context,
+	session *models.TaskSession,
+	expected models.TaskSessionState,
+	attemptID string,
+) (bool, error) {
+	if session == nil {
+		return false, fmt.Errorf("session is required for launch state update")
 	}
-	payload, err := json.Marshal(attemptID)
-	if err != nil {
-		return false, fmt.Errorf("serialize start attempt identity: %w", err)
+	var payload string
+	if attemptID != "" {
+		encoded, err := json.Marshal(attemptID)
+		if err != nil {
+			return false, fmt.Errorf("serialize start attempt identity: %w", err)
+		}
+		payload = string(encoded)
 	}
 	session.UpdatedAt = r.nowUTC()
 	tx, err := r.db.BeginTxx(ctx, nil)
@@ -2125,21 +2446,84 @@ func (r *Repository) UpdateTaskSessionIfCurrentStateWithStartAttempt(
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	changed, err := r.updateTaskSessionWithStateGuard(ctx, tx, session, &expected)
+	expectedParkingStamp := models.WorkflowParkingSourceStamp(session)
+	changed, err := r.updateTaskSessionWithSnapshotGuard(
+		ctx, tx, session, &expected, nil, &expectedParkingStamp,
+	)
 	if err != nil || !changed {
 		return changed, err
 	}
-	result, err := tx.ExecContext(
-		ctx,
-		r.db.Rebind(metadataKeyUpdateQuery("task_sessions", r.db.DriverName())),
-		metadataKeyUpdateArgs(
-			r.db.DriverName(),
-			models.SessionMetaKeyAgentStartAttemptID,
-			string(payload),
-			session.UpdatedAt,
-			session.ID,
-		)...,
+	if attemptID != "" {
+		result, err := tx.ExecContext(
+			ctx,
+			r.db.Rebind(metadataKeyUpdateQuery("task_sessions", r.db.DriverName())),
+			metadataKeyUpdateArgs(
+				r.db.DriverName(),
+				models.SessionMetaKeyAgentStartAttemptID,
+				payload,
+				session.UpdatedAt,
+				session.ID,
+			)...,
+		)
+		if err != nil {
+			return false, err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return false, err
+		}
+		if rows == 0 {
+			return false, fmt.Errorf("agent session not found: %s", session.ID)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if attemptID != "" {
+		if session.Metadata == nil {
+			session.Metadata = make(map[string]interface{})
+		}
+		session.Metadata[models.SessionMetaKeyAgentStartAttemptID] = attemptID
+	}
+	return true, nil
+}
+
+// UpdateTaskSessionAgentStartAttemptIfCurrentStateForLaunch stores only the
+// process-attempt identity while the session state and parking stamp still
+// match the launch snapshot. The launch request can carry a newly allocated
+// environment ID before its task_environments row exists, so this ownership
+// claim must not persist the rest of the in-memory session.
+func (r *Repository) UpdateTaskSessionAgentStartAttemptIfCurrentStateForLaunch(
+	ctx context.Context,
+	session *models.TaskSession,
+	expected models.TaskSessionState,
+	attemptID string,
+) (bool, error) {
+	if session == nil {
+		return false, fmt.Errorf("session is required for start attempt claim")
+	}
+	if attemptID == "" {
+		return false, fmt.Errorf("start attempt identity is required")
+	}
+	payload, err := json.Marshal(attemptID)
+	if err != nil {
+		return false, fmt.Errorf("serialize start attempt identity: %w", err)
+	}
+
+	sourceSessionID := "COALESCE(json_extract(" + sqliteMetadataObject + ", '$.workflow_parking.source_session_id'), '')"
+	parkingStamp := "COALESCE(json_extract(" + sqliteMetadataObject + ", '$.workflow_parking.stamp'), '')"
+	if dialect.IsPostgres(r.db.DriverName()) {
+		sourceSessionID = "COALESCE(jsonb_extract_path_text(" + postgresMetadataObject + ", 'workflow_parking', 'source_session_id'), '')"
+		parkingStamp = "COALESCE(jsonb_extract_path_text(" + postgresMetadataObject + ", 'workflow_parking', 'stamp'), '')"
+	}
+	query := metadataKeyUpdateQuery("task_sessions", r.db.DriverName()) +
+		" AND state = ? AND NOT (" + sourceSessionID + " = ? AND " + parkingStamp + " != ?)"
+	now := r.nowUTC()
+	args := metadataKeyUpdateArgs(
+		r.db.DriverName(), models.SessionMetaKeyAgentStartAttemptID, string(payload), now, session.ID,
 	)
+	args = append(args, string(expected), session.ID, models.WorkflowParkingSourceStamp(session))
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return false, err
 	}
@@ -2148,16 +2532,107 @@ func (r *Repository) UpdateTaskSessionIfCurrentStateWithStartAttempt(
 		return false, err
 	}
 	if rows == 0 {
-		return false, fmt.Errorf("agent session not found: %s", session.ID)
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
+		return false, nil
 	}
 	if session.Metadata == nil {
 		session.Metadata = make(map[string]interface{})
 	}
 	session.Metadata[models.SessionMetaKeyAgentStartAttemptID] = attemptID
+	session.UpdatedAt = now
 	return true, nil
+}
+
+// PinTaskSessionStateLayoutIfCurrentAttempt records the native state layout
+// before the process may create that state. The write is fenced on the launch
+// state, start attempt, session incarnation, and environment binding so a
+// replacement launch or a deleted session cannot overwrite the pin from a
+// stale snapshot. Repeating the same pin is success.
+func (r *Repository) PinTaskSessionStateLayoutIfCurrentAttempt(
+	ctx context.Context,
+	pin models.TaskSessionStateLayoutPin,
+) (bool, error) {
+	if pin.SessionID == "" {
+		return false, fmt.Errorf("session is required for state layout pin")
+	}
+	if !pin.Layout.Valid() {
+		return false, fmt.Errorf("invalid state layout %q", pin.Layout)
+	}
+	query, args := r.stateLayoutPinStatement(pin, r.nowUTC())
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, fmt.Errorf("pin task session state layout: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if rows == 1 {
+		return true, nil
+	}
+	return r.stateLayoutPinAfterMiss(ctx, pin)
+}
+
+func (r *Repository) stateLayoutPinStatement(
+	pin models.TaskSessionStateLayoutPin,
+	now time.Time,
+) (string, []interface{}) {
+	query := `UPDATE task_sessions
+		SET state_layout = ?, updated_at = ?
+		WHERE id = ?
+		  AND (state_layout IS NULL OR state_layout = '' OR state_layout = ?)
+		  AND state = ?`
+	args := []interface{}{string(pin.Layout), now, pin.SessionID, string(pin.Layout), string(pin.ExpectedState)}
+	if pin.EnvironmentID != "" {
+		query += " AND task_environment_id = ?"
+		args = append(args, pin.EnvironmentID)
+	}
+	if pin.IncarnationID != "" {
+		query += " AND queue_incarnation_id = ?"
+		args = append(args, pin.IncarnationID)
+	}
+	if pin.StartAttemptID != "" {
+		query += " AND COALESCE(" + sessionMetadataText(r.db.DriverName(), models.SessionMetaKeyAgentStartAttemptID) + ", '') = ?"
+		args = append(args, pin.StartAttemptID)
+	}
+	return query, args
+}
+
+func (r *Repository) stateLayoutPinAfterMiss(
+	ctx context.Context,
+	pin models.TaskSessionStateLayoutPin,
+) (bool, error) {
+	var stored sql.NullString
+	var state, environmentID, incarnationID, attemptID string
+	attemptExpr := "COALESCE(" + sessionMetadataText(r.db.DriverName(), models.SessionMetaKeyAgentStartAttemptID) + ", '')"
+	err := r.db.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT state_layout, state, COALESCE(task_environment_id, ''), queue_incarnation_id, `+attemptExpr+`
+		FROM task_sessions WHERE id = ?
+	`), pin.SessionID).Scan(&stored, &state, &environmentID, &incarnationID, &attemptID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: %s", models.ErrTaskSessionNotFound, pin.SessionID)
+	}
+	if err != nil {
+		return false, fmt.Errorf("read task session state layout: %w", err)
+	}
+	if stored.Valid && stored.String != "" && stored.String != string(pin.Layout) {
+		return false, fmt.Errorf("%w: session %s already pinned %q", models.ErrTaskSessionStateLayoutConflict, pin.SessionID, stored.String)
+	}
+	if state != string(pin.ExpectedState) ||
+		(pin.EnvironmentID != "" && environmentID != pin.EnvironmentID) ||
+		(pin.IncarnationID != "" && incarnationID != pin.IncarnationID) ||
+		(pin.StartAttemptID != "" && attemptID != pin.StartAttemptID) {
+		return false, fmt.Errorf("%w: session %s pin no longer owns its launch", models.ErrTaskSessionStateLayoutStale, pin.SessionID)
+	}
+	return true, nil
+}
+
+// sessionMetadataText returns the dialect expression that extracts a metadata
+// string value. Callers compare it against an expected launch identity.
+func sessionMetadataText(driver, key string) string {
+	if dialect.IsPostgres(driver) {
+		return "jsonb_extract_path_text(" + postgresMetadataObject + ", '" + key + "')"
+	}
+	return "json_extract(" + sqliteMetadataObject + ", '$." + key + "')"
 }
 
 // UpdateTaskSessionIfCurrentSnapshot restores a full session snapshot only
@@ -2318,7 +2793,7 @@ func (r *Repository) updateTaskSessionWithStateGuard(
 	session *models.TaskSession,
 	expected *models.TaskSessionState,
 ) (bool, error) {
-	return r.updateTaskSessionWithSnapshotGuard(ctx, exec, session, expected, nil)
+	return r.updateTaskSessionWithSnapshotGuard(ctx, exec, session, expected, nil, nil)
 }
 
 func (r *Repository) updateTaskSessionWithRevisionGuard(
@@ -2328,7 +2803,7 @@ func (r *Repository) updateTaskSessionWithRevisionGuard(
 	expected models.TaskSessionState,
 	expectedUpdatedAt time.Time,
 ) (bool, error) {
-	return r.updateTaskSessionWithSnapshotGuard(ctx, exec, session, &expected, &expectedUpdatedAt)
+	return r.updateTaskSessionWithSnapshotGuard(ctx, exec, session, &expected, &expectedUpdatedAt, nil)
 }
 
 func (r *Repository) updateTaskSessionWithSnapshotGuard(
@@ -2337,6 +2812,7 @@ func (r *Repository) updateTaskSessionWithSnapshotGuard(
 	session *models.TaskSession,
 	expected *models.TaskSessionState,
 	expectedUpdatedAt *time.Time,
+	expectedWorkflowParkingStamp *string,
 ) (bool, error) {
 	if tx, ok := exec.(*sqlx.Tx); ok {
 		if err := r.ensureTaskSessionEnvironmentAvailableTx(ctx, tx, session.ID, session.TaskEnvironmentID); err != nil {
@@ -2382,6 +2858,10 @@ func (r *Repository) updateTaskSessionWithSnapshotGuard(
 	if session.AgentProfileID != "" {
 		agentProfileID = session.AgentProfileID
 	}
+	// state_layout is deliberately absent: after insertion, only
+	// PinTaskSessionStateLayoutIfCurrentAttempt may write the pin. A full-row
+	// write can carry a stale known-empty snapshot and must never clear a
+	// newer durable pin.
 	query := `
 		UPDATE task_sessions SET
 			agent_profile_id = ?, execution_profile_id = ?, route_generation = ?, route_state = ?, route_reason = ?, downstream_acp_session_id = ?,
@@ -2408,6 +2888,16 @@ func (r *Repository) updateTaskSessionWithSnapshotGuard(
 	if expectedUpdatedAt != nil {
 		query += optimisticUpdatedAtPredicate
 		args = append(args, *expectedUpdatedAt)
+	}
+	if expectedWorkflowParkingStamp != nil {
+		sourceSessionID := "COALESCE(json_extract(" + sqliteMetadataObject + ", '$.workflow_parking.source_session_id'), '')"
+		parkingStamp := "COALESCE(json_extract(" + sqliteMetadataObject + ", '$.workflow_parking.stamp'), '')"
+		if dialect.IsPostgres(r.db.DriverName()) {
+			sourceSessionID = "COALESCE(jsonb_extract_path_text(" + postgresMetadataObject + ", 'workflow_parking', 'source_session_id'), '')"
+			parkingStamp = "COALESCE(jsonb_extract_path_text(" + postgresMetadataObject + ", 'workflow_parking', 'stamp'), '')"
+		}
+		query += " AND NOT (" + sourceSessionID + " = ? AND " + parkingStamp + " != ?)"
+		args = append(args, session.ID, *expectedWorkflowParkingStamp)
 	}
 	// Primary selection belongs to the task-scoped SetSessionPrimary transaction.
 	// Lifecycle writes return that stored selection without reclaiming it;
@@ -2571,6 +3061,49 @@ func (r *Repository) UpdateTaskSessionStateIfCurrent(
 	return rows > 0, now, nil
 }
 
+// UpdateTaskSessionStateIfCurrentStartAttempt changes session state only while
+// the captured agent start attempt still owns the row.
+func (r *Repository) UpdateTaskSessionStateIfCurrentStartAttempt(
+	ctx context.Context,
+	taskID, sessionID, attemptID string,
+	expected, status models.TaskSessionState,
+	errorMessage string,
+) (bool, time.Time, error) {
+	if taskID == "" || sessionID == "" || attemptID == "" {
+		return false, time.Time{}, nil
+	}
+	writer, runtimeTx, guardErr := r.managedSessionStateWriter(ctx, sessionID, status)
+	if guardErr != nil {
+		return false, time.Time{}, guardErr
+	}
+	if runtimeTx != nil {
+		defer func() { _ = runtimeTx.Rollback() }()
+	}
+	now := r.nowUTC()
+	completedAt := completedAtForTaskSessionState(status, now)
+	query := `
+		UPDATE task_sessions
+		SET state = ?, error_message = ?, completed_at = ?, updated_at = ?
+		WHERE id = ? AND task_id = ? AND state = ? AND ` + startAttemptIDPredicate(r.db.DriverName())
+	result, err := writer.ExecContext(ctx, r.db.Rebind(query),
+		string(status), errorMessage, completedAt, now,
+		sessionID, taskID, string(expected), attemptID,
+	)
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, time.Time{}, err
+	}
+	if runtimeTx != nil {
+		if err := runtimeTx.Commit(); err != nil {
+			return false, time.Time{}, err
+		}
+	}
+	return rows == 1, now, nil
+}
+
 func (r *Repository) UpdateTaskSessionStateIfCurrentIdentity(
 	ctx context.Context,
 	taskID, id, incarnationID string,
@@ -2692,7 +3225,7 @@ func completedAtForTaskSessionState(status models.TaskSessionState, now time.Tim
 // closing the read-after-write gap where a session could commit CANCELLED
 // but its event never gets published because that follow-up read failed or
 // timed out. Returned sessions therefore carry only the fields the
-// RETURNING clause selects (ID, TaskID, AgentProfileID,
+// RETURNING clause selects (ID, QueueIncarnationID, TaskID, AgentProfileID,
 // AgentProfileSnapshot, IsPassthrough, Name, ReviewStatus, Metadata,
 // TaskEnvironmentID, State, UpdatedAt, IsPrimary) — every other models.TaskSession
 // field is left at its zero value, and callers must not rely on fields
@@ -2712,7 +3245,7 @@ func (r *Repository) CancelActiveTaskSessionsByTaskID(ctx context.Context, taskI
 		SET state = ?, error_message = ?, completed_at = ?, updated_at = ?
 		WHERE task_id = ?
 			AND state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
-		RETURNING id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
+		RETURNING id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
 			review_status, metadata, task_environment_id, state, updated_at, is_primary
 	`), string(models.TaskSessionStateCancelled), reason, now, now, taskID)
 	if err != nil {
@@ -2801,7 +3334,7 @@ func (r *Repository) CancelRunningTaskSessionByID(ctx context.Context, sessionID
 		WHERE id = ?
 			AND state IN ('STARTING', 'RUNNING')
 			AND updated_at < ?
-		RETURNING id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
+		RETURNING id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
 			review_status, metadata, task_environment_id, state, updated_at, is_primary
 	`), string(models.TaskSessionStateCancelled), reason, now, now, sessionID, staleBefore)
 	if err != nil {
@@ -2954,7 +3487,7 @@ func (r *Repository) RecoverTaskSessionByCandidate(
 		args = append(args, candidate.ExpectedTurnID)
 	}
 	query += `
-		RETURNING id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
+		RETURNING id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
 			review_status, metadata, task_environment_id, state, updated_at, is_primary
 	`
 	rows, err := r.db.QueryContext(writeCtx, r.db.Rebind(query), args...)
@@ -3004,7 +3537,7 @@ func (r *Repository) CancelActiveTaskSessionsByIDs(ctx context.Context, taskID s
 			WHERE task_id = ?
 				AND id IN (`+placeholders+`)
 				AND state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
-			RETURNING id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
+			RETURNING id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
 				review_status, metadata, task_environment_id, state, updated_at, is_primary
 		`), args...)
 		if err != nil {
@@ -3073,7 +3606,7 @@ func (r *Repository) CancelActiveTaskSessionsByCandidates(
 			WHERE task_id = ?
 			  AND state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
 			AND (`+strings.Join(predicates, " OR ")+`)
-			RETURNING id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
+			RETURNING id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough, name,
 				review_status, metadata, task_environment_id, state, updated_at, is_primary
 		`), args...)
 		if err != nil {
@@ -3134,7 +3667,7 @@ func activeSessionCancellationCandidatePredicate(
 // CancelActiveTaskSessionsByTaskID's UPDATE ... RETURNING into a
 // *models.TaskSession, mirroring scanTaskSessionRow's JSON-unmarshal and
 // int-to-bool/nullable-string conventions but for the narrower RETURNING
-// column set (id, agent_profile_id, agent_profile_snapshot, is_passthrough,
+// column set (id, queue_incarnation_id, agent_profile_id, agent_profile_snapshot, is_passthrough,
 // name, review_status, metadata, task_environment_id, state, updated_at,
 // is_primary). taskID backfills TaskID, which RETURNING cannot supply since
 // it's a query parameter, not a returned column.
@@ -3150,7 +3683,7 @@ func scanCancelledTaskSessionRow(rows *sql.Rows, taskID string) (*models.TaskSes
 	var name sql.NullString
 
 	if err := rows.Scan(
-		&session.ID, &agentProfileID, &agentProfileSnapshotJSON, &isPassthrough, &name,
+		&session.ID, &session.QueueIncarnationID, &agentProfileID, &agentProfileSnapshotJSON, &isPassthrough, &name,
 		&reviewStatus, &metadataJSON, &session.TaskEnvironmentID, &state, &session.UpdatedAt,
 		&isPrimary,
 	); err != nil {
@@ -3240,6 +3773,67 @@ func (r *Repository) SetSessionMetadataKey(ctx context.Context, sessionID, key s
 	return nil
 }
 
+// UpdateTaskSessionRuntimeConfigIfCurrentRoute updates the current session
+// metadata while the profile and route generation match the request owner.
+func (r *Repository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	update func(map[string]interface{}),
+) (bool, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
+		return false, err
+	}
+	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{sessionID}, nil); err != nil {
+		return false, err
+	}
+
+	query := `SELECT COALESCE(metadata, '{}'), updated_at FROM task_sessions
+		WHERE id = ? AND COALESCE(execution_profile_id, '') = ? AND route_generation = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query += ` FOR UPDATE`
+	}
+	var metadataJSON string
+	var previousUpdatedAt time.Time
+	err = tx.QueryRowContext(ctx, r.db.Rebind(query), sessionID, owner.ExecutionProfileID, owner.RouteGeneration).
+		Scan(&metadataJSON, &previousUpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	metadata := make(map[string]interface{})
+	if err := unmarshalSessionJSON(metadataJSON, &metadata, "agent session metadata"); err != nil {
+		return false, err
+	}
+	if metadata == nil {
+		metadata = make(map[string]interface{})
+	}
+	update(metadata)
+	metadataJSON, err = marshalSessionMetadata(metadata)
+	if err != nil {
+		return false, err
+	}
+	updatedAt := r.nowUTC()
+	if updatedAt.Sub(previousUpdatedAt) < time.Microsecond {
+		updatedAt = previousUpdatedAt.Add(time.Microsecond)
+	}
+	if err := r.updateSessionMetadataJSON(ctx, tx, sessionID, metadataJSON, updatedAt); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // SetSessionMetadataKeyIfJSONValue replaces one metadata value only when its
 // complete JSON value still equals expectedValue. The update keeps unrelated
 // session metadata and is atomic across concurrent writers.
@@ -3256,7 +3850,36 @@ func (r *Repository) SetSessionMetadataKeyIfJSONValue(
 	if err != nil {
 		return false, fmt.Errorf("failed to serialize session metadata value: %w", err)
 	}
-	now := r.nowUTC()
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
+		return false, err
+	}
+	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{sessionID}, nil); err != nil {
+		return false, err
+	}
+	updated, err := r.setSessionMetadataKeyIfJSONValueTx(
+		ctx, tx, sessionID, key, expectedJSON, valueJSON, r.nowUTC(),
+	)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return updated, nil
+}
+
+func (r *Repository) setSessionMetadataKeyIfJSONValueTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID, key string,
+	expectedJSON, valueJSON []byte,
+	updatedAt time.Time,
+) (bool, error) {
 	var query string
 	var args []interface{}
 	if dialect.IsPostgres(r.db.DriverName()) {
@@ -3269,7 +3892,7 @@ func (r *Repository) SetSessionMetadataKeyIfJSONValue(
 			WHERE id = ?
 			  AND (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END -> ?) = ?::jsonb
 		`
-		args = []interface{}{key, string(valueJSON), now, sessionID, key, string(expectedJSON)}
+		args = []interface{}{key, string(valueJSON), updatedAt, sessionID, key, string(expectedJSON)}
 	} else {
 		path := jsonPath(key)
 		query = `
@@ -3294,9 +3917,37 @@ func (r *Repository) SetSessionMetadataKeyIfJSONValue(
 			  )
 		`
 		args = []interface{}{
-			path, string(valueJSON), now, sessionID,
+			path, string(valueJSON), updatedAt, sessionID,
 			path, string(expectedJSON), path, string(expectedJSON), string(expectedJSON), path,
 		}
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
+// ClearSessionMetadataKeyIfStringValue removes a string-valued metadata key
+// only when its complete value still matches expectedValue.
+func (r *Repository) ClearSessionMetadataKeyIfStringValue(
+	ctx context.Context,
+	sessionID, key, expectedValue string,
+) (bool, error) {
+	path := jsonPath(key)
+	query := `UPDATE task_sessions SET metadata = json_remove(
+		CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END,
+		?), updated_at = ?
+		WHERE id = ? AND json_type(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = 'text'
+		AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = ?`
+	args := []interface{}{path, r.nowUTC(), sessionID, path, path, expectedValue}
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query = `UPDATE task_sessions SET metadata = (
+			CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END - ?
+		)::text, updated_at = ?
+		WHERE id = ? AND (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END ->> ?) = ?`
+		args = []interface{}{key, r.nowUTC(), sessionID, key, expectedValue}
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -3352,8 +4003,8 @@ func (r *Repository) SetSessionMetadataKeyIfState(
 }
 
 // UpdateSessionContextWindow stores a context-window sample and atomically
-// increments the session's inferred compaction count when the new used-token
-// value is lower than the previous persisted sample.
+// advances inferred compaction state. Plugin observations update the visible
+// reading without changing the native compaction baseline or inferred count.
 func (r *Repository) UpdateSessionContextWindow(
 	ctx context.Context,
 	sessionID string,
@@ -3367,9 +4018,14 @@ func (r *Repository) UpdateSessionContextWindow(
 	if err != nil {
 		return 0, err
 	}
+	disabled := contextWindowCompactionInferenceDisabled(contextWindow)
+	pluginObservation := contextWindowPluginObservation(contextWindow)
 	now := time.Now().UTC()
+	query, args := contextWindowUpdateStatement(
+		r.db.DriverName(), string(windowJSON), disabled, pluginObservation, used, now, sessionID,
+	)
 	var count int64
-	row := r.db.QueryRowxContext(ctx, r.db.Rebind(updateSessionContextWindowQuery(r.db.DriverName())), string(windowJSON), used, now, sessionID)
+	row := r.db.QueryRowxContext(ctx, r.db.Rebind(query), args...)
 	if err := row.Scan(&count); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, fmt.Errorf("agent session not found: %s", sessionID)
@@ -3377,76 +4033,6 @@ func (r *Repository) UpdateSessionContextWindow(
 		return 0, err
 	}
 	return count, nil
-}
-
-func contextWindowUsed(contextWindow map[string]interface{}) (int64, error) {
-	value, ok := contextWindow["used"]
-	if !ok {
-		return 0, errors.New("context window is missing used tokens")
-	}
-	switch typed := value.(type) {
-	case int:
-		return int64(typed), nil
-	case int32:
-		return int64(typed), nil
-	case int64:
-		return typed, nil
-	case float64:
-		return int64(typed), nil
-	case json.Number:
-		used, err := typed.Int64()
-		if err != nil {
-			return 0, fmt.Errorf("invalid context window used tokens: %w", err)
-		}
-		return used, nil
-	default:
-		return 0, fmt.Errorf("invalid context window used tokens: %T", value)
-	}
-}
-
-//nolint:dupword // nested JSON setter calls are intentional in the atomic SQL.
-func updateSessionContextWindowQuery(driver string) string {
-	if dialect.IsPostgres(driver) {
-		base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END"
-		count := "GREATEST(COALESCE(NULLIF((" + base + ") #>> '{context_compaction_count}', '')::bigint, 0), 0)"
-		previousUsed := "(" + base + ") #>> '{context_window,used}'"
-		return `
-			UPDATE task_sessions
-			SET metadata = jsonb_set(
-				jsonb_set(` + base + `, '{context_window}', ?::jsonb, true),
-				'{context_compaction_count}',
-				to_jsonb(CASE
-					WHEN jsonb_typeof((` + base + `) #> '{context_window,used}') = 'number'
-						AND (` + previousUsed + `)::bigint > ?
-					THEN ` + count + ` + 1
-					ELSE ` + count + `
-				END),
-				true
-			)::text,
-				updated_at = ?
-			WHERE id = ?
-			RETURNING ((metadata::jsonb) #>> '{context_compaction_count}')::bigint
-		`
-	}
-	base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END"
-	count := "MAX(COALESCE(CAST(json_extract(" + base + ", '$.context_compaction_count') AS INTEGER), 0), 0)"
-	previousUsed := "json_extract(" + base + ", '$.context_window.used')"
-	return `
-		UPDATE task_sessions
-		SET metadata = json_set(
-			json_set(` + base + `, '$.context_window', json(?)),
-			'$.context_compaction_count',
-			CASE
-				WHEN json_type(` + base + `, '$.context_window.used') IN ('integer', 'real')
-					AND CAST(` + previousUsed + ` AS INTEGER) > ?
-				THEN ` + count + ` + 1
-				ELSE ` + count + `
-			END
-		),
-			updated_at = ?
-		WHERE id = ?
-		RETURNING CAST(json_extract(metadata, '$.context_compaction_count') AS INTEGER)
-	`
 }
 
 // SetSessionMetadataKeyIfAbsent atomically writes a metadata key only when it
@@ -3668,6 +4254,39 @@ func (r *Repository) RemoveSessionMetadataKeyIfStamp(
 	return rows > 0, err
 }
 
+// RemoveSessionMetadataKey removes one metadata key without replacing
+// concurrent metadata written to the session row.
+func (r *Repository) RemoveSessionMetadataKey(ctx context.Context, sessionID, key string) (bool, error) {
+	now := time.Now().UTC()
+	driver := r.db.DriverName()
+	var args []interface{}
+	var query string
+	if dialect.IsPostgres(driver) {
+		query = `
+			UPDATE task_sessions
+			SET metadata = (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END - ?)::text,
+				updated_at = ?
+			WHERE id = ?
+				AND jsonb_exists(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END, ?)`
+		args = []interface{}{key, now, sessionID, key}
+	} else {
+		path := "$." + key
+		query = `
+			UPDATE task_sessions
+			SET metadata = json_remove(` + sqliteMetadataObject + `, ?),
+				updated_at = ?
+			WHERE id = ?
+				AND json_type(` + sqliteMetadataObject + `, ?) IS NOT NULL`
+		args = []interface{}{path, now, sessionID, path}
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 // RemoveSessionMetadataKeyIfJSONValue removes one metadata key only when its
 // complete JSON value still equals expectedValue. Recovery settlement uses
 // this compare-and-set boundary so a delayed effect cannot erase a newer
@@ -3702,7 +4321,7 @@ func (r *Repository) RemoveSessionMetadataKeyIfJSONValue(
 			UPDATE task_sessions
 			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?), updated_at = ?
 			WHERE id = ?
-			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json(?)
+			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_extract(json(?), '$')
 		`
 		args = []interface{}{path, now, sessionID, path, string(payload)}
 	}
@@ -4062,6 +4681,77 @@ func (r *Repository) ListTaskSessions(ctx context.Context, taskID string) ([]*mo
 	return r.loadWorktreesBatch(ctx, sessions)
 }
 
+// ListTaskSessionsForPlugin applies the cross-task session filters in SQL.
+// The plugin Host asks for one row past its page size; the extra row lets it
+// report HasMore without loading every task's sessions into memory.
+func (r *Repository) ListTaskSessionsForPlugin(ctx context.Context, filter models.PluginSessionFilter) ([]*models.TaskSession, error) {
+	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListTaskSessionsForPlugin")
+	defer span.End()
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > sqliteMaxHostParams-8 {
+		limit = sqliteMaxHostParams - 8
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	query := `SELECT ` + taskSessionSelectCols + ` ` + taskSessionFromClause + `
+		JOIN tasks t ON t.id = ts.task_id
+		WHERE 1 = 1`
+	args := make([]interface{}, 0, len(filter.WorkspaceIDs)+len(filter.TaskIDs)+len(filter.SessionIDs)+len(filter.States)+3)
+	appendIn := func(column string, values []string) {
+		placeholders, inArgs := buildInPlaceholders(values)
+		query += " AND " + column + " IN (" + placeholders + ")"
+		args = append(args, inArgs...)
+	}
+	if len(filter.WorkspaceIDs) > 0 {
+		appendIn("t.workspace_id", filter.WorkspaceIDs)
+	}
+	if len(filter.TaskIDs) > 0 {
+		appendIn("ts.task_id", filter.TaskIDs)
+	}
+	if len(filter.SessionIDs) > 0 {
+		appendIn("ts.id", filter.SessionIDs)
+	}
+	if len(filter.States) > 0 {
+		states := make([]string, len(filter.States))
+		for i, state := range filter.States {
+			states[i] = string(state)
+		}
+		appendIn("ts.state", states)
+	}
+	if filter.UpdatedSince != nil {
+		query += " AND ts.updated_at >= ?"
+		args = append(args, *filter.UpdatedSince)
+	}
+	if filter.ExcludeInternal {
+		query += " AND " + excludeConfigModePredicate(r.ro.DriverName(), "t.metadata")
+		query += andNotAutomationOriginT
+	}
+	query += " ORDER BY ts.started_at DESC, ts.id ASC LIMIT ? OFFSET ?"
+	args = append(args, limit, offset)
+
+	if len(args) > sqliteMaxHostParams {
+		return nil, fmt.Errorf("plugin session filter has too many values")
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	sessions, err := r.scanTaskSessions(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	return r.loadWorktreesBatch(ctx, sessions)
+}
+
 // ListTaskSessionsByTaskEnvironment returns every session bound to an
 // environment, including inherited sessions whose task differs from the
 // environment owner's task. The environment binding, rather than task row
@@ -4305,9 +4995,10 @@ func (r *Repository) GetActiveTaskInfoByAgentProfile(ctx context.Context, agentP
 	// an old run afterwards fails. That is the accepted trade — see
 	// docs/specs/office/requirements/automations-settings.md.
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT DISTINCT t.id, t.title, t.is_ephemeral
+		SELECT DISTINCT t.id, t.title, t.is_ephemeral, t.workspace_id, COALESCE(w.name, '')
 		FROM task_sessions ts
 		JOIN tasks t ON t.id = ts.task_id
+		LEFT JOIN workspaces w ON w.id = t.workspace_id
 		WHERE ts.agent_profile_id = ? AND ts.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
 		  AND NOT (COALESCE(t.origin, '') = '`+models.TaskOriginAutomationRun+`'
 		           AND ts.state = 'WAITING_FOR_INPUT')
@@ -4319,7 +5010,7 @@ func (r *Repository) GetActiveTaskInfoByAgentProfile(ctx context.Context, agentP
 	var result []agentdto.ActiveTaskInfo
 	for rows.Next() {
 		var info agentdto.ActiveTaskInfo
-		if err := rows.Scan(&info.TaskID, &info.TaskTitle, &info.IsEphemeral); err != nil {
+		if err := rows.Scan(&info.TaskID, &info.TaskTitle, &info.IsEphemeral, &info.WorkspaceID, &info.WorkspaceName); err != nil {
 			return nil, err
 		}
 		result = append(result, info)
@@ -4411,9 +5102,9 @@ func (r *Repository) CountActiveTaskSessionsByRepository(ctx context.Context, re
 	return count, nil
 }
 
-// DeleteEphemeralTasksByAgentProfile deletes all ephemeral tasks (and their sessions)
-// that are using the specified agent profile. This is used during profile deletion
-// to clean up transient quick chat / config chat tasks.
+// DeleteEphemeralTasksByAgentProfile deletes configuration chats (and their
+// sessions) that use the specified agent profile. Ordinary Quick Chats remain
+// available after profile deletion.
 func (r *Repository) DeleteEphemeralTasksByAgentProfile(ctx context.Context, agentProfileID string) (int64, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -4421,12 +5112,14 @@ func (r *Repository) DeleteEphemeralTasksByAgentProfile(ctx context.Context, age
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	configChatPredicate := "NOT (" + excludeConfigModePredicate(r.db.DriverName(), "t.metadata") + ")"
 	var taskIDs []string
 	if err := tx.SelectContext(ctx, &taskIDs, r.db.Rebind(`
 		SELECT DISTINCT t.id
 		FROM tasks t
 		INNER JOIN task_sessions s ON s.task_id = t.id
 		WHERE t.is_ephemeral = 1
+		  AND `+configChatPredicate+`
 		  AND s.agent_profile_id = ?
 		ORDER BY t.id
 	`), agentProfileID); err != nil {
@@ -4454,7 +5147,7 @@ func (r *Repository) DeleteEphemeralTasksByAgentProfile(ctx context.Context, age
 				SELECT 1
 				FROM tasks t
 				INNER JOIN task_sessions s ON s.task_id = t.id
-				WHERE t.id = ? AND t.is_ephemeral = 1 AND s.agent_profile_id = ?
+				WHERE t.id = ? AND t.is_ephemeral = 1 AND `+configChatPredicate+` AND s.agent_profile_id = ?
 			)
 		`), taskID, agentProfileID); err != nil {
 			return 0, err
@@ -4503,7 +5196,7 @@ func (r *Repository) deleteEphemeralTaskForProfileTx(
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		DELETE FROM tasks
-		WHERE id = ? AND is_ephemeral = 1
+		WHERE id = ? AND is_ephemeral = 1 AND NOT (`+excludeConfigModePredicate(r.db.DriverName(), "metadata")+`)
 		  AND EXISTS (
 			SELECT 1 FROM task_sessions
 			WHERE task_id = ? AND agent_profile_id = ?
@@ -4554,17 +5247,22 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 	var agentProfileID sql.NullString
 	var name sql.NullString
 	var lastReadMessageID sql.NullString
+	var copilotManagedPluginsWarningAt sql.NullTime
+	var stateLayout sql.NullString
+	var executorProfileName string
 
 	err := rows.Scan(
 		&session.ID, &session.TaskID, &session.QueueIncarnationID,
-		&session.AgentExecutionID, &session.ContainerID, &agentProfileID,
-		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID,
-		&session.ExecutorID, &session.ExecutorProfileID, &session.EnvironmentID,
+		&session.AgentExecutionID, &session.ContainerID, &session.ExecutionRuntime, &agentProfileID,
+		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID, &stateLayout,
+		&session.ExecutorID, &session.ExecutorProfileID, &executorProfileName, &session.EnvironmentID,
 		&session.RepositoryID, &session.BaseBranch, &session.BaseCommitSHA, &session.WorkspacePath,
+		&session.AgentWorkspacePath,
 		&agentProfileSnapshotJSON, &executorSnapshotJSON, &environmentSnapshotJSON, &repositorySnapshotJSON,
 		&state, &session.ErrorMessage, &metadataJSON, &session.StartedAt, &completedAt, &session.UpdatedAt,
 		&isPrimary, &reviewStatus, &isPassthrough, &session.TaskEnvironmentID, &name, &lastReadMessageID,
-		&session.CostSubcents, &session.TokensIn, &session.TokensCachedIn, &session.TokensOut, &session.ExecutorActorUserID,
+		&copilotManagedPluginsWarningAt,
+		&session.CostSubcents, &session.TokensIn, &session.TokensCachedIn, &session.TokensOut, &session.ExecutorActorUserID, &session.AdmittedExecutionGrade, &session.AdmittedExecutionGradeKnown,
 	)
 	if err != nil {
 		return nil, err
@@ -4573,6 +5271,10 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 	session.State = models.TaskSessionState(state)
 	session.IsPrimary = isPrimary == 1
 	session.IsPassthrough = isPassthrough == 1
+	if stateLayout.Valid {
+		session.StateLayout = models.TaskSessionStateLayout(stateLayout.String)
+		session.StateLayoutKnown = true
+	}
 	if reviewStatus.Valid {
 		session.ReviewStatus = models.ReviewStatus(reviewStatus.String)
 	}
@@ -4585,6 +5287,9 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 	if lastReadMessageID.Valid {
 		session.LastReadMessageID = lastReadMessageID.String
 	}
+	if copilotManagedPluginsWarningAt.Valid {
+		session.CopilotManagedPluginsWarningAt = &copilotManagedPluginsWarningAt.Time
+	}
 	if completedAt.Valid {
 		session.CompletedAt = &completedAt.Time
 	}
@@ -4593,8 +5298,19 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 		executorSnapshotJSON, environmentSnapshotJSON, repositorySnapshotJSON); err != nil {
 		return nil, err
 	}
+	setSessionExecutorProfileName(session, executorProfileName)
 
 	return session, nil
+}
+
+func setSessionExecutorProfileName(session *models.TaskSession, name string) {
+	if session == nil || name == "" {
+		return
+	}
+	if session.ExecutorSnapshot == nil {
+		session.ExecutorSnapshot = make(map[string]interface{})
+	}
+	session.ExecutorSnapshot["executor_profile_name"] = name
 }
 
 // unmarshalSessionSnapshots deserializes all JSON snapshot fields into the session struct.
@@ -4642,6 +5358,19 @@ func (r *Repository) DeleteTaskSessionWithAttachments(
 	if session == nil || session.ID == "" || session.TaskID == "" || session.QueueIncarnationID == "" {
 		return nil, errors.New("task session identity is required")
 	}
+	usagePreserved := false
+	usageDeleted := false
+	if r.usageHistoryLifecycle != nil && r.usageHistoryIsEnabled() {
+		if err := r.usageHistoryLifecycle.PreserveSessionUsage(ctx, session.TaskID, session.ID, session.QueueIncarnationID); err != nil {
+			return nil, fmt.Errorf("preserve task session usage before pruning: %w", err)
+		}
+		usagePreserved = true
+		defer func() {
+			if usagePreserved && !usageDeleted {
+				_ = r.usageHistoryLifecycle.ReleaseSessionUsage(context.Background(), session.TaskID, session.ID, session.QueueIncarnationID)
+			}
+		}()
+	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -4649,6 +5378,12 @@ func (r *Repository) DeleteTaskSessionWithAttachments(
 	defer func() { _ = tx.Rollback() }()
 	if err := r.confirmTaskSessionDeletionIdentityTx(ctx, tx, session); err != nil {
 		return nil, err
+	}
+	// Malformed private warning data must not block session deletion.
+	if _, err := r.removeTaskInterruptedSessionTx(
+		ctx, tx, session.TaskID, session.ID, session.QueueIncarnationID,
+	); err != nil && !errors.Is(err, errMalformedTaskInterruptionEntries) {
+		return nil, fmt.Errorf("remove deleted session interruption marker: %w", err)
 	}
 	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), session.ID); err != nil {
 		return nil, err
@@ -4666,6 +5401,11 @@ func (r *Repository) DeleteTaskSessionWithAttachments(
 	if err := r.StageTurnHistoryCleanupForSession(ctx, tx, session.ID); err != nil {
 		return nil, err
 	}
+	if r.usageHistoryLifecycle != nil {
+		if err := r.usageHistoryLifecycle.CompleteSessionUsageTx(ctx, tx, session.TaskID, session.ID, session.QueueIncarnationID); err != nil {
+			return nil, fmt.Errorf("detach retained usage before session prune: %w", err)
+		}
+	}
 	deletedAttachments, err := r.purgeTaskSessionStateTx(ctx, tx, session)
 	if err != nil {
 		return nil, err
@@ -4682,6 +5422,7 @@ func (r *Repository) DeleteTaskSessionWithAttachments(
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	usageDeleted = true
 	r.notifyTaskSessionQueuePurged(ctx, session.TaskID, session.ID)
 	return deletedAttachments, nil
 }
@@ -4726,6 +5467,9 @@ func (r *Repository) purgeTaskSessionStateTx(
 		return nil, err
 	}
 
+	if err := r.releaseRuntimeReferenceIn(ctx, tx, session.ID); err != nil {
+		return nil, err
+	}
 	identity := messagequeue.QueueSessionIdentity{
 		TaskID:               session.TaskID,
 		SessionID:            session.ID,
@@ -4806,7 +5550,7 @@ const envRepoSelectCols = `
 	COALESCE(ter.worktree_branch_owner, 'unknown'), COALESCE(ter.worktree_integration_ref, ''),
 	COALESCE(ter.worktree_recovery_head_sha, ''),
 	COALESCE(ter.worktree_source_clone_path, ''), COALESCE(ter.worktree_source_common_dir, ''),
-	ter.worktree_branch_compacted_at,
+	ter.worktree_branch_compacted_at, COALESCE(ter.worktree_origin, 'kandev'),
 	ter.position, COALESCE(ter.error_message, ''), ter.status,
 	ter.created_at, ter.updated_at, ter.merged_at, ter.deleted_at`
 
@@ -4819,7 +5563,7 @@ func scanEnvRepoRow(scanner rowScanner) (*models.TaskEnvironmentRepo, error) {
 		&row.ID, &row.TaskEnvironmentID, &row.RepositoryID, &row.WorkspaceRelativePath, &row.BranchSlug,
 		&row.WorktreeID, &row.WorktreePath, &row.WorktreeBranch,
 		&row.WorktreeBranchOwner, &row.WorktreeIntegrationRef, &row.WorktreeRecoveryHeadSHA,
-		&row.WorktreeSourceClonePath, &row.WorktreeSourceCommonDir, &compactedAt, &row.Position,
+		&row.WorktreeSourceClonePath, &row.WorktreeSourceCommonDir, &compactedAt, &row.WorktreeOrigin, &row.Position,
 		&row.ErrorMessage, &row.Status, &row.CreatedAt, &row.UpdatedAt,
 		&mergedAt, &deletedAt,
 	); err != nil {
@@ -5005,7 +5749,7 @@ func (r *Repository) appendWorktreesForSessionChunk(
 		if err := rows.Scan(&sessionID, &row.ID, &row.TaskEnvironmentID, &row.RepositoryID,
 			&row.WorkspaceRelativePath, &row.BranchSlug, &row.WorktreeID, &row.WorktreePath, &row.WorktreeBranch,
 			&row.WorktreeBranchOwner, &row.WorktreeIntegrationRef, &row.WorktreeRecoveryHeadSHA,
-			&row.WorktreeSourceClonePath, &row.WorktreeSourceCommonDir, &compactedAt,
+			&row.WorktreeSourceClonePath, &row.WorktreeSourceCommonDir, &compactedAt, &row.WorktreeOrigin,
 			&row.Position, &row.ErrorMessage, &row.Status, &row.CreatedAt, &row.UpdatedAt,
 			&mergedAt, &deletedAt); err != nil {
 			return err
@@ -5134,9 +5878,10 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 	query := fmt.Sprintf(`
 		SELECT ts.id, ts.task_id, ts.review_status, ts.executor_id, ts.executor_profile_id, ts.state,
 		       ts.agent_profile_snapshot, ts.repository_snapshot,
-		       e.type, e.name
+		       e.type, e.name, ep.name
 		FROM task_sessions ts
 		LEFT JOIN executors e ON e.id = ts.executor_id
+		LEFT JOIN executor_profiles ep ON ep.id = ts.executor_profile_id
 		WHERE ts.task_id IN (%s) AND ts.is_primary = 1
 	`, strings.Join(placeholders, ","))
 
@@ -5158,7 +5903,8 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 		var repositorySnapshotJSON sql.NullString
 		var executorType sql.NullString
 		var executorName sql.NullString
-		if err := rows.Scan(&sessionID, &taskID, &reviewStatus, &executorID, &executorProfileID, &sessionState, &agentProfileSnapshotJSON, &repositorySnapshotJSON, &executorType, &executorName); err != nil {
+		var executorProfileName sql.NullString
+		if err := rows.Scan(&sessionID, &taskID, &reviewStatus, &executorID, &executorProfileID, &sessionState, &agentProfileSnapshotJSON, &repositorySnapshotJSON, &executorType, &executorName, &executorProfileName); err != nil {
 			return nil, err
 		}
 		session := &models.TaskSession{
@@ -5177,13 +5923,16 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 		if executorProfileID.Valid {
 			session.ExecutorProfileID = executorProfileID.String
 		}
-		if executorType.Valid || executorName.Valid {
-			session.ExecutorSnapshot = make(map[string]interface{}, 2)
+		if executorType.Valid || executorName.Valid || executorProfileName.Valid {
+			session.ExecutorSnapshot = make(map[string]interface{}, 3)
 			if executorType.Valid {
 				session.ExecutorSnapshot["executor_type"] = executorType.String
 			}
 			if executorName.Valid {
 				session.ExecutorSnapshot["executor_name"] = executorName.String
+			}
+			if executorProfileName.Valid {
+				session.ExecutorSnapshot["executor_profile_name"] = executorProfileName.String
 			}
 		}
 		if agentProfileSnapshotJSON.Valid && agentProfileSnapshotJSON.String != "" {
@@ -5204,130 +5953,3 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 // ElectsPrimaryOnCreate reports that session insertion commits the initial
 // primary election under the owning task lock.
 func (r *Repository) ElectsPrimaryOnCreate() bool { return true }
-
-// SetSessionPrimary marks a session as primary and clears the primary flag
-// on every other session for the same task, atomically. Both writes go
-// through a single transaction so a concurrent caller can't observe (or
-// write) a half-applied state — e.g. two sessions racing on is_primary=1,
-// or a reader seeing zero primary sessions mid-swap.
-//
-// On SQLite the writer pool is a single connection (see
-// internal/db.NewSQLiteDB), so only one transaction can hold it at a time —
-// the transaction alone fully serializes concurrent callers. On Postgres,
-// separate connections could otherwise run two of these transactions truly
-// concurrently, each seeing zero primary sessions and both promoting; to
-// close that window we take an exclusive row lock on the owning task
-// (`SELECT ... FOR UPDATE`) before touching its sessions, so a second
-// concurrent promotion for the same task blocks until the first commits.
-func (r *Repository) SetSessionPrimary(ctx context.Context, sessionID string) error {
-	_, err := r.setSessionPrimary(ctx, sessionID, false, nil)
-	return err
-}
-
-// SetSessionPrimaryIfNonterminal marks a session primary only while it remains
-// nonterminal. It is used by workflow profile switching so a completed agent
-// cannot be promoted from a stale lookup and have its ACP conversation resumed.
-func (r *Repository) SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error) {
-	return r.setSessionPrimary(ctx, sessionID, true, nil)
-}
-
-// SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal promotes a route
-// destination and commits its prepared route in the same database transaction.
-// The operation and destination checks fence a delayed workflow entry from
-// promoting or committing over a newer route.
-func (r *Repository) SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(
-	ctx context.Context,
-	sessionID string,
-	route models.WorkflowSessionRoute,
-) (bool, error) {
-	return r.setSessionPrimary(ctx, sessionID, true, &route)
-}
-
-//nolint:cyclop // Primary promotion preserves one transaction boundary for both legacy and route-aware callers.
-func (r *Repository) setSessionPrimary(
-	ctx context.Context,
-	sessionID string,
-	requireNonterminal bool,
-	route *models.WorkflowSessionRoute,
-) (bool, error) {
-	now := time.Now().UTC()
-
-	tx, err := r.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := r.managedSessionDeletionBarrierTx(ctx, tx, sessionID); err != nil {
-		return false, err
-	}
-
-	// First, get the task_id for this session. Do not lock the target row here:
-	// every primary promotion must take the owning task lock first so concurrent
-	// promotions keep one lock order.
-	var taskID string
-	query := `SELECT task_id FROM task_sessions WHERE id = ?`
-	err = tx.QueryRowContext(ctx, r.db.Rebind(query), sessionID).Scan(&taskID)
-	if err == sql.ErrNoRows {
-		return primarySessionNotPromoted(sessionID, requireNonterminal)
-	}
-	if err != nil {
-		return false, err
-	}
-
-	// Serialize concurrent promotions for the same task across Postgres
-	// connections. SQLite has no FOR UPDATE / row-level locking and doesn't
-	// need it — the single-connection writer pool already serializes here.
-	if dialect.IsPostgres(r.db.DriverName()) {
-		var lockedTaskID string
-		err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT id FROM tasks WHERE id = ? FOR UPDATE`), taskID).Scan(&lockedTaskID)
-		if err != nil && err != sql.ErrNoRows {
-			return false, err
-		}
-	}
-
-	// Once the task lock is held, lock and validate the target row before
-	// promoting it. This serializes the nonterminal check with a concurrent
-	// state transition without reversing the task -> session lock order above.
-	if requireNonterminal {
-		valid, err := r.lockNonterminalPrimarySession(ctx, tx, sessionID)
-		if err != nil {
-			return false, err
-		}
-		if !valid {
-			return false, nil
-		}
-	}
-
-	if route != nil {
-		if err := r.commitWorkflowSessionRouteTx(ctx, tx, taskID, sessionID, route, now); err != nil {
-			return false, err
-		}
-	}
-
-	// Clear primary flag on all sessions for this task
-	_, err = tx.ExecContext(ctx, r.db.Rebind(`
-		UPDATE task_sessions SET is_primary = 0, updated_at = ? WHERE task_id = ?
-	`), now, taskID)
-	if err != nil {
-		return false, err
-	}
-
-	// Set primary flag on the specified session
-	promoteQuery := `UPDATE task_sessions SET is_primary = 1, updated_at = ? WHERE id = ?`
-	if requireNonterminal {
-		promoteQuery += ` AND state IN ('CREATED', 'STARTING', 'RUNNING', 'IDLE', 'WAITING_FOR_INPUT')`
-	}
-	result, err := tx.ExecContext(ctx, r.db.Rebind(promoteQuery), now, sessionID)
-	if err != nil {
-		return false, err
-	}
-
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return primarySessionNotPromoted(sessionID, requireNonterminal)
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	return true, nil
-}

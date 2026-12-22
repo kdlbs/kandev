@@ -32,6 +32,7 @@ import (
 
 	hcplugin "github.com/hashicorp/go-plugin"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -42,13 +43,15 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-// wireAuthorPlugin is a minimal author-facing pluginsdk.Plugin. It only
-// exists to receive the Host injected over the broker (via the embedded
-// UnimplementedPlugin's HostSetter/Host() accessor — see serve.go's "Host
-// injection" doc), so these tests can call host.Sessions()... exactly as a
-// real plugin author would from OnEvent/HandleWebhook.
-type wireAuthorPlugin struct {
-	pluginsdk.UnimplementedPlugin
+// wireHostPlugin gives the test ownership of the reverse broker connection.
+type wireHostPlugin struct {
+	pluginsdk.GRPCPlugin
+	broker *hcplugin.GRPCBroker
+}
+
+func (p *wireHostPlugin) GRPCServer(broker *hcplugin.GRPCBroker, server *grpc.Server) error {
+	p.broker = broker
+	return p.GRPCPlugin.GRPCServer(broker, server)
 }
 
 // dialPluginHostOverWire serves host (a real, capability-gated *pluginHost)
@@ -60,15 +63,11 @@ type wireAuthorPlugin struct {
 // SDK-call -> proto -> grpc -> broker -> grpcHostServer -> *pluginHost path.
 func dialPluginHostOverWire(t *testing.T, host *pluginHost) pluginsdk.Host {
 	t.Helper()
-	author := &wireAuthorPlugin{}
-	gp := &pluginsdk.GRPCPlugin{Impl: author, Host: host, HostDialTimeout: 5 * time.Second}
+	gp := &wireHostPlugin{GRPCPlugin: pluginsdk.GRPCPlugin{Host: host}}
 
 	client, server := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{
 		pluginsdk.PluginMapKey: gp,
 	})
-	// Registered in the same order as pkg/pluginsdk/serve_test.go's
-	// deferred cleanup (server.Stop before client.Close): t.Cleanup runs
-	// LIFO, so registering Close first means Stop runs first at teardown.
 	t.Cleanup(func() { _ = client.Close() })
 	t.Cleanup(server.Stop)
 
@@ -77,10 +76,12 @@ func dialPluginHostOverWire(t *testing.T, host *pluginHost) pluginsdk.Host {
 	_, ok := raw.(*pluginsdk.RemotePlugin)
 	require.True(t, ok, "Dispense(%q) should return *pluginsdk.RemotePlugin, got %T", pluginsdk.PluginMapKey, raw)
 
-	require.Eventually(t, func() bool {
-		return author.Host() != nil
-	}, 5*time.Second, 10*time.Millisecond, "plugin-side Host should be injected via the broker")
-	return author.Host()
+	// GRPCPlugin serves Host on stream 1 of the plugin broker.
+	const hostBrokerID = 1
+	conn, err := gp.broker.Dial(hostBrokerID)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return pluginsdk.NewHostClient(conn)
 }
 
 // seedSessionsWireFixture wires d's fake task data source with a single
@@ -280,6 +281,7 @@ func TestPluginHostData_Wire_Messages(t *testing.T) {
 			AuthorType:    taskmodels.MessageAuthorUser,
 			Content:       "<kandev-system>hidden</kandev-system>Visible text.",
 			Type:          taskmodels.MessageTypeMessage,
+			Metadata:      map[string]interface{}{"source": "plugin:discord", "has_hidden_prompts": true},
 			CreatedAt:     time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC),
 		}}
 		host := dialPluginHostOverWire(t, d.host)
@@ -289,6 +291,7 @@ func TestPluginHostData_Wire_Messages(t *testing.T) {
 		require.Len(t, msgs, 1)
 		require.Equal(t, "Visible text.", msgs[0].Content)
 		require.Equal(t, "user", msgs[0].AuthorType)
+		require.Equal(t, "plugin:discord", msgs[0].Source)
 	})
 }
 
@@ -298,19 +301,22 @@ func TestPluginHostData_Wire_Messages(t *testing.T) {
 // api_write:tasks (but not messages) can create/update tasks over the wire, and
 // its undeclared message send is denied with the exact wire message on the
 // same connection.
+// @covers AC-PLUGINS-PLUGINS-001.17, AC-PLUGINS-PLUGINS-001.19
 func TestPluginHostData_Wire_Writes(t *testing.T) {
 	t.Run("TasksCreateUpdateSucceed_MessageDenied", func(t *testing.T) {
 		d := newTestDataHost(manifest.Capabilities{APIWrite: []string{"tasks"}})
-		d.taskWriter.created = &taskmodels.Task{ID: "task-new", WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "Investigate"}
+		d.taskWriter.created = &taskmodels.Task{ID: "task-new", WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "Investigate", ProjectID: "project-1"}
 		d.taskWriter.updated = &taskmodels.Task{ID: "task-1", Title: "Renamed"}
 		host := dialPluginHostOverWire(t, d.host)
 
 		created, err := host.Tasks().Create(context.Background(), pluginsdk.CreateTaskInput{
-			WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "Investigate", StartAgent: true,
+			WorkspaceID: "ws-1", WorkflowID: "wf-1", ProjectID: stringPointer("project-1"), Title: "Investigate", StartAgent: true,
 		})
 		require.NoError(t, err)
 		require.Equal(t, "task-new", created.ID)
 		require.Equal(t, "plugin:p1", d.taskWriter.lastCreate.Source)
+		require.Equal(t, "project-1", d.taskWriter.lastCreate.ProjectID)
+		require.Equal(t, "project-1", created.ProjectID)
 		require.Equal(t, 1, d.starter.calls, "start_agent should reach the wired starter")
 
 		title := "Renamed"
@@ -325,6 +331,20 @@ func TestPluginHostData_Wire_Writes(t *testing.T) {
 		require.True(t, ok, "expected a gRPC status error, got %v", err)
 		require.Equal(t, codes.PermissionDenied, st.Code())
 		require.Equal(t, "capability 'api_write:messages' not declared", st.Message())
+	})
+
+	t.Run("TaskCreateRejectsExplicitEmptyProjectID", func(t *testing.T) {
+		d := newTestDataHost(manifest.Capabilities{APIWrite: []string{"tasks"}})
+		host := dialPluginHostOverWire(t, d.host)
+		_, err := host.Tasks().Create(context.Background(), pluginsdk.CreateTaskInput{
+			WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "Invalid project", ProjectID: stringPointer(""),
+			Repositories: []pluginsdk.PluginTaskRepository{{RepositoryID: "repo-explicit"}},
+		})
+		require.Error(t, err)
+		st, ok := status.FromError(err)
+		require.True(t, ok)
+		require.Equal(t, codes.InvalidArgument, st.Code())
+		require.Equal(t, 0, d.taskWriter.createCalls)
 	})
 
 	t.Run("SendMessageSucceeds", func(t *testing.T) {

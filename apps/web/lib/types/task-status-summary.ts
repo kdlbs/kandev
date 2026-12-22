@@ -9,9 +9,15 @@ export type AgentErrorCause = {
   requested_model?: string;
   effective_model?: string;
   attempted_model?: string;
+  requested_setting?: string;
+  effective_setting?: string;
+  setting_config_id?: string;
+  setting_source?: string;
   requested_mode?: string;
   effective_mode?: string;
+  runtime_version?: string;
   prompt_not_sent?: boolean;
+  exit_code?: number;
   storage?: {
     reason?: string;
     location?: string;
@@ -60,10 +66,21 @@ export type TaskStatusSummaryLaunchQueue = {
   reason: "session_capacity" | "ownership_unavailable" | "replay_error";
   retrying: boolean;
   capacity?: {
+    policy?: "automatic" | "all";
+    grade_in_use?: Record<string, number>;
+    grade_limits?: Record<string, number>;
+    needs_configuration?: boolean;
     in_use: number;
     limit: number;
     observed_at: string;
   };
+};
+
+export type TaskStatusSummaryQuotaWait = {
+  session_id: string;
+  reason: "quota_limited";
+  /** Instant a fresh selection is attempted again, as an ISO-8601 timestamp. */
+  deadline: string;
 };
 
 export type TaskStatusSummaryCompletionGate = {
@@ -77,6 +94,7 @@ export type TaskStatusSummaryCompletionGate = {
 export type TaskStatusSummary = {
   revision: number;
   updated_at: string;
+  pr_projection_version?: number;
   /** Semantic task activity, separate from summary projection freshness. */
   last_activity_at?: string;
   primary_session?: {
@@ -95,6 +113,8 @@ export type TaskStatusSummary = {
   completion_gate?: TaskStatusSummaryCompletionGate | null;
   /** Sorted IDs of sessions with an unread transcript-visible message. */
   unread_session_ids?: string[];
+  /** A session parked on an exhausted provider limit, until it lifts. */
+  quota_wait?: TaskStatusSummaryQuotaWait | null;
   active_error?: TaskStatusSummaryActiveError | null;
   /** Current task-owned failure, independent of the selected session. */
   task_error?: TaskStatusSummaryActiveError | null;
@@ -115,12 +135,20 @@ export type TaskStatusSummary = {
     auto_fix_enabled?: boolean;
     auto_merge_enabled?: boolean;
     has_merge_conflicts?: boolean;
+    has_any_merge_conflicts?: boolean;
     workflow_approval_required?: boolean;
     workflow_approval_stale?: boolean;
     workflow_approval_pr_number?: number;
     workflow_approval_repository?: string;
     merge_conflict_pr_number?: number;
     merge_conflict_repository?: string;
+    ci_state?: string;
+    ci_has_active_checks?: boolean;
+    ci_pr_number?: number;
+    ci_repository?: string;
+    ci_stale?: boolean;
+    corner_has_progress?: boolean;
+    corner_has_failure?: boolean;
     aggregate_state?: string;
     state?: string;
     number?: number;

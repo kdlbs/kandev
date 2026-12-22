@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { firstSessionId } from "../../helpers/session";
 import type { SeedData } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
 
 /**
@@ -36,17 +37,21 @@ export async function expectProcessEndClearsBackgroundWork(
     return workloads.filter((w) => w.state === "running").length;
   };
   // The composer chip is running-only, so wait for the authoritative running
-  // projection before asserting its rendered shadow.
+  // projection before asserting its rendered shadow. CI runs several subshards
+  // concurrently, so registration can exceed a single-process local budget.
   await expect
     .poll(runningWorkloadCount, {
       message: "the detached launch should register a running background workload",
-      timeout: 30_000,
+      timeout: 60_000,
     })
     .toBeGreaterThan(0);
 
   const activeChip = testPage.getByTestId("background-work-chip");
   await expect(activeChip).toBeVisible();
-  await expect(activeChip).toContainText("Background Job");
+  await expect(activeChip).toContainText("1 Background Job");
+  await testPage.reload();
+  await session.waitForLoad();
+  await expect(activeChip).toContainText("1 Background Job");
 
   // Restart the session exactly as the UI does: stop the owning process, then
   // resume the conversation under a new execution.
@@ -84,8 +89,17 @@ export async function expectProcessEndClearsBackgroundWork(
   await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
 
   // History remains reachable through the independent desktop or phone entry.
+  await openViewer(testPage);
+  await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+    "data-state",
+    "active",
+  );
+  await expect(testPage.getByTestId(/^background-workload-card-/)).toHaveCount(1);
+}
+
+async function openViewer(testPage: Page) {
   if ((testPage.viewportSize()?.width ?? 0) < 768) {
-    await testPage.getByTestId("mobile-session-nav-panels").tap();
+    await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
     await expect(testPage.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -93,9 +107,27 @@ export async function expectProcessEndClearsBackgroundWork(
     await testPage.getByTestId("add-panel-background-work").click();
     await expect(testPage.getByTestId("background-work-overview")).toBeVisible();
   }
-  await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
-    "data-state",
-    "active",
+}
+
+export async function expectEmptyBackgroundWork(
+  testPage: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+) {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "No background jobs",
+    seedData.agentProfileId,
+    {
+      description: "ordinary foreground prompt",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
   );
-  await expect(testPage.getByTestId(/^background-workload-card-/).first()).toBeVisible();
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await openViewer(testPage);
+  await expect(testPage.getByTestId("background-work-empty")).toBeVisible();
+  await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 }

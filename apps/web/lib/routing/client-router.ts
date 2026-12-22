@@ -4,9 +4,13 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { LOCATION_CHANGE_EVENT } from "./navigation-event";
 import { pushNavigationState, replaceNavigationState } from "./navigation-guard";
+import { generateUUID } from "@/lib/uuid";
+import type { CommittedTaskViewActivation, TaskViewActivation } from "./task-view-activation";
 
 type NavigateOptions = {
   scroll?: boolean;
+  taskViewActivation?: TaskViewActivation;
+  taskSessionActivation?: { taskId: string; sessionId: string };
   /**
    * Runs only once the navigation has actually committed. The unsaved-changes
    * guard can cancel a `push`, and `push` itself returns void, so a caller that
@@ -48,16 +52,86 @@ export function useSearchParams(): URLSearchParams {
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
+/** Deliberate conversation hits can repeat without changing their URL. */
+export function useTaskSessionActivation(taskId: string, sessionId?: string): string {
+  return useSyncExternalStore(
+    subscribeLocation,
+    () => {
+      const activation = window.history.state?.taskSessionActivation;
+      return activation?.taskId === taskId &&
+        activation.sessionId === sessionId &&
+        typeof activation.id === "string"
+        ? activation.id
+        : "";
+    },
+    () => "",
+  );
+}
+
+/** The explicit view is scoped to the task and history entry that received it. */
+export function useTaskViewActivation(
+  taskId: string | null,
+  workspaceId: string | null,
+): CommittedTaskViewActivation | null {
+  return useSyncExternalStore(
+    subscribeLocation,
+    () => {
+      const activation = window.history.state?.taskViewActivation;
+      return activation?.taskId === taskId && activation?.workspaceId === workspaceId
+        ? (activation as CommittedTaskViewActivation)
+        : null;
+    },
+    () => null,
+  );
+}
+
+export function consumeTaskPortForwardingActivation(id: string): boolean {
+  const state = window.history.state;
+  const activation = state?.taskViewActivation;
+  if (activation?.id !== id || activation.destination !== "port-forwarding") return false;
+  // Keep the explicit task entry so it still suppresses automatic Canvas presentation.
+  window.history.replaceState(
+    { ...state, taskViewActivation: { ...activation, destination: null } },
+    "",
+  );
+  dispatchLocationChange();
+  return true;
+}
+
 export function useParams(): Record<string, string> {
   const { pathname } = parseLocationKey(useLocationKey());
   return useMemo(() => paramsForPath(pathname), [pathname]);
 }
 
+function nextActivation(mode: "push" | "replace", options?: NavigateOptions) {
+  if (options?.taskSessionActivation)
+    return { ...options.taskSessionActivation, id: generateUUID() };
+  // A replace rewrites the current entry, so its committed activation stays with it.
+  return mode === "replace" ? window.history.state?.taskSessionActivation : undefined;
+}
+
+function nextTaskViewActivation(mode: "push" | "replace", href: string, options?: NavigateOptions) {
+  if (options?.taskViewActivation) return { ...options.taskViewActivation, id: generateUUID() };
+  if (
+    mode === "replace" &&
+    new URL(href, window.location.href).pathname === window.location.pathname
+  ) {
+    return window.history.state?.taskViewActivation;
+  }
+  return undefined;
+}
+
 function navigate(mode: "push" | "replace", href: string, options?: NavigateOptions): void {
+  const activation = nextActivation(mode, options);
+  const viewActivation = nextTaskViewActivation(mode, href, options);
+  const state = {
+    ...(activation && { taskSessionActivation: activation }),
+    ...(viewActivation && { taskViewActivation: viewActivation }),
+  };
   if (mode === "push") {
-    pushNavigationState({}, "", href, () => finishNavigation(options));
+    pushNavigationState(state, "", href, () => finishNavigation(options));
   } else {
-    replaceNavigationState({}, "", href, () => finishNavigation(options));
+    replaceNavigationState(state, "", href, () => finishNavigation(options));
   }
 }
 

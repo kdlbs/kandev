@@ -14,6 +14,102 @@ import (
 	"github.com/kandev/kandev/internal/agent/settings/store"
 )
 
+// @covers AC-AGENTS-PROVIDER-ERROR-SIGNATURES-002.5
+func TestKeywordAccountContextSeparatesLiteralCredentialHomes(t *testing.T) {
+	profile := &agentsettingsmodels.AgentProfile{
+		ID: "concrete-profile", AgentID: "concrete", Enabled: true,
+		EnvVars: []agentsettingsmodels.ProfileEnvVar{{Key: "HOME", Value: "/accounts/first"}},
+	}
+	r := NewProfileExecutionResolver(&dynamicResolverTestProfiles{concrete: profile}, dynamic.NewEngine(), true)
+	r.SetKeywordContextEnabled(true)
+	r.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+	first := r.ProviderKeywordContext(context.Background(), profile.ID)
+	profile.EnvVars[0].Value = "/accounts/second"
+	second := r.ProviderKeywordContext(context.Background(), profile.ID)
+	if first.AccountID != "" && first.AccountID == second.AccountID {
+		t.Fatal("different literal launch homes share an account suspension identity")
+	}
+}
+
+// @covers AC-AGENTS-PROVIDER-ERROR-SIGNATURES-002.5
+func TestKeywordAccountBindingUsesSessionContextAndSharesKnownAccounts(t *testing.T) {
+	ctx := context.Background()
+	profiles := &dynamicResolverTestProfiles{
+		logical:  &agentsettingsmodels.AgentProfile{ID: "dynamic", AgentID: agents.DynamicAgentID, Enabled: true},
+		concrete: &agentsettingsmodels.AgentProfile{ID: "first", AgentID: "family", Model: "model-a", Enabled: true},
+		bound:    &agentsettingsmodels.AgentProfile{ID: "same-account", AgentID: "family", Model: "model-b", Enabled: true},
+		office:   &agentsettingsmodels.AgentProfile{ID: "unknown-account", AgentID: "family", Model: "model-c", Enabled: true},
+		dynamic:  &agentsettingsmodels.DynamicAgentProfile{ProfileID: "dynamic", Version: 1},
+		routes: []agentsettingsmodels.DynamicAgentRoute{
+			{ExecutionProfileID: "first", Enabled: true},
+			{ExecutionProfileID: "same-account", Enabled: true},
+			{ExecutionProfileID: "unknown-account", Enabled: true},
+		},
+	}
+	r := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+	r.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+	calls := 0
+	r.SetKeywordCredentialBindingResolver(func(_ context.Context, sessionID string, profile *agentsettingsmodels.AgentProfile, _ string) dynamic.CredentialBindingDescriptor {
+		calls++
+		if sessionID != "session" || profile.ID == "unknown-account" {
+			return dynamic.CredentialBindingDescriptor{}
+		}
+		return dynamic.CredentialBindingDescriptor{
+			AgentFamilyID: "family", AuthenticationMethod: "subscription",
+			CredentialSourceKind: "agent_credentials", CredentialLocator: "known-home",
+			ExecutorNamespace: "local", AuthorizationScope: "agent_runtime",
+		}
+	})
+	if got := r.ProviderKeywordContext(ctx, "first", "session"); got.AccountID != "" || calls != 0 {
+		t.Fatal("OFF consulted launch credential context")
+	}
+	off, err := r.LoadDynamicProfileForSession(ctx, "session", "dynamic")
+	if err != nil || calls != 0 || off.Candidates[0].KeywordAccountID != "" {
+		t.Fatal("OFF candidate loader consulted launch credential context")
+	}
+	r.SetKeywordContextEnabled(true)
+	if got := r.ProviderKeywordContext(ctx, "first"); got.AccountID != "" || calls != 0 {
+		t.Fatal("sessionless context inferred an account")
+	}
+	first := r.ProviderKeywordContext(ctx, "first", "session")
+	second := r.ProviderKeywordContext(ctx, "same-account", "session")
+	unknown := r.ProviderKeywordContext(ctx, "unknown-account", "session")
+	if first.AccountID == "" || first.AccountID != second.AccountID || unknown.AccountID != "" {
+		t.Fatal("known shared binding or unknown isolation was lost")
+	}
+	first.Enabled, first.Diagnostic = true, true
+	failure := routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhasePromptSend, KeywordContext: first, Stderr: "API Error: balance insufficient",
+	})
+	if failure.Keyword == nil || failure.Keyword.Scope != "account" {
+		t.Fatalf("known account limit not classified at account scope: %+v", failure)
+	}
+	selected, err := r.Resolve(ctx, "session", "dynamic", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, err := r.NewConductor(nil).RouteAfterFailure(ctx, "session", "dynamic", "first", selected.Generation, failure)
+	if err != nil || decision.ExecutionProfileID != "unknown-account" {
+		t.Fatalf("same-account sibling was not skipped by actual conductor: %+v, %v", decision, err)
+	}
+}
+
+func TestKeywordAccountContextRejectsIncompleteLaunchBinding(t *testing.T) {
+	profile := &agentsettingsmodels.AgentProfile{ID: "candidate", AgentID: "family"}
+	r := NewProfileExecutionResolver(&dynamicResolverTestProfiles{concrete: profile}, dynamic.NewEngine(), true)
+	r.SetKeywordContextEnabled(true)
+	r.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+	r.SetKeywordCredentialBindingResolver(func(context.Context, string, *agentsettingsmodels.AgentProfile, string) dynamic.CredentialBindingDescriptor {
+		return dynamic.CredentialBindingDescriptor{
+			AgentFamilyID: "family", AuthenticationMethod: "subscription",
+			CredentialSourceKind: "agent_credentials", CredentialLocator: "known-home",
+		}
+	})
+	if got := r.ProviderKeywordContext(context.Background(), profile.ID, "session"); got.AccountID != "" || got.Tier != "" {
+		t.Fatal("missing executor namespace established account context")
+	}
+}
+
 func TestResolveRouteActionRejectsManualRetryAfterRecoveryClaim(t *testing.T) {
 	ctx := context.Background()
 	resolver, engine, generation := newRetryingRouteActionResolver(t)
@@ -91,6 +187,69 @@ func TestResolveRouteActionReclaimsRetryingRouteAfterRestart(t *testing.T) {
 	state, ok := restartedEngine.State("session-retry")
 	if !ok || state.Generation != generation+1 || state.Status != "starting" {
 		t.Fatalf("restarted route state = %#v, ok=%v, want fenced successor", state, ok)
+	}
+}
+
+func TestResolveRouteActionRetriesFlatWaitingRouteAfterAccountHoldRelease(t *testing.T) {
+	ctx := context.Background()
+	for _, testCase := range []struct {
+		name       string
+		activation string
+		rulesJSON  string
+	}{
+		{name: "legacy flat", activation: agentsettingsmodels.TiersActivationLegacy},
+		{
+			name:       "dormant tiers",
+			activation: agentsettingsmodels.TiersActivationDormant,
+			rulesJSON:  tierActivationPolicyPrefix + `{"tier":{"mode":"order","on_failure":"same_tier_next"}}}`,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			const sessionID = "session-flat-waiting"
+			profiles := &dynamicResolverTestProfiles{
+				logical:  &agentsettingsmodels.AgentProfile{ID: "dynamic-profile", AgentID: agents.DynamicAgentID, Enabled: true},
+				concrete: &agentsettingsmodels.AgentProfile{ID: "concrete-profile", AgentID: "concrete", Enabled: true},
+				dynamic: &agentsettingsmodels.DynamicAgentProfile{
+					ProfileID: "dynamic-profile", Version: 1, TiersActivation: testCase.activation,
+				},
+				routes: []agentsettingsmodels.DynamicAgentRoute{{
+					DynamicProfileID: "dynamic-profile", ExecutionProfileID: "concrete-profile",
+					Enabled: true, RulesJSON: testCase.rulesJSON,
+				}},
+			}
+			resolver := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+			profileConfig, err := resolver.LoadDynamicProfileForSession(ctx, sessionID, "dynamic-profile")
+			if err != nil {
+				t.Fatalf("LoadDynamicProfileForSession: %v", err)
+			}
+			if !profileConfig.LegacyFlat {
+				t.Fatal("test profile did not keep flat traversal")
+			}
+			if err := resolver.engine.HoldAccountBlock("concrete-profile", routingerr.CodeAccountBlocked); err != nil {
+				t.Fatalf("HoldAccountBlock: %v", err)
+			}
+			if _, err := resolver.engine.Select(sessionID, profileConfig, 0, ""); err == nil {
+				t.Fatal("Select succeeded while the only candidate was account-blocked")
+			}
+			waiting, exists, err := resolver.engine.LoadState(ctx, sessionID)
+			if err != nil || !exists || waiting.Status != "waiting" || waiting.ExecutionProfileID != "" {
+				t.Fatalf("waiting state = %#v exists=%v err=%v", waiting, exists, err)
+			}
+			if released, err := resolver.engine.ReleaseAccountBlock("concrete-profile"); err != nil || !released {
+				t.Fatalf("ReleaseAccountBlock = %v, %v; want released", released, err)
+			}
+
+			result, err := resolver.ResolveRouteAction(
+				ctx, sessionID, "dynamic-profile", "", waiting.Generation, "retry",
+			)
+			if err != nil {
+				t.Fatalf("ResolveRouteAction retry after hold release: %v", err)
+			}
+			if result.ExecutionProfileID != "concrete-profile" ||
+				result.Generation != waiting.Generation+1 || result.Decision.Status != "starting" {
+				t.Fatalf("result = %+v, want concrete-profile generation %d starting", result, waiting.Generation+1)
+			}
+		})
 	}
 }
 
@@ -354,4 +513,24 @@ func (p *dynamicResolverTestProfiles) GetDynamicAgentProfile(
 		return nil, nil, errors.New("dynamic profile not found")
 	}
 	return p.dynamic, p.routes, nil
+}
+
+func TestProfileAgentIDReturnsConcreteProfileAgent(t *testing.T) {
+	ctx := context.Background()
+	profiles := &dynamicResolverTestProfiles{
+		concrete: &agentsettingsmodels.AgentProfile{ID: "codex-profile", AgentID: "codex-acp", Enabled: true},
+		bound:    &agentsettingsmodels.AgentProfile{ID: "agentless-profile", Enabled: true},
+	}
+	r := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+
+	agent, err := r.ProfileAgentID(ctx, "codex-profile")
+	if err != nil || agent != "codex-acp" {
+		t.Fatalf("ProfileAgentID = (%q, %v), want (%q, nil)", agent, err, "codex-acp")
+	}
+	if _, err := r.ProfileAgentID(ctx, "agentless-profile"); err == nil {
+		t.Fatal("profile without an agent returned no error")
+	}
+	if _, err := r.ProfileAgentID(ctx, "missing-profile"); err == nil {
+		t.Fatal("missing profile returned no error")
+	}
 }

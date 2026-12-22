@@ -14,7 +14,11 @@ import {
   getManualRightWidth,
 } from "@/lib/local-storage";
 import { getLayoutProfileIdentity, type LayoutProfileIdentity } from "@/lib/layout/layout-profiles";
-import { getEnvHiddenSessions, resolveVisibleSessionId } from "@/lib/env-hidden-sessions";
+import {
+  getEnvHiddenSessions,
+  getLayoutHiddenSessions,
+  resolveVisibleSessionId,
+} from "@/lib/env-hidden-sessions";
 import { setPinnedTarget, clearPinnedTarget } from "./layout-manager";
 import { applyLayoutFixups, focusOrAddPanel } from "./dockview-layout-builders";
 import {
@@ -35,12 +39,15 @@ import {
   toSerializedDockview,
   normalizeReusableSessionPanels,
   materializeReusableChatPanel,
+  setReusableRightTarget,
+  clearReusableRightTarget,
 } from "./layout-manager";
 import type {
   BuiltInPreset,
   LayoutGroup,
   LayoutGroupIds,
   LayoutNode,
+  LayoutOrientation,
   LayoutPanel,
   LayoutState,
 } from "./layout-manager";
@@ -94,6 +101,9 @@ import {
   formatJsonRootSizes,
 } from "./dockview-widths-debug";
 
+import { normalizeRightColumnOwnership } from "./layout-manager/serializer";
+import { getReusableRightWidth } from "./layout-manager/pinned-targets";
+import { resolveEnvRightWidth } from "./layout-manager/right-width";
 const debugSwitch = createDebugLogger("dockview:store-switch");
 const debugSave = createDebugLogger("dockview:save");
 const debugWidths = createDebugLogger("dockview:widths");
@@ -167,6 +177,8 @@ export {
 export { applyLayoutFixups } from "./dockview-layout-builders";
 
 export type FileEditorState = {
+  /** No editor body was loaded; use the host preview admission flow. */
+  previewOnly?: boolean;
   /** Transient buffer lifetime, preserved by edits and never persisted. */
   instanceId?: symbol;
   path: string;
@@ -281,6 +293,9 @@ type DockviewStore = {
   /** Close every currently-open panel contributed by pluginId (disable/uninstall — AC4). */
   closePluginPanels: (pluginId: string) => void;
   addTodosPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  addEnvironmentPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  /** Open (or focus) the Task graph tab beside Chat. */
+  addTaskGraphPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addBackgroundWorkPanel: (opts?: {
     groupId?: string;
     quiet?: boolean;
@@ -444,9 +459,11 @@ function applyDeferredPanelActions(api: DockviewApi, actions: DeferredPanelActio
 export function collectPinnedWidthUpdates(
   columns: { id: string }[],
   getSize: (index: number) => number,
-  visibility: { rightPanelsVisible: boolean },
+  visibility: { rightPanelsVisible: boolean; rootOrientation?: LayoutOrientation },
 ): Map<string, number> {
   const updates = new Map<string, number>();
+  // A vertical root's child extents are heights, never a right width.
+  if (visibility.rootOrientation === "VERTICAL") return updates;
   columns.forEach((col, i) => {
     if (col.id !== "right" || !visibility.rightPanelsVisible) return;
     const w = getSize(i);
@@ -468,6 +485,7 @@ function syncPinnedWidthsFromApi(api: DockviewApi, set: StoreSet): void {
     if (getManualRightWidth(currentLayoutEnvId) === null) return;
     const updates = collectPinnedWidthUpdates(state.columns, (i) => sv.getViewSize(i), {
       rightPanelsVisible,
+      rootOrientation: state.rootOrientation,
     });
     if (updates.size > 0) {
       if (isDebug()) {
@@ -540,8 +558,11 @@ export function resolvePresetPinnedWidths(
 export function resolveCustomLayoutPinnedWidths(
   columns: LayoutState["columns"],
   totalWidth: number,
+  rootOrientation?: LayoutOrientation,
 ): Map<string, number> {
   const widths = new Map<string, number>();
+  // Pinned widths are a horizontal policy; vertical row extents are heights.
+  if (rootOrientation === "VERTICAL") return widths;
   /** True when the column carries a finite, positive saved width. */
   const hasValidWidth = (column: LayoutState["columns"][number]): boolean =>
     typeof column.width === "number" && Number.isFinite(column.width) && column.width > 0;
@@ -590,6 +611,23 @@ function captureLiveWidths(api: DockviewApi, set: StoreSet): Map<string, number>
   return useDockviewStore.getState().pinnedWidths;
 }
 
+/** Revealing retained panes resolves owned source geometry at the current container, not old pixels. */
+function resolveRestoredPinnedWidths(
+  state: LayoutState,
+  totalWidth: number,
+  widths: Map<string, number>,
+  envId: string | null,
+): Map<string, number> {
+  if (state.rootOrientation === "VERTICAL" || getReusableRightWidth(envId, totalWidth) === null)
+    return widths;
+  const sidebar = state.columns.find((column) => column.id === "sidebar" && column.pinned);
+  const sidebarWidth = sidebar ? getPinnedWidth(sidebar, totalWidth, widths.get("sidebar")) : 0;
+  return new Map(widths).set(
+    "right",
+    resolveEnvRightWidth(totalWidth, sidebarWidth, getManualRightWidth(envId), envId),
+  );
+}
+
 /**
  * Snap pinned columns to their targets using the current store state.
  *
@@ -608,7 +646,25 @@ function enforceFromStore(api: DockviewApi, get: StoreGet): void {
     rightPanelsVisible: s.rightPanelsVisible,
     maximized: s.preMaximizeLayout !== null,
     envId: s.currentLayoutEnvId,
+    hiddenRightPane: s.hiddenRightPane,
   });
+}
+
+const layoutVersions = new WeakMap<DockviewApi, number>();
+
+/** A delayed layout action/completion cannot borrow a replacement grid's owner. */
+export function captureLayoutApplication(): () => boolean {
+  const { api, currentLayoutEnvId } = useDockviewStore.getState();
+  const version = api ? layoutVersions.get(api) : undefined;
+  return () => {
+    const current = useDockviewStore.getState();
+    return (
+      !!api &&
+      current.api === api &&
+      current.currentLayoutEnvId === currentLayoutEnvId &&
+      layoutVersions.get(api) === version
+    );
+  };
 }
 
 /**
@@ -623,6 +679,7 @@ function applyLayoutAndSet(
   set: StoreSet,
   preMeasured?: { width: number; height: number },
 ): LayoutGroupIds {
+  layoutVersions.set(api, (layoutVersions.get(api) ?? 0) + 1);
   // Pass measured container dims so fromJSON's grid.width matches the live
   // container — avoids the proportional rescale that would otherwise grow
   // pinned columns past their legacy initial caps on the next api.layout.
@@ -736,7 +793,13 @@ function buildVisibilityActions(set: StoreSet, get: StoreGet) {
       });
 
       try {
-        applyLayoutAndSet(api, nextLayout, liveWidths, set);
+        const restoredWidths = resolveRestoredPinnedWidths(
+          nextLayout,
+          safeWidth,
+          liveWidths,
+          targetEnvId,
+        );
+        applyLayoutAndSet(api, nextLayout, restoredWidths, set);
       } catch {
         set({
           isRestoringLayout: false,
@@ -789,6 +852,7 @@ function buildPresetActions(set: StoreSet, get: StoreGet) {
       const { api } = get();
       if (!api) return;
       const liveWidths = captureLiveWidths(api, set);
+      clearReusableRightTarget();
       preserveChatScrollDuringLayout();
       // Capture before layout change; api.width can become stale in rAF.
       const { width: safeWidth, height: safeHeight } = measureDockviewContainer(api);
@@ -842,47 +906,85 @@ function buildPresetActions(set: StoreSet, get: StoreGet) {
         }
       });
     },
-    applyCustomLayout: (layout: SavedLayoutConfig, opts?: ApplyCustomLayoutOptions) => {
-      const { api } = get();
-      if (!api) return;
-      captureLiveWidths(api, set);
-      preserveChatScrollDuringLayout();
-      const { width: safeWidth, height: safeHeight } = measureDockviewContainer(api);
-      set({
-        isRestoringLayout: true,
-        hiddenRightPane: null,
-        activeLayoutProfile: profileForCustomLayout(layout),
-      });
-      const { appliedState, oldFormatRestoreFailed } = restoreCustomLayout({
-        api,
-        layout,
-        opts,
-        safeWidth,
-        safeHeight,
-        set,
-      });
-      const hasSidebar = !!api.getPanel("sidebar");
-      const restoredLayout = fromDockviewApi(api);
-      const effectiveLayout = restoredLayout.columns.length > 0 ? restoredLayout : appliedState;
-      set({
-        sidebarVisible: hasSidebar,
-        ...visibilityForLayout(effectiveLayout, null),
-      });
-      const targetEnvId = get().currentLayoutEnvId;
-      requestAnimationFrame(() => {
-        api.layout(safeWidth, safeHeight);
-        enforceFromStore(api, get);
-        syncPinnedWidthsFromApi(api, set);
-        set({ isRestoringLayout: false });
-        const { currentLayoutEnvId, preMaximizeLayout } = get();
-        // Don't persist when the legacy fromJSON restore threw: the API may be in a partial state and snapshotting it would propagate corruption to the next load.
-        if (currentLayoutEnvId === targetEnvId && !oldFormatRestoreFailed) {
-          persistEnvLayoutNow(api, targetEnvId, preMaximizeLayout);
-        }
-      });
-    },
+    applyCustomLayout: (layout: SavedLayoutConfig, opts?: ApplyCustomLayoutOptions) =>
+      performApplyCustomLayout(set, get, layout, opts),
     captureCurrentLayout: () => captureReusableLayout(get),
   };
+}
+
+function performApplyCustomLayout(
+  set: StoreSet,
+  get: StoreGet,
+  layout: SavedLayoutConfig,
+  opts?: ApplyCustomLayoutOptions,
+): void {
+  const { api } = get();
+  if (!api) return;
+  const raw = layout.layout as unknown as LayoutState;
+  const serialized = raw?.columns
+    ? null
+    : (sanitizeSerializedLayout(layout.layout) as SerializedDockview | null);
+  if (!raw?.columns && !serialized) return;
+  const previous = get();
+  const previousVersion = layoutVersions.get(api);
+  captureLiveWidths(api, set);
+  preserveChatScrollDuringLayout();
+  const { width: safeWidth, height: safeHeight } = measureDockviewContainer(api);
+  set({
+    isRestoringLayout: true,
+    hiddenRightPane: null,
+    activeLayoutProfile: profileForCustomLayout(layout),
+  });
+  let result: ReturnType<typeof restoreCustomLayout> | undefined;
+  try {
+    result = restoreCustomLayout({ api, layout, opts, serialized, safeWidth, safeHeight, set });
+  } finally {
+    if (!result || result.restoreFailed) {
+      if (previousVersion === undefined) layoutVersions.delete(api);
+      else layoutVersions.set(api, previousVersion);
+      set({
+        isRestoringLayout: previous.isRestoringLayout,
+        hiddenRightPane: previous.hiddenRightPane,
+        activeLayoutProfile: previous.activeLayoutProfile,
+        pinnedWidths: previous.pinnedWidths,
+      });
+    }
+  }
+  if (result.restoreFailed) return;
+  const { appliedState } = result;
+  set({ preMaximizeLayout: null, maximizedGroupId: null });
+  if (get().currentLayoutEnvId) removeEnvMaximizeState(get().currentLayoutEnvId!);
+  syncReusableRightTarget(
+    get().currentLayoutEnvId,
+    appliedState?.columns ? appliedState : null,
+    get().pinnedWidths,
+  );
+  const hasSidebar = !!api.getPanel("sidebar");
+  const restoredLayout = fromDockviewApi(api);
+  const effectiveLayout = restoredLayout.columns.length > 0 ? restoredLayout : appliedState;
+  set({
+    sidebarVisible: hasSidebar,
+    ...visibilityForLayout(effectiveLayout, null),
+  });
+  const targetEnvId = get().currentLayoutEnvId;
+  const version = layoutVersions.get(api);
+  requestAnimationFrame(() => {
+    const current = get();
+    if (
+      current.api !== api ||
+      current.currentLayoutEnvId !== targetEnvId ||
+      layoutVersions.get(api) !== version
+    )
+      return;
+    api.layout(safeWidth, safeHeight);
+    enforceFromStore(api, get);
+    syncPinnedWidthsFromApi(api, set);
+    set({ isRestoringLayout: false });
+    const { currentLayoutEnvId, preMaximizeLayout } = get();
+    if (currentLayoutEnvId === targetEnvId) {
+      persistEnvLayoutNow(api, targetEnvId, preMaximizeLayout);
+    }
+  });
 }
 
 type RestoreCustomLayoutParams = {
@@ -890,6 +992,7 @@ type RestoreCustomLayoutParams = {
   layout: SavedLayoutConfig;
   opts: ApplyCustomLayoutOptions | undefined;
   safeWidth: number;
+  serialized: SerializedDockview | null;
   safeHeight: number;
   set: StoreSet;
 };
@@ -914,56 +1017,85 @@ function visibleCustomLayoutSessions(opts: ApplyCustomLayoutOptions | undefined)
  * Restore a saved custom layout onto the dockview API. New-format layouts
  * (with columns) are normalized (reusable session panels, chat materialization)
  * and applied with resolved pinned widths; legacy serialized blobs are
- * restored via `api.fromJSON`. Returns the applied state and whether a legacy
- * restore threw.
+ * restored via `api.fromJSON`. Both shapes report failure to the same rollback boundary.
  */
 function restoreCustomLayout({
   api,
   layout,
   opts,
+  serialized,
   safeWidth,
   safeHeight,
   set,
-}: RestoreCustomLayoutParams): { appliedState: LayoutState; oldFormatRestoreFailed: boolean } {
+}: RestoreCustomLayoutParams): { appliedState: LayoutState; restoreFailed: boolean } {
   const state = layout.layout as unknown as LayoutState;
-  if (state?.columns) {
-    // Normalize first so both old saved layouts with session-specific panels
-    // and newer reusable layouts with chat placeholders apply through one path.
-    // Panels whose component is no longer renderable are dropped here as well
-    // as during profile validation, because this explicit apply path does not
-    // go through the settings normalizer.
-    const visibleSessions = visibleCustomLayoutSessions(opts);
-    const activeState = materializeReusableChatPanel(
-      normalizeReusableSessionPanels(filterLayoutStateByComponents(state)),
-      visibleSessions.activeSessionId,
-      visibleSessions.sessionIds,
-    );
-    const savedWidths = resolveCustomLayoutPinnedWidths(activeState.columns, safeWidth);
-    const ids = applyLayoutAndSet(api, activeState, savedWidths, set, {
-      width: safeWidth,
-      height: safeHeight,
-    });
-    set({ ...ids, pinnedWidths: savedWidths });
-    return { appliedState: activeState, oldFormatRestoreFailed: false };
-  }
-
   try {
-    const visibleSessions = visibleCustomLayoutSessions(opts);
-    const sanitized = sanitizeSerializedLayout(layout.layout);
-    if (!sanitized) return { appliedState: state, oldFormatRestoreFailed: true };
-    restoreSerializedDockview(api, sanitized as SerializedDockview);
+    if (state?.columns) {
+      // Normalize first so both old saved layouts with session-specific panels
+      // and newer reusable layouts with chat placeholders apply through one path.
+      // Panels whose component is no longer renderable are dropped here as well
+      // as during profile validation, because this explicit apply path does not
+      // go through the settings normalizer.
+      const visibleSessions = visibleCustomLayoutSessions(opts);
+      const materializedState = materializeReusableChatPanel(
+        normalizeReusableSessionPanels(filterLayoutStateByComponents(state)),
+        visibleSessions.activeSessionId,
+        visibleSessions.sessionIds,
+      );
+      const columns = normalizeRightColumnOwnership(materializedState.columns);
+      const activeState =
+        columns === materializedState.columns
+          ? materializedState
+          : { ...materializedState, columns };
+      const savedWidths = resolveCustomLayoutPinnedWidths(
+        activeState.columns,
+        safeWidth,
+        activeState.rootOrientation,
+      );
+      const ids = applyLayoutAndSet(api, activeState, savedWidths, set, {
+        width: safeWidth,
+        height: safeHeight,
+      });
+      set({ ...ids, pinnedWidths: savedWidths });
+      return { appliedState: activeState, restoreFailed: false };
+    }
+
+    if (!serialized) return { appliedState: state, restoreFailed: true };
+    restoreCustomSerializedLayout(api, serialized, opts, set);
+    return { appliedState: state, restoreFailed: false };
+  } catch (e) {
+    // i18n-exempt: Internal layout restoration diagnostic.
+    console.warn("applyCustomLayout: restore failed:", e);
+    return { appliedState: state, restoreFailed: true };
+  }
+}
+
+function restoreCustomSerializedLayout(
+  api: DockviewApi,
+  serialized: SerializedDockview,
+  opts: ApplyCustomLayoutOptions | undefined,
+  set: StoreSet,
+) {
+  const previous = api.toJSON();
+  layoutVersions.set(api, (layoutVersions.get(api) ?? 0) + 1);
+  try {
+    api.fromJSON(serialized);
+    const visible = visibleCustomLayoutSessions(opts);
     replaceStaleSessionPanels(
       api,
-      visibleSessions.activeSessionId,
-      visibleSessions.sessionIds,
+      visible.activeSessionId,
+      visible.sessionIds,
       undefined,
       opts?.envId ?? null,
     );
     set(applyLayoutFixups(api));
-    return { appliedState: state, oldFormatRestoreFailed: false };
-  } catch (e) {
-    console.warn("applyCustomLayout: old-format restore failed:", e);
-    return { appliedState: state, oldFormatRestoreFailed: true };
+  } catch (error) {
+    try {
+      api.fromJSON(previous);
+    } catch (rollbackError) {
+      console.warn(rollbackError);
+    }
+    throw error;
   }
 }
 
@@ -1147,7 +1279,10 @@ function restorePreMaximizeFallback({
   } catch {
     // Keep the maximize snapshot until its replacement layout is durable.
   }
-  requestAnimationFrame(() => set({ isRestoringLayout: false }));
+  const isCurrent = captureLayoutApplication();
+  requestAnimationFrame(() => {
+    if (isCurrent()) set({ isRestoringLayout: false });
+  });
 }
 
 /** Restore a saved maximize state from sessionStorage onto the dockview API. */
@@ -1204,22 +1339,24 @@ function restoreMaximizeFromStorage(
     // wrong width on subsequent restores.
     const { width, height } = measureDockviewContainer(api);
     api.layout(width, height);
-    const ids = applyLayoutFixups(api, undefined, getManualRightWidth(envId));
+    const ids = applyLayoutFixups(
+      api,
+      undefined,
+      getManualRightWidth(envId),
+      undefined,
+      maximizedGroupId,
+    );
     const preMax = filterPreMaximizeLayout(
       saved.preMaximizeLayout as unknown as LayoutState,
       activeSessionId,
       sessionListRestoreState?.loaded === false ? null : currentSessionIds,
       sessionListRestoreState,
     );
-    // The maximized layout is `[sidebar?, maximized]` — the non-sidebar group
-    // is the one being maximized, which `resolveGroupIds` returns as
-    // `centerGroupId`. Tracking it keeps the store consistent with what
-    // `maximizeGroup` would have set (so toggle/exit logic doesn't operate on
-    // a half-restored maximize).
+    // The verified overlay retains its logical group identity across restoration.
     set({
       ...ids,
       preMaximizeLayout: preMax,
-      maximizedGroupId: ids.centerGroupId,
+      maximizedGroupId: maximizedGroupId ?? ids.centerGroupId,
       ...visibilityForLayout(preMax, readHiddenRightPane(getEnvLayout(envId))),
     });
   } catch {
@@ -1228,8 +1365,9 @@ function restoreMaximizeFromStorage(
     removeEnvMaximizeState(envId);
     return false;
   }
+  const isCurrent = captureLayoutApplication();
   requestAnimationFrame(() => {
-    set({ isRestoringLayout: false });
+    if (isCurrent()) set({ isRestoringLayout: false });
   });
   return true;
 }
@@ -1285,7 +1423,29 @@ export function persistEnvLayoutNow(
 
 function resolveEnvDefaultPinnedWidths(get: StoreGet, width: number): Map<string, number> {
   const defaultLayout = get().userDefaultLayout;
-  return defaultLayout ? resolveCustomLayoutPinnedWidths(defaultLayout.columns, width) : new Map();
+  return defaultLayout
+    ? resolveCustomLayoutPinnedWidths(defaultLayout.columns, width, defaultLayout.rootOrientation)
+    : new Map();
+}
+
+/**
+ * Enter the incoming environment. A reusable right width belongs to one
+ * environment's build, so switching releases it before the incoming build may
+ * claim its own.
+ */
+function beginEnvSwitchState(
+  set: StoreSet,
+  newEnvId: string,
+  hiddenRightPane: HiddenRightPane | null,
+  manualRightWidth: number | null,
+): void {
+  clearReusableRightTarget();
+  set({
+    isRestoringLayout: true,
+    currentLayoutEnvId: newEnvId,
+    hiddenRightPane,
+    pinnedWidths: manualRightWidth === null ? new Map() : new Map([["right", manualRightWidth]]),
+  });
 }
 
 /** Save the outgoing env's layout & maximize state, then release its portals. */
@@ -1401,6 +1561,7 @@ function buildEnvSwitchAction(set: StoreSet, get: StoreGet) {
       debugSwitch("envSwitch: skip (same env)", { newEnvId });
       return;
     }
+    layoutVersions.set(api, (layoutVersions.get(api) ?? 0) + 1);
     set({ pendingChatInitialPlacement: createChatInitialPlacement(activeSessionId) });
     // First adoption (oldEnvId and currentLayoutEnvId both null) falls through
     // to the general path below. We deliberately do NOT "just adopt" whatever
@@ -1418,22 +1579,18 @@ function buildEnvSwitchAction(set: StoreSet, get: StoreGet) {
     // useEnvSwitchCleanup hook firing after passing through a null state),
     // fall back to currentLayoutEnvId so we correctly save and release the
     // outgoing env rather than silently skipping it.
-    const effectiveOld = oldEnvId ?? currentLayoutEnvId;
+    // The mounted grid's owner is the source for a save, not a caller's
+    // session→environment mapping, which can already point at the successor.
+    const effectiveOld = currentLayoutEnvId;
     saveOutgoingEnv(api, effectiveOld, preMaximizeLayout, get().pinnedWidths);
     set({ preMaximizeLayout: null, maximizedGroupId: null });
     const manualRightWidth = getManualRightWidth(newEnvId);
     const savedEnvLayout = getEnvLayout(newEnvId);
     const hiddenRightPane = readHiddenRightPane(savedEnvLayout);
     const savedLayoutProfile = getEnvLayoutProfile(newEnvId);
-    set({
-      isRestoringLayout: true,
-      currentLayoutEnvId: newEnvId,
-      hiddenRightPane,
-      pinnedWidths: manualRightWidth === null ? new Map() : new Map([["right", manualRightWidth]]),
-    });
+    beginEnvSwitchState(set, newEnvId, hiddenRightPane, manualRightWidth);
     try {
-      const hasFirstAdoptionRouteLayout =
-        oldEnvId === null && currentLayoutEnvId === null && Boolean(initialLayout);
+      const hasFirstAdoptionRouteLayout = effectiveOld === null && Boolean(initialLayout);
       if (
         restoreIncomingMaximize({
           api,
@@ -1538,6 +1695,41 @@ function reconcileMaximizeSessionList(
   });
 }
 
+/** Layout-only restoration retains each still-live group's chosen panel. */
+function withLiveGroupSelection(layout: LayoutState, api: DockviewApi): LayoutState {
+  const savedGroups = layout.columns.flatMap((column) => column.groups);
+  const selectGroup = (group: LayoutGroup): LayoutGroup => {
+    const sameId = group.id ? api.groups.find((live) => live.id === group.id) : undefined;
+    const candidates = sameId
+      ? [sameId]
+      : api.groups.filter((live) => {
+          const id = live.activePanel?.id;
+          return (
+            id &&
+            group.panels.some((panel) => panel.id === id) &&
+            savedGroups.filter((saved) => saved.panels.some((panel) => panel.id === id)).length ===
+              1
+          );
+        });
+    const selected = candidates.length === 1 ? candidates[0].activePanel?.id : undefined;
+    return selected && group.panels.some((panel) => panel.id === selected)
+      ? { ...group, activePanel: selected }
+      : group;
+  };
+  const selectTree = (node: LayoutNode): LayoutNode =>
+    node.type === "leaf"
+      ? { ...node, group: selectGroup(node.group) }
+      : { ...node, children: node.children.map(selectTree) };
+  return {
+    ...layout,
+    columns: layout.columns.map((column) => ({
+      ...column,
+      groups: column.groups.map(selectGroup),
+      tree: column.tree ? selectTree(column.tree) : undefined,
+    })),
+  };
+}
+
 /**
  * Build the maximize actions. `maximizeGroup` collapses the layout to the
  * sidebar plus the requested group, persisting the pre-maximize layout (and
@@ -1575,7 +1767,7 @@ function buildMaximizeActions(set: StoreSet, get: StoreGet) {
       if (sidebarCol) columns.push(sidebarCol);
       columns.push({
         id: "maximized",
-        groups: [{ panels: targetGroup.panels, activePanel: targetGroup.activePanel }],
+        groups: [{ id: groupId, panels: targetGroup.panels, activePanel: targetGroup.activePanel }],
       });
       const maximizedLayout: LayoutState = { columns };
       set({
@@ -1600,35 +1792,75 @@ function buildMaximizeActions(set: StoreSet, get: StoreGet) {
         }
       });
     },
-    exitMaximizedLayout: () => {
-      const { api, preMaximizeLayout, currentLayoutEnvId } = get();
-      if (!api || !preMaximizeLayout) return;
-      preserveChatScrollDuringLayout();
-      const measured = measureDockviewContainer(api);
-      const safeWidth = measured.width;
-      const safeHeight = measured.height;
-      const liveWidths = get().pinnedWidths;
-      set({
-        isRestoringLayout: true,
-        preMaximizeLayout: null,
-        maximizedGroupId: null,
-        ...visibilityForLayout(preMaximizeLayout, get().hiddenRightPane),
-      });
-      if (currentLayoutEnvId) {
-        removeEnvMaximizeState(currentLayoutEnvId);
-      }
-      applyLayoutAndSet(api, preMaximizeLayout, liveWidths, set);
-      requestAnimationFrame(() => {
-        api.layout(safeWidth, safeHeight);
-        enforceFromStore(api, get);
-        syncPinnedWidthsFromApi(api, set);
-        set({ isRestoringLayout: false });
-        persistEnvLayoutNow(api, currentLayoutEnvId, null);
-      });
-    },
+    exitMaximizedLayout: () => exitMaximizedLayout(set, get),
     reconcileMaximizeSessionList: (activeSessionId: string | null, currentSessionIds: string[]) =>
       reconcileMaximizeSessionList(set, get, activeSessionId, currentSessionIds),
   };
+}
+
+function exitMaximizedLayout(set: StoreSet, get: StoreGet): void {
+  const { api, preMaximizeLayout: savedLayout, currentLayoutEnvId } = get();
+  if (!api || !savedLayout) return;
+  const hidden = getLayoutHiddenSessions(api, currentLayoutEnvId);
+  const visibleLayout = hidden.size
+    ? filterPreMaximizeLayout(
+        savedLayout,
+        null,
+        [...collectSessionIdsFromLayout(savedLayout)].filter((id) => !hidden.has(id)),
+      )
+    : savedLayout;
+  const preMaximizeLayout = withLiveGroupSelection(visibleLayout, api);
+  preserveChatScrollDuringLayout();
+  const measured = measureDockviewContainer(api);
+  const safeWidth = measured.width;
+  const safeHeight = measured.height;
+  const liveWidths = resolveRestoredPinnedWidths(
+    preMaximizeLayout,
+    safeWidth,
+    get().pinnedWidths,
+    currentLayoutEnvId,
+  );
+  set({
+    isRestoringLayout: true,
+    preMaximizeLayout: null,
+    maximizedGroupId: null,
+    ...visibilityForLayout(preMaximizeLayout, get().hiddenRightPane),
+  });
+  if (currentLayoutEnvId) removeEnvMaximizeState(currentLayoutEnvId);
+  const version = (layoutVersions.get(api) ?? 0) + 1;
+  applyLayoutAndSet(api, preMaximizeLayout, liveWidths, set);
+  requestAnimationFrame(() => {
+    if (
+      get().api !== api ||
+      get().currentLayoutEnvId !== currentLayoutEnvId ||
+      layoutVersions.get(api) !== version
+    )
+      return;
+    api.layout(safeWidth, safeHeight);
+    enforceFromStore(api, get);
+    syncPinnedWidthsFromApi(api, set);
+    set({ isRestoringLayout: false });
+    persistEnvLayoutNow(api, currentLayoutEnvId, null);
+  });
+}
+
+/**
+ * Retain the reusable source geometry for `envId`, so fixups and automatic
+ * refresh resolve its original share at each workbench size. Never retain
+ * the safety-clamped pixel result as the source. Horizontal roots only;
+ * an actual manual width still wins at every consumer.
+ */
+function syncReusableRightTarget(
+  envId: string | null,
+  state: LayoutState | null,
+  pinnedWidths: ReadonlyMap<string, number>,
+): void {
+  const right = pinnedWidths.get("right");
+  if (!state || right === undefined || state.rootOrientation === "VERTICAL") {
+    clearReusableRightTarget();
+    return;
+  }
+  setReusableRightTarget(envId, state);
 }
 
 function resolveBuildDefaultPinnedWidths(
@@ -1640,7 +1872,7 @@ function resolveBuildDefaultPinnedWidths(
   if (!userDefaultLayout || basePreset) return new Map();
   // Intent panel injection preserves column widths, so the effective state
   // still carries the saved custom-default geometry used for scaling.
-  return resolveCustomLayoutPinnedWidths(state.columns, availableWidth);
+  return resolveCustomLayoutPinnedWidths(state.columns, availableWidth, state.rootOrientation);
 }
 
 /**
@@ -1692,6 +1924,7 @@ function performBuildDefault(
     basePreset,
     safeWidth,
   );
+  syncReusableRightTarget(get().currentLayoutEnvId, state, pinnedWidths);
   set({
     isRestoringLayout: true,
     pinnedWidths,
@@ -1712,7 +1945,12 @@ function performBuildDefault(
     applyDeferredPanelActions(api, pending);
   }
 
+  const isCurrent = captureLayoutApplication();
   requestAnimationFrame(() => {
+    // A later handoff may have replaced this application before the frame.
+    // Clearing the restore flag then would unblock panel mutations against
+    // the successor grid mid-restore.
+    if (!isCurrent()) return;
     api.layout(safeWidth, safeHeight);
     enforceFromStore(api, get);
     syncPinnedWidthsFromApi(api, set);
@@ -1800,10 +2038,22 @@ function resolveActiveFile(api: DockviewApi, panelId: string | undefined): Activ
   return activeFileState(null, null, activePanelComponent);
 }
 
-function buildSetApiAction(set: StoreSet): DockviewStore["setApi"] {
+function buildSetApiAction(set: StoreSet, get: StoreGet): DockviewStore["setApi"] {
   return (api) => {
+    const replacedOwner = get().api !== api;
+    // Reusable geometry belongs to the Dockview instance that claimed it.
+    // A later mount must restore from its saved layout instead of inheriting
+    // the previous instance's transient source.
+    if (api === null || replacedOwner) clearReusableRightTarget();
     set({
       api,
+      // A pending restore frame from a retired owner must not leave the next
+      // workbench masked or carrying its transient maximize overlay.
+      // Replacement initialization starts from a settled state before it
+      // restores or builds its own layout.
+      ...(replacedOwner
+        ? { isRestoringLayout: false, preMaximizeLayout: null, maximizedGroupId: null }
+        : {}),
       activeFilePath: null,
       activeFileRepo: null,
       activePanelComponent: null,
@@ -1858,7 +2108,7 @@ export const useDockviewStore = create<DockviewStore>((set, get) => ({
   activeFilePath: null,
   activeFileRepo: null,
   activePanelComponent: null,
-  setApi: buildSetApiAction(set),
+  setApi: buildSetApiAction(set, get),
   activeGroupId: null,
   selectedDiff: null,
   setSelectedDiff: (diff) => set({ selectedDiff: diff }),
@@ -1965,13 +2215,15 @@ export function performLayoutSwitch(
  * `buildDefaultLayout` (`performBuildDefault`) owns the success-path reset: it
  * re-asserts the flag synchronously and clears it inside its own rAF. We only
  * clear here on a synchronous throw so the flag does not get stuck.
+ *
  */
-export function releaseLayoutToDefault(oldEnvId: string | null): void {
+export function releaseLayoutToDefault(): void {
   const { api, currentLayoutEnvId, preMaximizeLayout, buildDefaultLayout, pinnedWidths } =
     useDockviewStore.getState();
   if (!api) return;
-  const effectiveOld = oldEnvId ?? currentLayoutEnvId;
-  saveOutgoingEnv(api, effectiveOld, preMaximizeLayout, pinnedWidths);
+  // Persist under the mounted grid's owner. A caller's previous session
+  // mapping can already belong to the successor and must not receive this grid.
+  saveOutgoingEnv(api, currentLayoutEnvId, preMaximizeLayout, pinnedWidths);
   useDockviewStore.setState({
     preMaximizeLayout: null,
     maximizedGroupId: null,

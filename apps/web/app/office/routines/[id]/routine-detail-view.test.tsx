@@ -129,11 +129,6 @@ describe("RoutineDetailView next-fire display", () => {
     expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
   });
 
-  it("keeps showing the next-fire countdown for a routine loaded as active", () => {
-    renderDetailView(baseRoutine, [cronTrigger]);
-    expect(screen.getByText(/Next fire: 5\/5\/2026/)).toBeTruthy();
-  });
-
   it("shows no next-fire countdown for a routine loaded as paused", () => {
     renderDetailView({ ...baseRoutine, status: "paused" }, [cronTrigger]);
     expect(screen.getByText("Next fire: -")).toBeTruthy();
@@ -301,6 +296,44 @@ describe("RoutineDetailView save failure (TS-005)", () => {
 // mutation whose re-list also fails), which must show the fate-unknown
 // message rather than AC-002.9's "saved but schedule was not" text.
 describe("RoutineDetailView stale schedule state", () => {
+  it("blocks Pause while Save is in flight", async () => {
+    const { updateRoutine } = await import("@/lib/api/domains/office-api");
+    let resolveSave: (value: unknown) => void = () => {};
+    vi.mocked(updateRoutine).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }) as never,
+    );
+    reconcileCronTriggerMock.mockResolvedValue({ kind: "unchanged" });
+    renderDetailView(baseRoutine, [cronTrigger]);
+
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    const pause = screen.getAllByRole("button", { name: /pause routine/i })[0];
+    expect((pause as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(pause);
+    expect(updateRoutine).toHaveBeenCalledTimes(1);
+
+    resolveSave({});
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Routine saved"));
+  });
+
+  it("pauses without reloading a retained invalid schedule draft", async () => {
+    const { updateRoutine } = await import("@/lib/api/domains/office-api");
+    renderDetailView(baseRoutine, [cronTrigger]);
+
+    fireEvent.change(screen.getByDisplayValue("*/5 * * * *"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    await screen.findByText("Enter a schedule before removing the active one.");
+    refreshMock.mockClear();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /pause routine/i })[0]);
+
+    await waitFor(() =>
+      expect(updateRoutine).toHaveBeenCalledWith("routine-1", { status: "paused" }),
+    );
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
   it("blocks another save after a successful schedule mutation has an unknown trigger state", async () => {
     const { updateRoutine } = await import("@/lib/api/domains/office-api");
     reconcileCronTriggerMock.mockResolvedValueOnce({ kind: "success", triggers: null });

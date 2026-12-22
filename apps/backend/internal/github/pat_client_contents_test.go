@@ -39,6 +39,27 @@ func TestPATClient_ListRepoDirectory(t *testing.T) {
 	}
 }
 
+func TestPATClient_ResolveRepoRefSHA(t *testing.T) {
+	client, requests := newRecordingPATServer(t, map[string]string{
+		"/repos/acme/widget/commits": `[{"sha":"0123456789abcdef"}]`,
+	})
+
+	got, err := client.ResolveRepoRefSHA(context.Background(), "acme", "widget", "feature/prompt-sync")
+	if err != nil {
+		t.Fatalf("ResolveRepoRefSHA: %v", err)
+	}
+	if got != "0123456789abcdef" {
+		t.Fatalf("SHA = %q, want resolved commit", got)
+	}
+	query := parseQueryValues(t, (*requests)[0].Query)
+	if got := query.Get("sha"); got != "feature/prompt-sync" {
+		t.Errorf("sha query = %q, want branch name", got)
+	}
+	if got := query.Get("per_page"); got != "1" {
+		t.Errorf("per_page = %q, want 1", got)
+	}
+}
+
 func TestPATClient_ListRepoDirectory_RootOmitsThePathSegment(t *testing.T) {
 	c, requests := newRecordingPATServer(t, map[string]string{
 		"/repos/acme/widget/contents": `[]`,
@@ -102,6 +123,9 @@ func TestPATClient_GetRepoFileContent_RejectsUnsupportedEncoding(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), `unsupported encoding "none"`) {
 		t.Fatalf("err = %v, want it to name the unsupported encoding", err)
+	}
+	if !errors.Is(err, ErrRepoFileTooLarge) {
+		t.Fatalf("err = %v, want ErrRepoFileTooLarge for an oversized file", err)
 	}
 }
 
@@ -167,11 +191,9 @@ func TestPATClient_GetPRStatus_RollsUpReviewsAndChecks(t *testing.T) {
 	}
 }
 
-// ReviewState and ReviewCount deliberately answer different questions, and an
-// approver who later leaves a plain comment is where they diverge:
-// ReviewState takes each author's strictly-latest review (COMMENTED, so the
-// PR is no longer "all approved"), while ReviewCount ignores non-binding
-// states so the popover still renders "Approved (1)".
+// ReviewState and ReviewCount deliberately answer different questions. A
+// later plain comment does not revoke an approval or represent a pending
+// request, so only requested reviewer arrays contribute to the pending count.
 func TestPATClient_GetPRStatus_LaterCommentFromAnApprover(t *testing.T) {
 	routes := prStatusRoutes()
 	routes["/repos/acme/widget/pulls/42/reviews"] = `[
@@ -184,14 +206,14 @@ func TestPATClient_GetPRStatus_LaterCommentFromAnApprover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPRStatus: %v", err)
 	}
-	if status.ReviewState != computedReviewStatePending {
-		t.Errorf("review state = %q, want pending", status.ReviewState)
+	if status.ReviewState != computedReviewStateApproved {
+		t.Errorf("review state = %q, want approved", status.ReviewState)
 	}
 	if status.ReviewCount != 1 {
 		t.Errorf("review count = %d, want 1 — a later comment must not drop the approval", status.ReviewCount)
 	}
-	if status.PendingReviewCount != 1 {
-		t.Errorf("pending review count = %d, want 1", status.PendingReviewCount)
+	if status.PendingReviewCount != 0 {
+		t.Errorf("pending review count = %d, want 0 without requested reviewers", status.PendingReviewCount)
 	}
 }
 
@@ -201,6 +223,7 @@ func TestPATClient_GetPRStatus_RequestedReviewersDrivePendingCount(t *testing.T)
 	routes := prStatusRoutes()
 	routes["/repos/acme/widget/pulls/42"] = `{"number":42,"state":"open","mergeable_state":"BLOCKED",
 		"requested_reviewers":[{"login":"carol"},{"login":"dave"}],
+		"requested_teams":[],
 		"user":{"login":"bob"},"head":{"ref":"feature","sha":"headsha"},"base":{"ref":"main"}}`
 	routes["/repos/acme/widget/pulls/42/reviews"] = `[]`
 	c, _ := newRecordingPATServer(t, routes)

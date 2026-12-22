@@ -5,21 +5,14 @@ import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
-import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
-import { updateQuickTerminalTab } from "@/lib/api/domains/quick-terminal-api";
-import { ApiError } from "@/lib/api/client";
-import { type PtyTerminalState } from "@/components/settings/pty-terminal-view";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { persistQuickChatRename } from "@/lib/quick-chat/rename";
 import { registerQuickChatCloseHandler } from "./quick-chat-focus";
-import type {
-  QuickChatOpeningPayload,
-  QuickChatSessionKind,
-  QuickTerminalTab,
-} from "@/lib/state/slices/ui/types";
+import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
 import { useQuickChatCloseActions, resolveQuickChatTaskId } from "./use-quick-chat-close-actions";
 import { useQuickChatTabOrder } from "./use-quick-chat-tab-order";
 import { useAgentSelection } from "./use-quick-chat-agent-selection";
+import { useQuickTerminalLifecycle } from "@/hooks/domains/session/use-quick-terminal-lifecycle";
 
 export { useAgentSelection };
 
@@ -65,55 +58,6 @@ function useQuickChatStore(workspaceId: string) {
 
 export type QuickChatStore = ReturnType<typeof useQuickChatStore>;
 
-function persistQuickTerminalState(
-  store: QuickChatStore,
-  tabId: string,
-  state: PtyTerminalState,
-): void {
-  store.updateQuickTerminal(tabId, {
-    sessionId: state.sessionId,
-    status: state.status,
-    exitCode: state.exitCode,
-    error: state.error,
-  });
-  void updateQuickTerminalTab(tabId, {
-    sessionId: state.status === "exited" ? null : state.sessionId,
-    status: state.status,
-    exitCode: state.exitCode,
-    error: state.error,
-  })
-    .then((descriptor) => {
-      store.updateQuickTerminal(tabId, {
-        sequence: descriptor.sequence,
-        sessionId: descriptor.sessionId,
-        status: descriptor.status,
-        exitCode: descriptor.exitCode,
-        error: descriptor.error,
-      });
-    })
-    .catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 404) return;
-      store.updateQuickTerminal(tabId, {
-        status: "error",
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-}
-
-function applyQuickTerminalDescriptor(
-  store: QuickChatStore,
-  tabId: string,
-  descriptor: QuickTerminalTab,
-): void {
-  store.updateQuickTerminal(tabId, {
-    sequence: descriptor.sequence,
-    sessionId: descriptor.sessionId,
-    status: descriptor.status,
-    exitCode: descriptor.exitCode,
-    error: descriptor.error,
-  });
-}
-
 function useWorkspaceQuickChat(store: QuickChatStore) {
   const sessions = store.sessions;
   const terminalTabs = store.terminalTabs;
@@ -155,6 +99,7 @@ type QuickChatTabActionsOptions = {
   removeTabReference: (reference: string) => void;
   tabOrder: string[];
   setSetupKey: React.Dispatch<React.SetStateAction<number>>;
+  terminalLifecycle: ReturnType<typeof useQuickTerminalLifecycle>;
 };
 
 function useQuickChatRename(store: QuickChatStore) {
@@ -188,6 +133,7 @@ function useQuickChatTabActions({
   removeTabReference,
   tabOrder,
   setSetupKey,
+  terminalLifecycle,
 }: QuickChatTabActionsOptions) {
   const {
     sessionToClose,
@@ -200,6 +146,8 @@ function useQuickChatTabActions({
     workspaceId,
     store,
     resetPendingStarts,
+    beginTerminalClose: terminalLifecycle.beginClose,
+    finishTerminalClose: terminalLifecycle.finishClose,
     removeTabReference,
     tabOrder,
   });
@@ -236,20 +184,6 @@ function useQuickChatTabActions({
     [resetPendingStarts, store, workspaceId],
   );
 
-  const handleTerminalStateChange = useCallback(
-    (tabId: string, state: PtyTerminalState) => {
-      persistQuickTerminalState(store, tabId, state);
-    },
-    [store],
-  );
-
-  const handleTerminalDescriptorReady = useCallback(
-    (tabId: string, descriptor: QuickTerminalTab) => {
-      applyQuickTerminalDescriptor(store, tabId, descriptor);
-    },
-    [store],
-  );
-
   const handleSetupKindChange = useCallback(
     (kind: QuickChatSessionKind) => {
       resetPendingStarts();
@@ -277,8 +211,10 @@ function useQuickChatTabActions({
     handleNewChat,
     handleNewTerminal,
     handleActivateTerminal,
-    handleTerminalStateChange,
-    handleTerminalDescriptorReady,
+    handleTerminalStateChange: terminalLifecycle.handleTerminalStateChange,
+    handleTerminalDescriptorReady: terminalLifecycle.handleTerminalDescriptorReady,
+    handleRecoverTerminal: terminalLifecycle.handleRecoverTerminal,
+    terminalRecoveryByTab: terminalLifecycle.terminalRecoveryByTab,
     handleSetupKindChange,
     setActiveQuickChatSession,
     handleCloseTab,
@@ -294,6 +230,7 @@ export function useQuickChatModal(
   onDiscardSetupDraft = noop,
 ) {
   const store = useQuickChatStore(workspaceId);
+  const terminalLifecycle = useQuickTerminalLifecycle(workspaceId, store);
   const {
     sessions: workspaceSessions,
     terminalTabs: workspaceTerminalTabs,
@@ -304,13 +241,9 @@ export function useQuickChatModal(
   const sessions = tabOrder.sessions;
   const terminalTabs = tabOrder.terminalTabs;
   const [setupKey, setSetupKey] = useState(0);
-  const {
-    pendingAgentId,
-    setupError,
-    reportSetupError,
-    reset,
-    handleSelectAgent: doSelectAgent,
-  } = useAgentSelection(workspaceId, store);
+  const userId = useAppStore((state) => state.auth?.user?.id ?? "local");
+  const { pendingAgentId, setupError, reportSetupError, reset, handleSelectAgent } =
+    useAgentSelection(workspaceId, store, userId);
   const resetPendingStarts = useCallback(() => {
     reset();
     onSupersedeConfigStart();
@@ -324,23 +257,13 @@ export function useQuickChatModal(
     removeTabReference: tabOrder.removeTabReference,
     tabOrder: tabOrder.order,
     setSetupKey,
+    terminalLifecycle,
   });
   const closeFromLauncher = useCallback(() => {
     onDiscardSetupDraft();
     tabActions.handleOpenChange(false);
   }, [onDiscardSetupDraft, tabActions.handleOpenChange]);
   useEffect(() => registerQuickChatCloseHandler(closeFromLauncher), [closeFromLauncher]);
-
-  const handleSelectAgent = useCallback(
-    (
-      agentId: string,
-      repositories: QuickChatRepositoryInput[] = [],
-      openingPayload?: QuickChatOpeningPayload,
-      creationId?: string,
-      onFailure?: (error: unknown) => void,
-    ) => doSelectAgent(agentId, repositories, openingPayload, creationId, onFailure),
-    [doSelectAgent],
-  );
 
   return {
     isOpen: store.isOpen,

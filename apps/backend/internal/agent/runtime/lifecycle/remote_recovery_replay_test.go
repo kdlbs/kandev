@@ -29,6 +29,7 @@ import (
 type remoteRecoveryReplayRepository struct {
 	recordingAgentDeliveryRepository
 	failedSecondProjection bool
+	projectionDeadline     time.Time
 }
 
 func (*remoteRecoveryReplayRepository) GetCurrentHarnessSessionGeneration(
@@ -54,6 +55,9 @@ func (r *remoteRecoveryReplayRepository) ProjectAgentDeliveryEvent(
 	event *models.AgentDeliveryEvent,
 	effect *models.AgentDeliveryEffect,
 ) (bool, error) {
+	if r.projectionDeadline.IsZero() {
+		r.projectionDeadline, _ = ctx.Deadline()
+	}
 	if event.Sequence == 2 && !r.failedSecondProjection {
 		r.failedSecondProjection = true
 		return false, context.DeadlineExceeded
@@ -180,6 +184,7 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 	}
 	row.Metadata = map[string]interface{}{
 		MetadataKeyOriginalWorkspacePath: "/workspace",
+		MetadataKeyTaskEnvironmentID:     "environment-task-replay-retry",
 		metadataKeyPassthroughMCPClaims: []interface{}{map[string]interface{}{
 			"path": mcpPath, "fingerprint": passthroughMCPFingerprint(mcpContent), "owned": true,
 		}},
@@ -277,7 +282,9 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 		availabilityPayload.Store(&payload)
 	}
 
+	started := time.Now()
 	mgr.retryRemoteRecovery(context.Background(), entry)
+	require.True(t, repository.projectionDeadline.After(started.Add(remoteRecoveryAttemptTimeout+time.Second)), "journal catch-up needs a separate deadline from provider lookup")
 	_, tracked := mgr.executionStore.Get(row.AgentExecutionID)
 	require.False(t, tracked, "a timed out partial replay must release the temporary execution")
 	require.Same(t, entry, mgr.pendingRemoteRecoveryForSession(sessionID),
@@ -333,7 +340,7 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 	require.Same(t, entry, mgr.pendingRemoteRecoveryForSession(sessionID),
 		"a canceled handshake must preserve the retry owner and launch guard")
 	assertOwnedMCPConfigRetained("canceling a temporary attachment must preserve the remote owner's MCP config bytes")
-	require.Equal(t, row.Metadata, writer.prior.Metadata, "canceled adoption must preserve persisted owner metadata")
+	requireContinuityOwnerMetadataPreserved(t, row.Metadata, writer.prior.Metadata, "canceled adoption must preserve persisted owner metadata")
 	require.ErrorIs(t, mgr.recoveryGuard.CheckLaunchAllowed(sessionID), ErrSessionRecoveryGuarded)
 	require.Nil(t, availabilityPayload.Load(), "a canceled handshake must not publish availability")
 	require.Zero(t, availabilityCount.Load(), "a canceled handshake must not publish availability")
@@ -370,10 +377,10 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 		require.Equal(t, row.SessionID, attempted.SessionID)
 		require.Equal(t, row.TaskID, attempted.TaskID)
 		require.Equal(t, row.AgentExecutionID, attempted.AgentExecutionID)
-		require.Equal(t, row.Metadata, attempted.Metadata)
+		requireContinuityOwnerMetadataPreserved(t, row.Metadata, attempted.Metadata, "retry must preserve the recorded owner metadata")
 	}
 	assertOwnedMCPConfigRetained("successful adoption leaves the live owner's MCP config bytes in place")
-	require.Equal(t, row.Metadata, writer.prior.Metadata, "successful retry persists the unchanged MCP claim")
+	requireContinuityOwnerMetadataPreserved(t, row.Metadata, writer.prior.Metadata, "successful retry persists the unchanged MCP claim")
 	for _, event := range eventBus.PublishedEvents {
 		require.NotEqual(t, lifecycleevents.AgentReady, event.Type,
 			"idle retained recovery must not publish a turn-completion event")
@@ -384,6 +391,25 @@ func TestRemoteRecoveryRetriesAfterPartialReplayTimeout(t *testing.T) {
 	mgr.cleanupPassthroughMCPConfig(execution)
 	_, err = os.Stat(mcpPath)
 	require.ErrorIs(t, err, os.ErrNotExist, "ordinary owner cleanup can still revoke its owned project config")
+}
+
+func requireContinuityOwnerMetadataPreserved(t *testing.T, expected, actual map[string]interface{}, message string) {
+	t.Helper()
+	for key, value := range expected {
+		require.Equal(t, value, actual[key], "%s: key %s changed", message, key)
+	}
+	allowedDeliveryIdentityKeys := map[string]bool{
+		MetadataKeyDeliveryStreamID:          true,
+		MetadataKeyDeliveryIncarnationID:     true,
+		MetadataKeyDeliveryHarnessGeneration: true,
+	}
+	for key := range actual {
+		if _, existed := expected[key]; existed {
+			continue
+		}
+		require.True(t, allowedDeliveryIdentityKeys[key],
+			"%s: unexpected persisted owner metadata key %s", message, key)
+	}
 }
 
 func TestRemoveFailedRemoteReplayFencesStaleCandidates(t *testing.T) {
@@ -461,6 +487,11 @@ func TestRemoveFailedRemoteReplayFencesStaleCandidates(t *testing.T) {
 			require.False(t, stopped, "a stale replay failure must not fence successor reconciliation")
 		})
 	}
+}
+
+func TestRemoteContinuityReplay(t *testing.T) {
+	t.Run("replay-recovery", testRemoteContinuityReplayRecovery)
+	t.Run("replay-failure", testRemoteContinuityReplayFailures)
 }
 
 func remoteReplayEvent(t *testing.T, stream journal.Stream, sequence uint64, text string) journal.Event {

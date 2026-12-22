@@ -32,7 +32,19 @@ func (r *PluginRemoteExecutor) attachRetainedPluginExecutor(ctx context.Context,
 	inventory.Phase = pluginExecutorPhaseReady
 	inventory.Revision++
 	inventory.Generation++
-	client, err := r.newAgentctlClient(ctx, r.connectionResolver(state.operationContext, resource, state.inventory.InstancePort, state.snapshot), r.logger, state.runtimeIdentity, state.token)
+	recoveryState := &pluginExecutorRecoveryState{
+		inventory: inventory, operationContext: state.operationContext, resource: resource,
+		snapshot: state.snapshot,
+	}
+	info, err := r.readRecoveredAgentctlInstance(
+		ctx, state.record, recoveryState, state.runtimeIdentity, state.token,
+	)
+	if err != nil {
+		return nil, err
+	}
+	client, err := r.newAgentctlClient(ctx,
+		r.connectionResolver(state.operationContext, resource, state.inventory.InstancePort, state.snapshot), r.logger,
+		info.ID, state.token, info.ScopedMCPRoutes)
 	if err != nil {
 		return nil, errors.New("plugin executor retained agentctl transport is unavailable")
 	}
@@ -44,6 +56,7 @@ func (r *PluginRemoteExecutor) attachRetainedPluginExecutor(ctx context.Context,
 	r.applyPluginExecutorGitIdentity(ctx, client, req)
 	metadata := clonePluginExecutorMetadata(req.Metadata)
 	delete(metadata, MetadataKeyBootstrapNonceSecret)
+	copyPluginJournalMetadata(metadata, state.record.Metadata)
 	metadata[MetadataKeyPluginExecutor] = inventory
 	return &ExecutorInstance{
 		InstanceID: req.InstanceID, TaskID: req.TaskID, SessionID: req.SessionID,
@@ -91,6 +104,9 @@ func (r *PluginRemoteExecutor) loadRetainedPluginExecutor(ctx context.Context, r
 		return nil, errors.New("recorded plugin executor provider is unavailable or incompatible")
 	}
 	if err := validatePluginExecutorResourceForProvider(provider, inventory.Resource); err != nil {
+		return nil, err
+	}
+	if err := validatePluginExecutorJournalBinding(record.Metadata, inventory.Resource); err != nil {
 		return nil, err
 	}
 	if err := requireRecordedPluginExecutorWorkspace(inventory); err != nil {
@@ -172,6 +188,9 @@ func (r *PluginRemoteExecutor) inspectAndAttachRetainedPluginExecutor(ctx contex
 	}
 	if resource.GetResourceHandle() != inventory.Resource.GetResourceHandle() || resource.GetStateVersion() != inventory.Resource.GetStateVersion() {
 		return nil, nil, errors.New("provider attachment changed the recorded resource identity")
+	}
+	if err := validatePluginExecutorJournalBinding(state.record.Metadata, resource); err != nil {
+		return nil, nil, err
 	}
 	inspection, err := r.inspectAttachedRetainedPluginExecutor(ctx, state, resource)
 	if err != nil {

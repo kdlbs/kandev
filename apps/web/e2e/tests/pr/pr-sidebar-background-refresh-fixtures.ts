@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo, WebSocketRoute } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 
@@ -14,6 +14,12 @@ export const PR_SIDEBAR_REFRESH = {
   repo: "sidebar-background-refresh",
   prNumber: 4733,
   headBranch: "feature/background-refresh",
+  headSHA: "sidebar-review-head",
+  commentBody: "This review note stays after the request is removed.",
+  requestedReviewers: [
+    { login: "alice-reviewer", type: "user" },
+    { login: "platform-team", type: "team" },
+  ],
 } as const;
 
 export type PRSidebarRefreshSeed = {
@@ -58,7 +64,71 @@ export function recordGatewayFrames(page: Page) {
   };
 }
 
-function prPayload(targetTaskId: string, state: PRSidebarRefreshState) {
+type GatewayRequestFrame = {
+  action?: string;
+  payload?: { task_id?: string };
+};
+
+function parseGatewayRequest(message: string | Buffer): GatewayRequestFrame | null {
+  const text =
+    typeof message === "string"
+      ? message
+      : new TextDecoder("utf-8", { fatal: false }).decode(message);
+  try {
+    const frame = JSON.parse(text) as GatewayRequestFrame;
+    return frame && typeof frame === "object" ? frame : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hold the target task's `github.task_pr.sync` request on the gateway socket
+ * so the entry indicator can be observed before the detail response. Other
+ * frames stay live, and the release forwards every held request.
+ */
+export async function holdTaskPRSync(page: Page, targetTaskId: string) {
+  let holding = true;
+  let heldResolve: ((frame: GatewayRequestFrame) => void) | undefined;
+  const firstHeld = new Promise<GatewayRequestFrame>((resolve) => {
+    heldResolve = resolve;
+  });
+  const held: Array<{ message: string | Buffer; server: WebSocketRoute }> = [];
+
+  await page.routeWebSocket(/\/ws(?:\?.*)?$/, (client) => {
+    const server = client.connectToServer();
+    client.onMessage((message) => {
+      const frame = parseGatewayRequest(message);
+      if (
+        holding &&
+        frame?.action === "github.task_pr.sync" &&
+        frame.payload?.task_id === targetTaskId
+      ) {
+        held.push({ message, server });
+        heldResolve?.(frame);
+        return;
+      }
+      server.send(message);
+    });
+  });
+
+  return {
+    waitForRequest(): Promise<GatewayRequestFrame> {
+      return firstHeld;
+    },
+    release(): void {
+      holding = false;
+      for (const item of held.splice(0)) item.server.send(item.message);
+    },
+  };
+}
+
+function prPayload(
+  targetTaskId: string,
+  state: PRSidebarRefreshState,
+  reviewState = state === "merged" ? "" : "pending",
+  pendingReviewCount = state === "merged" ? 0 : PR_SIDEBAR_REFRESH.requestedReviewers.length,
+) {
   const merged = state === "merged";
   return {
     task_id: targetTaskId,
@@ -68,14 +138,19 @@ function prPayload(targetTaskId: string, state: PRSidebarRefreshState) {
     pr_url: `https://github.test/${PR_SIDEBAR_REFRESH.owner}/${PR_SIDEBAR_REFRESH.repo}/pull/${PR_SIDEBAR_REFRESH.prNumber}`,
     pr_title: "Sidebar background refresh PR",
     head_branch: PR_SIDEBAR_REFRESH.headBranch,
+    head_sha: PR_SIDEBAR_REFRESH.headSHA,
     base_branch: "main",
     author_login: "test-user",
     state,
-    review_state: "approved",
-    checks_state: merged ? "success" : "pending",
+    review_state: reviewState,
+    checks_state: "success",
     mergeable_state: merged ? "clean" : "blocked",
+    review_count: 0,
+    pending_review_count: pendingReviewCount,
+    required_reviews: 0,
     checks_total: 2,
-    checks_passing: merged ? 2 : 1,
+    checks_passing: 2,
+    unresolved_review_threads: 1,
   } as const;
 }
 
@@ -116,9 +191,19 @@ export async function seedPRSidebarBackgroundRefresh(
     owner: PR_SIDEBAR_REFRESH.owner,
     repo: PR_SIDEBAR_REFRESH.repo,
     pr_number: PR_SIDEBAR_REFRESH.prNumber,
-    checks: [{ name: "unit", status: "in_progress" }],
-    comments: [],
+    checks: [{ name: "unit", status: "completed", conclusion: "success" }],
     reviews: [],
+    requested_reviewers: [...PR_SIDEBAR_REFRESH.requestedReviewers],
+    comments: [
+      {
+        id: 1,
+        author: "alice-reviewer",
+        body: PR_SIDEBAR_REFRESH.commentBody,
+        path: "src/reviewed.ts",
+        line: 12,
+        comment_type: "review",
+      },
+    ],
   });
   return { navigationTaskId: navigation.task_id, targetTaskId: target.task_id };
 }
@@ -135,4 +220,52 @@ export async function publishPRSidebarBackgroundRefresh(
     repository_id: seedData.repositoryId,
     ...prPayload(seed.targetTaskId, state),
   });
+}
+
+/** Publish a review-only mutation while preserving the PR head, state, and CI. */
+export async function publishPRSidebarReviewUpdate(
+  apiClient: ApiClient,
+  seedData: SeedData,
+  seed: PRSidebarRefreshSeed,
+  hasRequests: boolean,
+): Promise<void> {
+  await apiClient.mockGitHubSeedPRFeedback({
+    owner: PR_SIDEBAR_REFRESH.owner,
+    repo: PR_SIDEBAR_REFRESH.repo,
+    pr_number: PR_SIDEBAR_REFRESH.prNumber,
+    checks: [{ name: "unit", status: "completed", conclusion: "success" }],
+    reviews: [],
+    requested_reviewers: hasRequests ? [...PR_SIDEBAR_REFRESH.requestedReviewers] : [],
+    comments: [
+      {
+        id: 1,
+        author: "alice-reviewer",
+        body: PR_SIDEBAR_REFRESH.commentBody,
+        path: "src/reviewed.ts",
+        line: 12,
+        comment_type: "review",
+      },
+    ],
+  });
+  await apiClient.mockGitHubAssociateTaskPR({
+    workspace_id: seedData.workspaceId,
+    repository_id: seedData.repositoryId,
+    ...prPayload(
+      seed.targetTaskId,
+      "open",
+      hasRequests ? "pending" : "",
+      hasRequests ? PR_SIDEBAR_REFRESH.requestedReviewers.length : 0,
+    ),
+  });
+}
+
+export async function capturePRSidebarRefreshScreenshot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+): Promise<string> {
+  const path = testInfo.outputPath(name);
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: "image/png" });
+  return path;
 }

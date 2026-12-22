@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -78,7 +81,11 @@ func newSessionOpsHarness(t *testing.T) *sessionOpsHarness {
 	t.Cleanup(mock.Close)
 	mock.handler = func(msg ws.Message) *ws.Message {
 		h.record(msg)
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"success": true})
+		payload := map[string]interface{}{"success": true}
+		if msg.Action == "agent.session.fork" {
+			payload["session_id"] = "forked-session-1"
+		}
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, payload)
 		return resp
 	}
 
@@ -98,11 +105,11 @@ func newSessionOpsHarness(t *testing.T) *sessionOpsHarness {
 		ID:                 "exec-ops",
 		TaskID:             "task-ops",
 		SessionID:          "session-ops",
-		ACPSessionID:       "acp-live",
 		Status:             v1.AgentStatusReady,
 		sessionInitialized: true,
 		agentctl:           client,
 	}
+	h.exec.setACPSessionID("acp-live")
 	require.NoError(t, h.mgr.executionStore.Add(h.exec))
 	return h
 }
@@ -120,6 +127,31 @@ func TestSetSessionModeUsesLiveACPSessionID(t *testing.T) {
 	require.Equal(t, "acp-live", req.payload["session_id"],
 		"SetSessionMode must send the execution's current ACP session ID, not the caller's argument")
 	require.Equal(t, "plan", req.payload["mode_id"])
+}
+
+func TestForkSessionBySessionIDForwardsLiveIdentity(t *testing.T) {
+	h := newSessionOpsHarness(t)
+
+	forked, err := h.mgr.ForkSessionBySessionID(context.Background(), "session-ops", "completed-turn-7")
+	require.NoError(t, err)
+	require.Equal(t, "forked-session-1", forked)
+	req := h.only(t)
+	require.Equal(t, "agent.session.fork", req.action)
+	require.Equal(t, "acp-live", req.payload["session_id"])
+	require.Equal(t, "completed-turn-7", req.payload["completed_turn_id"])
+}
+
+func TestForkSessionBySessionIDRejectsEmptyLiveIDWithoutRPC(t *testing.T) {
+	h := newSessionOpsHarness(t)
+	h.exec.setACPSessionID("")
+
+	_, err := h.mgr.ForkSessionBySessionID(context.Background(), "session-ops", "completed-turn-7")
+	require.ErrorContains(t, err, "session is not ready")
+	require.Zero(t, h.count(), "an unbound live ID must be rejected before reaching agentctl")
+	if !h.exec.agentctlLifecycleMu.TryLock() {
+		t.Fatal("rejected fork retained the agentctl client lease")
+	}
+	h.exec.agentctlLifecycleMu.Unlock()
 }
 
 func TestSetSessionModeBySessionIDResolvesExecution(t *testing.T) {
@@ -145,9 +177,11 @@ func TestSetSessionModeGuardsRejectBeforeReachingAgentctl(t *testing.T) {
 
 	t.Run("no agentctl client", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		require.NoError(t, h.mgr.executionStore.Add(&AgentExecution{
-			ID: "exec-bare", SessionID: "session-bare", ACPSessionID: "acp", sessionInitialized: true,
-		}))
+		execution := &AgentExecution{
+			ID: "exec-bare", SessionID: "session-bare", sessionInitialized: true,
+		}
+		execution.setACPSessionID("acp")
+		require.NoError(t, h.mgr.executionStore.Add(execution))
 		err := h.mgr.SetSessionMode(ctx, "exec-bare", "", "plan")
 		require.ErrorContains(t, err, "has no agentctl client")
 		require.Zero(t, h.count())
@@ -163,7 +197,7 @@ func TestSetSessionModeGuardsRejectBeforeReachingAgentctl(t *testing.T) {
 
 	t.Run("acp session id empty", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		h.exec.ACPSessionID = ""
+		h.exec.setACPSessionID("")
 		err := h.mgr.SetSessionMode(ctx, "exec-ops", "", "plan")
 		require.ErrorContains(t, err, "ACP session is not ready")
 		require.Zero(t, h.count())
@@ -239,6 +273,174 @@ func TestSetSessionConfigOptionSendsIDAndValue(t *testing.T) {
 	require.Equal(t, "agent.session.set_config_option", req.action)
 	require.Equal(t, "reasoning", req.payload["config_id"])
 	require.Equal(t, "high", req.payload["value"])
+	require.NotContains(t, req.payload, "include_configuration_result",
+		"error-only lifecycle calls must preserve strict setter behavior")
+}
+
+func TestSetSessionConfigOptionErrorOnlyMethodsDoNotRequestResult(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(*Manager) error
+	}{
+		{
+			name: "execution ID",
+			call: func(mgr *Manager) error {
+				return mgr.SetSessionConfigOption(context.Background(), "exec-ops", "codex_mode", "plan")
+			},
+		},
+		{
+			name: "session ID",
+			call: func(mgr *Manager) error {
+				return mgr.SetSessionConfigOptionBySessionID(context.Background(), "session-ops", "codex_mode", "plan")
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newSessionOpsHarness(t)
+			require.NoError(t, tt.call(h.mgr))
+			req := h.only(t)
+			require.Equal(t, "agent.session.set_config_option", req.action)
+			require.NotContains(t, req.payload, "include_configuration_result",
+				"error-only lifecycle calls must preserve strict setter behavior")
+		})
+	}
+}
+
+func TestSetSessionConfigOptionWithResultRequestsPickerEvidence(t *testing.T) {
+	h := newSessionOpsHarness(t)
+
+	result, err := h.mgr.SetSessionConfigOptionWithResult(context.Background(), "exec-ops", "codex_mode", "plan")
+	require.NoError(t, err)
+	require.Equal(t, "exec-ops", result.ExecutionID)
+	require.Equal(t, "codex_mode", result.ConfigID)
+	require.Equal(t, "plan", result.Requested)
+	require.False(t, result.Confirmed)
+
+	req := h.only(t)
+	require.Equal(t, true, req.payload["include_configuration_result"],
+		"picker result calls must explicitly request correlated configuration evidence")
+}
+
+func TestExpectedModelConfigOptionSerializesAgainstModelChange(t *testing.T) {
+	client, requests := newConcurrentSessionConfigurationClient(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	t.Cleanup(cancel)
+
+	mgr := newTestManager(t)
+	execution := &AgentExecution{
+		ID: "exec-serialized-config", SessionID: "session-serialized-config",
+		Status: v1.AgentStatusReady, sessionInitialized: true, agentctl: client,
+	}
+	execution.setACPSessionID("acp-live")
+	execution.SetModelState(&CachedModelState{CurrentModelID: "model-b"})
+	require.NoError(t, mgr.executionStore.Add(execution))
+
+	configResult := make(chan error, 1)
+	go func() {
+		_, err := mgr.SetSessionConfigOptionBySessionIDWithExpectedModelWithResult(
+			ctx, execution.SessionID, "thinking", "high", "model-b",
+		)
+		configResult <- err
+	}()
+	var configRequest concurrentSessionConfigurationRequest
+	select {
+	case configRequest = <-requests:
+	case <-time.After(time.Second):
+		t.Fatal("expected-model option request was not sent")
+	}
+	require.Equal(t, "agent.session.set_config_option", configRequest.message.Action)
+
+	modelStarted := make(chan struct{})
+	modelResult := make(chan error, 1)
+	go func() {
+		close(modelStarted)
+		_, err := mgr.SetSessionModelWithResult(ctx, execution.ID, "model-c")
+		modelResult <- err
+	}()
+	<-modelStarted
+
+	modelChangedBeforeOptionCompleted := false
+	select {
+	case modelRequest := <-requests:
+		modelChangedBeforeOptionCompleted = true
+		require.Equal(t, "agent.session.set_model", modelRequest.message.Action)
+		respondConcurrentSessionConfigurationRequest(t, modelRequest, map[string]any{
+			"requested": "model-c", "effective": "model-c", "confirmed": true,
+		})
+	case <-time.After(100 * time.Millisecond):
+	}
+	respondConcurrentSessionConfigurationRequest(t, configRequest, map[string]any{
+		"requested": "high", "effective": "high", "confirmed": true,
+	})
+	require.NoError(t, <-configResult)
+	if !modelChangedBeforeOptionCompleted {
+		select {
+		case modelRequest := <-requests:
+			require.Equal(t, "agent.session.set_model", modelRequest.message.Action)
+			respondConcurrentSessionConfigurationRequest(t, modelRequest, map[string]any{
+				"requested": "model-c", "effective": "model-c", "confirmed": true,
+			})
+		case <-time.After(time.Second):
+			t.Fatal("model change did not resume after the option request completed")
+		}
+	}
+	require.NoError(t, <-modelResult)
+	require.False(t, modelChangedBeforeOptionCompleted,
+		"a model change must not cross the expected-model guard and option write")
+}
+
+type concurrentSessionConfigurationRequest struct {
+	message ws.Message
+	conn    *websocket.Conn
+}
+
+func newConcurrentSessionConfigurationClient(t *testing.T) (*agentctlclient.Client, <-chan concurrentSessionConfigurationRequest) {
+	t.Helper()
+	requests := make(chan concurrentSessionConfigurationRequest, 4)
+	connected := make(chan struct{})
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		close(connected)
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var message ws.Message
+			if json.Unmarshal(raw, &message) == nil && message.Type == ws.MessageTypeRequest {
+				requests <- concurrentSessionConfigurationRequest{message: message, conn: conn}
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := createTestClient(t, server.URL)
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctlclient.AgentEvent) {}, nil, nil))
+	select {
+	case <-connected:
+	case <-time.After(time.Second):
+		t.Fatal("agentctl stream did not connect")
+	}
+	return client, requests
+}
+
+func respondConcurrentSessionConfigurationRequest(
+	t *testing.T,
+	request concurrentSessionConfigurationRequest,
+	payload map[string]any,
+) {
+	t.Helper()
+	response, err := ws.NewResponse(request.message.ID, request.message.Action, payload)
+	require.NoError(t, err)
+	require.NoError(t, request.conn.WriteJSON(response))
 }
 
 func TestSetSessionConfigOptionGuards(t *testing.T) {
@@ -252,7 +454,7 @@ func TestSetSessionConfigOptionGuards(t *testing.T) {
 
 	t.Run("acp session not ready", func(t *testing.T) {
 		h := newSessionOpsHarness(t)
-		h.exec.ACPSessionID = ""
+		h.exec.setACPSessionID("")
 		require.ErrorContains(t, h.mgr.SetSessionConfigOption(ctx, "exec-ops", "c", "v"), "ACP session is not ready")
 		require.Zero(t, h.count())
 	})

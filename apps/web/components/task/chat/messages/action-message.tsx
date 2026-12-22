@@ -16,6 +16,7 @@ import type { MessageAction } from "@/components/task/chat/types";
 import { ActionMessageDetails, type ActionMeta } from "./action-message-details";
 import { ManagedRuntimeStartupRecoveryMessage } from "./managed-runtime-startup-recovery-message";
 import { ManagedRuntimeNpmRecoveryMessage } from "./managed-runtime-npm-recovery-message";
+import { CodexPolicyWarningMessage } from "./codex-policy-warning-message";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { TransientRetryNotice } from "./transient-retry-notice";
 import { ActionButtons } from "./action-message-actions";
@@ -29,7 +30,7 @@ import {
   shouldShowRecoveryActions,
 } from "./action-message-recovery-model";
 import { GitPushErrorDismissAction } from "./git-push-error-dismiss-button";
-import { TaskTurnErrorDismissButton } from "./turn-error-dismiss-button";
+import { TurnErrorActions } from "./turn-error-actions";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
 import { statusSummaryTurnError } from "@/lib/task-status-summary";
 import {
@@ -38,6 +39,8 @@ import {
   retainedTurnRecoveryKey,
   retryNoticeVisible,
 } from "./interruption-recovery-feedback";
+import { formatEnvironmentLabel } from "@/lib/environment-label";
+import type { TFunction } from "i18next";
 
 export const ActionMessage = memo(function ActionMessage({ comment }: { comment: Message }) {
   const owner = useSessionComposerRecovery(comment.session_id);
@@ -218,10 +221,11 @@ function SettledFailureMessage({
   onRecoveryRequested: () => void;
 }) {
   const { t } = useTranslation();
-  const safeMessage =
-    metadata?.failure_kind === "provider_interrupted"
-      ? t(interruptionRecoveryKey(metadata), { count: metadata.attempts_started })
-      : readableFailureSummary(message);
+  const executionEnvironmentLabel = useAppStore((state) => {
+    const session = comment.session_id ? state.taskSessions.items[comment.session_id] : undefined;
+    return formatEnvironmentLabel(session?.executor_name, session?.executor_profile_name);
+  });
+  const safeMessage = safeFailureMessage(metadata, message, t);
   const needsDetails = safeMessage === null;
   const renderedMetadata = settledFailureMetadata(metadata, recoveryActionsVisible);
   const statusSummary = useTaskStatusSummary(comment.task_id ?? null, undefined);
@@ -238,6 +242,35 @@ function SettledFailureMessage({
   });
   if (specialRecovery) return specialRecovery;
 
+  const actionControls = renderSettledActionButtons({
+    actions: renderedMetadata?.actions,
+    taskId,
+    sessionId,
+    extraContent: settledFailureExtraActions(dismissTurnErrorStamp, comment),
+    isRecoveryMessage: metadata?.recovery_actions === true,
+    errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
+    metadata,
+    onRecoveryRequested,
+  });
+  const details = (
+    <ActionMessageDetails
+      metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
+      executionHostGuidance={metadata?.is_auth_error === true}
+      executionEnvironmentLabel={executionEnvironmentLabel}
+    />
+  );
+  if (metadata?.codex_policy_warning === true) {
+    return (
+      <CodexPolicyWarningMessage
+        isHistorical={isHistoricalTurnError}
+        actionControls={actionControls}
+        details={details}
+        feedback={<RetainedTurnRecoveryFeedback metadata={metadata} />}
+        taskId={comment.task_id}
+      />
+    );
+  }
+
   const { iconClass, textClass } = turnErrorToneClasses(isHistoricalTurnError, metadata?.variant);
   return (
     <div className="w-full" data-testid="session-recovery-action-message">
@@ -250,32 +283,21 @@ function SettledFailureMessage({
             {needsDetails ? t("task:anErrorOccurred") : safeMessage}
           </div>
           <RetainedTurnRecoveryFeedback metadata={metadata} />
-          {renderSettledActionButtons({
-            actions: renderedMetadata?.actions,
-            taskId,
-            sessionId,
-            extraContent: (
-              <>
-                {dismissTurnErrorStamp && comment.task_id && (
-                  <TaskTurnErrorDismissButton
-                    taskId={comment.task_id}
-                    stamp={dismissTurnErrorStamp}
-                  />
-                )}
-                <GitPushErrorDismissAction message={comment} />
-              </>
-            ),
-            isRecoveryMessage: metadata?.recovery_actions === true,
-            errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
-            onRecoveryRequested,
-          })}
-          <ActionMessageDetails
-            metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
-          />
+          {actionControls}
+          {details}
         </div>
       </div>
     </div>
   );
+}
+
+function safeFailureMessage(
+  metadata: ActionMeta | undefined,
+  message: string,
+  t: TFunction,
+): string | null {
+  if (metadata?.failure_kind !== "provider_interrupted") return readableFailureSummary(message);
+  return t(interruptionRecoveryKey(metadata), { count: metadata.attempts_started });
 }
 
 function settledFailureMetadata(metadata: ActionMeta | undefined, recoveryActionsVisible: boolean) {
@@ -312,6 +334,24 @@ function RetainedTurnRecoveryFeedback({ metadata }: { metadata: ActionMeta | und
   );
 }
 
+function settledFailureExtraActions(
+  dismissTurnErrorStamp: string | undefined,
+  comment: Message,
+): ReactElement {
+  return (
+    <>
+      {dismissTurnErrorStamp && comment.task_id && comment.session_id && (
+        <TurnErrorActions
+          taskId={comment.task_id}
+          sessionId={comment.session_id}
+          stamp={dismissTurnErrorStamp}
+        />
+      )}
+      <GitPushErrorDismissAction message={comment} />
+    </>
+  );
+}
+
 function failureDetailsMetadata(
   metadata: ActionMeta | undefined,
   needsDetails: boolean,
@@ -332,6 +372,7 @@ function renderSettledActionButtons({
   extraContent,
   isRecoveryMessage,
   errorStamp,
+  metadata,
   onRecoveryRequested,
 }: {
   actions?: MessageAction[];
@@ -340,6 +381,7 @@ function renderSettledActionButtons({
   extraContent?: ReactElement;
   isRecoveryMessage: boolean;
   errorStamp?: string;
+  metadata: ActionMeta | undefined;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
   if (!actions || actions.length === 0) return extraContent ?? null;
@@ -352,6 +394,7 @@ function renderSettledActionButtons({
           taskId={taskId}
           sessionId={sessionId}
           errorStamp={errorStamp}
+          workspaceRestorable={metadata?.workspace_restorable}
           onRecoveryRequested={onRecoveryRequested}
         />
         {extraContent}

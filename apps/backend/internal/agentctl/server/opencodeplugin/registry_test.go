@@ -13,11 +13,19 @@ var errTestBehaviorUnavailable = errors.New("test behavior observation is unavai
 func TestBehaviorRegistryContract(t *testing.T) {
 	registry := ProductionRegistry()
 	refs := registry.Refs()
-	if len(refs) != 1 || refs[0].ID != BehaviorShellOutcomes || refs[0].Version != ShellOutcomesVersion {
-		t.Fatalf("production registry = %#v, want one shell-outcomes behavior", refs)
+	if len(refs) != 3 || refs[0].ID != BehaviorContextWindow || refs[0].Version != ContextWindowVersion ||
+		refs[1].ID != BehaviorScheduledTurns || refs[1].Version != ScheduledTurnsVersion ||
+		refs[2].ID != BehaviorShellOutcomes || refs[2].Version != ShellOutcomesVersion {
+		t.Fatalf("production registry = %#v, want context-window, scheduled-turns and shell-outcomes", refs)
 	}
 	if _, ok := registry.Get(BehaviorShellOutcomes, ShellOutcomesVersion); !ok {
 		t.Fatal("production registry does not resolve its declared version")
+	}
+	if _, ok := registry.Get(BehaviorScheduledTurns, ScheduledTurnsVersion); !ok {
+		t.Fatal("production registry does not resolve scheduled-turns")
+	}
+	if _, ok := registry.Get(BehaviorContextWindow, ContextWindowVersion); !ok {
+		t.Fatal("production registry does not resolve context-window")
 	}
 	if _, ok := registry.Get(BehaviorShellOutcomes, ShellOutcomesVersion+1); ok {
 		t.Fatal("registry resolved an unknown behavior version")

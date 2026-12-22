@@ -40,6 +40,7 @@ func sidebarPageQueueCTEs(driver string) string {
 		CROSS JOIN tasks queue_task
 		WHERE queue_task.archived_at IS NULL
 			AND page_queue_steps.workspace_id = queue_task.workspace_id
+			AND COALESCE(queue_task.agent_project_id, '') = ''
 			AND page_queue_steps.queued_for_step_id = queue_task.queued_for_step_id
 			AND queue_task.workflow_step_id = queue_task.queued_for_step_id
 			AND queue_task.queued_for_step_id <> ''
@@ -221,6 +222,12 @@ func sidebarPageBuildContextFor(driver string, query models.SidebarTaskViewQuery
 	stateCTEs := sidebarStateCTEs(query)
 	activityCTEs, activityJoin := sidebarActivityCTEs(driver, query)
 	runningCTEs, runningJoin := sidebarRunningCTEs(driver, query)
+	if prefs.PluginGrouping != nil {
+		pluginCTEs, pluginJoin, pluginKey, pluginLabel, pluginOrder, pluginArgs := sidebarPluginGroupingCTEs(driver, query, prefs)
+		repositoryCTEs, repositoryJoin = pluginCTEs, pluginJoin
+		groupKey, groupLabel, groupOrder = pluginKey, pluginLabel, pluginOrder
+		args = append(pluginArgs, args...)
+	}
 	return sidebarPageBuildContext{
 		groupOrder: groupOrder, rootPathPart: rootPathPart, childPathPart: childPathPart,
 		rootPinExpr:     rootPinExpr,

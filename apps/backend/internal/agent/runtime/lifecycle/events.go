@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -95,6 +96,10 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
 	payload.DeliverySequence = terminal.DeliverySequence
 	payload.DeliverySubmissionID = terminal.DeliverySubmissionID
+	payload.DetachedAtCommit = terminal.DetachedAtCommit
+	payload.CommittedAt = terminal.CommittedAt
+	payload.CancelCause = terminal.CancelCause
+	payload.CancelDecidedAt = terminal.CancelDecidedAt
 	copyTerminalStorageIdentity(payload, terminal, execution)
 	payload.DeliveryOutcome = string(models.DeliverySubmissionCompleted)
 	if isError, _ := terminal.Data["is_error"].(bool); isError {
@@ -259,7 +264,13 @@ func (p *EventPublisher) PublishAgentctlEvent(ctx context.Context, eventType str
 	if p.eventBus == nil {
 		return
 	}
-	p.publishAgentctlEventPayload(ctx, eventType, p.agentctlEventPayload(ctx, execution, errMsg))
+	payload := p.agentctlEventPayload(ctx, execution, errMsg)
+	// Only a ready event confirms the launched execution workspace. A starting
+	// event can carry a prepared path that has not been validated yet.
+	if eventType == events.AgentctlReady {
+		payload.AgentWorkspacePath = execution.WorkspacePath
+	}
+	p.publishAgentctlEventPayload(ctx, eventType, payload)
 }
 
 // PublishAgentctlDeliveryRecovery publishes an immutable reconciliation state
@@ -384,8 +395,16 @@ func newACPSessionCreatedPayload(execution *AgentExecution, sessionID, attemptID
 		DeliveryStreamID:                   execution.DeliveryStreamID,
 		DeliveryIncarnationID:              execution.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:          execution.DeliveryHarnessGeneration,
+		AdapterVersion:                     adapterVersionForExecution(execution),
 		DeliveryReplacesNativeConversation: execution.ReplacesNativeConversation,
 	}
+}
+
+func adapterVersionForExecution(execution *AgentExecution) string {
+	if execution == nil || execution.AuthPolicy == nil {
+		return ""
+	}
+	return execution.AuthPolicy.AdapterVersion
 }
 
 // PublishAgentStreamEvent publishes an agent stream event to the event bus for WebSocket streaming.
@@ -454,6 +473,10 @@ func (p *EventPublisher) publishAgentStreamEventWithAttempt(
 }
 
 func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData {
+	configurationResult := event.ConfigurationCommandResult
+	if event.Recovered {
+		configurationResult = nil
+	}
 	return &AgentStreamEventData{
 		Type:                             event.Type,
 		ACPSessionID:                     event.SessionID,
@@ -470,11 +493,18 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		ToolStatus:                       event.ToolStatus,
 		Error:                            event.Error,
 		PromptFailureDisposition:         event.PromptFailureDisposition,
+		ReplyDisposition:                 event.ReplyDisposition,
 		ProviderError:                    event.ProviderError,
 		SessionStatus:                    event.SessionStatus,
 		SessionSettingsPolicy:            event.SessionSettingsPolicy,
 		SessionSettingsGeneration:        event.SessionSettingsGeneration,
 		PromptGeneration:                 event.PromptGeneration,
+		DeliveryStreamID:                 event.DeliveryStreamID,
+		DeliveryIncarnationID:            event.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:        event.DeliveryHarnessGeneration,
+		DeliverySequence:                 event.DeliverySequence,
+		DeliverySubmissionID:             event.DeliverySubmissionID,
+		ConfigurationCommandResult:       configurationResult,
 		RetractedMessageIDs:              append([]string(nil), event.RetractedMessageIDs...),
 		TurnID:                           event.TurnID,
 		Data:                             event.Data,
@@ -503,6 +533,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		ModelSelectionWarning:            event.ModelSelectionWarning,
 		SessionModels:                    event.SessionModels,
 		ConfigOptions:                    event.ConfigOptions,
+		VerifiedConfigOptionIDs:          event.VerifiedConfigOptionIDs,
 		ConfigBaselineCandidate:          event.ConfigBaselineCandidate,
 		OriginalConfigCandidate:          event.OriginalConfigCandidate,
 		SessionTitle:                     event.SessionTitle,
@@ -514,6 +545,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		PlanContent:                      event.PlanContent,
 		MCPAttachment:                    event.MCPAttachment,
 		MCPAttachmentAttempt:             event.MCPAttachmentAttempt,
+		ContextCompaction:                event.ContextCompaction,
 		BackgroundWork:                   event.BackgroundWork,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
 	}
@@ -544,6 +576,44 @@ func agentStreamSubjectID(ownerKind ExecutionOwnerKind, sessionID, runSessionID 
 		return runSessionID
 	}
 	return sessionID
+}
+
+// PublishWorktreeInventory publishes one filtered linked-worktree snapshot.
+// Identity comes from the execution, never from the agentctl payload.
+func (p *EventPublisher) PublishWorktreeInventory(execution *AgentExecution, inventory *agentctl.WorktreeInventory) {
+	if p.eventBus == nil || execution == nil || inventory == nil {
+		return
+	}
+	entries := make([]WorktreeInventoryEntryData, 0, len(inventory.Entries))
+	for _, entry := range inventory.Entries {
+		entries = append(entries, WorktreeInventoryEntryData{
+			Path:    entry.Path,
+			Branch:  entry.Branch,
+			HeadSHA: entry.HeadSHA,
+		})
+	}
+	observedAt := inventory.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
+	payload := &WorktreeInventoryData{
+		TaskID:            execution.TaskID,
+		SessionID:         execution.SessionID,
+		TaskEnvironmentID: execution.TaskEnvironmentID,
+		ExecutorType:      execution.ExecutorType,
+		RepositoryName:    inventory.RepositoryName,
+		CommonDir:         inventory.CommonDir,
+		Entries:           entries,
+		ObservedAt:        observedAt.Format(time.RFC3339Nano),
+	}
+	event := bus.NewEvent(events.WorkspaceWorktreesObserved, "lifecycle", payload)
+	subject := events.BuildWorkspaceWorktreesSubject(execution.SessionID)
+	if err := p.eventBus.Publish(context.Background(), subject, event); err != nil {
+		p.logger.Error("failed to publish worktree inventory",
+			zap.String("task_id", execution.TaskID),
+			zap.String("session_id", execution.SessionID),
+			zap.Error(err))
+	}
 }
 
 // PublishGitEvent publishes a unified git event to the event bus.
@@ -741,6 +811,8 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		RunSessionID:     execution.RunSessionID,
 		RunAttempt:       execution.RunAttempt,
 		AgentProfileID:   execution.officeProfileID(),
+		DeliveryStreamID: event.DeliveryStreamID,
+		DeliverySequence: event.DeliverySequence,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,
@@ -910,8 +982,20 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	}
 }
 
-// PublishContextWindow publishes a context window update event to the event bus.
+// PublishContextWindow publishes a native context window update event.
 func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, false)
+}
+
+// PublishPluginContextWindow publishes a plugin observation through the same
+// context projection while marking it as ineligible for compaction inference.
+func (p *EventPublisher) PublishPluginContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, true)
+}
+
+func (p *EventPublisher) publishContextWindow(
+	execution *AgentExecution, size, used, remaining int64, efficiency float64, pluginObservation bool,
+) {
 	if p.eventBus == nil {
 		return
 	}
@@ -919,14 +1003,17 @@ func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, u
 	sessionID := execution.SessionID
 
 	payload := ContextWindowEventPayload{
-		TaskID:                 execution.TaskID,
-		SessionID:              sessionID,
-		AgentID:                execution.ID,
-		ContextWindowSize:      size,
-		ContextWindowUsed:      used,
-		ContextWindowRemaining: remaining,
-		ContextEfficiency:      efficiency,
-		Timestamp:              time.Now().UTC().Format(time.RFC3339Nano),
+		TaskID:                      execution.TaskID,
+		SessionID:                   sessionID,
+		AgentID:                     execution.ID,
+		ContextWindowSize:           size,
+		ContextWindowUsed:           used,
+		ContextWindowRemaining:      remaining,
+		ContextEfficiency:           efficiency,
+		CompactionInferenceDisabled: compactionInferenceDisabledForProvider(execution.AgentID),
+		CopilotNativeSessionEvents:  execution.CopilotNativeSessionEvents,
+		PluginObservation:           pluginObservation,
+		Timestamp:                   time.Now().UTC().Format(time.RFC3339Nano),
 	}
 
 	event := bus.NewEvent(events.ContextWindowUpdated, "agent-manager", payload)
@@ -939,6 +1026,13 @@ func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, u
 			zap.String("session_id", sessionID),
 			zap.Error(err))
 	}
+}
+
+// compactionInferenceDisabledForProvider reports whether usage drops from this
+// provider cannot distinguish a compaction from a switch between mixed agent
+// contexts.
+func compactionInferenceDisabledForProvider(agentID string) bool {
+	return agentID == agents.CopilotACPAgentID
 }
 
 // PublishAvailableCommands publishes an available commands update event to the event bus.

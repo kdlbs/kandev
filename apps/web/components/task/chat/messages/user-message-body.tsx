@@ -18,6 +18,7 @@ import {
   MESSAGE_PREVIEW_MAX_LINES,
 } from "@/lib/utils/message-preview";
 import { splitMessageSegments } from "@/lib/utils/workflow-instructions";
+import { ChatPrMarkdown } from "./chat-pr-cards";
 
 type UserMessageBodyOptions = {
   hasContent: boolean;
@@ -25,6 +26,7 @@ type UserMessageBodyOptions = {
   hasAttachments: boolean;
   content: string;
   rawContent?: string;
+  attachments?: readonly { comment_id?: string }[];
   promptMentionComponents?: Components;
   taskMentions?: readonly TaskMentionReference[];
   taskId: string;
@@ -98,6 +100,7 @@ function CoordinatorAboutTag({ id }: { id: string }) {
 
 function UserMessageMarkdown({
   content,
+  prose = false,
   promptMentionComponents,
   taskMentions,
   taskId,
@@ -105,6 +108,7 @@ function UserMessageMarkdown({
   onOpenFile,
 }: {
   content: string;
+  prose?: boolean;
   promptMentionComponents?: Components;
   taskMentions?: readonly TaskMentionReference[];
   taskId: string;
@@ -119,9 +123,10 @@ function UserMessageMarkdown({
     () => withTaskMentionTokens(promptMentionComponents, prepared.tokens),
     [promptMentionComponents, prepared.tokens],
   );
+  const Markdown = prose ? ChatPrMarkdown : MemoizedMarkdown;
   return (
     <div className="markdown-body markdown-body-user max-w-none">
-      <MemoizedMarkdown
+      <Markdown
         content={prepared.content}
         taskId={taskId}
         components={components}
@@ -230,6 +235,7 @@ function MessageSegments({
               preview={preview}
               renderContent={(previewContent) => (
                 <UserMessageMarkdown
+                  prose
                   content={previewContent}
                   promptMentionComponents={promptMentionComponents}
                   taskMentions={taskMentions}
@@ -299,11 +305,24 @@ function CoordinatorAboutMessage({
   );
 }
 
+function hideCommentAttachmentMarkers(
+  content: string,
+  attachments: UserMessageBodyOptions["attachments"],
+) {
+  if (!attachments?.some((attachment) => attachment.comment_id)) return content;
+  const ids = new Set(attachments.map((attachment) => attachment.comment_id));
+  return content.replace(
+    /^<!-- kandev-comment-files:([a-zA-Z0-9_-]{1,128}) -->$\n?/gm,
+    (line, id: string) => (ids.has(id) ? "" : line),
+  );
+}
+
 export function renderUserMessageBody({
   hasContent,
   showRaw,
   hasAttachments,
-  content,
+  content: storedContent,
+  attachments,
   rawContent,
   promptMentionComponents,
   taskMentions,
@@ -313,7 +332,7 @@ export function renderUserMessageBody({
   taskOrigin,
 }: UserMessageBodyOptions): React.ReactNode {
   if (hasContent && showRaw) {
-    const raw = rawContent || content;
+    const raw = rawContent || storedContent;
     return (
       <BoundedMessagePreview
         source={raw}
@@ -325,6 +344,7 @@ export function renderUserMessageBody({
     );
   }
   if (hasContent) {
+    const content = hideCommentAttachmentMarkers(storedContent, attachments);
     const coordinatorPrefix =
       taskOrigin === "coordinator" ? parseCoordinatorAboutPrefix(content) : null;
     if (coordinatorPrefix) {

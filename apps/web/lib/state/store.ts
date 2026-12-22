@@ -1,3 +1,4 @@
+import { createPRAttentionSlice } from "./slices/pr-attention/pr-attention-slice";
 import { invalidateExecutorCatalogue } from "@/lib/api/executor-catalogue";
 import { createStore } from "zustand/vanilla";
 import { immer } from "zustand/middleware/immer";
@@ -21,10 +22,10 @@ import {
   createUISlice,
   createGitHubSlice,
   createGitLabSlice,
-  createAzureDevOpsSlice,
   createJiraSlice,
   createLinearSlice,
   createOfficeSlice,
+  createAgentProjectsSlice,
   createFeaturesSlice,
   createAuthSlice,
   createAutomationsSlice,
@@ -59,10 +60,10 @@ export function createAppStore(initialState?: HydrationState) {
         ...createSessionRuntimeSlice(set, get),
         ...createGitHubSlice(set, get),
         ...createGitLabSlice(set, get),
-        ...createAzureDevOpsSlice(set),
         ...createJiraSlice(set, get),
         ...createLinearSlice(set, get),
         ...createOfficeSlice(set, get),
+        ...createAgentProjectsSlice<AppState>(set),
         ...createFeaturesSlice(set),
         ...createAuthSlice(set),
         ...createSystemSlice(set, get),
@@ -76,6 +77,7 @@ export function createAppStore(initialState?: HydrationState) {
         ...createPluginsSlice(set, get),
         ...createReviewSlice(set),
         ...createNeedsYouInboxSlice(set),
+        ...createPRAttentionSlice(set, get),
         ...createFailedInboxSlice(set, get),
         ...createPreviewFeedbackSlice(set),
         ...createInboxHistorySlice(set),
@@ -108,6 +110,7 @@ export function createAppStore(initialState?: HydrationState) {
       previousAuth = state.auth;
       store.getState().setExecutors([]);
       store.getState().setSettingsData({ executorsLoaded: false });
+      store.getState().resetWorkspaceRunningTaskCounts();
     }
     previousAuth = state.auth;
     syncQuickChatSelectionIdentity(state.auth);

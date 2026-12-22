@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/offlinebudget"
 	"strings"
 	"time"
 
@@ -16,9 +17,13 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 	agenttypes "github.com/kandev/kandev/pkg/agent"
@@ -179,9 +184,13 @@ type ExecutorBackend interface {
 type RecoveryCandidateOutcome string
 
 const (
-	RecoveryOutcomeNoMatchingInstance RecoveryCandidateOutcome = "no_matching_instance"
-	RecoveryOutcomeEnumerationFailed  RecoveryCandidateOutcome = "enumeration_failed"
-	RecoveryOutcomeUnknown            RecoveryCandidateOutcome = "unknown"
+	RecoveryOutcomeNoMatchingInstance     RecoveryCandidateOutcome = "no_matching_instance"
+	RecoveryOutcomeRecordedResourceAbsent RecoveryCandidateOutcome = "recorded_resource_absent"
+	RecoveryOutcomeEnumerationFailed      RecoveryCandidateOutcome = "enumeration_failed"
+	RecoveryOutcomeUnknown                RecoveryCandidateOutcome = "unknown"
+	// RecoveryOutcomeAgentStopped means the recorded resource still exists but the
+	// provider reports it parked or stopped, so no agent process can be running in it.
+	RecoveryOutcomeAgentStopped RecoveryCandidateOutcome = "agent_stopped"
 )
 
 // DetailedRecoveryBackend is an optional extension for ExecutorBackend implementations
@@ -217,6 +226,7 @@ const (
 	MetadataKeyContributionDestinations = "contribution_destinations"
 	MetadataKeyComparisonTargets        = "comparison_targets"
 	MetadataKeyExecutorType             = "executor_type"
+	MetadataKeyTaskEnvironmentID        = "task_environment_id"
 	MetadataKeyIsRemote                 = "is_remote"
 	MetadataKeyRemoteAuthHome           = "remote_auth_target_home"
 	MetadataKeyAgentConfigBundles       = "agent_config_bundles"
@@ -229,8 +239,12 @@ const (
 	MetadataKeyDockerNetwork            = "docker_network"
 	MetadataKeyDockerNetworkGwPriority  = "docker_network_gw_priority"
 	MetadataKeyDockerAdditionalNetworks = "docker_additional_networks"
+	MetadataKeyDockerTmpSize            = "docker_tmp_size"
+	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
+	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
 	MetadataKeySpriteName               = "sprite_name"
+	MetadataKeySpriteBackend            = "sprite_backend"
 	MetadataKeySpriteState              = "sprite_state"
 	MetadataKeySpriteCreatedAt          = "sprite_created_at"
 	MetadataKeyLocalPort                = "local_port"
@@ -243,9 +257,14 @@ const (
 	MetadataKeyKubernetesKubeContext           = "kube_context"
 	MetadataKeyKubernetesConfigNamespace       = "namespace"
 	MetadataKeyKubernetesRequestTimeoutSeconds = "request_timeout_seconds"
+	MetadataKeyKubernetesTransport             = "transport"
 	MetadataKeyKubernetesProfilePlatform       = "platform"
 	MetadataKeyKubernetesProfileMainContainer  = "main_container"
 	MetadataKeyKubernetesPodTemplateYAML       = "pod_template_yaml"
+	MetadataKeyKubernetesWorkloadType          = "workload_type"
+	MetadataKeyKubernetesSandboxManifestYAML   = "sandbox_manifest_yaml"
+	MetadataKeyKubernetesSandboxTemplateName   = "sandbox_template_name"
+	MetadataKeyKubernetesSandboxWarmPoolName   = "sandbox_warm_pool_name"
 	MetadataKeyKubernetesWorkspaceMode         = "workspace.mode"
 	MetadataKeyKubernetesWorkspaceSize         = "workspace.size"
 	MetadataKeyKubernetesWorkspaceStorageClass = "workspace.storage_class"
@@ -260,6 +279,9 @@ const (
 	MetadataKeyKubernetesMainContainer         = "kubernetes_main_container"
 	MetadataKeyKubernetesPlatform              = "kubernetes_platform"
 	MetadataKeyKubernetesRuntimeWorkspaceMode  = "kubernetes_workspace_mode"
+	MetadataKeyKubernetesStorageLayout         = "kubernetes_storage_layout"
+	MetadataKeyKubernetesAgentStatePolicy      = "kubernetes_agent_state_policy"
+	MetadataKeyKubernetesAgentStateHome        = "kubernetes_agent_state_home"
 	MetadataKeyKubernetesPVCName               = "kubernetes_pvc_name"
 	MetadataKeyKubernetesPVCUID                = "kubernetes_pvc_uid"
 	MetadataKeyKubernetesPVCCreated            = "kubernetes_pvc_created"
@@ -323,6 +345,7 @@ const (
 	MetadataKeySSHProxyJump            = "ssh_proxy_jump"
 	MetadataKeySSHIdentitySource       = "ssh_identity_source"
 	MetadataKeySSHIdentityFile         = "ssh_identity_file"
+	MetadataKeySSHIdentityAgent        = "ssh_identity_agent"
 	// MetadataKeyRemoteDockerAgentctlInstanceID is the actual agentctl
 	// instance ID inside the remote container. It can differ from the backend
 	// execution ID when a live same-session process is adopted, so recovery
@@ -349,6 +372,22 @@ const (
 	// task-supplied metadata can never enable it, because that would let a
 	// task arm a destructive remote operation its profile never approved.
 	MetadataKeySSHReclaimTaskDir = "ssh_reclaim_task_dir"
+	// MetadataKeyOfflineBudgetMinutes carries the profile's offline budget.
+	// It is an authoritative profile key: task-supplied metadata cannot set it.
+	MetadataKeyOfflineBudgetMinutes = offlinebudget.Key
+	// MetadataKeySSHLaunchReceipt carries the immutable launch proof a managed
+	// SSH controller self-reported during its authenticated handshake. It is
+	// the only durable evidence that survives session-directory loss, so it
+	// must be cleared by every replacement/reset path rather than merged.
+	MetadataKeySSHLaunchReceipt = sshlaunch.MetadataKey
+	// MetadataKeyAgentAuthMode carries the resolved agent authentication mode
+	// independently of the parent Kubernetes executor's "auth_mode" cluster
+	// connection setting. It is server-owned recovery evidence only.
+	MetadataKeyAgentAuthMode = "agent_auth_mode"
+	// MetadataKeyAgentAuthModeExplicit carries whether the resolved mode came
+	// from an explicit profile selection. It is server-owned recovery evidence
+	// only; absent means the legacy implicit default.
+	MetadataKeyAgentAuthModeExplicit = "agent_auth_mode_explicit"
 )
 
 // persistentMetadataKeys lists metadata keys carried forward from a previous
@@ -356,13 +395,26 @@ const (
 // (e.g., task_description, session_id) are treated as launch-time-only and
 // are NOT copied on resume.
 var persistentMetadataKeys = map[string]bool{
-	MetadataKeyResourceCircuitIdentity:   true,
-	"kandev.builtin_mcp_binding":         true,
-	idleActivityMetadataKey:              true,
-	metadataKeySSHPassthroughState:       true,
-	deliveryPromptTurnBindingMetadataKey: true,
+	idleActivityMetadataKey:                 true,
+	metadataKeySSHPassthroughState:          true,
+	deliveryPromptTurnBindingMetadataKey:    true,
+	MetadataKeyDurableJournalPath:           true,
+	MetadataKeyDurableJournalOwnerID:        true,
+	MetadataKeyDeliveryStreamID:             true,
+	MetadataKeyDeliveryIncarnationID:        true,
+	MetadataKeyDeliveryHarnessGeneration:    true,
+	MetadataKeyDeliveryRetention:            true,
+	MetadataKeyDockerJournalVolume:          true,
+	MetadataKeySSHConnectionID:              true,
+	MetadataKeySSHRouteStamp:                true,
+	MetadataKeySSHIdentityGeneration:        true,
+	MetadataKeySSHBastionIdentityGeneration: true,
+	MetadataKeyResourceCircuitIdentity:      true,
+	MetadataKeyLLMProxyIntent:               true,
+	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
+	MetadataKeySpriteBackend:   true,
 	MetadataKeySpriteState:     true,
 	MetadataKeySpriteCreatedAt: true,
 	MetadataKeyLocalPort:       true,
@@ -386,8 +438,15 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHProxyJump:            true,
 	MetadataKeySSHIdentitySource:       true,
 	MetadataKeySSHIdentityFile:         true,
+	MetadataKeySSHIdentityAgent:        true,
 	MetadataKeySSHShell:                true,
+	MetadataKeySSHRemotePlatform:       true,
 	MetadataKeySSHReclaimTaskDir:       true,
+	MetadataKeyOfflineBudgetMinutes:    true,
+	MetadataKeySSHLaunchReceipt:        true,
+	MetadataKeyAgentAuthMode:           true,
+	MetadataKeyAgentAuthModeExplicit:   true,
+	metadataKubernetesAgentAuthMode:    true,
 
 	// Remote Docker adopted agentctl identity.
 	MetadataKeyRemoteDockerAgentctlInstanceID: true,
@@ -398,12 +457,16 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesKubeContext:            true,
 	MetadataKeyKubernetesConfigNamespace:        true,
 	MetadataKeyKubernetesRequestTimeoutSeconds:  true,
+	MetadataKeyKubernetesTransport:              true,
 	MetadataKeyKubernetesNamespace:              true,
 	MetadataKeyKubernetesPodName:                true,
 	MetadataKeyKubernetesPodUID:                 true,
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -423,10 +486,24 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+	metadataWorkspaceSlotKeys:                   true,
+	metadataPreparedWorkspaceHasSlots:           true,
+
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
 
 	// Executor type marker
-	MetadataKeyExecutorType: true,
-	MetadataKeyIsRemote:     true,
+	MetadataKeyExecutorType:      true,
+	MetadataKeyTaskEnvironmentID: true,
+	MetadataKeyIsRemote:          true,
 
 	// Executor profile / auth config
 	MetadataKeyCleanupScript:            true,
@@ -446,7 +523,12 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerNetwork:            true,
 	MetadataKeyDockerNetworkGwPriority:  true,
 	MetadataKeyDockerAdditionalNetworks: true,
+	MetadataKeyDockerTmpSize:            true,
+	MetadataKeyDockerLogMaxSize:         true,
+	MetadataKeyDockerLogMaxFiles:        true,
 	MetadataKeyContainerID:              true,
+	MetadataKeyDockerStateVolume:        true,
+	MetadataKeyAgentStateLayout:         true,
 	MetadataKeyWorktreeBranch:           true,
 	metadataCheckoutBranch:              true,
 	metadataCheckoutRef:                 true,
@@ -475,10 +557,18 @@ var persistentMetadataPrefixes = []string{
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyResourceCircuitIdentity:   true,
+	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,
 	deliveryPromptTurnBindingMetadataKey: true,
+	MetadataKeyDurableJournalPath:        true,
+	MetadataKeyDurableJournalOwnerID:     true,
+	MetadataKeyDeliveryStreamID:          true,
+	MetadataKeyDeliveryIncarnationID:     true,
+	MetadataKeyDeliveryHarnessGeneration: true,
+	MetadataKeyDeliveryRetention:         true,
+	MetadataKeyDockerJournalVolume:       true,
 	// Project MCP ownership belongs to the execution that materialized the
 	// workspace file. It survives same-session recovery but must not be copied
 	// into a sibling session's launch request.
@@ -492,6 +582,7 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyOriginalWorkspacePath: true,
 
 	MetadataKeySSHRemoteSessionDir:              true,
+	MetadataKeySSHLaunchReceipt:                 true,
 	MetadataKeySSHRemoteAgentctlPort:            true,
 	MetadataKeySSHRemoteAgentctlPID:             true,
 	MetadataKeySSHAgentctlInstanceID:            true,
@@ -500,17 +591,22 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeySSHRuntimeAPILocalURL:            true,
 	MetadataKeySSHRuntimeAPIRemotePort:          true,
 	MetadataKeyRemoteDockerAgentctlInstanceID:   true,
+	MetadataKeyTaskEnvironmentID:                true,
 	MetadataKeyKubernetesAuthMode:               true,
 	MetadataKeyKubernetesKubeconfigPath:         true,
 	MetadataKeyKubernetesKubeContext:            true,
 	MetadataKeyKubernetesConfigNamespace:        true,
 	MetadataKeyKubernetesRequestTimeoutSeconds:  true,
+	MetadataKeyKubernetesTransport:              true,
 	MetadataKeyKubernetesNamespace:              true,
 	MetadataKeyKubernetesPodName:                true,
 	MetadataKeyKubernetesPodUID:                 true,
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -530,6 +626,17 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
 }
 
 // ShouldPersistMetadataKey returns true if the given metadata key should
@@ -553,28 +660,12 @@ func IsSessionScopedMetadataKey(key string) bool {
 	return sessionScopedMetadataKeys[key]
 }
 
-// sshWorkspaceFallbackKeys are the STABLE SSH executor-config keys projected
-// into workspace metadata as a fallback for terminal / workspace-restore when
-// no live ExecutorRunning record exists. This is deliberately a connection +
-// per-profile allowlist and MUST NOT include the session-scoped runtime keys
-// (remote session dir, agentctl port/PID/URL, local forward port) — projecting
-// a stale one would make the lifecycle manager try to reattach to a dead remote
-// agentctl instance instead of creating a fresh one. It mirrors
-// trustedExecutorConfigKeys (the connection-routing set targetFromMetadata
-// reads) plus the two per-profile keys the terminal path needs (workdir root,
-// login shell). Notably it includes ssh_host_alias so alias-only executors
-// (host read from ~/.ssh/config) survive restore.
+// SSH workspace fallback supplies the shared connection selector and shell
+// settings when there is no retained runtime.
 var sshWorkspaceFallbackKeys = map[string]bool{
-	MetadataKeySSHHost:            true,
-	MetadataKeySSHHostAlias:       true,
-	MetadataKeySSHPort:            true,
-	MetadataKeySSHUser:            true,
-	MetadataKeySSHHostFingerprint: true,
-	MetadataKeySSHIdentitySource:  true,
-	MetadataKeySSHIdentityFile:    true,
-	MetadataKeySSHProxyJump:       true,
-	MetadataKeySSHWorkdirRoot:     true,
-	MetadataKeySSHShell:           true,
+	MetadataKeySSHConnectionID: true,
+	MetadataKeySSHWorkdirRoot:  true,
+	MetadataKeySSHShell:        true,
 }
 
 // FilterSSHWorkspaceFallbackConfig returns the subset of a stored SSH executor
@@ -666,19 +757,42 @@ type RemoteInstanceRefresher interface {
 type ExecutorCreateRequest struct {
 	// rollbackToken is the agentctl credential of a launch in progress, kept so
 	// a failed launch can drain the runtime it handshook with.
-	rollbackToken string
+	rollbackToken                 string
+	workspaceSlotInventoryVersion time.Time
+	PreferACPV2                   bool
+
 	InstanceID    string
 	CausingRunID  string
 	IsPassthrough bool
 	// ExecutorType is retained in execution metadata so recovered sessions can
 	// safely re-check host-local filesystem eligibility.
-	ExecutorType      string
-	TaskID            string
-	TaskTitle         string
-	SessionID         string
-	TaskEnvironmentID string // Env this execution belongs to (shared across sessions in same task)
-	WorkspaceID       string
-	RepositoryIDs     []string
+	ExecutorType string
+	// AgentAuthMode is the resolved agent authentication policy for this
+	// launch. Empty preserves legacy managed behavior.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the selected agent's declared provider
+	// authentication keys, used by the agentctl subprocess policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string
+	// LLMProxy is the trusted Mechanism A launch intent. Nil uses the legacy
+	// credential delivery policy.
+	LLMProxy *llmproxy.Intent
+	// ExecutorProfileConfig is the authorized executor profile config that
+	// selected credential methods and non-auth bundles.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile.
+	ExecutorProfileResolved bool
+	TaskID                  string
+	TaskTitle               string
+	SessionID               string
+	TaskEnvironmentID       string // Env this execution belongs to (shared across sessions in same task)
+	WorkspaceID             string
+	RepositoryIDs           []string
 	// WorkspaceReuseRequired means this runtime must attach to the supplied
 	// environment handle and must never fall back to provisioning a replacement.
 	WorkspaceReuseRequired bool
@@ -695,17 +809,46 @@ type ExecutorCreateRequest struct {
 	OriginalWorkspacePath      string
 	// DurableJournalHostRoot is the retained storage root owned by the
 	// executor. Providers map it to their own stable environment path.
-	DurableJournalHostRoot string
-	DurableJournalOwnerID  string
+	DurableJournalHostRoot   string
+	DurableJournalOwnerID    string
+	DurableJournalInitialize *bool
 	// DeliveryStreamID is stable across agentctl replacement within one
 	// harness generation. The incarnation and generation fence stale events.
 	DeliveryStreamID          string
 	DeliveryIncarnationID     string
 	DeliveryHarnessGeneration uint64
-	WorkspaceSourceRoots      []string
-	Protocol                  string
-	CodexAppServerEnabled     bool
-	Env                       map[string]string
+	// CopilotNativeSessionEvents is the manager-resolved opt-in after checking
+	// the provider, durable delivery, canonical projector, and authenticated
+	// peer capability. Executors only forward it; they never re-derive it.
+	CopilotNativeSessionEvents bool
+	SessionNotices             bool
+	WorkspaceSourceRoots       []string
+	ProjectWritableRoots       []string
+	WorkspaceExcludedRoots     []string
+	TaskWorkspaceRoot          string
+	Protocol                   string
+	CodexAppServerEnabled      bool
+	// Env is the launch request environment. Executors that adopt a retained
+	// process keep the peer's own environment instead (see ExecutorInstance.Env).
+	Env map[string]string
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows. PersistStateLayout records a newly resolved
+	// layout before the executor creates native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is a test-only static snapshot. Production sets
+	// DurableStateKeepHashesFn so the read happens at sweep time.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
+	// RetainedBuiltinBinding is the exact persisted built-in MCP binding of the
+	// previous execution, captured before fresh-helper launch metadata strips it.
+	// Only a retained-peer adoption may restore it; fresh helpers never inherit it.
+	RetainedBuiltinBinding any
+	// RetainedResourceCircuitIdentity is the exact persisted resource-circuit
+	// identity of the previous execution. Adoption restores only this value and
+	// leaves the resource unknown when it is unavailable.
+	RetainedResourceCircuitIdentity any
 	// ApprovedSecretEnvKeys contains repository binding keys explicitly
 	// approved for SSH forwarding. Other request env keys remain filtered.
 	ApprovedSecretEnvKeys  []string
@@ -730,17 +873,28 @@ type ExecutorCreateRequest struct {
 	AuthPolicy *acpcompat.AuthPolicy
 	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
 	LocalRuntimeEnv map[string]string
-	AgentConfig     agents.Agent // Agent type info needed by runtimes
+	// LaunchWrapper is the profile command prefix applied to the final agent
+	// command. It is part of the effective runtime selection.
+	LaunchWrapper launchwrapper.Spec
+	AgentConfig   agents.Agent // Agent type info needed by runtimes
 	// ManagedRuntimeVersion is the effective exact version resolved for this
 	// launch. Remote executors use it during preflight before agentctl receives
 	// the final command.
 	ManagedRuntimeVersion string
+	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
+	// environment for reusable managed npm repairs. Empty disables reuse.
+	ManagedRuntimeInstallerEnvDigest string
+	ManagedRuntimeOwnerUserID        string
+	LaunchActorUserID                string
+	LaunchActorSynthetic             bool
+	CopilotAppGrantID                string
 	// CommandOverride is the validated preinstalled-executable override of the
 	// launching profile. Remote preflight probes it instead of npx.
-	CommandOverride      string
-	ManagedRuntimeFamily managedruntime.OpenCodeFamily
-	ManagedRuntimeSource managedruntime.OpenCodeSource
-	NativeRuntimeVersion string
+	CommandOverride              string
+	ManagedRuntimeFamily         managedruntime.OpenCodeFamily
+	ManagedRuntimeSource         managedruntime.OpenCodeSource
+	NativeRuntimeVersion         string
+	NativeRuntimeVersionEvidence string
 	// OpenCodePluginRuntime is the typed resolved runtime evidence for the
 	// Kandev integration plugin. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
@@ -826,6 +980,8 @@ type ExecutorInstance struct {
 	Metadata        map[string]interface{}
 	StopReason      string
 	AgentStopFailed bool
+	// EnvironmentAtRest marks a stop of an environment proven parked or stopped.
+	EnvironmentAtRest bool
 
 	// Env is the adopted instance's own runtime environment, read back rather
 	// than pushed (AC-EXECUTORS-SURVIVAL-002.14's "runtime environment" row:
@@ -845,6 +1001,11 @@ type ExecutorInstance struct {
 	// "provider session identity" row). Same recovery-only shape as Env above.
 	ProviderSessionID string
 
+	// CopilotNativeSessionEvents reports the adopted instance's actual vendor
+	// subscription state. Recovery must not infer it from the launch request:
+	// an older peer may have ignored the opt-in.
+	CopilotNativeSessionEvents bool
+
 	// DeliveryStatus is the authenticated recovery descriptor captured from the
 	// surviving instance before lifecycle re-tracking. It is nil for legacy
 	// runtimes and isolated recovery callers that do not advertise the durable
@@ -855,6 +1016,10 @@ type ExecutorInstance struct {
 	// implement the status route. It is distinct from an undiscovered or failed
 	// status request, both of which block durable recovery.
 	DeliveryLegacyEvidence bool
+	// DeliveryHistoryUnverified is set when legacy acceptance cannot prove that
+	// the retained journal covered every event. A terminal signal alone never
+	// clears this classification.
+	DeliveryHistoryUnverified bool
 	// DeliveryRecoveryError carries an adoption evidence failure back to the
 	// lifecycle manager. The instance remains attached so the manager can use
 	// its existing bounded stop and recovery-guard path.
@@ -863,6 +1028,10 @@ type ExecutorInstance struct {
 	// captured for this exact recovery attempt. It is process-local only.
 	agentSessionAssociation  *agentctl.AgentSessionAssociation
 	expectedDeliveryStreamID string
+
+	// AgentAuthMode is the resolved authentication policy reported by the
+	// runtime that created this instance.
+	AgentAuthMode authmode.Mode
 
 	// AgentProfileID is a recovery-only carrier for
 	// AC-EXECUTORS-SURVIVAL-002.14's "agent profile identity" row: the
@@ -880,6 +1049,15 @@ type ExecutorInstance struct {
 	// credential to each bound instance client, and Sprites (no agentctl auth).
 	AuthToken string
 
+	// ControlAuthToken is the current agentctl control credential for this
+	// attempt. It is process-local cleanup evidence; it is never persisted.
+	ControlAuthToken string
+
+	// CreatedAgentctlInstanceID records the exact helper this attempt created
+	// inside retained compute. Empty means an adopted or pre-existing helper or
+	// a fresh container allocation. It is never inferred from process reuse.
+	CreatedAgentctlInstanceID string
+
 	// BootstrapNonce is the one-time nonce injected into the remote agentctl environment.
 	// It is persisted so a restarted container can complete a fresh handshake
 	// against the newly started agentctl process.
@@ -894,11 +1072,28 @@ type ExecutorInstance struct {
 func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentExecution {
 	metadata := make(map[string]interface{}, len(req.Metadata)+len(ri.Metadata)+1)
 	for k, v := range req.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) {
+			continue
+		}
 		metadata[k] = v
 	}
 	// Merge runtime metadata
 	for k, v := range ri.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) && !instanceReusesExistingProcess(ri) {
+			continue
+		}
 		metadata[k] = v
+	}
+	adoptedPeer := ri.RuntimeName == agentruntime.RuntimeStandalone && instanceReusesExistingProcess(ri)
+	if adoptedPeer {
+		// Only the retained execution's persisted resource identity may charge
+		// that process. Leave the resource unknown when the evidence is absent;
+		// the requested execution's current-policy identity must not apply.
+		if value, ok := ri.Metadata[MetadataKeyResourceCircuitIdentity]; ok {
+			metadata[MetadataKeyResourceCircuitIdentity] = value
+		} else {
+			delete(metadata, MetadataKeyResourceCircuitIdentity)
+		}
 	}
 	// The adopted agentctl identity is process/runtime provenance, not a
 	// request preference. A fresh allocation must not inherit a stale adopted
@@ -916,6 +1111,20 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 	workspacePath := ri.WorkspacePath
 	if workspacePath == "" {
 		workspacePath = req.WorkspacePath
+	}
+	workspaceSourceRoots := req.WorkspaceSourceRoots
+	if adoptedPeer || ri.WorkspaceSourceRoots != nil {
+		// A retained instance's own live allowlist is authoritative for
+		// adoption, including an explicitly empty list; request roots describe
+		// the replacement launch.
+		workspaceSourceRoots = ri.WorkspaceSourceRoots
+	}
+	runtimeEnv := req.Env
+	if adoptedPeer || ri.Env != nil {
+		// An adopted instance keeps the environment it was created with,
+		// including an empty one; a launch request's overrides must not be
+		// pushed into a surviving peer.
+		runtimeEnv = ri.Env
 	}
 	originalWorkspacePath := req.OriginalWorkspacePath
 	if originalWorkspacePath == "" {
@@ -943,48 +1152,85 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		}
 	}
 	historyEnabled = historyEnabled || req.ForceContextContinuation
+	authMode := req.AgentAuthMode
+	authModeExplicit := req.AgentAuthModeExplicit
+	if authMode == "" {
+		authMode = ri.AgentAuthMode
+	}
+	if authMode == "" {
+		if raw, ok := metadata[MetadataKeyAgentAuthMode].(string); ok && raw != "" {
+			authMode, _ = authmode.Parse(raw)
+		}
+	}
+	if !authModeExplicit {
+		if raw, ok := metadata[MetadataKeyAgentAuthModeExplicit].(bool); ok {
+			authModeExplicit = raw
+		}
+	}
+	providerEnvKeys := append([]string(nil), req.AgentProviderEnvKeys...)
+	if len(providerEnvKeys) == 0 {
+		providerEnvKeys = agentProviderEnvKeysForAgent(req.AgentConfig, authMode, nil)
+	}
+	providerEnvKeyPrefixes := append([]string(nil), req.AgentProviderEnvKeyPrefixes...)
+	if len(providerEnvKeyPrefixes) == 0 {
+		providerEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(req.AgentConfig, authMode)
+	}
 
 	execution := &AgentExecution{
-		startupDisposition:         startupDispositionFromMetadata(metadata),
-		ID:                         ri.InstanceID,
-		CausingRunID:               causingRunID,
-		TerminalCausingRunID:       terminalCausingRunID,
-		ExecutorType:               executorType,
-		RunID:                      req.Env["KANDEV_RUN_ID"],
-		TaskID:                     req.TaskID,
-		SessionID:                  req.SessionID,
-		TaskEnvironmentID:          req.TaskEnvironmentID,
-		WorkspaceID:                req.WorkspaceID,
-		RepositoryIDs:              append([]string(nil), req.RepositoryIDs...),
-		AgentProfileID:             req.AgentProfileID,
-		OfficeAgentProfileID:       req.OfficeAgentProfileID,
-		promptTurnID:               req.PromptTurnID,
-		AgentID:                    agentID,
-		AuthPolicy:                 req.AuthPolicy,
-		ContainerID:                ri.ContainerID,
-		ContainerIP:                ri.ContainerIP,
-		WorkspacePath:              workspacePath,
-		OriginalWorkspacePath:      originalWorkspacePath,
-		WorkspaceSourceRoots:       append([]string(nil), req.WorkspaceSourceRoots...),
-		DeliveryStreamID:           req.DeliveryStreamID,
-		DeliveryIncarnationID:      req.DeliveryIncarnationID,
-		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
-		ForceContextContinuation:   req.ForceContextContinuation,
-		ReplacesNativeConversation: req.ReplacesNativeConversation,
-		RuntimeName:                ri.RuntimeName,
-		attachedExistingCompute:    ri.ReusedWorkspace,
-		Status:                     v1.AgentStatusRunning,
-		StartedAt:                  time.Now(),
-		metadata:                   metadata,
-		agentctl:                   ri.Client,
-		standaloneInstanceID:       ri.StandaloneInstanceID,
-		standalonePort:             ri.StandalonePort,
-		runtimeEpoch:               runtimeEpochFromClient(ri.Client),
-		standaloneHostPID:          runtimeProcessIDFromClient(ri.Client),
-		historyEnabled:             historyEnabled,
-		promptDoneCh:               make(chan PromptCompletionSignal, 1),
+		startupDisposition:               startupDispositionFromMetadata(metadata),
+		ID:                               ri.InstanceID,
+		CausingRunID:                     causingRunID,
+		TerminalCausingRunID:             terminalCausingRunID,
+		ExecutorType:                     executorType,
+		AgentAuthMode:                    authMode,
+		AgentAuthModeExplicit:            authModeExplicit,
+		AgentProviderEnvKeys:             providerEnvKeys,
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixes,
+		RunID:                            req.Env["KANDEV_RUN_ID"],
+		TaskID:                           req.TaskID,
+		SessionID:                        req.SessionID,
+		TaskEnvironmentID:                req.TaskEnvironmentID,
+		WorkspaceID:                      req.WorkspaceID,
+		RepositoryIDs:                    append([]string(nil), req.RepositoryIDs...),
+		AgentProfileID:                   req.AgentProfileID,
+		OfficeAgentProfileID:             req.OfficeAgentProfileID,
+		promptTurnID:                     req.PromptTurnID,
+		AgentID:                          agentID,
+		AuthPolicy:                       req.AuthPolicy,
+		LocalRuntimeEnv:                  cloneStringMap(req.LocalRuntimeEnv),
+		ContainerID:                      ri.ContainerID,
+		ContainerIP:                      ri.ContainerIP,
+		WorkspacePath:                    workspacePath,
+		OriginalWorkspacePath:            originalWorkspacePath,
+		WorkspaceSourceRoots:             append([]string(nil), workspaceSourceRoots...),
+		ProjectWritableRoots:             append([]string(nil), req.ProjectWritableRoots...),
+		DeliveryStreamID:                 req.DeliveryStreamID,
+		DeliveryIncarnationID:            req.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,
+		LLMProxy:                         req.LLMProxy,
+		ForceContextContinuation:         req.ForceContextContinuation,
+		ReplacesNativeConversation:       req.ReplacesNativeConversation,
+		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,
+		ManagedRuntimeOwnerUserID:        req.ManagedRuntimeOwnerUserID,
+		LaunchActorUserID:                req.LaunchActorUserID,
+		LaunchActorSynthetic:             req.LaunchActorSynthetic,
+		CopilotAppGrantID:                req.CopilotAppGrantID,
+		RuntimeName:                      ri.RuntimeName,
+		attachedExistingCompute:          ri.ReusedWorkspace,
+		attemptCreatedAgentctlInstanceID: ri.CreatedAgentctlInstanceID,
+		agentctlControlToken:             ri.ControlAuthToken,
+		Status:                           v1.AgentStatusRunning,
+		StartedAt:                        time.Now(),
+		metadata:                         metadata,
+		agentctl:                         ri.Client,
+		standaloneInstanceID:             ri.StandaloneInstanceID,
+		standalonePort:                   ri.StandalonePort,
+		runtimeEpoch:                     runtimeEpochFromClient(ri.Client),
+		standaloneHostPID:                runtimeProcessIDFromClient(ri.Client),
+		historyEnabled:                   historyEnabled,
+		promptDoneCh:                     make(chan PromptCompletionSignal, 1),
 	}
-	execution.setRuntimeEnvironment(req.Env)
+	execution.setRuntimeEnvironment(runtimeEnv)
 	execution.sshApprovedEnvKeys = append([]string(nil), req.ApprovedSecretEnvKeys...)
 	return execution
 }

@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"sync"
 	"testing"
@@ -251,4 +253,19 @@ func TestExecutorOwnershipMCPUpdateDoesNotDiscloseForeignProfile(t *testing.T) {
 	require.NoError(t, err)
 	assertWSError(t, response, ws.ErrorCodeNotFound)
 	assert.NotContains(t, string(response.Payload), "private-script")
+}
+
+func TestExecutorOwnershipCode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code string
+	}{
+		{"credential source conflict", fmt.Errorf("update profile: %w", models.ErrProfileCredentialSourcesChanged), ws.ErrorCodeConflict},
+		{"ownership conflict", models.ErrExecutorOwnershipChanged, ws.ErrorCodeConflict},
+		{"ownership validation", models.ErrExecutorOwnershipInvalid, ws.ErrorCodeValidation},
+		{"unexpected failure", errors.New("storage failed"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) { require.Equal(t, tc.code, executorOwnershipCode(tc.err)) })
+	}
 }

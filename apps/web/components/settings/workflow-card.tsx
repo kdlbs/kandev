@@ -34,6 +34,10 @@ import { useWorkflowDraftContributor } from "./use-workflow-draft-contributor";
 import { WorkflowPromptSection } from "./workflow-prompt-section";
 import { WorkflowDescriptionField } from "./workflow-description-field";
 import { useWorkflowDuplication } from "@/app/settings/workspace/use-workflow-duplication";
+import { useAppStore } from "@/components/state-provider";
+import { WorkflowCompactRow, type WorkflowReadOnlyReason } from "./workflow-compact-row";
+import { WorkflowCardDisclosureBody, useWorkflowCardDisclosure } from "./workflow-card-disclosure";
+import { WorkflowAdvancedSettings } from "./workflow-advanced-settings";
 
 const TEMP_WORKFLOW_PREFIX = "temp-workflow-";
 
@@ -46,11 +50,17 @@ type WorkflowCardProps = {
   otherWorkflows?: Workflow[];
   /** Workflows in the dedicated Improve Kandev workspace are read-only. */
   isImproveWorkspace?: boolean;
+  /** Compact list view: render a collapsible summary row above the editor. */
+  compact?: boolean;
+  /** Start expanded in the compact view (workflow appeared during this visit). */
+  initiallyExpanded?: boolean;
   onUpdateWorkflow: (updates: {
     name?: string;
     description?: string;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
+    auto_approve_fork_ci_touched?: boolean;
   }) => void;
   onDeleteWorkflow: () => Promise<unknown>;
   onDuplicateWorkflow: (steps: WorkflowStep[]) => void;
@@ -175,7 +185,10 @@ type WorkflowCardBodyProps = {
     description?: string;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
+    auto_approve_fork_ci_touched?: boolean;
   }) => void;
+  onAutoApproveForkCIChange: (enabled: boolean) => void;
   workflowLoading: boolean;
   workflowSteps: WorkflowStep[];
   savedWorkflowSteps: WorkflowStep[];
@@ -277,6 +290,7 @@ function WorkflowCardBody({
   workflow,
   savedWorkflow,
   onUpdateWorkflow,
+  onAutoApproveForkCIChange,
   workflowLoading,
   workflowSteps,
   savedWorkflowSteps,
@@ -318,6 +332,12 @@ function WorkflowCardBody({
         savedWorkflow={savedWorkflow}
         readOnly={readOnly}
         onUpdate={(prompt) => onUpdateWorkflow({ prompt })}
+      />
+      <WorkflowAdvancedSettings
+        workflow={workflow}
+        savedWorkflow={savedWorkflow}
+        readOnly={readOnly}
+        onUpdate={onAutoApproveForkCIChange}
       />
       <div className="space-y-2">
         <Label>{t("workflows:workflowSteps")}</Label>
@@ -434,10 +454,86 @@ function useWorkflowCardState(props: WorkflowCardProps) {
   };
 }
 
-export function WorkflowCard(props: WorkflowCardProps) {
+function readOnlyReasonFor(
+  workflow: Workflow,
+  isImproveWorkspace?: boolean,
+): WorkflowReadOnlyReason {
+  if (isImproveWorkspace) return "improve";
+  if (workflow.source === "github") return "synced";
+  return null;
+}
+
+function WorkflowCardCompactHeader({
+  workflow,
+  isImproveWorkspace,
+  state,
+  disclosure,
+  bodyId,
+}: {
+  workflow: Workflow;
+  isImproveWorkspace?: boolean;
+  state: ReturnType<typeof useWorkflowCardState>;
+  disclosure: ReturnType<typeof useWorkflowCardDisclosure>;
+  bodyId: string;
+}) {
+  const profileId = workflow.agent_profile_id;
+  const agentProfileLabel = useAppStore((store) =>
+    profileId ? store.agentProfiles.items.find((p) => p.id === profileId)?.label : undefined,
+  );
+  return (
+    <WorkflowCompactRow
+      workflow={workflow}
+      steps={state.workflowSteps}
+      stepsLoading={state.workflowLoading}
+      agentProfileLabel={agentProfileLabel}
+      readOnlyReason={readOnlyReasonFor(workflow, isImproveWorkspace)}
+      isDirty={state.hasUnsavedChanges}
+      expanded={disclosure.expanded}
+      onToggle={disclosure.toggle}
+      bodyId={bodyId}
+    />
+  );
+}
+
+function WorkflowCardDialogsSection({
+  state,
+  otherWorkflows,
+}: {
+  state: ReturnType<typeof useWorkflowCardState>;
+  otherWorkflows: Workflow[];
+}) {
   const { t } = useTranslation();
-  const { workflow, savedWorkflow, otherWorkflows = [], onUpdateWorkflow } = props;
+  return (
+    <WorkflowCardDialogs
+      wfDel={state.wfDel}
+      otherWorkflows={otherWorkflows}
+      deleteWorkflowLoading={state.deleteWorkflowRequest.isLoading}
+      wfDeleteHandlers={state.wfDeleteHandlers}
+      exportOpen={state.exportOpen}
+      setExportOpen={state.setExportOpen}
+      exportYaml={state.exportYaml}
+      stepDel={state.stepDel}
+      stepToDeleteName={
+        state.workflowSteps.find((step) => step.id === state.stepDel.stepToDelete)?.name ??
+        t("workflows:selectedStepFallback")
+      }
+      stepsForStepMigration={state.stepsForStepMigration}
+      stepDeleteHandlers={state.stepDeleteHandlers}
+      hasUnsavedChanges={state.hasUnsavedChanges}
+      mutationGuard={state.mutationGuard}
+    />
+  );
+}
+
+export function WorkflowCard(props: WorkflowCardProps) {
+  const { workflow, savedWorkflow, otherWorkflows = [], onUpdateWorkflow, compact = false } = props;
   const s = useWorkflowCardState(props);
+  const disclosure = useWorkflowCardDisclosure({
+    compact,
+    initiallyExpanded: props.initiallyExpanded || workflow.id.startsWith(TEMP_WORKFLOW_PREFIX),
+    targetId: `workflow-card-${workflow.id}`,
+  });
+  const bodyId = `workflow-card-body-${workflow.id}`;
   const visibleSavedSteps = savedWorkflow ? s.savedWorkflowSteps : [];
   const duplicate = useWorkflowDuplication({
     workflow,
@@ -451,68 +547,70 @@ export function WorkflowCard(props: WorkflowCardProps) {
   return (
     <SettingsCard
       isDirty={s.hasUnsavedChanges || props.isOrderDirty}
-      discoveryTargetId={`workflow-card-${workflow.id}`}
+      discoveryTargetId={disclosure.discoveryTargetId}
       data-testid={`workflow-card-${workflow.id}`}
+      data-expanded={disclosure.open}
+      className={compact ? "gap-0 py-0" : undefined}
     >
-      <CardContent className="pt-6">
-        <div className="space-y-4">
-          <WorkflowCardBody
-            workflow={workflow}
-            savedWorkflow={savedWorkflow}
-            onUpdateWorkflow={onUpdateWorkflow}
-            workflowLoading={s.workflowLoading}
-            workflowSteps={s.workflowSteps}
-            savedWorkflowSteps={visibleSavedSteps}
-            diagnostics={s.mutationGuard.diagnostics}
-            mutationPending={s.mutationGuard.isMutationPending}
-            isImproveWorkspace={props.isImproveWorkspace}
-            stepActions={s.stepActions}
-            readOnly={s.readOnly}
-            onSessionConfigResolutionPendingChange={s.setSessionConfigResolutionPending}
-          />
-          <WorkflowCardHeaderActions
-            workflowId={workflow.id}
-            setExportYaml={s.setExportYaml}
-            setExportOpen={s.setExportOpen}
-            toast={s.toast}
-            onDeleteClick={async () => {
-              if (workflow.id.startsWith(TEMP_WORKFLOW_PREFIX)) await s.removeDraftWorkflow();
-              else await s.wfDeleteHandlers.handleDeleteWorkflowClick();
-            }}
-            onDuplicateClick={duplicate.handleDuplicateWorkflow}
-            deleteDisabled={
-              s.mutationGuard.isMutationPending ||
-              s.deleteWorkflowRequest.isLoading ||
-              s.wfDel.workflowDeleteLoading ||
-              s.isRemovingDraft ||
-              s.readOnly
-            }
-            readOnly={s.readOnly}
-            exportDisabled={workflow.id.startsWith(TEMP_WORKFLOW_PREFIX)}
-            duplicateDisabled={duplicate.duplicateDisabled}
-            duplicateDisabledReason={duplicate.duplicateDisabledReason}
-            duplicateLoading={duplicate.duplicateLoading}
-          />
-        </div>
-      </CardContent>
-      <WorkflowCardDialogs
-        wfDel={s.wfDel}
-        otherWorkflows={otherWorkflows}
-        deleteWorkflowLoading={s.deleteWorkflowRequest.isLoading}
-        wfDeleteHandlers={s.wfDeleteHandlers}
-        exportOpen={s.exportOpen}
-        setExportOpen={s.setExportOpen}
-        exportYaml={s.exportYaml}
-        stepDel={s.stepDel}
-        stepToDeleteName={
-          s.workflowSteps.find((step) => step.id === s.stepDel.stepToDelete)?.name ??
-          t("workflows:selectedStepFallback")
-        }
-        stepsForStepMigration={s.stepsForStepMigration}
-        stepDeleteHandlers={s.stepDeleteHandlers}
-        hasUnsavedChanges={s.hasUnsavedChanges}
-        mutationGuard={s.mutationGuard}
-      />
+      {compact && (
+        <WorkflowCardCompactHeader
+          workflow={workflow}
+          isImproveWorkspace={props.isImproveWorkspace}
+          state={s}
+          disclosure={disclosure}
+          bodyId={bodyId}
+        />
+      )}
+      <WorkflowCardDisclosureBody id={bodyId} open={disclosure.open} mounted={disclosure.mounted}>
+        <CardContent className={compact ? "border-t pb-4 pt-4" : "pt-6"}>
+          <div className="space-y-4">
+            <WorkflowCardBody
+              workflow={workflow}
+              savedWorkflow={savedWorkflow}
+              onUpdateWorkflow={onUpdateWorkflow}
+              onAutoApproveForkCIChange={(enabled) =>
+                onUpdateWorkflow({
+                  auto_approve_fork_ci: enabled,
+                  auto_approve_fork_ci_touched: true,
+                })
+              }
+              workflowLoading={s.workflowLoading}
+              workflowSteps={s.workflowSteps}
+              savedWorkflowSteps={visibleSavedSteps}
+              diagnostics={s.mutationGuard.diagnostics}
+              mutationPending={s.mutationGuard.isMutationPending}
+              isImproveWorkspace={props.isImproveWorkspace}
+              stepActions={s.stepActions}
+              readOnly={s.readOnly}
+              onSessionConfigResolutionPendingChange={s.setSessionConfigResolutionPending}
+            />
+            <WorkflowCardHeaderActions
+              workflowId={workflow.id}
+              setExportYaml={s.setExportYaml}
+              setExportOpen={s.setExportOpen}
+              toast={s.toast}
+              onDeleteClick={async () => {
+                if (workflow.id.startsWith(TEMP_WORKFLOW_PREFIX)) await s.removeDraftWorkflow();
+                else await s.wfDeleteHandlers.handleDeleteWorkflowClick();
+              }}
+              onDuplicateClick={duplicate.handleDuplicateWorkflow}
+              deleteDisabled={
+                s.mutationGuard.isMutationPending ||
+                s.deleteWorkflowRequest.isLoading ||
+                s.wfDel.workflowDeleteLoading ||
+                s.isRemovingDraft ||
+                s.readOnly
+              }
+              readOnly={s.readOnly}
+              exportDisabled={workflow.id.startsWith(TEMP_WORKFLOW_PREFIX)}
+              duplicateDisabled={duplicate.duplicateDisabled}
+              duplicateDisabledReason={duplicate.duplicateDisabledReason}
+              duplicateLoading={duplicate.duplicateLoading}
+            />
+          </div>
+        </CardContent>
+      </WorkflowCardDisclosureBody>
+      <WorkflowCardDialogsSection state={s} otherWorkflows={otherWorkflows} />
     </SettingsCard>
   );
 }

@@ -11,9 +11,12 @@ Use this procedure directly in the primary conversation for every code change,
 regardless of size. The user may switch that conversation to the lower-cost
 implementation model before beginning the Red-Green-Refactor cycle.
 
-Implement code changes using strict Red-Green-Refactor. Iron law: **no production code without a failing test first.**
-
-Wrote code before a test? Delete it. Start over from a failing test.
+Group expensive regressions that share compilation or setup. Run one
+failing baseline for the group, implement the related changes, then run
+one focused green check on stable inputs. Keep early risk checks and
+individual outcomes. Follow [batch guidance](../../../VERIFICATION.md#batch-related-work).
+Establish a failing test before changing production behavior. Use existing
+coverage to verify behavior-preserving changes.
 
 ## Related skills
 
@@ -23,27 +26,34 @@ Wrote code before a test? Delete it. Start over from a failing test.
 
 ## When to use
 
-- Bug fixes — write a test that reproduces the bug before fixing
+- Bug fixes that need a failing test to reproduce the regression
 - New functions, methods, or utilities
 - Refactoring existing logic that lacks tests
 
 **Skip** for: pure UI components (we don't test React components), config files, generated code.
 
+For scheduling, background delivery, or task/session lifecycle changes, use the
+single [lifecycle evidence checklist](references/lifecycle-evidence.md) to map
+applicable scenarios to their acceptance criteria and focused proof.
+
 For UI rendering bugs, prefer extracting or using a pure helper and testing that helper. Add Playwright only when the behavior is truly visual or integration-level. Avoid adding React component tests just to assert DOM output; that does not match this project's testing convention.
 
 ## Test-value gate
 
-Before adding or changing a test, answer these questions:
+Before adding a test case, search the owning suite and relevant coverage at
+other layers. For each new or changed assertion, answer these questions:
 
 1. What observable behavior, invariant, or independent contract does it protect?
-2. What credible regression makes its assertion fail?
-3. Why does existing coverage miss that regression?
+2. What specific regression would fail this assertion while existing tests pass?
+3. Can an existing case cover that regression with a small extension?
 4. Does it require a production export, flag, or injection hook that only tests use?
 
-Resolve a missing answer before writing the test. Prefer extending an existing
-case over repeating the same contract. Give each contract a primary test owner
-at the boundary that can expose its failure. Keep additional layers for distinct
-transport, lifecycle, platform, or input-handler risks.
+Run the existing case when it already catches the regression. Extend it when
+the new assertion fits the same scenario. Add a separate case only when it
+covers a distinct behavior or failure mode the current suite would otherwise
+miss. Choose the least expensive layer that can expose the failure. Use
+additional layers for distinct transport, lifecycle, platform, or input-handler
+risks.
 
 For test-only seams, first look for proof through an existing production boundary.
 Keep necessary performance instrumentation only with a named invariant and no simpler proof.
@@ -197,13 +207,16 @@ observable state assertion as the proof of behavior.
 
 ## Steps
 
-### 1. RED — Write a failing test
+### 1. RED — Establish a failing test
 
-1. Identify the single behavior to implement or bug to reproduce
-2. Write the **smallest test** that asserts the expected behavior — one assertion, clear name
-3. Run the test and confirm it **fails with the expected assertion error** (not a compile/import error)
+1. Identify the behavior to implement or the bug to reproduce.
+2. Reuse or extend the smallest suitable test. Add a case only when the
+   test-value gate identifies a distinct gap.
+3. Run the case and confirm it fails on the expected assertion. Fix compile
+   or import errors before evaluating the failure.
    For a brand-new Go package, create the package directory and minimal test package first, then run the focused package test so RED fails on behavior rather than package-selection or import errors.
-4. If it passes immediately, the test is not testing new behavior — revise it.
+4. If the case passes, check that the fixture reaches the affected path and
+   that the assertion exposes the intended regression.
    Exception: requested test-only contract coverage or an audit assertion repair
    can pass on the current head. Make no permanent production change.
    For an assertion repair, demonstrate RED with a deliberate mutation through
@@ -218,11 +231,18 @@ For bug fixes, use the Prove-It Pattern: reproduce the bug with a failing test b
 3. Run the test again and confirm it **passes**
 4. If it fails, fix the production code (not the test)
 
+For feature work, keep the command, case, expected failure and observed
+failure before the edit, then the passing result for the same case after it.
+Include this in the work order's Results prose or the implementation handoff.
+For an exemption, explain why it applies and what checks replace it. If the
+edit came first, disclose that gap. A later mutation can demonstrate test
+sensitivity but cannot establish test-first execution.
+
 ### 3. REFACTOR — Clean up
 
 1. Improve production code: extract helpers, rename, simplify — without changing behavior
 2. Improve tests: table-driven tests (Go) or `describe`/`it` blocks (TS), remove duplication
-3. Run the test after each change to confirm still green
+3. Run cheap tests after each change. Group expensive reruns by affected inputs.
 
 In tests, prefer DAMP over DRY: each test should read like a small specification. Shared helpers are fine when they remove noise, but not when they hide the scenario.
 For fixture setup that needs a canonicalized identifier, use the production helper
@@ -235,13 +255,10 @@ Return to step 1 for the next behavior or edge case. Continue until the feature 
 
 ### 5. Final verification
 
-Run the targeted tests named in the task file and report their results. Commit
-and open the PR after all affected task checks pass; do not add broad local
-verification by default.
-
-After the final production-code edit, rerun every new or changed regression
-test and report the exact command and result. A prior green run does not cover
-a later patch.
+Follow [focused verification](../../../VERIFICATION.md). Report exact commands
+and results for the current phase. After a change rerun affected regressions,
+including shared dependencies. Reuse valid results for unaffected behavior.
+Keep required later gates visible when publishing an authorized PR.
 
 ## Testing anti-patterns
 

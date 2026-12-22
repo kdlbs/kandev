@@ -312,6 +312,48 @@ func admissionTestIdentity() agentkubernetes.ResourceIdentity {
 	}
 }
 
+func TestManagedPVCPodDryRunUsesSplitV1Layout(t *testing.T) {
+	clientset := kubernetesfake.NewSimpleClientset()
+	var composed *corev1.Pod
+	clientset.PrependReactor("create", "pods", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		pod := action.(k8stesting.CreateAction).GetObject().(*corev1.Pod).DeepCopy()
+		pod.UID = "dry-run-pod-uid"
+		composed = pod.DeepCopy()
+		return true, pod, nil
+	})
+	values := validHandlerProfileConfig()
+	values["workspace.mode"] = "managed_pvc"
+	values["workspace.size"] = "10Gi"
+	profile, err := agentkubernetes.ParseProfileConfig(values)
+	require.NoError(t, err)
+	result := &TestResult{}
+
+	runPodDryRun(
+		context.Background(), clientset, "kandev", "admission-probe",
+		admissionTestIdentity(), profile, result,
+	)
+
+	require.Len(t, result.Steps, 1)
+	require.True(t, result.Steps[0].Success)
+	require.Empty(t, composed.Spec.InitContainers)
+	requireVolumeMount(t, composed.Spec.Containers[0].VolumeMounts,
+		agentkubernetes.WorkspaceVolumeName, agentkubernetes.WorkspaceMountPath,
+		agentkubernetes.WorkspaceContentSubPath)
+	requireVolumeMount(t, composed.Spec.Containers[0].VolumeMounts,
+		agentkubernetes.WorkspaceVolumeName, agentkubernetes.StateMountPath,
+		agentkubernetes.StateContentSubPath)
+}
+
+func requireVolumeMount(t *testing.T, mounts []corev1.VolumeMount, name, mountPath, subPath string) {
+	t.Helper()
+	for _, mount := range mounts {
+		if mount.Name == name && mount.MountPath == mountPath && mount.SubPath == subPath {
+			return
+		}
+	}
+	t.Fatalf("missing mount %s at %s (subPath %q) in %#v", name, mountPath, subPath, mounts)
+}
+
 func reservedNodeAffinity(key string, preferred bool) *corev1.Affinity {
 	requirement := corev1.NodeSelectorRequirement{
 		Key: key, Operator: corev1.NodeSelectorOpIn, Values: []string{"foreign"},

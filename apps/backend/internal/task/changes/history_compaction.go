@@ -24,9 +24,9 @@ import (
 // HistoryRepository is the task-owned persistence surface used by the shared
 // history-compaction policy. It never spans Git I/O in a SQL transaction.
 type HistoryRepository interface {
-	ListTurnHistoryRetentionCandidates(ctx context.Context, cutoff, now time.Time, limit int) ([]*models.TurnHistoryRetentionCandidate, error)
-	ListTurnHistoryRetentionCandidatesPage(ctx context.Context, cutoff, now time.Time, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error)
-	ExpireTurnHistory(ctx context.Context, changeSetIDs []string, cutoff time.Time, reason models.TurnChangeReason, now time.Time) (models.TurnHistoryExpiryResult, error)
+	ListTurnHistoryRetentionCandidates(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, limit int) ([]*models.TurnHistoryRetentionCandidate, error)
+	ListTurnHistoryRetentionCandidatesPage(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error)
+	ExpireTurnHistory(ctx context.Context, changeSetIDs []string, cutoff time.Time, scope models.TurnHistoryScope, reason models.TurnChangeReason, now time.Time) (models.TurnHistoryExpiryResult, error)
 	ListExpiredTurnHistoryRepositories(ctx context.Context, limit int) ([]*models.TurnRepositoryChangeSet, error)
 	ListTurnRepositoryPreservationReady(ctx context.Context, limit int) ([]*models.TurnRepositoryChangeSet, error)
 	ListTurnRepositoryPreservationReadyPage(ctx context.Context, afterID string, limit int) ([]*models.TurnRepositoryChangeSet, string, error)
@@ -66,6 +66,15 @@ type HistoryCleanupResult struct {
 // Analyze returns the bounded inventory for one cutoff. It pages the task
 // cohort to completion up to a fixed safety bound.
 func (s *HistoryService) Analyze(ctx context.Context, cutoff time.Time) (models.TurnHistoryInventory, error) {
+	return s.AnalyzeScope(ctx, cutoff, models.TurnHistoryScopeInactive)
+}
+
+// AnalyzeScope returns the bounded inventory for one explicit cohort scope.
+func (s *HistoryService) AnalyzeScope(
+	ctx context.Context,
+	cutoff time.Time,
+	scope models.TurnHistoryScope,
+) (models.TurnHistoryInventory, error) {
 	inventory := models.TurnHistoryInventory{}
 	if s == nil || s.repository == nil {
 		return inventory, errors.New("history compaction is not configured")
@@ -74,7 +83,7 @@ func (s *HistoryService) Analyze(ctx context.Context, cutoff time.Time) (models.
 	tasks := make(map[string]struct{})
 	after := ""
 	for page := 0; page < 50; page++ {
-		rows, next, err := s.repository.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, after, 200)
+		rows, next, err := s.repository.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, scope, after, 200)
 		if err != nil {
 			return inventory, err
 		}
@@ -108,12 +117,23 @@ func (s *HistoryService) CompactOnce(
 	reason models.TurnChangeReason,
 	limit int,
 ) (HistoryCleanupResult, error) {
+	return s.CompactOnceScope(ctx, cutoff, models.TurnHistoryScopeInactive, reason, limit)
+}
+
+// CompactOnceScope expires one bounded candidate batch in the given scope.
+func (s *HistoryService) CompactOnceScope(
+	ctx context.Context,
+	cutoff time.Time,
+	scope models.TurnHistoryScope,
+	reason models.TurnChangeReason,
+	limit int,
+) (HistoryCleanupResult, error) {
 	result := HistoryCleanupResult{}
 	if s == nil || s.repository == nil {
 		return result, errors.New("history compaction is not configured")
 	}
 	now := s.now().UTC()
-	candidates, err := s.collectCandidateBatch(ctx, cutoff, now, limit)
+	candidates, err := s.collectCandidateBatch(ctx, cutoff, now, scope, limit)
 	if err != nil {
 		return result, err
 	}
@@ -130,7 +150,7 @@ func (s *HistoryService) CompactOnce(
 		if reason == "" {
 			reason = models.TurnChangeReasonExpiredAge
 		}
-		expired, expireErr := s.repository.ExpireTurnHistory(ctx, ids, cutoff, reason, now)
+		expired, expireErr := s.repository.ExpireTurnHistory(ctx, ids, cutoff, scope, reason, now)
 		if expireErr != nil {
 			return result, expireErr
 		}
@@ -141,7 +161,7 @@ func (s *HistoryService) CompactOnce(
 	if err := s.cleanupOwnedRefs(ctx, &result); err != nil {
 		return result, err
 	}
-	remaining, remainingErr := s.remainingWork(ctx, cutoff, now)
+	remaining, remainingErr := s.remainingWork(ctx, cutoff, now, scope)
 	if remainingErr != nil {
 		return result, remainingErr
 	}
@@ -150,11 +170,11 @@ func (s *HistoryService) CompactOnce(
 }
 
 func (s *HistoryService) collectCandidateBatch(
-	ctx context.Context, cutoff, now time.Time, limit int,
+	ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, limit int,
 ) ([]*models.TurnHistoryRetentionCandidate, error) {
 	after := ""
 	for page := 0; page < 50; page++ {
-		rows, next, err := s.repository.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, after, limit)
+		rows, next, err := s.repository.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, scope, after, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -169,14 +189,14 @@ func (s *HistoryService) collectCandidateBatch(
 	return nil, nil
 }
 
-func (s *HistoryService) hasHistoryCandidates(ctx context.Context, cutoff, now time.Time) (bool, error) {
-	rows, err := s.collectCandidateBatch(ctx, cutoff, now, 1)
+func (s *HistoryService) hasHistoryCandidates(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope) (bool, error) {
+	rows, err := s.collectCandidateBatch(ctx, cutoff, now, scope, 1)
 	return len(rows) > 0, err
 }
 
-func (s *HistoryService) remainingWork(ctx context.Context, cutoff, now time.Time) (int64, error) {
+func (s *HistoryService) remainingWork(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope) (int64, error) {
 	remaining := int64(0)
-	present, err := s.hasHistoryCandidates(ctx, cutoff, now)
+	present, err := s.hasHistoryCandidates(ctx, cutoff, now, scope)
 	if err != nil {
 		return 0, err
 	}
@@ -210,11 +230,16 @@ func (s *HistoryService) remainingWork(ctx context.Context, cutoff, now time.Tim
 // HasWork reports whether either history category still has candidates. It is
 // read-only so backup verification can be skipped for genuinely empty batches.
 func (s *HistoryService) HasWork(ctx context.Context, cutoff time.Time) (bool, error) {
+	return s.HasWorkScope(ctx, cutoff, models.TurnHistoryScopeInactive)
+}
+
+// HasWorkScope reports whether the scoped history cohort still has candidates.
+func (s *HistoryService) HasWorkScope(ctx context.Context, cutoff time.Time, scope models.TurnHistoryScope) (bool, error) {
 	if s == nil || s.repository == nil {
 		return false, errors.New("history compaction is not configured")
 	}
 	now := s.now().UTC()
-	present, err := s.hasHistoryCandidates(ctx, cutoff, now)
+	present, err := s.hasHistoryCandidates(ctx, cutoff, now, scope)
 	if err != nil {
 		return false, err
 	}
@@ -616,7 +641,7 @@ func loadSnapshotHistoryRows(ctx context.Context, snapshotPath string) ([]*model
 	after := ""
 	for page := 0; page < 100; page++ {
 		var pageRows []*models.TurnRepositoryChangeSet
-		err := reader.SelectContext(ctx, &pageRows, `
+		err := reader.SelectContext(ctx, &pageRows, reader.Rebind(`
 			SELECT rc.id, rc.change_set_id, rc.checkout_id, rc.repository_id, rc.content_source,
 				rc.source_git_dir, rc.preservation_state, rc.preservation_receipt, rc.hash_algorithm,
 				rc.start_commit_oid, rc.start_tree_oid, rc.end_commit_oid, rc.end_tree_oid
@@ -625,7 +650,7 @@ func loadSnapshotHistoryRows(ctx context.Context, snapshotPath string) ([]*model
 			WHERE cs.availability <> 'expired' AND rc.content_source IN ('git_archive','git_common')
 				AND rc.preservation_state = 'ready' AND rc.id > ?
 			ORDER BY rc.id LIMIT 500
-		`, after)
+		`), after)
 		if err != nil {
 			if isLegacySnapshotSchemaError(err) {
 				return nil, nil

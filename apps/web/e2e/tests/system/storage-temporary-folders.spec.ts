@@ -6,6 +6,9 @@ import {
   mockPartialSystemTemporaryOverview,
   mockTemporaryArtifactOverview,
   mockTemporaryEntryBreakdown,
+  confirmStorageReview,
+  openAllDiskUsage,
+  openStorageRule,
   seedSystemTemporaryFile,
 } from "../../helpers/storage-maintenance";
 
@@ -32,6 +35,7 @@ test.describe("System temporary folders", () => {
     });
 
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
     await overviewStarted;
     const home = testPage.getByTestId("storage-disk-capacity-card");
     await expect(home).toHaveAttribute("data-severity", "normal");
@@ -46,10 +50,9 @@ test.describe("System temporary folders", () => {
     });
 
     releaseOverview();
+    await testPage.getByTestId("storage-disk-view-temporary").click();
     const trigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await expect(trigger).toBeVisible();
-    await testPage.getByTestId("storage-disk-view-temporary").click();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
   test("measures the disposable root again after Analyze and excludes it from the total", async ({
@@ -59,6 +62,7 @@ test.describe("System temporary folders", () => {
   }) => {
     const fixture = seedSystemTemporaryFile(backend.tmpDir, "initial.txt");
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const initial = await testPage.evaluate(async () => {
       const response = await fetch("/api/v1/system/storage");
@@ -111,6 +115,7 @@ test.describe("System temporary folders", () => {
     const fixture = seedSystemTemporaryFile(backend.tmpDir, "partial.txt");
     await mockPartialSystemTemporaryOverview(testPage, fixture.root);
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const trigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await expect(trigger).toContainText("<0.01 GB");
@@ -138,6 +143,7 @@ test.describe("System temporary folders", () => {
       }
     });
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const temporaryTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     await expect(temporaryTrigger).toBeVisible();
@@ -156,13 +162,11 @@ test.describe("System temporary folders", () => {
     });
 
     await testPage.getByTestId("storage-temporary-review-cleanup").click();
-    const cleanupTrigger = testPage.getByTestId("storage-resource-temporary-artifacts-trigger");
-    await expect(cleanupTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect
-      .poll(() =>
-        testPage.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid),
-      )
-      .toBe("storage-resource-temporary-artifacts-trigger");
+    const review = testPage.getByTestId("storage-review-dialog");
+    await expect(review).toBeVisible();
+    await expect(review.getByTestId("storage-review-option-temporary_artifacts")).toBeChecked();
+    await review.getByTestId("storage-review-cancel").click();
+    await expect(review).toBeHidden();
     expect(storageMutations).toEqual([]);
   });
 
@@ -194,25 +198,26 @@ test.describe("System temporary folders", () => {
     });
 
     await testPage.goto("/settings/system/storage");
+    await openStorageRule(testPage, "temporary-artifacts");
     await testPage.getByTestId("storage-temporary-artifacts-enabled").click();
     await testPage.getByRole("button", { name: "Save changes" }).click();
-    await expect(testPage.getByText("Storage policy saved")).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Storage policy saved", { exact: true }),
+    ).toBeVisible();
     await testPage.reload();
+    await openStorageRule(testPage, "temporary-artifacts");
     await expect(testPage.getByTestId("storage-temporary-artifacts-enabled")).toHaveAttribute(
       "aria-checked",
       "true",
     );
 
     await testPage.getByTestId("storage-policy-temporary-artifacts-clean").click();
-    await expect(testPage.getByText("Clean inactive Kandev temporary files?")).toBeVisible();
+    await expect(testPage.getByTestId("storage-review-dialog")).toBeVisible();
+    await expect(testPage.getByTestId("storage-review-option-temporary_artifacts")).toBeChecked();
     await prCapture.screenshot("system-temporary-cleanup-confirmation", {
-      caption: "Desktop storage confirms registered artifact cleanup before quarantine",
+      caption: "Desktop storage reviews registered artifact cleanup before quarantine",
     });
-    await testPage.getByTestId("storage-temporary-artifacts-confirm").click();
-    await expect(testPage.getByTestId("storage-run-now")).toHaveAttribute(
-      "data-job-state",
-      "succeeded",
-      { timeout: 30_000 },
-    );
+    await confirmStorageReview(testPage);
+    await expect(testPage.getByTestId("storage-review-dialog")).toBeHidden({ timeout: 30_000 });
   });
 });

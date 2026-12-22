@@ -9,8 +9,10 @@ export const SYSTEM_STORAGE_SETTINGS_HREF = `${SYSTEM_SETTINGS_HREF}/storage`;
 export const SYSTEM_ABOUT_SETTINGS_HREF = `${SYSTEM_SETTINGS_HREF}/about`;
 export const SYSTEM_SETTINGS_TARGETS = {
   database: "setting-system-database",
+  databaseCleanup: "setting-system-database-cleanup",
   retention: "setting-system-retention",
   toolPayloadRetention: "setting-system-tool-payload-retention",
+  archivedDataRetention: "setting-system-archived-data-retention",
   backups: "setting-system-backups",
   logs: "setting-system-logs",
   licenses: "setting-system-licenses",
@@ -73,13 +75,13 @@ export const SYSTEM_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     order: 622,
   },
   {
-    id: "system-tool-payload-retention",
+    id: "system-database-cleanup",
     kind: "section",
-    labelKey: "system:toolPayload.title",
+    labelKey: "system:databaseCleanup.title",
     parentId: SYSTEM_DATA_STORAGE_DISCOVERY_ID,
     groupId: "system",
     href: `${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=database`,
-    targetId: SYSTEM_SETTINGS_TARGETS.toolPayloadRetention,
+    targetId: SYSTEM_SETTINGS_TARGETS.databaseCleanup,
     order: 622.5,
   },
   {
@@ -88,7 +90,7 @@ export const SYSTEM_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     labelKey: "system:navBackups",
     parentId: SYSTEM_DATA_STORAGE_DISCOVERY_ID,
     groupId: "system",
-    href: `${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=database`,
+    href: `${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=backups`,
     targetId: SYSTEM_SETTINGS_TARGETS.backups,
     order: 623,
   },

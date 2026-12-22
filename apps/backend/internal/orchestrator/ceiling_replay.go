@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -47,17 +48,15 @@ const (
 	// ceilingReplayRunClosed is a terminal disposition for a claimed start
 	// whose automation run closed before dispatch: nothing was launched.
 	ceilingReplayRunClosed
-	// ceilingReplayPermanentlyFailed means the launch failed for a reason a
-	// later pass cannot fix (its built command failed validation): the record
-	// is dropped so the sweep does not leave a failed session per retry.
+	// ceilingReplayPermanentlyFailed drops a launch failure that a later pass
+	// cannot repair, such as a built command that failed validation.
 	ceilingReplayPermanentlyFailed
 )
 
-// drainDeferredCeilingLaunches is AC-15c's pass driver: one sweep tick walks
-// every ceiling-deferred task once, in id-ascending order (AC-50c), retrying
-// each in turn. A candidate that fails for a non-ceiling reason is skipped
-// for the rest of this pass (AC-15d) rather than retried immediately or
-// stopping the pass.
+// drainDeferredCeilingLaunches walks each existing deferred intent once. The
+// all-execution policy uses recorded arrival order; automatic policy retains
+// the repository's legacy ID order. A refused grade or transient failure does
+// not stop the pass, so another eligible grade can claim the available slot.
 func (s *Service) drainDeferredCeilingLaunches(ctx context.Context) {
 	lister, ok := s.repo.(ceilingDeferredTaskLister)
 	if !ok {
@@ -68,7 +67,7 @@ func (s *Service) drainDeferredCeilingLaunches(ctx context.Context) {
 		s.logger.Zap().Warn("could not list ceiling-deferred tasks for the retry sweep", zap.Error(err))
 	}
 	s.refreshCeilingLaunchQueueSummaries(ctx, tasks)
-	for _, task := range tasks {
+	for _, task := range s.orderCeilingDeferredTasks(tasks) {
 		s.retryOneDeferredCeilingLaunch(ctx, task)
 	}
 }
@@ -159,6 +158,11 @@ func (s *Service) retryOneDeferredCeilingLaunch(ctx context.Context, task *model
 		// task's fault; leave it for the next tick to see the current state.
 		return
 	}
+	if _, originErr := ceilingStoredOrigin(deferral); originErr != nil {
+		s.logger.Zap().Warn("could not resolve deferred launch authority; preserving queued intent",
+			zap.String("task_id", task.ID), zap.Error(originErr))
+		return
+	}
 	deferral, err = s.enrichCeilingDeferralBinding(ctx, task, deferral)
 	if err != nil {
 		if errors.Is(err, ErrCeilingLaunchSuperseded) {
@@ -223,13 +227,13 @@ func (s *Service) settleCeilingReplay(
 		s.notifyCeilingDeferredLaunchReplayed(ctx, task.ID, deferral, result)
 		s.publishTaskUpdatedByID(ctx, task.ID)
 	case ceilingReplaySuperseded:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonSuperseded, "workflow destination changed before dispatch")
 	case ceilingReplayRunClosed:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonDroppedTaskIneligible, ceilingDetailAutomationRunClosed)
 	case ceilingReplayPermanentlyFailed:
-		s.dropCeilingDeferral(ctx, task, sessionIDFromCeilingPayload(deferral), deferral,
+		s.dropCeilingDeferral(ctx, task, ceilingReplayDropSessionID(claim, deferral), deferral,
 			ceilingReasonDroppedLaunchInvalid, result.failureDetail())
 	case ceilingReplayFailed:
 		s.logger.Zap().Warn("ceiling retry replay failed for a non-ceiling reason; will retry on a later sweep",
@@ -293,7 +297,7 @@ func (s *Service) evaluateCeilingDropReasons(
 		}
 	}
 	if deferral.Kind == models.CeilingLaunchStart {
-		if reasonCode, detail, drop := s.evaluateCeilingStartDropReasons(ctx, task, deferral.Payload); drop {
+		if reasonCode, detail, drop := s.evaluateCeilingStartDropReasons(ctx, task, deferral.Payload, launchOrigin(deferral.Origin)); drop {
 			return reasonCode, detail, true
 		}
 	}
@@ -321,22 +325,27 @@ func (s *Service) evaluateCeilingDropReasons(
 // serving a run is not governed by workflow-step auto-start eligibility, as
 // Office starts are not; it is dropped instead once its run is no longer open.
 func (s *Service) evaluateCeilingStartDropReasons(
-	ctx context.Context, task *models.Task, payload map[string]interface{},
+	ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin,
 ) (reasonCode, detail string, drop bool) {
 	run := automationRunFromCeilingPayload(payload)
 	if run != nil && !s.automationRunAwaitsLaunch(ctx, run.RunID) {
 		return ceilingReasonDroppedTaskIneligible, ceilingDetailAutomationRunClosed, true
 	}
+	if ceilingAdmissionOrigin(origins...) == launchOriginManual {
+		return "", "", false
+	}
 	if run == nil && !task.IsFromOffice {
-		if s.workflowStepGetter == nil {
-			return "", "", false
-		}
-		step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
-		if err != nil && !errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
-			return "", "", false
-		}
-		if step == nil || !step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
-			return ceilingReasonDroppedTaskIneligible, "workflow step no longer auto-starts", true
+		if !boolField(payload, "agent_requested") {
+			if s.workflowStepGetter == nil {
+				return "", "", false
+			}
+			step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
+			if err != nil && !errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
+				return "", "", false
+			}
+			if step == nil || !step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+				return ceilingReasonDroppedTaskIneligible, "workflow step no longer auto-starts", true
+			}
 		}
 	}
 	if s.shouldSkipTerminalPRAutoStart(ctx, task) {
@@ -402,6 +411,31 @@ func (s *Service) notifyCeilingDeferredLaunchReplayed(
 	}
 }
 
+func (s *Service) bindCeilingDeferredLaunchSession(
+	ctx context.Context, taskID, causingRunID, sessionID string,
+) error {
+	claim, ok := ctx.Value(ceilingDispatchClaimContextKey{}).(*ceilingDeferredLaunchClaim)
+	if !ok || claim == nil || claim.svc != s || !claim.held || claim.taskID != taskID || causingRunID == "" {
+		return nil
+	}
+	if recordedRunID := stringField(claim.deferral.Payload, ceilingPayloadCausingRunIDKey); recordedRunID != causingRunID {
+		return fmt.Errorf("ceiling replay causing run changed before session binding")
+	}
+	if s.ceilingDeferredLaunchSettler == nil {
+		return fmt.Errorf("ceiling replay session binding is unavailable")
+	}
+	claimedAt, err := s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchSessionPrepared(
+		ctx, taskID, causingRunID, sessionID,
+	)
+	if err != nil {
+		return err
+	}
+	claim.officeSessionID = sessionID
+	claim.officeClaimedAt = claimedAt
+	claim.officeBindingAttempted = true
+	return nil
+}
+
 // notifyCeilingDeferredLaunchDropped reports a terminal drop to the caller that
 // queued the launch. The caller's settlement must succeed before the deferred
 // record is cleared.
@@ -415,8 +449,15 @@ func (s *Service) notifyCeilingDeferredLaunchDropped(
 	if causingRunID == "" {
 		return nil
 	}
+	officeSessionID := ""
+	var claimedAt time.Time
+	if claim, ok := ctx.Value(ceilingDispatchClaimContextKey{}).(*ceilingDeferredLaunchClaim); ok &&
+		claim != nil && claim.svc == s && claim.taskID == taskID && claim.officeBindingAttempted {
+		officeSessionID = claim.officeSessionID
+		claimedAt = claim.officeClaimedAt
+	}
 	if err := s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchDropped(
-		ctx, taskID, causingRunID, reasonCode, detail,
+		ctx, taskID, causingRunID, officeSessionID, claimedAt, reasonCode, detail,
 	); err != nil {
 		s.logger.Zap().Warn("ceiling drop: caller could not settle its deferred launch",
 			zap.String("task_id", taskID),
@@ -425,6 +466,13 @@ func (s *Service) notifyCeilingDeferredLaunchDropped(
 		return err
 	}
 	return nil
+}
+
+func ceilingReplayDropSessionID(claim *ceilingDeferredLaunchClaim, deferral models.CeilingDeferral) string {
+	if claim != nil && claim.officeBindingAttempted && claim.officeSessionID != "" {
+		return claim.officeSessionID
+	}
+	return sessionIDFromCeilingPayload(deferral)
 }
 
 // ceilingClearResult reports why a ceiling-record clear did or did not land.
@@ -614,6 +662,10 @@ func (s *Service) replayCeilingDeferral(ctx context.Context, task *models.Task, 
 	if task == nil || task.ID == "" {
 		return ceilingReplayFailedResult(nil, "task is unavailable")
 	}
+	origin, originErr := ceilingStoredOrigin(deferral)
+	if originErr != nil {
+		return ceilingReplayFailedResult(originErr, "deferred launch origin is unavailable")
+	}
 	current, load := s.loadCeilingReplayTask(ctx, task.ID, deferral)
 	if current == nil {
 		return load
@@ -629,15 +681,15 @@ func (s *Service) replayCeilingDeferral(ctx context.Context, task *models.Task, 
 	case models.CeilingLaunchStartCreated:
 		return s.replayCeilingLaunchStartCreated(replayCtx, current, deferral.Payload)
 	case models.CeilingLaunchPromptEnsure:
-		return s.replayCeilingLaunchPromptEnsure(replayCtx, current, deferral.Payload)
+		return s.replayCeilingLaunchPromptEnsure(replayCtx, current, deferral.Payload, origin)
 	case models.CeilingLaunchWorkflowStepEnsure:
 		return s.replayCeilingLaunchWorkflowStepEnsure(replayCtx, current, deferral.Payload)
 	case models.CeilingLaunchQueueDrainEnsure:
-		return s.replayCeilingLaunchQueueDrainEnsure(replayCtx, current, deferral.Payload)
+		return s.replayCeilingLaunchQueueDrainEnsure(replayCtx, current, deferral.Payload, origin)
 	case models.CeilingLaunchResume:
-		return s.replayCeilingLaunchResume(replayCtx, current, deferral.Payload)
+		return s.replayCeilingLaunchResume(replayCtx, current, deferral.Payload, origin)
 	case models.CeilingLaunchDynamicRelaunch:
-		return s.replayCeilingLaunchDynamicRelaunch(replayCtx, current, deferral.Payload)
+		return s.replayCeilingLaunchDynamicRelaunch(replayCtx, current, deferral.Payload, origin)
 	default:
 		return ceilingReplayFailedResult(nil, "unrecognized ceiling launch kind")
 	}
@@ -740,6 +792,7 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 		WorkflowEntryID:      int64Field(payload, "workflow_entry_id"),
 		// Older records carry no policy key; its absent value stays false.
 		PreserveWorkflowSourceBinding: boolField(payload, "preserve_workflow_source_binding"),
+		AgentRequested:                boolField(payload, "agent_requested"),
 		// Origin must round-trip rather than be re-derived from auto_start:
 		// an AC-13d caller (Office-routed launch) passes autoStart=false with
 		// an explicit automatic Origin override, and re-deriving from
@@ -799,6 +852,7 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 	}
 
 	options := startCreatedSessionOptions{
+		initialCreatePrompt:         boolField(payload, "initial_create_prompt"),
 		skipTaskDescriptionFallback: boolField(payload, "skip_task_description_fallback"),
 		promptAlreadyComposed:       boolField(payload, "prompt_already_composed"),
 		retryPrompt:                 stringField(payload, "retry_prompt"),
@@ -807,6 +861,11 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		promptReferencesPrepared:    boolField(payload, "prompt_references_prepared"),
 		preserveDirectPrompt:        boolField(payload, "preserve_direct_prompt"),
 		ceilingEntryBinding:         entryBinding,
+		origin:                      launchOrigin(stringField(payload, "origin")),
+	}
+	requiredState := models.TaskSessionState(stringField(payload, "required_session_state"))
+	if requiredState != "" {
+		options.requiredSessionState = &requiredState
 	}
 
 	execution, err := s.startCreatedSession(
@@ -822,7 +881,31 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		stringField(payload, "prompt_reference_context"),
 		options,
 	)
+	// Recovery can restore CREATED. The state check can return before the
+	// binding check, so confirm a route replacement before settling the start.
+	if requiredState == models.TaskSessionStateCreated &&
+		entryBinding != nil &&
+		errors.Is(err, executor.ErrSessionStateChangedBeforeStart) &&
+		s.startCreatedReplayRouteSuperseded(ctx, task.ID, payload) {
+		return ceilingReplaySupersededResult()
+	}
 	return ceilingReplayResultFromExecution(execution, err)
+}
+
+func (s *Service) startCreatedReplayRouteSuperseded(ctx context.Context, taskID string, payload map[string]interface{}) bool {
+	ctx, release := s.lockCeilingEntryAdmission(ctx, taskID)
+	defer release()
+
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		return false
+	}
+	route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !ok || route.Phase != workflowSessionRouteCommitted || route.EntryIdentity == "" || route.DestinationID == "" {
+		return false
+	}
+	deferral := models.CeilingDeferral{Kind: models.CeilingLaunchStartCreated, Payload: payload}
+	return !models.CeilingDeferralTargetsSession(task, deferral, sessionIDFromCeilingPayload(deferral))
 }
 
 // replayCeilingLaunchPromptEnsure replays an AC-42 "prompt_ensure" record.
@@ -830,7 +913,7 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 // own ensureSessionRunning gate) reports a refusal as a *seam3Refusal error,
 // and an accept-then-fail-after dispatch as an acceptedPromptDispatchError —
 // both distinguishable from an ordinary failure.
-func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *models.Task, payload map[string]interface{}) ceilingReplayResult {
+func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
 	var attachments []v1.MessageAttachment
 	decodeCeilingPayloadField(payload[metaKeyAttachments], &attachments)
 
@@ -856,7 +939,7 @@ func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *mod
 		boolField(payload, metaKeyPlanMode),
 		attachments,
 		boolField(payload, "dispatch_only"),
-		launchOriginAutomatic,
+		ceilingAdmissionOrigin(origins...),
 		options,
 	)
 	if err == nil {
@@ -904,9 +987,9 @@ func (s *Service) replayCeilingLaunchWorkflowStepEnsure(ctx context.Context, tas
 // record. tryEnsureExecution reports nothing at all — success is read back
 // from the session's own state, the same signal AC-1 population counting
 // itself uses.
-func (s *Service) replayCeilingLaunchQueueDrainEnsure(ctx context.Context, task *models.Task, payload map[string]interface{}) ceilingReplayResult {
+func (s *Service) replayCeilingLaunchQueueDrainEnsure(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
 	sessionID := stringField(payload, metaKeySessionID)
-	err := s.tryEnsureExecutionWithBinding(ctx, sessionID, seam3CallShapeQueueDrain, launchOriginAutomatic, stringField(payload, "queued_message_id"), ceilingEntryBindingFromContext(ctx))
+	err := s.tryEnsureExecutionWithBinding(ctx, sessionID, seam3CallShapeQueueDrain, ceilingAdmissionOrigin(origins...), stringField(payload, "queued_message_id"), ceilingEntryBindingFromContext(ctx))
 	if errors.Is(err, ErrCeilingLaunchSuperseded) {
 		return ceilingReplaySupersededResult()
 	}
@@ -927,17 +1010,30 @@ func (s *Service) replayCeilingLaunchQueueDrainEnsure(ctx context.Context, task 
 }
 
 // replayCeilingLaunchResume replays an AC-42 "resume" record.
-func (s *Service) replayCeilingLaunchResume(ctx context.Context, task *models.Task, payload map[string]interface{}) ceilingReplayResult {
+func (s *Service) replayCeilingLaunchResume(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
+	identity, hasIdentity, identityErr := transientLaunchIdentityFromPayload(payload)
+	if identityErr != nil {
+		return ceilingReplaySupersededResult()
+	}
+	options := executor.ResumeOptions{
+		AllowBranchReplacement:          boolField(payload, "allow_branch_replacement"),
+		AllowCompletedSessionResume:     boolField(payload, resumePayloadAllowCompletedKey),
+		RequireIdleSuspensionProvenance: boolField(payload, resumePayloadIdleProvenanceKey),
+		Origin:                          string(ceilingAdmissionOrigin(origins...)),
+	}
+	if hasIdentity {
+		options.TransientRetryAttemptID = identity.attemptID
+		options.TransientRetryErrorStamp = identity.errorStamp
+		options.TransientRetryUpdatedAt = identity.updatedAt
+	}
 	execution, err := s.ResumeTaskSessionWithOptions(
 		ctx, task.ID,
 		stringField(payload, metaKeySessionID),
-		executor.ResumeOptions{
-			AllowBranchReplacement:          boolField(payload, "allow_branch_replacement"),
-			AllowCompletedSessionResume:     boolField(payload, resumePayloadAllowCompletedKey),
-			RequireIdleSuspensionProvenance: boolField(payload, resumePayloadIdleProvenanceKey),
-			Origin:                          string(launchOriginAutomatic),
-		},
+		options,
 	)
+	if errors.Is(err, errTransientLaunchRetrySuperseded) {
+		return ceilingReplaySupersededResult()
+	}
 	if errors.Is(err, ErrIdleSuspensionProvenanceRequired) {
 		// The session is no longer parked by the idle policy, so the focus
 		// resume this record carries no longer applies.
@@ -950,14 +1046,14 @@ func (s *Service) replayCeilingLaunchResume(ctx context.Context, task *models.Ta
 // record. A repeated ceiling refusal remains deferred; a launch failure after
 // admission is retained as a non-ceiling failure for the next sweep without
 // being reported as another refusal.
-func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *models.Task, payload map[string]interface{}) ceilingReplayResult {
+func (s *Service) replayCeilingLaunchDynamicRelaunch(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
 	data := watcher.AgentEventData{
 		TaskID:           stringField(payload, metaKeyTaskID),
 		SessionID:        stringField(payload, metaKeySessionID),
 		AgentExecutionID: stringField(payload, "agent_execution_id"),
 		AgentProfileID:   stringField(payload, metaKeyAgentProfileID),
 	}
-	outcome, err := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(ctx, data, stringField(payload, "execution_profile_id"), launchOriginAutomatic, ceilingEntryBindingFromContext(ctx))
+	outcome, err := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(ctx, data, stringField(payload, "execution_profile_id"), ceilingAdmissionOrigin(origins...), ceilingEntryBindingFromContext(ctx))
 	switch outcome {
 	case dynamicRelaunchSucceeded:
 		return ceilingReplaySucceededResult()

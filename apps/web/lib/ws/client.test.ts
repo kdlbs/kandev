@@ -2,8 +2,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WebSocketClient, WebSocketRequestError, WebSocketRequestTimeoutError } from "./client";
+import { DeliveryProfileCollector } from "./delivery-profile";
 import { sendQueuedNow } from "../api/domains/queue-api";
 import { setWebSocketClient } from "./connection";
+import { createAppStore } from "@/lib/state/store";
+import type { TaskOverview } from "@/lib/state/slices/task-overview-types";
+import { registerTasksHandlers } from "./handlers/tasks";
+import { taskMembershipSettled } from "./handlers/task-transfer";
+
+const transferFetchTask = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/domains/kanban-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/domains/kanban-api")>()),
+  fetchTask: transferFetchTask,
+}));
 
 type SentRequest = {
   id: string;
@@ -731,6 +742,47 @@ describe("session subscription reconnect recovery", () => {
   });
 });
 
+describe("run subscription readiness", () => {
+  it("notifies observers after the subscribe acknowledgement on mount and reconnect", async () => {
+    vi.useFakeTimers();
+    const { client, socket } = connectClient({ enabled: true, initialDelay: 0, maxAttempts: 1 });
+    const onReady = vi.fn();
+    const unsubscribe = client.subscribeRun("run-1", onReady);
+
+    const firstRequest = socket.sent.find((message) => message.action === "run.subscribe");
+    if (!firstRequest) throw new Error("No initial run.subscribe request was sent");
+    expect(onReady).not.toHaveBeenCalled();
+    socket.receive({
+      id: firstRequest.id,
+      type: "response",
+      payload: { success: true, run_id: "run-1" },
+    });
+    await Promise.resolve();
+    expect(onReady).toHaveBeenCalledOnce();
+
+    socket.close();
+    await vi.advanceTimersByTimeAsync(0);
+    const reconnectedSocket = FakeWebSocket.latest();
+    reconnectedSocket.open();
+
+    const reconnectRequest = reconnectedSocket.sent.find(
+      (message) => message.action === "run.subscribe",
+    );
+    if (!reconnectRequest) throw new Error("No reconnect run.subscribe request was sent");
+    expect(onReady).toHaveBeenCalledOnce();
+    reconnectedSocket.receive({
+      id: reconnectRequest.id,
+      type: "response",
+      payload: { success: true, run_id: "run-1" },
+    });
+    await Promise.resolve();
+    expect(onReady).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    client.disconnect();
+  });
+});
+
 describe("ordered core session validation", () => {
   it("runs poison recovery for a session.event-shaped frame that fails the strict envelope check", async () => {
     const { client, socket } = connectClient();
@@ -1076,6 +1128,13 @@ describe("ordered core session validation", () => {
               metadata: { runtime_config_snapshot: { model: "mock-fast" } },
               had_output: false,
             },
+            configuration_result: {
+              status: "applied",
+              config_id: "model",
+              requested: "Mock Smart",
+              effective: "Mock Smart",
+              confirmed: true,
+            },
           },
         ],
       },
@@ -1095,9 +1154,191 @@ describe("ordered core session validation", () => {
           route_generation: 3,
           metadata: { runtime_config_snapshot: { model: "mock-fast" } },
           had_output: false,
+          configuration_result: {
+            status: "applied",
+            config_id: "model",
+            requested: "Mock Smart",
+            effective: "Mock Smart",
+            confirmed: true,
+          },
         }),
       }),
     );
+    subscription.unsubscribe();
+  });
+
+  it("preserves a live command receipt buffered during Core subscription setup", async () => {
+    const { client, socket } = connectClient({ conversationProtocol: "v2" });
+    const completed = vi.fn();
+    client.on("session.turn.completed", completed);
+    const subscription = client.subscribeSessionWithReady("sess-1");
+    const conversationRequest = socket.sent.find(
+      (message) => message.action === "session.conversation.subscribe",
+    );
+    if (!conversationRequest) throw new Error("No source conversation subscribe request was sent");
+    const scopeID = (conversationRequest.payload as { scope_id: string }).scope_id;
+
+    socket.receive({
+      type: "notification",
+      action: "session.conversation.changed",
+      payload: {
+        protocol_version: 2,
+        scope_id: scopeID,
+        session_id: "sess-1",
+        epoch: "epoch-1",
+        base_revision: "0",
+        revision: "1",
+        operations: [
+          {
+            kind: "upsert",
+            entity: "turn",
+            id: "buffered-turn",
+            turn: {
+              task_id: "task-1",
+              started_at: "2026-09-16T11:59:00Z",
+              completed_at: "2026-09-16T12:00:01Z",
+              had_output: false,
+            },
+            configuration_result: {
+              status: "applied",
+              config_id: "model",
+              requested: "Mock Smart",
+              effective: "Mock Smart",
+              confirmed: true,
+            },
+          },
+        ],
+      },
+    });
+    expect(completed).not.toHaveBeenCalled();
+
+    const legacyRequest = socket.sent.find((message) => message.action === "session.subscribe");
+    if (!legacyRequest) throw new Error("No legacy session subscribe request was sent");
+    socket.receive({ id: legacyRequest.id, type: "response", payload: { success: true } });
+    socket.receive({
+      id: conversationRequest.id,
+      type: "response",
+      payload: {
+        success: true,
+        protocol_version: 2,
+        scope_id: scopeID,
+        session_id: "sess-1",
+        epoch: "epoch-1",
+        revision: "0",
+      },
+    });
+    await subscription.ready;
+
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(completed.mock.calls[0]?.[0]).toMatchObject({
+      payload: { id: "buffered-turn" },
+    });
+    expect(completed.mock.calls[0]?.[0].payload.configuration_result).toMatchObject({
+      status: "applied",
+      config_id: "model",
+      requested: "Mock Smart",
+      effective: "Mock Smart",
+      confirmed: true,
+    });
+    subscription.unsubscribe();
+  });
+
+  it("preserves a command receipt buffered after the Core recovery checkpoint", async () => {
+    const { client, socket } = connectClient({ conversationProtocol: "v2" });
+    const completed = vi.fn();
+    const recover = vi.fn<() => Promise<boolean>>();
+    client.on("session.turn.completed", completed);
+    const subscription = client.subscribeSessionWithReady("sess-1");
+    const conversationRequest = socket.sent.find(
+      (message) => message.action === "session.conversation.subscribe",
+    );
+    const legacyRequest = socket.sent.find((message) => message.action === "session.subscribe");
+    if (!conversationRequest || !legacyRequest) {
+      throw new Error("Core session subscription requests were not sent");
+    }
+    const scopeID = (conversationRequest.payload as { scope_id: string }).scope_id;
+    socket.receive({ id: legacyRequest.id, type: "response", payload: { success: true } });
+    socket.receive({
+      id: conversationRequest.id,
+      type: "response",
+      payload: {
+        success: true,
+        protocol_version: 2,
+        scope_id: scopeID,
+        session_id: "sess-1",
+        epoch: "epoch-1",
+        revision: "0",
+      },
+    });
+    await subscription.ready;
+
+    let resolveRecovery!: (repaired: boolean) => void;
+    const recovery = new Promise<boolean>((resolve) => {
+      resolveRecovery = resolve;
+    });
+    recover.mockReturnValue(recovery);
+    client.registerCoreSessionRecovery("sess-1", recover);
+    socket.receive({
+      type: "notification",
+      action: "session.conversation.changed",
+      payload: {
+        protocol_version: 2,
+        scope_id: scopeID,
+        session_id: "sess-1",
+        epoch: "epoch-1",
+        base_revision: "1",
+        revision: "2",
+        operations: [],
+      },
+    });
+    await vi.waitFor(() => expect(recover).toHaveBeenCalledTimes(1));
+    socket.receive({
+      type: "notification",
+      action: "session.conversation.changed",
+      payload: {
+        protocol_version: 2,
+        scope_id: scopeID,
+        session_id: "sess-1",
+        epoch: "epoch-1",
+        base_revision: "2",
+        revision: "3",
+        operations: [
+          {
+            kind: "upsert",
+            entity: "turn",
+            id: "recovered-turn",
+            turn: {
+              task_id: "task-1",
+              started_at: "2026-09-16T11:59:00Z",
+              completed_at: "2026-09-16T12:00:01Z",
+              had_output: false,
+            },
+            configuration_result: {
+              status: "applied",
+              config_id: "model",
+              requested: "Mock Smart",
+              effective: "Mock Smart",
+              confirmed: true,
+            },
+          },
+        ],
+      },
+    });
+    resolveRecovery(true);
+
+    await vi.waitFor(() => expect(completed).toHaveBeenCalledTimes(1));
+    expect(completed.mock.calls[0]?.[0]).toMatchObject({
+      payload: {
+        id: "recovered-turn",
+        configuration_result: {
+          status: "applied",
+          config_id: "model",
+          requested: "Mock Smart",
+          effective: "Mock Smart",
+          confirmed: true,
+        },
+      },
+    });
     subscription.unsubscribe();
   });
 
@@ -1269,5 +1510,259 @@ describe("Send Now cancellation acknowledgement", () => {
       client.disconnect();
       setWebSocketClient(null);
     }
+  });
+});
+
+// Covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.4: an event held upstream can be
+// fanned out through the CURRENT socket after a reconnect, so replacing the
+// transport must not retire workspace-membership admission.
+describe("transfer membership across socket replacement", () => {
+  const SOURCE = "ws-a";
+  const TASK = "task-transfer";
+  const heldSourceEvent = {
+    id: "held-source-event",
+    type: "notification",
+    action: "task.state_changed",
+    payload: {
+      task_id: TASK,
+      workspace_id: SOURCE,
+      workflow_id: "wf-a",
+      workflow_step_id: "step-a",
+      title: "Held",
+      state: "COMPLETED",
+      updated_at: "2026-11-01T10:00:00.123456789Z",
+    },
+  };
+
+  function storeWithResidentTask() {
+    const row = {
+      id: TASK,
+      workspaceId: SOURCE,
+      workflowId: "wf-a",
+      workflowStepId: "step-a",
+      title: "Held",
+      state: "COMPLETED",
+      position: 0,
+      updatedAt: "2026-11-01T10:00:00.123456789Z",
+    } as TaskOverview;
+    const store = createAppStore({
+      workspaces: { items: [], activeId: SOURCE },
+      kanban: { workflowId: "wf-a", steps: [], tasks: [row] },
+    });
+    const setConnection = (status: "connected" | "disconnected") =>
+      store.setState((state) => ({ ...state, connection: { ...state.connection, status } }));
+    setConnection("connected");
+    return { store, setConnection };
+  }
+
+  function wire(client: WebSocketClient, store: ReturnType<typeof createAppStore>) {
+    const handlers = registerTasksHandlers(store);
+    for (const action of [
+      "task.created",
+      "task.updated",
+      "task.state_changed",
+      "task.deleted",
+    ] as const) {
+      client.on(action, handlers[action] as never);
+    }
+  }
+
+  function replaceSocket(
+    socket: FakeWebSocket,
+    setConnection: (status: "connected" | "disconnected") => void,
+  ) {
+    socket.close();
+    setConnection("disconnected");
+    vi.advanceTimersByTime(0);
+    const current = FakeWebSocket.latest();
+    current.open();
+    setConnection("connected");
+    return current;
+  }
+
+  function acceptSourceListingWithout(store: ReturnType<typeof createAppStore>) {
+    const readId = store.getState().beginTaskOverviewRead();
+    store.setState((state) => ({ ...state, kanban: { ...state.kanban, tasks: [] } }));
+    store.getState().finishTaskOverviewRead(readId, []);
+  }
+
+  const resident = (store: ReturnType<typeof createAppStore>) =>
+    store.getState().kanban.tasks.some((task) => task.id === TASK) ||
+    Boolean(store.getState().taskOverview.byId[TASK]);
+
+  beforeEach(() => transferFetchTask.mockReset());
+
+  it("keeps a delivered departure guard when the held event arrives on the current socket", async () => {
+    vi.useFakeTimers();
+    const { client, socket } = connectClient({ enabled: true, initialDelay: 0, maxAttempts: 1 });
+    const { store, setConnection } = storeWithResidentTask();
+    wire(client, store);
+    transferFetchTask.mockResolvedValue({ id: TASK, workspace_id: "ws-b", workflow_id: "wf-b" });
+
+    socket.receive({
+      id: "marker",
+      type: "notification",
+      action: "task.deleted",
+      payload: {
+        task_id: TASK,
+        workspace_id: SOURCE,
+        workflow_id: "wf-a",
+        transfer_operation_id: "op",
+      },
+    });
+    await vi.waitFor(() => expect(resident(store)).toBe(false));
+
+    const current = replaceSocket(socket, setConnection);
+    acceptSourceListingWithout(store);
+    current.receive(heldSourceEvent);
+    expect(resident(store)).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    await taskMembershipSettled(store, TASK);
+    expect(resident(store)).toBe(false);
+  });
+
+  it("bootstraps admission when no transfer notification reached the recovering store", async () => {
+    vi.useFakeTimers();
+    const { client, socket } = connectClient({ enabled: true, initialDelay: 0, maxAttempts: 1 });
+    const { store, setConnection } = storeWithResidentTask();
+    wire(client, store);
+
+    // Disconnected while another browser transfers the task: no marker arrives.
+    const current = replaceSocket(socket, setConnection);
+    transferFetchTask.mockResolvedValue({ id: TASK, workspace_id: "ws-b", workflow_id: "wf-b" });
+    acceptSourceListingWithout(store);
+    current.receive(heldSourceEvent);
+    expect(resident(store)).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    await taskMembershipSettled(store, TASK);
+    expect(resident(store)).toBe(false);
+
+    // A genuine canonical return stays discoverable through the same path.
+    transferFetchTask.mockResolvedValue({
+      id: TASK,
+      workspace_id: SOURCE,
+      workflow_id: "wf-a",
+      workflow_step_id: "step-a-returned",
+      title: "Returned",
+    });
+    current.receive({ ...heldSourceEvent, id: "return-hint" });
+    await vi.advanceTimersByTimeAsync(300);
+    await taskMembershipSettled(store, TASK);
+    expect(store.getState().taskOverview.byId[TASK]?.workflowStepId).toBe("step-a-returned");
+  });
+});
+
+describe("browser delivery diagnostics", () => {
+  function collector(capacity = 8) {
+    let now = 0;
+    const profile = new DeliveryProfileCollector({
+      enabled: true,
+      capacity,
+      now: () => now,
+    });
+    return { profile, advance: (ms: number) => (now += ms) };
+  }
+
+  it("retains no samples while disabled", () => {
+    const profile = new DeliveryProfileCollector({ enabled: false });
+    profile.recordSend("request-1", "session.subscribe", 12);
+    expect(profile.beginMessage(4)).toBe(-1);
+    expect(profile.snapshot()).toEqual([]);
+  });
+
+  it("keeps a bounded ring of the newest samples", () => {
+    const { profile, advance } = collector(3);
+    for (let index = 0; index < 5; index++) {
+      profile.recordSend(`request-${index}`, "test.action", index);
+      advance(1);
+    }
+    expect(profile.snapshot().map((sample) => sample.requestId)).toEqual([
+      "request-2",
+      "request-3",
+      "request-4",
+    ]);
+  });
+
+  it("records local send, callback, parse and dispatch deltas", () => {
+    const { profile, advance } = collector();
+    profile.recordSend("request-1", "test.action", 10);
+    advance(5);
+    const token = profile.beginMessage(64);
+    advance(2);
+    profile.recordParsed(token, "request-1", "test.action");
+    advance(3);
+    profile.recordDispatched(token, "request-1", "test.action");
+    profile.endMessage(token);
+
+    const dispatch = profile
+      .snapshot()
+      .find((sample) => sample.stage === "dispatch" && sample.requestId === "request-1");
+    expect(dispatch).toMatchObject({
+      action: "test.action",
+      sendToCallbackMs: 5,
+      callbackToDispatchMs: 5,
+      sendToDispatchMs: 10,
+      outcome: "ok",
+    });
+  });
+
+  it("marks a dispatch without a recorded send as a missing stage", () => {
+    const { profile } = collector();
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "unknown-request", "event.notification");
+    profile.recordDispatched(token, "unknown-request", "event.notification");
+    profile.endMessage(token);
+
+    const dispatch = profile.snapshot().find((sample) => sample.stage === "dispatch");
+    expect(dispatch).toMatchObject({ outcome: "missing_send", requestId: "unknown-request" });
+    expect(dispatch?.sendToDispatchMs).toBeUndefined();
+  });
+
+  it("marks a response arriving after a timeout as late", () => {
+    const { profile } = collector();
+    profile.recordSend("late-request", "message.queue.get", 10);
+    profile.recordRequestTimeout("late-request");
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "late-request", "message.queue.get");
+    profile.recordDispatched(token, "late-request", "message.queue.get");
+    profile.endMessage(token);
+
+    const dispatch = profile
+      .snapshot()
+      .find((sample) => sample.stage === "dispatch" && sample.requestId === "late-request");
+    expect(dispatch?.outcome).toBe("late_response");
+  });
+
+  it("joins the visible-current marker to its request", () => {
+    const { profile, advance } = collector();
+    profile.recordSend("marker-request", "message.queue.get", 10);
+    advance(5);
+    const token = profile.beginMessage(64);
+    profile.recordParsed(token, "marker-request", "message.queue.get");
+    profile.recordDispatched(token, "marker-request", "message.queue.get");
+    profile.endMessage(token);
+    advance(3);
+    profile.markFirstVisibleCurrentMarker("marker-request");
+
+    const marker = profile.snapshot().find((sample) => sample.stage === "visible_current");
+    expect(marker).toMatchObject({
+      requestId: "marker-request",
+      requestKey: expect.any(Number),
+      durationMs: 8,
+    });
+  });
+
+  it("records parse failures and the first visible current marker", () => {
+    const { profile, advance } = collector();
+    const token = profile.beginMessage(4);
+    profile.recordParseError(token, 4);
+    profile.endMessage(token);
+    advance(4);
+    profile.markFirstVisibleCurrentMarker();
+    profile.markFirstVisibleCurrentMarker();
+
+    const stages = profile.snapshot().map((sample) => sample.stage);
+    expect(stages).toContain("parse");
+    expect(stages.filter((stage) => stage === "visible_current")).toHaveLength(1);
   });
 });

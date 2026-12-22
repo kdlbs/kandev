@@ -5,6 +5,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
 // ceilingReplayResult pairs a replay's disposition with the failure that
@@ -63,14 +64,17 @@ func ceilingReplayPermanentlyFailedResult(err error, detail string) ceilingRepla
 // kind) that return (*executor.TaskExecution, error): a non-nil execution is
 // success, a nil execution with a nil error is still-deferred (the seam's own
 // gate re-persisted the record internally), a launch whose built command failed
-// validation is permanently failed, and anything else is a non-ceiling failure
-// whose error is retained for diagnostics.
+// validation or whose required worktree is permanently unavailable for reuse is
+// permanently failed, and anything else is a non-ceiling failure whose error is
+// retained for diagnostics.
 func ceilingReplayResultFromExecution(execution *executor.TaskExecution, err error) ceilingReplayResult {
 	switch {
 	case errors.Is(err, ErrCeilingLaunchSuperseded):
 		return ceilingReplaySupersededResult()
 	case routingerr.IsBuiltCommandValidationError(err):
 		return ceilingReplayPermanentlyFailedResult(err, "launch validation failed")
+	case errors.Is(err, taskmodels.ErrWorkspaceReusePermanent):
+		return ceilingReplayPermanentlyFailedResult(err, "required worktree is permanently unavailable for reuse")
 	case err != nil:
 		return ceilingReplayFailedResult(err, "dispatch failed")
 	case execution == nil:
@@ -84,7 +88,8 @@ func ceilingReplayResultFromExecution(execution *executor.TaskExecution, err err
 }
 
 func ceilingReplayDispatchFailure(err error, detail string) ceilingReplayResult {
-	if routingerr.IsBuiltCommandValidationError(err) {
+	if routingerr.IsBuiltCommandValidationError(err) ||
+		errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
 		return ceilingReplayPermanentlyFailedResult(err, detail)
 	}
 	return ceilingReplayFailedResult(err, detail)

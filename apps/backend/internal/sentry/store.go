@@ -164,7 +164,10 @@ func (s *Store) initSchema() error {
 	// would fail. Idempotent for fresh installs (column already present).
 	_, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_sentry_issue_watches_instance
 		ON sentry_issue_watches(sentry_instance_id)`)
-	return err
+	if err != nil {
+		return err
+	}
+	return workspacescope.AddTeamManagedColumn(s.db, "sentry_configs")
 }
 
 func (s *Store) migrateLegacySingletonTable() error {
@@ -780,7 +783,7 @@ func schemaSQLForDriver(schema, driver string) string {
 	return dialect.MustRenderSchema(driver, schema)
 }
 
-const selectInstanceColumns = `id, workspace_id, name, auth_method, url,
+const selectInstanceColumns = `team_managed, id, workspace_id, name, auth_method, url,
 		last_checked_at, last_ok, last_error, created_at, updated_at`
 
 // ListInstances returns every Sentry instance in a workspace, ordered by name.
@@ -833,9 +836,9 @@ func (s *Store) CreateInstance(ctx context.Context, cfg *SentryConfig) error {
 	}
 	cfg.UpdatedAt = now
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO sentry_configs (id, workspace_id, name, auth_method, url, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		cfg.ID, cfg.WorkspaceID, cfg.Name, cfg.AuthMethod, cfg.URL, cfg.CreatedAt, cfg.UpdatedAt)
+		INSERT INTO sentry_configs (team_managed, id, workspace_id, name, auth_method, url, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		cfg.TeamManaged, cfg.ID, cfg.WorkspaceID, cfg.Name, cfg.AuthMethod, cfg.URL, cfg.CreatedAt, cfg.UpdatedAt)
 	if isUniqueViolation(err) {
 		return ErrDuplicateInstanceName
 	}

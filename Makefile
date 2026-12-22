@@ -12,6 +12,10 @@ EMBEDDED_WEB_DIR := $(BACKEND_DIR)/internal/webapp/embedded/generated
 # Tools
 PNPM := pnpm
 GOFLAGS ?= -v
+# Only caller-provided GOFLAGS is forwarded to the recursive backend build.
+# The Makefile default stays a local verbosity choice, so Go keeps reading the
+# configured GOENV GOFLAGS (compile limit and admission wrapper) by default.
+RUNTIME_BUNDLE_GOFLAGS = $(if $(filter file,$(origin GOFLAGS)),,GOFLAGS="$(GOFLAGS)")
 MAKE := make
 
 # Cross-platform commands
@@ -52,7 +56,7 @@ MAGENTA := \033[35m
 VERBOSE ?= 0
 NODE ?= $(shell command -v node $(NULL_REDIR) || echo node)
 RUNTIME_BUNDLE_DIR ?= $(CURDIR)/dist/kandev
-RUNTIME_VERSION ?= $(shell git describe --tags --always --dirty $(NULL_REDIR) || echo dev)
+RUNTIME_VERSION ?= $(shell git describe --tags --match "v[0-9]*" --exclude "*/*" --always --dirty $(NULL_REDIR) || echo dev)
 SERVICE_BUNDLE_DIR ?= $(CURDIR)/dist/kandev
 SERVICE_LAUNCHER = $(SERVICE_BUNDLE_DIR)/bin/kandev
 SERVICE_VERSION ?= $(RUNTIME_VERSION)
@@ -358,7 +362,7 @@ runtime-bundle:
 	@test "$(RUNTIME_BUNDLE_DIR)" != "/" || { echo "RUNTIME_BUNDLE_DIR must not be /; aborting."; exit 1; }
 	@$(MAKE) -s build-web
 	@$(MAKE) -s sync-embedded-web
-	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" GOFLAGS="$(GOFLAGS)"
+	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" $(RUNTIME_BUNDLE_GOFLAGS)
 	@set -eu; \
 		requested_bundle_dir="$(RUNTIME_BUNDLE_DIR)"; \
 		mkdir -p "$$requested_bundle_dir"; \
@@ -373,6 +377,7 @@ runtime-bundle:
 		"$(BACKEND_DIR)/bin/agentctl-linux-arm64" \
 		"$(BACKEND_DIR)/bin/agentctl-darwin-arm64" \
 		"$(BACKEND_DIR)/bin/agentctl-darwin-amd64" \
+		"$(BACKEND_DIR)/bin/agentctl-windows-amd64.exe" \
 		"$$staging_bundle_dir/bin/"; \
 		scripts/release/package-bundle.sh --bundle-dir "$$staging_bundle_dir"; \
 		rm -rf "$$resolved_bundle_dir/bin"; \
@@ -584,6 +589,7 @@ test-scripts:
 	@python3 .github/scripts/announce-discord-release_test.py
 	@python3 .github/scripts/announce-discord-release-workflow-contract_test.py
 	@node --test .github/scripts/pr-docs-git.test.cjs .github/scripts/pr-docs.test.cjs
+	@node --test scripts/update-agent-runtime-pins.test.mjs .github/scripts/record-agent-runtime-pin-refresh.test.mjs
 	@bash scripts/pr-state.test.sh
 	@bash scripts/pr-await.test.sh
 	@bash scripts/run-quiet.test.sh
@@ -601,7 +607,8 @@ test-scripts:
 	@bash scripts/release/signpath-signing-ready.test.sh
 	@node --test apps/desktop/e2e/desktop-launch-smoke.test.mjs
 	@python3 .github/scripts/release-workflow-contract_test.py
-	@node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs
+	@node --test scripts/release/sdk-diagnostics.test.mjs scripts/release/sdk-evidence-probe.test.mjs scripts/release/sdk-upload-attempts.test.mjs scripts/release/publish-plugin-sdk.test.mjs
+	@node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs scripts/release/existing-release.test.mjs
 	@node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
 
 .PHONY: test-e2e

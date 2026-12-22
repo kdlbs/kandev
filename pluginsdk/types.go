@@ -102,7 +102,8 @@ type WebhookResponse struct {
 // AgentToolContext is the host-owned invocation identity. Surface is one of
 // kanban-task, office-task, managed-conversation, automation, coordinator, or
 // external. TaskID, SessionID, and WorkspaceID are empty for an external
-// instance read; task-backed contexts are always derived from the running
+// instance read; an external workspace read carries only the host-verified
+// WorkspaceID. Task-backed contexts are always derived from the running
 // execution, never from tool arguments.
 type AgentToolContext struct {
 	TaskID               string
@@ -201,22 +202,28 @@ func webhookResponseFromProto(p *pluginv1.WebhookResponse) *WebhookResponse {
 // authorizing an action request. Plugins must treat Body as untrusted input
 // and use this context for all authority decisions.
 type VerifiedActionContext struct {
-	ActorID      string
-	WorkspaceID  string
-	TaskID       string
-	RepositoryID string
-	SessionID    string
-	HeadBranch   string
+	ActorID                  string
+	WorkspaceID              string
+	TaskID                   string
+	RepositoryID             string
+	SessionID                string
+	HeadBranch               string
+	NotificationProviderID   string
+	NotificationFormatterKey string
+	LiveUsageSource          *LiveUsageSource
 }
 
 func (c VerifiedActionContext) toProto() *pluginv1.VerifiedActionContext {
 	return &pluginv1.VerifiedActionContext{
-		ActorId:      c.ActorID,
-		WorkspaceId:  c.WorkspaceID,
-		TaskId:       c.TaskID,
-		RepositoryId: c.RepositoryID,
-		SessionId:    c.SessionID,
-		HeadBranch:   c.HeadBranch,
+		ActorId:                  c.ActorID,
+		WorkspaceId:              c.WorkspaceID,
+		TaskId:                   c.TaskID,
+		RepositoryId:             c.RepositoryID,
+		SessionId:                c.SessionID,
+		HeadBranch:               c.HeadBranch,
+		NotificationProviderId:   c.NotificationProviderID,
+		NotificationFormatterKey: c.NotificationFormatterKey,
+		LiveUsageSource:          c.LiveUsageSource.toProto(),
 	}
 }
 
@@ -225,12 +232,15 @@ func verifiedActionContextFromProto(p *pluginv1.VerifiedActionContext) VerifiedA
 		return VerifiedActionContext{}
 	}
 	return VerifiedActionContext{
-		ActorID:      p.GetActorId(),
-		WorkspaceID:  p.GetWorkspaceId(),
-		TaskID:       p.GetTaskId(),
-		RepositoryID: p.GetRepositoryId(),
-		SessionID:    p.GetSessionId(),
-		HeadBranch:   p.GetHeadBranch(),
+		ActorID:                  p.GetActorId(),
+		WorkspaceID:              p.GetWorkspaceId(),
+		TaskID:                   p.GetTaskId(),
+		RepositoryID:             p.GetRepositoryId(),
+		SessionID:                p.GetSessionId(),
+		HeadBranch:               p.GetHeadBranch(),
+		NotificationProviderID:   p.GetNotificationProviderId(),
+		NotificationFormatterKey: p.GetNotificationFormatterKey(),
+		LiveUsageSource:          liveUsageSourceFromProto(p.GetLiveUsageSource()),
 	}
 }
 
@@ -570,3 +580,238 @@ func structToMap(s *structpb.Struct) (map[string]any, error) {
 	}
 	return s.AsMap(), nil
 }
+
+// AuthV2Version is the declared auth_contract version for the private typed
+// verified-claims exchange.
+const AuthV2Version = 2
+
+const (
+	// AuthV2MaxResponseBytes bounds one encoded StartAuthV2/FinishAuthV2
+	// response on the wire before protobuf decoding.
+	AuthV2MaxResponseBytes = 128 << 10
+	// AuthV2MaxGroups bounds the raw repeated group count before exact
+	// duplicate deduplication.
+	AuthV2MaxGroups = 256
+	// AuthV2MaxGroupBytes bounds one group ID in UTF-8 bytes.
+	AuthV2MaxGroupBytes = 256
+)
+
+// AuthV2StartRequest is the host-owned typed input for a private sign-in start.
+type AuthV2StartRequest struct {
+	Version     uint32
+	Binding     string
+	Revision    uint64
+	Attempt     string
+	Issuer      string
+	ClientID    string
+	RedirectURI string
+	State       string
+	Nonce       string
+	GroupClaim  string
+}
+
+func (r *AuthV2StartRequest) toProto() *pluginv1.StartAuthV2Request {
+	if r == nil {
+		return nil
+	}
+	return &pluginv1.StartAuthV2Request{
+		Version: r.Version, Binding: r.Binding, Revision: r.Revision, Attempt: r.Attempt,
+		Issuer: r.Issuer, ClientId: r.ClientID, RedirectUri: r.RedirectURI,
+		State: r.State, Nonce: r.Nonce, GroupClaim: r.GroupClaim,
+	}
+}
+
+func authV2StartRequestFromProto(p *pluginv1.StartAuthV2Request) *AuthV2StartRequest {
+	if p == nil {
+		return &AuthV2StartRequest{}
+	}
+	return &AuthV2StartRequest{
+		Version: p.GetVersion(), Binding: p.GetBinding(), Revision: p.GetRevision(), Attempt: p.GetAttempt(),
+		Issuer: p.GetIssuer(), ClientID: p.GetClientId(), RedirectURI: p.GetRedirectUri(),
+		State: p.GetState(), Nonce: p.GetNonce(), GroupClaim: p.GetGroupClaim(),
+	}
+}
+
+// AuthV2StartSuccess is the authorized redirect returned by a start call.
+type AuthV2StartSuccess struct {
+	Attempt          string
+	AuthorizationURL string
+}
+
+// AuthV2Error is a typed sanitized denial/unavailability code.
+type AuthV2Error struct {
+	Error string
+}
+
+// AuthV2StartResponse is the separate success/error oneof for StartAuthV2.
+type AuthV2StartResponse struct {
+	Success *AuthV2StartSuccess
+	Error   *AuthV2Error
+}
+
+func (r *AuthV2StartResponse) toProto() *pluginv1.StartAuthV2Response {
+	if r == nil {
+		return nil
+	}
+	out := &pluginv1.StartAuthV2Response{}
+	if r.Success != nil {
+		out.Result = &pluginv1.StartAuthV2Response_Success{Success: &pluginv1.StartAuthV2Success{
+			Attempt: r.Success.Attempt, AuthorizationUrl: r.Success.AuthorizationURL,
+		}}
+	} else if r.Error != nil {
+		out.Result = &pluginv1.StartAuthV2Response_Error{Error: &pluginv1.AuthV2Error{Error: r.Error.Error}}
+	}
+	return out
+}
+
+func authV2StartResponseFromProto(p *pluginv1.StartAuthV2Response) *AuthV2StartResponse {
+	if p == nil {
+		return &AuthV2StartResponse{}
+	}
+	out := &AuthV2StartResponse{}
+	switch result := p.GetResult().(type) {
+	case *pluginv1.StartAuthV2Response_Success:
+		if result.Success != nil {
+			out.Success = &AuthV2StartSuccess{Attempt: result.Success.GetAttempt(), AuthorizationURL: result.Success.GetAuthorizationUrl()}
+		}
+	case *pluginv1.StartAuthV2Response_Error:
+		if result.Error != nil {
+			out.Error = &AuthV2Error{Error: result.Error.GetError()}
+		}
+	}
+	return out
+}
+
+// AuthV2FinishRequest is the host-owned typed callback input.
+type AuthV2FinishRequest struct {
+	Version  uint32
+	Binding  string
+	Revision uint64
+	Attempt  string
+	State    string
+	Code     string
+}
+
+func (r *AuthV2FinishRequest) toProto() *pluginv1.FinishAuthV2Request {
+	if r == nil {
+		return nil
+	}
+	return &pluginv1.FinishAuthV2Request{
+		Version: r.Version, Binding: r.Binding, Revision: r.Revision, Attempt: r.Attempt,
+		State: r.State, Code: r.Code,
+	}
+}
+
+func authV2FinishRequestFromProto(p *pluginv1.FinishAuthV2Request) *AuthV2FinishRequest {
+	if p == nil {
+		return &AuthV2FinishRequest{}
+	}
+	return &AuthV2FinishRequest{
+		Version: p.GetVersion(), Binding: p.GetBinding(), Revision: p.GetRevision(),
+		Attempt: p.GetAttempt(), State: p.GetState(), Code: p.GetCode(),
+	}
+}
+
+// AuthV2GroupSetStatus distinguishes a complete snapshot from incomplete or
+// overflow outcomes. Only complete is usable by the host.
+type AuthV2GroupSetStatus int32
+
+const (
+	AuthV2GroupSetStatusUnspecified AuthV2GroupSetStatus = 0
+	AuthV2GroupSetStatusComplete    AuthV2GroupSetStatus = 1
+	AuthV2GroupSetStatusPartial     AuthV2GroupSetStatus = 2
+	AuthV2GroupSetStatusOverage     AuthV2GroupSetStatus = 3
+	AuthV2GroupSetStatusPagination  AuthV2GroupSetStatus = 4
+)
+
+// AuthV2GroupSet is the explicit group envelope. A nil *AuthV2GroupSet means
+// the plugin omitted it; a present complete envelope with zero values is an
+// authoritative empty set.
+type AuthV2GroupSet struct {
+	Status AuthV2GroupSetStatus
+	Values []string
+}
+
+// AuthV2FinishSuccess contains verified identity facts only.
+type AuthV2FinishSuccess struct {
+	Version       uint32
+	Attempt       string
+	Issuer        string
+	Subject       string
+	Email         string
+	EmailVerified bool
+	DisplayName   string
+	Groups        *AuthV2GroupSet
+}
+
+// AuthV2FinishResponse is the separate success/error oneof for FinishAuthV2.
+type AuthV2FinishResponse struct {
+	Success *AuthV2FinishSuccess
+	Error   *AuthV2Error
+}
+
+func (r *AuthV2FinishResponse) toProto() *pluginv1.FinishAuthV2Response {
+	if r == nil {
+		return nil
+	}
+	out := &pluginv1.FinishAuthV2Response{}
+	if r.Success != nil {
+		success := &pluginv1.FinishAuthV2Success{
+			Version: r.Success.Version, Attempt: r.Success.Attempt, Issuer: r.Success.Issuer,
+			Subject: r.Success.Subject, Email: r.Success.Email, EmailVerified: r.Success.EmailVerified,
+			DisplayName: r.Success.DisplayName,
+		}
+		if r.Success.Groups != nil {
+			success.Groups = &pluginv1.AuthV2GroupSet{
+				Status: pluginv1.AuthV2GroupSetStatus(r.Success.Groups.Status),
+				Values: append([]string(nil), r.Success.Groups.Values...),
+			}
+		}
+		out.Result = &pluginv1.FinishAuthV2Response_Success{Success: success}
+	} else if r.Error != nil {
+		out.Result = &pluginv1.FinishAuthV2Response_Error{Error: &pluginv1.AuthV2Error{Error: r.Error.Error}}
+	}
+	return out
+}
+
+func authV2FinishResponseFromProto(p *pluginv1.FinishAuthV2Response) *AuthV2FinishResponse {
+	if p == nil {
+		return &AuthV2FinishResponse{}
+	}
+	out := &AuthV2FinishResponse{}
+	switch result := p.GetResult().(type) {
+	case *pluginv1.FinishAuthV2Response_Success:
+		if result.Success != nil {
+			success := result.Success
+			converted := &AuthV2FinishSuccess{
+				Version: success.GetVersion(), Attempt: success.GetAttempt(), Issuer: success.GetIssuer(),
+				Subject: success.GetSubject(), Email: success.GetEmail(), EmailVerified: success.GetEmailVerified(),
+				DisplayName: success.GetDisplayName(),
+			}
+			if success.GetGroups() != nil {
+				converted.Groups = &AuthV2GroupSet{
+					Status: AuthV2GroupSetStatus(success.GetGroups().GetStatus()),
+					Values: append([]string(nil), success.GetGroups().GetValues()...),
+				}
+			}
+			out.Success = converted
+		}
+	case *pluginv1.FinishAuthV2Response_Error:
+		if result.Error != nil {
+			out.Error = &AuthV2Error{Error: result.Error.GetError()}
+		}
+	}
+	return out
+}
+
+// Proto-mirroring aliases keep the native SDK names aligned with the RPC
+// method names while the Go-native types remain AuthV2*.
+type (
+	StartAuthV2Request   = AuthV2StartRequest
+	StartAuthV2Response  = AuthV2StartResponse
+	StartAuthV2Success   = AuthV2StartSuccess
+	FinishAuthV2Request  = AuthV2FinishRequest
+	FinishAuthV2Response = AuthV2FinishResponse
+	FinishAuthV2Success  = AuthV2FinishSuccess
+	AuthV2Groups         = AuthV2GroupSet
+)

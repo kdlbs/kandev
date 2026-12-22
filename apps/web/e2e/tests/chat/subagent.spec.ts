@@ -1,5 +1,14 @@
+import fs from "node:fs";
+import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectLateSubagentReadyAfterChild,
+  expectNoBackgroundJobsChip,
+  expectSingleCompletedSubagentWorkload,
+  expectSubagentWorkloadPreserved,
+  readSingleCompletedSubagentWorkload,
+} from "./subagent-background-work-helpers";
 
 async function waitForPersistedSubagentMetrics(
   apiClient: {
@@ -52,7 +61,7 @@ test.describe("Subagent card", () => {
     apiClient,
     seedData,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
 
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -75,6 +84,7 @@ test.describe("Subagent card", () => {
     expect(sessionId).toBeTruthy();
     if (!sessionId) throw new Error("agent task did not return a session id");
     await waitForPersistedSubagentMetrics(apiClient, sessionId);
+    await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
 
     // The dedicated subagent card renders, not the generic tool_call row.
     // Assert exactly one so an accidental duplicate render fails the test
@@ -106,6 +116,7 @@ test.describe("Subagent card", () => {
     await expect(card.getByRole("status", { name: "Loading" })).toHaveCount(0);
     await expect(card.getByText("Working...")).toHaveCount(0);
     await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectNoBackgroundJobsChip(testPage);
     await expect(card.locator('[data-testid="subagent-meta-duration"]')).toContainText("2.2s");
     await expect(card.locator('[data-testid="subagent-meta-tokens"]')).toContainText("9,987");
     await expect(card.locator('[data-testid="subagent-meta-tools"]')).toContainText("3 tools");
@@ -152,7 +163,7 @@ test.describe("Subagent card", () => {
     apiClient,
     seedData,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Resume a background subagent",
@@ -178,6 +189,17 @@ test.describe("Subagent card", () => {
     await expect(cards).toHaveCount(1);
     const card = cards.first();
     await expect(card.locator('[data-testid="subagent-meta-background"]')).toBeVisible();
+    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId);
+    await expectNoBackgroundJobsChip(testPage);
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(cards).toHaveCount(1);
+    await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
+    await expectNoBackgroundJobsChip(testPage);
 
     await session.sendMessage("/e2e:subagent-resume");
     await session.waitForChatIdle({ timeout: 30_000 });
@@ -202,5 +224,25 @@ test.describe("Subagent card", () => {
       timeout: 15_000,
     });
     await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
+    await expectNoBackgroundJobsChip(testPage);
+  });
+
+  test("stays ready after late subagent child activity", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const signalFile = path.join(
+      backend.tmpDir,
+      `late-subagent-${Date.now()}-${testInfo.workerIndex}.signal`,
+    );
+    try {
+      await expectLateSubagentReadyAfterChild(testPage, apiClient, seedData, signalFile, testInfo);
+    } finally {
+      fs.rmSync(signalFile, { force: true });
+    }
   });
 });

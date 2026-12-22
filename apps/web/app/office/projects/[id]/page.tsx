@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import { useRouter } from "@/lib/routing/client-router";
 import { IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -30,7 +30,19 @@ export default function ProjectDetailPage({ params }: PageProps) {
   const storeProject = useAppStore((s) => selectOfficeProjects(s).find((p) => p.id === id));
   const [fetchedProject, setFetchedProject] = useState<Project | null>(null);
   const project =
-    storeProject ?? (fetchedProject?.workspaceId === activeWorkspaceId ? fetchedProject : null);
+    storeProject ??
+    (fetchedProject?.id === id && fetchedProject.workspaceId === activeWorkspaceId
+      ? fetchedProject
+      : null);
+
+  const handleProjectSaved = useCallback(
+    (savedProject: Project) => {
+      if (savedProject.id === id && savedProject.workspaceId === activeWorkspaceId) {
+        setFetchedProject(savedProject);
+      }
+    },
+    [activeWorkspaceId, id],
+  );
 
   useEffect(() => {
     setFetchedProject(null);
@@ -83,8 +95,8 @@ export default function ProjectDetailPage({ params }: PageProps) {
   }
 
   return (
-    <div className="p-6 max-w-3xl space-y-6">
-      <ProjectHeader project={project} />
+    <div key={project.id} className="p-6 max-w-3xl space-y-6">
+      <ProjectHeader project={project} onProjectSaved={handleProjectSaved} />
 
       <Separator />
 

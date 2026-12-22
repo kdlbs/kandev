@@ -26,6 +26,7 @@ import (
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 func init() {
@@ -106,6 +107,62 @@ func TestHealthRouteReturnsOK(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestCompleteTurnRoutePreservesGenuineEmptyReplyOutcome(t *testing.T) {
+	repo, sqlxDB := newTestRepo(t)
+	seedTask(t, sqlxDB, "empty-reply-task")
+	ctx := context.Background()
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID:        "empty-reply-session",
+		TaskID:    "empty-reply-task",
+		State:     models.TaskSessionStateRunning,
+		StartedAt: time.Now().UTC(),
+		Metadata:  map[string]interface{}{},
+	}); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+	if err := repo.CreateTurn(ctx, &models.Turn{
+		ID:            "empty-reply-turn",
+		TaskID:        "empty-reply-task",
+		TaskSessionID: "empty-reply-session",
+		StartedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("CreateTurn: %v", err)
+	}
+	if err := repo.CreateMessage(ctx, &models.Message{
+		ID:            "empty-reply-prompt",
+		TaskID:        "empty-reply-task",
+		TaskSessionID: "empty-reply-session",
+		TurnID:        "empty-reply-turn",
+		AuthorType:    models.MessageAuthorUser,
+		Type:          models.MessageTypeMessage,
+		Content:       "Summarize the changes",
+	}); err != nil {
+		t.Fatalf("CreateMessage: %v", err)
+	}
+
+	taskSvc := taskservice.NewService(taskservice.Repos{
+		Messages: repo,
+		Sessions: repo,
+		Tasks:    repo,
+		Turns:    repo,
+	}, nil, logger.Default(), taskservice.RepositoryDiscoveryConfig{})
+	router := gin.New()
+	RegisterRoutes(router, repo, nil, nil, nil, nil, logger.Default(), nil, taskSvc)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/_test/turns/empty-reply-turn/complete", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("complete turn status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	turn, err := repo.GetTurn(ctx, "empty-reply-turn")
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if got := turn.Metadata["reply_outcome"]; got != "empty" {
+		t.Fatalf("persisted reply_outcome = %#v, want empty for a genuine empty completion", got)
 	}
 }
 

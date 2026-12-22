@@ -1,0 +1,12 @@
+Final-tree Go verification (default ACP v2 preview parity fixes)
+Command: go test -tags fts5 ./internal/agentctl/server/adapter/transport/acpv2 ./cmd/mock-agent ./internal/agentctl/server/process -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.913s
+ok  	github.com/kandev/kandev/cmd/mock-agent	6.531s
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	320.606s
+
+Command (after lint complexity refactor): go test -tags fts5 ./internal/agentctl/server/adapter/transport/acpv2 ./cmd/mock-agent -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.779s
+ok  	github.com/kandev/kandev/cmd/mock-agent	5.868s
+
+Command (after lint complexity refactor): go test -tags fts5 ./internal/agentctl/server/process -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	333.000s

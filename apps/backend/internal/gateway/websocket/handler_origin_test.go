@@ -10,11 +10,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 	gorillaws "github.com/gorilla/websocket"
+
+	"github.com/kandev/kandev/internal/common/httpmw"
 )
 
 // startWSGateway serves the real /ws route backed by a running hub and returns
 // the gateway plus the ws:// URL to dial.
 func startWSGateway(t *testing.T) (*Gateway, string) {
+	t.Helper()
+	return startWSGatewayWithMiddleware(t)
+}
+
+func startWSGatewayWithMiddleware(t *testing.T, middleware ...gin.HandlerFunc) (*Gateway, string) {
 	t.Helper()
 
 	g := NewGateway(newTestProxyLogger())
@@ -28,6 +35,9 @@ func startWSGateway(t *testing.T) (*Gateway, string) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	for _, use := range middleware {
+		router.Use(use)
+	}
 	g.SetupRoutes(router)
 	srv := httptest.NewServer(router)
 
@@ -114,6 +124,50 @@ func TestHandleConnection_AllowsTrustedOrigins(t *testing.T) {
 			waitForGatewayClientCount(t, g, 1)
 			_ = conn.Close()
 			waitForGatewayClientCount(t, g, 0)
+		})
+	}
+}
+
+// TestHandleConnection_AllowsBoundPreviewOriginWithInternalHost pins the
+// preview gateway handshake: the assigned public origin is trusted even though
+// the proxy forwards an internal host, and every other origin is rejected.
+func TestHandleConnection_AllowsBoundPreviewOriginWithInternalHost(t *testing.T) {
+	policy, err := httpmw.ParseOriginPolicy("https://preview.example")
+	if err != nil {
+		t.Fatalf("ParseOriginPolicy: %v", err)
+	}
+	bindPolicy := func(c *gin.Context) {
+		c.Request = c.Request.WithContext(httpmw.WithOriginPolicy(c.Request.Context(), policy))
+		c.Next()
+	}
+	g, wsURL := startWSGatewayWithMiddleware(t, bindPolicy)
+	internalOrigin := "http" + strings.TrimSuffix(strings.TrimPrefix(wsURL, "ws"), "/ws")
+
+	conn, resp, err := dialWS(t, wsURL, "https://preview.example")
+	if err != nil {
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+		}
+		t.Fatalf("assigned preview origin failed the handshake (status %d): %v", status, err)
+	}
+	waitForGatewayClientCount(t, g, 1)
+	_ = conn.Close()
+	waitForGatewayClientCount(t, g, 0)
+
+	for name, origin := range map[string]string{
+		"internal origin": internalOrigin,
+		"foreign origin":  "https://attacker.example",
+	} {
+		t.Run(name, func(t *testing.T) {
+			conn, resp, err := dialWS(t, wsURL, origin)
+			if err == nil {
+				_ = conn.Close()
+				t.Fatalf("expected origin %q to be rejected", origin)
+			}
+			if resp == nil || resp.StatusCode != http.StatusForbidden {
+				t.Fatalf("origin %q status = %v, want %d", origin, resp, http.StatusForbidden)
+			}
 		})
 	}
 }

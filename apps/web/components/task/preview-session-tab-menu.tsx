@@ -1,4 +1,5 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { shareableSessionStateClient } from "@/components/task/share/share-button";
@@ -20,7 +21,6 @@ export function PreviewSessionTabMenu({
   isPrimary,
   onRename,
   onRequestDelete,
-  onSessionRemoved,
   onShareRequested,
   onHandoff,
 }: {
@@ -29,14 +29,22 @@ export function PreviewSessionTabMenu({
   isPrimary: boolean;
   onRename: (sessionId: string) => void;
   onRequestDelete: (sessionId: string, event: Event, confirmDelete: () => Promise<boolean>) => void;
-  onSessionRemoved: (sessionId: string) => void;
   onShareRequested: (sessionId: string) => void;
   onHandoff: (sessionId: string, profileId: string) => void;
 }) {
-  const { setPrimary, stop, resume, remove, restart, isRestarting } = useSessionActions({
+  const {
+    setPrimary,
+    stop,
+    resume,
+    remove,
+    restart,
+    isRestarting,
+    isPending,
+    refreshShutdown,
+    shutdownFeedback,
+  } = useSessionActions({
     sessionId: session.id,
     taskId,
-    onDeleted: () => onSessionRemoved(session.id),
   });
 
   return (
@@ -52,6 +60,9 @@ export function PreviewSessionTabMenu({
         handleResume: resume,
         handleRestart: restart,
         isRestarting,
+        isPending,
+        canRefreshShutdown: isSessionShutdownRefreshAvailable(shutdownFeedback),
+        handleRefreshShutdown: refreshShutdown,
       }}
       onDelete={(event) => onRequestDelete(session.id, event, () => remove({ feedback: "toast" }))}
       onShare={() => onShareRequested(session.id)}

@@ -46,8 +46,8 @@ func TestRestartRecoveryRequestsCarryTheRecordedProfile(t *testing.T) {
 	}
 	runtime := NewPluginRemoteExecutor(operations, newTestLogger())
 	runtime.SetRecoveryDependencies(loader, store)
-	setPluginRecoveredInstanceInfoFixture(t, runtime)
-	runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string) (*agentctl.Client, error) {
+	setPluginRecoveredInstanceInfoFixture(t, runtime, "execution-plugin-recovery")
+	runtime.newAgentctlClient = func(ctx context.Context, resolver agentctl.ConnectionLeaseResolver, log *logger.Logger, executionID, token string, _ bool) (*agentctl.Client, error) {
 		if _, err := resolver(ctx); err != nil {
 			return nil, err
 		}

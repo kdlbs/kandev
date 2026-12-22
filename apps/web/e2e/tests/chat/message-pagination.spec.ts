@@ -112,6 +112,12 @@ test.describe("@chat message pagination", () => {
     await expect(chat.getByText(TASK_DESCRIPTION_MARKER, { exact: true })).toHaveCount(0);
     await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toHaveCount(0);
     expect(olderRequests).toHaveLength(0);
+
+    const list = chat.locator(".chat-message-list");
+    await list.dispatchEvent("wheel", { deltaY: -120 });
+    await expect(chat.getByText(EAGER_HISTORY_PROMPT_MARKER, { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("continues through more than twenty older pages in one upward reach", async ({

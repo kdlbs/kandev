@@ -1,0 +1,20 @@
+Frontend Tests (2/2), run 50689560660, attempt 1, job 156417260406
+PR head 1756987dd81789feb6f9c5a2c074c7443e98b3da
+Tested merge 26f419bf650cf28ab769984d7e191fa01545a57e with main e5aa93436967b893ee22ffe796e07b68a0f115b7
+The Kubernetes version-pin assertion expected VERSION followed immediately by make. The workflow on main runs make through build_stage.
+
+Local red: merge 7a89daf8bb24a2dca85872380b15af587f07ccc7 has the same tree as the CI checkout.
+From apps/web: CI=true pnpm exec vitest run e2e/scripts/kubernetes-pins.test.ts
+Result: 1 failed, 8 passed. The same stale command assertion failed.
+
+Local green: f2e1561c60b0c68c8f6008678c02e218f8dae636
+From apps/web: CI=true pnpm exec vitest run e2e/scripts/kubernetes-pins.test.ts
+Result: 8 passed.
+From the root: python3 .github/scripts/e2e-tests-workflow-contract_test.py
+Result: 28 passed. The existing fake Make runner checks the actual VERSION environment of build-kandev.
+Adversarial probe: replaced the backend build's VERSION with untagged in a temporary workflow copy and invoked test_parallel_build_joins_both_children_and_preserves_each_failure. All three subcases rejected it.
+
+From apps/backend: go test -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -run '^TestLiveUsage(SourceSelection|IntegratedWorkflowPreviewImportReconcileOfficeStats)$' ./internal/analytics/repository/sqlite -v
+Result: both source selection and integrated workflow/import/Office/repair/Stats tests passed using synthetic fixtures in temporary SQLite.
+From apps/backend: go test -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -run '^TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled$' ./internal/backendapp
+Result: passed with Office disabled and the orchestrator omitted.

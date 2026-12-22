@@ -1,11 +1,31 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type FrameLocator, type Page } from "@playwright/test";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+
+export async function expectCanvasSearchShortcut(
+  page: Page,
+  frame: FrameLocator,
+  shortcut: string,
+) {
+  const note = frame.getByRole("textbox", { name: "Note" });
+  await note.fill("draft");
+  await note.press("End");
+  await note.press("k");
+  await expect(note).toHaveValue("draftk");
+  await note.press(shortcut);
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("canvas");
+  await expect(search).toHaveValue("canvas");
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(note).toHaveValue("draftk");
+}
 
 export class CanvasFixtureUnavailable extends Error {
   constructor(message: string) {
@@ -540,7 +560,7 @@ export function writeCanvasSource(
       '      <section class="canvas-card">',
       '        <div class="list-heading"><h2>All workspace tasks</h2><span class="task-count"><span data-testid="canvas-fixture-task-count">0</span> tasks</span></div>',
       '        <div class="task-list" data-testid="canvas-fixture-task-list" aria-label="Workspace tasks"></div>',
-      '        <div class="canvas-actions"><button type="button" data-testid="canvas-fixture-refresh">Refresh list</button></div>',
+      '        <div class="canvas-actions"><input aria-label="Note" /><button type="button" data-testid="canvas-fixture-refresh">Refresh list</button></div>',
       '        <div class="diagnostics" aria-hidden="true">',
       '          <p data-testid="canvas-fixture-script">loading</p><p data-testid="canvas-fixture-context">loading</p><p data-testid="canvas-fixture-task-ids"></p>',
       '          <p data-testid="canvas-fixture-refresh-status">idle</p><p data-testid="canvas-fixture-foreign-workspace-status">not-tested</p><p data-testid="canvas-fixture-workflow-count">0</p><p data-testid="canvas-fixture-step-id">loading</p>',
@@ -564,7 +584,7 @@ export async function seedTaskCanvas(
   page: Page,
   apiClient: ApiClient,
   seedData: SeedData,
-  useMobileSubmit = false,
+  submit: "api" | boolean = false,
   sourceOptions?: CanvasSourceOptions,
 ): Promise<SeededCanvas> {
   const title = "E2E Plugin Canvas";
@@ -590,12 +610,15 @@ export async function seedTaskCanvas(
     throw new CanvasFixtureUnavailable("Canvas fixture skipped: task session was not created.");
   }
 
+  const returnUrl = submit === "api" ? page.url() : null;
   await page.goto(`/t/${encodeURIComponent(task.id)}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 45_000 });
 
   const canvas = await waitForTaskCanvas(apiClient, task.id, title);
+  // Canvas creation can be visible before its provider turn has settled.
+  // Finish that turn before writing and publishing the package in a new one.
   await waitForSessionDone(
     apiClient,
     task.id,
@@ -604,13 +627,15 @@ export async function seedTaskCanvas(
     45_000,
   );
 
+  if (returnUrl !== null) await page.goto(returnUrl);
+
   const publishedCanvas = await publishTaskCanvas({
     apiClient,
     taskId: task.id,
     taskSessionId: task.session_id,
     session,
     canvas,
-    useMobileSubmit,
+    useMobileSubmit: submit,
     sourceOptions,
   });
 
@@ -661,7 +686,7 @@ type PublishTaskCanvasOptions = {
   taskSessionId: string;
   session: SessionPage;
   canvas: CanvasRecord;
-  useMobileSubmit?: boolean;
+  useMobileSubmit?: "api" | boolean;
   sourceOptions?: CanvasSourceOptions;
 };
 
@@ -671,7 +696,7 @@ export async function publishTaskCanvas({
   taskSessionId,
   session,
   canvas,
-  useMobileSubmit = false,
+  useMobileSubmit: submit = false,
   sourceOptions,
 }: PublishTaskCanvasOptions): Promise<CanvasRecord> {
   const workspacePath = await waitForSessionWorkspace(apiClient, taskId, taskSessionId);
@@ -682,7 +707,9 @@ export async function publishTaskCanvas({
       canvas_id: canvas.id,
       source_path: sourcePath,
     })})`;
-    if (useMobileSubmit) {
+    if (submit === "api") {
+      await apiClient.addUserMessage(taskId, taskSessionId, publishScript);
+    } else if (submit) {
       await session.sendMessageViaButton(publishScript);
     } else {
       await session.sendMessage(publishScript);

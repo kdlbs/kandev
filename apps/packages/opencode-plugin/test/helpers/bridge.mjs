@@ -15,8 +15,10 @@ export async function startFakeBridge(options = {}) {
   const behaviorConfigs = options.behaviorConfigs ?? { "shell-outcomes": { claims } };
   const state = {
     hellos: [],
+    activations: 0,
     configPolls: [],
     events: [],
+    eventRequests: [],
     revision: options.revision ?? 1,
     rejectEvents: options.rejectEvents ?? false,
   };
@@ -30,6 +32,21 @@ export async function startFakeBridge(options = {}) {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "POST" && url.pathname === "/v1/hello") {
       state.hellos.push(await readJSON(request));
+      if (options.holdHello) await options.holdHello;
+      sendJSON(response, 200, {
+        protocolVersion: PROTOCOL_VERSION,
+        leaseId: options.leaseId ?? "lease-test",
+        ready: true,
+        behaviors: Object.entries(behaviorVersions).map(([id, version]) => ({ id, version })),
+      });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/activate") {
+      state.activations += 1;
+      if (options.failActivate) {
+        sendJSON(response, 503, { error: "activation_failed" });
+        return;
+      }
       sendJSON(response, 200, {
         protocolVersion: PROTOCOL_VERSION,
         leaseId: options.leaseId ?? "lease-test",
@@ -56,15 +73,17 @@ export async function startFakeBridge(options = {}) {
     }
     if (request.method === "POST" && url.pathname === "/v1/events") {
       const body = await readJSON(request);
-      state.events.push(...(body.events ?? []));
+      const events = body.events ?? [];
+      state.events.push(...events);
+      state.eventRequests.push(events);
       if (state.rejectEvents) {
         response.writeHead(503).end();
         return;
       }
-      sendJSON(response, 200, {
-        accepted: (body.events ?? []).map((event) => event.eventId),
-        rejected: [],
-      });
+      const result = options.eventResponse
+        ? await options.eventResponse(events)
+        : { accepted: events.map((event) => event.eventId), rejected: [] };
+      sendJSON(response, 200, result);
       return;
     }
     response.writeHead(404).end();
@@ -146,6 +165,40 @@ export function makeEventSource() {
               return new Promise((resolve) => {
                 resolveNext = resolve;
               });
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+export function makeDeferredEventSource() {
+  let resolveFirst;
+  let rejectFirst;
+  const first = new Promise((resolve, reject) => {
+    resolveFirst = resolve;
+    rejectFirst = reject;
+  });
+  let calls = 0;
+  return {
+    push(event) {
+      resolveFirst({ value: event, done: false });
+    },
+    close() {
+      resolveFirst({ value: undefined, done: true });
+    },
+    reject(error) {
+      rejectFirst(error);
+    },
+    stream() {
+      return {
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              calls += 1;
+              if (calls === 1) return first;
+              return new Promise(() => {});
             },
           };
         },

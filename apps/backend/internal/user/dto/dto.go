@@ -17,6 +17,7 @@ type UserDTO struct {
 type UserSettingsDTO struct {
 	SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
 	SidebarLayoutsByWorkspace         map[string]models.SidebarLayout         `json:"sidebar_layouts_by_workspace,omitempty"`
+	OfficeTaskFiltersByWorkspace      map[string]models.OfficeTaskFilters     `json:"office_task_filters_by_workspace"`
 	UserID                            string                                  `json:"user_id"`
 	WorkspaceID                       string                                  `json:"workspace_id"`
 	KanbanViewMode                    string                                  `json:"kanban_view_mode"`
@@ -30,6 +31,7 @@ type UserSettingsDTO struct {
 	PreferredShell                    string                                  `json:"preferred_shell"`
 	DefaultEditorID                   string                                  `json:"default_editor_id"`
 	EnablePreviewOnClick              bool                                    `json:"enable_preview_on_click"`
+	EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 	ReviewAutoMarkOnScroll            bool                                    `json:"review_auto_mark_on_scroll"`
 	ConfirmTaskArchive                bool                                    `json:"confirm_task_archive"`
@@ -53,6 +55,7 @@ type UserSettingsDTO struct {
 	LspAutoStartLanguages             []string                                `json:"lsp_auto_start_languages"`
 	LspAutoInstallLanguages           []string                                `json:"lsp_auto_install_languages"`
 	LspServerConfigs                  map[string]map[string]interface{}       `json:"lsp_server_configs,omitempty"`
+	MarkdownPreviewByDefault          bool                                    `json:"markdown_preview_by_default"`
 	LspStatusLocation                 string                                  `json:"lsp_status_location"`
 	SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 	SidebarViews                      []models.SidebarView                    `json:"sidebar_views"`
@@ -65,13 +68,13 @@ type UserSettingsDTO struct {
 	SidebarTaskColorAutomation        models.SidebarTaskColorAutomation       `json:"sidebar_task_color_automation"`
 	SidebarTaskColors                 map[string]*string                      `json:"sidebar_task_colors"`
 	TaskCreateLastUsed                models.TaskCreateLastUsed               `json:"task_create_last_used"`
+	QuickChatLastUsedByWorkspace      map[string]models.QuickChatLastUsed     `json:"quick_chat_last_used_by_workspace"`
 	JiraSavedViews                    json.RawMessage                         `json:"jira_saved_views,omitempty"`
 	JiraDefaultViewID                 string                                  `json:"jira_default_view_id"`
 	JiraTaskPresets                   json.RawMessage                         `json:"jira_task_presets,omitempty"`
 	GitHubSavedPresets                json.RawMessage                         `json:"github_saved_presets,omitempty"`
 	GitHubDefaultQueryPresets         json.RawMessage                         `json:"github_default_query_presets,omitempty"`
 	GitLabSavedPresets                json.RawMessage                         `json:"gitlab_saved_presets,omitempty"`
-	AzureDevOpsBrowsePreferences      json.RawMessage                         `json:"azure_devops_browse_preferences,omitempty"`
 	DefaultUtilityAgentID             string                                  `json:"default_utility_agent_id"`
 	DefaultUtilityModel               string                                  `json:"default_utility_model"`
 	DefaultUtilityAgentProfileID      string                                  `json:"default_utility_agent_profile_id"`
@@ -94,6 +97,7 @@ type UserSettingsDTO struct {
 	QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 	KanbanHiddenStepIDs               map[string][]string                     `json:"kanban_hidden_step_ids"`
 	WorkflowIDsWithAutoHideEmptySteps []string                                `json:"workflow_ids_with_auto_hide_empty_steps"`
+	RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 	KanbanSort                        string                                  `json:"kanban_sort"`
 	KanbanPriorityFilterTokens        []string                                `json:"kanban_priority_filter_tokens"`
 	Revision                          int64                                   `json:"revision"`
@@ -131,6 +135,25 @@ func FromAgentProfileRecentUse(record *models.AgentProfileRecentUse) AgentProfil
 	}
 }
 
+type RepositoryRecentUseDTO struct {
+	WorkspaceID   string   `json:"workspace_id"`
+	RepositoryIDs []string `json:"repository_ids"`
+	Revision      int64    `json:"revision"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+func FromRepositoryRecentUse(record *models.RepositoryRecentUse) RepositoryRecentUseDTO {
+	if record == nil {
+		return RepositoryRecentUseDTO{}
+	}
+	return RepositoryRecentUseDTO{
+		WorkspaceID:   record.WorkspaceID,
+		RepositoryIDs: append([]string{}, record.RepositoryIDs...),
+		Revision:      record.Revision,
+		UpdatedAt:     record.UpdatedAt.Format(time.RFC3339),
+	}
+}
+
 type RecordAgentProfileRecentUseRequest struct {
 	AgentProfileID string `json:"agent_profile_id"`
 }
@@ -143,6 +166,7 @@ type ShellOption struct {
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch      `json:"sidebar_view_state,omitempty"`
 	SidebarLayoutState                *models.SidebarLayoutPatch         `json:"sidebar_layout_state,omitempty"`
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch     `json:"office_task_filters,omitempty"`
 	WorkspaceID                       *string                            `json:"workspace_id,omitempty"`
 	KanbanViewMode                    *string                            `json:"kanban_view_mode,omitempty"`
 	StartupPage                       *string                            `json:"startup_page,omitempty"`
@@ -155,6 +179,7 @@ type UpdateUserSettingsRequest struct {
 	PreferredShell                    *string                            `json:"preferred_shell,omitempty"`
 	DefaultEditorID                   *string                            `json:"default_editor_id,omitempty"`
 	EnablePreviewOnClick              *bool                              `json:"enable_preview_on_click,omitempty"`
+	EscapeCancelsAgent                *bool                              `json:"escape_cancels_agent,omitempty"`
 	ChatSubmitKey                     *string                            `json:"chat_submit_key,omitempty"`
 	ReviewAutoMarkOnScroll            *bool                              `json:"review_auto_mark_on_scroll,omitempty"`
 	ConfirmTaskArchive                *bool                              `json:"confirm_task_archive,omitempty"`
@@ -178,6 +203,7 @@ type UpdateUserSettingsRequest struct {
 	LspAutoStartLanguages             *[]string                          `json:"lsp_auto_start_languages,omitempty"`
 	LspAutoInstallLanguages           *[]string                          `json:"lsp_auto_install_languages,omitempty"`
 	LspServerConfigs                  *map[string]map[string]interface{} `json:"lsp_server_configs,omitempty"`
+	MarkdownPreviewByDefault          *bool                              `json:"markdown_preview_by_default,omitempty"`
 	LspStatusLocation                 *string                            `json:"lsp_status_location,omitempty"`
 	SavedLayouts                      *[]models.SavedLayout              `json:"saved_layouts,omitempty"`
 	SidebarViews                      *[]models.SidebarView              `json:"sidebar_views,omitempty"`
@@ -196,7 +222,6 @@ type UpdateUserSettingsRequest struct {
 	GitHubSavedPresets                NullableRawMessage                 `json:"github_saved_presets,omitempty"`
 	GitHubDefaultQueryPresets         NullableRawMessage                 `json:"github_default_query_presets,omitempty"`
 	GitLabSavedPresets                NullableRawMessage                 `json:"gitlab_saved_presets,omitempty"`
-	AzureDevOpsBrowsePreferences      NullableRawMessage                 `json:"azure_devops_browse_preferences,omitempty"`
 	DefaultUtilityAgentID             *string                            `json:"default_utility_agent_id,omitempty"`
 	DefaultUtilityModel               *string                            `json:"default_utility_model,omitempty"`
 	DefaultUtilityAgentProfileID      *string                            `json:"default_utility_agent_profile_id,omitempty"`
@@ -219,6 +244,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string               `json:"quick_chat_tab_order_by_workspace,omitempty"`
 	KanbanHiddenStepIDs               *map[string][]string               `json:"kanban_hidden_step_ids,omitempty"`
 	WorkflowIDsWithAutoHideEmptySteps *[]string                          `json:"workflow_ids_with_auto_hide_empty_steps,omitempty"`
+	RepositoryPickerSort              *string                            `json:"repository_picker_sort,omitempty"`
 	KanbanSort                        *string                            `json:"kanban_sort,omitempty"`
 	KanbanPriorityFilterTokens        *[]string                          `json:"kanban_priority_filter_tokens,omitempty"`
 }
@@ -348,9 +374,14 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 	if automaticColors.Rules == nil {
 		automaticColors.Rules = []models.SidebarTaskColorRule{}
 	}
+	quickChatLastUsed := settings.QuickChatLastUsedByWorkspace
+	if quickChatLastUsed == nil {
+		quickChatLastUsed = map[string]models.QuickChatLastUsed{}
+	}
 	return UserSettingsDTO{
 		UserID:                            settings.UserID,
 		SidebarLayoutsByWorkspace:         settings.SidebarLayoutsByWorkspace,
+		OfficeTaskFiltersByWorkspace:      settings.OfficeTaskFiltersByWorkspace,
 		WorkspaceID:                       settings.WorkspaceID,
 		KanbanViewMode:                    settings.KanbanViewMode,
 		StartupPage:                       models.NormalizeStartupPage(settings.StartupPage),
@@ -363,6 +394,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		PreferredShell:                    settings.PreferredShell,
 		DefaultEditorID:                   settings.DefaultEditorID,
 		EnablePreviewOnClick:              settings.EnablePreviewOnClick,
+		EscapeCancelsAgent:                settings.EscapeCancelsAgent,
 		ChatSubmitKey:                     settings.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            settings.ReviewAutoMarkOnScroll,
 		ConfirmTaskArchive:                settings.ConfirmTaskArchive,
@@ -386,6 +418,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		LspAutoStartLanguages:             settings.LspAutoStartLanguages,
 		LspAutoInstallLanguages:           settings.LspAutoInstallLanguages,
 		LspServerConfigs:                  settings.LspServerConfigs,
+		MarkdownPreviewByDefault:          settings.MarkdownPreviewByDefault,
 		LspStatusLocation:                 models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		SavedLayouts:                      settings.SavedLayouts,
 		SidebarViews:                      settings.SidebarViews,
@@ -399,13 +432,13 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		SidebarTaskColorAutomation:        automaticColors,
 		SidebarTaskColors:                 models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		TaskCreateLastUsed:                settings.TaskCreateLastUsed,
+		QuickChatLastUsedByWorkspace:      quickChatLastUsed,
 		JiraSavedViews:                    settings.JiraSavedViews,
 		JiraDefaultViewID:                 settings.JiraDefaultViewID,
 		JiraTaskPresets:                   settings.JiraTaskPresets,
 		GitHubSavedPresets:                settings.GitHubSavedPresets,
 		GitHubDefaultQueryPresets:         settings.GitHubDefaultQueryPresets,
 		GitLabSavedPresets:                settings.GitLabSavedPresets,
-		AzureDevOpsBrowsePreferences:      settings.AzureDevOpsBrowsePreferences,
 		DefaultUtilityAgentID:             settings.DefaultUtilityAgentID,
 		DefaultUtilityModel:               settings.DefaultUtilityModel,
 		DefaultUtilityAgentProfileID:      settings.DefaultUtilityAgentProfileID,
@@ -428,6 +461,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		QuickChatTabOrderByWorkspace:      settings.QuickChatTabOrderByWorkspace,
 		KanbanHiddenStepIDs:               settings.KanbanHiddenStepIDs,
 		WorkflowIDsWithAutoHideEmptySteps: append([]string{}, settings.WorkflowIDsWithAutoHideEmptySteps...),
+		RepositoryPickerSort:              settings.RepositoryPickerSort,
 		KanbanSort:                        settings.KanbanSort,
 		KanbanPriorityFilterTokens:        append([]string{}, settings.KanbanPriorityFilterTokens...),
 		Revision:                          settings.Revision,

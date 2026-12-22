@@ -1,8 +1,9 @@
 ---
-status: draft
+status: current
 system: executors
 requirements:
   - REQ-EXECUTORS-K8S-FAILURE-RECOVERY-001
+  - REQ-EXECUTORS-K8S-FAILURE-RECOVERY-002
 ---
 
 # Kubernetes Failure Recovery Design
@@ -73,20 +74,60 @@ the worker context, so a stop finishing during shutdown cannot start Resume.
 Criteria .6-.8 use the authoritative `executors_running` profile identity.
 `applyRecordedKubernetesExecutorConfigToResumeRequest` restores current executor
 connection settings and immutable recorded workload metadata, then calls
-`restoreKubernetesProfileEnvironment` to load only `ProfileEnvVars` from that
-recorded profile. The mutable session profile selection and current profile
-workload configuration cannot replace the recorded runtime snapshot. Resume also
-restores the session's `ExecutorProfileID` before the existing guarded full-row
-persistence, so `configureExistingWorkspace` and the lifecycle
+`restoreKubernetesProfileEnvironment` to load `ProfileEnvVars` and the current
+`remote_auth_secrets` selection from that recorded profile. The mutable session
+profile selection and current profile workload configuration cannot replace the
+recorded runtime snapshot. The remote-auth selection is set before persisted
+running metadata is merged, so an empty current selection cannot restore an old
+binding. See [remote credential resume](resume-remote-auth.md#current-kubernetes-profile-selection).
+Resume also restores the session's `ExecutorProfileID` before the existing
+guarded full-row persistence, so `configureExistingWorkspace` and the lifecycle
 `ExecutorProfileEnvForSession` reader use the same profile on later starts.
 
 The environment definitions flow through `resolveLaunchEnvironment` to the
 existing lifecycle launch checkpoint. Literal and secret-reference definitions
-remain distinct; this helper does not resolve secrets or change precedence.
-Current profile environment edits therefore apply to resumed processes.
+remain distinct; this helper copies remote-auth selection IDs but does not
+resolve secret values or change environment-definition precedence. Current
+profile environment edits therefore apply to resumed processes.
 `ErrExecutorProfileNotFound` or an absent profile returns no definitions;
 other repository failures and executor ownership mismatches return an error.
 No missing profile is replaced with a different profile.
+
+## Active tunnel refresh
+
+`REQ-EXECUTORS-K8S-FAILURE-RECOVERY-002` covers an execution still tracked
+by the manager. Background polling and on-demand status reads enter
+`pollOneRemoteStatus`. The first caller runs the per-execution refresh under
+its five-second attempt context, bounded by its caller. Concurrent callers
+share the result through `remoteRefreshGroup.Do`. Canceling a waiter does
+not cancel the leader. A failed leader leaves a later poll free to retry.
+
+After checking the recorded Pod, storage, restart count and auth-volume state,
+`inspectKubernetesRefresh` probes the cached client only for an unchanged
+process. Give that single `Health` call a child context with half the remaining
+time, capped at half of `remoteStatusAttemptTimeout` (2.5 seconds, also the
+default without a deadline). Cancel the child promptly. This split leaves a
+comparable window for credential preparation and verification even when
+inspection consumed part of the attempt. A delayed success within the window
+retains the client and forward and permits the existing runtime credential
+update. A response slower than the window can trigger reattachment.
+
+Check the parent for cancellation before proceeding. On probe error or child
+timeout with a live parent, use that original parent for
+`connectKubernetesRefresh`, including session-auth exec, control connection,
+instance validation and candidate health. Retain the selected transport,
+[task-owned identity](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md)
+and legacy checks. A timeout alone supplies no evidence of a process restart,
+missing instance or permission to replace compute. Keep the restart and
+missing-Pod paths independent.
+
+Keep the candidate private until the existing manager persistence and
+`Commit` sequence succeeds. A stale session fails the executor's identity
+check. On failure before publication, restore prior inventory and URL as
+applicable and `Abort` the candidate. Only a successful handoff retires the
+previous forward. Preserve the existing durable persistence and rollback
+contexts even when polling ends. Exercise a stalled request, a delayed 200,
+leader cancellation and a rejected commit after staging.
 
 ## Validation
 

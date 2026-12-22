@@ -24,7 +24,7 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 	for _, condition := range []string{"dead owner", "live owner", "missing proof", "different native", "active replacement", "legacy dead owner", "legacy live owner", "legacy missing proof"} {
 		t.Run(condition, func(t *testing.T) {
 			ctx := context.Background()
-			child := exec.Command("/bin/sleep", "60")
+			child := exec.Command("sleep", "60")
 			child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 			require.NoError(t, child.Start())
 			t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
@@ -48,12 +48,13 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			manager.SetAgentDeliveryRepository(&adoptionDeliveryRepository{submissions: map[string]*models.AgentDeliverySubmission{
 				peer.ID: {ID: peer.ID, SessionID: peer.SessionID, IncarnationID: peer.IncarnationID,
 					HarnessGeneration: 2, PayloadHash: peer.Hash, State: models.DeliverySubmissionInterruptedUnknown}}})
-			replacement := &AgentExecution{ID: "replacement", TaskID: "task", SessionID: "session", ACPSessionID: "native",
+			replacement := &AgentExecution{ID: "replacement", TaskID: "task", SessionID: "session",
 				Status: v1.AgentStatusReady, DeliveryMode: DurableDeliveryV1, DeliveryIncarnationID: "incarnation",
 				DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, false)}
+			replacement.setACPSessionID("native")
 			replacement.setSessionInitialized(true)
 			if condition == "different native" {
-				replacement.ACPSessionID = "foreign"
+				replacement.setACPSessionID("foreign")
 			}
 			if condition == "active replacement" {
 				replacement.dispatchedPromptPending.Store(true)
@@ -80,7 +81,9 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			} else {
 				restored, recoverErr = reconciler.ReconcileAlreadyResumedDelivery(ctx, identity, "native")
 			}
-			if strings.HasSuffix(condition, "dead owner") {
+			shouldRestore := strings.HasSuffix(condition, "dead owner") ||
+				strings.HasSuffix(condition, "missing proof")
+			if shouldRestore {
 				require.NoError(t, recoverErr)
 				require.True(t, restored)
 			} else {
@@ -89,7 +92,7 @@ func TestRestartRecoveryRetiresOnlyProvenDeadLoadedConversation(t *testing.T) {
 			}
 			saved, err := store.GetSubmission(ctx, peer.ID)
 			require.NoError(t, err)
-			require.Equal(t, strings.HasSuffix(condition, "dead owner"), saved.Retired)
+			require.Equal(t, shouldRestore, saved.Retired)
 			require.Equal(t, peer.State, saved.State)
 			current, exists := manager.GetExecutionBySessionID("session")
 			require.True(t, exists)

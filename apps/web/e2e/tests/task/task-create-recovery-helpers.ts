@@ -9,10 +9,15 @@ export const RECOVERY_RETRY = "task-create-recovery-retry";
 export const RECOVERY_CHECK = "task-create-recovery-check";
 export const RECOVERY_OPEN = "task-create-recovery-open";
 export const RECOVERY_CLOSE = "task-create-recovery-close";
+export const RECOVERY_DISCARD = "task-create-recovery-discard";
+export const RECOVERY_DISCARD_CANCEL = "task-create-recovery-discard-cancel";
+export const RECOVERY_DISCARD_CONFIRM = "task-create-recovery-discard-confirm";
 
 export type CapturedCreate = {
   id: string;
   external_id: string;
+  description?: string;
+  attachment_ids?: string[];
   status?: string;
 };
 
@@ -55,21 +60,26 @@ export async function selectRecoveryWorkflow(dialog: Locator, workflowId: string
   await expect(dialog.getByTestId("workflow-selector-popover")).toHaveCount(0);
 }
 
-/** Waits for the dialog's data-driven selectors before the default readiness gate. */
-/** Waits for the standard create dialog's data-backed controls, then the UI. */
-export async function expectStandardCreateReady(dialog: Locator) {
+export async function expectStandardCreateReady(dialog: Locator, mobilePage?: Page) {
   await expect(dialog.getByTestId("agent-profile-selector")).toBeVisible();
   await expect(dialog.getByTestId("executor-profile-selector")).toBeVisible();
-  await expect(dialog.getByTestId("repo-chip-trigger").first()).toContainText("E2E Repo");
+  if (mobilePage) {
+    const manager = dialog.getByTestId("mobile-repository-manager");
+    await expect(manager).toContainText("E2E Repo");
+    await manager.tap();
+    const sheet = mobilePage.getByTestId("mobile-repository-sheet-content");
+    await expect(sheet.getByTestId("repo-chip-trigger").first()).toContainText("E2E Repo");
+    await mobilePage.getByTestId("mobile-repository-done").tap();
+    await expect(sheet).toBeHidden();
+  } else {
+    await expect(dialog.getByTestId("repo-chip-trigger").first()).toContainText("E2E Repo");
+  }
   await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();
 }
 
-export async function expectCreateReady(dialog: Locator) {
+export async function expectCreateReady(dialog: Locator, mobilePage?: Page) {
   await expect(dialog.getByTestId("workflow-selector-trigger")).toBeVisible();
-  await expect(dialog.getByTestId("agent-profile-selector")).toBeVisible();
-  await expect(dialog.getByTestId("executor-profile-selector")).toBeVisible();
-  await expect(dialog.getByTestId("repo-chip-trigger").first()).toContainText("E2E Repo");
-  await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();
+  await expectStandardCreateReady(dialog, mobilePage);
 }
 
 export async function fillRecoveryDraft(
@@ -92,11 +102,22 @@ export async function installLostResponseRoute(page: Page, captured: CapturedCre
       await route.continue();
       return;
     }
-    const body = route.request().postDataJSON() as { external_id?: string };
+    const body = route.request().postDataJSON() as {
+      external_id?: string;
+      description?: string;
+      attachments?: Array<{ attachment_id?: string }>;
+    };
     const upstream = await route.fetch();
     const response = (await upstream.json()) as { id?: string };
     if (response.id && body.external_id) {
-      captured.push({ id: response.id, external_id: body.external_id });
+      captured.push({
+        id: response.id,
+        external_id: body.external_id,
+        description: body.description,
+        attachment_ids: (body.attachments ?? []).flatMap((attachment) =>
+          attachment.attachment_id ? [attachment.attachment_id] : [],
+        ),
+      });
     }
     if (hideNextResponse) {
       hideNextResponse = false;

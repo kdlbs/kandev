@@ -119,7 +119,7 @@ func openTasklessDynamicRepo(
 		t.Fatalf("task repository: %v", err)
 	}
 	ctx := context.Background()
-	for _, id := range []string{"dynamic", "concrete-agent"} {
+	for _, id := range []string{"dynamic", "concrete-agent", "next-agent"} {
 		if _, err := sqlxDB.Exec(
 			`INSERT INTO agents (id, name, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
 			id, id,

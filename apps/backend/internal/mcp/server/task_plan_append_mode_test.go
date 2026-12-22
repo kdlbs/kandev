@@ -69,7 +69,7 @@ func TestUpdateTaskPlanKandev_ToolDescription_CoversAC006(t *testing.T) {
 		assert.Contains(t, desc, "expected_version")
 		assert.Contains(t, desc, "rejected before mutation")
 		assert.Contains(t, desc, "edit_task_plan_kandev")
-		assert.NotContains(t, desc, "silently delete everything else")
+		assert.Contains(t, desc, "A fragment can delete the rest")
 	})
 
 	t.Run("006.3 states the blank-line separator", func(t *testing.T) {
@@ -78,12 +78,11 @@ func TestUpdateTaskPlanKandev_ToolDescription_CoversAC006(t *testing.T) {
 	})
 
 	t.Run("006.4 states append is not idempotent", func(t *testing.T) {
-		assert.Contains(t, desc, "not idempotent")
-		assert.Contains(t, desc, "again")
+		assert.Contains(t, desc, "Each append writes the fragment again")
 	})
 
 	t.Run("006.5 states append does not require reading the plan first", func(t *testing.T) {
-		assert.Contains(t, desc, "do not need to read the plan first")
+		assert.Contains(t, desc, "append without reading the plan first")
 	})
 }
 

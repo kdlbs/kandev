@@ -23,10 +23,15 @@ type UserInputQuestion struct {
 // UserInputRequest identifies one provider question request. Provider thread,
 // turn, and item IDs remain distinct from Kandev session and task IDs.
 type UserInputRequest struct {
-	ThreadID  string
-	TurnID    string
-	ItemID    string
-	Questions []UserInputQuestion
+	ThreadID           string
+	TurnID             string
+	ItemID             string
+	Questions          []UserInputQuestion
+	ScopedCancellation bool // ItemID identifies a single cancellable request.
+	// TurnOwned is set when an active foreground turn already owns any
+	// clarification message created for this request. Agent-started forms
+	// leave it false and require a committed delivery origin before publishing.
+	TurnOwned bool
 }
 
 // UserInputAttachment is one file delivered with a protocol-native answer.

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Export your saved prompts as a portable YAML document and import them into another Kandev install. Existing names are skipped and never overwritten, and an invalid or oversized document is rejected without creating anything."}

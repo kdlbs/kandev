@@ -39,3 +39,33 @@ export type WorkflowAttention = {
   stale: boolean;
   runs: WorkflowAttentionRun[];
 };
+
+/** Display-only CI classification for a task's pull-request indicator. */
+export type PRCIState =
+  | "none"
+  | "failed"
+  | "failed_in_progress"
+  | "approval_required"
+  | "attention"
+  | "in_progress";
+
+/** Display-only classification for one provider head. */
+export type CheckDisplayObservation = {
+  state: "success" | "failure" | "pending" | "unstable" | "";
+  observed_at: string;
+  source?: "selected" | "rollup";
+  has_active_checks?: boolean;
+};
+
+/**
+ * Bounded, head-scoped description of the last selected detailed check
+ * snapshot. `observed` counts every selected record; `skipped` counts only
+ * completed skipped records. Null metadata is unknown, not empty. An explicit
+ * empty `display` state is a known observation and outranks older counts.
+ */
+export type CheckSummary = {
+  head_sha: string;
+  observed: number;
+  skipped: number;
+  display?: CheckDisplayObservation | null;
+};

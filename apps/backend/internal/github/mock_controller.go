@@ -46,6 +46,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 	api.POST("/orgs", c.addOrgs)
 	api.POST("/repos", c.addRepos)
 	api.PUT("/repository-details", c.setRepositoryDetails)
+	api.POST("/repository-details", c.addRepositoryDetails)
 	api.POST("/reviews", c.addReviews)
 	api.POST("/comments", c.addComments)
 	api.POST("/checks", c.addCheckRuns)
@@ -59,6 +60,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 	api.POST("/branches", c.addBranches)
 	api.POST("/repo-files", c.addRepoFiles)
 	api.POST("/task-prs", c.associateTaskPR)
+	api.POST("/task-prs/batch-refresh", c.refreshTaskPRBatch)
 	api.POST("/pr-feedback", c.seedPRFeedback)
 	api.POST("/workflow-runs", c.addWorkflowRuns)
 	api.POST("/workflow-jobs", c.addWorkflowRunJobs)
@@ -393,15 +395,23 @@ func (c *MockController) setUser(ctx *gin.Context) {
 
 func (c *MockController) addPRs(ctx *gin.Context) {
 	var req struct {
-		PRs []PR `json:"prs"`
+		PRs []struct {
+			PR
+			Draft *bool `json:"draft"`
+		} `json:"prs"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
 	for i := range req.PRs {
-		normalizeMockPRHeadRepository(&req.PRs[i])
-		c.mock.AddPR(&req.PRs[i])
+		fixture := &req.PRs[i]
+		if fixture.Draft != nil {
+			fixture.PR.Draft = *fixture.Draft
+			fixture.IsDraftObserved = true
+		}
+		normalizeMockPRHeadRepository(&fixture.PR)
+		c.mock.AddPR(&fixture.PR)
 	}
 	ctx.JSON(http.StatusOK, gin.H{"added": len(req.PRs)})
 }
@@ -452,6 +462,40 @@ func (c *MockController) addRepos(ctx *gin.Context) {
 	}
 	c.mock.AddRepos(req.Org, req.Repos)
 	ctx.JSON(http.StatusOK, gin.H{"added": len(req.Repos)})
+}
+
+func (c *MockController) addRepositoryDetails(ctx *gin.Context) {
+	var req struct {
+		Repositories []struct {
+			FullName      string `json:"full_name"`
+			Owner         string `json:"owner"`
+			Name          string `json:"name"`
+			CloneURL      string `json:"clone_url"`
+			HTMLURL       string `json:"html_url"`
+			DefaultBranch string `json:"default_branch"`
+		} `json:"repositories"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil || len(req.Repositories) == 0 {
+		respondInvalidPayload(ctx)
+		return
+	}
+	for _, repository := range req.Repositories {
+		if strings.TrimSpace(repository.Owner) == "" || strings.TrimSpace(repository.Name) == "" ||
+			!strings.EqualFold(strings.TrimSpace(repository.FullName), repository.Owner+"/"+repository.Name) ||
+			strings.TrimSpace(repository.CloneURL) == "" || strings.TrimSpace(repository.HTMLURL) == "" ||
+			strings.TrimSpace(repository.DefaultBranch) == "" {
+			respondInvalidPayload(ctx)
+			return
+		}
+	}
+	for _, repository := range req.Repositories {
+		c.mock.SetRepositoryDetails(GitHubRepository{
+			FullName: repository.FullName, Owner: repository.Owner, Name: repository.Name,
+			CloneURL: repository.CloneURL, HTMLURL: repository.HTMLURL,
+			DefaultBranch: repository.DefaultBranch,
+		})
+	}
+	ctx.JSON(http.StatusOK, gin.H{"added": len(req.Repositories)})
 }
 
 func (c *MockController) addReviews(ctx *gin.Context) {
@@ -800,6 +844,72 @@ func (c *MockController) associateTaskPR(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, tp)
 }
 
+// refreshTaskPRBatch applies one raw batched rollup observation through the
+// graph conversion and task-PR writer. E2E uses it to replay a later batch on
+// the same head without a live GraphQL provider.
+func (c *MockController) refreshTaskPRBatch(ctx *gin.Context) {
+	var req struct {
+		TaskID              string                   `json:"task_id"`
+		Owner               string                   `json:"owner"`
+		Repo                string                   `json:"repo"`
+		PRNumber            int                      `json:"pr_number"`
+		PRURL               string                   `json:"pr_url"`
+		PRTitle             string                   `json:"pr_title"`
+		HeadBranch          string                   `json:"head_branch"`
+		BaseBranch          string                   `json:"base_branch"`
+		HeadSHA             string                   `json:"head_sha"`
+		RollupState         string                   `json:"rollup_state"`
+		CheckRunCounts      []batchedCheckStateCount `json:"check_run_counts"`
+		StatusContextCounts []batchedCheckStateCount `json:"status_context_counts"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	if c.service == nil || req.TaskID == "" || req.Owner == "" || req.Repo == "" ||
+		req.PRNumber <= 0 || req.HeadSHA == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "task_id, owner, repo, pr_number, head_sha are required"})
+		return
+	}
+	checkRuns, statusContexts := 0, 0
+	for _, count := range req.CheckRunCounts {
+		checkRuns += count.Count
+	}
+	for _, count := range req.StatusContextCounts {
+		statusContexts += count.Count
+	}
+	raw := &batchedPRResult{
+		State: "OPEN", Title: req.PRTitle, URL: req.PRURL,
+		HeadRefName: req.HeadBranch, BaseRefName: req.BaseBranch, HeadRefOid: req.HeadSHA,
+	}
+	raw.Author.Login = "test-user"
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID: req.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{
+				State: req.RollupState,
+				Contexts: &batchedStatusCheckContexts{
+					TotalCount:                 checkRuns + statusContexts,
+					CheckRunCount:              checkRuns,
+					StatusContextCount:         statusContexts,
+					CheckRunCountsByState:      req.CheckRunCounts,
+					StatusContextCountsByState: req.StatusContextCounts,
+				},
+			},
+		},
+	}}
+	status := convertBatchedPRResult(raw, req.Owner, req.Repo, req.PRNumber)
+	if err := c.service.SyncTaskPR(ctx.Request.Context(), req.TaskID, status); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	displayState := ""
+	if status.CheckDisplay != nil {
+		displayState = status.CheckDisplay.State
+	}
+	ctx.JSON(http.StatusOK, gin.H{"checks_state": status.ChecksState, "display_state": displayState})
+}
+
 // buildTaskPRFromRequest copies the required fields from the JSON body into
 // a TaskPR and applies the optional pointer fields when present.
 func buildTaskPRFromRequest(req *associateTaskPRRequest, now time.Time) *TaskPR {
@@ -907,14 +1017,15 @@ func (c *MockController) ensureMockPRForRequest(ctx context.Context, req *associ
 // resolves them via ListCheckRuns.
 func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 	var req struct {
-		Owner        string        `json:"owner"`
-		Repo         string        `json:"repo"`
-		PRNumber     int           `json:"pr_number"`
-		Checks       []CheckRun    `json:"checks"`
-		Reviews      []PRReview    `json:"reviews"`
-		Comments     []PRComment   `json:"comments"`
-		WorkflowRuns []WorkflowRun `json:"workflow_runs"`
-		WorkflowJobs []struct {
+		Owner              string               `json:"owner"`
+		Repo               string               `json:"repo"`
+		PRNumber           int                  `json:"pr_number"`
+		Checks             []CheckRun           `json:"checks"`
+		Reviews            []PRReview           `json:"reviews"`
+		RequestedReviewers *[]RequestedReviewer `json:"requested_reviewers"`
+		Comments           []PRComment          `json:"comments"`
+		WorkflowRuns       []WorkflowRun        `json:"workflow_runs"`
+		WorkflowJobs       []struct {
 			RunID      int64         `json:"run_id"`
 			RunAttempt int           `json:"run_attempt"`
 			Jobs       []WorkflowJob `json:"jobs"`
@@ -943,11 +1054,13 @@ func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 			UpdatedAt: time.Now().UTC(),
 		})
 	}
-	// Replace prior seeded checks/reviews/comments so a follow-up call gives
-	// deterministic state; helpful for tests that drive a "then a check
-	// finishes" transition.
+	// Replace seeded feedback so follow-up calls give deterministic state.
+	// Requested reviewers change only when the fixture includes that field.
 	c.mock.ReplaceCheckRuns(req.Owner, req.Repo, headSHA, req.Checks)
 	c.mock.ReplaceReviews(req.Owner, req.Repo, req.PRNumber, req.Reviews)
+	if req.RequestedReviewers != nil {
+		c.mock.ReplaceRequestedReviewers(req.Owner, req.Repo, req.PRNumber, *req.RequestedReviewers)
+	}
 	c.mock.ReplaceComments(req.Owner, req.Repo, req.PRNumber, req.Comments)
 	for i := range req.WorkflowRuns {
 		if req.WorkflowRuns[i].HeadSHA == "" {
@@ -968,11 +1081,15 @@ func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 	if c.service != nil {
 		c.service.ClearPRCaches()
 	}
-	ctx.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"checks":   len(req.Checks),
 		"reviews":  len(req.Reviews),
 		"comments": len(req.Comments),
-	})
+	}
+	if req.RequestedReviewers != nil {
+		response["requested_reviewers"] = len(*req.RequestedReviewers)
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 func (c *MockController) addWorkflowRuns(ctx *gin.Context) {

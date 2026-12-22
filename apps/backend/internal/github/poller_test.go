@@ -827,7 +827,7 @@ func TestTryBatchedPRWatchCheck_NumberedWatch_AppliesStatus(t *testing.T) {
 					"headRefName": "feat", "baseRefName": "main", "headRefOid": "abc",
 					"author": {"login": "alice"},
 					"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z",
-					"reviews": {"nodes": [{"state": "APPROVED", "author": {"login": "bob"}, "submittedAt": "2026-01-02T00:00:00Z"}]},
+					"reviews": {"totalCount": 1, "nodes": [{"state": "APPROVED", "author": {"login": "bob"}, "submittedAt": "2026-01-02T00:00:00Z"}], "pageInfo": {"hasPreviousPage": false}},
 					"reviewRequests": {"totalCount": 0},
 					"commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}
 				}

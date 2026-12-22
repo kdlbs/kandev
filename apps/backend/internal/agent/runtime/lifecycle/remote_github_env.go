@@ -19,6 +19,7 @@ var managedGitCredentialBrokerEnvKeys = []string{
 	githubauth.CredentialOwnerEnv,
 	githubauth.CredentialRepoEnv,
 	githubauth.CredentialHostEnv,
+	githubauth.CredentialProtocolEnv,
 	githubauth.CredentialScopesEnv,
 	"GIT_TERMINAL_PROMPT",
 }

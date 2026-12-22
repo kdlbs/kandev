@@ -30,6 +30,17 @@ var validPriorities = map[string]struct{}{
 	"low":      {},
 }
 
+const postCommitSideEffectTimeout = 5 * time.Second
+
+// detachedPostCommitContext keeps committed state side effects ordered even
+// when the request is cancelled immediately after the database commit.
+func detachedPostCommitContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), postCommitSideEffectTimeout)
+}
+
 // UpdateTaskPriority sets the priority field. Validates the value against
 // the four-value enum; rejects anything else.
 func (s *DashboardService) UpdateTaskPriority(ctx context.Context, taskID, priority string) error {
@@ -127,6 +138,10 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if parentID != "" && parentID == taskID {
 		return fmt.Errorf("task cannot be its own parent")
 	}
+	previousParentID := ""
+	if task, err := s.repo.GetTaskByID(ctx, taskID); err == nil && task != nil {
+		previousParentID = task.ParentID
+	}
 	if parentID == "" {
 		if s.taskDetacher == nil {
 			return errors.New("task detacher is not configured")
@@ -134,6 +149,9 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 		if _, err := s.taskDetacher.DetachTask(ctx, taskID); err != nil {
 			return err
 		}
+		s.publishTaskUpdated(ctx, taskID,
+			[]string{"parent_id", "metadata"},
+			map[string]any{"parent_id": "", "previous_parent_id": previousParentID})
 		return nil
 	}
 	// Fail fast on a missing parent. The repository rechecks existence under
@@ -148,8 +166,15 @@ func (s *DashboardService) UpdateTaskParentID(ctx context.Context, taskID, paren
 	if err := s.repo.UpdateTaskParentID(ctx, taskID, parentID); err != nil {
 		return err
 	}
-	s.publishTaskUpdated(ctx, taskID, []string{"parent_id", "metadata"})
+	s.publishTaskUpdated(ctx, taskID,
+		[]string{"parent_id", "metadata"},
+		map[string]any{"parent_id": parentID, "previous_parent_id": previousParentID})
 	return nil
+}
+
+// PublishTaskEdit refreshes the Office card after the task service commits an edit.
+func (s *DashboardService) PublishTaskEdit(ctx context.Context, id string, fields ...string) {
+	s.publishTaskUpdated(ctx, id, fields)
 }
 
 // fieldBlockers is the canonical "fields" entry on OfficeTaskUpdated for a
@@ -564,6 +589,16 @@ func (s *DashboardService) ListTaskParticipants(ctx context.Context, taskID, rol
 	return s.repo.ListTaskParticipants(ctx, taskID, role)
 }
 
+// TaskRequiresHumanApproval reports the create-time human approval snapshot
+// stored on the task.
+func (s *DashboardService) TaskRequiresHumanApproval(ctx context.Context, taskID string) (bool, error) {
+	metadata, err := s.repo.GetTaskMetadata(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return taskRequiresHumanApproval(metadata), nil
+}
+
 // ListAllTaskParticipants returns every participant for a task. Used by
 // the task DTO to surface reviewers + approvers in one query.
 func (s *DashboardService) ListAllTaskParticipants(ctx context.Context, taskID string) ([]sqlite.Participant, error) {
@@ -582,10 +617,6 @@ type TaskStatusUpdateRequest struct {
 	// ResumeIntent=true is an explicit "pick this up again" with required
 	// follow-up comment. Forces task_reopened_via_comment.
 	ResumeIntent bool
-	// SuppressStatusActivity is used by the orchestrator when it will publish
-	// the canonical task.state_changed event that owns the activity row. Gate
-	// redirects still log here because they do not publish that event.
-	SuppressStatusActivity bool
 	// Automatic terminal writes must not overwrite a later business-state change.
 	ExpectedCurrentState   string
 	ExpectedWorkflowStepID string
@@ -621,10 +652,8 @@ func (s *DashboardService) UpdateTaskStatus(ctx context.Context, req TaskStatusU
 	if s.taskStateWriter == nil {
 		return errors.New("task status writer is not configured")
 	}
-
-	preStatus := ""
-	if exec, err := s.repo.GetTaskExecutionFields(ctx, req.TaskID); err == nil && exec != nil {
-		preStatus = exec.State
+	if s.taskStateChangeEvents == nil {
+		return errors.New("task state change publisher is not configured")
 	}
 
 	expectedStepID := ""
@@ -634,18 +663,23 @@ func (s *DashboardService) UpdateTaskStatus(ctx context.Context, req TaskStatusU
 		return gateErr
 	}
 
-	if err := s.persistTaskStatus(ctx, req, dbState, expectedStepID); err != nil {
+	change, err := s.persistTaskStatus(ctx, req, dbState, expectedStepID)
+	if err != nil {
 		return err
 	}
 
-	commentID := s.maybeCreateStatusComment(ctx, req)
-	if !req.SuppressStatusActivity || pendingErr != nil {
-		s.logTaskStatusChangeActivity(ctx, req)
+	postCommitCtx, cancelPostCommit := detachedPostCommitContext(ctx)
+	defer cancelPostCommit()
+	commentID := s.maybeCreateStatusComment(postCommitCtx, req)
+	if change.Changed {
+		s.logTaskStatusChangeActivity(postCommitCtx, req)
+		s.taskStateChangeEvents.PublishCommittedTaskStateChange(postCommitCtx, change, true)
 	}
-	s.publishTaskStatusChanged(ctx, req)
-	s.publishCanonicalTaskUpdated(ctx, req.TaskID)
-	s.runReactivityForStatus(ctx, req, commentID, preStatus)
-	s.maybeSupersedeOnRework(ctx, req.TaskID, preStatus, dbState)
+	s.publishTaskStatusChanged(postCommitCtx, req)
+	s.publishCanonicalTaskUpdated(postCommitCtx, req.TaskID)
+	preStatus := string(change.OldState)
+	s.runReactivityForStatus(postCommitCtx, req, commentID, preStatus)
+	s.maybeSupersedeOnRework(postCommitCtx, req.TaskID, preStatus, dbState)
 
 	return gateErr
 }
@@ -708,8 +742,8 @@ func (s *DashboardService) logTaskStatusChangeActivity(ctx context.Context, req 
 // through to the approver check exactly like a terminal-step task rather
 // than being redirected forever.
 //
-// The step-position check fails CLOSED, but a lookup error is not the same
-// as a confirmed non-terminal step: it aborts the whole update (a plain,
+// The final-step check fails CLOSED, but a lookup error is not the same
+// as a confirmed non-final step: it aborts the whole update (a plain,
 // non-ApprovalsPendingError error, leaving dbState/apiStatus untouched) so
 // the caller persists nothing rather than writing a redirect it cannot
 // justify. Only a successful read reporting "not terminal" persists the
@@ -725,17 +759,20 @@ func (s *DashboardService) applyApprovalGate(
 		return fmt.Errorf("approval gate: resolve task workflow step: %w", err)
 	}
 	*expectedStepID = currentStepID
-	terminal, hasStep, err := s.repo.IsTaskWorkflowStepTerminal(ctx, taskID)
+	final, hasStep, err := s.repo.IsTaskOnFinalStep(ctx, taskID)
 	if err != nil {
 		return fmt.Errorf("approval gate: resolve workflow step: %w", err)
 	}
-	if hasStep && !terminal {
+	if hasStep && !final {
 		*dbState = stateInReview
 		*apiStatus = statusInReviewLowercase
 		return &ApprovalsPendingError{Reason: ApprovalGateReasonWorkflowStep}
 	}
 	pending, err := s.pendingApprovers(ctx, taskID)
-	if err != nil || len(pending) == 0 {
+	if err != nil {
+		return fmt.Errorf("approval gate: read pending approvers: %w", err)
+	}
+	if len(pending) == 0 {
 		return nil
 	}
 	*dbState = stateInReview
@@ -1092,7 +1129,9 @@ func (s *DashboardService) terminateSessionUnlessRetained(
 // publishTaskUpdated emits an OfficeTaskUpdated event listing the fields
 // that changed. Frontend subscribers re-fetch the task DTO. Silently
 // skipped when no event bus is configured.
-func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string, fields []string) {
+func (s *DashboardService) publishTaskUpdated(
+	ctx context.Context, taskID string, fields []string, extra ...map[string]any,
+) {
 	if s.eb == nil || len(fields) == 0 {
 		return
 	}
@@ -1106,6 +1145,11 @@ func (s *DashboardService) publishTaskUpdated(ctx context.Context, taskID string
 		"task_id":      taskID,
 		"workspace_id": wsID,
 		"fields":       fields,
+	}
+	for _, values := range extra {
+		for key, value := range values {
+			data[key] = value
+		}
 	}
 	event := bus.NewEvent(events.OfficeTaskUpdated, "office-dashboard", data)
 	if err := s.eb.Publish(ctx, events.OfficeTaskUpdated, event); err != nil {
@@ -1175,10 +1219,12 @@ func (s *DashboardService) runReactivityForComment(
 		ActorID:   comment.AuthorID,
 		ActorType: comment.AuthorType,
 		Comment: &TaskReactivityComment{
-			ID:         comment.ID,
-			Body:       comment.Body,
-			AuthorType: comment.AuthorType,
-			AuthorID:   comment.AuthorID,
+			ID:                   comment.ID,
+			Body:                 comment.Body,
+			AuthorType:           comment.AuthorType,
+			AuthorID:             comment.AuthorID,
+			TargetAgentProfileID: comment.TargetAgentProfileID,
+			TargetSessionID:      comment.TargetSessionID,
 		},
 		SkipAssigneeCommentWake: skipAssigneeWake,
 	}
@@ -1250,8 +1296,10 @@ type handledWorkflowEngineDispatcher interface {
 
 func (s *DashboardService) dispatchCommentEngineTriggerOnce(ctx context.Context, comment *models.TaskComment) (bool, error) {
 	payload := engine.OnCommentPayload{
-		CommentID: comment.ID,
-		AuthorID:  comment.AuthorID,
+		CommentID:            comment.ID,
+		AuthorID:             comment.AuthorID,
+		TargetAgentProfileID: comment.TargetAgentProfileID,
+		TargetSessionID:      comment.TargetSessionID,
 	}
 	opID := commentkeys.TaskComment(comment.ID)
 	if dispatcher, ok := s.engineDispatcher.(handledWorkflowEngineDispatcher); ok {
@@ -1279,10 +1327,12 @@ func (s *DashboardService) publishCommentCreated(
 		return
 	}
 	data := map[string]string{
-		"task_id":     comment.TaskID,
-		"comment_id":  comment.ID,
-		"author_type": comment.AuthorType,
-		"author_id":   comment.AuthorID,
+		"task_id":                 comment.TaskID,
+		"comment_id":              comment.ID,
+		"author_type":             comment.AuthorType,
+		"author_id":               comment.AuthorID,
+		"target_agent_profile_id": comment.TargetAgentProfileID,
+		"target_session_id":       comment.TargetSessionID,
 	}
 	if dispatch.handled {
 		data["engine_dispatched"] = commentkeys.EngineDispatchedValue

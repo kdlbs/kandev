@@ -43,7 +43,12 @@ var controlUnauthenticatedRoutes = []string{
 // are reachable without the bearer token (NewServer's exempt list). The MCP
 // paths, including the per-package ones, serve the agent subprocess, which
 // does not hold the token.
-var instanceUnauthenticatedPaths = builtinMCPExemptPaths(nil)
+var instanceUnauthenticatedPaths = append(builtinMCPExemptPaths(&config.InstanceConfig{}),
+	// Guarded by the generation's own bearer secret instead of the instance
+	// token; an unknown binding answers 404.
+	"/mcp/generations/:bindingID",
+	"/mcp/generations/:bindingID/*packagePath",
+)
 
 // launchRecorder replaces the executables an unexpected launch would reach with
 // shims that record their name and arguments and exit nonzero. Names that

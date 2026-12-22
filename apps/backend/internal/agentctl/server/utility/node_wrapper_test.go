@@ -160,7 +160,7 @@ func TestNodeWrapperRequiredButMissingRefusesEverySeam(t *testing.T) {
 func TestNoNodeWrapperLeavesACPLaunchUnchanged(t *testing.T) {
 	f := newNodeUtilityFixture(t)
 	cfg := f.cfg("mock-agent")
-	argv, err := prepareACPLaunch(cfg, "mock-agent", []string{"mock-agent", "--acp"}, nil)
+	argv, err := prepareACPLaunch(cfg, "", "mock-agent", []string{"mock-agent", "--acp"}, nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{"mock-agent", "--acp"}, argv)
 }

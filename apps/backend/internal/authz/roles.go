@@ -30,6 +30,7 @@ type WorkspaceRole string
 
 const (
 	WorkspaceRoleOwner        WorkspaceRole = "owner"
+	WorkspaceRoleMaintainer   WorkspaceRole = "maintainer"
 	WorkspaceRoleCollaborator WorkspaceRole = "collaborator"
 	WorkspaceRoleViewer       WorkspaceRole = "viewer"
 	// WorkspaceRoleNone means the workspace is unreachable.
@@ -56,6 +57,8 @@ func NormalizeWorkspaceRole(value string) WorkspaceRole {
 	switch WorkspaceRole(value) {
 	case WorkspaceRoleOwner:
 		return WorkspaceRoleOwner
+	case WorkspaceRoleMaintainer:
+		return WorkspaceRoleMaintainer
 	case WorkspaceRoleCollaborator:
 		return WorkspaceRoleCollaborator
 	case WorkspaceRoleViewer:
@@ -68,7 +71,7 @@ func NormalizeWorkspaceRole(value string) WorkspaceRole {
 // IsAssignableWorkspaceRole reports whether a role may be set through the
 // member API. Owner is reached by transfer, not by assignment.
 func IsAssignableWorkspaceRole(role WorkspaceRole) bool {
-	return role == WorkspaceRoleCollaborator || role == WorkspaceRoleViewer
+	return role == WorkspaceRoleMaintainer || role == WorkspaceRoleCollaborator || role == WorkspaceRoleViewer
 }
 
 // orgRoleScopes maps an org role to the org scopes it grants.
@@ -85,9 +88,13 @@ var orgRoleScopes = map[OrgRole]Set{
 // worktree is not, so reading a transcript must never imply a shell.
 var workspaceRoleScopes = map[WorkspaceRole]Set{
 	WorkspaceRoleOwner: NewSet(
-		ScopeWorkspaceRead, ScopeWorkspaceManage, ScopeTaskWrite,
+		ScopeWorkspaceRead, ScopeWorkspaceManage, ScopeWorkspaceConfigure, ScopeTeamConfigManage, ScopeTaskWrite,
 		ScopeSessionPrompt, ScopeSessionControl, ScopeSessionExec,
 		ScopeRepositoryManage, ScopeSecretManage, ScopeMemberManage,
+	),
+	WorkspaceRoleMaintainer: NewSet(
+		ScopeWorkspaceRead, ScopeTaskWrite, ScopeSessionPrompt, ScopeSessionControl, ScopeSessionExec,
+		ScopeRepositoryManage, ScopeWorkspaceConfigure, ScopeTeamConfigManage,
 	),
 	WorkspaceRoleCollaborator: NewSet(
 		ScopeWorkspaceRead, ScopeTaskWrite,
@@ -122,12 +129,18 @@ func copySet(src Set) Set {
 	return out
 }
 
+// WorkspaceRoleRank exposes the canonical workspace-role ordering for
+// projections outside this package that must combine sources before collapsing.
+func WorkspaceRoleRank(role WorkspaceRole) int { return workspaceRoleRank(role) }
+
 // workspaceRoleRank orders the workspace roles so they can be combined by
 // maximum. The zero value is the weakest, so an unknown role never outranks a
 // real one.
 func workspaceRoleRank(role WorkspaceRole) int {
 	switch role {
 	case WorkspaceRoleOwner:
+		return 4
+	case WorkspaceRoleMaintainer:
 		return 3
 	case WorkspaceRoleCollaborator:
 		return 2

@@ -1,4 +1,4 @@
-import { type Locator, type Page, expect } from "@playwright/test";
+import { type Locator, type Page, errors, expect } from "@playwright/test";
 import { FileTreePage } from "./file-tree-page";
 import { NewSessionDialogPage } from "./new-session-dialog-page";
 import { ChangeWorkflowPage } from "./change-workflow-page";
@@ -53,7 +53,7 @@ export class SessionPage {
     return this.page.getByTestId("mobile-task-picker-trigger");
   }
   get mobilePanels() {
-    return this.page.getByTestId("mobile-session-nav-panels");
+    return this.page.getByTestId("mobile-task-views-trigger");
   }
   get mobilePortForwardingOpen() {
     return this.page.getByTestId("mobile-port-forwarding-open");
@@ -264,9 +264,9 @@ export class SessionPage {
 
       const resumeButton = this.recoveryResumeButton();
       if (await resumeButton.isVisible()) {
-        if (await resumeButton.isEnabled()) {
-          await resumeButton.click();
-        }
+        await resumeButton.click({ timeout: pollSlice }).catch((error: unknown) => {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        });
         await resumeButton.waitFor({ state: "hidden", timeout: pollSlice }).catch(() => undefined);
         continue;
       }
@@ -411,6 +411,7 @@ export class SessionPage {
     stepId: string,
   ): Promise<void> {
     await this.openSidebarTaskContextMenu(title);
+    await this.page.getByTestId("task-context-move-to").hover();
     await this.page.getByTestId("task-context-change-workflow").click();
     const changeWorkflow = new ChangeWorkflowPage(this.page);
     await changeWorkflow.form.waitFor({ state: "visible" });
@@ -457,11 +458,18 @@ export class SessionPage {
       .filter({ has: this.page.getByTestId(testId) });
   }
 
-  /** Foreground or detached-background working status indicator. */
-  agentStatus(): Locator {
-    return this.page.getByRole("status", {
-      name: /Agent is (starting|running)|Background work is running/,
-    });
+  /** Active work indicator, shown on the current activity or during a quiet gap. */
+  agentStatus(scope: Page | Locator = this.page): Locator {
+    return scope
+      .getByRole("status", {
+        name: /Working|Agent is (starting|running)|Background work is running/,
+      })
+      .or(scope.getByTestId("activity-active-indicator"));
+  }
+
+  /** Status announcement for detached background work. */
+  backgroundWorkStatus(): Locator {
+    return this.page.getByRole("status", { name: "Background work is running" });
   }
 
   /** Divider that appears after the "New session started" status message is rendered. */
@@ -679,15 +687,20 @@ export class SessionPage {
     return this.chat.getByTestId("permission-approve");
   }
 
-  /** Kandev-MCP-only "Approve" buttons (excludes the generic ToolCallMessage
-   *  fallback row that may briefly duplicate the same pending_id). */
-  kandevPermissionApproveButtons(): Locator {
-    return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
-  }
-
-  /** Reset context button in the chat input toolbar. */
+  /** Reset Context button in the chat input toolbar. */
   resetContextButton(): Locator {
     return this.page.getByTestId("reset-context-button");
+  }
+
+  /** Reveal Reset Context in the active desktop chat toolbar. */
+  async showResetContextButton(): Promise<Locator> {
+    const toolbar = this.activeChat().getByTestId("chat-input-toolbar");
+    const reset = toolbar.getByTestId("reset-context-button");
+    const expand = toolbar.locator('[data-testid="toolbar-overflow-menu"][aria-expanded="false"]');
+    await expect(reset.or(expand).first()).toBeVisible();
+    if (!(await reset.isVisible())) await expand.click();
+    await expect(reset).toBeVisible();
+    return reset;
   }
 
   /** Confirm button in the reset context alert dialog. */
@@ -790,11 +803,20 @@ export class SessionPage {
       await expect(discardCheckbox).toHaveCount(0);
     }
     await expect(confirmButton).toBeEnabled();
+    const deletion =
+      options.waitForCompletion === false
+        ? null
+        : this.page.waitForResponse(
+            (response) =>
+              response.request().method() === "DELETE" &&
+              /\/api\/v1\/tasks\/[^/]+$/.test(new URL(response.url()).pathname),
+            { timeout: 15_000 },
+          );
     await confirmButton.click();
-    if (options.waitForCompletion !== false) {
-      await expect(
-        this.page.getByTestId("toast-message").filter({ hasText: "Deleted 1 task." }),
-      ).toBeVisible({ timeout: 15_000 });
+    if (deletion) {
+      const response = await deletion;
+      expect(response.ok()).toBe(true);
+      await expect(this.sidebarTaskItem(title)).toHaveCount(0, { timeout: 15_000 });
     }
   }
 
@@ -853,6 +875,11 @@ export class SessionPage {
     return this.page.getByTestId("pr-topbar-button");
   }
 
+  /** Sidebar PR status glyph for this task. */
+  prTaskIcon(taskId: string): Locator {
+    return this.page.getByTestId("app-sidebar").getByTestId(`pr-task-icon-${taskId}`);
+  }
+
   /** PR detail panel content when a linked GitHub pull request is selected. */
   prDetailPanel(): Locator {
     return this.page.getByTestId("pr-detail-panel");
@@ -906,6 +933,11 @@ export class SessionPage {
   /** PRCIPopover body when rendered inside the mobile chip drawer. */
   prStatusChipPopoverInner(): Locator {
     return this.prStatusChipDrawer().getByTestId("pr-topbar-popover-inner");
+  }
+
+  /** Open-PR link in the mobile chip drawer header. */
+  prStatusChipDrawerPRLink(): Locator {
+    return this.prStatusChipDrawer().getByTestId("pr-popover-pr-link");
   }
 
   /** Tap the chip and wait for the mobile drawer to be visible. */
@@ -962,18 +994,26 @@ export class SessionPage {
 
   /** Multi-PR aggregate popover content (segmented tabs + selected PR's CI). */
   prTopbarPopoverAggregate(): Locator {
-    return this.page.getByTestId("pr-multi-popover");
+    return this.page.locator("[data-testid='pr-multi-popover']:visible").last();
   }
 
-  /** A single PR tab inside the multi-PR aggregate popover, by owner + repo + PR number. */
+  /** Tabs container inside the currently visible multi-PR popover. */
+  prMultiPopoverTabs(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-multi-popover-tabs");
+  }
+
+  /** A PR tab inside the visible multi-PR popover, by owner + repo + number. */
   prMultiPopoverTab(owner: string, repo: string, prNumber: number): Locator {
-    return this.page.getByTestId(`pr-popover-tab-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-tab-${owner}-${repo}-${prNumber}`,
+    );
   }
 
-  /** Unlink control for one PR association in the multi-PR popover. */
+  /** Header unlink control for the selected PR in the multi-PR popover. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    const activePopover = this.page.locator("[data-testid='pr-multi-popover']:visible").last();
-    return activePopover.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
+    );
   }
 
   /**
@@ -1423,7 +1463,15 @@ export class SessionPage {
    * than a real bug.
    */
   async togglePlanMode() {
-    const btn = this.activeChat().getByTestId("plan-mode-toggle-button");
+    const chat = this.activeChat();
+    const more = chat.getByTestId("phone-composer-more");
+    const inline = chat.getByTestId("plan-mode-toggle-button");
+    await expect(more.or(inline)).toBeVisible({ timeout: 10000 });
+    const phone = await more.isVisible();
+    if (phone) await more.click();
+    const btn = phone
+      ? this.page.getByRole("dialog").getByTestId("plan-mode-toggle-button")
+      : inline;
     await expect(btn).toBeVisible({ timeout: 10_000 });
     await expect(btn).toHaveAttribute("data-plan-available", "true", { timeout: 10_000 });
     await btn.click();
@@ -1438,6 +1486,11 @@ export class SessionPage {
     await this.activePanel("terminal-panel")
       .getByTestId("passthrough-loading")
       .waitFor({ state: "hidden", timeout });
+  }
+
+  /** Buffer text of the active shell terminal panel. */
+  async readTerminalBuffer(): Promise<string> {
+    return this.readXtermBuffer("terminal-panel");
   }
 
   /** Wait for the active shell to emit its initial prompt before sending input. */
@@ -1515,6 +1568,15 @@ export class SessionPage {
    * compact disclosure instead of rendering every step in the top bar.
    */
   async moveToWorkflowStep(step: { id: string; name: string }): Promise<void> {
+    const touchLayout = (this.page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 640;
+    if (touchLayout) {
+      const nextStepButton = this.page.getByTestId("proceed-next-step");
+      if (await nextStepButton.isVisible()) {
+        await expect(nextStepButton).toContainText(step.name);
+        await nextStepButton.tap();
+        return;
+      }
+    }
     const fullStep = this.page
       .locator(`[data-testid=${JSON.stringify(`workflow-step-${step.name}`)}]:visible`)
       .first();
@@ -1538,18 +1600,25 @@ export class SessionPage {
       .toBe(true);
 
     if (presentation === "full") {
-      await fullStep.hover();
-      await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      if (touchLayout) {
+        await fullStep.tap();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).tap();
+      } else {
+        await fullStep.hover();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      }
       return;
     }
 
     await expect(async () => {
       const moveButton = this.page.getByTestId(`workflow-step-disclosure-move-${step.id}`);
       if (!(await moveButton.isVisible())) {
-        await compactStepper.click();
+        if (touchLayout) await compactStepper.tap();
+        else await compactStepper.click();
       }
       await expect(moveButton).toBeVisible({ timeout: 3_000 });
-      await moveButton.click({ timeout: 3_000 });
+      if (touchLayout) await moveButton.tap({ timeout: 3_000 });
+      else await moveButton.click({ timeout: 3_000 });
     }).toPass({
       timeout: 15_000,
       intervals: [100, 250, 500],
@@ -1688,7 +1757,12 @@ export class SessionPage {
   /** Open a blank built-in Browser panel from the dockview + menu. */
   async addBrowserPanel(): Promise<void> {
     await this.addPanelButton().click();
-    await this.page.getByRole("menuitem", { name: "Browser", exact: true }).click();
+    const item = this.page.getByRole("menuitem", { name: "Browser", exact: true });
+    await item.click();
+    // Wait for the menu's close autofocus before editing the new panel's URL.
+    // Otherwise that late focus return can send Enter back to the + trigger.
+    await expect(item).toHaveCount(0);
+    await expect(this.addPanelButton()).toBeFocused();
   }
 
   /** "New Session" menu item in the dockview + dropdown. */
@@ -1766,7 +1840,10 @@ export class SessionPage {
   /** Open the New Agent dialog from the phone session controls. */
   async openMobileNewSessionDialog(): Promise<void> {
     await this.page.getByTestId("mobile-sessions-pill").tap();
-    await this.page.getByTestId("mobile-launch-session").tap();
+    const launchButton = this.page.getByTestId("mobile-launch-session");
+    await expect(launchButton).toBeVisible();
+    await launchButton.tap();
+    await expect(this.page.getByTestId("task-description-input")).toBeVisible();
   }
 
   /** Session tab in dockview by session label (e.g., "Session 1", "Session 2"). */

@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
+	authstore "github.com/kandev/kandev/internal/auth/store"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
@@ -20,6 +23,7 @@ import (
 	notificationservice "github.com/kandev/kandev/internal/notifications/service"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/org"
+	"github.com/kandev/kandev/internal/plugins"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -56,6 +60,79 @@ func (b pluginSSOBridge) LoginExternal(c *gin.Context, provider, subject, email,
 	return nil
 }
 
+type pluginSSOV2Adapter struct{ plugins *plugins.Service }
+
+func (a pluginSSOV2Adapter) Resolve(
+	ctx context.Context, binding authstore.SSOProviderBinding, redirectURI string,
+) (auth.SSOV2BindingSnapshot, error) {
+	candidate := plugins.SSOV2Binding{
+		PluginID: binding.PluginID, PackageDigest: binding.PackageDigest,
+		ConfigSHA256: binding.ConfigSHA256, ApprovedDigest: binding.ApprovedDigest,
+		Binding: binding.ID, Revision: uint64(binding.Revision), Issuer: binding.Issuer,
+		Endpoint: binding.AuthorizationEndpoint, ClientID: binding.ClientID,
+		RedirectURI: redirectURI, GroupClaim: binding.GroupClaim,
+	}
+	resolved, err := a.plugins.ResolveSSOV2Runtime(ctx, candidate)
+	if err != nil {
+		return auth.SSOV2BindingSnapshot{}, err
+	}
+	return auth.SSOV2BindingSnapshot{
+		PluginID: resolved.PluginID, PackageDigest: resolved.PackageDigest,
+		ConfigSHA256: resolved.ConfigSHA256, ApprovedDigest: resolved.ApprovedDigest,
+		RuntimeGeneration: resolved.RuntimeGeneration, BindingID: resolved.Binding,
+		Revision: int64(resolved.Revision), Issuer: resolved.Issuer, Endpoint: resolved.Endpoint,
+		ClientID: resolved.ClientID, RedirectURI: resolved.RedirectURI, GroupClaim: resolved.GroupClaim,
+	}, nil
+}
+
+func (a pluginSSOV2Adapter) Start(
+	ctx context.Context, binding auth.SSOV2BindingSnapshot, attemptID, state, nonce string,
+) (string, error) {
+	location, err := a.plugins.StartSSOV2(ctx, plugins.SSOV2Attempt{
+		Binding: pluginBindingFromAuth(binding), ID: attemptID, State: state, Nonce: nonce,
+	})
+	return location, err
+}
+
+func (a pluginSSOV2Adapter) Finish(
+	ctx context.Context, binding auth.SSOV2BindingSnapshot, attemptID, state, nonce, code string,
+) (auth.SSOV2Assertion, error) {
+	identity, err := a.plugins.FinishSSOV2(ctx, plugins.SSOV2Attempt{
+		Binding: pluginBindingFromAuth(binding), ID: attemptID, State: state, Nonce: nonce,
+	}, code)
+	if err != nil {
+		return auth.SSOV2Assertion{}, err
+	}
+	return auth.SSOV2Assertion{
+		Issuer: identity.Issuer, Subject: identity.Subject, Email: identity.Email,
+		EmailVerified: identity.EmailVerified, DisplayName: identity.DisplayName, Groups: identity.Groups,
+	}, nil
+}
+
+func (a pluginSSOV2Adapter) Pin(ctx context.Context, binding auth.SSOV2BindingSnapshot) (func(), error) {
+	return a.plugins.PinSSOV2Binding(ctx, pluginBindingFromAuth(binding))
+}
+
+func pluginBindingFromAuth(binding auth.SSOV2BindingSnapshot) plugins.SSOV2Binding {
+	return plugins.SSOV2Binding{
+		PluginID: binding.PluginID, PackageDigest: binding.PackageDigest,
+		ConfigSHA256: binding.ConfigSHA256, ApprovedDigest: binding.ApprovedDigest,
+		RuntimeGeneration: binding.RuntimeGeneration, Binding: binding.BindingID,
+		Revision: uint64(binding.Revision), Issuer: binding.Issuer, Endpoint: binding.Endpoint,
+		ClientID: binding.ClientID, RedirectURI: binding.RedirectURI, GroupClaim: binding.GroupClaim,
+	}
+}
+
+func authBindingFromPlugin(binding plugins.SSOV2Binding) auth.SSOV2BindingSnapshot {
+	return auth.SSOV2BindingSnapshot{
+		PluginID: binding.PluginID, PackageDigest: binding.PackageDigest,
+		ConfigSHA256: binding.ConfigSHA256, ApprovedDigest: binding.ApprovedDigest,
+		RuntimeGeneration: binding.RuntimeGeneration, BindingID: binding.Binding,
+		Revision: int64(binding.Revision), Issuer: binding.Issuer, Endpoint: binding.Endpoint,
+		ClientID: binding.ClientID, RedirectURI: binding.RedirectURI, GroupClaim: binding.GroupClaim,
+	}
+}
+
 // provideAuthService wires the opt-in authentication service. Whether auth is
 // enforced is read from cfg.Features.Auth (the `features.auth` runtime flag,
 // already resolved at startup); credentials come from the auth store, accounts
@@ -68,6 +145,9 @@ func provideAuthService(
 	repos *Repositories,
 	log *logger.Logger,
 ) (*auth.Service, error) {
+	if err := validateProductionSSOMode(ctx, repos.Auth); err != nil {
+		return nil, err
+	}
 	backfills := []auth.BackfillFunc{
 		// Pre-auth workspaces (owner_id='') become the admin's at setup.
 		repos.Task.ClaimUnownedWorkspaces,
@@ -85,13 +165,29 @@ func provideAuthService(
 	}); ok {
 		backfills = append(backfills, claimer.ClaimUnowned)
 	}
-	return auth.NewService(ctx, auth.Deps{
+	service, err := auth.NewService(ctx, auth.Deps{
 		Cfg:       cfg,
 		Store:     repos.Auth,
 		Users:     repos.UserAccounts,
 		Backfills: backfills,
 		Log:       log,
 	})
+	if err != nil {
+		return nil, err
+	}
+	service.SetSSOTenantGuard(org.ActiveInAuthTransaction)
+	return service, nil
+}
+
+func validateProductionSSOMode(ctx context.Context, authStore *authstore.Store) error {
+	mode, err := authStore.GetSSOMode(ctx)
+	if err != nil {
+		return fmt.Errorf("read durable auth SSO mode: %w", err)
+	}
+	if mode != authstore.SSOModeLegacy {
+		return fmt.Errorf("unsupported production auth SSO mode %q", mode)
+	}
+	return nil
 }
 
 // notificationAuthEnforced tells the notification service whether more than
@@ -110,7 +206,12 @@ func notificationAuthEnforced(authSvc *auth.Service) notificationservice.AuthEnf
 func gatewayAuthPolicy(
 	authSvc *auth.Service, taskSvc *taskservice.Service, taskRepo *sqliterepo.Repository, officeRepo *officesqlite.Repository,
 ) gateways.AuthPolicy {
+	var chatWorkspace func(context.Context, string, bool) (string, error)
+	if officeRepo != nil {
+		chatWorkspace = cachedChatWorkspace(officeRepo.AgentChatWorkspace)
+	}
 	return gateways.AuthPolicy{
+		OfficeChatWorkspace:   chatWorkspace,
 		ExecutorConfiguration: taskSvc.AuthorizeExecutorConfiguration,
 		Enforced:              func() bool { return authSvc.Mode() != auth.ModeDisabled },
 		ResolveToken:          authSvc.ResolveBearer,
@@ -182,6 +283,13 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 		if workspaceID == "" {
 			return repoerrors.ErrWorkspaceNotFound
 		}
+		chatWS, err := officeRepo.AgentChatWorkspace(ctx, runID, true)
+		if err != nil {
+			return err
+		}
+		if chatWS != "" {
+			return taskSvc.AuthorizeWorkspaceScope(ctx, chatWS, authz.ScopeWorkspaceManage)
+		}
 		return taskSvc.AuthorizeWorkspaceAccess(ctx, workspaceID)
 	}
 }
@@ -189,6 +297,38 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 // ownerCacheTTL bounds staleness of broadcast routing after an ownership
 // change (only the setup wizard's claim changes owners in practice).
 const ownerCacheTTL = 30 * time.Second
+
+// Streaming events often repeat the same task and run IDs. Cache successful
+// classifications briefly and bound the number of records kept by the gateway.
+func cachedChatWorkspace(resolve func(context.Context, string, bool) (string, error)) func(context.Context, string, bool) (string, error) {
+	type resource struct {
+		id  string
+		run bool
+	}
+	var mu sync.Mutex
+	entries := make(map[resource]string)
+	expires := time.Now().Add(ownerCacheTTL)
+	return func(ctx context.Context, id string, run bool) (string, error) {
+		key := resource{id, run}
+		mu.Lock()
+		if time.Now().After(expires) || len(entries) >= 1024 {
+			clear(entries)
+			expires = time.Now().Add(ownerCacheTTL)
+		}
+		workspace, found := entries[key]
+		mu.Unlock()
+		if found {
+			return workspace, nil
+		}
+		workspace, err := resolve(ctx, id, run)
+		if err == nil {
+			mu.Lock()
+			entries[key] = workspace
+			mu.Unlock()
+		}
+		return workspace, err
+	}
+}
 
 func newWorkspaceOwnerResolver(taskRepo *sqliterepo.Repository) gateways.WorkspaceOwnerResolver {
 	type cacheEntry struct {
@@ -232,6 +372,68 @@ func warnIfExposedWithoutAuth(cfg *config.Config, svc *auth.Service, log *logger
 		zap.Strings("binds", binds))
 }
 
+// wireExternalAgentTokenAccess gives Auth the current user's workspace guard
+// and name lookup without importing Tasks into the auth package.
+func wireExternalAgentTokenAccess(authSvc *auth.Service, taskSvc *taskservice.Service) {
+	if authSvc == nil || taskSvc == nil {
+		return
+	}
+	profileWorkspaceAccess := externalProfileWorkspaceAccess{tasks: taskSvc}
+	organizationAccess := externalProfileOrganizationAccess{}
+	authSvc.SetExternalWorkspaceAccess(&auth.ExternalWorkspaceAccess{
+		Authorize: func(ctx context.Context, workspaceID string, scope authz.Scope) error {
+			err := taskSvc.AuthorizeWorkspaceScope(ctx, workspaceID, scope)
+			if taskservice.IsForbidden(err) {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return auth.ErrExternalAgentWorkspaceNotFound
+			}
+			return err
+		},
+		Lookup: func(ctx context.Context, workspaceID string) (string, bool, error) {
+			workspace, err := taskSvc.GetWorkspace(ctx, workspaceID)
+			if err != nil {
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					return "", false, nil
+				}
+				return "", false, err
+			}
+			if workspace == nil {
+				return "", false, nil
+			}
+			return workspace.Name, true, nil
+		},
+		List: func(ctx context.Context) ([]auth.ExternalWorkspace, error) {
+			workspaces, err := taskSvc.ListWorkspacesWithAccessErrors(ctx)
+			if err != nil {
+				return nil, err
+			}
+			result := make([]auth.ExternalWorkspace, 0, len(workspaces))
+			for _, workspace := range workspaces {
+				if workspace == nil {
+					continue
+				}
+				result = append(result, auth.ExternalWorkspace{ID: workspace.ID, Name: workspace.Name})
+			}
+			return result, nil
+		},
+		OfficeWorkspace: func(ctx context.Context, workspaceID string) (bool, error) {
+			office, err := profileWorkspaceAccess.IsOfficeWorkspace(ctx, workspaceID)
+			if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+				return false, nil
+			}
+			return office, err
+		},
+		AuthorizeOrganization: func(ctx context.Context, scope authz.Scope) error {
+			if err := organizationAccess.AuthorizeOrganization(ctx, scope); err != nil {
+				return auth.ErrExternalAgentWorkspaceForbidden
+			}
+			return nil
+		},
+	})
+}
+
 func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, manager interface {
 	SetExecutorAdmission(func(context.Context, string, string, string) (context.Context, error))
 }) {
@@ -242,4 +444,21 @@ func wireExecutorAdmission(authSvc *auth.Service, taskSvc *taskservice.Service, 
 		return authSvc.IdentityForUser(ctx, userID)
 	})
 	manager.SetExecutorAdmission(taskSvc.PrepareExecutorAdmission)
+}
+
+// githubInstallationActorContextFor resolves the durable initiator at each callback admission.
+func githubInstallationActorContextFor(authSvc *auth.Service) func(context.Context, string) (context.Context, error) {
+	return func(ctx context.Context, userID string) (context.Context, error) {
+		if authSvc == nil {
+			return nil, taskservice.ErrForbidden
+		}
+		if authSvc.Mode() == auth.ModeDisabled {
+			return authn.WithIdentity(ctx, authhttpmw.SyntheticIdentity()), nil
+		}
+		identity, ok := authSvc.IdentityForUser(ctx, userID)
+		if !ok {
+			return nil, taskservice.ErrForbidden
+		}
+		return authn.WithIdentity(ctx, identity), nil
+	}
 }

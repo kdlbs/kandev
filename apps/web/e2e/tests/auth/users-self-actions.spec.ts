@@ -11,8 +11,11 @@ import { responseUserId } from "./users-auth-helpers";
  * last-admin guard (ErrLastAdmin -> 409). The backend itself is unchanged:
  * self-demotion stays allowed while another active admin exists.
  *
- * Runs in the `auth` project (backend restarted with auth required). Serial:
- * shares the admin and users created inside the single test.
+ * Runs in the `auth` project (backend restarted with auth required and
+ * organizations enabled). Serial: shares the admin and users created inside
+ * the single test. The final section proves account administration is scoped
+ * to the caller's organization while another organization has an active
+ * administrator.
  *
  * Isolation: the worker-scoped backend fixture and `restart()` preserve the
  * SQLite DB, and auth setup is single-shot per database. This spec restarts
@@ -29,11 +32,12 @@ const SECOND_ADMIN = { email: "bob@demo.dev", password: "bobpass123", displayNam
 
 test.describe.serial("users self-actions guard", () => {
   test.beforeAll(async ({ backend }) => {
-    // The features.auth flag turns authentication on (setup mode) and reveals
-    // the admin surfaces. A per-file database keeps setup single-shot from
-    // colliding with other auth specs sharing the worker.
+    // Authentication reveals the admin surfaces; organizations scope them.
+    // A per-file database keeps setup single-shot from colliding with other
+    // auth specs sharing the worker.
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
+      KANDEV_FEATURES_MULTI_TENANCY: "true",
       KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "kandev-auth-self-actions.db"),
     });
   });
@@ -170,8 +174,12 @@ test.describe.serial("users self-actions guard", () => {
     await statusRefresh;
     await expect(disabledAdminRow.getByTestId("users-table-status")).toContainText("active");
 
-    // No new backend behavior: self-demotion is allowed again once another
-    // active admin exists.
+    await assertOrganizationScopedUsers(backend, browser, ctx, {
+      adminId,
+      adminEmail: ADMIN.email,
+    });
+
+    // Self-demotion is allowed again once another active admin exists.
     const selfDemoteAfter = await ctx.request.patch(`${backend.baseUrl}/api/v1/users/${adminId}`, {
       data: { role: "member" },
     });
@@ -180,3 +188,66 @@ test.describe.serial("users self-actions guard", () => {
     await ctx.close();
   });
 });
+
+async function assertOrganizationScopedUsers(
+  backend: { baseUrl: string; frontendUrl: string },
+  browser: import("@playwright/test").Browser,
+  adminContext: import("@playwright/test").BrowserContext,
+  local: { adminId: string; adminEmail: string },
+) {
+  const { adminId, adminEmail } = local;
+  const created = await adminContext.request.post(`${backend.baseUrl}/api/v1/instance/orgs`, {
+    data: { name: "Globex Self Actions" },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+
+  const foreignAdmin = {
+    email: "globex-self-admin@e2e.dev",
+    password: "globexpass123",
+    displayName: "Globex Admin",
+  };
+  const org = (await created.json()) as { id: string };
+  const provisioned = await adminContext.request.post(
+    `${backend.baseUrl}/api/v1/instance/orgs/${org.id}/admins`,
+    { data: foreignAdmin },
+  );
+  expect(provisioned.status(), await provisioned.text()).toBe(200);
+
+  const foreignContext = await browser.newContext({ baseURL: backend.frontendUrl });
+  try {
+    await login(foreignContext, backend.baseUrl, foreignAdmin);
+    const foreignMe = await foreignContext.request.get(`${backend.baseUrl}/api/v1/auth/me`);
+    expect(foreignMe.ok(), await foreignMe.text()).toBe(true);
+    const foreignAdminId = responseUserId(await foreignMe.json());
+
+    const ownUsers = await readUsers(adminContext, backend.baseUrl);
+    expect(ownUsers.map((user) => user.email)).not.toContain(foreignAdmin.email);
+    expect(ownUsers.map((user) => user.id)).not.toContain(foreignAdminId);
+
+    const foreignUsers = await readUsers(foreignContext, backend.baseUrl);
+    expect(foreignUsers.map((user) => user.email)).toContain(foreignAdmin.email);
+    expect(foreignUsers.map((user) => user.email)).not.toContain(adminEmail);
+
+    const foreignPatch = await adminContext.request.patch(
+      `${backend.baseUrl}/api/v1/users/${foreignAdminId}`,
+      { data: { status: "disabled" } },
+    );
+    expect(foreignPatch.status(), await foreignPatch.text()).toBe(404);
+    const localPatch = await foreignContext.request.patch(
+      `${backend.baseUrl}/api/v1/users/${adminId}`,
+      { data: { status: "disabled" } },
+    );
+    expect(localPatch.status(), await localPatch.text()).toBe(404);
+  } finally {
+    await foreignContext.close();
+  }
+}
+
+async function readUsers(
+  context: import("@playwright/test").BrowserContext,
+  baseUrl: string,
+): Promise<{ id: string; email: string }[]> {
+  const response = await context.request.get(`${baseUrl}/api/v1/users`);
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { users: { id: string; email: string }[] }).users;
+}

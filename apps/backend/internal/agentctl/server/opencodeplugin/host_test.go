@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -140,6 +141,26 @@ func setShellClaims(host *Host, claims []Claim) bool {
 	return host.SetBehaviorConfig(BehaviorShellOutcomes, raw)
 }
 
+func helloHost(t *testing.T, host *Host, bootstrap Bootstrap, behaviors ...BehaviorRef) map[string]any {
+	t.Helper()
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", helloBody(bootstrap, behaviors...), "")
+	if status != http.StatusOK {
+		t.Fatalf("hello status = %d, want 200 (%#v)", status, response)
+	}
+	return response
+}
+
+func activateHost(t *testing.T, host *Host, bootstrap Bootstrap) {
+	t.Helper()
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/activate?lease="+bootstrap.LeaseID, nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("activate status = %d, want 200 (%#v)", status, response)
+	}
+	if !host.Ready() {
+		t.Fatal("host did not become ready after activation")
+	}
+}
+
 func testClaim() Claim {
 	return Claim{
 		ShellID:          "shell-1",
@@ -194,11 +215,99 @@ func TestOpenCodePluginLease(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("hello status = %d, want 200", status)
 	}
-	if !host.Ready() {
-		t.Fatal("host did not become ready after hello")
+	if host.Ready() {
+		t.Fatal("host became ready before activation")
+	}
+	activateHost(t, host, bootstrap)
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", helloBody(bootstrap), "")
+	if status != http.StatusConflict {
+		t.Fatalf("hello after activation status = %d, want 409 (%#v)", status, response)
 	}
 	if got := host.BootstrapPath(); !strings.HasSuffix(got, "bootstrap.json") {
 		t.Fatalf("bootstrap path = %q", got)
+	}
+}
+
+func TestOpenCodePluginHelloBindsToSelectedLaunchVersion(t *testing.T) {
+	committer := &fakeCommitter{}
+	host, bootstrap, _ := startTestHost(t, committer, func(options *Options) {
+		options.RuntimeVersion = "2.4.2"
+	})
+	hello := helloBody(bootstrap)
+	hello.Runtime.Version = "2.2.0"
+	status, _ := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", hello, "")
+	if status != http.StatusConflict || host.Ready() {
+		t.Fatalf("mismatched launch version status=%d ready=%t, want 409 and not ready", status, host.Ready())
+	}
+	hello.Runtime.Version = "2.4.2"
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", hello, "")
+	if status != http.StatusOK || host.Ready() {
+		t.Fatalf("selected launch version status=%d ready=%t response=%#v", status, host.Ready(), response)
+	}
+	activateHost(t, host, bootstrap)
+}
+
+func TestOpenCodePluginBehaviorVersionMismatchActivatesNothing(t *testing.T) {
+	committer := &fakeCommitter{}
+	host, bootstrap, _ := startTestHostWithRegistry(t, committer, NewRegistry(ShellOutcomesBehavior{}, testBehaviorModule{}))
+	helloHost(t, host, bootstrap,
+		BehaviorRef{ID: BehaviorShellOutcomes, Version: ShellOutcomesVersion + 1},
+		BehaviorRef{ID: "test-behavior", Version: 7},
+	)
+	if host.Ready() {
+		t.Fatal("host became ready before activation")
+	}
+	activateHost(t, host, bootstrap)
+
+	claim := testClaim()
+	if !setShellClaims(host, []Claim{claim}) {
+		t.Fatal("shell claim was not stored")
+	}
+	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("config status = %d", status)
+	}
+	behaviors, _ := config["behaviors"].(map[string]any)
+	if _, ok := behaviors[BehaviorShellOutcomes]; ok {
+		t.Fatalf("unnegotiated shell behavior was served: %#v", behaviors)
+	}
+	if _, ok := behaviors["test-behavior"]; !ok {
+		t.Fatalf("negotiated behavior was not served: %#v", behaviors)
+	}
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/events", eventBody(bootstrap, testEvent(claim, "exited", intPtr(0))), "")
+	if status != http.StatusOK || committer.count() != 0 {
+		t.Fatalf("unnegotiated behavior committed a result: status=%d count=%d response=%#v", status, committer.count(), response)
+	}
+	if !host.SetBehaviorConfig("test-behavior", json.RawMessage(`{"resource":"r1"}`)) {
+		t.Fatal("negotiated behavior config was rejected")
+	}
+	payload, _ := json.Marshal(map[string]string{"kind": "test.completed", "resource": "r1"})
+	negotiatedEvent := ObservationEnvelope{
+		EventID:          "test:compatible",
+		BehaviorID:       "test-behavior",
+		BehaviorVersion:  7,
+		Sequence:         1,
+		NativeSessionID:  "native-session",
+		NativeGeneration: 1,
+		Payload:          payload,
+	}
+	status, response = doJSON(t, host, bootstrap, http.MethodPost, "/v1/events", eventBody(bootstrap, negotiatedEvent), "")
+	if status != http.StatusOK || committer.count() != 1 {
+		t.Fatalf("negotiated behavior rejected a result: status=%d count=%d response=%#v", status, committer.count(), response)
+	}
+}
+
+func TestOpenCodePluginRejectsEmptyNegotiation(t *testing.T) {
+	committer := &fakeCommitter{}
+	host, bootstrap, _ := startTestHost(t, committer)
+	hello := helloBody(bootstrap, BehaviorRef{ID: BehaviorShellOutcomes, Version: ShellOutcomesVersion + 1})
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", hello, "")
+	if status != http.StatusConflict || host.Ready() {
+		t.Fatalf("empty negotiation status=%d ready=%t response=%#v", status, host.Ready(), response)
+	}
+	status, _ = doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
+	if status != http.StatusConflict {
+		t.Fatalf("config before hello status = %d, want 409", status)
 	}
 }
 
@@ -241,6 +350,7 @@ func TestOpenCodePluginClaims(t *testing.T) {
 func TestOpenCodePluginDurableAck(t *testing.T) {
 	committer := &fakeCommitter{err: fmt.Errorf("journal unavailable")}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/events", eventBody(bootstrap, testEvent(claim, "exited", intPtr(0))), "")
@@ -259,6 +369,7 @@ func TestOpenCodePluginDurableAck(t *testing.T) {
 func TestOpenCodePluginLostAck(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	event := testEvent(claim, "exited", intPtr(0))
@@ -278,6 +389,7 @@ func TestOpenCodePluginLostAck(t *testing.T) {
 func TestOpenCodePluginDeliveryGap(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/events", eventBody(bootstrap, testEvent(testClaim(), "exited", intPtr(0))), "")
 	if status != http.StatusOK || committer.count() != 0 {
 		t.Fatalf("unclaimed event status=%d commits=%d response=%#v", status, committer.count(), response)
@@ -361,6 +473,7 @@ func (c *blockingCommitter) count() int {
 func TestOpenCodePluginRevocationFence(t *testing.T) {
 	committer := &blockingCommitter{started: make(chan struct{}), release: make(chan struct{}), callCheck: true}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	event := testEvent(claim, "exited", intPtr(0))
@@ -447,6 +560,7 @@ func TestOpenCodePluginGenericBehaviorDeliversWithoutShellBranches(t *testing.T)
 func TestOpenCodePluginRetiresAcceptedClaimsBeyondCapacity(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	for index := 0; index < MaxClaims+44; index++ {
 		claim := testClaim()
 		claim.ShellID = fmt.Sprintf("shell-%d", index)
@@ -468,6 +582,7 @@ func TestOpenCodePluginRetiresAcceptedClaimsBeyondCapacity(t *testing.T) {
 func TestOpenCodePluginCloseWaitsForInFlightCommit(t *testing.T) {
 	committer := &blockingCommitter{started: make(chan struct{}), release: make(chan struct{}), callCheck: true}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	done := make(chan int, 1)
@@ -513,6 +628,7 @@ func TestOpenCodePluginCloseWaitsForInFlightCommit(t *testing.T) {
 func TestOpenCodePluginLiveClaimCapacityIsBounded(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claims := make([]Claim, 0, MaxClaims+4)
 	for index := 0; index < MaxClaims+4; index++ {
 		claim := testClaim()
@@ -543,6 +659,7 @@ func TestOpenCodePluginLiveClaimCapacityIsBounded(t *testing.T) {
 func TestOpenCodePluginReceiptRejectsConflictingPayload(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	event := testEvent(claim, "exited", intPtr(0))
@@ -563,6 +680,7 @@ func TestOpenCodePluginReceiptRejectsConflictingPayload(t *testing.T) {
 func TestOpenCodePluginCommitBeforeRevocationIsAccepted(t *testing.T) {
 	committer := &blockingCommitter{started: make(chan struct{}), release: make(chan struct{}), callCheck: true}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	done := make(chan int, 1)
@@ -632,6 +750,7 @@ func TestOpenCodePluginConfigUpdatesAreOrderedByCallSequence(t *testing.T) {
 	if host.SetBehaviorConfig("delayed-config", json.RawMessage(`"fast"`)) {
 		t.Fatal("re-sending the applied snapshot was not deduplicated")
 	}
+	helloHost(t, host, bootstrap, BehaviorRef{ID: "delayed-config", Version: 1})
 	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)
@@ -640,4 +759,53 @@ func TestOpenCodePluginConfigUpdatesAreOrderedByCallSequence(t *testing.T) {
 	if data != "fast" {
 		t.Fatalf("applied config = %#v, want fast", data)
 	}
+}
+
+func TestOpenCodePluginWaitConfigAppliedRequiresNextPluginRequest(t *testing.T) {
+	committer := &fakeCommitter{}
+	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
+	activateHost(t, host, bootstrap)
+	if !setShellClaims(host, []Claim{testClaim()}) {
+		t.Fatal("claim config was rejected")
+	}
+	revision := host.ConfigRevision()
+	if revision == 0 {
+		t.Fatal("config revision did not advance")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	applied := make(chan error, 1)
+	go func() { applied <- host.WaitConfigApplied(ctx, revision) }()
+	select {
+	case err := <-applied:
+		t.Fatalf("WaitConfigApplied returned before the plugin requested the revision: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	requestCtx, cancelRequest := context.WithCancel(context.Background())
+	defer cancelRequest()
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet,
+		bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision="+strconv.FormatUint(revision, 10), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+bootstrap.Credential)
+	requestDone := make(chan struct{})
+	go func() {
+		defer close(requestDone)
+		response, requestErr := http.DefaultClient.Do(request)
+		if requestErr == nil {
+			_ = response.Body.Close()
+		}
+	}()
+	select {
+	case err := <-applied:
+		if err != nil {
+			t.Fatalf("WaitConfigApplied did not unblock after next config request: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("WaitConfigApplied did not observe the next plugin config request")
+	}
+	cancelRequest()
+	<-requestDone
 }

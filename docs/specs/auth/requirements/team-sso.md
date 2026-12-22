@@ -1,0 +1,56 @@
+---
+status: draft
+system: auth
+created: 2026-12-15
+owners:
+  - kandev
+---
+
+# Shared sign-in and team access
+
+An operator connects a shared deployment to a trusted identity provider. A managed grant comes from one configured group rule. Manual grants remain under local control. A complete group set is an authoritative snapshot for the configured rules, including a known empty set.
+
+## Requirements
+
+### REQ-AUTH-SSO-001: Verified identity
+
+- **AC-AUTH-SSO-001.1:** After activation, only an explicitly trusted active adapter can start sign-in or supply a verified identity for its assigned issuer. Legacy assertions, invalid responses, missing or incomplete groups and unavailable providers give no new access and leave existing credentials and grants intact.
+
+### REQ-AUTH-SSO-002: Admission and recovery
+
+- **AC-AUTH-SSO-002.1:** After local setup, a verified, admitted subject can join the configured active organization as a member or mapped administrator. Only an authenticated user who proves control of both accounts can connect an existing eligible account. Matching email alone, foreign or disabled accounts, stale callbacks and replay cannot change identity, session or access.
+- **AC-AUTH-SSO-002.2:** Operators retain a tested local password path through outages and policy mistakes. Concurrent administration cannot remove the last usable recovery authority. SSO cannot grant instance operator rights, control recovery accounts or reopen setup.
+- **AC-AUTH-SSO-002.3:** With Organizations off, only an active independent password administrator authenticated locally can administer SSO. With Organizations on, independent local instance authority is required. A mapped administrator cannot manage provider trust, policy, boundary settings or recovery, even by direct request or through another credential.
+
+### REQ-AUTH-SSO-003: Independent unit access
+
+- **AC-AUTH-SSO-003.1:** A mapped maintainer can author team workflows in current and future descendant workspaces. Moving a workspace out removes that inherited path. Neither administrative status alone nor the mapping confers ownership, protected configuration control or new access to personal, unrelated or foreign workspaces.
+- **AC-AUTH-SSO-003.2:** The strongest valid direct, manual or inherited grant wins. Removing or lowering one source preserves every other source and exposes the remaining maximum. Existing manual memberships survive upgrade unchanged. An expired, revoked or out-of-scope managed grant contributes no authority. The resulting access agrees across workspace lists, direct access, unit membership, assignment eligibility and workspace event audiences. A managed reference blocks deletion of the unit and its tenant before any workspace, membership, account or secret is removed. The refusal explains how an authorized local operator can clear the selected reference and retry. Clearing it preserves unrelated sources and manual grants.
+
+### REQ-AUTH-SSO-004: Refresh and offboarding
+
+- **AC-AUTH-SSO-004.1:** Each successful SSO sign-in replaces only this subject's managed roles and grants for this binding. Repeat login is idempotent for access. Complete group loss with admission retained removes managed access. Denial, interruption before commit or write failure cannot partially grant or remove access.
+- **AC-AUTH-SSO-004.2:** Operators can distinguish successful refresh, denial and failure without inspecting private claims. Old sessions cannot retain removed privileges after reconciliation. Before another login, operators can disable a departed user and stop session and token access locally.
+- **AC-AUTH-SSO-004.3:** Managed administration and unit access expire across password sessions, SSO sessions, tokens and open subscriptions no later than the proposed eight-hour deadline after verified sign-in. Denial, outage, inactivity and local use cannot extend access. Policy changes including mapping deletion revoke the binding's existing managed authority immediately. Disabling and re-enabling a user or provider cannot resurrect grants. Independent manual rights remain subject to normal account eligibility.
+
+### REQ-AUTH-SSO-005: Operator and member experience
+
+- **AC-AUTH-SSO-005.1:** On desktop and phone, only operators can configure trust, admission and exact group mappings, inspect the callback and confirm recovery readiness. Invalid or conflicting saves retain edits with an actionable error. Unit managers can distinguish read-only managed access from editable manual grants and see effective access, expiry and revoked status after reload. Saving a draft cannot activate SSO.
+- **AC-AUTH-SSO-005.2:** Both layouts offer eligible sign-in and explicit account connection, explain refresh limits and provide localized retry and password recovery paths without leaking account existence or credentials.
+
+### REQ-AUTH-SSO-006: Supported rollout
+
+- **AC-AUTH-SSO-006.1:** The separately distributed official OIDC adapter accepts verified issuer-bound sign-ins and rejects incompatible hosts, invalid tokens and uncertain group results without fallback.
+- **AC-AUTH-SSO-006.2:** An operator can follow a rehearsed installation, upgrade, restore and offboarding procedure on SQLite and PostgreSQL. Okta members receive shared maintainer access and a smaller group also manages the organization. Provider support claims require recorded provider evidence.
+- **AC-AUTH-SSO-006.3:** Intermediate upgrades and unactivated installations retain current login behavior and sessions. Only an explicit operator cutover after a successful rehearsal can replace legacy sign-in and require browser reauthentication once. Failed preparation changes no login mode. A retry after lost confirmation cannot repeat invalidation or reopen legacy entry points.
+- **AC-AUTH-SSO-006.4:** Activation is blocked until every active legacy user has a proven independent sign-in path. Remediation preserves account IDs, manual grants and ownership. Eligible members connect explicitly after migration. Privileged and ineligible accounts keep local access without automatic linking or role changes.
+- **AC-AUTH-SSO-006.5:** Every intermediate and final upgrade, restart and interrupted upgrade retry preserves startup, setup state, settings, credentials, sessions, legacy plugin login, user identities and links, roles, manual grants, workspace access and existing data by default. This applies to populated SQLite and PostgreSQL installations with authentication off, local authentication or legacy SSO, including supported tenancy modes. No operator must configure SSO, repeat setup or sign in again because of an upgrade, aside from the one-time browser reauthentication required by the explicit cutover in AC-AUTH-SSO-006.3.
+- **AC-AUTH-SSO-006.6:** An unsupported or failed opt-in explains the blocker and recovery steps. Existing users keep their prior login and access if the switch did not commit. An isolated restore can recover the verified pre-switch installation without data or access changes when a committed switch cannot be brought into service.
+
+## Exclusions
+
+No first-admin SSO, automatic email linking, invitation redemption, password shutdown, multi-organization provisioning, SAML, continuous sync, SCIM, IdP logout, instant remote revocation or general release system redesign.
+
+## Implementation Plans
+
+- [Team SSO](../../../plans/team-sso/plan.md)

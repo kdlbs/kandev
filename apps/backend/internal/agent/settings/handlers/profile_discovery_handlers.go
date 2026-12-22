@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 )
 
@@ -60,6 +61,10 @@ func (h *Handlers) httpResolveAgentModelConfig(c *gin.Context) {
 		req.AuthorizationScope = scope
 	}
 	resp, err := h.controller.ResolveAgentModelConfig(c.Request.Context(), agentName, req)
+	if code := policy.ErrorCode(err); code != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		if errors.Is(err, controller.ErrModelRequired) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "model is required"})

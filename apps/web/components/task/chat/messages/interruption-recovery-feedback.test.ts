@@ -70,7 +70,8 @@ describe("provider interruption feedback", () => {
     expect(continuationActivityConfirmed({ ...confirmed, retrying: false })).toBe(false);
     expect(continuationActivityConfirmed({ ...confirmed, recovery_mode: "replay" })).toBe(false);
     expect(continuationActivityConfirmed({ ...confirmed, recovery_phase: "waiting" })).toBe(false);
-    expect(retryNoticeVisible("RUNNING", confirmed)).toBe(true);
+    expect(retryNoticeVisible("RUNNING", confirmed)).toBe(false);
+    expect(retryNoticeVisible("WAITING_FOR_INPUT", confirmed)).toBe(false);
   });
   it("reports exhaustion only with actual started attempts", () => {
     expect(

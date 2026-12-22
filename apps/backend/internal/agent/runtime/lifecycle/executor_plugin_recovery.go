@@ -27,6 +27,31 @@ type pluginExecutorRecoveryState struct {
 	cleanupPending   bool
 }
 
+// Recovery stage tags. They classify a failed single-record attempt without
+// exposing provider payloads or credentials.
+var (
+	errPluginExecutorRecoveryUnavailable = errors.New("plugin executor recovery dependencies are unavailable")
+	errPluginExecutorProviderUnavailable = errors.New("recorded plugin executor provider is unavailable")
+	errPluginExecutorProofOrRegistration = errors.New("plugin executor proof or registration failed")
+)
+
+// recoveryDependencyError mirrors the batch path's dependency checks.
+func (r *PluginRemoteExecutor) recoveryDependencyError() error {
+	if r.operations == nil || r.profileLoader == nil || r.inventoryStore == nil {
+		return errPluginExecutorRecoveryUnavailable
+	}
+	return nil
+}
+
+// RecoverInstanceForOwner recovers one recorded owner and returns the failure
+// directly so the periodic retry can report its stage.
+func (r *PluginRemoteExecutor) RecoverInstanceForOwner(ctx context.Context, record *models.ExecutorRunning) (*ExecutorInstance, error) {
+	if err := r.recoveryDependencyError(); err != nil {
+		return nil, err
+	}
+	return r.recoverPluginExecutor(ctx, record)
+}
+
 func (r *PluginRemoteExecutor) recoverPluginExecutor(ctx context.Context, record *models.ExecutorRunning) (*ExecutorInstance, error) {
 	state, err := r.loadPluginExecutorRecoveryState(ctx, record)
 	if err != nil || state == nil {
@@ -75,10 +100,13 @@ func (r *PluginRemoteExecutor) loadPluginExecutorRecoveryState(ctx context.Conte
 		inventory.EnvironmentGeneration, inventory.ProfileConfig, inventory.SecretReferences,
 	)
 	if err != nil {
+		if errors.Is(err, models.ErrExecutorProviderInstallationUnavailable) {
+			return nil, fmt.Errorf("%w: %w", errPluginExecutorProviderUnavailable, err)
+		}
 		return nil, err
 	}
 	if profile == nil || !pluginExecutorProviderMatchesInventory(profile.Provider, inventory) {
-		return nil, errors.New("recorded plugin executor provider is unavailable or incompatible")
+		return nil, fmt.Errorf("%w: recorded provider is unavailable or incompatible", errPluginExecutorProviderUnavailable)
 	}
 	snapshot, err := pluginExecutorProfileSnapshot(*profile, inventory.NegotiatedCapabilities)
 	if err != nil {
@@ -147,6 +175,11 @@ func (r *PluginRemoteExecutor) acceptRecoveredPluginExecutorResource(
 	state.inventory.Resource = resource
 	state.inventory.StateVersion = resource.GetStateVersion()
 	state.inventory.Platform = resource.GetPlatform()
+	state.inventory.Capabilities = intersectPluginExecutorCapabilities(
+		state.profile.Provider.Capabilities,
+		resource.GetCapabilities(),
+		resource.GetRetention(),
+	)
 	state.inventory.ExpiresAt, err = pluginExecutorEarlierExpiry(state.inventory.ExpiresAt, resource.GetExpiresAt())
 	if err != nil {
 		return nil, false, err
@@ -173,6 +206,9 @@ func (r *PluginRemoteExecutor) attachRecoveredPluginExecutor(
 		return nil, fmt.Errorf("plugin executor inventory phase %q cannot be attached", state.inventory.Phase)
 	}
 	if err := validatePluginExecutorResourceForProvider(state.profile.Provider, state.resource); err != nil {
+		return nil, err
+	}
+	if err := validatePluginExecutorJournalBinding(record.Metadata, state.resource); err != nil {
 		return nil, err
 	}
 	if _, err := resolvePluginExecutorWorkspace(state.inventory.NegotiatedCapabilities, state.inventory.WorkspaceDescriptor, state.resource); err != nil {
@@ -287,6 +323,9 @@ func (r *PluginRemoteExecutor) inspectPluginExecutorBeforeAttach(
 	if currentState != pluginExecutorStateRunning && currentState != pluginExecutorStateSuspended {
 		return nil, nil, false, nil
 	}
+	if pluginExecutorInspectionProvesAgentStopped(inspection) {
+		return nil, nil, false, errPluginExecutorAgentStopped
+	}
 	return resource, inspection, true, nil
 }
 
@@ -319,6 +358,9 @@ func (r *PluginRemoteExecutor) attachAndVerifyRecoveredPluginExecutor(
 	if attachedResource.GetResourceHandle() != resource.GetResourceHandle() || attachedResource.GetStateVersion() != resource.GetStateVersion() {
 		return nil, nil, false, errors.New("provider attachment changed the recorded resource identity")
 	}
+	if err := validatePluginExecutorJournalBinding(record.Metadata, attachedResource); err != nil {
+		return nil, nil, false, err
+	}
 	inspection, err := r.operations.InspectExecutorEnvironment(ctx, &pluginsdk.InspectExecutorEnvironmentRequest{
 		Context: state.operationContext, Resource: attachedResource, Profile: state.snapshot,
 	})
@@ -345,21 +387,21 @@ func (r *PluginRemoteExecutor) newRecoveredPluginExecutorInstance(ctx context.Co
 	if state.inventory.InstancePort == 0 {
 		return nil, errors.New("plugin executor inventory has no agentctl instance port")
 	}
+	runtimeIdentity := pluginExecutorRuntimeIdentity(state.inventory, record.AgentExecutionID)
+	info, err := r.readRecoveredAgentctlInstance(ctx, record, state, runtimeIdentity, record.TransientAuthToken)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errPluginExecutorProofOrRegistration, err)
+	}
 	client, err := r.newAgentctlClient(
 		ctx, r.connectionResolver(state.operationContext, state.inventory.Resource, state.inventory.InstancePort, state.snapshot), r.logger,
-		record.AgentExecutionID, record.TransientAuthToken,
+		info.ID, record.TransientAuthToken, info.ScopedMCPRoutes,
 	)
 	if err != nil {
-		return nil, errors.New("plugin executor agentctl transport is unavailable")
+		return nil, fmt.Errorf("%w: plugin executor agentctl transport is unavailable", errPluginExecutorProofOrRegistration)
 	}
 	if err := r.ready(ctx, client); err != nil {
 		client.Close()
-		return nil, errors.New("plugin executor agentctl readiness check failed")
-	}
-	info, err := r.readRecoveredAgentctlInstance(ctx, record, state)
-	if err != nil {
-		client.Close()
-		return nil, err
+		return nil, fmt.Errorf("%w: plugin executor agentctl readiness check failed", errPluginExecutorProofOrRegistration)
 	}
 	metadata := pluginRecoveredMetadataWithoutNonce(record.Metadata, state.inventory)
 	return &ExecutorInstance{
@@ -367,7 +409,7 @@ func (r *PluginRemoteExecutor) newRecoveredPluginExecutorInstance(ctx context.Co
 		RuntimeName: agentruntime.RuntimePluginRemote, Client: client, WorkspacePath: info.WorkspacePath,
 		Metadata: metadata, AuthToken: record.TransientAuthToken, AgentProfileID: record.ExecutionProfileID,
 		Env: clonePluginRecoveredEnvironment(info.Env), WorkspaceSourceRoots: append([]string(nil), info.WorkspaceSourceRoots...),
-		ProviderSessionID: info.ProviderSessionID,
+		ProviderSessionID: info.ProviderSessionID, CopilotNativeSessionEvents: info.CopilotNativeSessionEvents,
 	}, nil
 }
 
@@ -375,24 +417,30 @@ func (r *PluginRemoteExecutor) readRecoveredAgentctlInstance(
 	ctx context.Context,
 	record *models.ExecutorRunning,
 	state *pluginExecutorRecoveryState,
+	nativeIdentity string,
+	token string,
 ) (*agentctl.InstanceInfo, error) {
 	if record == nil || state == nil || r.recoveredAgentctlInfoReader == nil {
 		return nil, errors.New("plugin executor instance metadata reader is unavailable")
+	}
+	if nativeIdentity == "" || token == "" {
+		return nil, errors.New("plugin executor instance metadata credentials are unavailable")
 	}
 	info, err := r.recoveredAgentctlInfoReader(
 		ctx,
 		r.connectionResolver(state.operationContext, state.inventory.Resource, pluginExecutorRuntimePort, state.snapshot),
 		r.logger,
-		record.AgentExecutionID,
-		record.TransientAuthToken,
+		nativeIdentity,
+		token,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("read authenticated plugin agentctl instance metadata: %w", err)
 	}
-	if info == nil || info.ID != record.AgentExecutionID || info.TaskID != record.TaskID ||
+	if info == nil || info.ID != nativeIdentity || info.TaskID != record.TaskID ||
 		info.SessionID != record.SessionID || info.Port < 1 || uint32(info.Port) != state.inventory.InstancePort ||
-		strings.TrimSpace(info.WorkspacePath) == "" || info.WorkspacePath != state.inventory.workspacePath() {
-		return nil, errors.New("authenticated plugin agentctl instance metadata does not match persisted owner")
+		strings.TrimSpace(info.WorkspacePath) == "" ||
+		(state.inventory.WorkspaceDescriptor != nil && info.WorkspacePath != state.inventory.workspacePath()) {
+		return nil, errors.New("authenticated plugin agentctl instance metadata does not match selected runtime owner")
 	}
 	return info, nil
 }

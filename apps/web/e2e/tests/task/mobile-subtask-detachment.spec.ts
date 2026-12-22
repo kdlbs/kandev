@@ -36,7 +36,9 @@ test.describe("Mobile subtask detachment", () => {
     await expect(actions).toBeVisible({ timeout: 10_000 });
     await actions.click();
 
-    const detachAction = testPage.getByRole("menuitem", { name: "Detach from parent" });
+    const detachAction = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Detach from parent" });
     await detachAction.scrollIntoViewIfNeeded();
     await detachAction.click();
 
@@ -64,7 +66,11 @@ test.describe("Mobile subtask detachment", () => {
       .getByTestId("sidebar-task-item")
       .getByRole("button", { name: "Task actions" })
       .click();
-    await expect(testPage.getByRole("menuitem", { name: "Detach from parent" })).toHaveCount(0);
+    await expect(
+      testPage
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Detach from parent" }),
+    ).toHaveCount(0);
   });
 
   test("confirms kanban detachment in a phone sheet", async ({ testPage, apiClient, seedData }) => {

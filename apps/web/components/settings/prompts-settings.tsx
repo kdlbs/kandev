@@ -1,63 +1,52 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { IconLock } from "@tabler/icons-react";
+import { IconDownload, IconMessageCircle, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Badge } from "@kandev/ui/badge";
 import { Input } from "@kandev/ui/input";
-import { PromptDeleteConfirmation } from "@/components/settings/prompt-delete-confirmation";
-import { PromptAgentPermission } from "@/components/settings/prompt-agent-permission";
-import { PromptRowActions } from "@/components/settings/prompt-row-actions";
+import { PromptImportDialog } from "@/components/settings/prompt-import-dialog";
+import { PromptListItem } from "@/components/settings/prompt-list-item";
+import {
+  PromptSyncSection,
+  usePromptSyncEntry,
+  type PromptSyncEntry,
+} from "@/components/settings/prompt-sync-section";
+import { PromptConflictNotice } from "@/components/settings/prompt-conflict-review-dialog";
+import { PromptOrphanedDraftsNotice } from "@/components/settings/prompt-orphaned-drafts-notice";
 import {
   filterSavedPrompts,
   PromptCreateButton,
   PromptListSearch,
 } from "@/components/settings/prompt-list-search";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
-import { useToast } from "@/components/toast-provider";
-import { useCustomPrompts } from "@/hooks/domains/settings/use-custom-prompts";
+import { usePromptTransfer } from "@/components/settings/use-prompt-transfer";
+import { WorkflowExportDialog } from "@/components/settings/workflow-export-dialog";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { createPrompt, deletePrompt, updatePrompt } from "@/lib/api";
-import { useRequest } from "@/lib/http/use-request";
-import { t } from "@/lib/i18n";
+import {
+  choiceFor,
+  draftForm,
+  isLinkedPrompt,
+  isSwitched,
+  orphanedDrafts,
+  type PromptFormState,
+} from "@/lib/settings/prompt-versions";
+import type { PromptConflictChoice } from "@/lib/types/prompt-sync";
 import type { CustomPrompt } from "@/lib/types/http";
-
-type PromptFormState = { name: string; content: string; allowAgentEdits?: boolean };
-
-const defaultFormState: PromptFormState = {
-  name: "",
-  content: "",
-  allowAgentEdits: undefined,
-};
+import {
+  activeRowIds,
+  emptyPromptForm,
+  getPromptDraftMeta,
+  usePromptsActions,
+  usePromptsState,
+  type PromptsState,
+} from "./use-prompts-page";
 
 /** The sigil the chat input matches on. Typed verbatim, so never translated. */
 const PROMPT_MENTION_TOKEN = "@name";
-
-function errorMessage(error: unknown): string {
-  // A thrown Error carries the backend's diagnostic, which stays English by
-  // design; only the missing-payload fallback is copy.
-  return error instanceof Error ? error.message : t("common:requestFailed");
-}
-
-function getPromptPreview(content: string) {
-  return content.split(/\r?\n/)[0] ?? "";
-}
-
-async function runPromptSave(
-  action: () => Promise<unknown>,
-  reportError: (error: unknown) => void,
-) {
-  try {
-    await action();
-  } catch (error) {
-    reportError(error);
-    throw error;
-  }
-}
 
 type PromptCreateFormProps = {
   formState: PromptFormState;
@@ -68,8 +57,8 @@ type PromptCreateFormProps = {
 
 function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptCreateFormProps) {
   const { t } = useTranslation();
-  const nameIsDirty = formState.name !== defaultFormState.name;
-  const contentIsDirty = formState.content !== defaultFormState.content;
+  const nameIsDirty = formState.name !== emptyPromptForm.name;
+  const contentIsDirty = formState.content !== emptyPromptForm.content;
   return (
     <div
       className="rounded-lg border border-border/70 bg-background p-4 space-y-3"
@@ -104,425 +93,198 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
   );
 }
 
-type PromptListItemProps = {
-  prompt: CustomPrompt;
-  isEditing: boolean;
-  editingRef: React.RefObject<HTMLDivElement | null>;
-  formState: PromptFormState;
-  onFormChange: (patch: Partial<PromptFormState>) => void;
-  onStartEditing: (prompt: CustomPrompt) => void;
-  onOpenDelete: (prompt: CustomPrompt) => void;
-  onDeleteCancel: () => void;
-  onDeleteConfirm: () => void;
-  onCancel: () => void;
-  isBusy: boolean;
-  showCreate: boolean;
-  isFinePointer: boolean;
-  isDeleteTarget: boolean;
+type PromptTransferToolbarProps = {
+  disabled: boolean;
+  entry: PromptSyncEntry;
+  onExportAll: () => void;
+  onImport: () => void;
+  onCreate: () => void;
 };
 
-type PromptEditFormProps = Pick<
-  PromptListItemProps,
-  "prompt" | "formState" | "onFormChange" | "onCancel" | "isBusy"
->;
-
-function PromptEditForm({
-  prompt,
-  formState,
-  onFormChange,
-  onCancel,
-  isBusy,
-}: PromptEditFormProps) {
+// PromptTransferToolbar keeps the Prompt Sync entry and the transfer actions
+// in the same toolbar as Add prompt, mirroring the workflows toolbar. The
+// transfer actions stay disabled together so a document never races an
+// unsaved draft; the sync entry is independent of draft state.
+function PromptTransferToolbar({
+  disabled,
+  entry,
+  onExportAll,
+  onImport,
+  onCreate,
+}: PromptTransferToolbarProps) {
   const { t } = useTranslation();
-  const nameIsDirty = formState.name !== prompt.name;
-  const contentIsDirty = formState.content !== prompt.content;
+  const { sync, open } = entry;
   return (
-    <div className="space-y-3">
-      <Input
-        value={formState.name}
-        onChange={(event) => onFormChange({ name: event.target.value })}
-        placeholder={t("settings:promptNamePlaceholder")}
-        data-testid="prompt-name-input"
-        disabled={isBusy}
-        data-settings-dirty={nameIsDirty}
-      />
-      <SettingsPromptEditor
-        value={formState.content}
-        onChange={(value) => onFormChange({ content: value })}
-        promptReferences
-        excludedPromptIds={[prompt.id]}
-        readOnly={isBusy}
-        testId="prompt-content-input"
-        isDirty={contentIsDirty}
-        dirtyLevel="field"
-      />
-      {!prompt.builtin && (
-        <PromptAgentPermission
-          allowed={formState.allowAgentEdits ?? prompt.allow_agent_edits ?? false}
-          saved={prompt.allow_agent_edits ?? false}
-          disabled={isBusy}
-          onChange={(allowed) =>
-            onFormChange({
-              allowAgentEdits:
-                allowed === (prompt.allow_agent_edits ?? false) ? undefined : allowed,
-            })
-          }
-        />
-      )}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" onClick={onCancel} disabled={isBusy}>
-          {t("settings:cancel")}
-        </Button>
-      </div>
+    <div className="flex flex-wrap gap-2 sm:justify-end">
+      <Button
+        variant="outline"
+        onClick={open}
+        disabled={sync.loading}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-sync-open"
+      >
+        <IconRefresh className="h-4 w-4 mr-2" />
+        {t("settings:promptSyncTitle")}
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onExportAll}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-export-all-button"
+      >
+        <IconDownload className="h-4 w-4 mr-2" />
+        {t("settings:promptExportAll")}
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onImport}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-import-button"
+      >
+        <IconUpload className="h-4 w-4 mr-2" />
+        {t("settings:promptImport")}
+      </Button>
+      <PromptCreateButton onClick={onCreate} disabled={disabled} />
     </div>
   );
 }
 
-function PromptListItem({
-  prompt,
-  isEditing,
-  editingRef,
-  formState,
-  onFormChange,
-  onStartEditing,
-  onOpenDelete,
-  onDeleteCancel,
-  onDeleteConfirm,
-  onCancel,
-  isBusy,
-  showCreate,
-  isFinePointer,
-  isDeleteTarget,
-}: PromptListItemProps) {
-  const { t } = useTranslation();
-  const deleteAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const nameIsDirty = isEditing && formState.name !== prompt.name;
-  const contentIsDirty = isEditing && formState.content !== prompt.content;
-  const permissionIsDirty =
-    isEditing &&
-    formState.allowAgentEdits !== undefined &&
-    formState.allowAgentEdits !== (prompt.allow_agent_edits ?? false);
-
-  return (
-    <div
-      className="rounded-lg border border-border/70 bg-background p-4 flex flex-col gap-3"
-      ref={isEditing ? editingRef : null}
-      data-testid="prompt-list-item"
-      data-prompt-name={prompt.name}
-      data-settings-dirty={nameIsDirty || contentIsDirty || permissionIsDirty}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="text-sm font-medium text-foreground">@{prompt.name}</div>
-          {prompt.builtin && (
-            <Badge variant="secondary" className="text-xs">
-              <IconLock className="h-3 w-3 mr-1" />
-              {t("settings:builtIn")}
-            </Badge>
-          )}
-        </div>
-        <PromptRowActions
-          prompt={prompt}
-          deleteAnchorRef={deleteAnchorRef}
-          onStartEditing={onStartEditing}
-          onOpenDelete={onOpenDelete}
-          isBusy={isBusy}
-          showCreate={showCreate}
-          isFinePointer={isFinePointer}
-          isDeleteTarget={isDeleteTarget}
-        />
-      </div>
-      <PromptDeleteConfirmation
-        promptId={prompt.id}
-        promptName={prompt.name}
-        open={isDeleteTarget}
-        isFinePointer={isFinePointer}
-        anchorRef={deleteAnchorRef}
-        isBusy={isBusy}
-        onClose={onDeleteCancel}
-        onCancel={onDeleteCancel}
-        onConfirm={onDeleteConfirm}
-      />
-      {isEditing ? (
-        <PromptEditForm
-          prompt={prompt}
-          formState={formState}
-          onFormChange={onFormChange}
-          onCancel={onCancel}
-          isBusy={isBusy}
-        />
-      ) : (
-        <div className="text-xs text-muted-foreground whitespace-pre-wrap">
-          <div className="truncate">{getPromptPreview(prompt.content)}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-type PromptListContentProps = {
-  promptsLoaded: boolean;
+type PromptRowsProps = {
+  state: PromptsState;
+  actions: ReturnType<typeof usePromptsActions>;
   prompts: CustomPrompt[];
-  hasPrompts: boolean;
-  editingId: string | null;
-  editingRef: React.RefObject<HTMLDivElement | null>;
-  formState: PromptFormState;
-  onFormChange: (patch: Partial<PromptFormState>) => void;
-  onStartEditing: (prompt: CustomPrompt) => void;
-  onOpenDelete: (prompt: CustomPrompt) => void;
-  onDeleteCancel: () => void;
-  onDeleteConfirm: () => void;
-  onCancel: () => void;
-  isBusy: boolean;
-  showCreate: boolean;
   isFinePointer: boolean;
-  deleteTargetId: string | null;
+  /** Exports one prompt's YAML document from its row. */
+  onExport: (prompt: CustomPrompt) => void;
+  /** Prompt transfer stays disabled while a create, edit, or save is in flight. */
+  exportDisabled: boolean;
 };
 
-function PromptListContent({
-  promptsLoaded,
+// PromptRows renders the listed prompts with their open state, unsaved edit
+// and pending version switch.
+function PromptRows({
+  state,
+  actions,
   prompts,
-  hasPrompts,
-  editingId,
-  editingRef,
-  formState,
-  onFormChange,
-  onStartEditing,
-  onOpenDelete,
-  onDeleteCancel,
-  onDeleteConfirm,
-  onCancel,
-  isBusy,
-  showCreate,
   isFinePointer,
-  deleteTargetId,
-}: PromptListContentProps) {
-  const { t } = useTranslation();
-  if (!promptsLoaded) {
-    return (
-      <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
-        {t("settings:promptsLoading")}
-      </div>
-    );
-  }
-  if (!hasPrompts) {
-    return (
-      <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
-        {t("settings:promptsEmpty")}
-      </div>
-    );
-  }
-  if (prompts.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
-        {t("common:noResults")}
-      </div>
-    );
-  }
+  onExport,
+  exportDisabled,
+}: PromptRowsProps) {
+  const { openRows, drafts, pending, deleteTarget, showCreate } = state;
   return (
     <>
       {prompts.map((prompt: CustomPrompt) => (
         <PromptListItem
           key={prompt.id}
           prompt={prompt}
-          isEditing={editingId === prompt.id}
-          editingRef={editingRef}
-          formState={formState}
-          onFormChange={onFormChange}
-          onStartEditing={onStartEditing}
-          onOpenDelete={onOpenDelete}
-          onDeleteCancel={onDeleteCancel}
-          onDeleteConfirm={onDeleteConfirm}
-          onCancel={onCancel}
-          isBusy={isBusy}
+          version={
+            isLinkedPrompt(prompt)
+              ? {
+                  choice: choiceFor(prompt, pending),
+                  pending: isSwitched(prompt, pending),
+                  onChoose: (choice: PromptConflictChoice) => actions.choose(prompt, choice),
+                }
+              : undefined
+          }
+          open={Boolean(openRows[prompt.id])}
+          onToggleOpen={actions.toggleOpen}
+          form={draftForm(prompt, drafts)}
+          edited={drafts[prompt.id] !== undefined}
+          onFormChange={actions.editForm}
+          onCancel={actions.cancelEdit}
+          onExport={onExport}
+          exportDisabled={exportDisabled}
+          onOpenDelete={actions.openDeleteDialog}
+          onDeleteCancel={actions.closeDeleteDialog}
+          onDeleteConfirm={actions.confirmDelete}
+          isBusy={actions.isBusy}
           showCreate={showCreate}
           isFinePointer={isFinePointer}
-          isDeleteTarget={deleteTargetId === prompt.id}
+          isDeleteTarget={deleteTarget?.id === prompt.id}
         />
       ))}
     </>
   );
 }
 
-function usePromptsState() {
-  const { loaded: promptsLoaded } = useCustomPrompts();
-  const prompts = useAppStore((state) => state.prompts.items);
-  const setPrompts = useAppStore((state) => state.setPrompts);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [formState, setFormState] = useState(defaultFormState);
-  const editingRef = useRef<HTMLDivElement | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CustomPrompt | null>(null);
-  return {
-    promptsLoaded,
-    prompts,
-    setPrompts,
-    editingId,
-    setEditingId,
-    showCreate,
-    setShowCreate,
-    formState,
-    setFormState,
-    editingRef,
-    deleteTarget,
-    setDeleteTarget,
-  };
+function PromptListMessage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
+      {children}
+    </div>
+  );
 }
 
-/** The three prompt mutations, sharing the post-write list refresh and reset. */
-function usePromptRequests(
-  setPrompts: (next: CustomPrompt[]) => void,
-  editingId: string | null,
-  resetForm: () => void,
+function PromptListContent(
+  props: PromptRowsProps & { promptsLoaded: boolean; hasPrompts: boolean },
 ) {
-  const store = useAppStoreApi();
-  const applyPrompts = useCallback(
-    (change: (current: CustomPrompt[]) => CustomPrompt[]) => {
-      setPrompts(
-        change(store.getState().prompts.items).sort((a, b) => a.name.localeCompare(b.name)),
-      );
-    },
-    [setPrompts, store],
-  );
-
-  const createRequest = useRequest(async (s: typeof defaultFormState) => {
-    const prompt = await createPrompt(
-      { name: s.name.trim(), content: s.content.trim() },
-      { cache: "no-store" },
-    );
-    applyPrompts((current) => [...current.filter((p) => p.id !== prompt.id), prompt]);
-    resetForm();
-  });
-
-  const updateRequest = useRequest(async (id: string, s: typeof defaultFormState) => {
-    const updated = await updatePrompt(
-      id,
-      {
-        name: s.name.trim(),
-        content: s.content.trim(),
-        ...(s.allowAgentEdits === undefined ? {} : { allow_agent_edits: s.allowAgentEdits }),
-      },
-      { cache: "no-store" },
-    );
-    applyPrompts((current) => current.map((p) => (p.id === id ? updated : p)));
-    resetForm();
-  });
-
-  const deleteRequest = useRequest(async (id: string) => {
-    await deletePrompt(id, { cache: "no-store" });
-    applyPrompts((current) => current.filter((p) => p.id !== id));
-    if (editingId === id) resetForm();
-  });
-
-  return { createRequest, updateRequest, deleteRequest };
+  const { t } = useTranslation();
+  if (!props.promptsLoaded)
+    return <PromptListMessage>{t("settings:promptsLoading")}</PromptListMessage>;
+  if (!props.hasPrompts) return <PromptListMessage>{t("settings:promptsEmpty")}</PromptListMessage>;
+  if (props.prompts.length === 0)
+    return <PromptListMessage>{t("common:noResults")}</PromptListMessage>;
+  return <PromptRows {...props} />;
 }
 
-function usePromptsActions(state: ReturnType<typeof usePromptsState>) {
-  const {
-    setPrompts,
-    editingId,
-    setEditingId,
-    setShowCreate,
-    setFormState,
-    setDeleteTarget,
-    deleteTarget,
-    formState,
-  } = state;
-  const { toast } = useToast();
-
-  const resetForm = useCallback(() => {
-    setEditingId(null);
-    setShowCreate(false);
-    setFormState(defaultFormState);
-  }, [setEditingId, setShowCreate, setFormState]);
-
-  const isValid = useMemo(
-    () => Boolean(formState.name.trim() && formState.content.trim()),
-    [formState],
+// The page header mirrors the Workflows tab heading: title with icon, the
+// description below it, and the action toolbar to the right.
+function PromptsPageHeader({ toolbar }: { toolbar: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsPageHeader
+      title={
+        <span className="flex items-center gap-2">
+          <IconMessageCircle className="h-5 w-5" />
+          {t("common:prompts")}
+        </span>
+      }
+      description={t("settings:promptsPageDescription")}
+      actions={toolbar}
+    />
   );
-
-  const { createRequest, updateRequest, deleteRequest } = usePromptRequests(
-    setPrompts,
-    editingId,
-    resetForm,
-  );
-
-  const isBusy = createRequest.isLoading || updateRequest.isLoading || deleteRequest.isLoading;
-  const toastError = (title: string) => (err: unknown) =>
-    toast({ title, description: errorMessage(err), variant: "error" });
-  const handleCreate = () => {
-    if (!isValid || isBusy) return;
-    return runPromptSave(
-      () => createRequest.run(formState),
-      toastError(t("settings:promptCreateFailed")),
-    );
-  };
-  const handleUpdate = () => {
-    if (!isValid || isBusy || !editingId) return;
-    return runPromptSave(
-      () => updateRequest.run(editingId, formState),
-      toastError(t("settings:promptSaveFailed")),
-    );
-  };
-  const startEditing = (prompt: CustomPrompt) => {
-    setEditingId(prompt.id);
-    setShowCreate(false);
-    setFormState({
-      name: prompt.name,
-      content: prompt.content,
-      allowAgentEdits: undefined,
-    });
-  };
-  const startCreate = () => {
-    setEditingId(null);
-    setShowCreate(true);
-    setFormState(defaultFormState);
-  };
-  const openDeleteDialog = (prompt: CustomPrompt) => {
-    setDeleteTarget(prompt);
-  };
-  const closeDeleteDialog = () => {
-    setDeleteTarget(null);
-  };
-  const confirmDelete = () => {
-    if (!deleteTarget || isBusy) return;
-    return deleteRequest.run(deleteTarget.id).catch(toastError(t("settings:promptDeleteFailed")));
-  };
-
-  return {
-    resetForm,
-    isValid,
-    isBusy,
-    handleCreate,
-    handleUpdate,
-    startEditing,
-    startCreate,
-    openDeleteDialog,
-    closeDeleteDialog,
-    confirmDelete,
-  };
 }
 
-export function getPromptDraftMeta(
-  prompts: CustomPrompt[],
-  editingId: string | null,
-  showCreate: boolean,
-  formState: PromptFormState,
-) {
-  const editingPrompt = prompts.find((prompt) => prompt.id === editingId);
-  const revision = JSON.stringify({
-    ...formState,
-    allowAgentEdits: formState.allowAgentEdits ?? editingPrompt?.allow_agent_edits ?? false,
-  });
-  const savedRevision = JSON.stringify({
-    name: editingPrompt?.name ?? "",
-    content: editingPrompt?.content ?? "",
-    allowAgentEdits: editingPrompt?.allow_agent_edits ?? false,
-  });
-  return {
-    isDirty: showCreate || (Boolean(editingId) && revision !== savedRevision),
-    revision: `${showCreate ? "new" : (editingId ?? "none")}:${revision}`,
-  };
+function PromptMentionHelp() {
+  return (
+    <div className="rounded-lg border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
+      <Trans i18nKey="settings:promptMentionHelp" values={{ token: PROMPT_MENTION_TOKEN }}>
+        Use <span className="font-medium text-foreground">{PROMPT_MENTION_TOKEN}</span> in the chat
+        input to insert a prompt’s content. Prompts are matched by name and expanded in place.
+      </Trans>
+    </div>
+  );
+}
+
+function PromptTransferDialogs({ transfer }: { transfer: ReturnType<typeof usePromptTransfer> }) {
+  return (
+    <>
+      <WorkflowExportDialog
+        open={transfer.exportOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeExport();
+        }}
+        title={transfer.exportTitle}
+        content={transfer.exportContent}
+        fileName="prompts.yaml"
+      />
+      <PromptImportDialog
+        open={transfer.importOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeImport();
+        }}
+        importYaml={transfer.importYaml}
+        fileReadPending={transfer.fileReadPending}
+        fileReadFailed={transfer.fileReadFailed}
+        onImportYamlChange={transfer.setImportYaml}
+        onFileUpload={transfer.handleFileUpload}
+        onImport={transfer.submitImport}
+        importLoading={transfer.importLoading}
+      />
+    </>
+  );
 }
 
 export function PromptsSettings() {
@@ -530,101 +292,83 @@ export function PromptsSettings() {
   const [query, setQuery] = useState("");
   const { isFinePointer } = useResponsiveBreakpoint();
   const state = usePromptsState();
-  const {
-    editingId,
-    showCreate,
-    formState,
-    setFormState,
-    editingRef,
-    deleteTarget,
-    promptsLoaded,
-    prompts,
-  } = state;
-  const {
-    isValid,
-    isBusy,
-    handleCreate,
-    handleUpdate,
-    startEditing,
-    startCreate,
-    openDeleteDialog,
-    closeDeleteDialog,
-    confirmDelete,
-    resetForm,
-  } = usePromptsActions(state);
-  const draft = getPromptDraftMeta(prompts, editingId, showCreate, formState);
-  const deleteTargetId = deleteTarget?.id ?? null;
-  const visiblePrompts = filterSavedPrompts(prompts, query, editingId, deleteTargetId);
-  const searchDisabled = Boolean(editingId || showCreate || deleteTarget || isBusy);
-
-  useEffect(() => {
-    if (!editingId) return;
-    editingRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [editingId, editingRef]);
+  const actions = usePromptsActions(state);
+  const transfer = usePromptTransfer();
+  const syncEntry = usePromptSyncEntry();
+  const { showCreate, createForm, setCreateForm, prompts, promptsLoaded } = state;
+  const { isValid, isBusy } = actions;
+  const draft = getPromptDraftMeta(state);
+  const keepIds = activeRowIds(state);
+  // Transfer mirrors the Add button: it waits for in-flight create, edit, or
+  // save work so a document never races an unsaved draft.
+  const transferDisabled = isBusy || showCreate || draft.isDirty;
 
   return (
     <SettingsPageTemplate
       title={t("common:prompts")}
-      description={t("settings:promptsPageDescription")}
+      showPageChrome={false}
+      contentFrame="none"
       isDirty={draft.isDirty}
       saveStatus="idle"
       saveId="prompts-item-draft"
       saveRevision={draft.revision}
       canSave={!draft.isDirty || isValid}
       invalidReason={draft.isDirty && !isValid ? t("settings:promptsInvalidReason") : undefined}
-      onSave={showCreate ? handleCreate : handleUpdate}
-      onDiscard={resetForm}
+      onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
+      onDiscard={actions.discard}
     >
-      <div className="space-y-6">
-        <div className="rounded-lg border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
-          <Trans i18nKey="settings:promptMentionHelp" values={{ token: PROMPT_MENTION_TOKEN }}>
-            Use <span className="font-medium text-foreground">{PROMPT_MENTION_TOKEN}</span> in the
-            chat input to insert a prompt’s content. Prompts are matched by name and expanded in
-            place.
-          </Trans>
-        </div>
-        <SettingsGroup
-          title={t("settings:promptsCustomHeading")}
-          contentClassName="space-y-6 divide-y-0"
-          action={
-            <PromptCreateButton
-              onClick={startCreate}
-              disabled={isBusy || Boolean(editingId) || showCreate}
+      {/* Mirrors the Workflows tab: the same 12px heading rhythm, a divider
+          with 16px of content padding, and no card frame. The mention help
+          sits under the description, above the divider. */}
+      <section className="min-w-0 space-y-3">
+        <PromptsPageHeader
+          toolbar={
+            <PromptTransferToolbar
+              disabled={transferDisabled}
+              entry={syncEntry}
+              onExportAll={transfer.exportAll}
+              onImport={transfer.openImport}
+              onCreate={actions.startCreate}
             />
           }
+        />
+        <PromptMentionHelp />
+        <div
+          className="space-y-6 border-t border-border/70 pt-4"
+          data-testid="prompts-custom-section"
         >
+          <PromptConflictNotice />
+          <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
+          <PromptSyncSection entry={syncEntry} />
           {showCreate && (
             <PromptCreateForm
-              formState={formState}
-              onFormChange={(patch) => setFormState((prev) => ({ ...prev, ...patch }))}
-              onCancel={resetForm}
+              formState={createForm}
+              onFormChange={(patch) => setCreateForm((prev) => ({ ...prev, ...patch }))}
+              onCancel={actions.closeCreate}
               isBusy={isBusy}
             />
           )}
 
           <div className="space-y-3">
-            <PromptListSearch query={query} onQueryChange={setQuery} disabled={searchDisabled} />
+            <PromptListSearch
+              query={query}
+              onQueryChange={setQuery}
+              disabled={showCreate || isBusy || keepIds.size > 0}
+            />
             <PromptListContent
               promptsLoaded={promptsLoaded || prompts.length > 0}
-              prompts={visiblePrompts}
               hasPrompts={prompts.length > 0}
-              editingId={editingId}
-              editingRef={editingRef}
-              formState={formState}
-              onFormChange={(patch) => setFormState((prev) => ({ ...prev, ...patch }))}
-              onStartEditing={startEditing}
-              onOpenDelete={openDeleteDialog}
-              onDeleteCancel={closeDeleteDialog}
-              onDeleteConfirm={confirmDelete}
-              onCancel={resetForm}
-              isBusy={isBusy}
-              showCreate={showCreate}
+              prompts={filterSavedPrompts(prompts, query, keepIds)}
+              state={state}
+              actions={actions}
               isFinePointer={isFinePointer}
-              deleteTargetId={deleteTargetId}
+              onExport={transfer.exportPrompt}
+              exportDisabled={transferDisabled}
             />
           </div>
-        </SettingsGroup>
-      </div>
+        </div>
+      </section>
+      <PromptTransferDialogs transfer={transfer} />
     </SettingsPageTemplate>
   );
 }

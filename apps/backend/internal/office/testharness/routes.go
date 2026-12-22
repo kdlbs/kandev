@@ -23,6 +23,7 @@ import (
 	"go.uber.org/zap"
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/events"
@@ -106,7 +107,7 @@ func RegisterRoutes(
 	g.POST("/messages", seedMessageHandler(repo, taskSvc, eventBus, log))
 	g.PATCH("/messages/:id", updateMessageHandler(repo, eventBus, log))
 	g.DELETE("/messages/:id", deleteMessageHandler(repo, eventBus, log))
-	g.POST("/turns/:id/complete", completeTurnHandler(repo, eventBus, log))
+	g.POST("/turns/:id/complete", completeTurnHandler(repo, taskSvc, eventBus, log))
 	g.POST("/workflows", seedWorkflowHandler(repo, log))
 	g.PUT("/repositories/:id/git-remote", configureGitRemoteHandler(repo, log))
 	g.DELETE("/repositories/:id/git-remote", configureGitRemoteHandler(repo, log))
@@ -120,6 +121,10 @@ func RegisterRoutes(
 	if taskSvc != nil {
 		g.POST("/background-work", recordBackgroundWorkHandler(repo, taskSvc, eventBus, log))
 	}
+	if eventBus != nil {
+		g.POST("/opencode-scheduled-turn/start", openCodeScheduledTurnStartHandler(repo, eventBus, log))
+		g.POST("/opencode-scheduled-turn/finish", openCodeScheduledTurnFinishHandler(repo, eventBus, log))
+	}
 	if officeRepo != nil {
 		g.POST("/comments", seedCommentHandler(officeRepo, eventBus, log))
 		g.POST("/agent-failures", seedAgentFailureHandler(officeRepo, eventBus, log))
@@ -132,7 +137,7 @@ func RegisterRoutes(
 		g.POST("/routine-triggers", seedRoutineTriggerHandler(officeRepo, log))
 	}
 	if agentSvc != nil {
-		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, log))
+		g.POST("/runtime-token", mintRuntimeTokenHandler(agentSvc, officeRepo, log))
 	}
 	if agentSettings != nil {
 		g.POST("/agent-profiles/:id/desired-skills", setDesiredSkillsHandler(agentSettings, log))
@@ -929,10 +934,15 @@ func updateMessageHandler(
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request struct {
-			Content string `json:"content" binding:"required"`
+			Content  *string        `json:"content"`
+			Metadata map[string]any `json:"metadata"`
 		}
 		if err := c.ShouldBindJSON(&request); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if request.Content == nil && request.Metadata == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "content or metadata is required"})
 			return
 		}
 		message, err := repo.GetMessage(c.Request.Context(), c.Param("id"))
@@ -940,7 +950,21 @@ func updateMessageHandler(
 			c.JSON(http.StatusNotFound, gin.H{"error": "message not found"})
 			return
 		}
-		message.Content = request.Content
+		if request.Content != nil {
+			message.Content = *request.Content
+		}
+		if request.Metadata != nil {
+			if message.Metadata == nil {
+				message.Metadata = make(map[string]interface{}, len(request.Metadata))
+			}
+			for key, value := range request.Metadata {
+				if value == nil {
+					delete(message.Metadata, key)
+					continue
+				}
+				message.Metadata[key] = value
+			}
+		}
 		message.UpdatedAt = time.Now().UTC()
 		receipt, err := repo.UpdateMessageWithConversationReceipt(c.Request.Context(), message)
 		if err != nil {
@@ -997,11 +1021,27 @@ func messageEventData(message *models.Message) map[string]interface{} {
 
 func completeTurnHandler(
 	repo *sqliterepo.Repository,
+	taskSvc *taskservice.Service,
 	eventBus bus.EventBus,
 	log *logger.Logger,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		turnID := c.Param("id")
+		if taskSvc != nil {
+			if err := taskSvc.CompleteTurnWithOutcome(
+				c.Request.Context(), turnID, nil, streams.ReplyDispositionCompleted,
+			); err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"error": "turn not found"})
+				return
+			}
+			turn, err := repo.GetTurn(c.Request.Context(), turnID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{testTurnIDKey: turn.ID, testCompletedAtKey: turn.CompletedAt})
+			return
+		}
 		receipt, err := repo.CompleteTurnWithConversationReceipt(c.Request.Context(), turnID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "turn not found"})

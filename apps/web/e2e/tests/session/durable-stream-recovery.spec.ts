@@ -60,7 +60,7 @@ test("surfaces uncertain delivery with state-only retry and Stop", async ({
   const { task, sessionId } = await seedUncertainDeliverySession(apiClient, seedData);
   const proxy = await routeSessionEntryRecovery(testPage);
   proxy.holdResponses("session.recover", { sessionId });
-  proxy.rejectResponsesUntilReleased("session.stop", "Stop was refused", { sessionId });
+  proxy.rejectNextRequest("session.stop", "Stop was refused", { sessionId });
 
   await testPage.goto(`/t/${task.id}`);
   const session = new SessionPage(testPage);
@@ -114,18 +114,7 @@ test("surfaces uncertain delivery with state-only retry and Stop", async ({
   });
   await testPage.reload();
   await assertDeliveryRecoveryGeometry(testPage);
-  await expect
-    .poll(
-      () =>
-        capture.frames.some(
-          (frame) =>
-            frame.direction === "sent" &&
-            frame.action === "session.stop" &&
-            frame.sessionId === sessionId,
-        ),
-      { timeout: 10_000, message: "Stop must remain reachable after retry failure" },
-    )
-    .toBe(true);
+  expect(proxy.requestCount("session.stop")).toBe(1);
 });
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.8
@@ -137,6 +126,23 @@ test("legacy empty delivery fence exposes Resume without replaying the old promp
 }) => {
   test.setTimeout(120_000);
   await verifyNativeResumeClearsRecoveryNotice(testPage, apiClient, seedData, backend.tmpDir, true);
+});
+
+// @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-002.8
+test("unproven SQL completion recovers the saved conversation without replay", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(120_000);
+  await verifyNativeResumeClearsRecoveryNotice(
+    testPage,
+    apiClient,
+    seedData,
+    backend.tmpDir,
+    "unproven",
+  );
 });
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-008.5

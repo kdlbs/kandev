@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-11-01
 owners:
@@ -75,10 +75,8 @@ final report, using only evidence available on the existing tool-call frames.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.1:** When a prompt ends normally and is not handed off,
-  background cards started by that prompt shall show as completed.
-- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.2:** A cancelled or failed prompt, a handed-off prompt,
-  or a different prompt's completion shall not mark those cards completed.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.1:** When a prompt ends normally and has not transferred ownership to a successor prompt, background cards started by that prompt shall show as completed.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.2:** A cancelled or failed prompt, a prompt transferred to a successor, or a different prompt's completion shall not mark those cards completed.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-003.3:** When a background card is completed this way and the
   subagent's final report can be read, the card shall show it as the result. When it cannot
   be read, the card shall complete without a result and without a visible error.
@@ -88,9 +86,18 @@ final report, using only evidence available on the existing tool-call frames.
   shall return to completed.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-003.5:** A follow-up naming an unknown child shall not change
   any card.
-- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.6:** Marking or resuming a card shall not change background
-  counts, prompt admission, or session activity beyond what the provider's existing lifecycle
-  events report.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.6:** Settling or resuming a card shall not reopen
+  in-memory subagent counts, prompt admission, or session foreground activity beyond what
+  the provider's existing lifecycle events report. Initial prompt-end settlement of an async
+  Claude subagent settles its durable background-work projection once
+  (`AC-AGENTS-SUBAGENT-LIFECYCLE-003.7`), while resumed-card and post-resume settlement
+  updates remain presentation-only.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-003.7:** Each Claude subagent tool call shall retain one
+  stable durable workload identity across launch, incremental updates, and completion.
+  When a prompt ends normally without transferring ownership to a successor, async subagents
+  started by that prompt shall settle their durable background-work row to `completed` with
+  a completion timestamp; transferred, cancelled, or failed prompts and resumed-card
+  presentation updates shall not prematurely settle or reopen those workloads.
 
 ### REQ-AGENTS-SUBAGENT-LIFECYCLE-004: Control operation labels
 
@@ -105,12 +112,34 @@ final report, using only evidence available on the existing tool-call frames.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-004.3:** Control operations shall remain visible as tool rows
   with their status on desktop and phone.
 
+### REQ-AGENTS-SUBAGENT-LIFECYCLE-005: Cursor background children
+
+Users can follow a Cursor background child from dispatch through completion.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-005.1:** With a compatible Cursor CLI, one user prompt can launch a background child and receive the parent's completion report within the same turn.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-005.2:** With Background Work enabled, a confirmed background child appears once in active jobs. Its reported completion moves that job to History, including after reload.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-005.3:** Each child retains its own identity and status. Launch-tool completion alone cannot settle a child. Child messages cannot appear as the parent's replies.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-005.4:** Cursor versions that omit the negotiated capability retain existing task cards. Kandev never infers child completion from silence.
+
+### REQ-AGENTS-SUBAGENT-LIFECYCLE-006: OpenCode background children
+
+Users can follow delegated work even when OpenCode returns control before the work ends.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.1:** After a successful launch and parent turn end, each confirmed running child shall remain visible as active on desktop and phone. With Background Work enabled, each shall contribute one active job. Users can send another prompt.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.2:** Expanding a child shall reveal its own tool activity, including calls received after the turn ends. Nested children shall retain their immediate parent and reported result through reload. Child output shall never appear as a parent reply or start another turn.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.3:** Completion, failure or interruption shall settle only the corresponding child and move its job to History with the reported outcome. At least one running descendant keeps background activity visible even if its parent has finished. No active job remains after all have settled.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.4:** Duplicate or unrelated reports shall neither create extra jobs nor revive finished work. Losing the provider connection shall preserve recorded activity without claiming successful completion. Older OpenCode sessions without child reports retain their existing task handling.
+
 ## Out of scope
 
-- ACP native child sessions and Claude's non-schema `subagent_spawned` frames. Enabling them
+- General ACP native child-session support and Claude's non-schema `subagent_spawned` frames. Enabling them
   drops the parent card, and a live resumed child lost its tool calls.
 - Separating Copilot child replies from assistant text. The chunks carry no child identity.
 - A per-child finish signal for Claude's parallel background subagents. The provider does not
   report one on the wire.
 - Synthetic grouping of unattributed child calls.
-- Changing OpenCode, Cursor, or Auggie subagent presentation.
+- Redesigning OpenCode, Cursor, or Auggie subagent presentation.

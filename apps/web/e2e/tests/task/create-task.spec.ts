@@ -3,12 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
+import { openCreateTaskDialog } from "../../helpers/create-task-dialog";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import { expectTaskDescription } from "../../pages/task-description-editor";
 import { restoreSidebarLayout } from "../../helpers/sidebar-layout";
 import { makeGitEnv } from "../../helpers/git-helper";
-import { AppSidebarPage } from "../../pages/app-sidebar-page";
 import { seedIncompatibleAgentScenario, seedLockedWorkflow } from "./agent-compatibility-helpers";
 
 // Exercises the regular task-create dialog (New Task in the sidebar), so run
@@ -70,9 +70,8 @@ test.describe("Task creation", () => {
       await testPage.goto(`/t/${sourceTask.id}`);
       const navigationExpand = testPage.getByTestId("sidebar-navigation-expand");
       await expect(navigationExpand).toHaveAttribute("aria-expanded", "false");
-      await new AppSidebarPage(testPage).expandNavigationIfCollapsed();
+      await openCreateTaskDialog(testPage);
       await expect(navigationExpand).toHaveAttribute("aria-expanded", "true");
-      await testPage.getByTestId("create-task-button").first().click();
 
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
@@ -108,7 +107,7 @@ test.describe("Task creation", () => {
 
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
-    await kanban.createTaskButton.first().click();
+    await openCreateTaskDialog(testPage);
 
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
@@ -630,6 +629,7 @@ test.describe("Task creation", () => {
   test("start agent: creates task, starts session, navigates to session", async ({
     testPage,
     apiClient,
+    seedData,
   }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
@@ -701,6 +701,15 @@ test.describe("Task creation", () => {
     expect(env).not.toBeNull();
     expect(env!.task_id).toBe(taskId);
     expect(env!.status).toBe("ready");
+
+    await kanban.goto(seedData.workflowId);
+    await testPage.reload();
+    await expect(kanban.taskCard(taskId)).toHaveCount(1);
+    await expect(kanban.taskCard(taskId)).toContainText("Start Agent Task");
+    const { tasks } = await apiClient.listTasks(seedData.workspaceId);
+    expect(
+      tasks.filter((task) => task.title === "Start Agent Task").map((task) => task.id),
+    ).toEqual([taskId]);
   });
 
   test("plan mode with MCP tool: creates plan via create_task_plan", async ({ testPage }) => {
@@ -914,6 +923,12 @@ test.describe("Task creation agent compatibility", () => {
       await expect(dialog).toBeVisible();
       await dialog.getByTestId("task-title-input").fill("Replace incompatible agent");
       await dialog.getByTestId("task-description-input").fill("executor switch after agent pick");
+
+      // This scenario verifies agent replacement. Remove the workspace's local
+      // fixture repository so the remote Docker source policy does not add an
+      // unrelated origin-eligibility constraint to the assertion.
+      const removeRepository = dialog.getByTestId("remove-repo-chip").first();
+      if (await removeRepository.count()) await removeRepository.click();
 
       // Make sure the seeded agent is the selection while the default executor
       // still accepts it. The dialog usually restores it on its own; clicking

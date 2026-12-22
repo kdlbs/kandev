@@ -62,6 +62,18 @@ func (c *Controller) GetAgentProfileRecentUse(ctx context.Context) ([]dto.AgentP
 	return result, nil
 }
 
+func (c *Controller) GetRepositoryRecentUse(ctx context.Context) ([]dto.RepositoryRecentUseDTO, error) {
+	records, err := c.svc.GetRepositoryRecentUse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]dto.RepositoryRecentUseDTO, 0, len(records))
+	for _, record := range records {
+		result = append(result, dto.FromRepositoryRecentUse(record))
+	}
+	return result, nil
+}
+
 // RecordAgentProfileRecentUse records one successful profile launch in the
 // requested operational selector context.
 func (c *Controller) RecordAgentProfileRecentUse(
@@ -85,6 +97,7 @@ func (c *Controller) RecordAgentProfileRecentUse(
 func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserSettingsRequest) (dto.UserSettingsResponse, error) {
 	settings, err := c.svc.UpdateUserSettings(ctx, &service.UpdateUserSettingsRequest{
 		SidebarLayoutState:                req.SidebarLayoutState,
+		OfficeTaskFilters:                 req.OfficeTaskFilters,
 		WorkspaceID:                       req.WorkspaceID,
 		KanbanViewMode:                    req.KanbanViewMode,
 		StartupPage:                       req.StartupPage,
@@ -97,6 +110,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		PreferredShell:                    req.PreferredShell,
 		DefaultEditorID:                   req.DefaultEditorID,
 		EnablePreviewOnClick:              req.EnablePreviewOnClick,
+		EscapeCancelsAgent:                req.EscapeCancelsAgent,
 		ChatSubmitKey:                     req.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            req.ReviewAutoMarkOnScroll,
 		ConfirmTaskArchive:                req.ConfirmTaskArchive,
@@ -120,6 +134,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		LspAutoStartLanguages:             req.LspAutoStartLanguages,
 		LspAutoInstallLanguages:           req.LspAutoInstallLanguages,
 		LspServerConfigs:                  req.LspServerConfigs,
+		MarkdownPreviewByDefault:          req.MarkdownPreviewByDefault,
 		LspStatusLocation:                 req.LspStatusLocation,
 		SavedLayouts:                      req.SavedLayouts,
 		SidebarViews:                      req.SidebarViews,
@@ -139,7 +154,6 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		GitHubSavedPresets:                req.GitHubSavedPresets.ServiceValue(),
 		GitHubDefaultQueryPresets:         req.GitHubDefaultQueryPresets.ServiceValue(),
 		GitLabSavedPresets:                req.GitLabSavedPresets.ServiceValue(),
-		AzureDevOpsBrowsePreferences:      req.AzureDevOpsBrowsePreferences.ServiceValue(),
 		DefaultUtilityAgentID:             req.DefaultUtilityAgentID,
 		DefaultUtilityModel:               req.DefaultUtilityModel,
 		DefaultUtilityAgentProfileID:      req.DefaultUtilityAgentProfileID,
@@ -162,6 +176,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		QuickChatTabOrderByWorkspace:      req.QuickChatTabOrderByWorkspace,
 		KanbanHiddenStepIDs:               req.KanbanHiddenStepIDs,
 		WorkflowIDsWithAutoHideEmptySteps: req.WorkflowIDsWithAutoHideEmptySteps,
+		RepositoryPickerSort:              req.RepositoryPickerSort,
 		KanbanSort:                        req.KanbanSort,
 		KanbanPriorityFilterTokens:        req.KanbanPriorityFilterTokens,
 	})

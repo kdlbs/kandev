@@ -61,6 +61,98 @@ func TestForkSessionPreservesKnownPreProviderRefusal(t *testing.T) {
 	}
 }
 
+func TestSessionOperationAuthenticationError(t *testing.T) {
+	for _, operation := range []struct {
+		name string
+		run  func(*Client) error
+	}{
+		{name: "new", run: func(c *Client) error { _, err := c.NewSession(context.Background(), "/workspace", nil); return err }},
+		{name: "load", run: func(c *Client) error { return c.LoadSession(context.Background(), "native-session", nil) }},
+		{name: "resume", run: func(c *Client) error {
+			return c.ResumeSession(context.Background(), "native-session", "/workspace", nil)
+		}},
+		{name: "reset", run: func(c *Client) error { _, err := c.ResetSession(context.Background(), "/workspace", nil); return err }},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			c, _ := captureStreamRequest(t, func(msg ws.Message) *ws.Message {
+				resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "provider diagnostic token=private-token", map[string]interface{}{
+					"session_failure": map[string]interface{}{
+						"code": "authentication_required",
+						"auth_methods": []interface{}{map[string]interface{}{
+							"id": "cursor_login", "name": "Cursor CLI login", "meta": map[string]interface{}{"token": "never-retain-this"},
+						}},
+					},
+				})
+				return resp
+			})
+			err := operation.run(c)
+			if err == nil {
+				t.Fatal("session operation error = nil, want authentication failure")
+			}
+			var projected interface {
+				SessionOperationFailure() types.SessionOperationFailure
+			}
+			if !errors.As(err, &projected) {
+				t.Fatalf("error %T does not expose typed session authentication evidence: %v", err, err)
+			}
+			failure := projected.SessionOperationFailure()
+			if failure.Code != types.SessionOperationFailureCodeAuthenticationRequired || len(failure.AuthMethods) != 1 {
+				t.Fatalf("session failure = %#v", failure)
+			}
+			if failure.AuthMethods[0].ID != "cursor_login" || failure.AuthMethods[0].Meta != nil {
+				t.Fatalf("auth methods = %#v", failure.AuthMethods)
+			}
+			var cause interface{ Unwrap() error }
+			if !errors.As(err, &cause) || cause.Unwrap() == nil || !strings.Contains(cause.Unwrap().Error(), "private-token") {
+				t.Fatalf("typed error did not preserve the original diagnostic through Unwrap: %v", err)
+			}
+		})
+	}
+}
+
+func TestSessionOperationAuthenticationErrorRejectsUntrustedProjection(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		responseAction string
+		projection     map[string]interface{}
+	}{
+		{
+			name:           "different operation",
+			responseAction: "agent.session.resume",
+			projection:     map[string]interface{}{"code": "authentication_required"},
+		},
+		{
+			name:           "unknown field",
+			responseAction: "agent.session.new",
+			projection:     map[string]interface{}{"code": "authentication_required", "provider_payload": map[string]interface{}{"token": "secret"}},
+		},
+		{
+			name:           "unsupported cause",
+			responseAction: "agent.session.new",
+			projection:     map[string]interface{}{"code": "internal_error"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := captureStreamRequest(t, func(msg ws.Message) *ws.Message {
+				resp, _ := ws.NewError(msg.ID, tc.responseAction, ws.ErrorCodeInternalError, "provider failure", map[string]interface{}{
+					"session_failure": tc.projection,
+				})
+				return resp
+			})
+			_, err := c.NewSession(context.Background(), "/workspace", nil)
+			if err == nil {
+				t.Fatal("NewSession() error = nil, want response failure")
+			}
+			var projected interface {
+				SessionOperationFailure() types.SessionOperationFailure
+			}
+			if errors.As(err, &projected) {
+				t.Fatalf("untrusted projection produced typed authentication error: %#v", projected.SessionOperationFailure())
+			}
+		})
+	}
+}
+
 // captureStreamRequest wires a stream client that records the first request the
 // client sends, answers it with `response`, and returns both the client and a
 // getter for the captured frame.
@@ -144,6 +236,78 @@ func TestResetSession_UsesResetActionAndReturnsNewSessionID(t *testing.T) {
 	}
 	if len(payload.McpServers) != 1 || payload.McpServers[0].Name != "kandev" {
 		t.Errorf("mcp_servers = %+v, want the kandev server forwarded", payload.McpServers)
+	}
+}
+
+func TestProjectWorkspaceDirectoriesAreForwardedForNewAndLoadedSessions(t *testing.T) {
+	directories := []string{"/projects/123/context", "/repos/api"}
+	tests := []struct {
+		name   string
+		action string
+		call   func(*Client) error
+	}{
+		{
+			name:   "new",
+			action: "agent.session.new",
+			call: func(client *Client) error {
+				_, err := client.NewSessionWithAdditionalDirectories(context.Background(), "/repo", nil, directories)
+				return err
+			},
+		},
+		{
+			name:   "load",
+			action: "agent.session.load",
+			call: func(client *Client) error {
+				return client.LoadSessionWithAdditionalDirectories(context.Background(), "session-1", nil, directories)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, captured := captureStreamRequest(t, okResponse(map[string]any{"success": true, "session_id": "session-1"}))
+			if err := tt.call(client); err != nil {
+				t.Fatalf("session request: %v", err)
+			}
+			sent := captured()
+			if sent.Action != tt.action {
+				t.Fatalf("action = %q, want %q", sent.Action, tt.action)
+			}
+			var payload struct {
+				AdditionalDirectories []string `json:"additional_directories"`
+			}
+			if err := json.Unmarshal(sent.Payload, &payload); err != nil {
+				t.Fatalf("decode request payload: %v", err)
+			}
+			if !reflect.DeepEqual(payload.AdditionalDirectories, directories) {
+				t.Fatalf("additional_directories = %v, want %v", payload.AdditionalDirectories, directories)
+			}
+		})
+	}
+}
+
+func TestLoadSessionWithPolicyAndAdditionalDirectoriesForwardsBoth(t *testing.T) {
+	directories := []string{"/projects/123/context", "/repos/api"}
+	client, captured := captureStreamRequest(t, okResponse(map[string]any{"success": true, "session_id": "session-1"}))
+	if err := client.LoadSessionWithPolicyAndAdditionalDirectories(
+		context.Background(), "session-1", nil,
+		streams.SessionSettingsPolicyProviderRestored, directories,
+	); err != nil {
+		t.Fatalf("LoadSessionWithPolicyAndAdditionalDirectories: %v", err)
+	}
+
+	sent := captured()
+	var payload struct {
+		AdditionalDirectories []string                      `json:"additional_directories"`
+		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy"`
+	}
+	if err := json.Unmarshal(sent.Payload, &payload); err != nil {
+		t.Fatalf("decode request payload: %v", err)
+	}
+	if !reflect.DeepEqual(payload.AdditionalDirectories, directories) {
+		t.Fatalf("additional_directories = %v, want %v", payload.AdditionalDirectories, directories)
+	}
+	if payload.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
+		t.Fatalf("session_settings_policy = %q, want provider_restored", payload.SessionSettingsPolicy)
 	}
 }
 
@@ -293,6 +457,147 @@ func TestAgentSessionSetters_SendExpectedActionAndPayload(t *testing.T) {
 	}
 }
 
+func TestAgentSessionConfigurationSettersReturnCorrelatedResult(t *testing.T) {
+	tests := []struct {
+		name     string
+		response map[string]any
+		call     func(*Client) (streams.ConfigurationResult, error)
+		want     streams.ConfigurationResult
+	}{
+		{
+			name:     "model clamp",
+			response: map[string]any{"requested": "model-requested", "effective": "model-effective", "confirmed": true},
+			call: func(c *Client) (streams.ConfigurationResult, error) {
+				return c.SetModelWithResult(context.Background(), "model-requested")
+			},
+			want: streams.ConfigurationResult{Requested: "model-requested", Effective: "model-effective", Confirmed: true},
+		},
+		{
+			name: "config option clamp",
+			response: map[string]any{
+				"config_id": "reasoning_effort", "requested": "high", "effective": "medium", "confirmed": true,
+			},
+			call: func(c *Client) (streams.ConfigurationResult, error) {
+				return c.SetConfigOptionWithResult(context.Background(), "reasoning_effort", "high")
+			},
+			want: streams.ConfigurationResult{
+				ConfigID: "reasoning_effort", Requested: "high", Effective: "medium", Confirmed: true,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := captureStreamRequest(t, okResponse(tc.response))
+			got, err := tc.call(c)
+			if err != nil {
+				t.Fatalf("setter: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("configuration result = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAgentSessionConfigOptionResultIsRequestedOnlyForPickerPath(t *testing.T) {
+	tests := []struct {
+		name       string
+		call       func(*Client) error
+		wantResult bool
+		wantPolicy streams.SessionSettingsPolicy
+	}{
+		{
+			name: "legacy setter keeps strict error response",
+			call: func(c *Client) error {
+				return c.SetConfigOption(context.Background(), "codex_mode", "plan")
+			},
+		},
+		{
+			name: "provider-restored error-only setter keeps strict error response",
+			call: func(c *Client) error {
+				return c.SetConfigOptionWithPolicy(context.Background(), "codex_mode", "plan", streams.SessionSettingsPolicyProviderRestored)
+			},
+			wantPolicy: streams.SessionSettingsPolicyProviderRestored,
+		},
+		{
+			name: "picker result setter receives unconfirmed evidence",
+			call: func(c *Client) error {
+				result, err := c.SetConfigOptionWithResult(context.Background(), "codex_mode", "plan")
+				if err != nil {
+					return err
+				}
+				if result != (streams.ConfigurationResult{ConfigID: "codex_mode", Requested: "plan"}) {
+					return errors.New("picker result did not preserve unconfirmed mode evidence")
+				}
+				return nil
+			},
+			wantResult: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, captured := captureStreamRequest(t, func(msg ws.Message) *ws.Message {
+				var payload struct {
+					IncludeConfigurationResult bool                          `json:"include_configuration_result"`
+					SessionSettingsPolicy      streams.SessionSettingsPolicy `json:"session_settings_policy"`
+				}
+				if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+					t.Fatalf("decode request payload: %v", err)
+				}
+				if payload.IncludeConfigurationResult {
+					return okResponse(map[string]any{"config_id": "codex_mode", "requested": "plan"})(msg)
+				}
+				resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "requested mode was not confirmed by the agent", nil)
+				return resp
+			})
+
+			err := tt.call(c)
+			if tt.wantResult && err != nil {
+				t.Fatalf("picker result setter: %v", err)
+			}
+			if !tt.wantResult && (err == nil || !strings.Contains(err.Error(), "requested mode was not confirmed")) {
+				t.Fatalf("legacy setter error = %v, want strict mode confirmation error", err)
+			}
+			var payload struct {
+				IncludeConfigurationResult bool                          `json:"include_configuration_result"`
+				SessionSettingsPolicy      streams.SessionSettingsPolicy `json:"session_settings_policy"`
+			}
+			if err := json.Unmarshal(captured().Payload, &payload); err != nil {
+				t.Fatalf("decode captured request: %v", err)
+			}
+			if payload.IncludeConfigurationResult != tt.wantResult {
+				t.Fatalf("include_configuration_result = %t, want %t", payload.IncludeConfigurationResult, tt.wantResult)
+			}
+			if payload.SessionSettingsPolicy != tt.wantPolicy {
+				t.Fatalf("session_settings_policy = %q, want %q", payload.SessionSettingsPolicy, tt.wantPolicy)
+			}
+		})
+	}
+}
+
+func TestAgentSessionConfigOptionErrorDistinguishesRejectionFromUncertainty(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		code       string
+		wantPrefix string
+	}{
+		{name: "explicit rejection", code: ws.ErrorCodeValidation, wantPrefix: "set config option failed:"},
+		{name: "ambiguous provider failure", code: ws.ErrorCodeInternalError, wantPrefix: "set config option outcome uncertain:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := captureStreamRequest(t, func(msg ws.Message) *ws.Message {
+				resp, _ := ws.NewError(msg.ID, msg.Action, tc.code, "provider response", nil)
+				return resp
+			})
+			_, err := c.SetConfigOptionWithResult(context.Background(), "reasoning_effort", "high")
+			if err == nil || !strings.HasPrefix(err.Error(), tc.wantPrefix) {
+				t.Fatalf("set config option error = %v, want prefix %q", err, tc.wantPrefix)
+			}
+		})
+	}
+}
+
 func TestAgentSessionSetters_SurfaceStreamErrorFrames(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -312,7 +617,7 @@ func TestAgentSessionSetters_SurfaceStreamErrorFrames(t *testing.T) {
 		{
 			name:    "set config option",
 			call:    func(c *Client) error { return c.SetConfigOption(context.Background(), "c", "v") },
-			wantErr: "set config option failed: mode not supported",
+			wantErr: "set config option outcome uncertain: mode not supported",
 		},
 		{
 			name:    "authenticate",

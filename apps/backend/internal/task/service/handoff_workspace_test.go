@@ -387,6 +387,43 @@ func (f *fakeTaskRepo) ReparentDirectChildrenInWorkspace(
 	return nil
 }
 
+func (f *fakeTaskRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	_ context.Context,
+	oldParentID, newParentID, workspaceID string,
+	childIDs []string,
+) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	allowed := make(map[string]struct{}, len(childIDs))
+	for _, id := range childIDs {
+		allowed[id] = struct{}{}
+	}
+	ids := f.children[oldParentID]
+	remaining := make([]string, 0, len(ids))
+	var reparented []string
+	for _, id := range ids {
+		task := f.tasks[id]
+		if _, ok := allowed[id]; !ok || task == nil {
+			remaining = append(remaining, id)
+			continue
+		}
+		if task.WorkspaceID != workspaceID {
+			return nil, errors.New("cross-workspace child")
+		}
+		task.ParentID = newParentID
+		reparented = append(reparented, id)
+		if newParentID != "" {
+			f.children[newParentID] = append(f.children[newParentID], id)
+		}
+	}
+	if len(remaining) == 0 {
+		delete(f.children, oldParentID)
+	} else {
+		f.children[oldParentID] = remaining
+	}
+	return reparented, nil
+}
+
 func (f *fakeTaskRepo) SetTaskMetadataKey(_ context.Context, taskID, key string, value interface{}) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -651,6 +688,13 @@ func (r *phase4TaskRepo) ReparentDirectChildrenInWorkspace(
 ) error {
 	return r.base.ReparentDirectChildrenInWorkspace(ctx, oldParentID, newParentID, workspaceID)
 }
+func (r *phase4TaskRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	ctx context.Context,
+	oldParentID, newParentID, workspaceID string,
+	childIDs []string,
+) ([]string, error) {
+	return r.base.ReparentDirectChildrenInWorkspaceReturningIDs(ctx, oldParentID, newParentID, workspaceID, childIDs)
+}
 func (r *phase4TaskRepo) SetTaskMetadataKey(ctx context.Context, taskID, key string, value interface{}) error {
 	return r.base.SetTaskMetadataKey(ctx, taskID, key, value)
 }
@@ -750,14 +794,6 @@ func (r *phase4TaskRepo) ListArchivedTasksWithActiveSessions(context.Context) ([
 func (r *phase4TaskRepo) ListUnarchivedTasksWithActiveSessions(context.Context) ([]*models.Task, error) {
 	r.panicNotUsed("ListUnarchivedTasksWithActiveSessions")
 	return nil, nil
-}
-func (r *phase4TaskRepo) ListExpiredQuickChatTasks(context.Context, time.Time) ([]*models.Task, error) {
-	r.panicNotUsed("ListExpiredQuickChatTasks")
-	return nil, nil
-}
-func (r *phase4TaskRepo) DeleteExpiredQuickChatTask(context.Context, string, time.Time) (bool, error) {
-	r.panicNotUsed("DeleteExpiredQuickChatTask")
-	return false, nil
 }
 func (r *phase4TaskRepo) ListCoordinatorOriginTasks(context.Context, string) ([]*models.Task, error) {
 	r.panicNotUsed("ListCoordinatorOriginTasks")

@@ -40,7 +40,15 @@ export function remoteRepositoryUpdateNeeded(
 }
 
 export function selectedRemoteRepositoryIdentity(row: TaskRemoteRepoRow): string | undefined {
-  if (row.provider && row.providerRepoId) return `${row.provider}:id:${row.providerRepoId}`;
+  if (row.provider && row.providerRepoId) {
+    return remoteRepositorySelectionIdentity({
+      provider: row.provider,
+      id: row.providerRepoId,
+      providerHost: row.providerHost,
+      providerScope: row.providerScope,
+      url: row.remoteUrl ?? row.url,
+    });
+  }
   const url = normalizeRemoteRepositoryURL(row.url);
   return url ? `url:${url}` : undefined;
 }
@@ -49,9 +57,59 @@ export function remoteRepositoryMatchesSelection(
   repo: RemoteRepository,
   selectedIdentity: string,
 ): boolean {
-  if (selectedIdentity === `${repo.provider}:id:${repo.id}`) return true;
+  if (selectedIdentity === remoteRepositorySelectionIdentity(repo)) return true;
+  if (
+    !repo.providerHost &&
+    !repo.providerScope &&
+    selectedIdentity === `${repo.provider}:id:${repo.id}`
+  ) {
+    return true;
+  }
   const normalizedURL = normalizeRemoteRepositoryURL(repo.url);
   return Boolean(normalizedURL && selectedIdentity === `url:${normalizedURL}`);
+}
+
+export function remoteRepositorySelectionIdentity(repository: {
+  provider: string;
+  id: string;
+  providerHost?: string;
+  providerScope?: string;
+  url?: string;
+}): string {
+  const host = normalizeProviderHost(
+    repository.providerHost ||
+      providerHostFromURL(repository.url) ||
+      defaultProviderHost(repository.provider),
+  );
+  const scope = repository.providerScope?.trim() ?? "";
+  return `${repository.provider}:id:${repository.id}${host ? `:host:${host}` : ""}${scope ? `:scope:${scope}` : ""}`;
+}
+
+function normalizeProviderHost(value: string | undefined): string {
+  return (value ?? "").trim().replace(/\/+$/, "").toLowerCase();
+}
+
+function providerHostFromURL(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function defaultProviderHost(provider: string): string | undefined {
+  switch (provider.toLowerCase()) {
+    case "github":
+      return "https://github.com";
+    case "gitlab":
+      return "https://gitlab.com";
+    case "azure_devops":
+      return "https://dev.azure.com";
+    default:
+      return undefined;
+  }
 }
 
 export function normalizeRemoteRepositoryURL(value: string): string | undefined {
@@ -79,12 +137,7 @@ function remoteSSHRepositoryIdentity(value: string): string | undefined {
   if (github) return githubRepositoryIdentity(github[1], github[2]);
 
   const gitlab = value.match(/^git@gitlab\.com:([^\s]+?)(?:\.git)?\/?$/i);
-  if (gitlab) return `gitlab:${gitlab[1]}`;
-
-  const azure = value.match(
-    /^git@ssh\.dev\.azure\.com:v3\/([^/\s]+)\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
-  );
-  return azure ? `azure_devops:${azure[1]}/${azure[2]}/${azure[3]}` : undefined;
+  return gitlab ? `gitlab:${gitlab[1]}` : undefined;
 }
 
 function remoteHTTPSRepositoryIdentity(url: URL): string | undefined {
@@ -102,10 +155,6 @@ function remoteHTTPSRepositoryIdentity(url: URL): string | undefined {
         ? `gitlab:${repositorySegments.map(stripGitSuffix).join("/")}`
         : undefined;
     }
-    case "dev.azure.com":
-      return segments.length >= 4 && segments[2]?.toLowerCase() === "_git"
-        ? `azure_devops:${segments[0]}/${segments[1]}/${stripGitSuffix(segments[3])}`
-        : undefined;
     default:
       return undefined;
   }

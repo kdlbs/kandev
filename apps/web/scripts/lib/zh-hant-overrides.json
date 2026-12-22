@@ -15,6 +15,9 @@
         "sidebarWeeks_one": "{{count}}週",
         "sidebarWeeks_other": "{{count}}週"
       },
+      "chat": {
+        "quickChatRememberedSetupUnavailable": "已儲存設定中的某個項目已不可用。傳送前請檢查所選內容。"
+      },
       "github": {
         "resolvedFromOneNamedHostAccount": "需要時從一個指定的主機帳戶解析。受管理任務會取得限定範圍的中介身分；除非在下方選取，否則不會繼承主機 Git。",
         "storedAppCredentialsMintShortLived": "儲存的應用程式認證會簽發短效安裝權杖。受管理任務會針對允許的儲存庫取得限定範圍的應用程式中介身分。",
@@ -22,6 +25,7 @@
       },
       "task": {
         "planCommentMigrationPending": "仍在恢復已儲存的計劃評論。您的訊息會保留。",
+        "taskMoveErrorExecutorUnavailable": "此任務的執行器設定檔已無法使用，因此此步驟的代理程式無法啟動。",
         "proxy": "代理伺服器",
         "pathBasedProxyWorksForApis": "路徑型代理伺服器。適用於 API，但可能導致預期由 / 提供服務的 Web 應用程式無法正常運作。",
         "checkoutOptions.providerUnsupported": "高階檢出選項目前適用於 GitHub 儲存庫。"
@@ -48,6 +52,9 @@
       },
       "inboxHistory": {
         "truncatedNotice": "還有更多歷史問題可查看。"
+      },
+      "automations": {
+        "pluginToolsReviewRequired": "需要審核：外掛設定已更改。"
       }
     },
     "zh-hk": {
@@ -69,6 +76,7 @@
         "withManagedWorkspaceCredentialsKandevConfigures": "使用受管理的工作區認證資料時，Kandev 會在新啓動的任務程序中，將 agentctl 設為 Git 的認證輔助程式。當 Git 要求取得已附加 GitHub HTTPS 儲存庫的認證資料時，輔助程式會兌換只適用於該任務及儲存庫的 broker 租約。認證資料會在需要時傳回 Git，且不會寫入儲存庫或 Git 設定。gh 命令會使用 Kandev 支援 broker 的轉接程式。繼承執行器設定則會略過這兩者，改用所選執行器可見的認證資料。變更會套用至新啓動的任務及下次繼續執行，不會影響已在執行的程序。"
       },
       "task": {
+        "taskMoveErrorExecutorUnavailable": "此任務的執行器設定檔已無法使用，因此此步驟的代理程式無法啟動。",
         "proxy": "代理伺服器",
         "pathBasedProxyWorksForApis": "路徑型代理伺服器。適用於 API，但可能導致預期由 / 提供服務的 Web 應用程式無法正常運作。"
       },

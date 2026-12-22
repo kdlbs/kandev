@@ -429,8 +429,8 @@ func TestCopilotPluginSupportedLaunchPaths(t *testing.T) {
 		if err != nil {
 			t.Fatalf("build resumed execution: %v", err)
 		}
-		if execution.ACPSessionID != resumeRequest.ACPSessionID {
-			t.Fatalf("resumed execution ACP identity = %q, want %q", execution.ACPSessionID, resumeRequest.ACPSessionID)
+		if execution.ACPSessionID() != resumeRequest.ACPSessionID {
+			t.Fatalf("resumed execution ACP identity = %q, want %q", execution.ACPSessionID(), resumeRequest.ACPSessionID)
 		}
 		manager.sessionManager = NewSessionManager(newSessionTestLogger(), newTestStopCh(t))
 		if _, err := manager.configureAndStartAgent(context.Background(), execution); err != nil {
@@ -734,7 +734,7 @@ func newCopilotRestartFixture(t *testing.T, version string) (*Manager, *AgentExe
 	execution.ExecutionProfileID = profile.ProfileID
 	execution.AgentCommand = "old-copilot"
 	execution.AgentArgs = []string{"old-args"}
-	execution.ACPSessionID = "old-session"
+	execution.setACPSessionID("old-session")
 	execution.Status = v1.AgentStatusRunning
 	execution.setRuntimeEnvironment(map[string]string{
 		"COPILOT_HOME":        configDirs["spark"],
@@ -749,25 +749,27 @@ func newCopilotRestartFixture(t *testing.T, version string) (*Manager, *AgentExe
 }
 
 func TestCopilotPluginResetPreflightPreservesProcess(t *testing.T) {
-	t.Run("unsupported runtime leaves current process untouched", func(t *testing.T) {
+	t.Run("missing plugin loading capability leaves current process untouched", func(t *testing.T) {
 		manager, execution, mock, runner, _, _ := newCopilotRestartFixture(t, "1.0.200")
-		oldID := execution.ACPSessionID
+		runner.helpOutputSet = true
+		runner.helpOutput = []byte("Usage: copilot [options]\n")
+		oldID := execution.ACPSessionID()
 		oldCommand := execution.AgentCommand
 		oldArgs := append([]string(nil), execution.AgentArgs...)
 		oldStatus := execution.Status
 
 		err := manager.RestartAgentProcess(context.Background(), execution.ID)
 		var pluginErr *copilotplugins.Error
-		if !errors.As(err, &pluginErr) || pluginErr.Reason != copilotplugins.ReasonRuntimeUnsupported {
-			t.Fatalf("reset error = %#v, want typed runtime-unsupported error", err)
+		if !errors.As(err, &pluginErr) || pluginErr.Reason != copilotplugins.ReasonPluginLoadingUnsupported {
+			t.Fatalf("reset error = %#v, want typed plugin-loading-unsupported error", err)
 		}
 		if actions := mock.getHTTPActions(); len(actions) != 0 {
 			t.Fatalf("preflight rejection reached agentctl actions: %#v", actions)
 		}
-		if execution.ACPSessionID != oldID || execution.AgentCommand != oldCommand ||
+		if execution.ACPSessionID() != oldID || execution.AgentCommand != oldCommand ||
 			!reflect.DeepEqual(execution.AgentArgs, oldArgs) || execution.Status != oldStatus {
 			t.Fatalf("rejected reset changed current process identity or state: session=%q command=%q args=%#v status=%q",
-				execution.ACPSessionID, execution.AgentCommand, execution.AgentArgs, execution.Status)
+				execution.ACPSessionID(), execution.AgentCommand, execution.AgentArgs, execution.Status)
 		}
 		if len(runner.calls) != 0 {
 			t.Fatalf("unsupported runtime ran %d native inventory commands", len(runner.calls))

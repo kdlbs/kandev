@@ -69,7 +69,8 @@ func sidebarBaseCTE(
 	}
 	return `WITH RECURSIVE ` + colorSettingsCTE + `scoped_tasks AS NOT MATERIALIZED (
 		SELECT t.* FROM tasks t
-		WHERE t.workspace_id = ? AND (t.is_ephemeral = 0 OR t.is_ephemeral IS NULL)
+		WHERE t.workspace_id = ? AND COALESCE(t.agent_project_id, '') = ''
+			AND (t.is_ephemeral = 0 OR t.is_ephemeral IS NULL)
 			AND COALESCE(t.origin, '') <> 'automation_run'
 			AND ` + excludeConfigModePredicate(driver, "t.metadata") + `
 			AND ` + scopeSQL + `
@@ -199,12 +200,12 @@ func sidebarWatchFields(driver string, needs sidebarBaseNeeds) []string {
 	fields := make([]string, 0, 2)
 	if needs.reviewWatch {
 		fields = append(fields, sidebarWatchField(driver, "is_pr_review",
-			"review_watch_id", "gitlab_review_watch_id", "azure_devops_pr_watch_id"))
+			"review_watch_id", "gitlab_review_watch_id"))
 	}
 	if needs.issueWatch {
 		fields = append(fields, sidebarWatchField(driver, "is_issue_watch",
 			"issue_watch_id", "gitlab_issue_watch_id", "jira_issue_watch_id",
-			"linear_issue_watch_id", "sentry_issue_watch_id", "azure_devops_work_item_watch_id"))
+			"linear_issue_watch_id", "sentry_issue_watch_id"))
 	}
 	return fields
 }
@@ -387,6 +388,19 @@ func sidebarFilterColumn(driver, dimension string) (string, bool) {
 	}
 	value, ok := columns[dimension]
 	return value, ok
+}
+
+func sidebarTaskSearchCondition(driver, query string) (string, []any) {
+	pattern := "%" + escapeLike(query) + "%"
+	like := dialect.Like(driver)
+	return `(t.title ` + like + ` ? ESCAPE '\'
+		OR t.description ` + like + ` ? ESCAPE '\'
+		OR EXISTS (
+			SELECT 1 FROM task_repositories search_tr
+			JOIN repositories search_r ON search_r.id = search_tr.repository_id
+			WHERE search_tr.task_id = t.id
+			AND (search_r.name ` + like + ` ? ESCAPE '\' OR search_r.local_path ` + like + ` ? ESCAPE '\')
+		))`, []any{pattern, pattern, pattern, pattern}
 }
 
 func sidebarClauseCondition(actual string, clause models.SidebarTaskViewClause) (string, []any, error) {

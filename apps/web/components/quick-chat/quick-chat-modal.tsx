@@ -14,10 +14,13 @@ import { useQuickChatModal } from "./use-quick-chat-modal";
 import { useQuickChatWidth } from "@/hooks/use-quick-chat-width";
 import {
   ClarificationEscapeGuardProvider,
+  markEscapeClaimedByDialog,
   type ClarificationEscapePredicate,
   type ClarificationEscapeGuardRegistry,
 } from "@/hooks/use-clarification-escape-guard";
 import { useConfigChat } from "@/components/config-chat/use-config-chat";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
@@ -178,13 +181,20 @@ function QuickChatTerminalContent({
 }) {
   if (quickChat.activeKind !== "terminal" || !quickChat.activeTerminalTab) return null;
   const tab = quickChat.activeTerminalTab;
+  const recovery = quickChat.terminalRecoveryByTab[tab.tabId];
   return (
     <QuickTerminalTabView
       key={tab.tabId}
       tab={tab}
-      onStateChange={(state) => quickChat.handleTerminalStateChange(tab.tabId, state)}
+      recoveryGeneration={recovery?.generation ?? 0}
+      recoveryPhase={recovery?.phase}
+      recoveryClosing={recovery?.closing}
+      onRecover={() => quickChat.handleRecoverTerminal(tab.tabId)}
+      onStateChange={(state) =>
+        quickChat.handleTerminalStateChange(tab.tabId, state, recovery?.generation ?? 0)
+      }
       onDescriptorReady={(descriptor) =>
-        quickChat.handleTerminalDescriptorReady(tab.tabId, descriptor)
+        quickChat.handleTerminalDescriptorReady(tab.tabId, descriptor, recovery?.generation ?? 0)
       }
     />
   );
@@ -312,6 +322,12 @@ function QuickChatModalShell({
   onConfirmDelete,
 }: QuickChatModalShellProps) {
   const { t } = useTranslation();
+  const viewport = useVisualViewportOffset();
+  const { isMobile } = useResponsiveBreakpoint();
+  const keyboardDockedMobile = viewport.keyboardOpen && isMobile;
+  const positionClasses = keyboardDockedMobile
+    ? "!top-[var(--quick-chat-visual-top)] !left-0 !right-auto !bottom-auto !h-[var(--quick-chat-visual-height)] !max-h-[var(--quick-chat-visual-height)] !w-screen !max-w-none translate-x-0 translate-y-0"
+    : "top-0 left-0 !h-dvh !max-h-dvh !w-screen !max-w-none translate-x-0 translate-y-0 sm:top-1/2 sm:left-1/2 sm:!h-[85dvh] sm:!max-h-[85dvh] sm:!w-[var(--quick-chat-width)] sm:!max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2";
   const escapeGuardsRef = useRef(new Map<string, ClarificationEscapePredicate>());
   const escapeGuardRegistry = useMemo<ClarificationEscapeGuardRegistry>(
     () => ({
@@ -327,8 +343,19 @@ function QuickChatModalShell({
           <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent
               {...contentProps}
-              className="!left-0 !top-0 !h-dvh !max-h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 flex min-h-0 flex-col gap-0 p-0 pt-safe pb-safe shadow-2xl sm:!left-1/2 sm:!top-1/2 sm:!h-[85dvh] sm:!max-h-[85dvh] sm:!w-[var(--quick-chat-width)] sm:!max-w-[calc(100vw-2rem)] sm:!-translate-x-1/2 sm:!-translate-y-1/2"
-              style={{ "--quick-chat-width": `${width}px` } as CSSProperties}
+              className={`quick-chat-dialog ${positionClasses} flex min-h-0 flex-col gap-0 p-0 pt-safe pb-safe shadow-2xl`}
+              style={
+                {
+                  "--quick-chat-width": `${width}px`,
+                  ...(keyboardDockedMobile
+                    ? {
+                        "--quick-chat-visual-height": `${viewport.viewportHeight}px`,
+                        "--quick-chat-visual-top": `${viewport.viewportTop}px`,
+                        translate: "none",
+                      }
+                    : {}),
+                } as CSSProperties
+              }
               showCloseButton={false}
               overlayClassName="bg-black/20 sm:bg-black/40 sm:backdrop-blur-sm"
               onEscapeKeyDown={(event) =>
@@ -376,6 +403,7 @@ function handleQuickChatEscape(
   }
   for (const test of guards.values()) {
     if (test(event)) {
+      markEscapeClaimedByDialog(event);
       event.preventDefault();
       break;
     }

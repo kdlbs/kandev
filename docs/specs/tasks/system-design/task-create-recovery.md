@@ -34,6 +34,7 @@ Normal task creation does not gain that exception.
 | .7, .8, .10, .11 | Receipt persistence and ownership |
 | .9, .14 | Acceptance and existing creation modes |
 | .12, .13 | Recovery surface |
+| .15 | Explicit discard |
 
 ## Current source boundaries
 
@@ -246,11 +247,12 @@ The status explains that retry uses the earlier values and keeps newer edits.
 
 | State | Primary action | Other actions |
 | --- | --- | --- |
-| Unknown, no task ID | Check status | Retry submission when replayable, Close |
-| Incomplete, known task | Open task | Check status, Close |
-| Accepted, presentation incomplete or newer draft | Open task | Close, or an explicit fresh submit after resolution |
-| Known task unavailable | Check status | Close |
-| Read or POST pending | Disabled progress action | Close preserves the receipt |
+| Unknown, no task ID | Check status | Retry submission when replayable, Discard submission, Close |
+| Unknown, known task ID | Open task | Check status, Discard submission, Close |
+| Incomplete, known task | Open task | Check status, Discard submission, Close |
+| Accepted, presentation incomplete or newer draft | Open task | Discard submission, Close |
+| Known task unavailable | Check status | Discard submission, Close |
+| Read or POST pending | Disabled progress action | Discard disabled; Close preserves the receipt |
 
 Use existing Button and status primitives with `t()` and seven-language catalogs.
 Use a polite status announcement and semantic action names.
@@ -259,6 +261,32 @@ On phones, use stacked footer actions with at least 44px measured targets.
 Use the existing safe-area treatment, dynamic viewport, and a single scrolling form body.
 Escape keeps its existing create-dialog behavior.
 No recovery action depends on hover, overflow menus, or keyboard shortcuts.
+
+### Explicit discard
+
+Lookup misses never resolve an unknown receipt, so the user needs an explicit exit.
+Discard submission is the only way to leave recovery without a task.
+It is an outline action ordered before Close and is disabled while the guard is busy.
+Activating it replaces the status region's body with an inline confirmation.
+That confirmation keeps the dialog geometry and adds no nested dialog or sheet.
+It shows Keep recovery and a destructive Discard submission confirm action.
+
+The confirmation copy depends on what the receipt observed:
+
+| Receipt | Warning |
+| --- | --- |
+| No task ID | The earlier submission may already have created a task. A new submission can create a separate task. |
+| Known task ID | The earlier task stays in Kandev. A new submission creates a separate task. |
+
+Confirming calls the existing `retire` path for the exact receipt and logs `receipt.retired` with `reason: "discarded"`.
+It removes the in-memory and sessionStorage entries, then clears the published receipt.
+It does not call lookup, create, delete, or external-ID release routes.
+The fence generation does not change, so late results find no retained receipt and are ignored.
+An in-flight request can still allocate a task; the warning covers this case.
+The draft record is separate and stays unchanged, so ordinary create actions return with the visible draft.
+Attachments claimed by the earlier submission stay owned by that task.
+The next submission clears their browser claim markers and uploads fresh copies, so a new task cannot reuse IDs the server rejected.
+The next explicit submission creates a new receipt with a fresh identity.
 
 ## Observability and verification
 
@@ -276,3 +304,4 @@ The assertion counts backend tasks and sessions, not just intercepted requests.
 ## Implementation plan
 
 [Task creation retry protection](../../../plans/task-create-recovery/plan.md).
+[Discarding an unresolved submission](../../../plans/task-create-discard-submission/plan.md).

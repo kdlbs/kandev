@@ -2,31 +2,50 @@
 
 /* eslint-disable max-lines -- this file intentionally owns the complete mobile session composition. */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { PhoneChatSession } from "./phone-chat-session";
+import { useIntegratedControl } from "@/components/integrated-control/integrated-control-provider";
 import { SessionMobileTopBar } from "./session-mobile-top-bar";
-import { SessionMobileBottomNav } from "./session-mobile-bottom-nav";
+import { MobileTaskViewSwitcher } from "./mobile-task-view-switcher";
+import { useMobileTaskViewActivation } from "@/hooks/domains/task/use-mobile-task-view-activation";
+import type { CommittedTaskViewActivation } from "@/lib/routing/task-view-activation";
 import { MobileFileViewerPanel } from "./mobile-file-viewer-panel";
 import { TaskChatPanel, type PendingMessageScrollTarget } from "../task-chat-panel";
 import { TaskPlanPanel } from "../task-plan-panel";
 import { MobileChangesPanel } from "./mobile-changes-panel";
 import { SessionMobileReviewDialog } from "./session-mobile-review-dialog";
 import { TaskFilesPanel } from "../task-files-panel";
+import {
+  ROOT_ACTIVATE_EVENT,
+  ROOT_FOCUS_EVENT,
+  type RootActivationDetail,
+} from "../root-context-menu";
 import { PassthroughToolbar } from "../passthrough-toolbar";
 import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar";
 import { MobileTerminalPane } from "./mobile-terminal-pane";
 import { MobileSessionsPicker } from "./mobile-sessions-section";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
+import { EnvironmentMobileArea } from "../environment/environment-panel";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { useSessionLayoutState } from "@/hooks/use-session-layout-state";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useToast } from "@/components/toast-provider";
-import { useAppStatusDrawer } from "@/components/app-status-bar/app-status-surface-provider";
 import { fetchAndOpenFile } from "../file-browser-hooks";
 import { MobileReviewPanel } from "./mobile-review-panel";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { OpenFileTab } from "@/lib/types/backend";
 import type { HistoricalTurnDiffTarget } from "@/lib/state/diff-target-types";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { hasTaskRouteFocus, consumeTaskRouteFocus } from "@/lib/state/task-navigation-focus";
 import { useNormalizedTaskReviewsState } from "../review-panel-provider";
 import type {
   PluginOpenMessageResult,
@@ -39,8 +58,9 @@ import { PluginTaskPanel } from "../plugin-task-panel";
 import { parsePluginPanelId } from "@/lib/state/layout-manager/plugin-panels";
 import { useEffectiveMobilePanel, type MobileReviewSource } from "./mobile-plugin-panel-lifecycle";
 import { useTranslation } from "react-i18next";
+import { takeFileViewerReturn } from "@/lib/plugins/file-viewer-return";
+import { previewFileState } from "@/lib/plugins/file-viewer-selection";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { LaunchQueueStatus } from "../launch-queue-status";
 import { WipQueueStatus } from "../wip-queue-status";
 import type { TaskTopbarRepository } from "../task-page-content-helpers";
@@ -56,6 +76,36 @@ function useMobilePanelChangeHandler(
     },
     [handlePanelChangeAndClearSheet],
   );
+}
+
+/**
+ * Switches to the surface named by the shared root menu, then forwards the
+ * reveal only after the destination panel has mounted. The Files tree listens
+ * for the reveal event; dispatching it before that commit loses it.
+ */
+function useMobileRootActivation(
+  handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void,
+  activePanel: MobileSessionPanel,
+) {
+  const pendingRootRevealRef = useRef<RootActivationDetail | null>(null);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<RootActivationDetail>).detail;
+      if (detail?.surface !== "files" && detail?.surface !== "changes") return;
+      pendingRootRevealRef.current = detail;
+      handlePanelChangeAndClearSheet(detail.surface);
+    };
+    window.addEventListener(ROOT_ACTIVATE_EVENT, handler);
+    return () => window.removeEventListener(ROOT_ACTIVATE_EVENT, handler);
+  }, [handlePanelChangeAndClearSheet]);
+
+  useEffect(() => {
+    const pending = pendingRootRevealRef.current;
+    if (!pending || activePanel !== pending.surface) return;
+    pendingRootRevealRef.current = null;
+    window.dispatchEvent(new CustomEvent(ROOT_FOCUS_EVENT, { detail: pending }));
+  }, [activePanel]);
 }
 
 export function useMobileReviewPanelFallback(
@@ -81,7 +131,7 @@ export function resolveMobileReviewSource(
 }
 
 const TOP_NAV_HEIGHT = "3.5rem";
-const BOTTOM_NAV_HEIGHT = "3.25rem";
+const BOTTOM_SAFE_AREA = "env(safe-area-inset-bottom, 0px)";
 
 export function mobilePanelTopNavHeight(
   hasSharedTaskError: boolean,
@@ -99,6 +149,7 @@ export function mobilePanelTopPadding(
 }
 
 type SessionMobileLayoutProps = {
+  viewActivation?: CommittedTaskViewActivation | null;
   workspaceId: string | null;
   workflowId: string | null;
   sessionId?: string | null;
@@ -164,6 +215,8 @@ function MobileChatPanelContent({
             key={effectiveSessionId}
             sessionId={effectiveSessionId}
             taskId={activeTaskId}
+            isVisible={isVisible}
+            detailActive={isVisible}
           />
         </div>
       ) : (
@@ -261,28 +314,22 @@ type MobilePanelAreaProps = {
   handleOpenFileFromChat: (path: string, repo?: string, preview?: boolean) => void;
   handleClearSelectedDiff: () => void;
   handleOpenFile: (file: OpenFileTab) => void;
+  handleCloseFileViewer?: () => void;
   handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void;
   onNavigateToPrompt: (messageId: string) => PluginOpenMessageResult;
   onScrollTargetConsumed?: (messageId: string) => void;
   mobileScrollTarget: PendingMessageScrollTarget | null;
   topPadding: string;
-  bottomNavHeight: string;
+  contentRef?: Ref<HTMLDivElement>;
   reviews: readonly ReviewItemSummary[];
   selectedReview: ReviewItemSummary | null;
   onSelectReview: (review: ReviewItemSummary) => void;
 };
 
-/** Keeps terminal content's visible bottom glued to the keybar top. When the
- *  keyboard is up, the content area already pads for the bottom nav (which
- *  is now under the keyboard), so we subtract it back out and add the
- *  keyboard height instead. */
-export function terminalPaddingBottom(
-  keyboardOpen: boolean,
-  bottomOffset: number,
-  bottomNavHeight: string,
-): string {
+export function terminalPaddingBottom(keyboardOpen: boolean, bottomOffset: number): string {
+  // i18n-exempt: CSS formula for keybar clearance.
   return keyboardOpen
-    ? `calc(${bottomOffset + KEYBAR_HEIGHT_PX}px - ${bottomNavHeight} - env(safe-area-inset-bottom, 0px))`
+    ? `calc(${KEYBAR_HEIGHT_PX}px + max(0px, ${bottomOffset}px - ${BOTTOM_SAFE_AREA}))`
     : `${KEYBAR_HEIGHT_PX}px`;
 }
 
@@ -306,18 +353,6 @@ function MobileTerminalPanel({
   );
 }
 
-function mobileAreaPaddingBottom(
-  currentMobilePanel: MobileSessionPanel,
-  isPassthroughMode: boolean,
-  bottomNavHeight: string,
-  bottomOffset: number,
-): string {
-  if (currentMobilePanel === "chat" && isPassthroughMode) {
-    return `max(calc(${bottomNavHeight} + env(safe-area-inset-bottom, 0px)), ${bottomOffset}px)`;
-  }
-  return `calc(${bottomNavHeight} + env(safe-area-inset-bottom, 0px))`;
-}
-
 export function MobilePanelArea({
   currentMobilePanel,
   activeTaskId,
@@ -331,28 +366,30 @@ export function MobilePanelArea({
   handleOpenFileFromChat,
   handleClearSelectedDiff,
   handleOpenFile,
+  handleCloseFileViewer,
   handlePanelChangeAndClearSheet,
   onNavigateToPrompt,
   onScrollTargetConsumed = () => {},
   mobileScrollTarget,
   topPadding,
-  bottomNavHeight,
+  contentRef,
   reviews,
   selectedReview,
   onSelectReview,
 }: MobilePanelAreaProps) {
   const { keyboardOpen, bottomOffset } = useVisualViewportOffset();
+  const needsChatClearance = currentMobilePanel === "chat" && (keyboardOpen || isPassthroughMode);
   return (
     <div
-      className="flex flex-col"
+      ref={contentRef}
+      tabIndex={-1}
+      data-testid="mobile-task-view-content"
+      className="flex flex-col outline-none"
       style={{
         paddingTop: topPadding,
-        paddingBottom: mobileAreaPaddingBottom(
-          currentMobilePanel,
-          isPassthroughMode,
-          bottomNavHeight,
-          bottomOffset,
-        ),
+        paddingBottom: needsChatClearance
+          ? `max(${BOTTOM_SAFE_AREA}, ${bottomOffset}px)`
+          : BOTTOM_SAFE_AREA,
         height: "100%",
       }}
     >
@@ -367,11 +404,9 @@ export function MobilePanelArea({
           onScrollTargetConsumed={onScrollTargetConsumed}
         />
       )}
-      {currentMobilePanel === "plan" && (
-        <MobilePlanPanel taskId={activeTaskId} bottomNavHeight={bottomNavHeight} />
-      )}
+      {currentMobilePanel === "plan" && <MobilePlanPanel taskId={activeTaskId} />}
       {currentMobilePanel === "changes" && (
-        <div className="flex-1 min-h-0 flex flex-col p-2">
+        <div className="flex-1 min-h-0 flex flex-col">
           <MobileChangesPanel
             selectedDiff={selectedDiff}
             onClearSelected={handleClearSelectedDiff}
@@ -386,15 +421,16 @@ export function MobilePanelArea({
           selectedFilePreview={selectedFilePreview}
           effectiveSessionId={effectiveSessionId}
           onOpenFile={handleOpenFile}
-          onClose={() => handlePanelChangeAndClearSheet("files")}
+          onClose={handleCloseFileViewer ?? (() => handlePanelChangeAndClearSheet("files"))}
         />
       )}
       {currentMobilePanel === "terminal" && (
         <MobileTerminalPanel
           sessionId={effectiveSessionId}
-          paddingBottom={terminalPaddingBottom(keyboardOpen, bottomOffset, bottomNavHeight)}
+          paddingBottom={terminalPaddingBottom(keyboardOpen, bottomOffset)}
         />
       )}
+      {currentMobilePanel === "environment" && <EnvironmentMobileArea />}
       {currentMobilePanel === "background-work" && (
         <MobileBackgroundWorkArea
           sessionId={effectiveSessionId}
@@ -415,16 +451,17 @@ export function MobilePanelArea({
   );
 }
 
-function MobilePlanPanel({
-  taskId,
-  bottomNavHeight,
-}: {
-  taskId: string | null;
-  bottomNavHeight: string;
-}) {
+function MobilePlanPanel({ taskId }: { taskId: string | null }) {
+  const updatedAt = useAppStore((state) =>
+    taskId ? state.taskPlans.byTaskId[taskId]?.updated_at : null,
+  );
+  const markTaskPlanSeen = useAppStore((state) => state.markTaskPlanSeen);
+  useEffect(() => {
+    if (taskId && updatedAt) markTaskPlanSeen(taskId);
+  }, [taskId, updatedAt, markTaskPlanSeen]);
   return (
     <div className="flex-1 min-h-0 flex flex-col p-2">
-      <TaskPlanPanel taskId={taskId} visible={true} mobileBottomOffset={bottomNavHeight} />
+      <TaskPlanPanel taskId={taskId} visible />
     </div>
   );
 }
@@ -439,7 +476,7 @@ function MobileBackgroundWorkArea({
   const closeAndFocusTrigger = () => {
     onClose();
     requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('[data-testid="mobile-session-nav-panels"]')?.focus();
+      document.querySelector<HTMLElement>('[data-testid="mobile-task-views-trigger"]')?.focus();
     });
   };
   return (
@@ -458,7 +495,7 @@ function MobileBackgroundWorkArea({
 
 /**
  * Renders a mobile-enabled plugin task panel (AC7) — `currentMobilePanel` is
- * a `plugin:<pluginId>:<panelKey>` id from `SessionMobileBottomNav`'s
+ * a `plugin:<pluginId>:<panelKey>` id from the task view
  * plugin-contributed nav entries. A non-plugin id (the common case) is a
  * no-op, so this stays a single trailing branch instead of one per plugin.
  */
@@ -540,6 +577,7 @@ function useMobileReviewPanelState({
 }
 
 type MobileTopBarStickyProps = {
+  views: ReactNode;
   activeTaskId: string | null;
   workspaceId: string | null;
   taskTitle?: string;
@@ -571,6 +609,7 @@ function MobileTopBarSticky(props: MobileTopBarStickyProps) {
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
       <SessionMobileTopBar
+        views={props.views}
         taskId={props.activeTaskId}
         workspaceId={props.workspaceId}
         taskTitle={props.taskTitle}
@@ -600,13 +639,16 @@ function MobileTopBarSticky(props: MobileTopBarStickyProps) {
 export function useMobilePanelHandlers({
   effectiveSessionId,
   handlePanelChange,
+  activePanel,
 }: {
   effectiveSessionId: string | null;
   handlePanelChange: (panel: MobileSessionPanel) => void;
+  activePanel: MobileSessionPanel;
 }) {
   const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<OpenFileTab | null>(null);
   const [selectedFilePreview, setSelectedFilePreview] = useState(false);
+  const fileViewerReturnPanelRef = useRef<MobileSessionPanel>(activePanel);
   const [trackedSessionId, setTrackedSessionId] = useState<string | null>(effectiveSessionId);
   const latestRequestIdRef = useRef(0);
   const openFileAbortRef = useRef<AbortController | null>(null);
@@ -636,6 +678,7 @@ export function useMobilePanelHandlers({
   const handleOpenFileFromChat = useCallback(
     (path: string, repo?: string, preview = false) => {
       if (!effectiveSessionId) return;
+      fileViewerReturnPanelRef.current = activePanel;
       const requestId = (latestRequestIdRef.current += 1);
       openFileAbortRef.current?.abort();
       const controller = new AbortController();
@@ -659,7 +702,7 @@ export function useMobilePanelHandlers({
         }
       });
     },
-    [effectiveSessionId, handlePanelChange, toast],
+    [activePanel, effectiveSessionId, handlePanelChange, toast],
   );
 
   const handleOpenFile = useCallback(
@@ -667,12 +710,19 @@ export function useMobilePanelHandlers({
       latestRequestIdRef.current += 1;
       openFileAbortRef.current?.abort();
       openFileAbortRef.current = null;
+      fileViewerReturnPanelRef.current = activePanel;
       setSelectedFile(file);
       setSelectedFilePreview(false);
       handlePanelChange("files");
     },
-    [handlePanelChange],
+    [activePanel, handlePanelChange],
   );
+
+  useEffect(() => {
+    if (!effectiveSessionId) return;
+    const selection = takeFileViewerReturn(effectiveSessionId);
+    if (selection) handleOpenFile(previewFileState(selection.path, selection.repo));
+  }, [effectiveSessionId, handleOpenFile]);
 
   const handlePanelChangeAndClearSheet = useCallback(
     (panel: MobileSessionPanel) => {
@@ -686,84 +736,16 @@ export function useMobilePanelHandlers({
     [handlePanelChange],
   );
 
+  useMobileRootActivation(handlePanelChangeAndClearSheet, activePanel);
+
   return {
     selectedFile,
     selectedFilePreview,
     handleOpenFileFromChat,
     handleOpenFile,
+    handleCloseFileViewer: () => handlePanelChangeAndClearSheet(fileViewerReturnPanelRef.current),
     handlePanelChangeAndClearSheet,
   };
-}
-
-type SessionMobileFooterProps = {
-  sessionId: string | null;
-  taskId: string | null;
-  sessionKind: "managed" | "passthrough" | null;
-  activePanel: MobileSessionPanel;
-  onPanelChange: (panel: MobileSessionPanel) => void;
-  planBadge: boolean;
-  changesBadge: number;
-  hasReview: boolean;
-  showStatus: boolean;
-  onOpenStatus: () => void;
-  connectionIssueSeverity: import("@/lib/types/connection").ConnectionIssueSeverity;
-  taskCanvases?: Canvas[];
-  onOpenCanvas?: (canvasId: string) => void;
-};
-
-function SessionMobileFooter({
-  sessionId,
-  taskId,
-  sessionKind,
-  activePanel,
-  onPanelChange,
-  planBadge,
-  changesBadge,
-  hasReview,
-  showStatus,
-  onOpenStatus,
-  connectionIssueSeverity,
-  taskCanvases,
-  onOpenCanvas,
-}: SessionMobileFooterProps) {
-  return (
-    <>
-      <MobileTerminalKeybar
-        sessionId={sessionId}
-        visible={activePanel === "terminal"}
-        baseBottomOffset={BOTTOM_NAV_HEIGHT}
-      />
-      <SessionMobileBottomNav
-        activePanel={activePanel}
-        onPanelChange={onPanelChange}
-        planBadge={planBadge}
-        changesBadge={changesBadge}
-        hasReview={hasReview}
-        showStatus={showStatus}
-        onOpenStatus={onOpenStatus}
-        connectionIssueSeverity={connectionIssueSeverity}
-        taskCanvases={taskCanvases}
-        onOpenCanvas={onOpenCanvas}
-        taskId={taskId}
-        sessionId={sessionId}
-        sessionKind={sessionKind}
-      />
-    </>
-  );
-}
-
-function StatusAwareSessionMobileFooter(
-  props: Omit<SessionMobileFooterProps, "showStatus" | "onOpenStatus" | "connectionIssueSeverity">,
-) {
-  const { enabled, issueSeverity, openStatusDrawer } = useAppStatusDrawer();
-  return (
-    <SessionMobileFooter
-      {...props}
-      showStatus={enabled}
-      onOpenStatus={openStatusDrawer}
-      connectionIssueSeverity={issueSeverity}
-    />
-  );
 }
 
 // eslint-disable-next-line max-lines-per-function -- coordinates the mobile session panel composition.
@@ -781,11 +763,26 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     hasUnseenPlanUpdate,
     showApproveButton,
     handleApprove,
-    currentMobilePanel,
-    handlePanelChange,
+    currentMobilePanel: sessionPanel,
+    handlePanelChange: selectSessionPanel,
     isTaskSwitcherOpen,
     handleMenuClick,
   } = useSessionLayoutState({ sessionId: props.sessionId });
+  const [unstartedView, setUnstartedView] = useState<{
+    taskId: string | null;
+    panel: MobileSessionPanel;
+  }>();
+  const currentMobilePanel =
+    !effectiveSessionId && unstartedView?.taskId === activeTaskId
+      ? (unstartedView?.panel ?? "chat")
+      : sessionPanel;
+  const handlePanelChange = useCallback(
+    (panel: MobileSessionPanel) => {
+      if (effectiveSessionId) selectSessionPanel(panel);
+      else setUnstartedView({ taskId: activeTaskId, panel });
+    },
+    [activeTaskId, effectiveSessionId, selectSessionPanel],
+  );
   const handleOpenHistoricalDiff = useCallback(
     (target: HistoricalTurnDiffTarget) => {
       handleSelectHistoricalDiff(target);
@@ -798,8 +795,13 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     selectedFilePreview,
     handleOpenFileFromChat,
     handleOpenFile,
+    handleCloseFileViewer,
     handlePanelChangeAndClearSheet,
-  } = useMobilePanelHandlers({ effectiveSessionId, handlePanelChange });
+  } = useMobilePanelHandlers({
+    effectiveSessionId,
+    handlePanelChange,
+    activePanel: currentMobilePanel,
+  });
   const handleCloseHistoricalDiff = useCallback(
     (target: HistoricalTurnDiffTarget) => {
       handlePanelChangeAndClearSheet("chat");
@@ -833,6 +835,29 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     handlePanelChangeAndClearSheet("chat");
     acknowledgeWorkflowSessionFocus(workflowFocusRequest.requestId);
   }, [acknowledgeWorkflowSessionFocus, handlePanelChangeAndClearSheet, workflowFocusRequest]);
+  const appStore = useAppStoreApi();
+  const navigationRevision = useAppStore((state) => state.taskRemoval.navigationRevision);
+  useEffect(() => {
+    if (!effectiveSessionId || !hasTaskRouteFocus(appStore, activeTaskId, effectiveSessionId))
+      return;
+    if (!props.viewActivation) handlePanelChangeAndClearSheet("chat");
+    const state = appStore.getState();
+    consumeTaskRouteFocus(
+      appStore,
+      activeTaskId,
+      effectiveSessionId,
+      state.environmentIdBySessionId[effectiveSessionId] ??
+        state.taskSessions.items[effectiveSessionId]?.task_environment_id ??
+        null,
+    );
+  }, [
+    appStore,
+    activeTaskId,
+    effectiveSessionId,
+    navigationRevision,
+    props.viewActivation,
+    handlePanelChangeAndClearSheet,
+  ]);
   const [mobileScrollTarget, setMobileScrollTarget] = useState<PendingMessageScrollTarget | null>(
     null,
   );
@@ -873,10 +898,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
   if (effectiveSessionId) {
     sessionKind = isPassthroughMode ? "passthrough" : "managed";
   }
-  const backgroundWorkEnabled = useFeature("agentBackgroundWork");
-  const backgroundWorkAvailable = Boolean(
-    effectiveSessionId && sessionKind === "managed" && backgroundWorkEnabled,
-  );
+  const backgroundWorkAvailable = Boolean(effectiveSessionId && sessionKind === "managed");
   const { reviews, selectedReview, selectReview, effectiveMobilePanel, handleMobilePanelChange } =
     useMobileReviewPanelState({
       activeTaskId,
@@ -891,60 +913,86 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
       setMobileScrollTarget(null);
     }
   }, [currentMobilePanel, effectiveMobilePanel]);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const focusContent = useCallback(() => contentRef.current?.focus({ preventScroll: true }), []);
+  useMobileTaskViewActivation({
+    activation: props.viewActivation,
+    taskId: activeTaskId,
+    sessionId: effectiveSessionId,
+    onSelect: handleMobilePanelChange,
+    focusContent,
+  });
+  const integrated = useIntegratedControl();
+  const headerOwnsActions =
+    effectiveMobilePanel === "chat" &&
+    sessionKind === "managed" &&
+    activeTaskId &&
+    !props.isArchived &&
+    !integrated?.active;
   return (
-    <div className="relative h-full min-h-0 bg-background" data-testid="mobile-task-layout">
-      <MobileTopBarSticky
-        {...props}
-        activeTaskId={activeTaskId}
-        effectiveSessionId={effectiveSessionId}
-        onTaskPickerClick={handleMenuClick}
-        taskPickerOpen={isTaskSwitcherOpen}
-        showApproveButton={showApproveButton}
-        onApprove={handleApprove}
-      />
-      <MobilePanelArea
-        currentMobilePanel={effectiveMobilePanel}
-        activeTaskId={activeTaskId}
-        isPassthroughMode={isPassthroughMode}
-        effectiveSessionId={effectiveSessionId}
-        selectedFile={selectedFile}
-        selectedFilePreview={selectedFilePreview}
-        selectedDiff={selectedDiff}
-        onOpenHistoricalDiff={handleOpenHistoricalDiff}
-        onCloseHistoricalDiff={handleCloseHistoricalDiff}
-        handleOpenFileFromChat={handleOpenFileFromChat}
-        handleClearSelectedDiff={handleClearSelectedDiff}
-        handleOpenFile={handleOpenFile}
-        handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
-        onNavigateToPrompt={handleNavigateToPrompt}
-        onScrollTargetConsumed={handleMobileScrollTargetConsumed}
-        mobileScrollTarget={mobileScrollTarget}
-        topPadding={mobilePanelTopPadding(
-          Boolean(props.hasSharedTaskError),
-          Boolean(props.hasPageLevelFeedback),
-        )}
-        bottomNavHeight={BOTTOM_NAV_HEIGHT}
-        reviews={reviews}
-        selectedReview={selectedReview}
-        onSelectReview={selectReview}
-      />
-      <StatusAwareSessionMobileFooter
-        sessionId={effectiveSessionId ?? null}
-        taskId={activeTaskId ?? null}
-        sessionKind={sessionKind}
-        activePanel={effectiveMobilePanel}
-        onPanelChange={handleMobilePanelChange}
-        planBadge={hasUnseenPlanUpdate}
-        changesBadge={totalChangesCount}
-        hasReview={reviews.length > 0}
-        taskCanvases={props.taskCanvases}
-        onOpenCanvas={props.onOpenCanvas}
-      />
-      <SessionMobileReviewDialog
-        sessionId={effectiveSessionId}
-        taskId={activeTaskId}
-        onOpenFile={handleOpenFileFromChat}
-      />
-    </div>
+    <PhoneChatSession value={headerOwnsActions ? effectiveSessionId : null}>
+      <div className="relative h-full min-h-0 bg-background" data-testid="mobile-task-layout">
+        <MobileTopBarSticky
+          {...props}
+          activeTaskId={activeTaskId}
+          effectiveSessionId={effectiveSessionId}
+          onTaskPickerClick={handleMenuClick}
+          taskPickerOpen={isTaskSwitcherOpen}
+          showApproveButton={showApproveButton}
+          onApprove={handleApprove}
+          views={
+            <MobileTaskViewSwitcher
+              sessionId={effectiveSessionId}
+              taskId={activeTaskId}
+              sessionKind={sessionKind}
+              activePanel={effectiveMobilePanel}
+              onPanelChange={handleMobilePanelChange}
+              onPanelSelected={focusContent}
+              planBadge={hasUnseenPlanUpdate}
+              changesBadge={totalChangesCount}
+              hasReview={reviews.length > 0}
+              taskCanvases={props.taskCanvases}
+              onOpenCanvas={props.onOpenCanvas}
+            />
+          }
+        />
+        <MobilePanelArea
+          contentRef={contentRef}
+          currentMobilePanel={effectiveMobilePanel}
+          activeTaskId={activeTaskId}
+          isPassthroughMode={isPassthroughMode}
+          effectiveSessionId={effectiveSessionId}
+          selectedFile={selectedFile}
+          selectedFilePreview={selectedFilePreview}
+          selectedDiff={selectedDiff}
+          onOpenHistoricalDiff={handleOpenHistoricalDiff}
+          onCloseHistoricalDiff={handleCloseHistoricalDiff}
+          handleOpenFileFromChat={handleOpenFileFromChat}
+          handleClearSelectedDiff={handleClearSelectedDiff}
+          handleOpenFile={handleOpenFile}
+          handleCloseFileViewer={handleCloseFileViewer}
+          handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
+          onNavigateToPrompt={handleNavigateToPrompt}
+          onScrollTargetConsumed={handleMobileScrollTargetConsumed}
+          mobileScrollTarget={mobileScrollTarget}
+          topPadding={mobilePanelTopPadding(
+            Boolean(props.hasSharedTaskError),
+            Boolean(props.hasPageLevelFeedback),
+          )}
+          reviews={reviews}
+          selectedReview={selectedReview}
+          onSelectReview={selectReview}
+        />
+        <MobileTerminalKeybar
+          sessionId={effectiveSessionId}
+          visible={effectiveMobilePanel === "terminal"}
+        />
+        <SessionMobileReviewDialog
+          sessionId={effectiveSessionId}
+          taskId={activeTaskId}
+          onOpenFile={handleOpenFileFromChat}
+        />
+      </div>
+    </PhoneChatSession>
   );
 });

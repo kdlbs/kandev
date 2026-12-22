@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- plugin workspace cases share the menu fixture's store and registry mocks. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@kandev/ui/dropdown-menu";
@@ -5,6 +6,7 @@ import { mrTaskKey } from "@/components/gitlab/mr-detail-panel";
 import type { TaskPR } from "@/lib/types/github";
 import type { TaskMR } from "@/lib/types/gitlab";
 import type { ReviewItemSummary } from "@/lib/plugins/types";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { reviewPanelId } from "@/lib/state/dockview-review-panel-id";
 import { AddPanelMenuItems, type AddPanelMenuState } from "./dockview-add-panel-items";
 import { pluginRegistry } from "@/lib/plugins/registry";
@@ -54,13 +56,16 @@ const SECONDARY_GROUP_ID = "group-secondary";
 const mockNormalizedReviews = vi.hoisted(() => ({
   reviews: [] as ReviewItemSummary[],
 }));
-const mockFeatures = vi.hoisted(() => ({ canvases: true, agentBackgroundWork: true }));
+const mockFeatures = vi.hoisted(() => ({ canvases: true }));
 
 const mockAppState = vi.hoisted(() => ({
   auth: { mode: "disabled", authenticated: false, user: null },
   workspaceId: "workspace-1",
   workspaces: { activeId: "workspace-1" },
   tasks: { activeSessionId: "session-1", activeTaskId: null },
+  taskOverview: {
+    byId: { "task-1": { workspaceId: "workspace-1" } } as Record<string, { workspaceId?: string }>,
+  },
   kanban: { tasks: [] },
   taskSessionsByTask: {
     itemsByTaskId: { "task-1": [] },
@@ -98,8 +103,7 @@ vi.mock("@/hooks/domains/workspace/use-repository-scripts", () => ({
 }));
 
 vi.mock("@/hooks/domains/features/use-feature", () => ({
-  useFeature: (name: string) =>
-    name === "agentBackgroundWork" ? mockFeatures.agentBackgroundWork : mockFeatures.canvases,
+  useFeature: () => mockFeatures.canvases,
 }));
 
 vi.mock("@/lib/api/domains/canvas-api", () => ({
@@ -241,7 +245,7 @@ async function openPRSubmenu() {
 
 beforeEach(() => {
   mockFeatures.canvases = true;
-  mockFeatures.agentBackgroundWork = true;
+  mockAppState.taskOverview.byId = { "task-1": { workspaceId: TEST_WORKSPACE_ID } };
   mockDockviewStore.api = {
     getPanel: () => undefined,
     addPanel: mockAddCanvasPanel,
@@ -449,9 +453,11 @@ describe("AddPanelMenuItems — plugin task panels (AC1)", () => {
   function Notes() {
     return null;
   }
+  const pluginId = "kandev-plugin-notes";
+  const notesItemId = `add-panel-plugin-item-${pluginId}-notes`;
 
   afterEach(() => {
-    pluginRegistry.unregisterPlugin("kandev-plugin-notes");
+    pluginRegistry.unregisterPlugin(pluginId);
   });
 
   it("renders no plugin row when no task panel is registered", () => {
@@ -461,20 +467,99 @@ describe("AddPanelMenuItems — plugin task panels (AC1)", () => {
 
   it("renders one row per registered task panel and opens it via addPluginPanel", () => {
     pluginRegistry
-      .forPlugin("kandev-plugin-notes")
+      .forPlugin(pluginId)
       .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes });
 
     renderMenu({ taskId: "task-1" });
-    const row = screen.getByTestId("add-panel-plugin-item-kandev-plugin-notes-notes");
+    const row = screen.getByTestId(notesItemId);
     expect(row.textContent).toContain("Notes");
 
     fireEvent.click(row);
-    expect(mockDockviewStore.addPluginPanel).toHaveBeenCalledWith(
-      "kandev-plugin-notes",
-      "notes",
-      "Notes",
-      { groupId: CENTER_GROUP_ID },
+    expect(mockDockviewStore.addPluginPanel).toHaveBeenCalledWith(pluginId, "notes", "Notes", {
+      groupId: CENTER_GROUP_ID,
+    });
+  });
+
+  it("supplies the task workspace to the visibility predicate", () => {
+    const visible = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === TEST_WORKSPACE_ID,
     );
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(visible).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        workspaceId: TEST_WORKSPACE_ID,
+        presentation: "desktop",
+      }),
+    );
+    expect(screen.getByTestId(notesItemId)).toBeTruthy();
+  });
+
+  it.each([
+    { workspaceId: TEST_WORKSPACE_ID, visible: true },
+    { workspaceId: "workspace-2", visible: false },
+  ])("filters a panel by the task workspace ($workspaceId)", ({ workspaceId, visible }) => {
+    const predicate = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === workspaceId,
+    );
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible: predicate });
+
+    renderMenu({ taskId: "task-1" });
+
+    const row = screen.queryByTestId(notesItemId);
+    expect(row !== null).toBe(visible);
+  });
+
+  it("isolates each visibility predicate from another's mutations", () => {
+    const secondContext = vi.fn((context: PluginTaskPanelContext) => {
+      expect(context.workspaceId).toBe(TEST_WORKSPACE_ID);
+      expect(context.taskId).toBe("task-1");
+      return true;
+    });
+    pluginRegistry.forPlugin(pluginId).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      visible: (context) => {
+        context.workspaceId = "mutated-workspace";
+        context.taskId = "mutated-task";
+        return true;
+      },
+    });
+    pluginRegistry.forPlugin(pluginId).registerTaskPanel({
+      id: "audit",
+      title: "Audit",
+      Component: Notes,
+      visible: secondContext,
+    });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(secondContext).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: "task-1", workspaceId: TEST_WORKSPACE_ID }),
+    );
+    expect(screen.getByTestId(notesItemId)).toBeTruthy();
+    expect(screen.getByTestId(`add-panel-plugin-item-${pluginId}-audit`)).toBeTruthy();
+  });
+
+  it("omits plugin rows while the task workspace is unknown", () => {
+    mockAppState.taskOverview.byId = {};
+    const visible = vi.fn(() => true);
+    pluginRegistry
+      .forPlugin(pluginId)
+      .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, visible });
+
+    renderMenu({ taskId: "task-1" });
+
+    expect(visible).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(notesItemId)).toBeNull();
   });
 });
 
@@ -647,13 +732,7 @@ describe("AddPanelMenuItems — Background Work", () => {
     expect(screen.getByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeTruthy();
   });
 
-  it("hides the entry when the feature is disabled or the session is passthrough", () => {
-    mockFeatures.agentBackgroundWork = false;
-    renderMenu();
-    expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
-    cleanup();
-
-    mockFeatures.agentBackgroundWork = true;
+  it("hides the entry for passthrough sessions", () => {
     renderMenu({ isPassthrough: true });
     expect(screen.queryByTestId(BACKGROUND_WORK_MENU_ITEM)).toBeNull();
   });

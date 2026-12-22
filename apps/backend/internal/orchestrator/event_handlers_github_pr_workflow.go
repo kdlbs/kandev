@@ -51,6 +51,9 @@ func (s *Service) handleTaskPRWorkflowEvent(ctx context.Context, pr *github.Task
 // The stored PR row must still report the event's outcome: a delayed or
 // retried snapshot of a PR that has since been reopened does not fire.
 func (s *Service) processTaskPRWorkflowEvent(ctx context.Context, pr *github.TaskPR) (bool, error) {
+	if github.IsObservationTaskPR(pr) {
+		return false, nil
+	}
 	trigger, ok := taskPRWorkflowTrigger(pr)
 	if !ok || !s.taskPRWorkflowWired() {
 		return false, nil
@@ -186,7 +189,7 @@ func (s *Service) linkedTaskPRs(ctx context.Context, pr *github.TaskPR) ([]*gith
 	found := false
 	linked := make([]*github.TaskPR, 0, len(prsByTask[pr.TaskID]))
 	for _, candidate := range prsByTask[pr.TaskID] {
-		if candidate == nil {
+		if candidate == nil || github.IsObservationTaskPR(candidate) {
 			continue
 		}
 		if sameTaskPR(candidate, pr) {
@@ -354,19 +357,20 @@ func (s *Service) applyTaskPRWorkflowTransition(
 	if !live {
 		return s.applyGuardedTransitionLifecycle(ctx, task.ID, session.ID, result.FromStepID, result.ToStepID, trigger)
 	}
-	casAttempted, casApplied := false, false
+	casAttempted := false
 	var commitErr error
-	applied := s.applyEngineTransitionWithCommitMode(ctx, task.ID, session, result, trigger,
+	var commitResult workflowTransitionCommitResult
+	applied := s.applyEngineTransitionWithCommitResultMode(ctx, task.ID, session, result, trigger,
 		task.Description, transitionLifecycleWithOnEnter,
-		func(commitCtx context.Context) (bool, error) {
+		func(commitCtx context.Context) (workflowTransitionCommitResult, error) {
 			casAttempted = true
-			casApplied, commitErr = s.commitTaskPRWorkflowTransition(commitCtx, task.ID, session.ID, result, trigger)
-			return casApplied, commitErr
-		})
+			commitResult, commitErr = s.commitTaskPRWorkflowTransition(commitCtx, task.ID, session.ID, result, trigger)
+			return commitResult, commitErr
+		}, nil)
 	switch {
 	case commitErr != nil:
 		return false, fmt.Errorf("commit %s transition: %w", trigger, commitErr)
-	case applied || casApplied:
+	case applied || commitResult.Applied:
 		return true, nil
 	case casAttempted:
 		return false, nil
@@ -380,19 +384,20 @@ func (s *Service) applyTaskPRWorkflowTransition(
 // ApplyTransition does.
 func (s *Service) commitTaskPRWorkflowTransition(
 	ctx context.Context, taskID, sessionID string, result engine.HandleResult, trigger engine.Trigger,
-) (bool, error) {
+) (workflowTransitionCommitResult, error) {
 	targetStep, err := s.workflowStepGetter.GetStep(ctx, result.ToStepID)
 	if err != nil {
-		return false, err
+		return workflowTransitionCommitResult{}, err
 	}
 	transitionCtx := transitionContext(ctx, sessionID, trigger, targetStep)
-	task, oldWorkflowID, applied, err := s.workflowStore.applyTransitionIfAtStepRaw(
+	task, oldWorkflowID, oldState, applied, wipLimit, err := s.workflowStore.applyTransitionIfAtStepRaw(
 		transitionCtx, taskID, result.FromStepID, result.ToStepID,
 	)
 	if err != nil || !applied {
-		return false, err
+		return workflowTransitionCommitResult{}, err
 	}
 	s.publishTaskUpdated(ctx, task, oldWorkflowID)
+	s.workflowStore.publishCommittedCompletion(ctx, task, oldState)
 	if task.QueuedForStepID == "" {
 		if err := s.repo.UpdateSessionReviewStatus(ctx, sessionID, ""); err != nil {
 			s.logger.Warn("failed to clear session review status",
@@ -401,7 +406,12 @@ func (s *Service) commitTaskPRWorkflowTransition(
 		}
 	}
 	s.workflowStore.pullNextTaskOnVacate(ctx, result.FromStepID, taskID)
-	return true, nil
+	return workflowTransitionCommitResult{
+		Applied:        true,
+		AdmissionKnown: true,
+		WIPAdmitted:    task.QueuedForStepID != result.ToStepID || task.WIPAdmitted,
+		WIPLimit:       wipLimit,
+	}, nil
 }
 
 // scheduleTaskPRWorkflowRetry re-runs a failed PR workflow event with bounded

@@ -14,6 +14,7 @@ import {
   type CommitInlineFile,
 } from "./changes-inline-commit-state";
 import type { FileInfo } from "@/lib/state/store";
+import { filterChangesFiles } from "./changes-panel-file-filter";
 
 const HISTORY_REPOSITORY_ROW_KIND = "history-repository" as const;
 
@@ -24,6 +25,7 @@ export type ChangesTimelineGroupDescriptor = {
 };
 
 type ChangesHistoryRowBase = {
+  rootName?: string;
   key: string;
   sectionKey: string;
   groups: ChangesTimelineGroupDescriptor[];
@@ -83,7 +85,7 @@ export type ChangesHistoryTimelineRow =
   | (ChangesHistoryRowBase & {
       kind: "commit-status";
       target: CommitDetailTarget;
-      status: "error" | "empty";
+      status: "error" | "empty" | "no-match";
       error?: string;
     });
 
@@ -104,7 +106,7 @@ export type ChangesHistoryCommitInput = {
 
 type ChangesLayout = "flat" | "tree";
 
-export type ChangesHistorySectionInput =
+export type ChangesHistorySectionInput = { rootName?: string } & (
   | {
       kind: "pr";
       sectionKey: string;
@@ -112,6 +114,10 @@ export type ChangesHistorySectionInput =
       testId: string;
       collapsed: boolean;
       files: ChangesHistoryPRFileInput[];
+      /** Complete PR file count; defaults to the filtered file count when absent. */
+      count?: number;
+      /** Complete per-repository sizes; filtered counts are used when absent. */
+      repositoryCounts?: Record<string, number>;
       collapsedRepositories: ReadonlySet<string>;
     }
   | {
@@ -125,7 +131,9 @@ export type ChangesHistorySectionInput =
       collapsedDirectories: ReadonlySet<string>;
       layout: ChangesLayout;
       showActions?: boolean;
-    };
+      fileQuery?: string;
+    }
+);
 
 const CHANGES_KEY_PREFIX = "changes";
 const COMMIT_FILE_ROW_KIND = "commit-file" as const;
@@ -176,8 +184,13 @@ export function buildChangesHistoryTimelineRows(
   collapsedCommitKeys: ReadonlySet<string>,
 ): ChangesHistoryTimelineRow[] {
   const rows: ChangesHistoryTimelineRow[] = [];
-  for (const section of sections)
+  for (const section of sections) {
+    const start = rows.length;
     appendChangesHistorySectionRows(rows, section, collapsedCommitKeys);
+    if (section.rootName !== undefined) {
+      for (let i = start; i < rows.length; i++) rows[i].rootName = section.rootName;
+    }
+  }
   return rows;
 }
 
@@ -191,7 +204,8 @@ function appendChangesHistorySectionRows(
     key: `history-section:${section.sectionKey}`,
     testId: section.testId,
   };
-  const count = section.kind === "pr" ? section.files.length : section.commits.length;
+  const count =
+    section.kind === "pr" ? (section.count ?? section.files.length) : section.commits.length;
   rows.push({
     kind: "history-section",
     key: changesHistorySectionRowKey(section.sectionKey),
@@ -252,7 +266,9 @@ function appendPRHistoryRows(
   fileListGroup: ChangesTimelineGroupDescriptor,
 ): void {
   const groups = groupByRepositoryName(section.files, (file) => file.repository_name);
-  const showRepositoryHeaders = groups.length > 1 || (groups[0]?.repositoryName ?? "") !== "";
+  const showRepositoryHeaders =
+    section.rootName === undefined &&
+    (groups.length > 1 || (groups[0]?.repositoryName ?? "") !== "");
   groups.forEach((group, groupIndex) => {
     const groupStartIndex = rows.length;
     const repositoryKey = changesHistoryRepositoryExpansionKey(
@@ -276,7 +292,7 @@ function appendPRHistoryRows(
         sectionKey: section.sectionKey,
         historyKind: "pr",
         repositoryName: group.repositoryName,
-        count: group.items.length,
+        count: section.repositoryCounts?.[group.repositoryName] ?? group.items.length,
         collapsed,
         showActions: false,
         groups: [sectionGroup, fileListGroup, repositoryGroup],
@@ -341,7 +357,7 @@ function appendCommitHistoryRows(
       sectionGroup,
       commitListGroup,
       group,
-      showRepositoryHeader: !singleUnscopedRepo,
+      showRepositoryHeader: section.rootName === undefined && !singleUnscopedRepo,
       collapsedCommitKeys,
       hasFollowingRepository: groupIndex < groups.length - 1,
     });
@@ -473,7 +489,12 @@ function appendCommitRows(
   } else if (detail.status === "loaded" && detail.files.length === 0) {
     appendCommitStatusRow({ rows, section, commit, targetKey, status: "empty", groups });
   } else if (detail.status === "loaded") {
-    appendCommitFileRows(rows, section, item, groups, targetKey);
+    const files = filterChangesFiles(detail.files, section.fileQuery ?? "");
+    if (files.length === 0) {
+      appendCommitStatusRow({ rows, section, commit, targetKey, status: "no-match", groups });
+    } else {
+      appendCommitFileRows(rows, section, commit, files, groups);
+    }
   }
 
   const lastCommitRowIndex = rows.length - 1;
@@ -494,7 +515,7 @@ function appendCommitStatusRow(options: {
   section: Extract<ChangesHistorySectionInput, { kind: "commits" }>;
   commit: CommitItem;
   targetKey: string;
-  status: "error" | "empty";
+  status: "error" | "empty" | "no-match";
   groups: ChangesTimelineGroupDescriptor[];
   error?: string;
 }): void {
@@ -513,13 +534,13 @@ function appendCommitStatusRow(options: {
 function appendCommitFileRows(
   rows: ChangesHistoryTimelineRow[],
   section: Extract<ChangesHistorySectionInput, { kind: "commits" }>,
-  item: ChangesHistoryCommitInput,
+  commit: CommitItem,
+  files: CommitInlineFile[],
   groups: ChangesTimelineGroupDescriptor[],
-  targetKey: string,
 ): void {
-  const { commit, detail } = item;
+  const targetKey = commitDetailTargetKey(commit.detailTarget);
   if (section.layout !== "tree") {
-    detail.files.forEach((file, index) => {
+    files.forEach((file, index) => {
       rows.push({
         kind: COMMIT_FILE_ROW_KIND,
         key: rowKey(COMMIT_FILE_ROW_KIND, section.sectionKey, targetKey, file.path),
@@ -528,13 +549,13 @@ function appendCommitFileRows(
         file,
         treeMode: false,
         indentPx: 0,
-        ...(index < detail.files.length - 1 ? { paddingBlockEndPx: HISTORY_LIST_GAP_PX } : {}),
+        ...(index < files.length - 1 ? { paddingBlockEndPx: HISTORY_LIST_GAP_PX } : {}),
         groups,
       });
     });
     return;
   }
-  const changedFiles: ChangedFile[] = detail.files.map((file) => ({
+  const changedFiles: ChangedFile[] = files.map((file) => ({
     path: file.path,
     status: file.status,
     staged: false,
@@ -549,7 +570,7 @@ function appendCommitFileRows(
       changesInlineDirectoryExpansionKey(section.sectionKey, targetKey, path),
     ),
   );
-  const filesByPath = new Map(detail.files.map((file) => [file.path, file]));
+  const filesByPath = new Map(files.map((file) => [file.path, file]));
   visibleRows.forEach((row, index) => {
     if (row.isDir) {
       rows.push({
@@ -585,7 +606,7 @@ function historyCommitStatusRow(options: {
   sectionKey: string;
   targetKey: string;
   target: CommitDetailTarget;
-  status: "error" | "empty";
+  status: "error" | "empty" | "no-match";
   groups: ChangesTimelineGroupDescriptor[];
   error?: string;
 }): ChangesHistoryTimelineRow {

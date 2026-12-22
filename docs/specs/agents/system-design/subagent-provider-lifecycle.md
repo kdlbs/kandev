@@ -1,11 +1,13 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-001
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-002
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-003
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-004
+  - REQ-AGENTS-SUBAGENT-LIFECYCLE-005
+  - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
 ---
 
 # Subagent Provider Lifecycle System Design
@@ -26,9 +28,96 @@ admission, and session activity stay with their existing owners.
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume) |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels) |
 
+## OpenCode background children
+
+For REQ-AGENTS-SUBAGENT-LIFECYCLE-006, add the boolean
+`clientCapabilities._meta["opencode/child-session-updates"]` only on the interactive
+`opencode-acp` connection, independently of job display. Preserve other metadata.
+Allow exactly `opencode/session/child_update` through the SDK extension notification
+option for this dialect. Enqueue through the same ordered worker as tool frames.
+Keep legacy `task`, shell launches and plugin claims on their current paths.
+
+OpenCode 2.6.6 envelopes carry `rootSessionId`, `parentSessionId`, `childSessionId`,
+`depth`, optional `title` and either `type: status` with `status` or `type: update`
+with `update`. Check the bound root and connection generation. Reject blank IDs,
+cycles, conflicting parents and inconsistent depth. Validate inner child metadata on tool updates and message chunks
+and validate child-prefixed call IDs before activating a child, accumulating
+child output, or resolving a pending launch. Resolve late parents by ID
+within a bounded pending set scoped to the binding. Drop unresolved data on
+eviction or replacement without exposing child content at root.
+
+Recognize `subagent` with structured `agent`, `description` and `prompt` on
+the call or incremental input. An explicit non-subagent name or title keeps
+the call on the ordinary path. Within a validated child envelope account for
+OpenCode's exact child title prefix and child-prefixed call ID. Keep emitted
+IDs stable. Correlate by native child ID from structured launch metadata when
+available or the exact provider launch receipt in that tool's text content.
+Never match by timing, free-form assistant text or agent name. Join either
+arrival order; when a launch correlation establishes a parent, drain buffered
+descendants in arrival order and emit their events. An unlinked child with
+valid ancestry can own a card keyed by
+its session ID. Enrich that same card on a later match, suppressing duplicate
+launch presentation. Optional input `sessionID` targets an existing child.
+A follow-up alone cannot attest a new live run. A failed launch remains an
+inspectable failed tool result without creating a job; a completed launch
+without child evidence also remains inspectable without a job; unrelated
+results stay on the ordinary tool-result path.
+
+Retain the originating turn, immediate parent's emitted card ID and one stable
+work ID per confirmed child run across prompt completion. A created record
+establishes identity. Running attests activity. Launch success and prompt end
+do not settle it. Map completed, failed and interrupted to completed, failed
+and cancelled workload outcomes respectively. Keep the reported card outcome.
+Terminal evidence wins over stale updates within a run. Reuse a known card for
+a confirmed new round after an explicit follow-up, with a distinct job identity.
+A resolved follow-up call ID cannot arm another round; a later round uses a new
+call ID. Discard stale bindings on session replacement or teardown and use existing
+unknown-state recovery for lost work: active cards and their jobs retire as
+Unknown without synthesizing a terminal outcome. Serialize binding replacement
+with notification dispatch so an accepted terminal outcome is not dropped
+across a generation change. Never synthesize success from silence.
+
+Emit existing `SubagentTaskPayload` updates with child identity and explicit
+running tool status while active. Turn completion leaves a card open while its
+normalized background-work evidence is detached and not ended; only the
+child's terminal report settles that card. Route child tool calls and results through
+normalization with `ParentToolCallID` set to the immediate card. Keep child-owned
+tool calls and tools whose immediate parent card is a live detached child out of
+foreground prompt-end cancellation and turn-completion sweeps, while ordinary
+foreground tools still clean up. Accumulate
+bounded assistant output on the child's result only. Keep child control,
+usage and completion frames out of the parent prompt path. Use the existing
+subagent context writer and typed `WorkloadRunObservation` for each job,
+including nested jobs whose tool ownership is child. Preserve durable origin
+when a successor prompt starts. When a child's durable parent origin is missing
+or conflicts, still record its observation and settlement but leave the workload
+origin unset rather than borrowing the active turn; retain any existing row
+origin. Keep ordinary late tools on the non-creating origin path. Do not
+broaden the Claude/mock stamping rule.
+
+The existing desktop and phone cards expand through the message parent index.
+Keep nested cards expandable at every reported level and refresh ancestors
+when a descendant changes. Read settled status and history from persisted
+messages and jobs on reload. Preserve normal prompt admission and the existing
+[background liveness](../../platform/requirements/background-work-liveness.md)
+and parked projection rules. A provider child may run in-process without a
+live OS descendant. Its card and job are independent of that probe.
+
+## Cursor background children
+
+For REQ-AGENTS-SUBAGENT-LIFECYCLE-005, advertise `clientCapabilities._meta.subagents = {}` on the Cursor interactive ACP v1 connection. Preserve existing capability metadata. Cursor 2026.10.19-6bbf2c4 confirms support in `agentCapabilities.sessionCapabilities.subagents`. Negotiate completion independently of the Background Work display setting.
+
+Decode Cursor's parent-session `subagent_spawned` and `subagent_state_update` discriminators at the wire boundary. The pinned SDK's `subagent_update` is a different discriminator. Preserve receive order with ordinary tool updates and the prompt response. Accept lifecycle evidence only for the bound Cursor session. Keep child-session messages out of the parent transcript.
+
+Join the launch and spawn using `_meta.cursor.toolCallId`. Use `rawOutput.isBackground` to distinguish a background dispatch. Key the job by native session binding and `subagentSessionId`; the legacy `cursor/task.agentId` can differ. Preserve the originating turn. Emit existing inspection-only subagent workload observations once for running and terminal state, with terminal precedence across duplicate or reordered frames. Release transient bindings on session replacement and apply existing unknown-state handling for lost ownership. A successful launch remains distinct from a successful child.
+
+Cursor owns delivery of the parent's follow-up before `session/prompt` returns. Kandev renders the parent response through the ordinary message path. A child state update never submits a prompt or releases foreground admission.
+
 ## Wire evidence
 
-These agents were captured live on 2026-10-30 and 2026-11-01 at their pinned versions.
+These agents were captured live on 2026-10-30 and 2026-11-01 at their
+then-pinned versions. The table is historical wire evidence, not the current
+managed pin set.
 
 | Agent | Spawn | Child calls | End evidence |
 | --- | --- | --- | --- |
@@ -90,14 +179,32 @@ create liveness state.
 
 `adapter_claude_subagents.go` records, per session, each Claude subagent card with an agent ID,
 including foreground cards, with its tool call ID, output file, and prompt generation. The record
-also tracks whether the card was async and which prompt resumed it.
+also tracks whether the card was async, whether its durable background-work row has already been
+settled, and which prompt resumed it.
 
-**Settlement.** The prompt completion path in `adapter_prompt.go`, before it emits
-`EventTypeComplete`, calls `settleClaudeSubagents(sessionID, generation, stopReason)`. It acts
-only for `end_turn` and when the prompt was not handed off (`markPromptHandoff`). Async cards
-started by that prompt and foreground cards resumed during that prompt get status `completed` and
-a tool update. Other foreground cards and other stop reasons leave cards as they are. A newly
-readable non-empty report replaces the existing result; a missing report preserves that result.
+**Stable workload identity.** Claude subagents keep their launch `toolCallID` as their durable
+`BackgroundWork.WorkID` from the initial `tool_call` through `async_launched`, foreground
+completion, and prompt-end settlement. `stampSubagentBackgroundWork` preserves any existing
+`WorkID` instead of replacing it with `SubagentTaskPayload.AgentID` when `toolResponse` arrives,
+and `adapter_tools.go` stamps `emittedToolCallID` onto new Claude subagent `BackgroundWork`
+identities. `SubagentTaskPayload.AgentID` remains populated for `SendMessage` resume matching,
+report basename checks, `task_session_subagents`, and card metadata. This guarantees one
+`task_session_background_work` row per Claude `Agent` call for both async and foreground
+subagents.
+
+**Settlement.** The prompt completion path in `adapter_prompt.go`, after `claimPromptTurnCompletion`
+confirms ownership and before it emits `EventTypeComplete`, calls
+`settleClaudeSubagents(sessionID, generation, stopReason, a.promptTurnWasHandedOff(turn))`.
+`promptTurnWasHandedOff` reports whether ownership was actually transferred to a successor prompt
+in `tryTransferPromptTurn` (`promptTurnState.transferred`), not whether `EventTypeForegroundIdle`
+merely armed handoff eligibility (`turn.handedOff`). On `@agentclientprotocol/claude-agent-acp`
+v1, `session/prompt` stays open (`Turn.deferredSettle`) until every spawned subagent of the turn
+finishes and the follow-up cycle completes, unless a successor prompt hands the turn off or the
+user cancels it. `settleClaudeSubagents` therefore acts only for `end_turn` when the prompt was
+not transferred to a successor. Async cards started by that prompt and foreground cards resumed
+during that prompt get status `completed` and a tool update. Other foreground cards and other stop
+reasons leave cards as they are. A newly readable non-empty report replaces the existing result;
+a missing report preserves that result.
 
 **Report.** Settlement reads the final report on a bounded best-effort basis:
 
@@ -115,10 +222,21 @@ readable non-empty report replaces the existing result; a missing report preserv
 settlement. Child calls keep nesting through the original `parentToolUseId`. `SendMessage` reports
 `to` on an update frame, so the check runs on calls and updates, once per tool call ID.
 
-**Liveness isolation.** These presentation updates must not change `BackgroundWork`. The
-orchestrator registers only the initial `async_launched` detached subagent update as new work;
-settlement and resume updates only describe the card. A test completes background work before
-each presentation update and asserts that the session count and background entries stay at zero.
+**Workload settlement and liveness isolation.** Initial prompt-end settlement of an async Claude
+subagent (`record.wasAsync && !record.backgroundWorkSettled`) attaches a typed terminal
+`streams.WorkloadRunObservation` (`WorkID: record.toolCallID`, `SourceCallID: record.toolCallID`,
+`Kind: subagent`, `State: completed`, non-nil `FinishedAt`, and subagent title) on
+`AgentEvent.BackgroundWork` and marks `record.backgroundWorkSettled = true`. In the orchestrator,
+`recordBackgroundWorkObservationFromToolPayload` prefers `payload.Data.BackgroundWork`, settling
+the single durable row to `completed` with `finished_at` set and publishing the committed
+projection. Meanwhile, `NormalizedPayload.BackgroundWork` remains unchanged so
+`isSubagentPresentationUpdate` continues preventing `trackBackgroundToolUpdate` from mutating
+in-memory `turnActivity` (`ActiveSubagentCount`, `foreground_activity`, or prompt admission).
+Resume (`SendMessage`) and post-resume re-settlement updates omit `AgentEvent.BackgroundWork` and
+stay presentation-only so they never reopen or duplicate durable rows. `buildObservationFromNormalized`
+also derives a subagent title fallback (`Description` -> `Name` -> `SubagentType`) when tool title
+and name are absent and sets `FinishedAt` on terminal normalized observations so foreground Claude
+subagents settle with `finished_at` set as well.
 
 ## Control labels
 

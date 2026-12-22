@@ -18,6 +18,7 @@ import type {
   DynamicAgentProfile,
   DynamicUnclassifiedPolicy,
   MCPSelectionMode,
+  DynamicTiersActivation,
 } from "@/lib/types/agent-profile";
 import { agentProfileId, workspaceId as toWorkspaceId } from "@/lib/types/ids";
 
@@ -218,11 +219,19 @@ function normalizeDynamicPolicy(
   const source = objectValue(raw);
   if (!source) return legacyRulesToPolicy(legacyRules);
   return {
+    ...(objectValue(source.selection) ? { selection: objectValue(source.selection)! } : {}),
     version: numberValue(source.version, 1),
     transient: normalizeDynamicErrorPolicy(source.transient),
     hard: normalizeDynamicErrorPolicy(source.hard),
     unclassified: normalizeDynamicUnclassifiedPolicy(source.unclassified),
   };
+}
+
+function normalizeTiersActivation(value: unknown): DynamicTiersActivation | undefined {
+  if (value === "active" || value === "dormant" || value === "unknown" || value === "legacy") {
+    return value;
+  }
+  return undefined;
 }
 
 function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
@@ -231,8 +240,19 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const document = value as Record<string, unknown>;
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
+  const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
+  const tiersActivation = normalizeTiersActivation(
+    document.tiersActivation ?? document.tiers_activation,
+  );
+  const autoRetry =
+    document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
+  const autoRetryMax = document.failedRouteAutoRetryMax ?? document.failed_route_auto_retry_max;
   return {
     version,
+    midTurnFailoverEnabled: midTurnFailover === true,
+    failedRouteAutoRetryEnabled: autoRetry === true,
+    failedRouteAutoRetryMax: typeof autoRetryMax === "number" ? autoRetryMax : 1,
+    ...(tiersActivation ? { tiersActivation } : {}),
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -294,6 +314,13 @@ export function normalizeAgentProfile(raw: unknown): AgentProfile {
       "providerApiKeySecretId",
       "provider_api_key_secret_id",
     ),
+    providerApiKeyWorkspaceSlotId: pickOptionalString(
+      profile,
+      "providerApiKeyWorkspaceSlotId",
+      "provider_api_key_workspace_slot_id",
+    ),
+    providerApiKeyWorkspaceProvided: (profile.providerApiKeyWorkspaceProvided ??
+      profile.provider_api_key_workspace_provided) as boolean | undefined,
     providerSupported: pickBool(profile, "providerSupported", "provider_supported"),
     envVars: pickEnvVars(profile),
     cliPassthrough: pickBool(profile, "cliPassthrough", "cli_passthrough"),
@@ -349,6 +376,42 @@ function setPayloadField<K extends keyof AgentProfilePayload>(
   }
 }
 
+function setProviderPayloadFields(
+  payload: Partial<AgentProfilePayload>,
+  profile: Partial<AgentProfile>,
+) {
+  setPayloadField(payload, "provider_kind", profile.providerKind);
+  setPayloadField(payload, "provider_base_url", profile.providerBaseUrl);
+  setPayloadField(payload, "provider_api_key_secret_id", profile.providerApiKeySecretId);
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_slot_id",
+    profile.providerApiKeyWorkspaceSlotId,
+  );
+  setPayloadField(
+    payload,
+    "provider_api_key_workspace_provided",
+    profile.providerApiKeyWorkspaceProvided ??
+      (profile.providerApiKeyWorkspaceSlotId ? true : undefined),
+  );
+}
+
+function dynamicRecoveryWireFields(dynamic: NonNullable<AgentProfile["dynamic"]>) {
+  return {
+    ...(dynamic.midTurnFailoverEnabled === undefined
+      ? {}
+      : { midturn_failover_enabled: dynamic.midTurnFailoverEnabled }),
+    ...(dynamic.failedRouteAutoRetryEnabled === undefined
+      ? {}
+      : { failed_route_auto_retry_enabled: dynamic.failedRouteAutoRetryEnabled }),
+    ...(dynamic.failedRouteAutoRetryMax === undefined
+      ? {}
+      : { failed_route_auto_retry_max: dynamic.failedRouteAutoRetryMax }),
+    ...(dynamic.tiersActivation === undefined ? {} : { tiers_activation: dynamic.tiersActivation }),
+    ...(dynamic.tiersActivation === "active" ? { activate_tiers: true } : {}),
+  };
+}
+
 /**
  * Inverse of `normalizeAgentProfile` — convert the canonical shape back to
  * a snake_case wire payload for `POST/PATCH` to the kanban endpoints.
@@ -372,10 +435,14 @@ export function toAgentProfilePayload(
   setPayloadField(payload, "auto_approve", profile.autoApprove);
   setPayloadField(payload, "cli_flags", profile.cliFlags);
   setPayloadField(payload, "command_prefix", profile.commandPrefix);
-  setPayloadField(payload, "provider_kind", profile.providerKind);
-  setPayloadField(payload, "provider_base_url", profile.providerBaseUrl);
-  setPayloadField(payload, "provider_api_key_secret_id", profile.providerApiKeySecretId);
-  setPayloadField(payload, "env_vars", profile.envVars);
+  setProviderPayloadFields(payload, profile);
+  setPayloadField(
+    payload,
+    "env_vars",
+    profile.envVars?.map((value) =>
+      value.workspace_secret_slot_id ? { ...value, workspace_provided: true } : value,
+    ),
+  );
   setPayloadField(payload, "cli_passthrough", profile.cliPassthrough);
   setPayloadField(payload, "cursor_mcp_auth_enabled", profile.cursorMcpAuthEnabled);
   setPayloadField(payload, "cursor_plugins_mcp_enabled", profile.cursorPluginsMcpEnabled);
@@ -395,6 +462,7 @@ export function toAgentProfilePayload(
   if (profile.dynamic) {
     payload.dynamic = {
       version: profile.dynamic.version,
+      ...dynamicRecoveryWireFields(profile.dynamic),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {
@@ -402,6 +470,7 @@ export function toAgentProfilePayload(
           execution_profile_id: candidate.executionProfileId,
           enabled: candidate.enabled,
           policies: {
+            ...(policy.selection ? { selection: policy.selection } : {}),
             version: policy.version,
             transient: {
               retry: {

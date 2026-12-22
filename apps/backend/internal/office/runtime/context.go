@@ -4,7 +4,9 @@ package runtime
 // Capabilities describes what an agent run may do through the runtime HTTP
 // action surface. These permissions are serialized into the run JWT.
 type Capabilities struct {
+	ChatProjectID       string   `json:"chat_project_id,omitempty"`
 	CanPostComments     bool     `json:"post_comment"`
+	CanUpdateTasks      bool     `json:"update_task,omitempty"`
 	CanUpdateTaskStatus bool     `json:"update_task_status"`
 	CanCreateTasks      bool     `json:"create_task"`
 	CanCreateSubtasks   bool     `json:"create_subtask"`
@@ -26,6 +28,9 @@ type Capabilities struct {
 	// a snapshot persisted before this marker existed. See
 	// docs/specs/office/system-design/taskless-coordinator-authority-01.md#snapshot-semantics.
 	TaskScopeSource string `json:"task_scope_source,omitempty"`
+
+	// StatusDeniedBySetting distinguishes an explicit denial from a narrower signed run scope.
+	StatusDeniedBySetting bool `json:"task_status_denied_by_setting,omitempty"`
 }
 
 // Task scope source markers. "payload" and "runner_set" are final: a build
@@ -62,7 +67,7 @@ func (c RunContext) CanMutateTask(taskID string) bool {
 		return false
 	}
 	if taskID == c.TaskID {
-		return true
+		return c.Capabilities.ChatProjectID == ""
 	}
 	for _, allowed := range c.Capabilities.AllowedTaskIDs {
 		if allowed == WildcardTaskScope || allowed == taskID {

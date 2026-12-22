@@ -1,11 +1,16 @@
 package sqlite
 
+type transferWorkspaceOwnership uint8
+
+const transferWorkspaceCaptured transferWorkspaceOwnership = 1
+
 type transferWorkspaceProjection struct {
-	table          string
-	taskColumn     string
-	identityColumn string
-	receiptKey     string
-	unmappedOwner  bool
+	table              string
+	taskColumn         string
+	identityColumn     string
+	receiptKey         string
+	unmappedOwner      bool
+	workspaceOwnership transferWorkspaceOwnership
 }
 
 var transferWorkspaceProjections = []transferWorkspaceProjection{
@@ -15,7 +20,6 @@ var transferWorkspaceProjections = []transferWorkspaceProjection{
 	{table: "github_pr_watches", taskColumn: "task_id"},
 	{table: "github_task_prs", taskColumn: "task_id"},
 	{table: "task_delivery_ledger", taskColumn: "task_id"},
-	{table: "azure_devops_task_work_items", taskColumn: "task_id"},
 	{table: "automation_task_cleanup_jobs", taskColumn: "task_id"},
 	{table: "storage_quarantine_entries", taskColumn: "task_id"},
 	{table: "office_channels", taskColumn: "task_id"},
@@ -32,6 +36,7 @@ var transferWorkspaceProjections = []transferWorkspaceProjection{
 }
 
 var transferPreservationTables = []transferWorkspaceProjection{
+	{table: "shared_secret_uses", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_plans", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_plan_revisions", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_walkthroughs", taskColumn: "task_id", identityColumn: "id"},
@@ -50,10 +55,15 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "github_pr_watches", taskColumn: "task_id", identityColumn: "id"},
 	{table: "github_task_prs", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_delivery_ledger", taskColumn: "task_id", identityColumn: "id"},
-	{table: "azure_devops_task_prs", taskColumn: "task_id", identityColumn: "id"},
-	{table: "azure_devops_task_work_items", taskColumn: "task_id", identityColumn: "id"},
 	{table: "task_usage_events", taskColumn: "task_id", identityColumn: "id"},
 	{table: "office_cost_events", taskColumn: "task_id", identityColumn: "id"},
+	{table: "task_usage_counters", taskColumn: "task_id", identityColumn: "counter_key", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_receipts", taskColumn: "task_id", identityColumn: "receipt_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_turn_bindings", taskColumn: "task_id", identityColumn: "binding_key", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_office_obligations", taskColumn: "task_id", identityColumn: "obligation_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_corrections", taskColumn: "task_id", identityColumn: "correction_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_pending_writes", taskColumn: "task_id", identityColumn: "pending_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "office_usage_delivery_receipts", taskColumn: "task_id", identityColumn: "receipt_id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_comments", taskColumn: "task_id", identityColumn: "id"},
 	{table: "exact_task_command_operations", taskColumn: "task_id", identityColumn: "operation_id"},
 	{table: "task_completion_gate_history", taskColumn: "task_id", identityColumn: "id"},
@@ -71,4 +81,15 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "task_blockers", taskColumn: "blocker_task_id", identityColumn: "task_id", receiptKey: "task_blockers_as_blocker"},
 	{table: "plugin_instances", taskColumn: "task_id", identityColumn: "id"},
 	{table: "canvas_lifecycle_metadata", taskColumn: "task_id", identityColumn: "id"},
+	// Captured accounting ownership survives live task placement changes.
+	{table: "session_usage_measurements", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "session_usage_buckets", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_execution_bindings", taskColumn: "task_id", identityColumn: "binding_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_collection_bindings", taskColumn: "task_id", identityColumn: "binding_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_legacy_adoptions", taskColumn: "task_id", identityColumn: "session_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_history_migration_gaps", taskColumn: "task_id", identityColumn: "record_key", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_preservation_fences", taskColumn: "task_id", identityColumn: "fence_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_subjects", taskColumn: "task_id", identityColumn: "subject_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_collection_current_targets", taskColumn: "task_id", identityColumn: "subject_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "usage_canonical_facts", taskColumn: "task_id", identityColumn: "fact_key", workspaceOwnership: transferWorkspaceCaptured},
 }

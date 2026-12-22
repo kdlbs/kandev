@@ -37,16 +37,23 @@ type PullRequestInput struct {
 	Owner                    string
 	Repo                     string
 	State                    string
+	IsDraft                  *bool
 	Number                   int
 	URL                      string
 	ReviewState              string
 	ChecksState              string
+	CheckDisplayState        string
+	CheckDisplayHeadSHA      string
+	CheckDisplayObserved     bool
+	CheckDisplayActive       bool
 	MergeableState           string
 	HasMergeConflicts        *bool
 	MergeQueueState          string
 	UnresolvedReviewCount    int
+	ReviewCount              int
 	PendingReviewCount       int
 	RequiredReviews          int
+	RequiredReviewsUnmet     *bool
 	ChecksTotal              int
 	ChecksPassing            int
 	AutoFixEnabled           bool
@@ -80,6 +87,7 @@ type RebuildInput struct {
 	// (all sessions). Supplied by the caller; 0 means nothing is queued.
 	QueuedPromptCount      int
 	LaunchQueue            *LaunchQueueSummary
+	QuotaWait              *QuotaWaitSummary
 	CompletionGate         *CompletionGateSummary
 	CompletionGateObserved bool
 	// UnreadObserved marks Sessions' Unread ranks as authoritative. When false
@@ -109,6 +117,7 @@ func BuildFromAuthoritative(input RebuildInput) TaskStatusSummary {
 		prObserved:             input.PRObserved,
 		launchQueueObserved:    true,
 		launchQueue:            cloneLaunchQueue(input.LaunchQueue),
+		quotaWait:              cloneQuotaWait(input.QuotaWait),
 		completionGateObserved: input.CompletionGateObserved,
 		completionGate:         cloneCompletionGate(input.CompletionGate),
 		unreadObserved:         input.UnreadObserved,

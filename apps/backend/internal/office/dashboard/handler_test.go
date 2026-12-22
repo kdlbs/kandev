@@ -26,6 +26,7 @@ import (
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
 	"github.com/kandev/kandev/internal/runs/commentkeys"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/workflow/engine"
 	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -33,6 +34,43 @@ import (
 
 type directTaskStateWriter struct {
 	db *sqlx.DB
+}
+
+func (w directTaskStateWriter) CommitTaskState(
+	ctx context.Context, taskID string, write taskmodels.TaskStateWrite,
+) (taskmodels.TaskStateChange, error) {
+	tx, err := w.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return taskmodels.TaskStateChange{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var current v1.TaskState
+	var workflowID, stepID string
+	if err := tx.QueryRowxContext(ctx, `SELECT state, workflow_id, workflow_step_id FROM tasks WHERE id = ?`, taskID).
+		Scan(&current, &workflowID, &stepID); err != nil {
+		return taskmodels.TaskStateChange{}, err
+	}
+	if (write.ExpectedState != nil && current != *write.ExpectedState) ||
+		(write.ExpectedWorkflowStepID != nil && stepID != *write.ExpectedWorkflowStepID) {
+		return taskmodels.TaskStateChange{}, nil
+	}
+	changed := current != write.State
+	if changed {
+		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, write.State, taskID); err != nil {
+			return taskmodels.TaskStateChange{}, err
+		}
+	}
+	task := &taskmodels.Task{}
+	if err := tx.QueryRowxContext(ctx, `SELECT id, workspace_id, workflow_id, workflow_step_id, title, description, state, priority, parent_id, created_at, updated_at FROM tasks WHERE id = ?`, taskID).
+		Scan(&task.ID, &task.WorkspaceID, &task.WorkflowID, &task.WorkflowStepID, &task.Title, &task.Description,
+			&task.State, &task.Priority, &task.ParentID, &task.CreatedAt, &task.UpdatedAt); err != nil {
+		return taskmodels.TaskStateChange{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return taskmodels.TaskStateChange{}, err
+	}
+	return taskmodels.TaskStateChange{Matched: true, Changed: changed, OldState: current, Task: task}, nil
 }
 
 func (w directTaskStateWriter) UpdateTaskState(ctx context.Context, taskID string, state v1.TaskState) error {
@@ -327,6 +365,7 @@ func newTestDepsWithLogger(t *testing.T, log *logger.Logger) *testDeps {
 	costSvc := &stubCostChecker{}
 	svc := dashboard.NewDashboardService(repo, log, activity, agentSvc, costSvc)
 	svc.SetTaskStateWriter(directTaskStateWriter{db: db})
+	svc.SetTaskStateChangePublisher(statusStateChangePublisher{})
 	svc.SetDecisionStore(wfRepo)
 	svc.SetWorkflowEngineDispatcher(newTestEngineDispatcher(wfRepo, log))
 
@@ -346,6 +385,7 @@ type stubAgentReader struct {
 	names     map[string]string
 	roles     map[string]string
 	instances []*models.AgentInstance
+	listErr   error
 }
 
 func (s *stubAgentReader) GetAgentInstance(_ context.Context, id string) (*models.AgentInstance, error) {
@@ -356,13 +396,44 @@ func (s *stubAgentReader) GetAgentInstance(_ context.Context, id string) (*model
 }
 
 func (s *stubAgentReader) ListAgentInstances(_ context.Context, workspaceID string) ([]*models.AgentInstance, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
 	var out []*models.AgentInstance
 	for _, instance := range s.instances {
-		if instance != nil && instance.WorkspaceID == workspaceID {
+		if instance != nil && (workspaceID == "" || instance.WorkspaceID == workspaceID) {
 			out = append(out, instance)
 		}
 	}
 	return out, nil
+}
+
+func (s *stubAgentReader) CountAgentInstancesByWorkspaceIDs(
+	_ context.Context, workspaceIDs []string,
+) (map[string]models.AgentWorkspaceCounts, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	visible := make(map[string]struct{}, len(workspaceIDs))
+	for _, workspaceID := range workspaceIDs {
+		visible[workspaceID] = struct{}{}
+	}
+	counts := make(map[string]models.AgentWorkspaceCounts, len(workspaceIDs))
+	for _, agent := range s.instances {
+		if agent == nil {
+			continue
+		}
+		if _, ok := visible[agent.WorkspaceID]; !ok {
+			continue
+		}
+		count := counts[agent.WorkspaceID]
+		count.Total++
+		if agent.Status == models.AgentStatusWorking {
+			count.Running++
+		}
+		counts[agent.WorkspaceID] = count
+	}
+	return counts, nil
 }
 
 func (s *stubAgentReader) ListAgentInstancesByIDs(_ context.Context, ids []string) ([]*models.AgentInstance, error) {
@@ -405,7 +476,7 @@ func insertTestTask(t *testing.T, db *sqlx.DB, id, wsID, title, state string, pr
 
 // seedTerminalWorkflowStep backs stepID with a single-step workflow whose
 // step is last-by-position and named "Done" — the shape
-// IsTaskWorkflowStepTerminal treats as terminal.
+// IsTaskOnFinalStep treats as terminal.
 func seedTerminalWorkflowStep(t *testing.T, db *sqlx.DB, stepID string) {
 	t.Helper()
 	workflowID := "wf-" + stepID
