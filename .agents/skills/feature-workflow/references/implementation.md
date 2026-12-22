@@ -85,8 +85,16 @@ Own repairs to blocked builds and QA environments. For other findings,
 combine accepted corrections and recheck affected paths once. If authorized
 to update the open PR during Review, use normal hooks, push one batch and
 report the verified new head. Never race a reviewer editing the checkout.
-When correcting a review finding, reproduce it first. Add regression
-coverage when appropriate, refresh affected evidence and send the new
-identity and evidence to the requesting reviewer in the same task when
-authorized. Confirm acceptance and yield without signaling. The implementer
-cannot approve the fix. For corrections during PR use [renewal](renewal.md).
+Reproduce review findings first. Add regression coverage when appropriate
+and refresh affected evidence. Follow the [correction wait](../../pr-fixup/references/waiting.md#correction-wait)
+for assigned CI. As soon as the reviewer can recheck, explicitly reply to
+the requesting session when authorized. Identify the tested candidate by
+verified remote SHA after a push, or by local identity and tested inputs
+for unpublished changes. Include proof and name the owner of pending checks.
+If blocked before recheck, send the blocker and next action immediately.
+
+If you retain checks after that reply, send the requesting session the final
+results for that candidate or the blocker and next action before yielding.
+For a transfer, confirm the new owner has accepted the outstanding checks
+and tell the requester who took over. Confirm message acceptance. Yield
+without advancing Review. For Delivery corrections use [renewal](renewal.md).
