@@ -47,6 +47,7 @@ No migration, agent-specific branch, transport change or UI warning filter.
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_model_options.go",
+    "apps/backend/internal/agent/runtime/lifecycle/container.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_runtime_layers_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_model_options_test.go",
@@ -103,7 +104,7 @@ git diff --check
 ## Files likely touched
 
 Under `apps/backend/internal/agent/runtime/lifecycle/` edit `session.go`,
-`session_model_options.go` and `session_runtime_layers_test.go`.
+`session_model_options.go`, `container.go` and the relevant regression tests.
 
 ## Dependencies
 
@@ -125,9 +126,10 @@ replay fixture. Preserve the active model and session evidence checks.
 
 ## Results
 
-The Verification commands passed after the failing baseline. Resume and stale
-catalog behavior use the shared startup path. The mock starts fresh with saved
-inputs. Storage, work ownership, delivery and concurrency remain unchanged.
+The focused scenario tests and changed-file lint pass. The first PR CI run
+flagged repeated boolean literals; replay now uses the lifecycle package's
+shared constants. Resume and stale catalog behavior use the shared startup
+path. Storage, work ownership, delivery and concurrency remain unchanged.
 
 ```json
 [
@@ -217,6 +219,57 @@ inputs. Storage, work ownership, delivery and concurrency remain unchanged.
     },
     "verdict": "pass",
     "resolution": "Normalize boolean tokens and skip only verified matches after accounting for profile writes."
+  },
+  {
+    "id": "resume-match",
+    "attempt": 3,
+    "revision": "PR fixup working tree: shared boolean constants",
+    "digest": "eff2692e2fd86ca2a4f1d1c1cfd18db1bb1084a2871ec0e02618de4072362844",
+    "observed": "The focused resume replay tests and changed-file lint passed after replacing repeated boolean literals with shared constants.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log": "320c87f8c6953c48a8c3c83758a9a45ddd40bf1a5c1d1d7bee13ff289b37486f",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Reuse shared boolean constants and confirm the startup replay behavior still passes focused tests and lint."
+  },
+  {
+    "id": "override",
+    "attempt": 3,
+    "revision": "PR fixup working tree: shared boolean constants",
+    "digest": "eff2692e2fd86ca2a4f1d1c1cfd18db1bb1084a2871ec0e02618de4072362844",
+    "observed": "Profile true and runtime false remain ordered; the focused layered replay test passed after the lint fix.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log": "320c87f8c6953c48a8c3c83758a9a45ddd40bf1a5c1d1d7bee13ff289b37486f",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Reuse shared boolean constants and confirm the startup replay behavior still passes focused tests and lint."
+  },
+  {
+    "id": "rejection",
+    "attempt": 3,
+    "revision": "PR fixup working tree: shared boolean constants",
+    "digest": "eff2692e2fd86ca2a4f1d1c1cfd18db1bb1084a2871ec0e02618de4072362844",
+    "observed": "Literal select values remain unchanged, and the focused unadvertised-option/rejection replay tests and changed-file lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-tests.log": "320c87f8c6953c48a8c3c83758a9a45ddd40bf1a5c1d1d7bee13ff289b37486f",
+      "/root/.cache/kdev-control/runs/pr-6071/fixup-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Reuse shared boolean constants and confirm the startup replay behavior still passes focused tests and lint."
   }
 ]
 ```

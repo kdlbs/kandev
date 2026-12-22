@@ -166,10 +166,10 @@ func startupOptionValue(catalog *CachedModelState, id, value string) (requested 
 		return value, false
 	}
 	switch value {
-	case "on", "true":
-		value = "true"
-	case "off", "false":
-		value = "false"
+	case "on", boolStringTrue:
+		value = boolStringTrue
+	case boolStringOff, boolStringFalse:
+		value = boolStringFalse
 	default:
 		return value, false
 	}
