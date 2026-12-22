@@ -200,7 +200,7 @@ the existing Cursor lifecycle fixtures.
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/final.txt": "85f711654a5f38f11cf9db88c4012d56da66bf36d07ec4b995fd3315e8efdcae",
-      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/compat.txt": "47b58d14f27bf1ff3300d030e79c2e3c19b0a7a6a9775fc833d089936e5f8cb8",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/compat.txt": "307c64a114aab792a74d07497609e24c79cee8f9593f4c391880336fd5293bf1",
       "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/green.txt": "b93a61ec42654d62fb8f913213100e96277ffcaa7cf89dd251668ebb7223ac9e"
     },
     "verdict": "pass",
