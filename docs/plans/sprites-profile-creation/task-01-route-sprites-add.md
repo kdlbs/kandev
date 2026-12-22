@@ -82,6 +82,7 @@ See the [full plan](plan.md#ascii-ui-preview).
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6100.json",
     "apps/web/components/settings/executor-profiles-card.tsx",
     "apps/web/components/settings/executor-profiles-card.test.tsx",
     "apps/web/components/settings/executor-profiles-card-refresh.test.tsx",
@@ -286,6 +287,174 @@ Follow the existing Docker routing tests for saved readback and phone geometry.
       "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
       "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
     }
+  },
+  {
+    "id": "add-route",
+    "attempt": 2,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "16436f3baaa3d6ea8003d8ee25e2588badb560d90f124d58527fdbbf7f7f8982",
+    "observed": "The same 26 component tests passed after the cleanup correction.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-fixup.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-fixup.log": "122c86dd189a13cc1c1a95748c9151a8045ae9eace404b5bd0d5057235d2982e"
+    },
+    "resolution": "The previous passing evidence was stale after correcting test fixture cleanup; affected checks were rerun."
+  },
+  {
+    "id": "second-profile",
+    "attempt": 2,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "16436f3baaa3d6ea8003d8ee25e2588badb560d90f124d58527fdbbf7f7f8982",
+    "observed": "Desktop and phone routing specs passed after attempting every fixture deletion independently while preserving the original test failure.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-fixup.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-fixup.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Name and secret share one creation page.",
+        "visual_verdict": "pass",
+        "visual": "The required key prompt sits next to disabled Save changes and leaves the picker clear."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both inputs remain available alongside Retry save.",
+        "visual_verdict": "pass",
+        "visual": "The red failure message and retry action fit under the selected secret."
+      },
+      "desktop/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor title and name match without an extra dialog.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading are readable. The floating assistant partly covers the status badge at the lower viewport edge, away from the profile name."
+      },
+      "phone/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The save bar explains which input is missing before scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The prompt fits above the disabled Save button below the name."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the selected secret and draft name.",
+        "visual_verdict": "pass",
+        "visual": "The picker and error bar fit the phone width and Retry save remains reachable."
+      },
+      "phone/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved editor replaces the draft and removes its save bar.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading show the saved name above stacked access cards. The secret field is below the fold."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-fixup.log": "feb4235ecad9ef38528850441f475117e259b83f223669333991f2f5f06fdb83",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-fixup.log": "51a7fbe9ee4389856a37cb631edfed61a19550ae74b8f45b7f6f8d95355c9a52",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png": "0b0fa7af8ef03bf2826525e87938428b30eac0a5e010abc24b2c2d55b9047d5b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png": "3dec6fbc59f7405f7da4edb35f14845c4bff9e6d5bca45be19bbcd8629e8af8b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png": "9f71bada3116607b8ca570a8209d9ac76fb80d13826509082408131e7e23e10b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png": "22bec4a38b5c308e586339307360f4fa4e4de9c863b0a3fa2509bae9a59a9105",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
+    },
+    "resolution": "The previous passing evidence was stale after correcting test fixture cleanup; affected checks were rerun."
+  },
+  {
+    "id": "add-route",
+    "attempt": 3,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "373f7d776b559411c0f50b8f5aadf51ad25b87ed67e9f7aebce727b7d9aa6f16",
+    "observed": "The same 26 component tests passed after the cleanup correction.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-fixup.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-fixup.log": "122c86dd189a13cc1c1a95748c9151a8045ae9eace404b5bd0d5057235d2982e"
+    },
+    "resolution": "The release note was added to declared inputs. It does not affect the tested UI or backend behavior."
+  },
+  {
+    "id": "second-profile",
+    "attempt": 3,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "373f7d776b559411c0f50b8f5aadf51ad25b87ed67e9f7aebce727b7d9aa6f16",
+    "observed": "Desktop and phone routing specs passed after attempting every fixture deletion independently while preserving the original test failure.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-fixup.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-fixup.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Name and secret share one creation page.",
+        "visual_verdict": "pass",
+        "visual": "The required key prompt sits next to disabled Save changes and leaves the picker clear."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both inputs remain available alongside Retry save.",
+        "visual_verdict": "pass",
+        "visual": "The red failure message and retry action fit under the selected secret."
+      },
+      "desktop/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor title and name match without an extra dialog.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading are readable. The floating assistant partly covers the status badge at the lower viewport edge, away from the profile name."
+      },
+      "phone/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The save bar explains which input is missing before scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The prompt fits above the disabled Save button below the name."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the selected secret and draft name.",
+        "visual_verdict": "pass",
+        "visual": "The picker and error bar fit the phone width and Retry save remains reachable."
+      },
+      "phone/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved editor replaces the draft and removes its save bar.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading show the saved name above stacked access cards. The secret field is below the fold."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-fixup.log": "feb4235ecad9ef38528850441f475117e259b83f223669333991f2f5f06fdb83",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-fixup.log": "51a7fbe9ee4389856a37cb631edfed61a19550ae74b8f45b7f6f8d95355c9a52",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png": "0b0fa7af8ef03bf2826525e87938428b30eac0a5e010abc24b2c2d55b9047d5b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png": "3dec6fbc59f7405f7da4edb35f14845c4bff9e6d5bca45be19bbcd8629e8af8b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png": "9f71bada3116607b8ca570a8209d9ac76fb80d13826509082408131e7e23e10b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png": "22bec4a38b5c308e586339307360f4fa4e4de9c863b0a3fa2509bae9a59a9105",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
+    },
+    "resolution": "The release note was added to declared inputs. It does not affect the tested UI or backend behavior."
   }
 ]
 ```

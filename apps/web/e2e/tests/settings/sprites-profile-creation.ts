@@ -70,6 +70,9 @@ export async function addSecondSpritesProfile(page: Page, api: ApiClient, phone:
   const name = `SpritesV2-${suffix}`;
   const secrets: string[] = [];
   const profiles: string[] = [];
+  let testFailed = false;
+  let testError: unknown;
+  let cleanupFailures: unknown[] = [];
   try {
     const first = await api.createSecret(`sprites-one-${suffix}`, "fixture-one");
     secrets.push(first.id);
@@ -133,8 +136,21 @@ export async function addSecondSpritesProfile(page: Page, api: ApiClient, phone:
     expect((await api.getExecutorProfile(executorId, sibling.id)).env_vars).toMatchObject([
       { key: tokenKey, secret_id: first.id },
     ]);
+  } catch (error) {
+    testFailed = true;
+    testError = error;
   } finally {
-    for (const id of profiles) await api.deleteExecutorProfile(id);
-    for (const id of secrets) await api.deleteSecret(id);
+    const profileCleanup = await Promise.allSettled(
+      profiles.map((id) => api.deleteExecutorProfile(id)),
+    );
+    const secretCleanup = await Promise.allSettled(secrets.map((id) => api.deleteSecret(id)));
+    const cleanup = [...profileCleanup, ...secretCleanup];
+    cleanupFailures = cleanup
+      .filter((result) => result.status === "rejected")
+      .map((result) => result.reason);
+  }
+  if (testFailed) throw testError;
+  if (cleanupFailures.length) {
+    throw new AggregateError(cleanupFailures, "Could not remove Sprites test fixtures");
   }
 }
