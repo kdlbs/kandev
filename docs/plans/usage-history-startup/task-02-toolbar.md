@@ -132,9 +132,9 @@ parallel-safe
   {
     "id": "toolbar",
     "attempt": 1,
-    "revision": "plugin 5a575f8 + implement checkout; core 3907ce20af09 (source hashes in revision.txt)",
-    "observed": "Plugin make test with the pinned preview SDK passed: 13 Rust tests, Go server tests, 95 Node bundle/responsive tests and package/release negative verifiers; check-format, go vet, bundle syntax and git diff --check clean. Candidate host package SHA-256 6da48dbfc193c6f9630e175c554e47e4cc420420ca35c122be54cf1685a008f5 verified manifest, plugin binary and UI. Regressions cover single bounded target reads, cache/in-flight/cancel/epoch invalidation, permissions, saved-over-estimate, timeout/retry accessibility, phone single scroll body and host-sheet pointer containment. Correction batch also distinguishes explicit valid Host preparation from mixed/unknown/invalid/superseded publication (no estimate or reader call), reports canonical outage/deadline as actionable failure with matching Retry accessible name and recovery, bounds estimate cache age/size while preserving actual observation times and refreshing changed source once, serves history-off live estimates through one scoped embedded-reader request with bounded directory discovery and decoy exclusion, and removes the core test file-length suppression. Unchanged 5a575f8 package baseline passed desktop and phone compatibility.",
-    "digest": "7e549747cc4c3a9dcae53fbafe1a779fd4d84d37378653619beed40cccc4e93d",
+    "revision": "core fdbb46d93be3 + plugin f14379fb0d (source hashes in revision.txt)",
+    "observed": "Plugin preview-check passed with pinned preview SDK 646780c: 15 Rust tests, Go server tests, 99 Node tests, package/release negative verifiers and vet; check-format, go vet, bundle syntax and git diff --check clean. Candidate host package SHA-256 610073c80b4fabe2952ca170977da9d454807bbced74b8101fe7fd4d20d6f121 verified manifest, plugin binary and UI. Correction batch moves directory budget to an explicit 200k toolbar-only discovery limit and fails closed before parsing or publishing partial matches; preserves price coverage through Rust aggregate, Go server/cache and UI so unpriced and mixed rows keep tokens with cost_known=false and no fake dollar total or per-model zero while genuine zero remains known; removes the configured-command guard for scoped estimates, preserves non-Codex live-only CLI fallback, and returns specific unsupported-source guidance for ambiguous/incomplete sources; labels tooltip content so Radix's hidden accessibility mirror does not duplicate interactive refresh controls; reconciles the host smoke fixture with synthetic Codex rollouts and asserts the configured command is not invoked. Reviewer probes passed: custom configured command live=true scoped_reads=1; unknown model live=true known=false cost=0 tokens=15; duplicate discovery including 200001 decoy files returned unsupported with empty aggregate. Host action live smoke passed on desktop and mobile with synthetic Codex rollout, configured command not invoked, cached read, refresh after appended usage, and touch overflow menu; unchanged 5a575f8 package baseline remains compatible.",
+    "digest": "f8803d948a5d74d6e8789e5dfbd5d2dda7bc90e37924dcb8d007f97d7717cd4f",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -146,18 +146,20 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-mobile.txt",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/host-action-live.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "29d97438b15ce5ba52e6f0c5b5d10dbbbe8427a55c2250345590129543465da2",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-checks.txt": "d247f03809023ceb741bb876b5614f358a45b5282dd157a243a0d08415070f2e",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "e2a84fa37feb088762112d0e2f48ae47333ff7a27d07088de84309a788d7547d",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/features-contract.txt": "673a357ccc0d26afacba50159874e276c071ef12a6ba437b8c4703bb0c287e5a",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "f9797c7e85b5c84ae6c88b15dfb3cd6314ff2804c146a7dd9d5ee155b3d877ce",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-checks.txt": "7d320901fe7661f42b1dce87970bf69b955a06519d5e6421422ddcafaedb471d",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "7d3502652cfde49288a80f8b76143f30a21609a021e09eb135388558f4682b8b",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/features-contract.txt": "916fa8f96d7b4533d37160f18b6cdb8030f32d79fc6813d54a0496272af9477c",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/baseline-plugin.txt": "ec9102040b950e59737815c702e7ce5d9446aafdda9eb5f2298f244d72cfdbe8",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "cc403a3310fc3dab254ec179cba48e033203a4209fa4e6f453ec6381e1650e65",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-mobile.txt": "1cdb7c5fcdbe9b2e4dfc31cc1bd593ee8a5a7a260bdf62f8984ae2e207b98294",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "3d31ba7f157b3494c83b275102a248ae53f0284f48838a876ab23b5eb9765d37",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt": "8e0c467cc668096ac6882dd1310f778c7b61ee76ac07688d7c0c34d60efbd796"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "f061f3cdfb09de6accee8775fce2e630e882f63b6eae823b2418451aa2e4909d",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-mobile.txt": "3f9c05198c7318a981870be7c37fff94b07d27fe008647f4956becb1e06aaf0b",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f946bdd0c99f5d3ce82ca4ebeaded801d54c61fd58841331abf28f1d2f506653",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt": "cd01aab440adf02afd24a11071f1d1aa6dc2d290b85127d1ae2f42df8319cc21",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/host-action-live.txt": "b1a8005d5d5b51c2efb1fb44c4216e405e0b1fb3de6cf481afa7e1f15ce5ae44"
     }
   }
 ]
