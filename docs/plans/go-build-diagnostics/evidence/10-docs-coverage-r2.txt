@@ -1,0 +1,10 @@
+$ local validateCoverage on changed files vs base 1ee69808a05c3072e8647aee4b598b28f2c19d71
+{
+  "ok": true,
+  "status": "covered",
+  "errors": [],
+  "workOrders": [
+    "docs/plans/go-build-diagnostics/task-01-measure.md"
+  ]
+}
+exit=0
