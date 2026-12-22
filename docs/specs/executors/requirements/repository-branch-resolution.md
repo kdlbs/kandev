@@ -52,10 +52,20 @@ The executor system owns this representation at the script boundary. The task sy
 These timing criteria apply to remote workspace materialization requests.
 Script-based preparation retains its existing [setup and launch budgets](../../platform/requirements/setup-launch-timeout.md).
 
+### REQ-EXECUTORS-REPOSITORY-BRANCH-003: SSH clone session head
+
+**Intent:** A user can open a change request from a single-repository SSH clone without switching branches first.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.1:** Once Git confirms the head of the sole SSH clone, an authorized create action shall reach the provider with that branch, including after execution ends. A live session missing its initial observation shall recover on demand. Provider errors shall reach the caller.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.2:** The title owner shall be able to rename a verified generated branch on the first title handoff. Explicit checkouts, switched branches and branches of uncertain origin shall be preserved under the [title rules](../../tasks/requirements/agent-generated-titles.md).
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.3:** Missing, detached, stale or ambiguous evidence shall never supply a guessed head or replace a later branch change. The action shall remain unavailable without a verified head and shall be retryable after a valid observation. A single primary observation shall never identify one of multiple slots, even for the same repository.
+
 ## Exclusions
 
 - Discovery or selection of remotes other than the existing clone source, `origin`.
-- Changes to branch pickers, task recovery controls, or persisted branch values.
+- Changes to branch pickers, task recovery controls, or stored branch selections.
 - Automatic retries, deployments, and changes to existing remote workspaces.
 
 ## System design

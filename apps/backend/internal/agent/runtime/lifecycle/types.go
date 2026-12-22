@@ -37,6 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
+	// Immutable after registration. Recovered executions have no generation proof.
+	generatedSSH   generatedSSHBranch
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.

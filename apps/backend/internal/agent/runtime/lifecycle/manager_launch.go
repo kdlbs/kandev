@@ -3385,6 +3385,9 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.setACPSessionID(req.ACPSessionID)
 	}
 	execution.PrepareResult = prepResult
+	if prepResult != nil && !req.resumesSession() {
+		execution.generatedSSH = prepResult.generatedSSH
+	}
 	if req.resumesSession() {
 		execution.isResumedSession = true
 	}

@@ -4,6 +4,7 @@ system: executors
 requirements:
   - REQ-EXECUTORS-REPOSITORY-BRANCH-001
   - REQ-EXECUTORS-REPOSITORY-BRANCH-002
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-003
 ---
 
 # Repository branch resolution
@@ -246,3 +247,50 @@ A response beyond five simulated minutes must produce a timeout error.
 The existing typed-error test must initialize both clients and retain its authentication and checkout-identity assertions.
 Existing loopback HTTP tests cover wire behavior. Lifecycle projection tests cover primary and additional repository selection and batch rollback.
 These checks establish the shared client contract. They do not claim live cloud-provider or multi-gigabyte clone coverage.
+
+## SSH clone head observation
+
+REQ-EXECUTORS-REPOSITORY-BRANCH-003 extends the executor's handoff of the
+prepared checkout to session consumers. The executor owns this observation
+because only the bound runtime can read Git in the remote workspace.
+
+### Observation and recovery (.1, .3)
+
+Keep the slot-only projection in `environmentReposForLaunch`. After environment
+persistence, reuse the successful Git read in `captureBaseCommit` independently
+of merge-base availability. Bind the read to the originating execution, task,
+session, environment and sole repository slot before observing Git. Accept a
+successful named local branch from the primary checkout, excluding submodules,
+detached HEAD, incomplete or mismatched responses. Never substitute a base,
+slot slug, requested name or running-executor metadata for observed Git state.
+
+Expose the same operation through a narrow host callback for an empty branch
+after task, session and repository authorization in `verifyTaskSessionAction`
+and before title binding in `RenameGeneratedBranchesForTaskTitle`. On this
+path use a bounded, caller-cancellable `GetGitStatusFresh` on the same live
+execution. Re-read canonical data after recovery, including both title
+projections. Return the existing unresolved result on missing proof or failed
+persistence. Do not retry plugin calls or change launch readiness. Once saved,
+the ordinary session projection works without a runtime.
+
+Under the session environment availability guard, conditionally update only
+`worktree_branch` and the update timestamp. Recheck the execution and session
+binding, SSH environment ownership, exact active row identity and revision,
+empty branch, absent physical ID and path, and exactly one matching task
+and environment slot. Reject replaced or conflicting bindings and multiple
+slots under the [multi-branch model](../../../decisions/0013-multi-branch-tasks.md).
+Serialize with inventory changes and keep the empty condition in the write.
+A lost race requires fresh readback of the same binding. Never use a stale
+observation for dispatch. Preserve normal branch-switch and rename writes,
+repair receipts and checkout admission. No schema change or offline backfill.
+
+### Title ownership (.2)
+
+For a pathless SSH clone, `titleBranchGeneratedSnapshot` cannot prove ownership
+by comparing two views of the same mutable row. Retain the original generated
+name on the live execution when `nonWorktreeTaskBranch` takes its generation
+path during fresh SSH preparation. Existing or explicit selections supply no
+such proof. Compare that immutable value with the observed head before rename
+and keep the runtime expected-old-branch check. Missing provenance after
+reconnection, or a mismatch, preserves the branch. This does not restrict
+change requests on a verified user-selected head.

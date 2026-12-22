@@ -62,6 +62,14 @@ func (s *Service) SetTitleBranchRuntime(runtime titleBranchRuntime) {
 	s.titleBranchRuntime = runtime
 }
 
+// RecoverSSHClone resolves a missing session head after normal resource authorization.
+func (s *Service) RecoverSSHClone(ctx context.Context, session *models.TaskSession) *models.TaskSession {
+	if session == nil || session.ExecutionRuntime != "ssh" || s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID) != nil {
+		return nil
+	}
+	return s.executor.RecoverSSHClone(ctx, session)
+}
+
 // RenameGeneratedBranchesForTaskTitle updates Kandev-owned branches after the
 // title-owner session resolves a prompt-first title. The title write has
 // already succeeded before this method is called; branch failures therefore
@@ -109,6 +117,12 @@ func (s *Service) RenameGeneratedBranchesForTaskTitle(
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		return result, err
+	}
+	if len(taskRepositories) == 1 && len(worktrees) == 1 {
+		if current := s.executor.RecoverSSHClone(ctx, session); current != nil {
+			session = current
+			worktrees = current.Worktrees
+		}
 	}
 	env, envRepos, err := s.titleBranchEnvironmentState(ctx, session, taskID, store)
 	if err != nil {
@@ -320,7 +334,7 @@ func (s *Service) renameTitleBranchBinding(
 		addTitleBranchFailure(result, binding.taskRepository.RepositoryID, branch, "current generated branch is unavailable")
 		return
 	}
-	generatedBranch, generatedBranchKnown := titleBranchGeneratedSnapshot(binding, env)
+	generatedBranch, generatedBranchKnown := s.titleBranchGeneratedSnapshot(binding, env, multiRepo)
 	if !generatedBranchKnown {
 		addTitleBranchPreservation(result, binding.taskRepository.RepositoryID, branch, "branch_unverified")
 		return
@@ -488,7 +502,17 @@ func titleBranchIsPrimaryEnvironment(env *models.TaskEnvironment, binding titleB
 	return binding.taskRepository != nil && binding.taskRepository.Position == 0
 }
 
-func titleBranchGeneratedSnapshot(binding titleBranchBinding, env *models.TaskEnvironment) (string, bool) {
+func (s *Service) titleBranchGeneratedSnapshot(binding titleBranchBinding, env *models.TaskEnvironment, multiRepo bool) (string, bool) {
+	if env != nil && env.ExecutorType == string(models.ExecutorTypeSSH) && binding.worktree.WorktreeID == "" && !multiRepo {
+		source, ok := s.titleBranchRuntime.(interface {
+			GeneratedSSHBranch(string, string, string) string
+		})
+		if !ok || binding.environmentRepo == nil || binding.environmentRepo.ID != binding.worktree.ID {
+			return "", false
+		}
+		branch := source.GeneratedSSHBranch(binding.sessionID, env.ID, binding.worktree.RepositoryID)
+		return branch, branch != ""
+	}
 	if binding.environmentRepo != nil && binding.environmentRepo.WorktreeBranch != "" {
 		return binding.environmentRepo.WorktreeBranch, true
 	}

@@ -2684,11 +2684,15 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// This allows us to filter git log to only show commits made during the session.
 		// We do this async to avoid delaying session launch while waiting for agentctl to be ready.
 		// Use a bounded timeout context to prevent blocking indefinitely if agentctl never becomes ready.
-		go func(sid string) {
+		var cloneEnvID string
+		if req.ExecutorType == string(models.ExecutorTypeSSH) && len(req.Repositories) <= 1 && resp.WorktreeID == "" && len(resp.Worktrees) == 0 {
+			cloneEnvID = session.TaskEnvironmentID
+		}
+		go func(sid, executionID, envID string) {
 			captureCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			e.captureBaseCommit(captureCtx, sid)
-		}(sessionID)
+			e.captureBaseCommit(captureCtx, sid, executionID, envID)
+		}(sessionID, resp.AgentExecutionID, cloneEnvID)
 
 		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, expectedStartState, execCfg, req.WorkspaceInventoryRecoveryReceipt)
 		if releaseErr := releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission); releaseErr != nil {
@@ -4078,7 +4082,7 @@ func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID 
 // captureBaseCommit retrieves the merge-base commit from agentctl and stores it
 // as the base commit for the session. This allows calculating cumulative diffs
 // that show all changes on the branch relative to the target branch (e.g., main).
-func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
+func (e *Executor) captureBaseCommit(ctx context.Context, sessionID, executionID, envID string) {
 	// Wait for agentctl to be ready before trying to get git status.
 	// LaunchAgent returns before agentctl is fully ready (waits in goroutine),
 	// so we need to explicitly wait here.
@@ -4089,6 +4093,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
 		return
 	}
 
+	clone := e.launchSSHClone(ctx, sessionID, executionID, envID)
 	status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
 	if err != nil {
 		e.logger.Warn("failed to get git status for base commit capture",
@@ -4102,6 +4107,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
 	if status == nil {
 		return
 	}
+	e.seedSSHCloneBranch(ctx, clone, status)
 	legacySuccessfulStatus := status.StatusState == "" && !status.FilesComplete && status.DetailState == ""
 	completeStatus := status.StatusState == "ready" && status.FilesComplete && status.DetailState == "ready"
 	if !status.Success || (!legacySuccessfulStatus && !completeStatus) {

@@ -298,6 +298,13 @@ func (c *Controller) verifyTaskAction(
 	return verified, true
 }
 
+type sshCloneRecovery func(context.Context, *taskmodels.TaskSession) *taskmodels.TaskSession
+
+// SetSSHCloneRecovery wires the host's live checkout reader at startup.
+func (s *Service) SetSSHCloneRecovery(recoverClone sshCloneRecovery) {
+	s.recoverSSHClone = recoverClone
+}
+
 func (c *Controller) verifyTaskSessionAction(
 	ctx *gin.Context, task *taskmodels.Task, sessionID, repositoryID string,
 ) (string, string, bool) {
@@ -315,11 +322,29 @@ func (c *Controller) verifyTaskSessionAction(
 		return session.ID, "", true
 	}
 	headBranch := sessionRepositoryBranch(session, repositoryID)
+	if headBranch == "" && len(task.Repositories) == 1 {
+		headBranch = c.recoverSessionBranch(ctx.Request.Context(), session, repositoryID)
+	}
 	if headBranch == "" {
 		ctx.JSON(http.StatusNotFound, gin.H{actionErrorField: "session repository checkout not found"})
 		return "", "", false
 	}
 	return session.ID, headBranch, true
+}
+
+func (c *Controller) recoverSessionBranch(ctx context.Context, session *taskmodels.TaskSession, repositoryID string) string {
+	if c.svc.recoverSSHClone == nil || session.ExecutionRuntime != "ssh" || len(session.Worktrees) != 1 {
+		return ""
+	}
+	row := session.Worktrees[0]
+	if row == nil || row.RepositoryID != repositoryID {
+		return ""
+	}
+	current := c.svc.recoverSSHClone(ctx, session)
+	if current == nil || current.ID != session.ID || current.TaskID != session.TaskID {
+		return ""
+	}
+	return sessionRepositoryBranch(current, repositoryID)
 }
 
 func findTaskSession(sessions []*taskmodels.TaskSession, taskID, sessionID string) *taskmodels.TaskSession {
