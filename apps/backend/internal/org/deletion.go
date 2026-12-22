@@ -97,8 +97,8 @@ func (s *Store) DeleteTx(ctx context.Context, tx *sqlx.Tx, id string) error {
 // HasDeletionIntent reports whether a durable tenant deletion marker exists.
 func (s *Store) HasDeletionIntent(ctx context.Context, orgID string) (bool, error) {
 	var exists bool
-	err := s.ro.GetContext(ctx, &exists, s.ro.Rebind(`SELECT EXISTS (
+	err := db.QueryerFor(ctx, s.ro).QueryRowContext(ctx, s.ro.Rebind(`SELECT EXISTS (
 		SELECT 1 FROM org_deletions WHERE org_id = ?
-	)`), orgID)
+	)`), orgID).Scan(&exists)
 	return exists, err
 }
