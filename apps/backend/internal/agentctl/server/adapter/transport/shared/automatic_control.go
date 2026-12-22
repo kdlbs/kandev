@@ -57,24 +57,23 @@ func (c *AutomaticControl) BeforeUserPrompt(ctx context.Context, b opencodeplugi
 	if c.send == nil {
 		return nil
 	}
+	if c.owner != b.NativeSessionID || c.generation != b.NativeGeneration || c.paused {
+		result, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, "enabled")
+		if err != nil {
+			return err
+		}
+		if result == "enabled" {
+			c.owner = b.NativeSessionID
+			c.generation = b.NativeGeneration
+			c.paused = false
+		}
+		if c.paused {
+			return errors.New("resume wakeups unconfirmed")
+		}
+	}
 	if c.stop != "" {
 		c.retiredStop = c.stop
-	}
-	c.stop = ""
-	if c.owner == b.NativeSessionID && c.generation == b.NativeGeneration && !c.paused {
-		return nil
-	}
-	result, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, "enabled")
-	if err != nil {
-		return err
-	}
-	if result == "enabled" {
-		c.owner = b.NativeSessionID
-		c.generation = b.NativeGeneration
-		c.paused = false
-	}
-	if c.paused {
-		return errors.New("resume wakeups unconfirmed")
+		c.stop = ""
 	}
 	return nil
 }
