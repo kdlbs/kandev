@@ -303,7 +303,9 @@ func TestMistralVibeLaunchGuardKeepsBlockingHostLocalExecutors(t *testing.T) {
 func TestMistralVibeLaunchGuardLeavesActiveSessionsUnchanged(t *testing.T) {
 	mgr := newMistralVibeLaunchTestManager(t, agents.MistralVibeLoginReauth)
 	active := &AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-active", Status: v1.AgentStatusRunning}
-	mgr.executionStore.Add(active)
+	if err := mgr.executionStore.Add(active); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := mgr.Launch(context.Background(), &LaunchRequest{
 		TaskID:         "task-2",

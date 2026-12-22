@@ -385,8 +385,8 @@ func (r *MistralVibeLoginResolver) resolveOIDCFile() (MistralVibeLogin, MistralV
 // DefaultMistralVibeLoginResolver wires the resolver to the real process
 // environment. The keyring seam dispatches to the store Vibe itself uses on
 // each platform: the macOS Keychain via security(1) on darwin, SecretService
-// via secret-tool on linux. Platforms with no readable store report it as
-// unsupported rather than silently skipping it.
+// via secret-tool on linux, and Credential Manager on Windows. Platforms
+// with no readable store report it as unsupported.
 func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 	return &MistralVibeLoginResolver{
 		Getenv:   os.Getenv,
@@ -412,6 +412,8 @@ func mistralVibePlatformKeyringLookup(ctx context.Context, service, account stri
 		return mistralVibeSecurityLookup(ctx, service, account)
 	case "linux":
 		return mistralVibeSecretToolLookup(ctx, service, account)
+	case "windows":
+		return mistralVibeWindowsLookup(ctx, service, account)
 	default:
 		return "", errMistralVibeKeyringUnsupported
 	}
