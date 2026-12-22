@@ -24,7 +24,7 @@ Prompt cleanup drops the cursor. startClaudeMonitorCompletionReader returns earl
 
 ## In scope
 
-Share cursor admission with beginClaudeMonitorPrompt without creating a prompt. Capture the append position on launch, start on registration and preserve generation and lifecycle guards. Repeat with expiry after registration.
+Share cursor admission with beginClaudeMonitorPrompt without creating a prompt. Capture the append position on launch, start after registration is queued and preserve generation and lifecycle guards. Repeat with expiry after registration.
 
 ## Out of scope
 
@@ -32,7 +32,7 @@ No provider negotiation, persistence, viewer or other agent changes.
 
 ## Acceptance
 
-AC-AGENTS-BACKGROUND-WORK-010.7 — The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches, close and replacement release idle state.
+AC-AGENTS-BACKGROUND-WORK-010.7 — The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches and locally cancelled launches release idle state. On an idle reader, registration is queued before completion can be emitted.
 
 ## Scenarios
 
@@ -40,10 +40,12 @@ AC-AGENTS-BACKGROUND-WORK-010.7 — The new record settles exactly once and hist
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_reader.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_test.go"
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_recovery_test.go"
   ],
   "scenarios": [
     {
@@ -54,8 +56,8 @@ AC-AGENTS-BACKGROUND-WORK-010.7 — The new record settles exactly once and hist
       "owner": "03-monitor-followup",
       "setup": "Finish a prompt on 0.109.0 with no watches and seed an old transcript record",
       "action": "Launch Monitor via convertToolCallUpdate without another prompt, append completion before registration, then register",
-      "expected": "The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches, close and replacement release idle state.",
-      "check": "cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeMonitorFollowup$' ./internal/agentctl/server/adapter/transport/acp",
+      "expected": "The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches and locally cancelled launches release idle state. On an idle reader, registration is queued before completion can be emitted.",
+      "check": "cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeMonitor(Followup|CancelledLaunchReleasesReader)$' ./internal/agentctl/server/adapter/transport/acp",
       "surfaces": []
     }
   ]
@@ -65,18 +67,22 @@ AC-AGENTS-BACKGROUND-WORK-010.7 — The new record settles exactly once and hist
 ## Verification
 
 Add `TestClaudeMonitorFollowup` first. Finish a prompt on 0.109.0 with no watches and seed an old transcript record. Launch Monitor via convertToolCallUpdate without another prompt, append completion before registration, then register.
-Record the failing observation and passing rerun for AC-AGENTS-BACKGROUND-WORK-010.7. The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches, close and replacement release idle state.
+Record the failing observation and passing rerun for AC-AGENTS-BACKGROUND-WORK-010.7. The new record settles exactly once and history is ignored. A sibling keeps its reader until it ends. Failed launches and locally cancelled launches release idle state. On an idle reader, registration is queued before completion can be emitted.
 
 ```bash
-cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeMonitorFollowup$' ./internal/agentctl/server/adapter/transport/acp
+cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeMonitor(Followup|CancelledLaunchReleasesReader)$' ./internal/agentctl/server/adapter/transport/acp
 ```
 
 ## Files likely touched
 
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go`
+
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go`
+
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_reader.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go`
-- `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_test.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_recovery_test.go`
 
 ## Dependencies
 
@@ -124,6 +130,21 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/n0-background-1797931757/TestClaudeMonitorFollowup.txt": "8230d07d2e7fe0063d3d4c05c56b4fbe98efbb20988fe26ea505a62229896edc"
+    },
+    "verdict": "pass"
+  },
+  {
+    "resolution": "Refreshed after review fixes and test relocation.",
+    "id": "monitor-followup",
+    "attempt": 3,
+    "revision": "5a2becfacd + review fixes",
+    "digest": "4252f6c3cbb307bbf59e2eaef6adcc31200fe4196ef379a7bfa2de3f0eaef5f3",
+    "observed": "Local cancellation releases the pending reader. An idle reader starts after the registration is queued, and the final follow-up expiry releases it.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeMonitor(Followup|CancelledLaunchReleasesReader).txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeMonitor(Followup|CancelledLaunchReleasesReader).txt": "01ccb0e5fecf437c97fe6c2e4ed4e04e3ea4531ba709841a160f6869dbbfcca2"
     },
     "verdict": "pass"
   }

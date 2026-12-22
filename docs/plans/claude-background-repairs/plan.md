@@ -40,9 +40,9 @@ Keep evidence handling in `apps/backend/internal/agentctl/server/adapter/transpo
 
 ## Tests
 
-- #6067 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_completion_test.go` · `TestClaudeMonitorRuntimeVersions`
-- #6068 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_completion_test.go` · `TestClaudeMonitorExpiry`
-- #6069 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_completion_test.go` · `TestClaudeMonitorFollowup`
+- #6067 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_recovery_test.go` · `TestClaudeMonitorRuntimeVersions`
+- #6068 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_recovery_test.go` · `TestClaudeMonitorExpiry`
+- #6069 · AC-AGENTS-BACKGROUND-WORK-010.7 · `claude_monitor_recovery_test.go` · `TestClaudeMonitorFollowup`
 - #6066 · AC-AGENTS-BACKGROUND-WORK-010.10 · `claude_shell_output_test.go` · `TestClaudeShellTerminalLaunch`
 
 Run each work order red then green. Record observed states and output bytes. After integration run the focused group once.

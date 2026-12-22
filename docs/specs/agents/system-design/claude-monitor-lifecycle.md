@@ -86,9 +86,9 @@ outside the read window. Require the Background Work feature flag. Keep the
 cursor without polling record bodies until an active Monitor or Monitor launch
 needs evidence. When a notification starts a Monitor outside a prompt and no
 cursor exists, capture the same append boundary at tool launch. Reuse an
-existing cursor unchanged. Start polling on successful registration if
-idle, including records appended since launch. Release unused launch
-state on failure and stop after the final watch and prompt finish.
+existing cursor unchanged. Start an idle reader after queuing the registration event and read records
+appended since launch. Release the matching launch on provider failure or
+local tool cancellation. Stop once all launches, watches, and prompts finish.
 Use one cancellable reader per live ACP session while it
 tracks eligible Monitors. Read complete records appended within the execution
 and use a bounded window. Discard oversized records through their newline and

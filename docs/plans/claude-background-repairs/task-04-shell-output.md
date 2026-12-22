@@ -142,6 +142,21 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
       "/root/.cache/kdev-control/runs/n0-background-1797931934/TestClaudeShellTerminalLaunch.txt": "087e3989cdaed5ad3046bec8b14a5728ca179da6fe57ec8df29d2754d9f00fdb"
     },
     "verdict": "pass"
+  },
+  {
+    "resolution": "Refreshed after review fixes and test relocation.",
+    "id": "shell-output",
+    "attempt": 4,
+    "revision": "5a2becfacd + review fixes",
+    "digest": "19a31b374856bec47737a9cf3ab0f4a5fd585b485c2887a39aa325635f727663",
+    "observed": "The terminal-output replay still streams live and final bytes after the adapter emission changes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch.txt": "1666aa79965bb22ababdf9649f439e0357178d2dadab70f2046e151b70390020"
+    },
+    "verdict": "pass"
   }
 ]
 ```

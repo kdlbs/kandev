@@ -44,7 +44,7 @@ AC-AGENTS-BACKGROUND-WORK-010.7 — Both new pairs pass. Preserve the managed pi
     "docs/specs/agents/system-design/claude-background-shell-terminal-evidence.md",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_reader.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_test.go"
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_recovery_test.go"
   ],
   "scenarios": [
     {
@@ -76,7 +76,7 @@ cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeMonito
 
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_reader.go`
-- `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_completion_test.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/claude_monitor_recovery_test.go`
 
 ## Dependencies
 
@@ -124,6 +124,21 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/n0-background-1797931757/TestClaudeMonitorRuntimeVersions.txt": "4c80d2ead09794f1f8c8f03c6233ab9732ccd8b29eb22bf563f474bb4ce355c8"
+    },
+    "verdict": "pass"
+  },
+  {
+    "resolution": "Refreshed after review fixes and test relocation.",
+    "id": "monitor-versions",
+    "attempt": 3,
+    "revision": "5a2becfacd + review fixes",
+    "digest": "45d896c55759b40674150fdf04b2489d356b2d29e93327a44adeee29186c8fc2",
+    "observed": "Both updated runtime pairs pass from the dedicated recovery test file.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeMonitorRuntimeVersions.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeMonitorRuntimeVersions.txt": "a38bb1892675185d0aba59e8486ba75367397cafa48c4eec5c1021ecbe16efff"
     },
     "verdict": "pass"
   }

@@ -1141,9 +1141,6 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if idleReader != nil {
 		_ = idleReader.Close()
 	}
-	if isMonitorRegistration {
-		a.startClaudeMonitorCompletionReader(sessionID, nil)
-	}
 	if claudeOutputFinishID != "" && a.claudeShellOutput != nil {
 		a.claudeShellOutput.finish(sessionID, claudeOutputFinishID)
 	}
