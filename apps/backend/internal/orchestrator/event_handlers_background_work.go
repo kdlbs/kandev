@@ -282,6 +282,10 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
 		return
 	}
 	origin := s.backgroundObservationOriginTurnID(ctx, payload.SessionID, originTurnID, originResolved, ownership)
+	if payload.Data.SettledToolUpdate {
+		// Historical workload evidence must never inherit the active successor turn.
+		origin = payload.Data.TurnID
+	}
 	var obs streams.WorkloadRunObservation
 	switch {
 	case payload.Data.BackgroundWork != nil:

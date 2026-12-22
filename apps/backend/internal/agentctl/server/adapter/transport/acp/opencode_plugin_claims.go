@@ -472,6 +472,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
 	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
+	clear(a.retiredToolCalls)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
 	if a.contextWindowOwnership != nil {

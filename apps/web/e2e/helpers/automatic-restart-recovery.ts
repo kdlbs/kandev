@@ -90,6 +90,9 @@ export async function verifyAutomaticRestartRecovery({
     expect(savedDraft).toEqual(
       expect.arrayContaining([[`kandev.chatDraft.text.${active.id}`, JSON.stringify("/slow 1s")]]),
     );
+    // Workspace requests from the open task can renew the journal owner during fixture setup.
+    await initialPage.close();
+    expect(context.pages()).toHaveLength(0);
     await api.stopSession({ session_id: active.id, force: true });
     await expect
       .poll(
@@ -139,7 +142,6 @@ export async function verifyAutomaticRestartRecovery({
       );
     });
 
-    await initialPage.close();
     expect(context.pages()).toHaveLength(0);
     await backend.restart();
 
