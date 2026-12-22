@@ -85,6 +85,11 @@ func (p *admittedPrompt) run(ctx context.Context) error {
 	defer p.cleanup()
 	a := p.adapter
 	turn := p.turn
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			return a.rejectPrompt(turn, err)
+		}
+	}
 	if token := a.beginContextWindowTurn(string(turn.session), turn.generation); token != 0 {
 		a.mu.Lock()
 		turn.contextTurnToken = token
@@ -323,6 +328,30 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
+		if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+			if err := a.acquire(ctx); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			same := a.turn == nil && a.scope == scope
+			a.mu.Unlock()
+			if !same {
+				a.release()
+				return errors.New("automatic turn changed before interrupt")
+			}
+			handled, err := a.InterruptAutomatic(ctx, b)
+			if handled && err == nil {
+				a.mu.Lock()
+				if a.scope == scope {
+					a.retireInteractionScopeLocked("explicit_cancel")
+				}
+				a.mu.Unlock()
+			}
+			a.release()
+			if handled {
+				return err
+			}
+		}
 		return a.cancelInteractionScope(ctx, scope)
 	}
 	select {

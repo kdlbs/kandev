@@ -26,6 +26,7 @@ type Admission struct {
 	Scheduled        *ScheduledTurnPayload
 	// ContextWindow carries one validated per-step context measurement.
 	ContextWindow *ContextWindowPayload
+	Control       *AutomaticControlPayload
 	// Uncertain marks a terminal admitted after ordered evidence was lost.
 	Uncertain       bool
 	UncertainReason string
@@ -65,7 +66,7 @@ func NewRegistry(behaviors ...Behavior) *Registry {
 
 // ProductionRegistry returns the reviewed production behavior set.
 func ProductionRegistry() *Registry {
-	return NewRegistry(ShellOutcomesBehavior{}, ScheduledTurnsBehavior{}, ContextWindowBehavior{})
+	return NewRegistry(AutomaticControlBehavior{}, ShellOutcomesBehavior{}, ScheduledTurnsBehavior{}, ContextWindowBehavior{})
 }
 
 // Get resolves an exact compiled version.

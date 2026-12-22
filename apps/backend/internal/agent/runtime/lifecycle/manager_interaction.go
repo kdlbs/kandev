@@ -388,6 +388,11 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		return ErrPromptActivityNotOwned
 	}
 	if snapshot.finished == nil && !snapshot.dispatchOnly {
+		// OpenCode can be generating without a Kandev prompt RPC. A lost
+		// stream cannot acknowledge interruption of that native execution.
+		if execution.AgentID == agents.OpenCodeACPAgentID && cancelErr != nil {
+			return fmt.Errorf("OpenCode interruption unconfirmed: %w", cancelErr)
+		}
 		if streamDisconnected {
 			m.logger.Info("agent stream already disconnected; cancel is complete",
 				zap.String("execution_id", executionID))

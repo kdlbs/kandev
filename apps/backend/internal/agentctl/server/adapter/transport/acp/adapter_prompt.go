@@ -110,6 +110,11 @@ func (a *Adapter) sendPrompt(
 		return err
 	}
 	defer a.finishPromptTurn(turn)
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && humanPrompt {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			return err
+		}
+	}
 
 	a.mu.Lock()
 	conn := a.acpConn
@@ -782,6 +787,23 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Cancel cancels the current operation.
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
+		select {
+		case a.promptGate <- struct{}{}:
+			handled, err := a.InterruptAutomatic(ctx, b)
+			if handled && err == nil {
+				a.cancelAsyncTurnComplete(b.NativeSessionID)
+				a.prepareSessionCancel(b.NativeSessionID)
+				a.cancelActiveToolCalls(b.NativeSessionID)
+			}
+			<-a.promptGate
+			if handled {
+				return err
+			}
+		default:
+			return errors.New("foreground prompt admission in progress")
+		}
+	}
 	a.mu.RLock()
 	conn := a.acpConn
 	sessionID := a.sessionID

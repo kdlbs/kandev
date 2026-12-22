@@ -920,6 +920,158 @@ function sleep(ms, signal) {
   });
 }
 
+// src/behaviors/automatic-control.ts
+var marker = "kandev-wakeup-paused";
+function describeCancellation(input) {
+  for (const message of input.messages) {
+    if (message.role !== "tool" || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (part.type !== "tool-result" || !part.id || part.result?.type !== "error") continue;
+      const error = part.result.value?.error;
+      if (error?.message === marker + ":" + part.id)
+        error.message = "Cancelled by the user. Do not retry.";
+    }
+  }
+}
+function valid(value) {
+  if (!value || typeof value !== "object") return false;
+  const b = value;
+  return typeof b.nativeSessionId === "string" && !!b.nativeSessionId && Number.isSafeInteger(b.nativeGeneration) && b.nativeGeneration > 0 && Number.isSafeInteger(b.revision) && b.revision > 0 && ["paused", "enabled", "interrupt", "inspect"].includes(b.mode);
+}
+var AutomaticControl = class {
+  constructor(runtime) {
+    this.runtime = runtime;
+  }
+  id = "automatic-control";
+  version = 1;
+  eventTypes = ["shell.created", "shell.exited", "shell.deleted"];
+  lastBlocked;
+  shells = /* @__PURE__ */ new Map();
+  paused(id) {
+    return id === this.activePause;
+  }
+  handleEvent(event) {
+    const data = event.data;
+    const info = data?.info;
+    if (event.type === "shell.created" && info?.id && info.metadata?.sessionID) {
+      this.lastBlocked = void 0;
+      if (this.shells.size < 1024) this.shells.set(info.id, info.metadata.sessionID);
+    } else if (data?.id && this.shells.delete(data.id)) {
+      this.lastBlocked = void 0;
+    }
+  }
+  async pendingWake(id) {
+    if ([...this.shells.values()].includes(id)) return true;
+    const jobs = await this.runtime.experimental?.automation?.list({ sessionID: id }).catch(() => void 0);
+    return jobs?.some(
+      (job) => job.sessionID === id && job.status === "active" && job.action?.type === "prompt" && (job.action.to === void 0 || job.action.to.session === id) && typeof job.nextDueAt === "number"
+    );
+  }
+  registrations = [];
+  binding;
+  context;
+  sequence = 0;
+  activePause;
+  pending = Promise.resolve();
+  async start(context) {
+    this.context = context;
+    try {
+      this.registrations.push(
+        await this.runtime.session.hook(
+          "model.request",
+          (input) => this.check(input.sessionID, "model")
+        )
+      );
+      this.registrations.push(
+        await this.runtime.tool.hook(
+          "execute.before",
+          (input) => this.check(input.sessionID, "tool", input.id)
+        )
+      );
+      this.registrations.push(
+        await this.runtime.session.hook("context", (input) => {
+          if (this.binding?.nativeSessionId === input.sessionID) describeCancellation(input);
+        })
+      );
+      if (context.signal.aborted) this.dispose();
+    } catch {
+      this.dispose();
+      context.log("automatic_control_unavailable");
+    }
+  }
+  async check(id, source, callID) {
+    const restored = !this.binding && await this.runtime.storage.get("pause:" + id) === true;
+    if (restored && !this.binding) this.activePause = id;
+    const b = this.binding;
+    if (this.activePause !== id && !(restored && !b)) return;
+    if (source === "model") this.lastBlocked = id;
+    if (b?.nativeSessionId === id) this.emit(b, "control.blocked", source);
+    throw new Error(callID ? marker + ":" + callID : marker);
+  }
+  configure({ data }) {
+    if (!this.context || !valid(data)) return;
+    const prev = this.binding;
+    if (prev && (data.nativeGeneration < prev.nativeGeneration || data.nativeGeneration === prev.nativeGeneration && (data.nativeSessionId !== prev.nativeSessionId || data.revision <= prev.revision)))
+      return;
+    this.binding = data;
+    this.pending = this.pending.then(() => this.apply(data)).catch(() => this.context?.log("control_apply_failed"));
+    return this.pending;
+  }
+  async apply(data) {
+    if (this.binding !== data || !this.context) return;
+    const key = "pause:" + data.nativeSessionId;
+    if (data.mode === "inspect") {
+      let paused = await this.runtime.storage.get(key) === true;
+      const pending = await this.pendingWake(data.nativeSessionId);
+      if (paused && pending === false && this.lastBlocked === data.nativeSessionId) {
+        await this.runtime.storage.remove(key);
+        this.activePause = void 0;
+        paused = false;
+      }
+      if (paused) this.activePause = data.nativeSessionId;
+      this.emit(data, "control.status", paused ? "paused" : pending ? "available" : "none");
+      return;
+    }
+    if (data.mode !== "interrupt") {
+      this.lastBlocked = void 0;
+      if (data.mode === "paused") {
+        this.activePause = data.nativeSessionId;
+        try {
+          await this.runtime.storage.set(key, true);
+        } catch (error) {
+          this.activePause = void 0;
+          throw error;
+        }
+      } else {
+        await this.runtime.storage.remove(key);
+        this.activePause = void 0;
+      }
+      this.emit(data, "control.applied", data.mode);
+      return;
+    }
+    await this.runtime.session.interrupt({ sessionID: data.nativeSessionId, resume: false }).then(
+      (result) => this.emit(data, "control.interrupt", result.interrupted ? "interrupted" : "idle"),
+      () => this.emit(data, "control.interrupt", "failed")
+    );
+  }
+  emit(b, kind, result) {
+    if (this.binding !== b) return;
+    this.context?.emit(
+      { kind, result, revision: b.revision, ordinal: ++this.sequence },
+      b.nativeSessionId,
+      b.nativeGeneration
+    );
+  }
+  observationKey(payload, id, generation) {
+    return `${id}:${generation}:${payload.ordinal}`;
+  }
+  dispose() {
+    this.context = void 0;
+    for (const registration of this.registrations.splice(0))
+      void registration.dispose().catch(() => void 0);
+  }
+};
+
 // src/behaviors/context-window.ts
 var MAX_SAFE_TOKEN_COUNT = Number.MAX_SAFE_INTEGER;
 var CONTEXT_MODEL_LOOKUP_TIMEOUT_MS = 5e3;
@@ -1438,6 +1590,9 @@ var NATIVE_EVENT_TYPES = [
   "session.tool.failed"
 ];
 var ScheduledTurnsBehavior = class {
+  constructor(paused) {
+    this.paused = paused;
+  }
   id = SCHEDULED_TURNS_BEHAVIOR;
   version = SCHEDULED_TURNS_VERSION;
   stableEventIdentity = true;
@@ -1450,6 +1605,7 @@ var ScheduledTurnsBehavior = class {
   seenEventIds = /* @__PURE__ */ new Set();
   seenEventOrder = [];
   deliveryRuns = /* @__PURE__ */ new Map();
+  guardedStart;
   awaitingExecution = false;
   activeRun;
   start(context) {
@@ -1599,6 +1755,7 @@ var ScheduledTurnsBehavior = class {
     this.heldAfterTerminal.length = 0;
     this.awaitingExecution = false;
     this.activeRun = void 0;
+    this.guardedStart = void 0;
     this.buffered.length = 0;
   }
   handleNativeEvent(event) {
@@ -1612,6 +1769,13 @@ var ScheduledTurnsBehavior = class {
     if (eventId) {
       if (this.seenEventIds.has(eventId)) return;
       this.rememberEventId(eventId);
+    }
+    if (this.guardedStart && !event.type.startsWith("session.inbox.")) {
+      const pending = this.guardedStart;
+      this.guardedStart = void 0;
+      if (event.type === "session.execution.failed" && nativeErrorMessage(data.error) === "kandev-wakeup-paused")
+        return;
+      this.startRun(pending);
     }
     switch (event.type) {
       case "session.inbox.enqueued":
@@ -1693,7 +1857,8 @@ var ScheduledTurnsBehavior = class {
       });
       return;
     }
-    this.startRun(pending);
+    if (this.binding && this.paused?.(this.binding.nativeSessionId)) this.guardedStart = pending;
+    else this.startRun(pending);
   }
   onInboxCancelled(data) {
     const inboxId = stringValue2(data.inboxID);
@@ -2243,8 +2408,10 @@ function supportsContextWindow(runtimeVersion) {
 }
 function productionBehaviors(runtimeVersion, options = {}) {
   const behaviors = [new ShellOutcomesBehavior()];
+  const control = options.runtime && runtimeVersion && ["2.4.2", "2.5.1", "2.6.3"].includes(runtimeVersion) ? new AutomaticControl(options.runtime) : void 0;
+  if (control) behaviors.push(control);
   if (runtimeVersion === void 0 || supportsScheduledTurns(runtimeVersion)) {
-    behaviors.push(new ScheduledTurnsBehavior());
+    behaviors.push(new ScheduledTurnsBehavior((id) => control?.paused(id) ?? false));
   }
   if (runtimeVersion === void 0 || supportsContextWindow(runtimeVersion)) {
     behaviors.push(
@@ -2265,6 +2432,7 @@ var plugin = {
       return await startCore(
         context,
         productionBehaviors(runtimeVersion, {
+          runtime: context,
           lookupModelLimit: createModelLimitLookup(context)
         })
       );

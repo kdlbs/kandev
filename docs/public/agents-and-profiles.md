@@ -109,6 +109,22 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 A bounded probe or reconnect can also leave a job unknown. Unknown activity is neither a successful completion nor a verified running job, and retained history stays reachable after the active count reaches zero.
 
+#### Pause OpenCode wakeups
+
+**Stop** interrupts the current response. A background command can still finish
+and wake the agent again. On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin
+offers **Pause wakeups** after a manual stop when it detects a live shell or
+an upcoming scheduled prompt in that session.
+
+Hover over the chip or focus it for details. On a phone, tap it to review
+the explanation and confirm. Jobs keep running and their results remain
+available. While paused, the plugin blocks new model requests and tool calls
+in that session. OpenCode may record a blocked request as a failed execution.
+
+Select **Resume wakeups** or send a message to allow future wakeups. The chip
+also clears when the plugin confirms the last wake was blocked and finds no
+remaining work.
+
 #### OpenCode terminal outcomes
 
 Kandev can supply a small integration plugin to eligible OpenCode v2 task
@@ -159,8 +175,8 @@ Requirements and behavior:
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
 - A terminal result can arrive after the foreground prompt. Intermediate
-  activity can still show unknown. Output streaming, process controls, and
-  automatic assistant follow-ups remain unavailable.
+  activity can still show unknown. Output streaming and process controls remain
+  unavailable. OpenCode decides when to send a follow-up.
 - A job with no terminal evidence stays unknown. The plugin does not replay
   events lost while OpenCode or the executor was stopped.
 
