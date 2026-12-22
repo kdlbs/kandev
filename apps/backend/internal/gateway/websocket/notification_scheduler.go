@@ -21,18 +21,29 @@ const (
 	semanticPriorityBurst = 8
 )
 
+type workspaceDeliveryScope struct {
+	workspaceID         string
+	excludedWorkspaceID string
+}
+
 type outboundNotification struct {
-	data      []byte
-	action    string
-	sessionID string
-	messageID string
-	lane      deliveryLane
-	trace     *deliveryFrameTrace
-	authorize func(context.Context) error
+	data           []byte
+	action         string
+	sessionID      string
+	messageID      string
+	lane           deliveryLane
+	trace          *deliveryFrameTrace
+	authorize      func(context.Context) error
+	workspaceScope *workspaceDeliveryScope
 }
 
 func (n outboundNotification) withAuthorizer(authorize func(context.Context) error) outboundNotification {
 	n.authorize = authorize
+	return n
+}
+
+func (n outboundNotification) withWorkspaceScope(scope workspaceDeliveryScope) outboundNotification {
+	n.workspaceScope = &scope
 	return n
 }
 

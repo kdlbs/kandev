@@ -173,7 +173,7 @@ func (s *Service) commitSSOSignIn(
 	if err != nil {
 		return err
 	}
-	mapped, grants, sourceIDs, roleChanges, err := buildSSOManagedAccess(binding, link, user, sequence, assertion.Groups)
+	mapped, grants, err := buildSSOManagedAccess(binding, link, user, assertion.Groups)
 	if err != nil {
 		return err
 	}
@@ -182,11 +182,12 @@ func (s *Service) commitSSOSignIn(
 	}
 	verifiedAt = verifiedAt.UTC()
 	validUntil := verifiedAt.Add(ssoManagedDeadline)
-	accessChanged, err := writeSSOManagedSnapshotInTransaction(ctx, tx, binding, link, user, watermark,
+	managedSnapshot, err := writeSSOManagedSnapshotInTransaction(ctx, tx, binding, link, user, watermark,
 		mapped, grants, verifiedAt, validUntil, ready)
 	if err != nil {
 		return err
 	}
+	accessChanged := managedSnapshot.AccessChanged
 	if err := store.UpdateSSOLinkRefreshInTransaction(ctx, tx, link.ID, mapped, sequence); err != nil {
 		return err
 	}
@@ -210,8 +211,14 @@ func (s *Service) commitSSOSignIn(
 	if err := store.InsertSessionInTransaction(ctx, tx, session); err != nil {
 		return err
 	}
-	roleChangesJSON, _ := json.Marshal(roleChanges)
-	sourceJSON, _ := json.Marshal(sourceIDs)
+	roleChangesJSON, err := json.Marshal(managedSnapshot.AuditRoleChanges)
+	if err != nil {
+		return err
+	}
+	sourceJSON, err := json.Marshal(managedSnapshot.AuditSourceIDs)
+	if err != nil {
+		return err
+	}
 	if err := store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
 		OperationID: operation, Kind: "signin", BindingID: binding.ID, UserID: user.ID, Outcome: "success",
 		CreatedAt: now, BindingRevision: binding.Revision, Sequence: sequence, TenantID: binding.OrgID,
@@ -263,31 +270,41 @@ func writeSSOManagedSnapshotInTransaction(
 	ctx context.Context, tx *sqlx.Tx, binding store.SSOProviderBinding, link *store.SSOLink,
 	user *usermodels.User, watermark store.SSOUserWatermark, mapped bool, grants []orgunit.UnitGrant,
 	verifiedAt, validUntil time.Time, ready bool,
-) (bool, error) {
+) (ssoManagedSnapshot, error) {
 	oldMapped := link.MappedOrgAdmin
 	if !ready {
-		return oldMapped != mapped || len(grants) != 0, nil
+		sourceIDs, roleChanges := buildSSOAuditDelta(oldMapped, nil, mapped, grants)
+		return ssoManagedSnapshot{
+			AccessChanged:    oldMapped != mapped || len(grants) != 0,
+			AuditSourceIDs:   sourceIDs,
+			AuditRoleChanges: roleChanges,
+		}, nil
 	}
 	oldGrants, err := listLinkGrantsInTransaction(ctx, tx, link.ID)
 	if err != nil {
-		return false, err
+		return ssoManagedSnapshot{}, err
 	}
 	oldAuthority, err := loadLinkAuthorityInTransaction(ctx, tx, link.ID)
 	if err != nil {
-		return false, err
+		return ssoManagedSnapshot{}, err
 	}
+	sourceIDs, roleChanges := buildSSOAuditDelta(oldMapped, oldGrants, mapped, grants)
 	if err := orgunit.SetUnitLinkAuthorityInTransaction(ctx, tx, &orgunit.UnitLinkAuthority{
 		LinkID: link.ID, BindingID: binding.ID, BindingRevision: binding.Revision,
 		VerifiedAt: verifiedAt, ValidUntil: &validUntil, LinkGeneration: link.LinkGeneration,
 		UserGeneration: watermark.Generation, MappedOrgAdmin: mapped,
 	}); err != nil {
-		return false, err
+		return ssoManagedSnapshot{}, err
 	}
 	if err := orgunit.ReplaceLinkGrantsInTransaction(ctx, tx, link.ID, grants); err != nil {
-		return false, err
+		return ssoManagedSnapshot{}, err
 	}
-	return oldMapped != mapped || !sameGrantSet(oldGrants, grants) ||
-		!authorityCurrent(oldAuthority, binding.Revision, link.LinkGeneration, watermark.Generation, verifiedAt), nil
+	return ssoManagedSnapshot{
+		AccessChanged: oldMapped != mapped || !sameGrantSet(oldGrants, grants) ||
+			!authorityCurrent(oldAuthority, binding.Revision, link.LinkGeneration, watermark.Generation, verifiedAt),
+		AuditSourceIDs:   sourceIDs,
+		AuditRoleChanges: roleChanges,
+	}, nil
 }
 
 func capSSOSessionsInTransaction(ctx context.Context, tx *sqlx.Tx, userID string, accessChanged bool, validUntil time.Time) error {
@@ -314,33 +331,29 @@ func isSSOUnitGrantRole(role string) bool {
 
 func buildSSOManagedAccess(
 	binding store.SSOProviderBinding, link *store.SSOLink, user *usermodels.User,
-	sequence int64, groups []string,
-) (bool, []orgunit.UnitGrant, []string, map[string]any, error) {
+	groups []string,
+) (bool, []orgunit.UnitGrant, error) {
 	mapped := mappedSSOAdmin(binding, groups)
 	members := make(map[string]bool, len(groups))
 	for _, group := range groups {
 		members[group] = true
 	}
 	var grants []orgunit.UnitGrant
-	sourceIDs := make([]string, 0)
 	for _, rule := range binding.RoleRules {
 		if !isSSOUnitGrantRole(rule.Role) || !members[rule.Group] {
 			continue
 		}
 		if rule.ID == "" || rule.UnitID == "" {
-			return false, nil, nil, nil, ErrSSODenied
+			return false, nil, ErrSSODenied
 		}
 		grants = append(grants, orgunit.UnitGrant{
 			BindingID: binding.ID, LinkID: link.ID, RuleID: rule.ID, UserID: user.ID,
 			OrgID: binding.OrgID, ScopeKind: binding.ScopeKind, UnitID: rule.UnitID,
 			Role: rule.Role, BindingRevision: binding.Revision, LinkGeneration: link.LinkGeneration,
 		})
-		sourceIDs = append(sourceIDs, rule.ID)
 	}
 	sort.Slice(grants, func(i, j int) bool { return grants[i].RuleID < grants[j].RuleID })
-	sort.Strings(sourceIDs)
-	roleChanges := map[string]any{"mapped_admin": mapped, "rule_ids": sourceIDs}
-	return mapped, grants, sourceIDs, roleChanges, nil
+	return mapped, grants, nil
 }
 
 func listLinkGrantsInTransaction(ctx context.Context, tx *sqlx.Tx, linkID string) ([]orgunit.UnitGrant, error) {

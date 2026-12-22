@@ -41,6 +41,31 @@ func testSSORefreshReplace(t *testing.T, engine string) {
 		if len(grants) != 2 || grants[0].RuleID != "rule-team" || grants[1].RuleID != "rule-team-viewer" {
 			t.Fatalf("grants = %+v, want both exact shared rules", grants)
 		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team", "rule-team-viewer"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: true, RuleIDs: []string{"rule-team", "rule-team-viewer"},
+				PreviousMappedAdmin: false, MappedAdminChanged: true,
+				AddedRuleIDs:   []string{"rule-team", "rule-team-viewer"},
+				RevokedRuleIDs: []string{}, RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team", ToRole: "maintainer", ToUnitID: f.shared.ID},
+					{RuleID: "rule-team-viewer", ToRole: "viewer", ToUnitID: f.shared.ID},
+				},
+			})
+		// Repeating the same admitted set records a success audit with no
+		// added, revoked or role-change delta.
+		unchanged := f.mustSignIn("", "replace-unchanged")
+		if unchanged.User.ID != userID {
+			t.Fatalf("unchanged sign-in user = %q, want %q", unchanged.User.ID, userID)
+		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team", "rule-team-viewer"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: true, RuleIDs: []string{"rule-team", "rule-team-viewer"},
+				PreviousMappedAdmin: true, MappedAdminChanged: false,
+				AddedRuleIDs: []string{}, RevokedRuleIDs: []string{},
+				RoleChanges: []storedSSOAuditRoleChange{},
+			})
 		if err := f.units.Store().SetMember(f.ctx, &orgunit.Member{
 			UnitID: f.shared.ID, UserID: userID, Role: "viewer", AddedBy: "manual-owner",
 		}); err != nil {
@@ -73,6 +98,23 @@ func testSSORefreshReplace(t *testing.T, engine string) {
 	})
 
 	t.Run("complete-empty-admitted", func(t *testing.T) {
+		// Downgrade from two rules and mapped admin to one viewer rule before
+		// removing all managed access.
+		f.adapter.assertion.Groups = []string{"team-viewer"}
+		downgraded := f.mustSignIn("", "replace-downgrade")
+		if downgraded.User.ID != userID {
+			t.Fatalf("downgraded user = %q, want existing linked user %q", downgraded.User.ID, userID)
+		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team", "rule-team-viewer"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{"rule-team-viewer"},
+				PreviousMappedAdmin: true, MappedAdminChanged: true,
+				AddedRuleIDs: []string{}, RevokedRuleIDs: []string{"rule-team"},
+				RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team", FromRole: "maintainer", FromUnitID: f.shared.ID},
+				},
+			})
 		auditsBefore := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`)
 		f.adapter.assertion.Groups = []string{}
 		result := f.mustSignIn("", "replace-empty")
@@ -117,6 +159,16 @@ func testSSORefreshReplace(t *testing.T, engine string) {
 		if auditsAfter := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`); auditsAfter != auditsBefore+1 {
 			t.Fatalf("complete-empty success audit count = %d, want %d", auditsAfter, auditsBefore+1)
 		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team-viewer"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{},
+				PreviousMappedAdmin: false, MappedAdminChanged: false,
+				AddedRuleIDs: []string{}, RevokedRuleIDs: []string{"rule-team-viewer"},
+				RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team-viewer", FromRole: "viewer", FromUnitID: f.shared.ID},
+				},
+			})
 		f.assertManualAndDirectUnchanged(t, manualBefore, directBefore)
 
 		f.adapter.assertion.Groups = []string{"team-viewer"}
@@ -133,6 +185,16 @@ func testSSORefreshReplace(t *testing.T, engine string) {
 		if role := f.workspaceRole(loweredIdentity, "ws-child"); role != "viewer" {
 			t.Fatalf("child role after lowering = %q, want viewer", role)
 		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team-viewer"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{"rule-team-viewer"},
+				PreviousMappedAdmin: false, MappedAdminChanged: false,
+				AddedRuleIDs: []string{"rule-team-viewer"}, RevokedRuleIDs: []string{},
+				RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team-viewer", ToRole: "viewer", ToUnitID: f.shared.ID},
+				},
+			})
 		f.assertManualAndDirectUnchanged(t, manualBefore, directBefore)
 	})
 
@@ -258,6 +320,16 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		link, _ := f.authStore.LookupUserSSOLink(f.ctx, f.binding.ID, userID)
 		linkID = link.ID
 		before := f.managedGrants(linkID)
+		auditBefore := assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{"rule-team"},
+				PreviousMappedAdmin: false, MappedAdminChanged: false,
+				AddedRuleIDs: []string{"rule-team"}, RevokedRuleIDs: []string{},
+				RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team", ToRole: "maintainer", ToUnitID: f.shared.ID},
+				},
+			})
 		sessionsBefore := f.countRows(`SELECT COUNT(*) FROM auth_sessions WHERE user_id = ?`, userID)
 		successBefore := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE user_id = ? AND outcome = 'success'`, userID)
 		cases := []struct {
@@ -287,6 +359,7 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 			if success := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE user_id = ? AND outcome = 'success'`, userID); success != successBefore {
 				t.Fatalf("%s changed success audit count: %d -> %d", test.name, successBefore, success)
 			}
+			assertSSOAuditUnchanged(t, f, userID, auditBefore)
 		}
 		f.adapter.assertion = auth.SSOV2Assertion{
 			Issuer: "https://idp.example", Subject: "refresh-subject", Email: "member@example.com",
@@ -300,10 +373,12 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if after := f.managedGrants(linkID); len(after) != len(before) || after[0].RuleID != "rule-team" {
 			t.Fatalf("unavailable provider changed grants: %+v", after)
 		}
+		assertSSOAuditUnchanged(t, f, userID, auditBefore)
 	})
 
 	t.Run("after-grant-delete", func(t *testing.T) {
 		before := f.managedGrants(linkID)
+		auditBefore := latestSSOSuccessAudit(t, f, userID)
 		f.installInsertFailure("sso_unit_grants", "fail_grant_insert")
 		if _, err := f.signIn("", "rollback-delete-fail"); err == nil {
 			t.Fatal("injected grant write failure succeeded")
@@ -313,6 +388,7 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if len(after) != len(before) || after[0].RuleID != "rule-team" {
 			t.Fatalf("failed refresh changed prior grants: %+v", after)
 		}
+		assertSSOAuditUnchanged(t, f, userID, auditBefore)
 		// A fresh start after the failed commit commits once.
 		if _, err := f.signIn("", "rollback-delete-retry"); err != nil {
 			t.Fatalf("fresh retry failed: %v", err)
@@ -320,11 +396,21 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if grants := f.managedGrants(linkID); len(grants) != 1 || grants[0].RuleID != "rule-team" {
 			t.Fatalf("fresh retry grants = %+v", grants)
 		}
+		assertSSOAuditDelta(t, f, userID,
+			[]string{"rule-team"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{"rule-team"},
+				PreviousMappedAdmin: false, MappedAdminChanged: false,
+				AddedRuleIDs: []string{}, RevokedRuleIDs: []string{},
+				RoleChanges: []storedSSOAuditRoleChange{},
+			})
 	})
 
 	t.Run("session-write", func(t *testing.T) {
 		f.adapter.assertion.Subject = "rollback-session"
 		f.adapter.assertion.Email = "rollback-session@example.com"
+		auditBefore := latestSSOSuccessAudit(t, f, userID)
+		successAuditsBefore := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`)
 		f.installInsertFailure("auth_sessions", "fail_session_insert")
 		if _, err := f.signIn("", "rollback-session-fail"); err == nil {
 			t.Fatal("injected session write failure succeeded")
@@ -333,11 +419,17 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if _, err := f.authStore.LookupSSOLink(f.ctx, f.binding.ID, f.binding.Issuer, "rollback-session"); !errors.Is(err, authstore.ErrNotFound) {
 			t.Fatalf("failed session write left link: %v", err)
 		}
+		if auditsAfter := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`); auditsAfter != successAuditsBefore {
+			t.Fatalf("failed session write changed success audit count: %d -> %d", successAuditsBefore, auditsAfter)
+		}
+		assertSSOAuditUnchanged(t, f, userID, auditBefore)
 	})
 
 	t.Run("success-audit", func(t *testing.T) {
 		f.adapter.assertion.Subject = "rollback-audit"
 		f.adapter.assertion.Email = "rollback-audit@example.com"
+		auditBefore := latestSSOSuccessAudit(t, f, userID)
+		successAuditsBefore := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`)
 		f.installInsertFailure("auth_sso_audit_events", "fail_audit_insert")
 		if _, err := f.signIn("", "rollback-audit-fail"); err == nil {
 			t.Fatal("injected audit failure succeeded")
@@ -346,6 +438,10 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if _, err := f.authStore.LookupSSOLink(f.ctx, f.binding.ID, f.binding.Issuer, "rollback-audit"); !errors.Is(err, authstore.ErrNotFound) {
 			t.Fatalf("failed audit left link: %v", err)
 		}
+		if auditsAfter := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'signin' AND outcome = 'success'`); auditsAfter != successAuditsBefore {
+			t.Fatalf("failed audit insert changed success audit count: %d -> %d", successAuditsBefore, auditsAfter)
+		}
+		assertSSOAuditUnchanged(t, f, userID, auditBefore)
 	})
 
 	t.Run("lost-acknowledgement", func(t *testing.T) {
@@ -372,6 +468,16 @@ func testSSORefreshRollback(t *testing.T, engine string) {
 		if audits := f.countRows(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE user_id = ? AND outcome = 'success'`, result.User.ID); audits != 1 {
 			t.Fatalf("lost acknowledgement success audits = %d, want 1", audits)
 		}
+		assertSSOAuditDelta(t, f, result.User.ID,
+			[]string{"rule-team"},
+			storedSSOAuditRoleChanges{
+				MappedAdmin: false, RuleIDs: []string{"rule-team"},
+				PreviousMappedAdmin: false, MappedAdminChanged: false,
+				AddedRuleIDs: []string{"rule-team"}, RevokedRuleIDs: []string{},
+				RoleChanges: []storedSSOAuditRoleChange{
+					{RuleID: "rule-team", ToRole: "maintainer", ToUnitID: f.shared.ID},
+				},
+			})
 		if _, ok, err := f.auth.ResolveSessionToken(f.ctx, result.SessionToken, "127.0.0.1"); err != nil || !ok {
 			t.Fatalf("lost acknowledgement session invalid: ok=%v err=%v", ok, err)
 		}

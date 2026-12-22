@@ -391,7 +391,7 @@ func (h *Hub) BroadcastToWorkspace(workspaceID string, msg *ws.Message) {
 	if readers := h.authPolicy.WorkspaceReaders; readers != nil && workspaceID != "" {
 		recipients, err := readers(h.DispatchContext(), workspaceID)
 		if err == nil {
-			h.broadcastToUsers(recipients, msg)
+			h.broadcastToUsers(recipients, msg, workspaceDeliveryScope{workspaceID: workspaceID})
 			return
 		}
 	}
@@ -405,7 +405,7 @@ func (h *Hub) BroadcastToWorkspace(workspaceID string, msg *ws.Message) {
 		h.Broadcast(msg)
 		return
 	}
-	h.broadcastToOwner(owner, msg)
+	h.broadcastToOwner(owner, workspaceID, msg)
 }
 
 // BroadcastToWorkspaceExcludingWorkspaceReaders delivers a source-only
@@ -433,13 +433,17 @@ func (h *Hub) BroadcastToWorkspaceExcludingWorkspaceReaders(sourceWorkspaceID, d
 			sourceOnly = append(sourceOnly, userID)
 		}
 	}
-	h.broadcastToUsers(sourceOnly, msg)
+	h.broadcastToUsers(sourceOnly, msg, workspaceDeliveryScope{
+		workspaceID:         sourceWorkspaceID,
+		excludedWorkspaceID: destinationWorkspaceID,
+	})
 }
 
 // broadcastToUsers delivers to exactly the given user IDs. An empty set
 // delivers to nobody: "no one may read this workspace" is a real answer, and
-// falling back to a global broadcast would invert it.
-func (h *Hub) broadcastToUsers(userIDs []string, msg *ws.Message) {
+// falling back to a global broadcast would invert it. The frame carries the
+// workspace scope so the actual send rechecks current workspace rights.
+func (h *Hub) broadcastToUsers(userIDs []string, msg *ws.Message, scope workspaceDeliveryScope) {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		h.logger.Error("Failed to marshal workspace broadcast", zap.Error(err))
@@ -457,7 +461,7 @@ func (h *Hub) broadcastToUsers(userIDs []string, msg *ws.Message) {
 		}
 	}
 	h.mu.RUnlock()
-	h.sendToClientsAuthorized(data, recipients, msg.Action, h.usersAuthorizer(allowed))
+	h.sendFrameToClients(newOutboundNotification(data, msg.Action).withWorkspaceScope(scope), recipients)
 }
 
 // BroadcastToWorkspaceOrDrop is the fail-closed sibling of
@@ -479,7 +483,7 @@ func (h *Hub) BroadcastToWorkspaceOrDrop(workspaceID string, msg *ws.Message) {
 	if readers := h.authPolicy.WorkspaceReaders; readers != nil {
 		recipients, err := readers(h.DispatchContext(), workspaceID)
 		if err == nil {
-			h.broadcastToUsers(recipients, msg)
+			h.broadcastToUsers(recipients, msg, workspaceDeliveryScope{workspaceID: workspaceID})
 		}
 		return
 	}
@@ -491,12 +495,12 @@ func (h *Hub) BroadcastToWorkspaceOrDrop(workspaceID string, msg *ws.Message) {
 	if err != nil || owner == "" {
 		return // fail closed: unresolvable workspace must not go global
 	}
-	h.broadcastToOwner(owner, msg)
+	h.broadcastToOwner(owner, workspaceID, msg)
 }
 
 // broadcastToOwner fans a message out to the clients allowed to see the
 // workspace owner. Shared by the workspace-scoped broadcast paths.
-func (h *Hub) broadcastToOwner(owner string, msg *ws.Message) {
+func (h *Hub) broadcastToOwner(owner, workspaceID string, msg *ws.Message) {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		h.logger.Error("Failed to marshal workspace broadcast", zap.Error(err))
@@ -510,7 +514,8 @@ func (h *Hub) broadcastToOwner(owner string, msg *ws.Message) {
 		}
 	}
 	h.mu.RUnlock()
-	h.sendToClientsAuthorized(data, recipients, msg.Action, h.ownerAuthorizer(owner))
+	h.sendFrameToClients(newOutboundNotification(data, msg.Action).withWorkspaceScope(
+		workspaceDeliveryScope{workspaceID: workspaceID}), recipients)
 }
 
 // workspaceScopeEnforced reports whether per-user auth is currently on.
@@ -539,20 +544,23 @@ func (h *Hub) sendToClients(data []byte, clients []*Client, action string) int {
 func (h *Hub) sendToClientsAuthorized(
 	data []byte, clients []*Client, action string, authorize func(context.Context) error,
 ) int {
-	frame := newOutboundNotification(data, action).withAuthorizer(authorize)
+	return h.sendFrameToClients(newOutboundNotification(data, action).withAuthorizer(authorize), clients)
+}
+
+func (h *Hub) sendFrameToClients(frame outboundNotification, clients []*Client) int {
 	queued := 0
 	for _, client := range clients {
 		if client.sendNotificationFrame(frame) {
 			queued++
 			h.logger.Debug("Sent message to client",
 				zap.String("client_id", client.ID),
-				zap.String("action", action))
+				zap.String("action", frame.action))
 		} else {
 			// The scheduler owns drop and close warnings; this path also covers
 			// closed clients that have not been unregistered yet.
 			h.logger.Debug("Notification not queued for client",
 				zap.String("client_id", client.ID),
-				zap.String("action", action))
+				zap.String("action", frame.action))
 		}
 	}
 	return queued

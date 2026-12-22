@@ -171,6 +171,235 @@ func TestRevalidateUserClosesRevokedSessionButKeepsNewerConnection(t *testing.T)
 	hub.mu.Unlock()
 }
 
+func newWorkspaceTestClient(t *testing.T, hub *Hub, id string, identity authn.Identity) (*gorillaws.Conn, *Client) {
+	t.Helper()
+	log := testLogger()
+	serverConnCh := make(chan *gorillaws.Conn, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, upgradeErr := testWSUpgrader.Upgrade(w, r, nil)
+		if upgradeErr != nil {
+			return
+		}
+		serverConnCh <- conn
+	}))
+	t.Cleanup(server.Close)
+	clientConn, _, err := gorillaws.DefaultDialer.Dial("ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatalf("dial websocket: %v", err)
+	}
+	t.Cleanup(func() { _ = clientConn.Close() })
+	serverConn := <-serverConnCh
+	t.Cleanup(func() { _ = serverConn.Close() })
+	client := NewClient(id, identity, serverConn, hub, log)
+	hub.mu.Lock()
+	hub.clients[client] = true
+	hub.mu.Unlock()
+	t.Cleanup(func() {
+		hub.mu.Lock()
+		delete(hub.clients, client)
+		hub.mu.Unlock()
+	})
+	return clientConn, client
+}
+
+func TestQueuedWorkspaceFrameRechecksCurrentReadersAtSend(t *testing.T) {
+	hub := newTestHub(t)
+	hub.dispatchCtx = context.Background()
+	var mu sync.Mutex
+	readers := map[string][]string{
+		"ws-shared": {"managed-user", "manual-user"},
+	}
+	hub.setAuthPolicy(AuthPolicy{
+		Revalidate: func(_ context.Context, current authn.Identity) (authn.Identity, bool) {
+			return current, true
+		},
+		WorkspaceReaders: func(_ context.Context, workspaceID string) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			values, ok := readers[workspaceID]
+			if !ok {
+				return nil, errors.New("unknown workspace")
+			}
+			return append([]string(nil), values...), nil
+		},
+	})
+	managedConn, managed := newWorkspaceTestClient(t, hub, "managed", authn.Identity{UserID: "managed-user", Role: authn.RoleMember})
+	manualConn, manual := newWorkspaceTestClient(t, hub, "manual", authn.Identity{UserID: "manual-user", Role: authn.RoleMember})
+	msg, err := ws.NewNotification(ws.ActionWorkspaceUpdated, map[string]any{"workspace_id": "ws-shared"})
+	if err != nil {
+		t.Fatalf("workspace notification: %v", err)
+	}
+	hub.BroadcastToWorkspace("ws-shared", msg)
+	mu.Lock()
+	readers["ws-shared"] = []string{"manual-user"}
+	mu.Unlock()
+
+	managedDone := make(chan struct{})
+	go func() {
+		managed.WritePump()
+		close(managedDone)
+	}()
+	manualDone := make(chan struct{})
+	go func() {
+		manual.WritePump()
+		close(manualDone)
+	}()
+
+	_ = manualConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, data, err := manualConn.ReadMessage()
+	if err != nil {
+		t.Fatalf("manual-access client did not receive workspace frame: %v", err)
+	}
+	if !strings.Contains(string(data), "ws-shared") {
+		t.Fatalf("manual-access client received unexpected frame: %s", data)
+	}
+	_ = managedConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if _, data, err := managedConn.ReadMessage(); err == nil {
+		t.Fatalf("managed-right client received frame after removal: %s", data)
+	}
+	select {
+	case <-managedDone:
+		t.Fatal("managed-right socket closed instead of staying connected")
+	default:
+	}
+	managed.mu.RLock()
+	managedClosed := managed.closed
+	managed.mu.RUnlock()
+	if managedClosed {
+		t.Fatal("managed-right socket was marked closed after workspace frame denial")
+	}
+	managed.closeSend()
+	_ = managedConn.Close()
+	manual.closeSend()
+	_ = manualConn.Close()
+	for _, done := range []chan struct{}{managedDone, manualDone} {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("WritePump did not stop after connection close")
+		}
+	}
+}
+
+func TestQueuedSourceOnlyWorkspaceFrameRechecksDestinationExclusion(t *testing.T) {
+	hub := newTestHub(t)
+	hub.dispatchCtx = context.Background()
+	var mu sync.Mutex
+	readers := map[string][]string{
+		"ws-source": {"managed-user", "source-only-user"},
+		"ws-dest":   {"destination-user"},
+	}
+	hub.setAuthPolicy(AuthPolicy{
+		Revalidate: func(_ context.Context, current authn.Identity) (authn.Identity, bool) {
+			return current, true
+		},
+		WorkspaceReaders: func(_ context.Context, workspaceID string) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			values, ok := readers[workspaceID]
+			if !ok {
+				return nil, errors.New("unknown workspace")
+			}
+			return append([]string(nil), values...), nil
+		},
+	})
+	managedConn, managed := newWorkspaceTestClient(t, hub, "managed", authn.Identity{UserID: "managed-user", Role: authn.RoleMember})
+	sourceOnlyConn, sourceOnly := newWorkspaceTestClient(t, hub, "source-only", authn.Identity{UserID: "source-only-user", Role: authn.RoleMember})
+	msg, err := ws.NewNotification(ws.ActionTaskDeleted, map[string]any{"workspace_id": "ws-source"})
+	if err != nil {
+		t.Fatalf("source-only notification: %v", err)
+	}
+	hub.BroadcastToWorkspaceExcludingWorkspaceReaders("ws-source", "ws-dest", msg)
+	mu.Lock()
+	readers["ws-dest"] = []string{"destination-user", "managed-user"}
+	mu.Unlock()
+
+	managedDone := make(chan struct{})
+	go func() {
+		managed.WritePump()
+		close(managedDone)
+	}()
+	sourceOnlyDone := make(chan struct{})
+	go func() {
+		sourceOnly.WritePump()
+		close(sourceOnlyDone)
+	}()
+
+	_ = sourceOnlyConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, data, err := sourceOnlyConn.ReadMessage()
+	if err != nil {
+		t.Fatalf("source-only client did not receive marker: %v", err)
+	}
+	if !strings.Contains(string(data), "ws-source") {
+		t.Fatalf("source-only client received unexpected marker: %s", data)
+	}
+	_ = managedConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if _, data, err := managedConn.ReadMessage(); err == nil {
+		t.Fatalf("client that can now read destination received source-only marker: %s", data)
+	}
+	select {
+	case <-managedDone:
+		t.Fatal("client socket closed instead of dropping excluded source-only frame")
+	default:
+	}
+	managed.closeSend()
+	_ = managedConn.Close()
+	sourceOnly.closeSend()
+	_ = sourceOnlyConn.Close()
+	for _, done := range []chan struct{}{managedDone, sourceOnlyDone} {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("WritePump did not stop after connection close")
+		}
+	}
+}
+
+func TestQueuedWorkspaceFrameFailsClosedWhenScopeResolutionFails(t *testing.T) {
+	hub := newTestHub(t)
+	hub.dispatchCtx = context.Background()
+	var mu sync.Mutex
+	failReads := false
+	hub.setAuthPolicy(AuthPolicy{
+		Revalidate: func(_ context.Context, current authn.Identity) (authn.Identity, bool) {
+			return current, true
+		},
+		WorkspaceReaders: func(context.Context, string) ([]string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if failReads {
+				return nil, errors.New("workspace reader lookup unavailable")
+			}
+			return []string{"user-1"}, nil
+		},
+	})
+	conn, client := newWorkspaceTestClient(t, hub, "scoped", authn.Identity{UserID: "user-1", Role: authn.RoleMember})
+	msg, err := ws.NewNotification(ws.ActionWorkspaceUpdated, map[string]any{"workspace_id": "ws-shared"})
+	if err != nil {
+		t.Fatalf("workspace notification: %v", err)
+	}
+	hub.BroadcastToWorkspace("ws-shared", msg)
+	mu.Lock()
+	failReads = true
+	mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		client.WritePump()
+		close(done)
+	}()
+	_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if _, data, err := conn.ReadMessage(); err == nil {
+		t.Fatalf("unresolved workspace scope delivered frame: %s", data)
+	}
+	client.closeSend()
+	_ = conn.Close()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("WritePump did not stop after connection close")
+	}
+}
+
 func TestQueuedFrameRequiresCurrentTopicAuthorization(t *testing.T) {
 	identity := authn.Identity{
 		UserID: "user-1", Role: authn.RoleMember, MappedOrgAdmin: true,

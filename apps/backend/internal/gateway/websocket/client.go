@@ -1047,6 +1047,16 @@ func (c *Client) WritePump() {
 				return true
 			}
 		}
+		if frame.workspaceScope != nil {
+			identity := c.identitySnapshot()
+			if err := c.hub.authorizeWorkspaceDelivery(c.dispatchContextFor(identity), *frame.workspaceScope); err != nil {
+				c.logger.Debug("dropped unauthorized workspace frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
+		}
 		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))

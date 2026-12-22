@@ -258,33 +258,57 @@ func (h *Hub) executorAuthorizer(executorID, profileID string) func(context.Cont
 	}
 }
 
-func (h *Hub) usersAuthorizer(allowed map[string]struct{}) func(context.Context) error {
-	return func(ctx context.Context) error {
-		identity, ok := authn.IdentityFromContext(ctx)
-		if !ok || identity.Synthetic || identity.UserID == "" {
-			return nil
-		}
-		if _, allowedUser := allowed[identity.UserID]; !allowedUser {
-			return errDeliveryDenied
-		}
+// authorizeWorkspaceDelivery rechecks current workspace rights at actual send
+// for frames carrying workspace scope. Eligible authenticated connections are
+// denied when the source scope is no longer readable or when a source-only
+// frame can now read the excluded destination. Synthetic and identity-less
+// connections keep the auth-disabled global behavior. Resolution failures for
+// an authenticated connection fail closed.
+func (h *Hub) authorizeWorkspaceDelivery(ctx context.Context, scope workspaceDeliveryScope) error {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic || identity.UserID == "" {
 		return nil
 	}
+	allowed, err := h.workspaceReadableBy(ctx, scope.workspaceID, identity.UserID)
+	if err != nil || !allowed {
+		return errDeliveryDenied
+	}
+	if scope.excludedWorkspaceID != "" {
+		excluded, err := h.workspaceReadableBy(ctx, scope.excludedWorkspaceID, identity.UserID)
+		if err != nil || excluded {
+			return errDeliveryDenied
+		}
+	}
+	return nil
 }
 
-func (h *Hub) ownerAuthorizer(owner string) func(context.Context) error {
-	return func(ctx context.Context) error {
-		if owner == "" {
-			return nil
-		}
-		identity, ok := authn.IdentityFromContext(ctx)
-		if !ok || identity.Synthetic || identity.UserID == "" {
-			return nil
-		}
-		if identity.UserID != owner {
-			return errDeliveryDenied
-		}
-		return nil
+func (h *Hub) workspaceReadableBy(ctx context.Context, workspaceID, userID string) (bool, error) {
+	if workspaceID == "" || userID == "" {
+		return false, errDeliveryDenied
 	}
+	if readers := h.authPolicy.WorkspaceReaders; readers != nil {
+		recipients, err := readers(ctx, workspaceID)
+		if err != nil {
+			return false, err
+		}
+		for _, id := range recipients {
+			if id == userID {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if resolver := h.authPolicy.WorkspaceOwner; resolver != nil {
+		owner, err := resolver(ctx, workspaceID)
+		if err != nil {
+			return false, err
+		}
+		if owner == "" {
+			return true, nil
+		}
+		return owner == userID, nil
+	}
+	return false, errDeliveryDenied
 }
 
 func (h *Hub) identityAuthorizer(userID string) func(context.Context) error {

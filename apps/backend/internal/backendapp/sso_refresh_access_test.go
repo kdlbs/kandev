@@ -316,8 +316,10 @@ func testSSORefreshDeadline(t *testing.T, engine string) {
 	f.createUser("owner", f.orgA.ID, usermodels.RoleAdmin, usermodels.StatusActive)
 	f.createWorkspace("ws-shared", "owner", f.orgA.ID, f.shared.ID)
 	f.createWorkspace("ws-child", "owner", f.orgA.ID, f.child.ID)
+	f.createWorkspace("ws-sibling", "owner", f.orgA.ID, f.sibling.ID)
 	f.seedBinding([]authstore.SSORoleRule{
 		{ID: "rule-team", Group: "team", Role: "maintainer", UnitID: f.shared.ID},
+		{ID: "rule-sibling", Group: "team", Role: "collaborator", UnitID: f.sibling.ID},
 		{Group: "platform-admin", Role: "admin"},
 	})
 	// Local account with password, manual viewer and direct collaborator.
@@ -465,10 +467,35 @@ func testSSORefreshDeadline(t *testing.T, engine string) {
 		if _, ok := f.auth.RevalidateIdentity(f.ctx, ssoIdentity); ok {
 			t.Fatal("expired SSO identity revalidated for socket delivery")
 		}
+		// A local session or PAT stays connected when managed workspace access
+		// expires: queued managed-only frames are dropped while manual/direct
+		// workspace frames still deliver.
+		for _, socketCase := range []struct {
+			name     string
+			identity authn.Identity
+		}{
+			{name: "local", identity: localIdentity},
+			{name: "pat", identity: patIdentity},
+		} {
+			f.now = baseline
+			socket := newRefreshSocket(t, f, socketCase.identity)
+			socket.queueWorkspace(t, "ws-sibling", "sso.managed.queued")
+			socket.queueWorkspace(t, "ws-shared", "sso.manual.queued")
+			socket.queueWorkspace(t, "ws-shared", "sso.manual.queued")
+			f.now = baseline.Add(8 * time.Hour)
+			done := socket.startWriter()
+			for attempt := 0; attempt < 2; attempt++ {
+				if action := socket.nextAction(t); action != "sso.manual.queued" {
+					t.Fatalf("%s socket delivered %q, want manual workspace frame after dropping managed-only frame",
+						socketCase.name, action)
+				}
+			}
+			socket.stopWriter(t, done)
+		}
+		f.now = baseline
 
 		// A queued event is not delivered after the deadline even when no
 		// revocation notification reaches the socket.
-		f.now = baseline
 		queued := newRefreshSocket(t, f, ssoIdentity)
 		queued.queueEvent(t, "sso.deadline.queued")
 		f.now = baseline.Add(8 * time.Hour)
