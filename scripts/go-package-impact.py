@@ -936,15 +936,20 @@ def build_diff(manifest, context, gaps):
                     "path": path,
                 })
             else:
-                snapshot_key = "base" if record["status"] == "D" else "merge"
-                snapshot_root = snapshots.get(snapshot_key)
-                candidate_file = snapshot_root / module_root / rel if snapshot_root else None
-                if candidate_file is not None and candidate_file.is_file() and _is_generated(candidate_file):
+                generated_in = []
+                for side in ("base", "merge"):
+                    snapshot_root = snapshots.get(side)
+                    candidate_file = snapshot_root / module_root / rel if snapshot_root else None
+                    if candidate_file is not None and candidate_file.is_file() and _is_generated(candidate_file):
+                        generated_in.append(side)
+                if generated_in:
                     codes.append("generated-change")
                     reasons.append({
                         "code": "generated-change",
-                        "detail": f"{path} is a generated source file",
+                        "detail": f"{path} is a generated source file in "
+                                  f"{', '.join(generated_in)} revision(s)",
                         "path": path,
+                        "revisions": generated_in,
                     })
                 if diagnostic_regular:
                     # A/D changes remain useful for the diagnostic closure, but
@@ -1249,20 +1254,32 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
     ) and not graph_reasons
     projection_paths = list(diff_info["candidate_module_paths"])
     diagnostic_paths = list(diff_info.get("diagnostic_module_paths", projection_paths))
-    diagnostic_owned = {
-        path: any(path in graph["owners"] for graph in graphs.values())
+    diagnostic_ownership = {
+        path: {
+            tree: any(
+                path in graph["owners"]
+                for (graph_tree, _config_id), graph in graphs.items()
+                if graph_tree == tree
+            )
+            for tree in ("base", "merge")
+        }
         for path in diagnostic_paths
     }
     if all_graphs_valid:
         for path in projection_paths:
-            if not diagnostic_owned.get(path, False):
+            ownership = diagnostic_ownership.get(path, {"base": False, "merge": False})
+            missing_revisions = [tree for tree in ("base", "merge") if not ownership[tree]]
+            if missing_revisions:
                 reasons.append({
                     "code": "unowned-input",
-                    "detail": f"{MODULE_PREFIX}{path} is not owned by any discovered package",
+                    "detail": f"{MODULE_PREFIX}{path} is not owned by any discovered package in "
+                              f"{', '.join(missing_revisions)} revision(s)",
                     "path": MODULE_PREFIX + path,
+                    "revisions": missing_revisions,
                 })
     package_info = _closure_from_graphs(graphs, diagnostic_paths)
-    if all_graphs_valid and diagnostic_paths and all(diagnostic_owned.values()):
+    if (all_graphs_valid and diagnostic_paths
+            and all(all(ownership.values()) for ownership in diagnostic_ownership.values())):
         normalized_for_library = {
             config["id"]: [normalized[config["id"]]["base"], normalized[config["id"]]["merge"]]
             for config in discovery["configurations"]
