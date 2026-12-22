@@ -987,7 +987,7 @@ to strings, but an unmounted name renders nowhere.
 | app-status-bar-left       | Left side of desktop status bar or mobile status drawer                                               | AppStatusBarSlotProps                                         |
 | app-status-bar-right      | Right side of desktop status bar or mobile status drawer                                              | AppStatusBarSlotProps                                         |
 | plugin-personal-settings  | Top of this plugin's Settings > Plugins page, before shortcuts and installation settings              | PluginPersonalSettingsSlotProps; owner-scoped                  |
-| plugin-settings           | Administrator-only top of this plugin's Settings > Plugins page, above the settings form              | { pluginId, status }; owner-scoped to the plugin being viewed |
+| plugin-settings           | Administrator-only contribution on this plugin’s Settings > Plugins page              | { pluginId, status, savedRevision }; owner-scoped to the plugin being viewed |
 | task-card-indicators      | Kanban card, beside the PR status icon                                                                | { taskId, workspaceId, workflowStepId }                       |
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
@@ -3917,7 +3917,7 @@ plugins at once. Available slots:
 | `app-status-bar-left`       | Default-left item in the global status surface                                                         | `AppStatusBarSlotProps`         |
 | `app-status-bar-right`      | Default-right item in the global status surface                                                        | `AppStatusBarSlotProps`         |
 | `plugin-personal-settings`  | A plugin's own settings page, before shortcuts and installation settings                               | `PluginPersonalSettingsSlotProps`; owner-scoped |
-| `plugin-settings`           | Administrator-only contribution above the plugin's installation settings form                          | `{ pluginId, status }`          |
+| `plugin-settings`           | Administrator-only contribution on the plugin’s installation settings page                          | `{ pluginId, status, savedRevision }`          |
 
 `plugin-personal-settings` and `plugin-settings` are the two exceptions to
 "every plugin's component renders": both are **owner-scoped**, so the host
