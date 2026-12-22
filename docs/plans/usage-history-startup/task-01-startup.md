@@ -155,9 +155,9 @@ parallel-safe
   {
     "id": "choice",
     "attempt": 1,
-    "revision": "core fdbb46d93be3 + plugin f14379fb0d (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupChoice passed on SQLite (11.89s) and PostgreSQL (72.55s) across production, development and E2E profiles and configured true/false with conflicting explicit environment. Effective Settings source, environment lock, runtime value, restart indicator, single worker and both stores agreed in both directions. Correction batch registers idempotent reverse-order cleanup for every successful repository boot while preserving explicit restart closes, and row-count helpers now fail on query errors. Runtime package suites (runtimeflags, common/config, profiles) passed; analytics/plugin usage suites passed; go lint 0 issues and git diff --check clean.",
-    "digest": "f4f004831b9d7cdd729422a31afec2dc82ad4cc4e1813d73a31f56477360bc3e",
+    "revision": "core 619387deb6db + plugin b23d2f76adf6 (source hashes in revision.txt)",
+    "observed": "Core app code is unchanged from the prior verified batch; this batch shortened .changelog/pr-6076.json to 215 characters (retaining independent core recovery and compatible-plugin qualifier), aligned startup/import docs, and validated the changelog and docs. TestUsageHistoryStartupChoice passed on SQLite (11.89s) and PostgreSQL (72.55s) across production, development and E2E profiles and configured true/false with conflicting explicit environment. Effective Settings source, environment lock, runtime value, restart indicator, single worker and both stores agreed in both directions. Correction batch registers idempotent reverse-order cleanup for every successful repository boot while preserving explicit restart closes, and row-count helpers now fail on query errors. Runtime package suites (runtimeflags, common/config, profiles) passed; analytics/plugin usage suites passed; go lint 0 issues and git diff --check clean, and docs/changelog validation passed.",
+    "digest": "f40d9cac57755edfb3cfd13ce5132b8179123b2c209fe680e10541d8e236c081",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -173,16 +173,16 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "f5e8a985d4517af6e087fcf57b7f7db14f38141b81128bf9e2fc519e758415ce",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "394dbafe76a040ffd7e94e5f1df2089f0f23e33e588d27dd2afefdfbd6a6b517",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "6d834108993fbc01a2eaf26f61db01b43713569c2c0c44ba846b2782c1548815",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f946bdd0c99f5d3ce82ca4ebeaded801d54c61fd58841331abf28f1d2f506653",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f64bc9e35799520a70e511053214267871532dcaa5b20a5c883293637d9047fe",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "a22fe367efff9447f449b1a6637fc1f49cad1d592af225ad58f4b96c5a547c2b"
     }
   },
   {
     "id": "replay",
     "attempt": 1,
-    "revision": "core fdbb46d93be3 + plugin f14379fb0d (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupReplay passed on SQLite (6.57s) and PostgreSQL (15.58s), including interrupted adoption/between-page cancellation, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. TestUsageHistoryStartupRestartWithoutPriming also passed on both engines with 411 native events, duplicate rejection and erased scope recovered by an ordinary enabled restart with no manual migration priming. Correction batch registered idempotent reverse-order cleanup immediately after every successful boot (including override seeding and explicit closes), and row-count query errors now fail tests. File-length suppression remains removed; startup suite remains split under the 800-line limit. Existing projection/toggle and focused analytics/ownership/live-source suites passed; go lint and git diff --check clean. A synthetic merge of current origin/main with this branch applied cleanly and passed focused SQLite/PostgreSQL startup tests.",
-    "digest": "f4f004831b9d7cdd729422a31afec2dc82ad4cc4e1813d73a31f56477360bc3e",
+    "revision": "core 619387deb6db + plugin b23d2f76adf6 (source hashes in revision.txt)",
+    "observed": "Core app code is unchanged from the prior verified batch; this batch shortened .changelog/pr-6076.json to 215 characters, aligned startup/import docs, and validated the changelog and docs. TestUsageHistoryStartupReplay passed on SQLite (6.57s) and PostgreSQL (15.58s), including interrupted adoption/between-page cancellation, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. TestUsageHistoryStartupRestartWithoutPriming also passed on both engines with 411 native events, duplicate rejection and erased scope recovered by an ordinary enabled restart with no manual migration priming. Correction batch registered idempotent reverse-order cleanup immediately after every successful boot (including override seeding and explicit closes), and row-count query errors now fail tests. File-length suppression remains removed; startup suite remains split under the 800-line limit. Existing projection/toggle and focused analytics/ownership/live-source suites passed; go lint and git diff --check clean. A synthetic merge of current origin/main with this branch applied cleanly and passed focused SQLite/PostgreSQL startup tests.",
+    "digest": "f40d9cac57755edfb3cfd13ce5132b8179123b2c209fe680e10541d8e236c081",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -198,16 +198,16 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "f5e8a985d4517af6e087fcf57b7f7db14f38141b81128bf9e2fc519e758415ce",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "394dbafe76a040ffd7e94e5f1df2089f0f23e33e588d27dd2afefdfbd6a6b517",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "6d834108993fbc01a2eaf26f61db01b43713569c2c0c44ba846b2782c1548815",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f946bdd0c99f5d3ce82ca4ebeaded801d54c61fd58841331abf28f1d2f506653",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f64bc9e35799520a70e511053214267871532dcaa5b20a5c883293637d9047fe",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "a22fe367efff9447f449b1a6637fc1f49cad1d592af225ad58f4b96c5a547c2b"
     }
   },
   {
     "id": "shutdown",
     "attempt": 1,
-    "revision": "core fdbb46d93be3 + plugin f14379fb0d (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupShutdown passed all ten cases: flag-read, reconciliation, validation and cancellation failures clean up and reopen or prevent startup; missing analytics toggle/reconciliation/projection capability fails startup; restore joins the worker before pool close and permanently closes it while paused. Correction batch registers idempotent reverse-order t.Cleanup immediately after each successful direct boot and routes manual cleanup through the same once-only reverse runner so assertion failures cannot leak workers or pools. Full backendapp usage startup/toggle/projection command passed on SQLite and PostgreSQL; lint and diff checks clean.",
-    "digest": "f4f004831b9d7cdd729422a31afec2dc82ad4cc4e1813d73a31f56477360bc3e",
+    "revision": "core 619387deb6db + plugin b23d2f76adf6 (source hashes in revision.txt)",
+    "observed": "Core app code is unchanged from the prior verified batch; this batch shortened .changelog/pr-6076.json to 215 characters, aligned startup/import docs, and validated the changelog and docs. TestUsageHistoryStartupShutdown passed all ten cases: flag-read, reconciliation, validation and cancellation failures clean up and reopen or prevent startup; missing analytics toggle/reconciliation/projection capability fails startup; restore joins the worker before pool close and permanently closes it while paused. Correction batch registers idempotent reverse-order t.Cleanup immediately after each successful direct boot and routes manual cleanup through the same once-only reverse runner so assertion failures cannot leak workers or pools. Full backendapp usage startup/toggle/projection command passed on SQLite and PostgreSQL; lint and diff checks clean.",
+    "digest": "f40d9cac57755edfb3cfd13ce5132b8179123b2c209fe680e10541d8e236c081",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -223,7 +223,7 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "f5e8a985d4517af6e087fcf57b7f7db14f38141b81128bf9e2fc519e758415ce",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "394dbafe76a040ffd7e94e5f1df2089f0f23e33e588d27dd2afefdfbd6a6b517",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "6d834108993fbc01a2eaf26f61db01b43713569c2c0c44ba846b2782c1548815",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f946bdd0c99f5d3ce82ca4ebeaded801d54c61fd58841331abf28f1d2f506653",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f64bc9e35799520a70e511053214267871532dcaa5b20a5c883293637d9047fe",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-merge.txt": "a22fe367efff9447f449b1a6637fc1f49cad1d592af225ad58f4b96c5a547c2b"
     }
   }

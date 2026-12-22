@@ -73,7 +73,8 @@ Keep attribution rejection explicit. Never show a placeholder zero.
     "apps/backend/internal/plugins/live_usage_action.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_source.go",
     "apps/backend/internal/analytics/service/usage_history.go",
-    "docs/public/usage-history.md"
+    "docs/public/usage-history.md",
+    "docs/specs/costs/system-design/usage-history-import.md"
   ],
   "scenarios": [
     {
@@ -132,9 +133,9 @@ parallel-safe
   {
     "id": "toolbar",
     "attempt": 1,
-    "revision": "core fdbb46d93be3 + plugin f14379fb0d (source hashes in revision.txt)",
-    "observed": "Plugin preview-check passed with pinned preview SDK 646780c: 15 Rust tests, Go server tests, 99 Node tests, package/release negative verifiers and vet; check-format, go vet, bundle syntax and git diff --check clean. Candidate host package SHA-256 610073c80b4fabe2952ca170977da9d454807bbced74b8101fe7fd4d20d6f121 verified manifest, plugin binary and UI. Correction batch moves directory budget to an explicit 200k toolbar-only discovery limit and fails closed before parsing or publishing partial matches; preserves price coverage through Rust aggregate, Go server/cache and UI so unpriced and mixed rows keep tokens with cost_known=false and no fake dollar total or per-model zero while genuine zero remains known; removes the configured-command guard for scoped estimates, preserves non-Codex live-only CLI fallback, and returns specific unsupported-source guidance for ambiguous/incomplete sources; labels tooltip content so Radix's hidden accessibility mirror does not duplicate interactive refresh controls; reconciles the host smoke fixture with synthetic Codex rollouts and asserts the configured command is not invoked. Reviewer probes passed: custom configured command live=true scoped_reads=1; unknown model live=true known=false cost=0 tokens=15; duplicate discovery including 200001 decoy files returned unsupported with empty aggregate. Host action live smoke passed on desktop and mobile with synthetic Codex rollout, configured command not invoked, cached read, refresh after appended usage, and touch overflow menu; unchanged 5a575f8 package baseline remains compatible.",
-    "digest": "f8803d948a5d74d6e8789e5dfbd5d2dda7bc90e37924dcb8d007f97d7717cd4f",
+    "revision": "core 619387deb6db + plugin b23d2f76adf6 (source hashes in revision.txt)",
+    "observed": "Plugin preview-check passed with pinned preview SDK 646780c: 15 Rust tests, Go server tests, 99 Node tests, package/release negative verifiers and vet; check-format, go vet, bundle syntax and git diff --check clean. Candidate host package SHA-256 3597499cdbf7f20c2ac04af61e24330ec843e02596b0415f1b3d8c0677cb805b verified manifest, plugin binary and UI. Correction batch removes every live/responsive/manual toolbar fallback to full toolbar/CLI scans: missing, non-Codex, unsupported or failed sources use only matching cached results or verified target-scoped reader requests with revalidation, returning specific localized source_missing/source_unsupported/source_read_failed guidance with aligned README/design docs; cold/refresh regressions with the packaged reader prove no broad command starts. Prior fixes remain: bounded fail-closed discovery, incomplete price coverage propagated without fake zero, configured-command scoped Codex estimates, duplicate/cap safety, unique visible refresh controls and tooltip accessibility. Reviewer probes passed: custom command live=true scoped_reads=1; unpriced live=true known=false cost=0 tokens=15; missing/non-Codex packaged probes return source_missing/source_unsupported with no report; limited.py duplicate/across-cap unsupported; age/failure/off/mixed probes passed. Host action live smoke passed on desktop chromium and mobile-chrome with synthetic Codex rollouts, configured command not invoked, cached read, refresh after appended usage and touch overflow menu; unchanged 5a575f8 baseline remains compatible.",
+    "digest": "8dae0508e9217095e78651375ab73079062e08e34ede8109589ff9eca2007739",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -150,16 +151,16 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/host-action-live.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "f9797c7e85b5c84ae6c88b15dfb3cd6314ff2804c146a7dd9d5ee155b3d877ce",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-make-test.txt": "76fc8b671ea92428d49bff0a20f716f948f44230ab55f9efcc376424eba9f972",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-checks.txt": "7d320901fe7661f42b1dce87970bf69b955a06519d5e6421422ddcafaedb471d",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "7d3502652cfde49288a80f8b76143f30a21609a021e09eb135388558f4682b8b",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/plugin-package.txt": "4f906a06a6d2c5924561a98090d74073aff2df816b4dc13e614147e550f39bbe",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/features-contract.txt": "916fa8f96d7b4533d37160f18b6cdb8030f32d79fc6813d54a0496272af9477c",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/baseline-plugin.txt": "ec9102040b950e59737815c702e7ce5d9446aafdda9eb5f2298f244d72cfdbe8",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "f061f3cdfb09de6accee8775fce2e630e882f63b6eae823b2418451aa2e4909d",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-mobile.txt": "3f9c05198c7318a981870be7c37fff94b07d27fe008647f4956becb1e06aaf0b",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f946bdd0c99f5d3ce82ca4ebeaded801d54c61fd58841331abf28f1d2f506653",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt": "cd01aab440adf02afd24a11071f1d1aa6dc2d290b85127d1ae2f42df8319cc21",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/host-action-live.txt": "b1a8005d5d5b51c2efb1fb44c4216e405e0b1fb3de6cf481afa7e1f15ce5ae44"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-desktop.txt": "170a2a2a5a0c583af76ced7a74eb9a8a39429e50f5f1b60a4b6667dc99b5b51f",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/e2e-mobile.txt": "472cce9a8e052b54d8306502fab049d8d6a84eb154a14cb3365fa38a960c1dd3",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "f64bc9e35799520a70e511053214267871532dcaa5b20a5c883293637d9047fe",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/reviewer-tests.txt": "2d75d1b5e15cf95e88a0ba40054d6b792acd7c7f0b77bbb5ddcad28a0daeb27c",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/host-action-live.txt": "d95945eafd0c1eaabfa1442852cdf32e4ea28e17d51be821cb7323f59126aa15"
     }
   }
 ]
