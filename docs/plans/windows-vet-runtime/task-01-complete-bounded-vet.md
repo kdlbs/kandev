@@ -49,7 +49,7 @@ compiler settings, and record resource and timing evidence.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".github/workflows/backend-tests.yml",".github/workflows/lint-action-pinning.yml",".github/scripts/backend-tests-workflow-contract_test.py",".github/scripts/ci-windows-vet-sample.ps1",".github/scripts/ci-go-action-timings.py",".github/scripts/ci-go-action-timings_test.py"],"scenarios":[{"id":"vet-contract","ac":["AC-PLATFORM-WINDOWS-VET-001.1","AC-PLATFORM-WINDOWS-VET-001.3","AC-PLATFORM-WINDOWS-VET-003.3"],"owner":"01-complete-bounded-vet","setup":"fake go and failing diagnostics","action":"run the extracted step for success, vet error, list error, and no packages","expected":"one whole-module vet call, original exit status, unchanged job and step names","check":"python3 .github/scripts/backend-tests-workflow-contract_test.py","surfaces":[]},{"id":"cached-findings","ac":["AC-PLATFORM-WINDOWS-VET-001.2"],"owner":"01-complete-bounded-vet","risk":"high","cadence":"early","setup":"two-package module with a printf error in the dependency and a cache filled by vetting the dependent","action":"run the step's vet flags over the whole module","expected":"the dependency finding is reported","check":"isolated GOCACHE reproduction recorded in Results","surfaces":[]},{"id":"timing-summary","ac":["AC-PLATFORM-WINDOWS-VET-003.2"],"owner":"01-complete-bounded-vet","setup":"sample action graph, including a truncated and a missing file","action":"run the summary script","expected":"slowest packages and analyzed count, or a warning with exit zero","check":"python3 .github/scripts/ci-go-action-timings_test.py","surfaces":[]},{"id":"hosted-windows-vet","ac":["AC-PLATFORM-WINDOWS-VET-002.2","AC-PLATFORM-WINDOWS-VET-003.1"],"owner":"01-complete-bounded-vet","verification_kind":"hosted","prerequisites":["open pull request with a Backend Tests run"],"setup":"PR head with this change","action":"inspect the Windows compile job","expected":"Vet passes within 30 minutes, samples and summary are present, analyzed count equals selected count","check":"gh run view of the compile job log","surfaces":[]}]}
+{"version":1,"inputs":[".github/workflows/backend-tests.yml",".github/workflows/lint-action-pinning.yml",".github/scripts/backend-tests-workflow-contract_test.py",".github/scripts/ci-windows-vet-sample.ps1",".github/scripts/ci-go-action-timings.py",".github/scripts/ci-go-action-timings_test.py"],"scenarios":[{"id":"vet-contract","ac":["AC-PLATFORM-WINDOWS-VET-001.1","AC-PLATFORM-WINDOWS-VET-001.3","AC-PLATFORM-WINDOWS-VET-003.3"],"owner":"01-complete-bounded-vet","setup":"fake go and failing diagnostics","action":"run the extracted step for success, vet error, list error, and no packages","expected":"one whole-module vet call, original exit status, unchanged job and step names","check":"python3 .github/scripts/backend-tests-workflow-contract_test.py","surfaces":[]},{"id":"cached-findings","ac":["AC-PLATFORM-WINDOWS-VET-001.2"],"owner":"01-complete-bounded-vet","risk":"high","cadence":"early","setup":"two-package module with a printf error in the dependency and a cache filled by vetting the dependent","action":"run the step's vet flags over the whole module","expected":"the dependency finding is reported","check":"isolated GOCACHE reproduction recorded in Results","surfaces":[]},{"id":"timing-summary","ac":["AC-PLATFORM-WINDOWS-VET-003.2"],"owner":"01-complete-bounded-vet","setup":"sample action graph, including a truncated and a missing file","action":"run the summary script","expected":"slowest packages, an analyzed count only after success, or a warning with exit zero","check":"python3 .github/scripts/ci-go-action-timings_test.py","surfaces":[]},{"id":"hosted-windows-vet","ac":["AC-PLATFORM-WINDOWS-VET-002.2","AC-PLATFORM-WINDOWS-VET-003.1"],"owner":"01-complete-bounded-vet","verification_kind":"hosted","prerequisites":["open pull request with a Backend Tests run"],"setup":"PR head with this change","action":"inspect the Windows compile job","expected":"Vet passes within 30 minutes, samples and summary are present, analyzed count equals selected count","check":"gh run view of the compile job log","surfaces":[]}]}
 ```
 
 ## Verification
@@ -63,6 +63,21 @@ python3 .github/scripts/ci-go-action-timings_test.py
 python3 .github/scripts/lint-action-pinning_test.py
 zizmor .github/workflows/backend-tests.yml
 git diff --check
+```
+
+For `cached-findings`, in a new empty directory with an empty `GOCACHE`, create:
+
+- `go.mod`: `module github.com/kandev/kandev/repro`, `go 1.26`.
+- `dep/dep.go`: package `dep` with `func F() { fmt.Printf("%d\n", "x") }`.
+- `user/user.go`: package `user` that imports `dep` and calls `dep.F()`.
+
+Then run these in order. The second command misses the finding. The third
+reports it.
+
+```sh
+go vet -trimpath ./user
+go vet -trimpath ./...
+GOGC=50 go vet -trimpath -p=2 -gcflags="github.com/kandev/kandev/...=-N -l -dwarf=false" ./...
 ```
 
 Add the timing test beside the other contract tests in

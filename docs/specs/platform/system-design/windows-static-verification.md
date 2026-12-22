@@ -115,8 +115,9 @@ runner and is not uploaded, because it contains command lines and paths.
 `.github/scripts/ci-windows-vet-sample.ps1` prints one line per minute: free
 physical memory, page file use, free space per drive, and the largest compiler
 process with its package. `.github/scripts/ci-go-action-timings.py` reads the
-action graph and prints the slowest packages and the count of packages
-analyzed. Both names match the existing `.github/scripts/ci-*` change filter.
+action graph and prints the slowest packages. It prints the count of packages
+analyzed only after a successful Vet, because Go also records times for actions
+that a failure skipped. Both names match the existing `.github/scripts/ci-*` change filter.
 
 ## Alternatives considered
 

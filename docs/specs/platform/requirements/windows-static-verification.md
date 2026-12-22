@@ -67,7 +67,9 @@ runner.
   samples that name the largest compiling package. A cancelled run shall keep
   the samples taken before cancellation.
 - **AC-PLATFORM-WINDOWS-VET-003.2:** When Vet completes or fails, the job log
-  shall list the slowest packages and the number of packages analyzed.
+  shall list the slowest packages. When Vet succeeds, it shall also report the
+  number of packages analyzed. When Vet fails, it shall state that the number is
+  unavailable.
 - **AC-PLATFORM-WINDOWS-VET-003.3:** A diagnostic failure shall not change the
   Vet result.
 

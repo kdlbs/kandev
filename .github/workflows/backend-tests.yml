@@ -1545,7 +1545,7 @@ jobs:
             ./... || status=$?
           kill "$sampler" 2>/dev/null || true
           python "$scripts/ci-go-action-timings.py" "$action_graph" \
-            --selected "$(wc -l <<< "$package_list")" ||
+            --selected "$(wc -l <<< "$package_list")" --vet-status "$status" ||
             echo "::warning::Vet timing summary failed"
           exit "$status"
 

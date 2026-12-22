@@ -21,13 +21,16 @@ def action(mode, package, seconds=None, vetx_only=False):
 
 
 class GoActionTimingsTest(unittest.TestCase):
-    def run_script(self, content, selected=2):
+    def run_script(self, content, selected=2, vet_status=0):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "actions.json"
             if content is not None:
                 path.write_text(content, encoding="utf-8")
             result = subprocess.run(
-                [sys.executable, str(SCRIPT), str(path), "--selected", str(selected)],
+                [
+                    sys.executable, str(SCRIPT), str(path),
+                    "--selected", str(selected), "--vet-status", str(vet_status),
+                ],
                 capture_output=True, text=True, timeout=30,
             )
         self.assertEqual(0, result.returncode, result.stderr)
@@ -57,6 +60,14 @@ class GoActionTimingsTest(unittest.TestCase):
         output = self.run_script(json.dumps(graph))
         self.assertIn("analyzed 1 of 2 selected packages", output)
         self.assertIn("::warning::", output)
+
+    def test_gives_no_analyzed_count_when_vet_failed(self):
+        # Go also records times for actions it skipped after a failure.
+        graph = [action("vet", "example.org/broken", 1), action("vet", "example.org/skipped", 1)]
+        output = self.run_script(json.dumps(graph), vet_status=1)
+        self.assertIn("analyzed count unavailable", output)
+        self.assertNotIn("of 2 selected", output)
+        self.assertIn("example.org/broken", output)
 
     def test_missing_or_truncated_graph_is_only_a_warning(self):
         for content in (None, '[{"Mode": "vet"', "{}", "[1]"):

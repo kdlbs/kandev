@@ -33,10 +33,11 @@ try {
 while ($true) {
     try {
         $system = Get-CimInstance Win32_OperatingSystem
-        $pageFile = (Get-CimInstance Win32_PageFileUsage |
-            Measure-Object -Property CurrentUsage -Sum).Sum
-        $sample = 'vet-sample: {0:HH:mm:ss} free-memory={1:N1}GiB page-file={2:N1}GiB disk-free={3}' -f
-            [DateTime]::UtcNow, ($system.FreePhysicalMemory / 1MB), ($pageFile / 1KB), (Get-FreeSpace)
+        $pageFiles = @(Get-CimInstance Win32_PageFileUsage)
+        $used = ($pageFiles | Measure-Object -Property CurrentUsage -Sum).Sum
+        $size = ($pageFiles | Measure-Object -Property AllocatedBaseSize -Sum).Sum
+        $sample = 'vet-sample: {0:HH:mm:ss} free-memory={1:N1}GiB page-file-used={2:N1}GiB page-file-size={3:N1}GiB disk-free={4}' -f
+            [DateTime]::UtcNow, ($system.FreePhysicalMemory / 1MB), ($used / 1KB), ($size / 1KB), (Get-FreeSpace)
         $compiler = Get-Process -Name compile -ErrorAction SilentlyContinue |
             Sort-Object -Property WorkingSet64 -Descending |
             Select-Object -First 1

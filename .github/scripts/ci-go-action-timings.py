@@ -40,6 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action_graph")
     parser.add_argument("--selected", type=int, required=True)
+    parser.add_argument("--vet-status", type=int, required=True)
     args = parser.parse_args()
     try:
         with open(args.action_graph, encoding="utf-8") as graph:
@@ -50,6 +51,10 @@ def main():
     print("Slowest packages (compile plus analysis):")
     for package, total in slowest:
         print(f"  {total:8.1f}s  {package}")
+    # A failed run times its skipped actions too, so they cannot be told apart.
+    if args.vet_status:
+        print("analyzed count unavailable: Vet failed and may have skipped packages")
+        return
     print(f"analyzed {analyzed} of {args.selected} selected packages")
     if analyzed < args.selected:
         print("::warning::Some selected packages were not analyzed")
