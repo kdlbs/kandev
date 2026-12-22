@@ -111,6 +111,11 @@ and [paired browser checks](evidence/paired-refresh.txt) cover the five scenario
 All four desktop journeys passed off and on. All three mobile journeys passed
 with local collection enabled. No hosted recovery measurement exists yet.
 
+During PR review, the measurement instructions were corrected to prime the
+managed build receipt before either sample. The warm recheck recorded 19.7s
+off and 41.0s on with identical lookup hashes. The local sample remains
+order-sensitive. [Recheck evidence](evidence/pr-fixup-build-reuse.txt).
+
 Before this correction, [the second main run](https://github.com/kdlbs/kandev/actions/runs/51014632326)
 finished with 17 failed normal shards and no candidate. Its retry summary
 shows 99 recoveries and 42 final failures including 16 timeouts. Ten of the

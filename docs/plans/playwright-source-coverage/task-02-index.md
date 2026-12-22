@@ -161,6 +161,7 @@ python3 .github/scripts/ci-gates_test.py
 (cd apps/web && pnpm exec vitest run e2e/scripts/{source-index,planned-processes,native-catalog,plan-shards,retry-summary}.test.ts)
 export KANDEV_E2E_SOURCE_MAPS=1
 sample=$(mktemp -d)
+E2E_SOURCE_COVERAGE=0 pnpm --dir apps/web e2e:run --host --reuse-build --project chromium tests/system/storage-analysis-bars.spec.ts -- --list
 for mode in 0 1; do
   time E2E_SOURCE_COVERAGE=$mode E2E_SOURCE_OUTPUT="$sample/$mode" scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project chromium tests/system/storage-analysis-bars.spec.ts tests/task/task-create-workflow-step-previews.spec.ts tests/plugins/sidebar-plugin-write-ordering.spec.ts -- --grep "Storage analysis bars|loads every workflow preview|concurrent overwrite transfers"
 done
@@ -175,8 +176,7 @@ Do not change any original assertion. Confirm the three intended desktop flows
 actually ran in both samples. Separate build and setup from test duration. Record matching build hashes,
 case IDs, attempt statuses, wall and profiler milliseconds, absolute and
 relative paired test-time delta, output bytes per stage, mapped fraction
-and overlap per design. Report sample size and order effects. Do not compare
-cold build time with warm reuse. Inspect at least one original feature path
+and overlap per design. Report sample size and order effects. Prime the managed receipt before timing and confirm all compared samples reuse the same artifact. Inspect at least one original feature path
 per desktop flow and quantify common versus distinct hits even if separation
 is poor. Run local readback through the same compactor as CI. Verify disabled
 output is absent. Preserve sanitized reports and label missing hosted values.
@@ -375,6 +375,54 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
     ],
     "sha256": {
       "docs/plans/playwright-source-coverage/evidence/paired-refresh.txt": "7d886a05e1b98f411e0c9cc7d40594d827d2bed78f67ac05a99b24fbc42ff963"
+    }
+  },
+  {
+    "id": "lineage",
+    "attempt": 3,
+    "observed": "Source index and catalog tests passed after the docs correction, with untrusted local readback.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "b3a6e303f63b7c4c2c83559dcd456090794d1bd09abceffe8068cbc710395def",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
+    }
+  },
+  {
+    "id": "gates",
+    "attempt": 3,
+    "observed": "Actionlint and all 30 workflow contract checks passed again. Workflow YAML is identical to the initial PR head.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "b3a6e303f63b7c4c2c83559dcd456090794d1bd09abceffe8068cbc710395def",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
+    }
+  },
+  {
+    "id": "paired",
+    "attempt": 3,
+    "observed": "An untimed listing primed the receipt. Every timed run reused the verified lookup. All 11 executions passed, seven complete enabled records compacted, and disabled output was absent.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "b3a6e303f63b7c4c2c83559dcd456090794d1bd09abceffe8068cbc710395def",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
     }
   }
 ]

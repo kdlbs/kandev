@@ -431,11 +431,15 @@ The lookup is bounded to 64 MiB and contains only generated UTF-16 offsets,
 source IDs, the normalized tracked TS/TSX path dictionary, byte lengths and
 build identity. Untrusted paths, symlinks, traversal, protocols and ambiguous
 encodings are rejected or classified as vendor, virtual, generated or excluded.
-Keep the mapped build and vary only `E2E_SOURCE_COVERAGE` between runs.
-Only `1` enables the profiler. Compare the same bytes with it off and on.
+The standalone build verifies the lookup. The managed runner checks separate
+build receipts and may rebuild the bundle on its first invocation. Prime the
+receipt with an untimed `--list` invocation, then verify both samples reuse the
+web build and its lookup digest. Only `E2E_SOURCE_COVERAGE=1` enables profiling.
 
 ```bash
 sample=$(mktemp -d)
+E2E_SOURCE_COVERAGE=0 pnpm --dir apps/web e2e:run --host --reuse-build \
+  --project chromium tests/system/storage-analysis-bars.spec.ts -- --list
 for mode in 0 1; do
   time E2E_SOURCE_COVERAGE=$mode E2E_SOURCE_OUTPUT="$sample/$mode" \
     scripts/run-quiet e2e --summary -- \

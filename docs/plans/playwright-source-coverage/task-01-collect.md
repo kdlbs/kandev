@@ -25,7 +25,7 @@ Refresh proof of the existing mapped build and explicit local collector. Leave t
 
 ## In scope
 
-Run the existing range and lifecycle checks. Verify lookup identity, sanitized output and disabled behavior. Preserve the existing collector and reuse this build for the paired check in 02.
+Run the existing range and lifecycle checks. Verify lookup identity, sanitized output and disabled behavior. Preserve the existing collector. Order 02 primes its managed build receipt before taking paired measurements.
 
 ## Out of scope
 
@@ -242,6 +242,38 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
     ],
     "sha256": {
       "docs/plans/playwright-source-coverage/evidence/collector-refresh.txt": "9a2b289b3333302b6bbea79ccb8e4b3ef8355280687b7a465304c4c23df44669"
+    }
+  },
+  {
+    "id": "ranges",
+    "attempt": 3,
+    "observed": "Range tests and the receipt-bearing build passed lookup verification, with no raw maps in dist.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "f0a221a1ceb7ac894e66f38e7f4d083f279a19ff002f90976b03a3c4bcabe41e",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
+    }
+  },
+  {
+    "id": "pages",
+    "attempt": 3,
+    "observed": "Collector lifecycle cases passed in the 85-test rerun.",
+    "revision": "29b9a06794a0bfd3fa245e5cf8da0dce715f715c + working tree",
+    "digest": "f0a221a1ceb7ac894e66f38e7f4d083f279a19ff002f90976b03a3c4bcabe41e",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Rechecked the current inputs after the automatic profiling policy changed.",
+    "evidence": [
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt"
+    ],
+    "sha256": {
+      "docs/plans/playwright-source-coverage/evidence/pr-fixup-build-reuse.txt": "dd4f2462ebe611688ee7bbeda4797a57ec97776864d45452babfb9da1d3bb3b7"
     }
   }
 ]
