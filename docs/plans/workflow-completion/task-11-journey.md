@@ -541,7 +541,8 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/backend/pkg/websocket/actions.go",
     "apps/web/components/settings/workflow-step-panel-header.tsx",
     "apps/web/e2e/helpers/workflow-completion-capture.ts",
-    "apps/web/e2e/tests/workflow/workflow-step-autocomplete.spec.ts"
+    "apps/web/e2e/tests/workflow/workflow-step-autocomplete.spec.ts",
+    ".changelog/pr-6088.json"
   ],
   "scenarios": [
     {
@@ -734,6 +735,30 @@ Pending.
     "digest": "2aada1fb339371a0680bfe60d8a6c22656d9d324d9d0d6d293d0ed0b35249718",
     "command": "PostgreSQL-enabled TestWorkflowJourney/TestWorkflowPublicJourney race selector; sqlguard; full race store conformance; reused Chromium and mobile-chrome workflow E2E logs and reviewed surface captures",
     "observed": "After the lint-only refactor of shared workflow code, the PostgreSQL-enabled TestWorkflowJourney/TestWorkflowPublicJourney race selector, sqlguard and full race store conformance passed against the current declared inputs. Frontend code was unchanged, so the recorded Chromium/mobile workflow E2E logs and all 72 surface review captures remain bound to the same UI.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-journey-backend.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-sqlguard.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-storeconformance.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/order11-e2e-chromium-full-final.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/order11-e2e-mobile-full-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-journey-backend.log": "d9a6a68d2fd6c0d6b9c361d67e4638fc600f7bcc3aa8c53626ca9d8f04f255f6",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-sqlguard.log": "b2c467b9872d200925a4ebfca7048935ca186254fb1f535fb69cae6e895851de",
+      "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-storeconformance.log": "9d6fea41e963f33a6bee3f83a6f49c22aa42d169d809506aad4ce8716035d363",
+      "/root/.cache/kdev-control/runs/workflow-completion/order11-e2e-chromium-full-final.log": "b1473656a27a120ee00484d8d7a15566106946afa359187b8a05b747567c0b31",
+      "/root/.cache/kdev-control/runs/workflow-completion/order11-e2e-mobile-full-final.log": "f128e48d26c87cf018ab686699beb697863442e6d6ec85211f2f711b5dc770bc"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "journey-1",
+    "attempt": 3,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; changelog declaration refresh",
+    "digest": "8dc1552d757dd2a050b81454a3fb9a39c51f585bffc4027dfe90474c03317723",
+    "command": "Declared .changelog/pr-6088.json in the integrated journey inputs; reused current PostgreSQL race journey, sqlguard, full race store conformance, E2E logs, and reviewed surface captures.",
+    "observed": "Only the release highlight input was added; code and frontend were unchanged. The current backend, persistence, E2E logs, and all 72 reviewed surface captures remain valid for the updated digest.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-journey-backend.log",
       "/root/.cache/kdev-control/runs/workflow-completion/lintfix-order11-sqlguard.log",
@@ -1327,7 +1352,7 @@ Pending.
         "visual": "The surface stays within the viewport and the final choice is reachable without clipping."
       }
     },
-    "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+    "resolution": "Added the release highlight path to the declared inputs after PR publication; no behavior or UI changed, so current verification and surface captures were retained."
   }
 ]
 ```
