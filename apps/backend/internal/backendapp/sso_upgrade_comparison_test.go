@@ -164,6 +164,7 @@ func compareSSOUpgradeSnapshots(
 		return fmt.Errorf("added table set: %w", err)
 	}
 	fullStartup := expectedRevision == ssoUpgradeControlRevision
+	authV2 := addedTables["auth_sso_user_watermarks"]
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := addedColumns[name]
@@ -180,13 +181,36 @@ func compareSSOUpgradeSnapshots(
 		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}
-		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		if authV2 && name == "auth_sso_audit_events" {
+			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+				return err
+			}
+		} else if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
 			return err
 		}
 		if err := checkSSOCandidateColumnDefaults(name, actual, allowedColumns); err != nil {
+			return err
+		}
+		if v2Columns := ssoOrder04AddedColumns[name]; len(v2Columns) > 0 && allowedColumns != nil {
+			filtered := map[string]ssoColumnExpectation{}
+			for column, expectation := range v2Columns {
+				if _, ok := allowedColumns[column]; ok {
+					filtered[column] = expectation
+				}
+			}
+			if err := checkOrder04AddedColumnValues(name, actual, filtered); err != nil {
+				return err
+			}
+		}
+	}
+	for name := range addedTables {
+		if _, ok := ssoOrder04TableExpectations[name]; !ok {
+			continue
+		}
+		if err := validateSSOOrder04AddedTable(name, current.Tables[name], current.Engine); err != nil {
 			return err
 		}
 	}
@@ -659,6 +683,7 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "columns changed")
 	})
 	t.Run("order03", testSSOOrder03Comparator)
+	t.Run("order04", testSSOOrder04Comparator)
 }
 
 func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {

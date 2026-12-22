@@ -1,0 +1,501 @@
+package auth
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/auth/store"
+	"github.com/kandev/kandev/internal/orgunit"
+	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
+)
+
+// SSOBindingWriteFence identifies the durable suspension committed before a
+// bound plugin configuration or vault write may begin.
+type SSOBindingWriteFence struct {
+	BindingID string
+	Revision  int64
+	WriteID   string
+}
+
+// RevokeSSOLink advances the selected link generation and ordering watermark
+// while preserving manual rows and unrelated links.
+func (s *Service) RevokeSSOLink(ctx context.Context, actor authn.Identity, freshPassword, bindingID, linkID string) error {
+	var affectedUser string
+	err := s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+		binding, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
+		if err != nil {
+			return err
+		}
+		link, err := store.LookupSSOLinkByIDInTransaction(ctx, tx, linkID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && link.BindingID != binding.ID) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		updated, sequence, err := store.RevokeSSOLinkInTransaction(ctx, tx, link.ID)
+		if err != nil {
+			return err
+		}
+		affectedUser = updated.UserID
+		return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "link_revoke",
+			BindingID: binding.ID, UserID: updated.UserID, Outcome: "success", CreatedAt: s.nowTime(),
+			BindingRevision: binding.Revision, Sequence: sequence, TenantID: binding.OrgID,
+		})
+	})
+	if err != nil {
+		return err
+	}
+	s.notifyRevocation(ctx, affectedUser)
+	return nil
+}
+
+// ClearRevokedLinkGrants removes only the selected link's retained managed
+// references so deletion can proceed after an authorized revocation.
+func (s *Service) ClearRevokedLinkGrants(ctx context.Context, actor authn.Identity, freshPassword, bindingID, linkID string) error {
+	var affectedUser string
+	err := s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+		binding, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
+		if err != nil {
+			return err
+		}
+		link, err := store.LookupSSOLinkByIDInTransaction(ctx, tx, linkID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && link.BindingID != binding.ID) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if link.LinkGeneration <= 0 {
+			return ErrSSOControlConflict
+		}
+		ready, err := unitAuthorityTablesReady(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if ready {
+			if err := orgunit.DeleteLinkGrantsAndAuthorityInTransaction(ctx, tx, link.ID); err != nil {
+				return err
+			}
+		}
+		sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		affectedUser = link.UserID
+		return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "link_cleanup",
+			BindingID: binding.ID, UserID: link.UserID, Outcome: "success", CreatedAt: s.nowTime(),
+			BindingRevision: binding.Revision, Sequence: sequence, TenantID: binding.OrgID,
+		})
+	})
+	if err != nil {
+		return err
+	}
+	s.notifyRevocation(ctx, affectedUser)
+	return nil
+}
+
+// RetireSSOBinding disables the selected binding and clears only its managed
+// references through the fresh-local-operator control path.
+func (s *Service) RetireSSOBinding(
+	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+) (SSOControlBinding, error) {
+	var updated store.SSOProviderBinding
+	var affectedUsers []string
+	err := s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+		var err error
+		updated, err = store.RetireSSOBindingInTransaction(ctx, tx, bindingID, expectedRevision, s.nowTime())
+		if errors.Is(err, store.ErrSSOProviderBindingChanged) {
+			return ErrSSOControlConflict
+		}
+		if err != nil {
+			return err
+		}
+		ready, err := unitAuthorityTablesReady(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if ready {
+			if err := orgunit.DeleteBindingManagedReferencesInTransaction(ctx, tx, bindingID); err != nil {
+				return err
+			}
+		}
+		if err := store.ExpireSSOAttemptsForBindingInTransaction(ctx, tx, bindingID); err != nil {
+			return err
+		}
+		links, err := store.ListSSOLinksByBindingInTransaction(ctx, tx, bindingID)
+		if err != nil {
+			return err
+		}
+		for _, link := range links {
+			affectedUsers = append(affectedUsers, link.UserID)
+			if err := store.RetireSSOLinkInTransaction(ctx, tx, link, s.nowTime()); err != nil {
+				return err
+			}
+		}
+		for _, userID := range affectedUsers {
+			if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sessions
+				WHERE user_id = ? AND credential_provenance = ?`), userID, store.CredentialProvenanceSSO); err != nil {
+				return err
+			}
+		}
+		sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_retire",
+			BindingID: bindingID, Outcome: "success", CreatedAt: s.nowTime(),
+			BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
+		})
+	})
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	s.notifyRevocation(ctx, affectedUsers...)
+	return redactSSOControlBinding(updated), nil
+}
+
+// RecoverSSOBindingWrite clears an abandoned pending write marker only after
+// verified exclusive configuration recovery, leaving suspension in force.
+func (s *Service) RecoverSSOBindingWrite(
+	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+) (SSOControlBinding, error) {
+	current, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	var updated store.SSOProviderBinding
+	err = s.withSSOBindingConfigFence(ctx, current.PluginID, func() error {
+		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+			var err error
+			updated, err = store.RecoverSSOBindingWriteInTransaction(ctx, tx, bindingID, expectedRevision, s.nowTime())
+			if errors.Is(err, store.ErrSSOProviderBindingChanged) {
+				return ErrSSOControlConflict
+			}
+			if err != nil {
+				return err
+			}
+			sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+			if err != nil {
+				return err
+			}
+			return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+				OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_recovery",
+				BindingID: bindingID, Outcome: "success", CreatedAt: s.nowTime(),
+				BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
+			})
+		})
+	})
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	return redactSSOControlBinding(updated), nil
+}
+
+// ReapproveSSOBinding requires fresh local operator proof and live readback
+// before clearing suspension and advancing the approved binding revision.
+func (s *Service) ReapproveSSOBinding(
+	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+) (SSOControlBinding, error) {
+	if s.ssoLiveConfig == nil {
+		return SSOControlBinding{}, ErrSSODenied
+	}
+	current, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	var updated store.SSOProviderBinding
+	err = s.withSSOBindingConfigFence(ctx, current.PluginID, func() error {
+		live, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+		if err != nil {
+			return err
+		}
+		configDigest, slotRevision, err := s.ssoLiveConfig(ctx, live)
+		if err != nil {
+			return ErrSSODenied
+		}
+		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+			locked, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
+			if err != nil {
+				return err
+			}
+			if locked.Revision != expectedRevision || locked.PendingWriteID != "" {
+				return ErrSSOControlConflict
+			}
+			updated, err = store.ReapproveSSOBindingInTransaction(ctx, tx, bindingID, expectedRevision,
+				configDigest, locked.ApprovedDigest, slotRevision, s.nowTime())
+			if errors.Is(err, store.ErrSSOProviderBindingChanged) {
+				return ErrSSOControlConflict
+			}
+			if err != nil {
+				return err
+			}
+			if err := orgunit.UpdateBindingRuleTargetRevisionInTransaction(ctx, tx, bindingID, updated.Revision); err != nil {
+				return err
+			}
+			sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+			if err != nil {
+				return err
+			}
+			return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+				OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_reapprove",
+				BindingID: bindingID, Outcome: "success", CreatedAt: s.nowTime(),
+				BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
+			})
+		})
+	})
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	return redactSSOControlBinding(updated), nil
+}
+
+// SuspendSSOBindingsForPluginWrite commits durable suspension, advanced
+// binding revision and redacted audit for every enabled SSO binding owned by
+// the plugin before configuration or vault effects.
+func (s *Service) SuspendSSOBindingsForPluginWrite(
+	ctx context.Context, pluginID, writeID string,
+) ([]SSOBindingWriteFence, error) {
+	if s.SSOMode() != store.SSOModeActive {
+		return nil, nil
+	}
+	if writeID == "" {
+		return nil, ErrSSODenied
+	}
+	var fences []SSOBindingWriteFence
+	var affectedUsers []string
+	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		bindings, err := store.ListSSOProviderBindingsInTransaction(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		matched := filterSSOBindings(bindings, func(binding store.SSOProviderBinding) bool {
+			return binding.PluginID == pluginID
+		})
+		if len(matched) == 0 {
+			return nil
+		}
+		actor, err := s.requireActiveSSOControlAuthorityInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		fences, affectedUsers, err = s.suspendPluginBindingsInTransaction(ctx, tx, matched, writeID, actor)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.notifyRevocation(ctx, affectedUsers...)
+	return fences, nil
+}
+
+func filterSSOBindings(
+	bindings []store.SSOProviderBinding, keep func(store.SSOProviderBinding) bool,
+) []store.SSOProviderBinding {
+	matched := make([]store.SSOProviderBinding, 0, 1)
+	for _, binding := range bindings {
+		if keep(binding) {
+			matched = append(matched, binding)
+		}
+	}
+	return matched
+}
+
+func (s *Service) requireActiveSSOControlAuthorityInTransaction(
+	ctx context.Context, tx *sqlx.Tx,
+) (authn.Identity, error) {
+	actor, _ := authn.IdentityFromContext(ctx)
+	allowed := false
+	if err := s.checkActiveSSOControlAuthority(ctx, tx, actor, &allowed); err != nil || !allowed {
+		return authn.Identity{}, ErrSSODenied
+	}
+	return actor, nil
+}
+
+func (s *Service) suspendPluginBindingsInTransaction(
+	ctx context.Context, tx *sqlx.Tx, bindings []store.SSOProviderBinding, writeID string, actor authn.Identity,
+) ([]SSOBindingWriteFence, []string, error) {
+	fences := make([]SSOBindingWriteFence, 0, len(bindings))
+	var affectedUsers []string
+	for _, binding := range bindings {
+		updated, affected, err := store.SuspendSSOBindingInTransaction(ctx, tx, binding.ID, writeID, s.nowTime())
+		if err != nil {
+			return nil, nil, err
+		}
+		if !affected {
+			continue
+		}
+		if err := orgunit.UpdateBindingRuleTargetRevisionInTransaction(ctx, tx, binding.ID, updated.Revision); err != nil {
+			return nil, nil, err
+		}
+		sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := store.ExpireSSOAttemptsForBindingInTransaction(ctx, tx, binding.ID); err != nil {
+			return nil, nil, err
+		}
+		users, err := linkedUserIDsInTransaction(ctx, tx, binding.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		affectedUsers = append(affectedUsers, users...)
+		if err := store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_suspend",
+			BindingID: binding.ID, Outcome: "success", CreatedAt: s.nowTime(),
+			BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
+			SourceIDsJSON: `["` + writeID + `"]`,
+		}); err != nil {
+			return nil, nil, err
+		}
+		fences = append(fences, SSOBindingWriteFence{
+			BindingID: binding.ID, Revision: updated.Revision, WriteID: writeID,
+		})
+	}
+	return fences, affectedUsers, nil
+}
+
+// CompleteSSOBindingPluginWrite clears the pending write identity after the
+// host write finishes while keeping suspension until explicit reapproval.
+func (s *Service) CompleteSSOBindingPluginWrite(ctx context.Context, fences []SSOBindingWriteFence) error {
+	if len(fences) == 0 {
+		return nil
+	}
+	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		for _, fence := range fences {
+			if err := store.CompleteSSOBindingPluginWriteInTransaction(ctx, tx,
+				fence.BindingID, fence.Revision, fence.WriteID, s.nowTime()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// SuspendSSOBindingsForPluginSecretWrite fences only bindings whose approved
+// secret reference is exactly the vault id the plugin host is about to write.
+func (s *Service) SuspendSSOBindingsForPluginSecretWrite(
+	ctx context.Context, pluginID, vaultID, writeID string,
+) ([]SSOBindingWriteFence, error) {
+	if s.SSOMode() != store.SSOModeActive {
+		return nil, nil
+	}
+	if writeID == "" || vaultID == "" {
+		return nil, ErrSSODenied
+	}
+	var fences []SSOBindingWriteFence
+	var affectedUsers []string
+	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		bindings, err := store.ListSSOProviderBindingsInTransaction(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		matched := filterSSOBindings(bindings, func(binding store.SSOProviderBinding) bool {
+			return binding.PluginID == pluginID && binding.ClientSecretRef == vaultID
+		})
+		if len(matched) == 0 {
+			return nil
+		}
+		actor, err := s.requireActiveSSOControlAuthorityInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		fences, affectedUsers, err = s.suspendPluginBindingsInTransaction(ctx, tx, matched, writeID, actor)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.notifyRevocation(ctx, affectedUsers...)
+	return fences, nil
+}
+
+// DisconnectSSOLink removes the selected link's managed sources and tombstones
+// its subject. A sole-identity active account must be disabled first.
+func (s *Service) DisconnectSSOLink(ctx context.Context, actor authn.Identity, freshPassword, bindingID, linkID string) error {
+	var affectedUser string
+	err := s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
+		binding, link, err := loadDisconnectLinkInTransaction(ctx, tx, bindingID, linkID)
+		if err != nil {
+			return err
+		}
+		user, err := disconnectTargetUserInTransaction(ctx, tx, link.UserID)
+		if err != nil {
+			return err
+		}
+		if err := clearLinkManagedReferencesInTransaction(ctx, tx, link.ID); err != nil {
+			return err
+		}
+		sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sessions
+			WHERE user_id = ? AND credential_provenance = ?`), user.ID, store.CredentialProvenanceSSO); err != nil {
+			return err
+		}
+		if err := store.RetireSSOLinkInTransaction(ctx, tx, link, s.nowTime()); err != nil {
+			return err
+		}
+		affectedUser = user.ID
+		return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "link_disconnect",
+			BindingID: binding.ID, UserID: user.ID, Outcome: "success", CreatedAt: s.nowTime(),
+			BindingRevision: binding.Revision, Sequence: sequence, TenantID: binding.OrgID,
+		})
+	})
+	if err != nil {
+		return err
+	}
+	s.notifyRevocation(ctx, affectedUser)
+	return nil
+}
+
+func loadDisconnectLinkInTransaction(
+	ctx context.Context, tx *sqlx.Tx, bindingID, linkID string,
+) (store.SSOProviderBinding, store.SSOLink, error) {
+	binding, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
+	if err != nil {
+		return store.SSOProviderBinding{}, store.SSOLink{}, err
+	}
+	link, err := store.LookupSSOLinkByIDInTransaction(ctx, tx, linkID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && link.BindingID != binding.ID) {
+		return store.SSOProviderBinding{}, store.SSOLink{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.SSOProviderBinding{}, store.SSOLink{}, err
+	}
+	return binding, link, nil
+}
+
+func disconnectTargetUserInTransaction(
+	ctx context.Context, tx *sqlx.Tx, userID string,
+) (*usermodels.User, error) {
+	user, err := userstore.LockUserInAuthTransaction(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	_, localErr := store.GetLocalIdentityInTransaction(ctx, tx, user.ID)
+	if localErr != nil && !errors.Is(localErr, store.ErrNotFound) {
+		return nil, localErr
+	}
+	if localErr != nil && user.Status == usermodels.StatusActive {
+		return nil, ErrSSODenied
+	}
+	return user, nil
+}
+
+func clearLinkManagedReferencesInTransaction(ctx context.Context, tx *sqlx.Tx, linkID string) error {
+	ready, err := unitAuthorityTablesReady(ctx, tx)
+	if err != nil || !ready {
+		return err
+	}
+	return orgunit.DeleteLinkGrantsAndAuthorityInTransaction(ctx, tx, linkID)
+}

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
@@ -356,6 +358,12 @@ func (s *Service) InheritedRolesForWorkspaces(ctx context.Context, userID string
 // an organization or one of its units.
 func (s *Service) HasOrgManagedReferences(ctx context.Context, orgID string) (bool, error) {
 	return s.store.HasOrgManagedReferences(ctx, orgID)
+}
+
+// HasOrgManagedReferencesInTransaction rechecks managed grants and current
+// rule targets inside the tenant deletion transaction.
+func (s *Service) HasOrgManagedReferencesInTransaction(ctx context.Context, tx *sqlx.Tx, orgID string) (bool, error) {
+	return s.store.orgHasManagedReferencesTx(ctx, tx, orgID)
 }
 
 // UnitReadersForWorkspace returns readers with the destination workspace's

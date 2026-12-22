@@ -71,7 +71,7 @@ def order03_upgrade_report():
                 "engine": engine,
             }
             if checkpoint in schema_checkpoints:
-                details["sso_unit_grant_schema_version"] = "1"
+                details["sso_unit_grant_schema_version"] = "2"
             if checkpoint in {"upgrade", "restart-1", "restart-2"}:
                 details["sso_mode"] = "legacy"
             if checkpoint == "unsupported-opt-in":
@@ -125,6 +125,147 @@ def order03_upgrade_report():
         "candidate_revision": candidate,
         "cells": cells,
     }
+
+
+def order04_upgrade_report():
+    prior, candidate = "prior", "candidate"
+    control = RESULTS.UPGRADE_CONTROL_REVISIONS["04"]
+    revisions = {"prior": prior, "control": control, "candidate": candidate}
+    cells = {}
+    for name in RESULTS.UPGRADE_CELLS:
+        engine = name.split("/", 1)[0]
+        mode = "disabled" if "auth-off" in name else "enabled"
+        digest = "baseline-probe-digest"
+        checkpoints = {}
+        for checkpoint in sorted(RESULTS.UPGRADE_ORDER04_CHECKPOINTS):
+            details = {
+                "build": RESULTS.UPGRADE_ORDER04_BUILDS.get(checkpoint, "candidate"),
+                "engine": engine,
+            }
+            if checkpoint in {"upgrade", "restart-1", "restart-2"}:
+                details["auth_sso_schema_version"] = "2"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["sso_mode"] = "legacy"
+            if checkpoint == "unsupported-opt-in":
+                details["auth_sso_schema_version"] = "2"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["legacy_login_unchanged"] = "true"
+                details["declared_v2_files"] = "1"
+            if checkpoint == "auth-interrupt-before-commit":
+                details["failure"] = "SSO schema version constraint"
+                details["auth_sso_schema_version"] = "0"
+                details["outer_version"] = prior
+            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
+                details["auth_sso_schema_version"] = "2"
+                details["outer_version"] = prior
+            if checkpoint == "auth-interrupt-retry-2":
+                details["duplicate_rows"] = "0"
+            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
+                details["auth_sso_schema_version"] = "2"
+                details["outer_version"] = prior
+                details["table_present"] = "true"
+            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
+                details["auth_sso_schema_version"] = "2"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["outer_version"] = candidate
+                details["duplicate_rows"] = "0"
+            if checkpoint == "orgunit-interrupt-before-commit":
+                details["failure"] = "SSO unit grant schema version constraint"
+                details["auth_sso_schema_version"] = "1"
+                details["sso_unit_grant_schema_version"] = "0"
+                details["outer_version"] = prior
+            if checkpoint in {"orgunit-interrupt-retry-1", "orgunit-interrupt-retry-2"}:
+                details["auth_sso_schema_version"] = "1"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["outer_version"] = prior
+            if checkpoint == "orgunit-interrupt-retry-2":
+                details["duplicate_rows"] = "0"
+            if checkpoint == "orgunit-interrupt-after-commit-before-version-ack":
+                details["auth_sso_schema_version"] = "1"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["outer_version"] = prior
+                details["table_present"] = "true"
+            if checkpoint in {"orgunit-post-commit-retry-1", "orgunit-post-commit-retry-2"}:
+                details["auth_sso_schema_version"] = "2"
+                details["sso_unit_grant_schema_version"] = "2"
+                details["outer_version"] = candidate
+                details["duplicate_rows"] = "0"
+            checkpoints[checkpoint] = {
+                "revision": revisions[RESULTS.UPGRADE_ORDER04_BUILD_REVISIONS.get(checkpoint, "candidate")],
+                "schema_version": revisions[RESULTS.UPGRADE_ORDER04_SCHEMA_MARKERS[checkpoint]],
+                "table_count": 40,
+                "table_digest": "table-digest",
+                "file_digest": "file-digest",
+                "probe_digest": digest if checkpoint in RESULTS.UPGRADE_ORDER04_PROBE_CHECKPOINTS else "",
+                "match_baseline": RESULTS.UPGRADE_ORDER04_MATCH_BASELINE[checkpoint],
+                "details": details,
+            }
+        cells[name] = {
+            "engine": engine,
+            "engine_version": f"{engine}:test",
+            "baseline_probes": {
+                "readiness": True,
+                "engine_version": f"{engine}:test",
+                "auth_mode": mode,
+                "state_mode": mode,
+                "admin_count": "1",
+                "settings": {"seed.setting.theme": "dark"},
+                "logins": {"admin-old": "ok:seed-user-admin"},
+                "credentials": {"session-valid": "ok:seed-user-admin"},
+                "identity_links": {"legacy-subject": "ok:seed-user-legacy"},
+                "roles": ["seed-user-admin|admin|active||true"],
+                "manual_grants": ["unit|user|viewer"],
+                "workspace_access": ["user|workspace|viewer"],
+                "sso_providers": (
+                    ["legacy-oidc|/api/plugins/legacy-sso-plugin/webhooks/initiate"]
+                    if "legacy-plugin" in name else None
+                ),
+            },
+            "checkpoints": checkpoints,
+        }
+    return {
+        "fixture_revision": "upgrade-04-prior-1",
+        "prior_revision": prior,
+        "control_revision": control,
+        "candidate_revision": candidate,
+        "cells": cells,
+    }
+
+
+def refresh_events(include_extra=True):
+    package = RESULTS.REFRESH_PACKAGE
+    tests = sorted(RESULTS.refresh_required_tests(), key=lambda name: (name.count("/"), name))
+    events = [{"Action": "start", "Package": package}]
+    for test in tests:
+        events.extend(
+            [
+                {"Action": "run", "Package": package, "Test": test},
+                {"Action": "pass", "Package": package, "Test": test},
+            ]
+        )
+    if include_extra:
+        for test in (
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
+            "TestSSOUpgradeManifestPinsHistoricalRevision",
+            "TestSSOUpgradeManifestPinsHistoricalRevision/04",
+        ):
+            events.extend(
+                [
+                    {"Action": "run", "Package": package, "Test": test},
+                    {"Action": "pass", "Package": package, "Test": test},
+                ]
+            )
+    events.append({"Action": "pass", "Package": package})
+    return events
+
+
+def refresh_test_events(events, test):
+    return [
+        (index, event)
+        for index, event in enumerate(events)
+        if event.get("Package") == RESULTS.REFRESH_PACKAGE and event.get("Test") == test
+    ]
 
 
 def focused_events():
@@ -265,6 +406,109 @@ class SSOTestResultsTests(unittest.TestCase):
             path.unlink(missing_ok=True)
 
 
+    def test_order04_upgrade_report_requires_identity_and_migration_outcomes(self):
+        report = order04_upgrade_report()
+        path = Path(__file__).with_suffix(".order04.fixture.json")
+        try:
+            path.write_text(json.dumps(report), encoding="utf-8")
+            RESULTS.verify_upgrade_report(path, "04", "prior", "candidate")
+
+            def reject(mutate, pattern):
+                candidate = order04_upgrade_report()
+                mutate(candidate)
+                path.write_text(json.dumps(candidate), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, pattern):
+                    RESULTS.verify_upgrade_report(path, "04", "prior", "candidate")
+
+            cell = RESULTS.UPGRADE_CELLS[0]
+            reject(lambda r: r.__setitem__("control_revision", RESULTS.CONTROL_REVISION), "control")
+            reject(lambda r: r["cells"][cell]["checkpoints"].pop("auth-post-commit-retry-2"), "checkpoints =")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-before-commit"].__setitem__("match_baseline", True), "match_baseline")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-interrupt-before-commit"].__setitem__("schema_version", "candidate"), "schema_version")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade"]["details"].pop("auth_sso_schema_version"), "auth_sso_schema_version")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-before-commit"]["details"].pop("failure"), "failure")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-interrupt-retry-1"]["details"].__setitem__("outer_version", "candidate"), "outer_version")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-interrupt-before-commit"]["details"].__setitem__("sso_unit_grant_schema_version", "1"), "sso_unit_grant_schema_version")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["orgunit-post-commit-retry-1"]["details"].pop("duplicate_rows"), "duplicate_rows")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["auth-post-commit-retry-1"].__setitem__("probe_digest", ""), "probe_digest")
+        finally:
+            path.unlink(missing_ok=True)
+
+
+class RefreshResultsTests(unittest.TestCase):
+    def test_refresh_paths_pass_with_both_engines_and_optional_upgrade_controls(self):
+        results = refresh_events(include_extra=True)
+        RESULTS.verify_refresh(results)
+        RESULTS.verify_refresh(refresh_events(include_extra=False))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "refresh.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in results), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(0, RESULTS.main(["verify", "refresh", "--jsonl", str(path)]))
+            self.assertIn("refresh", output.getvalue())
+
+    def test_refresh_requires_every_named_case_and_engine(self):
+        required = RESULTS.refresh_required_tests()
+        for case in (
+            "TestSSORefresh/sqlite/replace/exact-replacement",
+            "TestSSORefresh/postgres/replace/exact-replacement",
+            "TestSSORefresh/postgres/rollback/lost-acknowledgement",
+            "TestSSORefresh/sqlite/deadline/idle-and-queued-socket",
+            "TestSSORefresh/postgres/tenant-delete-fence-04/interrupted-cleanup",
+            "TestSSORefresh/sqlite/binding-config-04/restart-and-reapproval",
+        ):
+            self.assertIn(case, required)
+        for case in required:
+            results = [event for event in refresh_events() if event.get("Test") != case]
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, "missing required"):
+                    RESULTS.verify_refresh(results)
+
+    def test_refresh_rejects_duplicate_skipped_failed_missing_package_and_unexpected(self):
+        case = "TestSSORefresh/sqlite/replace/exact-replacement"
+        results = refresh_events()
+        index, event = refresh_test_events(results, case)[-1]
+        results.insert(index + 1, dict(event))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            RESULTS.verify_refresh(results)
+
+        results = refresh_events()
+        _, event = refresh_test_events(results, case)[-1]
+        event["Action"] = "skip"
+        with self.assertRaisesRegex(ValueError, "skip"):
+            RESULTS.verify_refresh(results)
+
+        results = refresh_events()
+        _, event = refresh_test_events(results, case)[-1]
+        event["Action"] = "fail"
+        with self.assertRaisesRegex(ValueError, "fail"):
+            RESULTS.verify_refresh(results)
+
+        results = [
+            event
+            for event in refresh_events()
+            if not (event.get("Package") == RESULTS.REFRESH_PACKAGE and "Test" not in event and event.get("Action") == "pass")
+        ]
+        with self.assertRaisesRegex(ValueError, "package result"):
+            RESULTS.verify_refresh(results)
+
+        results = refresh_events()
+        results.append({"Action": "pass", "Package": RESULTS.REFRESH_PACKAGE, "Test": "TestUnexpected"})
+        with self.assertRaisesRegex(ValueError, "unexpected test names"):
+            RESULTS.verify_refresh(results)
+
+        results = refresh_events()
+        results.append({"Action": "pass", "Package": "example/unexpected"})
+        with self.assertRaisesRegex(ValueError, "unexpected packages"):
+            RESULTS.verify_refresh(results)
+
+        results = refresh_events()
+        results.append({"Action": "build-fail", "ImportPath": "github.com/kandev/kandev/internal/backendapp"})
+        with self.assertRaisesRegex(ValueError, "build"):
+            RESULTS.verify_refresh(results)
+
+
 class UnitGrantResultsTests(unittest.TestCase):
     orgunit = "github.com/kandev/kandev/internal/orgunit"
     backendapp = "github.com/kandev/kandev/internal/backendapp"
@@ -296,7 +540,12 @@ class UnitGrantResultsTests(unittest.TestCase):
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/access-result",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/grant-emptiness",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/unexpected-schema",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/valid",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/wrong-backfill",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",
             "TestSSOUpgradeManifestPinsHistoricalRevision/03",
+            "TestSSOUpgradeManifestPinsHistoricalRevision/04",
         ):
             self.assertIn(name, all_tests)
 

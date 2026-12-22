@@ -25,23 +25,40 @@ system_design:
 
 ## Summary
 
-Join auth and grant stores in one transaction. Verify the result before the next delivery.
+Commit a successful verified sign-in, its exact managed access and its session in one host transaction. Use that authority at HTTP and socket boundaries and preserve independent access through expiry, revocation and cleanup. Prove the changes on seeded v2 fixtures and populated unactivated installations.
 
 ## In scope
 
-- Consume order 03's `sso_unit_grants`, `sso_unit_link_authority` and `sso_unit_user_grant_generations` through the same auth writer transaction. Mutate link and user generations on revocation, enforce ordering and policy revision invalidation, record audit, expose freshness, and retire links safely. Enforce the shared eight-hour snapshot deadline on local, SSO, PAT and live socket paths independently of session lifetime. Keep writers isolated to seeded v2 tests pending activation.
+- Consume order 03's `sso_unit_grants`, `sso_unit_link_authority` and `sso_unit_user_grant_generations` through the same auth writer transaction. Keep account, link, mapped administrator, exact per-rule managed sources, generation, session and success audit in that commit. Keep manual and direct rows independent. Mutate link and user generations on revocation, expose freshness and enforce the shared eight-hour deadline on local, SSO, PAT and live socket paths.
 - Before enabling either managed-grant or rule-target writes, implement the durable tenant deletion fence in the [unit grant design](../../specs/auth/system-design/team-sso.md#unit-grant-projection-and-deletion). Store current rule targets as restricted references even when a rule grants access to nobody. Under the shared auth-to-organization-to-unit lock order, refuse referenced deletion before cleanup or record durable deletion intent. New writes check that intent in their writer transaction. Keep the intent through restart and cleanup retries.
 - Provide the scoped, audited cleanup through the existing fresh-local-operator controls for a selected rule, revoked link or retiring binding. Preserve unrelated and manual rows. A remaining reference keeps the actionable conflict. An authorized retry can proceed once the targeted references are cleared.
+- Implement the host fence for bound settings and vault writes in [binding-config-04](#binding-config-04). Keep configuration and write approval ordering in host code. Allow v2 only in isolated seeded fixtures for this order.
 
 ## Out of scope
 
-No background polling, directory sync or policy UI.
+Background polling, directory sync, UI implementation, adapter or SDK changes and activation belong outside this order. Order 05 owns `binding-coverage-05` and exact policy-group coverage approval. Order 06 integrates the packaged adapter after 05. Order 07 owns production activation.
 
 ## Acceptance
 
-- Exact managed set, member and manual viewer remain, stale login cannot restore access.
-- Before and after rows identical on failure except attempt and denial audit, no session emitted, retry commits once. Referenced deletion refuses before effects, and retry after scoped cleanup and interruption completes without duplicate effects or recreated references.
-- Expiry or revocation blocks stale admin and unit access across every credential. A protected write committed before a policy edit remains; no protected write relying on revoked authority commits after it. Manual access survives subject to account status. Re-enable cannot renew authority. Audit contains reason without secrets.
+- A fresh admitted login commits the exact managed set, success audit and session together. Complete-empty removes the selected managed sources. Denials, failed writes and stale attempts leave prior access and credentials intact. Existing manual and direct rows survive every outcome.
+- Expiry at eight hours, binding changes and user or link revocation remove managed authority at use. Protected writes and queued socket events respect the current revision, generations and deadline. Same-slot rotation and other bound writes require durable suspension first, with an explicit reapproval path after failure.
+- A referenced tenant or unit refuses deletion before cleanup. Scoped cleanup and interrupted deletion converge without recreating references. The unactivated SQLite and PostgreSQL install retains startup, settings, sessions, data and access through upgrade, restart, rollback and matched restore.
+
+## Implementation sequence
+
+1. Reconcile the [01–03 prerequisites](plan.md#prerequisite-for-order-04) on the reviewed base before production or permanent test changes. Keep the start dependency on 03.
+2. Extend the existing auth and orgunit schema owners with additive ordering and audit fields, current rule-target references and the tenant deletion marker in the organization owner. Validate schema per engine under the writer lock and commit each owned marker with its DDL. Capture the precise columns, defaults, keys and initial rows in the compatibility comparator. Keep the established auth mode and v1 session interpretation.
+3. Use `WithAuthMutation`, `LockSSOProviderBinding`, `commitSSOV2InTransaction` and the order 03 `SetUserGrantGenerationInTransaction` and `ReplaceLinkGrantsInTransaction` helpers. Allocate the start sequence before provider I/O and compare it with link and user watermarks when the subject is resolved. Recheck admission, target and deletion scope in the commit. Publish the cookie, cache invalidation and socket close only after commit. Audit new grants, revoked sources and stale or failed attempts using stable IDs and safe reason codes. A rollback of a successful path includes its success audit and invalidation events.
+4. Use one snapshot for mapped admin and unit authorization. Use credential resolution and existing workspace access checks on ordinary HTTP, bulk, assignment and event paths. Recheck managed-only writes in their owning DB transaction before commit. Extend the gateway's existing revocation and subscription checks to actual sends and idle deadlines. Close affected sockets and retain independent local/PAT policy for eligible accounts.
+5. Fence referenced target creation and tenant deletion under the same writer locks. Use the existing operator API and conditional revision to remove or retarget one rule, clear a specific revoked link's grant references, or retire the binding. Keep a remaining current rule as a conflict. After interruption, require the ordinary deletion authorization and same immutable tenant ID before resuming existing cleanup.
+
+### binding-config-04
+
+Recompute live identity in host config and runtime code from validated issuer, endpoint and client configuration, canonical redirect, scopes, group source/claim and confirmation, package and loaded generation, exact slot reference and current nonsecret revision metadata. Reject unreadable or mismatched approval at discovery, Start, Finish and the commit pin. Resolve the configured slot through the vault and prove same-slot writes advance its revision. Keep raw config and secret values out of audit and evidence.
+
+Inventory each actual writer before wiring the fence. Cover host `UpdateConfig`, config file save, secret store/rollback/removal, install replacement and uninstall prefix purge, and any host-managed rotation or restore that can address the slot. Check `pluginHost.SetSecret` and `DeleteSecret`, automation vault writes and generic secret mutation routes for namespace reachability. If a path can address the bound slot, require the same pre-write suspension, or prove that path is denied before effects. Reuse the host dispatch/configuration fence and the durable auth revision, with the dispatch fence acquired before the auth writer. Synchronize reapproval with the write or verified recovery, including separate database connections. Do not hold an auth SQL transaction during vault or adapter I/O.
+
+Commit suspension, revision advance and audit before touching config or the vault. If that commit fails, both config and vault retain their previous state. If any later write, compensation or plugin restart fails, the new revision stays suspended across process restart. An old Finish and managed snapshot remain invalid even if the settings bytes never changed or rollback restored them. Verify live state again before explicit operator reapproval. Carry the independent exact group-set approval to order 05 under AC-AUTH-SSO-005.1. The 05 tests cover set changes, stale starts and callbacks, reapproval and unchanged-set policy edits retaining coverage while revoking managed grants.
 
 ## Scenarios
 
@@ -49,38 +66,155 @@ No background polling, directory sync or policy UI.
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/auth/service_sso.go",
-    "apps/backend/internal/auth/service_sso_test.go",
-    "apps/backend/internal/auth/service_sso_controls.go",
-    "apps/backend/internal/auth/service_sso_v2.go",
-    "apps/backend/internal/auth/store/mutation.go",
+    ".github/scripts/sso-test-results.py",
+    ".github/scripts/sso_editor_clock_overlay.py",
+    ".github/scripts/sso_test_results_test.py",
+    ".github/workflows/sso-account-lifecycle-validation.yml",
+    "apps/backend/cmd/plugin-fixture/plugin.go",
+    "apps/backend/go.mod",
+    "apps/backend/go.sum",
+    "apps/backend/internal/auth/authn/identity.go",
+    "apps/backend/internal/auth/httpapi/sso.go",
     "apps/backend/internal/auth/httpapi/sso_controls.go",
-    "apps/backend/internal/org/controller.go",
-    "apps/backend/internal/org/service.go",
-    "apps/backend/internal/org/store.go",
-    "apps/backend/internal/orgunit/sso_grants.go",
-    "apps/backend/internal/orgunit/sso_grants_schema.go",
-    "apps/backend/internal/orgunit/store.go",
-    "apps/backend/internal/backendapp/auth.go",
-    "apps/backend/internal/backendapp/auth_plugin_bridge_test.go",
+    "apps/backend/internal/auth/httpmw/middleware.go",
     "apps/backend/internal/auth/service.go",
     "apps/backend/internal/auth/service_credentials.go",
-    "apps/backend/internal/orgunit/service.go",
+    "apps/backend/internal/auth/service_sso.go",
+    "apps/backend/internal/auth/service_sso_authority.go",
+    "apps/backend/internal/auth/service_sso_cleanup.go",
+    "apps/backend/internal/auth/service_sso_controls.go",
+    "apps/backend/internal/auth/service_sso_controls_test.go",
+    "apps/backend/internal/auth/service_sso_login_generation_test.go",
+    "apps/backend/internal/auth/service_sso_refresh.go",
+    "apps/backend/internal/auth/service_sso_test.go",
+    "apps/backend/internal/auth/service_sso_v2.go",
+    "apps/backend/internal/auth/service_sso_v2_test.go",
+    "apps/backend/internal/auth/service_users.go",
+    "apps/backend/internal/auth/store/account_mutation.go",
+    "apps/backend/internal/auth/store/mutation.go",
     "apps/backend/internal/auth/store/schema.go",
-    "apps/backend/cmd/plugin-fixture/plugin.go"
+    "apps/backend/internal/auth/store/session_tx.go",
+    "apps/backend/internal/auth/store/sso_attempts.go",
+    "apps/backend/internal/auth/store/sso_bindings.go",
+    "apps/backend/internal/auth/store/sso_links.go",
+    "apps/backend/internal/auth/store/sso_mode.go",
+    "apps/backend/internal/auth/store/sso_models.go",
+    "apps/backend/internal/auth/store/sso_refresh.go",
+    "apps/backend/internal/auth/store/sso_schema.go",
+    "apps/backend/internal/auth/store/store.go",
+    "apps/backend/internal/authz/maintainer_test.go",
+    "apps/backend/internal/authz/resolve.go",
+    "apps/backend/internal/authz/roles.go",
+    "apps/backend/internal/backendapp/auth.go",
+    "apps/backend/internal/backendapp/auth_plugin_bridge_test.go",
+    "apps/backend/internal/backendapp/gateway.go",
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/backendapp/main.go",
+    "apps/backend/internal/backendapp/org_secret_postgres_test.go",
+    "apps/backend/internal/backendapp/orgunits.go",
+    "apps/backend/internal/backendapp/services.go",
+    "apps/backend/internal/backendapp/sso_account_lifecycle_test.go",
+    "apps/backend/internal/backendapp/sso_plugin_adapter_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_access_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_binding_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_socket_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_tenant_fence_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_test.go",
+    "apps/backend/internal/backendapp/sso_test_database_test.go",
+    "apps/backend/internal/backendapp/sso_unit_grants_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_access_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_cells_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_harness_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_legacy_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order03_fullstartup_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order03_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_precommit_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_prior_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_snapshot_test.go",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-postgres.sql",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-sqlite.sql",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-03/manifest.json",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-04/manifest.json",
+    "apps/backend/internal/db/schema.go",
+    "apps/backend/internal/editors/store/sqlite.go",
+    "apps/backend/internal/gateway/websocket/access.go",
+    "apps/backend/internal/gateway/websocket/client.go",
+    "apps/backend/internal/gateway/websocket/dispatch_scope.go",
+    "apps/backend/internal/gateway/websocket/hub.go",
+    "apps/backend/internal/gateway/websocket/hub_access_revocation_test.go",
+    "apps/backend/internal/gateway/websocket/sso_revalidation_test.go",
+    "apps/backend/internal/org/controller.go",
+    "apps/backend/internal/org/deletion.go",
+    "apps/backend/internal/org/service.go",
+    "apps/backend/internal/org/store.go",
+    "apps/backend/internal/orgunit/controller.go",
+    "apps/backend/internal/orgunit/maintainer_test.go",
+    "apps/backend/internal/orgunit/models.go",
+    "apps/backend/internal/orgunit/service.go",
+    "apps/backend/internal/orgunit/sso_grants.go",
+    "apps/backend/internal/orgunit/sso_grants_checks.go",
+    "apps/backend/internal/orgunit/sso_grants_projection_test.go",
+    "apps/backend/internal/orgunit/sso_grants_schema.go",
+    "apps/backend/internal/orgunit/sso_grants_test.go",
+    "apps/backend/internal/orgunit/sso_rule_targets.go",
+    "apps/backend/internal/orgunit/store.go",
+    "apps/backend/internal/orgunit/store_test.go",
+    "apps/backend/internal/persistence/requiredstores/catalog.go",
+    "apps/backend/internal/persistence/storeconformance/adapters.go",
+    "apps/backend/internal/persistence/storeconformance/owner_actions.go",
+    "apps/backend/internal/persistence/storeconformance/testdata/upgrades/v0.93.0/manifest.json",
+    "apps/backend/internal/plugins/automation.go",
+    "apps/backend/internal/plugins/config.go",
+    "apps/backend/internal/plugins/config_test.go",
+    "apps/backend/internal/plugins/host.go",
+    "apps/backend/internal/plugins/service.go",
+    "apps/backend/internal/plugins/service_config.go",
+    "apps/backend/internal/plugins/service_install.go",
+    "apps/backend/internal/plugins/sso.go",
+    "apps/backend/internal/plugins/sso_fence.go",
+    "apps/backend/internal/plugins/sso_fence_test.go",
+    "apps/backend/internal/plugins/sso_v2_approval_test.go",
+    "apps/backend/internal/plugins/store/fs_store.go",
+    "apps/backend/internal/secrets/internal_plugin_test.go",
+    "apps/backend/internal/secrets/user_visible_store.go",
+    "apps/backend/internal/secrets/value_revisions.go",
+    "apps/backend/internal/task/repository/sqlite/base.go",
+    "apps/backend/internal/task/repository/sqlite/profile_secret_bindings_patch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_authority.go",
+    "apps/backend/internal/task/service/managed_write.go",
+    "apps/backend/internal/task/service/service_access.go",
+    "apps/backend/internal/task/service/service_members.go",
+    "apps/backend/internal/task/service/service_resources.go",
+    "apps/backend/internal/task/service/service_unit_reach.go"
   ],
   "scenarios": [
     {
       "id": "replace",
       "ac": [
-        "AC-AUTH-SSO-004.1"
+        "AC-AUTH-SSO-004.1",
+        "AC-AUTH-SSO-003.2"
       ],
       "owner": "04-refresh",
-      "setup": "domain-admitted mapped admin with manual viewer and two browsers",
-      "action": "repeat, remove admin, lower unit role, send complete empty, finish older login last",
-      "expected": "exact managed set, member and manual viewer remain, stale login cannot restore access",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh",
-      "surfaces": []
+      "setup": "Seed a domain-admitted account with mapped admin, overlapping group rules, manual viewer and direct collaborator grants, descendants and two browser identities.",
+      "action": "Log in twice, lower and remove selected rule matches, remove mapped admin, then submit complete empty. Finish a callback from another browser with an older start sequence. Connect an eligible local account separately and try an invalid unit target.",
+      "expected": "Exact per-rule managed rows match each committed snapshot. Effective access follows the remaining strongest source, both manual and direct rows match their original values, and stale Finish issues no session or new audit success. Connect records only the link. Invalid targets leave access intact.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/replace",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "standard",
+      "cadence": "integrated",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
     },
     {
       "id": "rollback",
@@ -88,58 +222,10 @@ No background polling, directory sync or policy UI.
         "AC-AUTH-SSO-004.1"
       ],
       "owner": "04-refresh",
-      "setup": "existing grants and mandatory team admission",
-      "action": "deny missing team, simulate incomplete claims, inject failure after delete and before session, retry",
-      "expected": "before and after rows identical on failure except attempt and denial audit, no session emitted, retry commits once",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh",
-      "surfaces": []
-    },
-    {
-      "id": "revoke",
-      "ac": [
-        "AC-AUTH-SSO-004.2"
-      ],
-      "owner": "04-refresh",
-      "setup": "old session, active subscription, PAT and local login",
-      "action": "remove group on admitted login, expire session, simulate outage then disable locally and inspect audit",
-      "expected": "removed data inaccessible by HTTP and socket, current PAT cannot exceed rights, disable blocks all, audit contains reason without secrets",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh",
-      "surfaces": []
-    },
-    {
-      "id": "deadline",
-      "ac": [
-        "AC-AUTH-SSO-004.3"
-      ],
-      "owner": "04-refresh",
-      "setup": "controlled clock, mapped admin and maintainer, manual viewer, local session, SSO session, PAT and open subscription",
-      "action": "deny admission, try incomplete groups and outage, use PAT and local login just before eight hours, then attempt admin update, workflow write and subscription delivery at and beyond deadline",
-      "expected": "no extension even during inactivity, stale admin and maintainer denied on every path, SSO expired, socket closed, manual viewer remains usable locally and via scoped PAT despite retained rows",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh",
-      "surfaces": []
-    },
-    {
-      "id": "invalidation",
-      "ac": [
-        "AC-AUTH-SSO-004.3"
-      ],
-      "owner": "04-refresh",
-      "setup": "fresh snapshots with independent manual grants, cached authority and pending callbacks for each case",
-      "action": "delete mapping, revoke one link, disable then re-enable binding and user separately, race a protected write against a policy edit, read cached authority after revocation and expiry, replay pending callbacks before fresh login",
-      "expected": "binding changes invalidate all its snapshots and cached authority, link action affects one, a write committed before a policy edit remains and no protected write relying on revoked authority commits after it, cache cannot outlive a revision, generation or deadline, old sockets and callbacks fail, re-enable restores no managed rights, disabled user credentials remain revoked, fresh admitted SSO alone can restore eligible rights",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh",
-      "surfaces": []
-    },
-    {
-      "id": "tenant-delete-fence-04",
-      "ac": [
-        "AC-AUTH-SSO-003.2"
-      ],
-      "owner": "04-refresh",
-      "setup": "Disposable SQLite and PostgreSQL host fixtures, independent writers, a tenant with a referenced unit, an expired or revoked grant, a current rule target with no grants, and independent manual and foreign-tenant rows.",
-      "action": "Race deletion preflight against grant and rule-target commits in both orders. Exercise the actionable scoped conflict. Clear a selected revoked link, then remove the remaining current target through the authorized API. Interrupt after durable deletion intent and during cleanup, resume with fresh connections, retry the same tenant deletion, and attempt a concurrent writer before and after the retry.",
-      "expected": "If a reference commits first, deletion leaves all affected tenant data intact and explains the blocker. Scoped cleanup preserves unrelated sources and manual rows. If deletion intent commits first, competing writes cannot recreate references. The intent survives interruption, retry completes cleanup without duplicate effects, and subsequent writes cannot attach to the deleted tenant. Foreign tenant data and access agree with the baseline.",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh/{sqlite,postgres}/tenant-delete-fence",
+      "setup": "Use an admitted sign-in with grants to remove, retained working sessions and a redacted audit reader. Include a separate case with mandatory group admission.",
+      "action": "Send missing, incomplete, malformed or unavailable claims and a complete set that fails admission. Inject failure after grant removal, during new session insert and during success audit. Retry with a fresh start and exercise loss of acknowledgement after commit.",
+      "expected": "Identity, access, browser generation, previous credentials and success audit are unchanged on failed commit. No new session cookie or close event leaves the host. A fresh attempt commits once. A lost acknowledgement neither duplicates a commit nor delivers an obsolete session.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/rollback",
       "surfaces": [],
       "phase": "implement",
       "blocking_gate": "implement",
@@ -147,8 +233,113 @@ No background polling, directory sync or policy UI.
       "risk": "high",
       "cadence": "early",
       "prerequisites": [
-        "authorized exact-head GitHub Actions validation",
-        "disposable SQLite and PostgreSQL services with independent writers"
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
+    },
+    {
+      "id": "revoke",
+      "ac": [
+        "AC-AUTH-SSO-004.2"
+      ],
+      "owner": "04-refresh",
+      "setup": "Use a managed admin and maintainer, a second link in another account, working password/SSO sessions, a scoped PAT, a subscription and a pending callback whose anonymous Start predates revocation.",
+      "action": "Reconcile a narrower admitted set, revoke a selected link, disable a user, re-enable, finish the held callback, and exercise disconnect and retirement with a sole-identity account.",
+      "expected": "The prior managed privileges disappear at HTTP and socket use. Link revocation preserves manual access and the unrelated link. Disable revokes sessions and tokens, re-enable restores only eligible manual rights, and the old callback cannot restore authority. Disconnection preserves rows owned by other sources and prevents reprovisioning a retired subject. Audit gives ordered outcomes without claims or secrets.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/revoke",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "standard",
+      "cadence": "integrated",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
+    },
+    {
+      "id": "deadline",
+      "ac": [
+        "AC-AUTH-SSO-004.3"
+      ],
+      "owner": "04-refresh",
+      "setup": "Set a host clock and a shared mapped-admin and unit snapshot with manual and direct overlap. Open password and SSO browser sessions, a scoped PAT and idle sockets.",
+      "action": "Verify before the eight-hour deadline, at equality and after it. Use a password login and PAT and simulate denied, incomplete and unavailable refresh. Queue an event across the deadline and leave a socket idle.",
+      "expected": "Only a fresh admitted login can extend authority. The captured verification time governs the boundary even when commit was delayed. The SSO-issued session is capped and the idle socket closes. Scoped local access falls back to eligible manual or direct rights. Queued and new managed-only frames or writes are denied.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/deadline",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "standard",
+      "cadence": "integrated",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
+    },
+    {
+      "id": "invalidation",
+      "ac": [
+        "AC-AUTH-SSO-004.3"
+      ],
+      "owner": "04-refresh",
+      "setup": "Seed a current binding revision, mapped authority, independent access, a held callback, protected HTTP and socket writes and an event queued for send.",
+      "action": "Delete a mapping or disable/re-enable the binding. Exercise link and user generation changes. Pause writes after the first permission check and order commits on both sides of revocation. Miss or delay a revocation notification, then sign in and open a fresh connection.",
+      "expected": "Only a write that commits first persists. Old revision or generation loses managed authority before protected commit and before queued delivery, even without the notification. A reconnect re-evaluates authority. Re-enable revives neither old snapshots nor disabled credentials. Fresh admitted SSO restores only current eligible rights and an old notification leaves its connection open.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/invalidation",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "high",
+      "cadence": "early",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
+    },
+    {
+      "id": "tenant-delete-fence-04",
+      "ac": [
+        "AC-AUTH-SSO-003.2"
+      ],
+      "owner": "04-refresh",
+      "setup": "Create disposable tenants and independent writers, an expired or revoked grant, a current rule target with no grants and independent manual and foreign-tenant rows.",
+      "action": "Race deletion against grant and rule-target writes in both orders. Exercise scoped operator cleanup and remaining-reference conflict. Interrupt after durable intent and during cleanup, resume with fresh connections and test consecutive deletions against the last-tenant check.",
+      "expected": "Committed references cause a redacted, actionable refusal before cleanup. Targeted cleanup preserves unrelated sources and manual grants. Committed intent survives interruption, fences new writes, and retry removes only the selected tenant once. Foreign access and the last surviving tenant remain intact.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/tenant-delete-fence-04",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "high",
+      "cadence": "early",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
+      ]
+    },
+    {
+      "id": "binding-config-04",
+      "ac": [
+        "AC-AUTH-SSO-004.3"
+      ],
+      "owner": "04-refresh",
+      "setup": "Seed an approved host binding, effective managed authority, local recovery, live settings and vault metadata, and a Finish held across its RPC/commit boundary.",
+      "action": "Change scope, group source/claim or confirmation, swap the bound ref, rotate the value in the same slot and exercise each reachable writer or denied path. Race the held Finish in both orders. Inject suspension, config, vault and runtime restart failures and attempt stale approval after restart.",
+      "expected": "Discovery, Start and Finish require matching live approval. Suspension, revision and audit precede the first write. Failure before suspension produces no writes and failure after it leaves the binding suspended across restart even with restored bytes. Old Finish cannot create a session after suspension and a prior commit loses managed authority on suspension. Fresh approval requires verified live inputs and independent local proof.",
+      "check": "apps/backend/internal/backendapp/sso_refresh_test.go#TestSSORefresh/{sqlite,postgres}/binding-config-04",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "high",
+      "cadence": "early",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18"
       ]
     },
     {
@@ -157,11 +348,21 @@ No background polling, directory sync or policy UI.
         "AC-AUTH-SSO-006.5"
       ],
       "owner": "04-refresh",
-      "setup": "isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes",
-      "action": "upgrade with unactivated reconciliation and reuse sessions, tokens and role checks, compare all compatibility gate checkpoints and restore backups",
-      "expected": "startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility",
-      "surfaces": []
+      "setup": "Use populated copies with a pinned #6041 historical executable, independently built reviewed main control, and the exact candidate. Include five supported auth/tenancy modes on SQLite and PostgreSQL, working and revoked credentials and existing data.",
+      "action": "Compare equal-startup prior and base-control snapshots, then upgrade, restart twice, exercise both sides of each applicable migration and retry twice, block unsupported opt-in and restore a matched backup to a fresh target. Run strict comparator and checker negatives.",
+      "expected": "Each cell preserves startup, setup, settings, prior and new login, identities, sessions, PATs, original schema and values, data and access. Only the exact reviewed additive deltas and expected version markers differ. Interrupted commits and restore match their expected snapshots. Missing or skipped cases, or unrelated schema/data changes, fail the gate.",
+      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility plus TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04 and verify upgrade --order 04",
+      "surfaces": [],
+      "phase": "implement",
+      "blocking_gate": "implement",
+      "verification_kind": "hosted",
+      "risk": "standard",
+      "cadence": "integrated",
+      "prerequisites": [
+        "parent-approved exact-head GitHub Actions validation",
+        "isolated SQLite and PostgreSQL on majors 16 and 18",
+        "pinned historical and independent control source, matching backup inputs and checked editor overlay"
+      ]
     }
   ]
 }
@@ -169,30 +370,60 @@ No background polling, directory sync or policy UI.
 
 ## Verification
 
-Run the complete [compatibility release gate](plan.md#compatibility-release-gate) for upgrade-04 before shipping. Keep redacted per-mode data and access comparisons, interruption and restore logs in Results. Any unavoidable incompatibility requires explicit maintainer review before proceeding.
+### Seeded v2 host scenarios
 
-Use the backend command below with an isolated test DSN. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
+The highest-risk outcome is a suspended binding, deleted rule or revoked link being restored by an earlier Finish, or serving a queued frame after losing authority. Pause both sides of each race with deterministic barriers, use independent DB connections and a controlled clock, and capture durable state and downstream behavior. Use the existing typed fake, login cookie handling, real request handlers and the WebSocket client. This order has no rendered layout changes. Exercise the nonvisual contract in the host integration fixture.
 
-- AC-AUTH-SSO-006.5 (upgrade-04) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade with unactivated reconciliation and reuse sessions, tokens and role checks, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
-- AC-AUTH-SSO-004.1 (replace) — Given domain-admitted mapped admin with manual viewer and two browsers, repeat, remove admin, lower unit role, send complete empty, finish older login last. Verify exact managed set, member and manual viewer remain, stale login cannot restore access.
-- AC-AUTH-SSO-004.1 (rollback) — Given existing grants and mandatory team admission, deny missing team, simulate incomplete claims, inject failure after delete and before session, retry. Verify before and after rows identical on failure except attempt and denial audit, no session emitted, retry commits once.
-- AC-AUTH-SSO-004.2 (revoke) — Given old session, active subscription, PAT and local login, remove group on admitted login, expire session, simulate outage then disable locally and inspect audit. Verify removed data inaccessible by HTTP and socket, current PAT cannot exceed rights, disable blocks all, audit contains reason without secrets.
-- AC-AUTH-SSO-004.3 (deadline) — Given controlled clock, mapped admin and maintainer, manual viewer, local session, SSO session, PAT and open subscription, deny admission, try incomplete groups and outage, use PAT and local login just before eight hours, then attempt admin update, workflow write and subscription delivery at and beyond deadline. Verify no extension even during inactivity, stale admin and maintainer denied on every path, SSO expired, socket closed, manual viewer remains usable locally and via scoped PAT despite retained rows.
-- AC-AUTH-SSO-004.3 (invalidation) — Given fresh snapshots with independent manual grants, cached authority and pending callbacks for each case, delete mapping, revoke one link, disable then re-enable binding and user separately, race a protected write against a policy edit, read cached authority after revocation and expiry, replay pending callbacks before fresh login. Verify binding changes invalidate all its snapshots and cached authority, link action affects one, a write committed before a policy edit remains and no protected write relying on revoked authority commits after it, cache cannot outlive a revision, generation or deadline, old sockets and callbacks fail, re-enable restores no managed rights, disabled user credentials remain revoked, fresh admitted SSO alone can restore eligible rights.
-- AC-AUTH-SSO-003.2 (tenant-delete-fence-04) — In both engines force each order of the writer and deletion race with separate connections. Compare row and access state for both outcomes. Require actionable refusal and scoped cleanup for the selected reference, including a current rule with zero grants. Interrupt and resume deletion after marking and during cleanup. Verify the durable fence, successful retry and unrelated tenant state independently. Require both named subtest passes before enabling writers.
+Use the named children below under `TestSSORefresh/{sqlite,postgres}/<scenario>`. The planned `refresh` checker pins each path beneath both engines, verifies one passing package terminal and exactly one run/pass per case, and fails on missing, duplicate, skipped or failed results. Retain the report for the first failure and the distinct retry.
 
-Use apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh. Record transaction snapshots, audit reason, old HTTP and PAT results and socket disconnect. Nonvisual boundary only. Run SQLite and isolated PostgreSQL subtests with testutil.OpenIsolatedPostgres. Confirm named tests ran on both, no skips.
+| Scenario | Required child cases | Retained evidence |
+|---|---|---|
+| `replace` | `exact-replacement`, `complete-empty-admitted`, `newest-across-browsers`, `connect-only`, `invalid-target` | Per-rule grant and manual/direct row digests, mapped role and effective role via list, ordinary request, assignment and event readback. |
+| `rollback` | `denied-or-incomplete`, `after-grant-delete`, `session-write`, `success-audit`, `lost-acknowledgement` | Before/after keyed data, browser generation, session/audit cardinality and header or notification outcomes. Preserve failed attempts. |
+| `revoke` | `admitted-loss`, `selected-link`, `disable-reenable`, `older-unresolved-subject`, `disconnect-retire` | Audit ordering, credential and socket outcomes, unaffected sources and subject tombstone readback. |
+| `deadline` | `verified-time-boundary`, `no-renewal-on-failure`, `idle-and-queued-socket` | Verified time, deadline and credential expiry, use before/at/after the boundary and actual queue delivery and close outcomes. |
+| `invalidation` | `binding-revision`, `user-and-link-generation`, `protected-write-orders`, `missed-notification`, `fresh-login` | Committed write readback and transaction order, cached authority changes and downstream denial. |
+| `tenant-delete-fence-04` | `reference-first`, `deletion-first`, `scoped-cleanup`, `interrupted-cleanup`, `last-tenant` | Conflict before effects for grant and zero-match rule references, durable intent and cleanup through retry, foreign tenant and manual row fingerprints. |
+| `binding-config-04` | `live-mismatch`, `same-slot`, `settings-and-vault-writers`, `finish-orders`, `write-failure`, `restart-and-reapproval` | Live and approved digests, binding revision before the first write, denied or serialized Finish, unaffected recovery and unrelated settings, retained suspension after compensation or restart. |
 
-From the repository root in authorized hosted CI after implementation. Add all new and changed inputs before collecting evidence.
+### Populated upgrade and recovery
+
+Run the complete [compatibility release gate](plan.md#compatibility-release-gate). Extend `TestSSOUpgradeCompatibility` and the existing result checker with a separate 04 profile and manifest. Pin the proposed historical build to #6041 `d644dac4783aa387ff09727083d3bda8cbc083aa` and the separately built control to reviewed main `ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6`. Record source, fixture and binary digests. Review any later control pin and its exact allowed delta before running. Keep the 01, 02 and 03 historical executables, controls, strict comparisons and failed attempts intact.
+
+Use independent historical, control and candidate binaries. Carry the exact, source-checked editor clock overlay forward, and build any test-only comparison overlay into all participating runners where required. Seed and capture with the historical binary. Compare identical startup counts from historical to control, then control to candidate. Check table and index definitions, key/row counts, keyed values, exact defaults and files before probes, and allow only individually named startup effects with proof. Freeze order 04's exact empty reference and deletion-marker tables, ordering and suspension fields, audit fields, indexes and version markers in the reviewed comparator. Check every original column, row and file. Exercise negative controls for an unexpected table, changed original data or files, wrong default, populated new table or missing index and marker. Preserve the exact differences classified by the prior profiles.
+
+In each PostgreSQL 16 and 18 job cover SQLite and that major for all five modes: auth off without tenancy, local with tenancy off and on, and legacy plugin login with tenancy off and on. Populate working and revoked credentials, disabled and suspended accounts or tenants, legacy and local links, manual roles, memberships and direct grants, owned/personal/shared/foreign workspaces and application data. Include settings, keys and installed plugin bytes. On ordinary boot and two restarts verify readiness and setup, actual existing and new password/v1 sign-ins, old cookie and PAT outcomes, and allowed and denied workspace reads and writes. Unactivated fixtures preserve the live auth default and browser generations even with staged v2 settings.
+
+With fresh targets, interrupt each new migration before commit and after commit before the outer startup version acknowledgement. Retry each twice. Record the migration-owned marker, exact rollback, post-commit shape, outer marker and zero duplicate effects independently. Probe an unsupported opt-in while legacy remains usable. Restore the matched pre-upgrade database, config, keys and plugin files into an empty isolated target and repeat startup and access with the corresponding prior binary. Preserve both the failure and the repaired attempt. Any in-place downgrade or live rollout is outside this order.
+
+### Hosted commands and evidence
+
+Extend the read-only `SSO Account Lifecycle Validation` workflow with `04 / PostgreSQL 16` and `04 / PostgreSQL 18` after prerequisite clearance. Review the workflow definition, candidate checkout, path filters, toolchain, runner and evidence schema before authorization. Use the existing `main` PR filter or an approved exact-ref manual run. Keep serial Go commands inside each job and reuse the workflow's isolated fixtures. Depend on normal CI for broad backend coverage where the actual jobs match. Run the required SQL guard and conformance check once on the final approved inputs with PostgreSQL enabled. Persist sanitized JSONL, reports, both pins, workflow and checkout IDs, database versions, exit statuses and member hashes for failed attempts as well as passes. Check the test roots and cases, report checkpoints and hashes before accepting success.
+
+From the repository root in approved hosted CI. The 04 profile prepares the isolated DSN, historical/control sources, editor overlay and private evidence directory. Add every new or changed input before collecting receipts.
 
 ```bash
-set -e
-test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
-export KANDEV_TEST_POSTGRES_DSN
-make -C apps/backend test
+set -euo pipefail
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+test "$KANDEV_SSO_UPGRADE_ORDER" = "04"
+test "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" = "d644dac4783aa387ff09727083d3bda8cbc083aa"
+test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+test -d "$SSO_EVIDENCE_DIR"
+test -n "$KANDEV_SSO_UPGRADE_REPORT"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+  -run '^(TestSSORefresh|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
+  ./internal/backendapp) > "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
+python3 .github/scripts/sso-test-results.py verify refresh --jsonl "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" \
+  -timeout 120m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-04.jsonl"
+python3 .github/scripts/sso-test-results.py verify upgrade --order 04 \
+  --jsonl "$SSO_EVIDENCE_DIR/upgrade-04.jsonl" --report "$KANDEV_SSO_UPGRADE_REPORT" \
+  --prior "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" --candidate "$(git rev-parse HEAD)"
+python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-04.log" 2>&1
+python3 .github/scripts/sso_editor_clock_overlay_test.py
 (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
-(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
-(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^(TestSSORefresh|TestSSOUpgradeCompatibility)$' ./internal/backendapp)
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -200,28 +431,19 @@ git diff --check
 
 ## Files likely touched
 
-- Host compatibility evidence — apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
-
-- apps/backend/internal/orgunit/service.go
-- apps/backend/internal/auth/service_credentials.go
-- apps/backend/internal/auth/service_sso.go
-- apps/backend/internal/auth/service_sso_controls.go and the existing operator API
-- apps/backend/internal/auth/service_sso_test.go
-- apps/backend/internal/org/{service,store,controller}.go
-- apps/backend/internal/orgunit/store.go
-- Order 03 orgunit transaction helpers for the link snapshot, generation and grants
-- apps/backend/internal/backendapp/auth.go
-- apps/backend/internal/backendapp/auth_plugin_bridge_test.go
-- apps/backend/internal/auth/service.go
-- Test target — apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
+- Login, revocation and cleanup in `apps/backend/internal/auth/{service_sso_v2,service_sso_controls,service_credentials,service_users}.go`, `auth/httpapi/sso_controls.go` and the existing auth store schema and mutation helpers.
+- Rules, provenance and deletion in `apps/backend/internal/orgunit/{sso_grants,sso_grants_schema,store}.go` and `apps/backend/internal/org/{service,store,controller}.go`.
+- Live provider approval in `apps/backend/internal/backendapp/auth.go` and the existing host config, secret and dispatch paths listed in [binding-config-04](#binding-config-04).
+- Credential and subscription enforcement in `apps/backend/internal/gateway/websocket/{access,client,dispatch_scope,hub}.go` and existing authorization consumers.
+- Integration and strict matrix verification in `apps/backend/internal/backendapp/sso_refresh_test.go`, `sso_upgrade_order04_test.go`, the shared runner and comparison tests, and `testdata/team-sso/upgrade-04/manifest.json`. Extend the 04 workflow job and checker profiles and the required store conformance fixtures.
 
 ## Dependencies
 
-[03-unit-sources](task-03-unit-sources.md) supplies the schema, use-time projections and pre-effect deletion guards. The writer and cleanup changes depend on that accepted contract and verification.
+[03-unit-sources](task-03-unit-sources.md) supplies the schema, use-time projections and pre-effect deletion guards. The writer and cleanup changes require that contract and the approved 01–03 refresh. Parent review and execution clearance are pending. Keep existing Results and statuses through Analysis. The plan gate remains blocked while inherited receipts are stale.
 
 ## Risks
 
-An expired mapped admin can retain a privileged socket. Advance a controlled clock and attempt a privileged action and subscription delivery. Deletion commits before replacement. Inject a session insert failure after grant removal. Record transaction snapshots, audit reason, old HTTP and PAT results and socket disconnect.
+An in-flight Finish can commit with obsolete authority if the ordering check and the grant/session transaction are separated. A same-slot secret rotation can leave the settings digest unchanged. Force both commit orders and inspect the persisted revision, old access and next protected operation. A tenant cleanup race can leave destructive side effects before the reference conflict. Exercise both winners and restart from durable deletion intent. A successful upgrade comparison can hide drift if allowed changes are broad. Require explicit schema and row expectations and negative controls.
 
 ## Parallelism
 
@@ -230,6 +452,10 @@ sequential
 ## Inputs
 
 [Requirements](../../specs/auth/requirements/team-sso.md), [design](../../specs/auth/system-design/team-sso.md) and the source and test patterns above.
+
+## Contributor input
+
+Reviewed Clément Fiere's (@Fclem) closed, unmerged draft at `6937a1e9dedd2dd761d44384065a6b064a4b0773`. Reuse the selective reserved-callback barrier and cookie readback pattern from `sso_pins_test.go`, and the two-engine rollback checkpoints from `sso_repin_rollback_test.go`. The latter keeps the original approval when the approval transaction itself aborts. Apply that check before durable suspension. The separate post-suspension vault failure case keeps the new revision suspended. Use the established typed RPC, auth mutation and unit provenance already in main. Carry author credit for adapted tests or logic in any eventual contribution, preserve original authorship for verbatim commits, and link back to the draft and maintainer commitment. [Draft #5934](https://github.com/kdlbs/kandev/pull/5934), [Maintainer integration commitment](https://github.com/kdlbs/kandev/pull/5934#issuecomment-7750340277)
 
 ## Results
 

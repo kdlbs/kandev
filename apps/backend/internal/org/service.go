@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/ctxmutex"
@@ -63,6 +65,12 @@ type UnitDeleter interface {
 // organization before its cleanup starts.
 type UnitReferenceChecker interface {
 	HasOrgManagedReferences(ctx context.Context, orgID string) (bool, error)
+}
+
+// UnitReferenceCheckerTx rechecks references inside the deletion transaction
+// under the shared auth-to-unit lock order.
+type UnitReferenceCheckerTx interface {
+	HasOrgManagedReferencesInTransaction(ctx context.Context, tx *sqlx.Tx, orgID string) (bool, error)
 }
 
 // FirstAdminCreator provisions an organization's first administrator. An
@@ -281,35 +289,52 @@ func (s *Service) Rename(ctx context.Context, id, name string) (*Org, error) {
 }
 
 // Delete removes an organization and all of its data. It requires the caller
-// to type the slug, refuses the last remaining organization, and removes the
-// org row last so a failure part-way leaves the org still identifiable.
+// to type the slug, refuses the last remaining organization, commits durable
+// deletion intent after a reference recheck, runs idempotent cleanup, and
+// removes the marker and org row in the same final transaction.
 func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	if err := s.lifecycleMu.LockContext(ctx); err != nil {
 		return err
 	}
 	defer s.lifecycleMu.Unlock()
-	org, err := s.store.Get(ctx, id)
-	if err != nil {
+	if _, err := s.store.Get(ctx, id); err != nil {
 		return err
 	}
-	if confirmSlug != org.Slug {
-		return ErrSlugMismatch
-	}
-	count, err := s.store.Count(ctx)
-	if err != nil {
-		return err
-	}
-	if count <= 1 {
-		return ErrCannotDeleteLast
-	}
-	if checker, ok := s.units.(UnitReferenceChecker); ok {
-		referenced, err := checker.HasOrgManagedReferences(ctx, id)
+	err := s.store.WithTx(ctx, func(tx *sqlx.Tx) error {
+		if err := LockTenantMutation(ctx, tx); err != nil {
+			return err
+		}
+		org, err := s.store.GetTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if confirmSlug != org.Slug {
+			return ErrSlugMismatch
+		}
+		marked, err := s.store.HasDeletionIntentTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !marked {
+			count, err := s.store.CountActiveTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if count <= 1 {
+				return ErrCannotDeleteLast
+			}
+		}
+		referenced, err := s.orgHasManagedReferences(ctx, tx, id)
 		if err != nil {
 			return fmt.Errorf("check organization unit references: %w", err)
 		}
 		if referenced {
 			return ErrManagedReferences
 		}
+		return s.store.InsertDeletionIntentTx(ctx, tx, id, time.Now().UTC())
+	})
+	if err != nil {
+		return err
 	}
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)
@@ -330,11 +355,52 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 			return fmt.Errorf("delete organization units: %w", err)
 		}
 	}
-	if err := s.store.Delete(ctx, id); err != nil {
+	if _, err := s.store.Get(ctx, id); errors.Is(err, ErrOrgNotFound) {
+		return s.store.WithTx(ctx, func(tx *sqlx.Tx) error {
+			return s.store.DeleteDeletionIntentTx(ctx, tx, id)
+		})
+	} else if err != nil {
 		return err
 	}
-	s.log.Info("organization deleted", zap.String("org_id", id), zap.String("slug", org.Slug))
-	return nil
+	return s.store.WithTx(ctx, func(tx *sqlx.Tx) error {
+		if err := LockTenantMutation(ctx, tx); err != nil {
+			return err
+		}
+		current, err := s.store.GetTx(ctx, tx, id)
+		if errors.Is(err, ErrOrgNotFound) {
+			return s.store.DeleteDeletionIntentTx(ctx, tx, id)
+		}
+		if err != nil {
+			return err
+		}
+		if confirmSlug != current.Slug {
+			return ErrSlugMismatch
+		}
+		referenced, err := s.orgHasManagedReferences(ctx, tx, id)
+		if err != nil {
+			return fmt.Errorf("recheck organization unit references: %w", err)
+		}
+		if referenced {
+			return ErrManagedReferences
+		}
+		if err := s.store.DeleteDeletionIntentTx(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.store.DeleteTx(ctx, tx, id); err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
+func (s *Service) orgHasManagedReferences(ctx context.Context, tx *sqlx.Tx, orgID string) (bool, error) {
+	if checker, ok := s.units.(UnitReferenceCheckerTx); ok {
+		return checker.HasOrgManagedReferencesInTransaction(ctx, tx, orgID)
+	}
+	if checker, ok := s.units.(UnitReferenceChecker); ok {
+		return checker.HasOrgManagedReferences(ctx, orgID)
+	}
+	return false, nil
 }
 
 // ClaimSetupAdmin places the account created by the authentication setup

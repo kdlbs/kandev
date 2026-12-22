@@ -53,6 +53,11 @@ func (s *Store) initSchema() error {
 			updated_at %s NOT NULL
 		)`, timestamp, timestamp),
 		`CREATE INDEX IF NOT EXISTS idx_orgs_status ON orgs(status)`,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS org_deletions (
+			org_id TEXT PRIMARY KEY,
+			started_at %s NOT NULL,
+			updated_at %s NOT NULL
+		)`, timestamp, timestamp),
 	}
 	for _, stmt := range statements {
 		if _, err := s.db.Exec(stmt); err != nil {

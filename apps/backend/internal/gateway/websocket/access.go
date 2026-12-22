@@ -72,6 +72,10 @@ type AuthPolicy struct {
 	// task_id as optional. Kept off SubscriptionAccessPolicy because there is
 	// no environment subscription topic; this is dispatch-only.
 	ActionEnvironment func(ctx context.Context, taskEnvironmentID string) error
+	// Revalidate rechecks a live connection credential before dispatch,
+	// queued delivery, actual send and at the managed deadline. Returning false
+	// closes the connection without delivering the pending frame.
+	Revalidate func(ctx context.Context, identity authn.Identity) (authn.Identity, bool)
 }
 
 // SetAuthPolicy installs the auth hooks. Call during startup wiring, before

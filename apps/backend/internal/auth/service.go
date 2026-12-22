@@ -134,6 +134,11 @@ type Service struct {
 	// externalWorkspaceAccess validates external agent token issuance and
 	// computes account-list status without coupling Auth to Tasks.
 	externalWorkspaceAccess *ExternalWorkspaceAccess
+
+	now                func() time.Time
+	ssoLiveConfig      func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision string, err error)
+	ssoConfigFence     func(context.Context, string, func() error) error
+	revocationNotifier func(context.Context, string)
 }
 
 // ExternalWorkspaceAccess adapts the task service to the external token
@@ -172,6 +177,66 @@ func (s *Service) SetSSOTenantGuard(guard func(context.Context, *sqlx.Tx, string
 }
 
 func (s *Service) SetSSOV2Adapter(adapter SSOV2Adapter) { s.ssoAdapter = adapter }
+
+// SetNow installs the trusted UTC host clock used by SSO ordering, expiry and
+// audit decisions. Production defaults to time.Now.
+func (s *Service) SetNow(now func() time.Time) {
+	if now == nil {
+		now = time.Now
+	}
+	s.now = now
+}
+
+func (s *Service) nowTime() time.Time {
+	if s.now != nil {
+		return s.now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// SetSSOBindingLiveConfig installs the host readback that computes the live
+// bound configuration digest and secret slot revision for approval checks.
+func (s *Service) SetSSOBindingLiveConfig(
+	live func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision string, err error),
+) {
+	s.ssoLiveConfig = live
+}
+
+// SetSSOBindingConfigFence installs the host configuration/dispatch fence used
+// around reapproval and recovery so live readback and the auth revision commit
+// are serialized with plugin config, install and uninstall writes.
+func (s *Service) SetSSOBindingConfigFence(
+	fence func(ctx context.Context, pluginID string, apply func() error) error,
+) {
+	s.ssoConfigFence = fence
+}
+
+func (s *Service) withSSOBindingConfigFence(ctx context.Context, pluginID string, apply func() error) error {
+	if s.ssoConfigFence == nil {
+		return apply()
+	}
+	return s.ssoConfigFence(ctx, pluginID, apply)
+}
+
+// SetRevocationNotifier installs the post-commit notification hook for
+// revalidating or closing live sockets after authority changes.
+func (s *Service) SetRevocationNotifier(notify func(context.Context, string)) {
+	s.revocationNotifier = notify
+}
+
+func (s *Service) notifyRevocation(ctx context.Context, userIDs ...string) {
+	if s.revocationNotifier == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, userID := range userIDs {
+		if userID == "" || seen[userID] {
+			continue
+		}
+		seen[userID] = true
+		s.revocationNotifier(ctx, userID)
+	}
+}
 
 // NewService constructs the service and computes the initial mode.
 func NewService(ctx context.Context, deps Deps) (*Service, error) {

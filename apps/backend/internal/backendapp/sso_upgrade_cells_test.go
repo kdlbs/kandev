@@ -149,6 +149,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		h.runSSOOrder03UpgradeCell(t, cell)
 		return
 	}
+	if h.order == "04" {
+		h.runSSOOrder04UpgradeCell(t, cell)
+		return
+	}
 	ctx := t.Context()
 
 	baselineTarget := newSSOUpgradeTarget(t, cell.Engine)
@@ -196,6 +200,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		}
 		if hasOrder03Schema {
 			addedTables = ssoOrder03AddedTablesWithBase(addedTables)
+			addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
 		}
 		if err := compareSSOUpgradeSnapshots(adjustedExpected, snapshot, expectedVersion, version,
 			addedTables, addedColumns, allowedExtra); err != nil {

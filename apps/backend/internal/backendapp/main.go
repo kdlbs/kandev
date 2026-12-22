@@ -1349,6 +1349,11 @@ func startGatewayAndServe(
 	// broadcast routing. Must be installed before SetupRoutes runs in
 	// buildHTTPServer.
 	gateway.SetAuthPolicy(gatewayAuthPolicy(services.Auth, services.Task, repos.Task, repos.Office))
+	if services.Auth != nil {
+		services.Auth.SetRevocationNotifier(func(_ context.Context, userID string) {
+			gateway.Hub.RevalidateUser(userID)
+		})
+	}
 
 	waitForAgentctlControlHealthy(ctx, cfg, log)
 

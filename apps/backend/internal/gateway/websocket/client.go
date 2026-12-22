@@ -119,12 +119,39 @@ func NewClient(id string, identity authn.Identity, conn *websocket.Conn, hub *Hu
 // identity and server-assigned connection ID. The latter is used by
 // connection-bound queue edit leases and never comes from the request payload.
 func (c *Client) dispatchContext() context.Context {
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	return c.dispatchContextFor(identity)
+}
+
+func (c *Client) dispatchContextFor(identity authn.Identity) context.Context {
 	ctx := c.hub.DispatchContext()
 	ctx = ws.WithConnectionID(ctx, c.ID)
-	if c.identity.UserID != "" {
-		ctx = authn.WithIdentity(ctx, c.identity)
+	if identity.UserID != "" {
+		ctx = authn.WithIdentity(ctx, identity)
 	}
 	return ctx
+}
+
+// revalidateIdentity refreshes the live credential and managed deadline for
+// this connection before dispatch or delivery. A revoked or expired credential
+// returns false and the caller closes the socket without writing the frame.
+func (c *Client) revalidateIdentity() bool {
+	if c.hub == nil || c.hub.authPolicy.Revalidate == nil {
+		return true
+	}
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	updated, ok := c.hub.authPolicy.Revalidate(c.dispatchContextFor(identity), identity)
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	c.identity = updated
+	c.mu.Unlock()
+	return true
 }
 
 // ReadPump pumps messages from the WebSocket connection to the hub.
@@ -196,6 +223,10 @@ func (c *Client) handleMessageWithTrace(msg *ws.Message, traceID uint64, started
 // Session membership changes follow socket order. Snapshot loading does not
 // hold up subsequent membership changes or independent requests.
 func (c *Client) handleSessionMembershipMessage(msg *ws.Message) bool {
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return true
+	}
 	switch msg.Action {
 	case ws.ActionSessionSubscribe:
 		if sessionID, joined := c.registerSessionSubscription(msg); joined {
@@ -218,6 +249,10 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	c.logger.Debug("Received message",
 		zap.String("action", msg.Action),
 		zap.String("id", msg.ID))
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return
+	}
 
 	if strings.HasPrefix(msg.Action, "mcp.") {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeForbidden,
@@ -955,8 +990,12 @@ func (c *Client) closeSendLocked() {
 // WritePump pumps messages from the hub to the WebSocket connection
 func (c *Client) WritePump() {
 	ticker := time.NewTicker(pingPeriod)
+	var managedTimer *time.Timer
 	defer func() {
 		ticker.Stop()
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
 		if err := c.conn.Close(); err != nil {
 			c.logger.Debug("failed to close websocket connection", zap.Error(err))
 		}
@@ -965,8 +1004,34 @@ func (c *Client) WritePump() {
 	controlCh := c.controlSend
 	semanticCh := c.send
 	semanticSinceReplaceable := 0
+	authValid := func() bool {
+		return c.revalidateIdentity()
+	}
+	deadlineCh := func() (<-chan time.Time, *time.Timer) {
+		c.mu.RLock()
+		until := c.identity.ManagedUntil
+		c.mu.RUnlock()
+		if until.IsZero() {
+			return nil, nil
+		}
+		delay := time.Until(until)
+		if delay < 0 {
+			delay = 0
+		}
+		timer := time.NewTimer(delay)
+		return timer.C, timer
+	}
+	managedCh, managedTimer := deadlineCh()
+	stopManaged := func() {
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
+	}
 
 	writeMessage := func(frame outboundNotification) bool {
+		if !authValid() {
+			return false
+		}
 		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
@@ -1095,6 +1160,12 @@ func (c *Client) WritePump() {
 				return
 			}
 		case <-wakeCh:
+		case <-managedCh:
+			if !authValid() {
+				return
+			}
+			stopManaged()
+			managedCh, managedTimer = deadlineCh()
 		case <-ticker.C:
 			if !writePing() {
 				return

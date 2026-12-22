@@ -25,6 +25,9 @@ var unitGrantChecks = map[string][]unitGrantCheck{
 		{Column: "scope_kind", Values: []string{"instance", "organization"}},
 		{Column: "role", Values: []string{"viewer", "collaborator", "maintainer"}},
 	},
+	"sso_unit_rule_targets": {
+		{Column: "scope_kind", Values: []string{"instance", "organization"}},
+	},
 }
 
 var (

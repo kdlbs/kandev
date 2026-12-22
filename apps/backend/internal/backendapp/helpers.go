@@ -38,6 +38,7 @@ import (
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/clarification"
@@ -2362,6 +2363,27 @@ func registerSecondaryRoutes(
 			p.authSvc.SetSSOV2Adapter(pluginSSOV2Adapter{plugins: p.services.Plugins})
 			p.services.Plugins.SetSSOV2BindingCheck(func(ctx context.Context, binding plugins.SSOV2Binding) bool {
 				return p.authSvc.SSOV2BindingCurrent(ctx, authBindingFromPlugin(binding))
+			})
+			p.services.Plugins.SetSSOBindingWriteFence(
+				p.authSvc.SuspendSSOBindingsForPluginWrite,
+				p.authSvc.CompleteSSOBindingPluginWrite,
+			)
+			p.services.Plugins.SetSSOBindingSecretWriteFence(p.authSvc.SuspendSSOBindingsForPluginSecretWrite)
+			p.authSvc.SetSSOBindingConfigFence(p.services.Plugins.WithSSOBindingConfigFence)
+			p.authSvc.SetSSOBindingLiveConfig(func(ctx context.Context, binding authstore.SSOProviderBinding) (string, string, error) {
+				digest, err := p.services.Plugins.SSOConfigDigest(binding.PluginID)
+				if err != nil {
+					return "", "", err
+				}
+				slotRevision := secrets.MissingValueRevision
+				if reader, ok := p.secretStore.(secrets.ValueRevisionReader); ok && binding.ClientSecretRef != "" {
+					revisions, err := reader.ValueRevisions(ctx, []string{binding.ClientSecretRef})
+					if err != nil {
+						return "", "", err
+					}
+					slotRevision = revisions[binding.ClientSecretRef]
+				}
+				return digest, slotRevision, nil
 			})
 		}
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)

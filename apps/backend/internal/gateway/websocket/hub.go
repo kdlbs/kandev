@@ -682,6 +682,31 @@ func (h *Hub) partitionAuthorized(
 	return allowed, denied
 }
 
+// RevalidateUser rechecks every live connection owned by userID after an
+// authority change or delayed revocation notification. Connections whose
+// refreshed authority remains current stay open.
+func (h *Hub) RevalidateUser(userID string) {
+	if userID == "" || h.authPolicy.Revalidate == nil {
+		return
+	}
+	h.mu.RLock()
+	clients := make([]*Client, 0)
+	for client := range h.clients {
+		client.mu.RLock()
+		matches := client.identity.UserID == userID
+		client.mu.RUnlock()
+		if matches {
+			clients = append(clients, client)
+		}
+	}
+	h.mu.RUnlock()
+	for _, client := range clients {
+		if !client.revalidateIdentity() {
+			client.closeSend()
+		}
+	}
+}
+
 // BroadcastToUser sends a notification to clients subscribed to a specific user
 func (h *Hub) BroadcastToUser(userID string, msg *ws.Message) bool {
 	data, err := json.Marshal(msg)
