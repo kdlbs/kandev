@@ -1,0 +1,291 @@
+---
+id: "01-route-sprites-add"
+specification_version: 1
+title: "Route Sprites Add to the full form"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-EXECUTORS-PROFILE-EDITOR-001
+system_design:
+  - ../../specs/executors/system-design/profile-editor.md
+acceptance_criteria:
+  - AC-EXECUTORS-PROFILE-EDITOR-001.2
+  - AC-EXECUTORS-PROFILE-EDITOR-001.7
+  - AC-EXECUTORS-PROFILE-EDITOR-001.18
+---
+
+# Route Sprites Add to the full form
+
+## Summary
+
+The name dialog omits the required token reference. Use the existing hub
+creation route for Add on the built-in Sprites executor.
+
+## In scope
+
+Start in `executor-profiles-card.test.tsx`. Render the actual seeded ID
+`exec-sprites` with type `sprites` and `is_system: false`. Activate Add and
+observe "Add opens the built-in Sprites creation form" fail because the
+router never receives the destination. Then branch in the card's onCreate
+callback on both ID and type. Use `router.push` through the normal navigation
+guard and return before setting dialog state. Retain the existing fallback.
+Update the public setup steps to name API Key > Secret and Save changes.
+
+## Out of scope
+
+Backend, secret storage, Fly requests, other executor flows and generic
+error handling. Use synthetic secrets only.
+
+## Acceptance
+
+- Clicking, pressing Enter or tapping Add on the built-in card opens the hub form without creating a profile or opening the name dialog.
+- Save requires a selected secret. A failed write retains both inputs for retry.
+- Success opens the created editor. Reload shows the correct binding and existing sibling.
+
+## ASCII UI preview
+
+UI-01 covers the built-in Sprites.dev Profiles > Add action on both layouts
+(AC-EXECUTORS-PROFILE-EDITOR-001.2, .7, .18).
+
+```text
+Before   Add -> New Profile   [Name] [Create Profile]
+                profile not created
+
+After    Add -> New Sprites.dev Profile
+                Name     [SpritesV2       ]
+                API Key
+                  Secret [None           v]
+                Sprites API key is required.
+                [Save changes disabled]
+
+Selected        Secret [Sprites 2       v]
+                [Test Connection]   [Save changes]
+Saved    -> SpritesV2 editor
+```
+
+Required structure is direct navigation to the existing form, secret selection
+before save, and the saved editor. Spacing and example names are illustrative.
+The long form merits a full page on phones, like the direct navigation in
+`kanban-with-preview.tsx`. Settings owns vertical scrolling in the dynamic
+viewport. Keep the shared floating save action clear of the safe area,
+44px phone targets, and no horizontal page scroll. Phone shows Save.
+A failed save keeps the draft and error on the form for retry.
+
+See the [full plan](plan.md#ascii-ui-preview).
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/settings/executor-profiles-card.tsx",
+    "apps/web/components/settings/executor-profiles-card.test.tsx",
+    "apps/web/components/settings/executor-profiles-card-refresh.test.tsx",
+    "apps/web/components/settings/executor-profile-dialog.tsx",
+    "apps/web/app/settings/executor/[id]/page.tsx",
+    "apps/web/app/settings/executors/new/[type]/page.tsx",
+    "apps/web/app/settings/executors/new/[type]/executor-types.ts",
+    "apps/web/components/settings/profile-edit/sprites-api-key-card.tsx",
+    "apps/web/components/settings/profile-edit/inline-secret-select.tsx",
+    "apps/web/src/settings-routes.tsx",
+    "apps/web/lib/api/domains/executor-api.ts",
+    "apps/web/e2e/fixtures/test-base.ts",
+    "apps/web/e2e/helpers/api-client.ts",
+    "apps/web/e2e/helpers/causal-waits.ts",
+    "apps/web/e2e/tests/settings/executor-profile-routing.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-executor-profile-routing.spec.ts",
+    "apps/web/e2e/tests/settings/sprites-profile-creation.ts",
+    "apps/backend/internal/task/service/service_resources.go",
+    "docs/public/executors.md"
+  ],
+  "scenarios": [
+    {
+      "id": "add-route",
+      "owner": "01-route-sprites-add",
+      "ac": [
+        "AC-EXECUTORS-PROFILE-EDITOR-001.2",
+        "AC-EXECUTORS-PROFILE-EDITOR-001.7"
+      ],
+      "setup": "Render ExecutorProfilesCard with exec-sprites and a separate owner control.",
+      "action": "Activate Add on each card.",
+      "expected": "Only the built-in Sprites card pushes the hub create route once. Other owners retain their dialog.",
+      "check": "Run the card Vitest command and retain the red and green logs for router calls and dialog state.",
+      "surfaces": []
+    },
+    {
+      "id": "second-profile",
+      "owner": "01-route-sprites-add",
+      "ac": [
+        "AC-EXECUTORS-PROFILE-EDITOR-001.2",
+        "AC-EXECUTORS-PROFILE-EDITOR-001.7",
+        "AC-EXECUTORS-PROFILE-EDITOR-001.18"
+      ],
+      "cadence": "focused",
+      "setup": "Seed one Sprites profile and two distinct personal global fixture secrets in isolated Kandev. Stub only provider status and instances.",
+      "action": "Open the executor detail, activate Add, enter a name, select the second secret, reject the first POST before persistence, retry and reload.",
+      "expected": "No premature write. Rejection preserves the draft. One new profile persists with the selected secret ID and the sibling keeps its original binding.",
+      "check": "Run both routing specs below. Compare UI-01 with captures using the shared UI review, inspect the submitted reference, read both records via GET and check the reloaded editor.",
+      "surfaces": [
+        "desktop/required",
+        "desktop/retry",
+        "desktop/saved",
+        "phone/required",
+        "phone/retry",
+        "phone/saved"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+The main risk is a passing navigation check with a missing or misdirected
+secret. In both routing specs start at `/settings/executor/exec-sprites`.
+Use desktop keyboard and phone tap. Before selecting the second secret,
+assert required feedback, unavailable save and zero profile POSTs.
+Arm causal response waits before each submission. Intercept one rejected
+create and confirm the draft, error and unchanged list. Let retry reach the
+real local backend. Assert the POST owner and the single token entry with
+`secret_id` and no literal value. Read back both profiles by ID and verify
+one new membership after reload. Clean up owned records in finally.
+Inspect the six captures per [UI review](../../../.agents/skills/qa/references/ui-review.md)
+for readable errors, reachable save and phone containment. Record command logs
+and captures without secret values. Run from the root in Bash, installing
+with `pnpm --dir apps install --frozen-lockfile` first in a fresh worktree.
+
+```bash
+pnpm --dir apps/web exec vitest run components/settings/executor-profiles-card.test.tsx components/settings/executor-profiles-card-refresh.test.tsx
+pnpm --dir apps/web exec oxlint --deny-warnings components/settings/executor-profiles-card{,.test}.tsx e2e/tests/settings/{,mobile-}executor-profile-routing.spec.ts e2e/tests/settings/sprites-profile-creation.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/executor-profile-routing.spec.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-executor-profile-routing.spec.ts
+node --test scripts/validate-public-docs.test.mjs
+node scripts/validate-public-docs.mjs
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/web/components/settings/executor-profiles-card.tsx`
+- `apps/web/components/settings/executor-profiles-card.test.tsx`
+- `apps/web/e2e/tests/settings/executor-profile-routing.spec.ts`
+- `apps/web/e2e/tests/settings/mobile-executor-profile-routing.spec.ts`
+- `apps/web/e2e/tests/settings/sprites-profile-creation.ts`
+- `docs/public/executors.md`
+
+## Dependencies
+
+None.
+
+## Risks
+
+Type alone can target the wrong owner. Test another ID with the same type.
+Keep the ordinary navigation guard for unsaved executor settings.
+
+## Parallelism
+
+Sequential.
+
+## Inputs
+
+Use the linked profile editor design and the real create form in the scenario inputs.
+Follow the existing Docker routing tests for saved readback and phone geometry.
+
+## Results
+
+```json
+[
+  {
+    "id": "add-route",
+    "attempt": 1,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "788f8195a05737264515b213e97f876413d3ca2b3832d9680421af7ed4c83c8c",
+    "observed": "The card Vitest regression initially received zero router calls. Both card suites then passed with one navigation for the built-in owner and the normal dialog for a different owner.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/red.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/red.log": "316928bc528718ad0253e6cd37a505682c273898bb484eaab5718e9d25f503e2",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green.log": "48a7e8dcb3ce5fc3b87461c9334231264fdc5f16d6349323d4bcbd0d213aeaa1"
+    }
+  },
+  {
+    "id": "second-profile",
+    "attempt": 1,
+    "revision": "9a08c8c6cb0a371fbc999072ef6e9e227af297dc + working tree",
+    "digest": "788f8195a05737264515b213e97f876413d3ca2b3832d9680421af7ed4c83c8c",
+    "observed": "Ran both routing specs in Verification with --reuse-build. Desktop Enter and phone tap opened the full form without a POST. After a simulated rejection, retry sent only the selected secret reference for SPRITES_API_TOKEN. Reload and local GETs confirmed one new profile and the unchanged sibling. The initial build was interrupted. The next desktop launch failed on missing libglib. Installing Playwright Chromium dependencies resolved startup.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop2.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop3.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Name and secret share one creation page.",
+        "visual_verdict": "pass",
+        "visual": "The required key prompt sits next to disabled Save changes and leaves the picker clear."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both inputs remain available alongside Retry save.",
+        "visual_verdict": "pass",
+        "visual": "The red failure message and retry action fit under the selected secret."
+      },
+      "desktop/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor title and name match without an extra dialog.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading are readable. The floating assistant partly covers the status badge at the lower viewport edge, away from the profile name."
+      },
+      "phone/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The save bar explains which input is missing before scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The prompt fits above the disabled Save button below the name."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the selected secret and draft name.",
+        "visual_verdict": "pass",
+        "visual": "The picker and error bar fit the phone width and Retry save remains reachable."
+      },
+      "phone/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved editor replaces the draft and removes its save bar.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading show the saved name above stacked access cards. The secret field is below the fold."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop2.log": "52bd5b65f2d8c245cad188a46e14eb3582220b8032cf5a7d42cdc6230dcb0a9c",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop3.log": "7a2e9739d9e8084597749d03d7f3ca229d339621af67d57af03bf70ebd01880b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone.log": "b2c4f868a9a0fa15ceebda50ce7d28666c8be3ddf01abcfd5c9c0c4c19e378f5",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png": "0b0fa7af8ef03bf2826525e87938428b30eac0a5e010abc24b2c2d55b9047d5b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png": "3dec6fbc59f7405f7da4edb35f14845c4bff9e6d5bca45be19bbcd8629e8af8b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png": "9f71bada3116607b8ca570a8209d9ac76fb80d13826509082408131e7e23e10b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png": "22bec4a38b5c308e586339307360f4fa4e4de9c863b0a3fa2509bae9a59a9105",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
+    }
+  }
+]
+```

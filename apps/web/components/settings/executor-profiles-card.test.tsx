@@ -31,8 +31,7 @@ function profile(executorId: string, executorType: Executor["type"]): ExecutorPr
   };
 }
 
-function executor(type: Executor["type"]): Executor {
-  const id = "executor/primary";
+function executor(type: Executor["type"], id = "executor/primary"): Executor {
   return {
     id,
     name: "Primary executor",
@@ -55,6 +54,25 @@ function renderCard(record: Executor) {
 }
 
 describe("ExecutorProfilesCard profile navigation", () => {
+  // @covers AC-EXECUTORS-PROFILE-EDITOR-001.2, AC-EXECUTORS-PROFILE-EDITOR-001.7
+  it("Add opens the built-in Sprites creation form", () => {
+    renderCard(executor("sprites", "exec-sprites"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(push).toHaveBeenCalledExactlyOnceWith("/settings/executors/new/sprites");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps Add scoped to a different Sprites executor", () => {
+    renderCard(executor("sprites"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "New Profile" })).toBeTruthy();
+  });
+
   it("opens a Kubernetes profile in the Kubernetes-aware editor", () => {
     renderCard(executor("k8s"));
 

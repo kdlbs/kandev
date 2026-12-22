@@ -176,7 +176,13 @@ export function ExecutorProfilesCard({
           title={title ?? providerName}
           description={description ?? providerDescription}
           actionLabel={t("executors:add")}
-          onCreate={() => setDialogOpen(true)}
+          onCreate={() => {
+            if (executor?.type === "sprites" && executorId === "exec-sprites") {
+              router.push("/settings/executors/new/sprites");
+              return;
+            }
+            setDialogOpen(true);
+          }}
           disabled={Boolean(providerUnavailable)}
         />
         <CardContent>

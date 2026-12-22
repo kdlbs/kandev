@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { setSettingsMenuMode } from "../../helpers/settings-menu";
+import { addSecondSpritesProfile } from "./sprites-profile-creation";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -22,6 +23,10 @@ async function expectDockerProfileEditor(testPage: Page, profileId: string) {
 }
 
 test.describe("executor profile routing", () => {
+  test("Add a second Sprites profile", async ({ testPage, apiClient }) => {
+    await addSecondSpritesProfile(testPage, apiClient, false);
+  });
+
   test("converges desktop entry points on the complete Docker profile editor", async ({
     testPage,
     apiClient,
