@@ -27,8 +27,10 @@ acceptance_criteria:
 Expose the stable Vibe unified-session UUID to authorized usage collectors and
 implement the read-only Vibe login precedence (process env, keyring
 `ai.mistral.vibe` then legacy `vibe`, `$VIBE_HOME/.env`, unexpired OIDC
-`ai.mistral.vibe.oidc` entry `cli-oidc:v1:tokens`). Collectors receive only the
-credential source kind and usability state, never the value.
+`ai.mistral.vibe.oidc` entry `cli-oidc:v1:tokens`, with Vibe 3.2.7's
+`$VIBE_HOME/oidc_tokens.json` file store as the auto-mode fallback).
+Collectors receive only the credential source kind and usability state, never
+the value.
 
 ## In scope
 

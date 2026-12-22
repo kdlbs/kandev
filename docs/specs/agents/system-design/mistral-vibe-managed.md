@@ -85,8 +85,14 @@ read-only precedence:
    `MISTRAL_API_KEY`.
 3. `MISTRAL_API_KEY` in `$VIBE_HOME/.env`, defaulting to `~/.vibe/.env`.
 4. For browser login, the unexpired OIDC entry `cli-oidc:v1:tokens` in the
-   `ai.mistral.vibe.oidc` keyring service, including the tenant headers required
-   by that login.
+   `ai.mistral.vibe.oidc` keyring service, compared by recency against the
+   `:fallback` entry of Vibe 3.2.7's file store `$VIBE_HOME/oidc_tokens.json`
+   (the auto-mode fallback on hosts without a usable keyring backend; the
+   newer session wins, ties favor `:fallback`). The stored payload is Vibe's
+   `OidcTokens` JSON: `expires_at` is a unix epoch float and no headers are
+   stored — the Authorization header derives from the access token.
+   `VIBE_TOKEN_STORE` (keyring/file/memory) is honored; an invalid value
+   fails closed as unavailable.
 
 Collectors return only the credential source kind and usability state to their
 callers. They never return the credential value. OIDC refresh and rotation stay
