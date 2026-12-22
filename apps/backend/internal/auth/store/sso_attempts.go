@@ -13,6 +13,12 @@ import (
 
 const maxSSOAttemptLifetime = 5 * time.Minute
 
+const (
+	ssoAttemptStatusPending  = "pending"
+	ssoAttemptStatusReserved = "reserved"
+	ssoAttemptStatusExpired  = "expired"
+)
+
 type ssoAttemptRow struct {
 	ID                   string     `db:"id"`
 	BindingID            string     `db:"binding_id"`
@@ -123,12 +129,12 @@ func createSSOAttemptInTransaction(ctx context.Context, tx *sqlx.Tx, attempt *SS
 		return err
 	}
 	if newestPendingSequence > attempt.StartSequence {
-		attempt.Status = "expired"
+		attempt.Status = ssoAttemptStatusExpired
 	} else {
 		if err := expirePendingSSOAttempts(ctx, tx, attempt.BrowserSHA256, attempt.StartSequence); err != nil {
 			return err
 		}
-		attempt.Status = "pending"
+		attempt.Status = ssoAttemptStatusPending
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_attempts WHERE expires_at < ?`), now.Add(-24*time.Hour)); err != nil {
 		return err
@@ -204,7 +210,7 @@ func reserveSSOAttemptInTransaction(
 	if err != nil {
 		return SSOAttempt{}, err
 	}
-	if row.Status != "pending" || !row.ExpiresAt.After(now) || row.StateSHA256 != stateSHA256 ||
+	if row.Status != ssoAttemptStatusPending || !row.ExpiresAt.After(now) || row.StateSHA256 != stateSHA256 ||
 		row.BrowserSHA256 != browserSHA256 || row.BindingID != bindingID || row.BindingRevision != revision {
 		return SSOAttempt{}, ErrSSOAttemptExpired
 	}
@@ -214,7 +220,7 @@ func reserveSSOAttemptInTransaction(
 	if err := markSSOAttemptReserved(ctx, tx, row.ID, now); err != nil {
 		return SSOAttempt{}, err
 	}
-	row.Status = "reserved"
+	row.Status = ssoAttemptStatusReserved
 	return attemptFromRow(row), nil
 }
 

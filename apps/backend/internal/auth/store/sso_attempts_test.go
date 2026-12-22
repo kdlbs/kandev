@@ -68,8 +68,8 @@ func TestCreateSSOAttemptKeepsNewestAcceptedStartSequence(t *testing.T) {
 	if err := s.CreateSSOAttempt(ctx, attempt("browser-1", "older", 1), now); err != nil {
 		t.Fatalf("create late older attempt: %v", err)
 	}
-	if rows := readAttempts("browser-1"); len(rows) != 2 || rows[0].ID != "older" || rows[0].Status != "expired" ||
-		rows[1].ID != "newer" || rows[1].Status != "pending" {
+	if rows := readAttempts("browser-1"); len(rows) != 2 || rows[0].ID != "older" || rows[0].Status != ssoAttemptStatusExpired ||
+		rows[1].ID != "newer" || rows[1].Status != ssoAttemptStatusPending {
 		t.Fatalf("attempts = %+v, want older expired and newer pending", rows)
 	}
 
@@ -80,8 +80,8 @@ func TestCreateSSOAttemptKeepsNewestAcceptedStartSequence(t *testing.T) {
 	if err := s.CreateSSOAttempt(ctx, attempt("browser-2", "newer-b2", 2), now); err != nil {
 		t.Fatalf("create newer attempt: %v", err)
 	}
-	if rows := readAttempts("browser-2"); len(rows) != 2 || rows[0].ID != "older-b2" || rows[0].Status != "expired" ||
-		rows[1].ID != "newer-b2" || rows[1].Status != "pending" {
+	if rows := readAttempts("browser-2"); len(rows) != 2 || rows[0].ID != "older-b2" || rows[0].Status != ssoAttemptStatusExpired ||
+		rows[1].ID != "newer-b2" || rows[1].Status != ssoAttemptStatusPending {
 		t.Fatalf("attempts = %+v, want older expired and newer pending", rows)
 	}
 }
