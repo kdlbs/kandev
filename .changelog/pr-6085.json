@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"After stopping an OpenCode response, use Pause wakeups to keep background jobs running without letting job results or scheduled prompts restart the agent."}
