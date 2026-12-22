@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: executors
 created: 2026-12-17
 requirements:
@@ -36,6 +36,8 @@ Inspect the pinned sprites-go client and current supported provider transport be
 Use existing executor profile environment values for the Kandev Go profile. Start with GOMEMLIMIT=4GiB, GOMAXPROCS=2 and GOGC=50 as trial defaults. Supply unset values before repository setup and controller launch and independently in the validated per-instance environment on each launch. Preserve explicit settings and credential filtering. Check the actual compiler environment. Go's memory target applies per process and can be exceeded. Tune only with measured build completion and controller latency.
 
 ## Failure and recovery
+
+For AC-EXECUTORS-SPRITE-RUNTIME-001.5, treat a Sprite 1 filesystem upload as input owned by the guest. For the controller, copy the regular file into a fresh private staging directory under the verified root-owned destination directory using the privileged installer. Check the copy’s size, digest, mode and owner before atomic rename. Never grant executable privileges to the guest-owned inode. Use attempt-specific paths so normal and interrupted cleanup can remove both files and the empty staging directory without following links. Preserve Sprite 2 streaming and guest-owned destinations.
 
 For AC-EXECUTORS-SPRITE-RUNTIME-001.4, preserve already classified command errors through cleanup. Normalize SDK errors once into safe HTTP, exit, cancellation, timeout, network or unknown outcomes. Classify typed transient transport failures before discarding raw errors. Tie known script codes to their issuing operation (36 size, 37 digest, 38 mode, 39 owner). Distinguish filesystem write, streaming, promotion, executable check and cleanup when evidence allows. Never infer a script phase from an unrelated exit. Log generation, attempt and safe category only alongside existing safe telemetry. Stop on failed cleanup and preserve the original category for diagnosis. Reuse the bounded retry loop with a fresh temporary path and input per attempt.
 
