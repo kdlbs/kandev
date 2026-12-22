@@ -518,6 +518,8 @@ type ShellExecOutput struct {
 	// what it has sent so far, not against Stdout, which may already have
 	// had a leading command echo stripped for display.
 	RawTerminalOutput string `json:"-"`
+	// TerminalLaunchPath holds a validated launch file until the matching tool completes.
+	TerminalLaunchPath string `json:"-"`
 }
 
 // CodeSearchOutput contains the result of a code search operation.

@@ -75,6 +75,12 @@ The file path validation and follower live in
 launch and terminal observations, and `dialect_claude_terminal.go` clears jobs
 when the native session changes.
 
+- **Launch source.** Prefer the completed Bash result in `rawOutput`.
+  When it lacks a launch path, consume the validated path retained from `terminal_output`
+  for that same launch and session. The path stays local to the shell payload. Require a
+  detached launch and matching terminal identity. Apply the same path checks
+  to both sources. Reject invalid or conflicting paths. Do not scan later
+  command output or change terminal settlement.
 - **One poller per adapter.** The adapter keeps a map of followed jobs
   (`path`, `offset`, `lastGrowth`) and runs at most one poller goroutine, under
   `a.lifetimeCtx`, only while the map is non-empty. Jobs never get their own

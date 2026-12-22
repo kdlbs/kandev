@@ -219,8 +219,10 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	if suppress {
 		return nil
 	}
-	if _, isMonitorCall := recognizeMonitorTaskCall(tc); isMonitorCall {
-		a.startClaudeMonitorCompletionReader(sessionID, nil)
+	if _, isMonitorCall := recognizeMonitorTaskCall(tc); isMonitorCall && toolCallID != "" && !statusFailed(tc.Status) {
+		if state := a.acquireClaudeMonitorReader(sessionID, toolCallID); state != nil {
+			a.startClaudeMonitorCompletionReader(sessionID, state)
+		}
 	}
 	a.mu.Lock()
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, normalizedPayload)
@@ -851,13 +853,15 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	supplemental := toolCallUpdateSupplemental(tcu)
 	pluginPromptGeneration := promptGeneration
 	agentName, agentVersion := a.connectedAgentIdentity()
-	outputPath, outputPathValid := "", false
-	if a.backgroundWorkEnabled && status == toolStatusComplete &&
-		verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
-		outputPath, outputPathValid = claudeShellOutputPath(
-			normalizeFinalShellResult(tcu.RawOutput).stdout,
-			sessionID,
-		)
+	var outputPath, terminalPath string
+	var hasRawPath bool
+	if a.backgroundWorkEnabled && verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
+		terminalPath = claudeTerminalLaunchPath(tcu.Meta, toolCallID, sessionID)
+		if status == toolStatusComplete {
+			stdout := normalizeFinalShellResult(tcu.RawOutput).stdout
+			hasRawPath = strings.Contains(stdout, claudeShellOutputPrefix)
+			outputPath, _ = claudeShellOutputPath(stdout, sessionID)
+		}
 	}
 
 	a.mu.Lock()
@@ -968,13 +972,24 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if payload != nil && payload.Kind() == streams.ToolKindShellExec {
 		recognizedShellUpdate = a.normalizer.NormalizeShellToolUpdate(payload, tcu.Meta, convertedContents, tcu.RawOutput)
 		a.normalizer.confirmBackgroundLaunch(payload, tcu.RawOutput)
+		if terminalPath != "" && payload.ShellExec().Output != nil {
+			payload.ShellExec().Output.TerminalLaunchPath = terminalPath
+		}
 		if status == toolStatusComplete && verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) &&
 			payload.IsDetachedBackgroundLaunch() && payload.IsVerifiedBackgroundWork() &&
 			payload.BackgroundWork().WorkID == "" {
 			background := payload.BackgroundWork()
 			payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
+			if out := payload.ShellExec().Output; out != nil && out.TerminalLaunchPath != "" {
+				if !hasRawPath {
+					outputPath = out.TerminalLaunchPath
+				} else if out.TerminalLaunchPath != outputPath {
+					outputPath = ""
+				}
+				out.TerminalLaunchPath = ""
+			}
 		}
-		a.registerClaudeShellOutputLocked(sessionID, payload, outputPath, outputPathValid)
+		a.registerClaudeShellOutputLocked(sessionID, payload, outputPath)
 		a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
 		if claudeBackgroundTerminalExit(
 			a.agentID, agentName, agentVersion, tcu.Meta, toolCallID, payload,
@@ -1114,8 +1129,21 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			a.dropMonitorByToolCallIDLocked(sessionID, toolCallID)
 		}
 	}
+	var idleReader *claudeMonitorCompletionReader
+	if state := a.claudeMonitorReaders[sessionID]; state != nil && (isMonitorRegistration || isTerminal) {
+		if _, launched := state.launches[toolCallID]; launched {
+			delete(state.launches, toolCallID)
+			idleReader = a.releaseIdleClaudeMonitorReaderLocked(sessionID, state)
+		}
+	}
 	emittedPayload := cloneSubagentPayload(payload)
 	a.mu.Unlock()
+	if idleReader != nil {
+		_ = idleReader.Close()
+	}
+	if isMonitorRegistration {
+		a.startClaudeMonitorCompletionReader(sessionID, nil)
+	}
 	if claudeOutputFinishID != "" && a.claudeShellOutput != nil {
 		a.claudeShellOutput.finish(sessionID, claudeOutputFinishID)
 	}
@@ -1186,9 +1214,8 @@ func (a *Adapter) registerClaudeShellOutputLocked(
 	sessionID string,
 	payload *streams.NormalizedPayload,
 	outputPath string,
-	outputPathValid bool,
 ) bool {
-	if !outputPathValid || outputPath == "" || payload == nil || a.claudeShellOutput == nil ||
+	if outputPath == "" || payload == nil || a.claudeShellOutput == nil ||
 		a.sessionID != sessionID || !payload.IsDetachedBackgroundLaunch() || !payload.IsVerifiedBackgroundWork() {
 		return false
 	}
