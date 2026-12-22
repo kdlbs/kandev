@@ -422,6 +422,39 @@ func insertWorkflowWaitTx(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, wait *m
 	return err
 }
 
+// GetCurrentWorkflowWaitForTask returns the newest active wait owned by the
+// task's current recipient session and visit. Status projection uses this to
+// show only the wait the selected recipient can act on.
+func (r *Repository) GetCurrentWorkflowWaitForTask(
+	ctx context.Context,
+	taskID string,
+) (*models.WorkflowWait, error) {
+	if strings.TrimSpace(taskID) == "" {
+		return nil, nil
+	}
+	var waitID string
+	err := r.ro.GetContext(ctx, &waitID, r.ro.Rebind(`
+		SELECT w.wait_id
+		FROM workflow_waits w
+		JOIN tasks t ON t.id = w.task_id
+		WHERE w.task_id = ? AND w.state IN (?, ?)
+		  AND w.workflow_id = t.workflow_id AND w.step_id = t.workflow_step_id
+		  AND w.session_id = (
+		        SELECT id FROM task_sessions
+		        WHERE task_id = ? AND is_primary = 1
+		        ORDER BY updated_at DESC, id ASC LIMIT 1
+		  )
+		ORDER BY w.created_at DESC, w.wait_id DESC LIMIT 1
+	`), taskID, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.GetWorkflowWait(ctx, taskID, waitID)
+}
+
 func (r *Repository) GetWorkflowWait(ctx context.Context, taskID, waitID string) (*models.WorkflowWait, error) {
 	row := r.db.QueryRowxContext(ctx, r.db.Rebind(`SELECT `+workflowWaitColumns+`
 		FROM workflow_waits WHERE task_id = ? AND wait_id = ?`), taskID, waitID)

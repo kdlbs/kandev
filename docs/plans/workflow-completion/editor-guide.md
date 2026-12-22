@@ -33,7 +33,7 @@ One selected step expands inline immediately below the existing workflow strip. 
 
 1. Header from left to right — step color dot, editable name, pencil, conditional Start step badge, flexible spacer and ellipsis menu. Pencil edits name inline. Dot opens the existing color choices. Ellipsis exposes rename, color and existing delete behavior including safeguards. Never confuse deletion of a step with Delete Workflow. Keep the badge synchronized with the starting step.
 2. First sentence — Start [automatically] with [the default agent]. These are two controls. The rest is translated connective text.
-3. Instructions — heading left, Templates right, full-width prompt editor beneath. Keep editing, template application, saved prompt references, placeholder insertion, expansion and current undo behavior. Put “Type @ to insert a prompt” at the lower left and the expand affordance at the lower right. Preserve help for {{ placeholders. Do not write placeholder text into an empty prompt.
+3. Instructions — heading left, Templates right, full-width prompt editor beneath. Collapse the template choices into the Templates menu at phone widths. Keep editing, template application, saved prompt references, placeholder insertion, expansion and current undo behavior. Show the placeholder and mention hint on the editor's lower border and keep the expand affordance at the lower right. Preserve help for {{ placeholders. Do not write placeholder text into an empty prompt.
 4. Rules — primary move, any configured additional moves, then + Add rule on the left. Show Unsaved on the right during a conflict. Preserve workflow save feedback. Keep recovery and field errors by the affected rule.
 5. Footer — one border and a full-width Step settings button. Chevron then title on the left, muted summary on the right. Show a meaningful non-default such as “Limit 3 tasks” or a localized count of changed groups. Leave blank for defaults. Expanding it reveals five groups. Report invalid hidden sections and expand the first failing control on attempted save.
 
@@ -62,6 +62,8 @@ At phone width render “Start [automatically]” and “with [the default agent
 ## Editing contract
 
 Use structured fields for every highlighted phrase. Do not parse prose or store translated strings. Use the same step draft and settings save coordinator for every path. Preserve the existing WorkflowStep payload outside the fields explicitly changed.
+
+Valid edits to an existing workflow persist through a short background autosave. Keep the local draft and explicit Save changes affordance visible; suppress navigation risk only while the current revision matches the last background-saved revision. Temporary workflows stay explicit-save until created. Reloading after background autosave shows the persisted values, and failed background saves leave the draft repairable.
 
 ### Start and agent
 

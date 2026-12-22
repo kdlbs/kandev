@@ -2,7 +2,7 @@
 
 import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import {
@@ -24,6 +24,7 @@ import {
   completionPolicyForPreset,
   type CompletionPreset,
 } from "./workflow-step-rules";
+import { workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
 
 type CompletionConditionControlProps = {
   step: WorkflowStep;
@@ -327,6 +328,41 @@ function ConditionPopover({
   );
 }
 
+function buildCompletionTrigger({
+  label,
+  open,
+  disabled,
+  isTouchPointer,
+  testIdProps,
+}: {
+  label: string;
+  open: boolean;
+  disabled: boolean;
+  isTouchPointer: boolean;
+  testIdProps: Record<string, string>;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      aria-label={testIdProps.ariaLabel}
+      aria-expanded={open}
+      aria-haspopup="menu"
+      disabled={disabled}
+      className={workflowPhraseControlClassName(
+        isTouchPointer,
+        "min-w-0 justify-between gap-1.5 text-left font-medium disabled:opacity-60",
+      )}
+      data-testid="workflow-step-completion-condition"
+    >
+      <span className="min-w-0 whitespace-normal">{label}</span>
+      <span className="flex shrink-0 items-center" aria-hidden="true">
+        <IconChevronDown className="size-3.5" />
+      </span>
+    </Button>
+  );
+}
+
 export function CompletionConditionControl({
   step,
   isFinalStep,
@@ -374,24 +410,15 @@ export function CompletionConditionControl({
   const updateCustom = (completion_conditions: WorkflowCompletionConditions) =>
     onUpdate({ completion_conditions });
   const customPolicy = policy ?? completionPolicyForPreset("open");
-  const trigger = (
-    <Button
-      type="button"
-      variant="secondary"
-      aria-label={t("workflows:stepRuleConditionLabel", { condition: label })}
-      aria-expanded={open}
-      aria-haspopup="menu"
-      disabled={readOnly || (!allowPR && !policy)}
-      className={cn(
-        "max-w-full justify-between gap-1.5 whitespace-normal text-left text-sm font-medium text-primary",
-        isTouchPointer ? "h-11" : "h-10",
-      )}
-      data-testid="workflow-step-completion-condition"
-    >
-      <span className="min-w-0">{label}</span>
-      <span aria-hidden="true">⌄</span>
-    </Button>
-  );
+  const trigger = buildCompletionTrigger({
+    label,
+    open,
+    disabled: readOnly || (!allowPR && !policy),
+    isTouchPointer,
+    testIdProps: {
+      ariaLabel: t("workflows:stepRuleConditionLabel", { condition: label }),
+    },
+  });
   const menu = editingCustom ? (
     <CompletionCustomConditions
       policy={customPolicy}

@@ -23,8 +23,8 @@ var (
 )
 
 const (
-	workflowCompletionEvaluationLimit  = 12
-	workflowCompletionEvaluationWindow = 30 * time.Minute
+	workflowCompletionEvaluationLimit  = models.WorkflowCompletionEvaluationLimit
+	workflowCompletionEvaluationWindow = models.WorkflowCompletionEvaluationWindow
 )
 
 func (r *Repository) GetWorkflowCompletionEvaluation(
@@ -216,7 +216,7 @@ func (r *Repository) reserveWorkflowCompletionRequestTx(
 	current.Expected = "fresh authorized provider evidence"
 	current.Observed = "workflow completion retry queued"
 	current.Action = "retry"
-	current.RetryAt = time.Time{}
+	current.RetryAt = now
 	current.Version++
 	current.UpdatedAt = now
 	if err := r.saveWorkflowCompletionRequestTx(ctx, tx, request, current, now); err != nil {
@@ -226,10 +226,8 @@ func (r *Repository) reserveWorkflowCompletionRequestTx(
 }
 
 func resetWorkflowCompletionRetryBudget(current *models.WorkflowCompletionEvaluation, now time.Time) error {
-	if current.State != models.WorkflowCompletionStateExhausted || current.StartedAt.IsZero() {
-		return nil
-	}
-	if now.Before(current.StartedAt.Add(workflowCompletionEvaluationWindow)) {
+	if current.State == models.WorkflowCompletionStateExhausted &&
+		(current.StartedAt.IsZero() || now.Before(current.StartedAt.Add(workflowCompletionEvaluationWindow))) {
 		return ErrWorkflowCompletionRateLimited
 	}
 	current.StartedAt = time.Time{}
@@ -275,11 +273,11 @@ func (r *Repository) saveWorkflowCompletionRequestTx(
 		SET version = ?, state = ?, reason = ?, expected = ?, observed = ?, action = ?, safe_url = ?,
 		    selected_candidate_id = ?, candidate_id = '', candidate_updated_at = NULL,
 		    candidate_head_sha = '', candidate_base_sha = '', candidate_generation = ?,
-		    proof_id = '', evaluations = ?, started_at = ?, retry_at = NULL, updated_at = ?
+		    proof_id = '', evaluations = ?, started_at = ?, retry_at = ?, updated_at = ?
 		WHERE task_id = ? AND version = ?
 	`), current.Version, current.State, current.Reason, current.Expected, current.Observed, current.Action, current.SafeURL,
 		current.SelectedCandidateID, current.CandidateGeneration, current.Evaluations, workflowCompletionTime(current.StartedAt),
-		current.UpdatedAt, request.TaskID, request.ExpectedVersion); err != nil {
+		workflowCompletionTime(current.RetryAt), current.UpdatedAt, request.TaskID, request.ExpectedVersion); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
@@ -403,13 +401,13 @@ func prepareWorkflowCompletionEvaluationBudget(
 	current, value *models.WorkflowCompletionEvaluation,
 	now time.Time,
 ) error {
-	if !workflowCompletionIntentMatches(current, value) || current.StartedAt.IsZero() ||
-		now.Sub(current.StartedAt) >= workflowCompletionEvaluationWindow {
+	if !workflowCompletionIntentMatches(current, value) || current.StartedAt.IsZero() {
 		value.StartedAt = now
 		value.Evaluations = 1
 		return nil
 	}
-	if current.Evaluations >= workflowCompletionEvaluationLimit {
+	if now.Sub(current.StartedAt) >= workflowCompletionEvaluationWindow ||
+		current.Evaluations >= workflowCompletionEvaluationLimit {
 		return ErrWorkflowCompletionRateLimited
 	}
 	value.StartedAt = current.StartedAt
@@ -485,35 +483,6 @@ func workflowCompletionTime(value time.Time) interface{} {
 		return nil
 	}
 	return value.UTC()
-}
-
-func scanWorkflowCompletionEvaluation(row *sqlx.Row) (*models.WorkflowCompletionEvaluation, error) {
-	var value models.WorkflowCompletionEvaluation
-	var candidateUpdatedAt, policyUpdatedAt, startedAt, retryAt, deadline sql.NullTime
-	err := row.Scan(
-		&value.TaskID, &value.WorkspaceID, &value.WorkflowID, &value.StepID, &value.Version, &value.State,
-		&value.Reason, &value.Expected, &value.Observed, &value.Action, &value.SafeURL, &value.EntryID,
-		&value.OwnerEpoch, &value.OwnerSessionID, &value.OwnerTurnID, &value.Cause, &value.SelectedCandidateID, &value.CandidateID, &candidateUpdatedAt,
-		&value.CandidateHeadSHA, &value.CandidateBaseSHA, &value.CandidateGeneration, &policyUpdatedAt,
-		&value.PolicyGeneration, &value.CorrectionSequence, &value.ProofID, &value.TransitionID,
-		&value.Evaluations, &startedAt, &retryAt, &deadline, &value.UpdatedAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-	value.CandidateUpdatedAt = nullableWorkflowTime(candidateUpdatedAt)
-	value.PolicyUpdatedAt = nullableWorkflowTime(policyUpdatedAt)
-	value.StartedAt = nullableWorkflowTime(startedAt)
-	value.RetryAt = nullableWorkflowTime(retryAt)
-	value.Deadline = nullableWorkflowTime(deadline)
-	return &value, nil
-}
-
-func nullableWorkflowTime(value sql.NullTime) time.Time {
-	if !value.Valid {
-		return time.Time{}
-	}
-	return value.Time.UTC()
 }
 
 func (r *Repository) workflowCompletionProofMatchesTx(
@@ -821,10 +790,11 @@ func (r *Repository) markWorkflowCompletionCorrectionTx(ctx context.Context, tx 
 		SET version = version + 1, correction_sequence = correction_sequence + 1,
 			state = ?, reason = 'new_input', expected = 'current owner decision',
 			observed = 'new user input arrived', action = 'review_input', proof_id = '',
-			started_at = NULL, evaluations = 0,
+			started_at = NULL, evaluations = 0, retry_at = NULL,
 			updated_at = ?
-		WHERE task_id = ? AND state IN (?, ?, ?)
+		WHERE task_id = ? AND state IN (?, ?, ?, ?)
 	`), models.WorkflowCompletionStateBlocked, r.nowUTC(), taskID,
-		models.WorkflowCompletionStateChecking, models.WorkflowCompletionStateReady, models.WorkflowCompletionStateBlocked)
+		models.WorkflowCompletionStateChecking, models.WorkflowCompletionStateReady,
+		models.WorkflowCompletionStateBlocked, models.WorkflowCompletionStateReserved)
 	return err
 }

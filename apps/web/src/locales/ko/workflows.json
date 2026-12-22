@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "기본 에이전트",
   "stepRuleInitialConversation": "처음 대화",
   "stepRuleConversationFromStep": "{{stepName}} 단계의 대화",
-  "stepActions": "단계 작업"
+  "stepActions": "단계 작업",
+  "stepInstructions": "지침",
+  "stepPromptHint": "@를 입력하여 프롬프트 삽입",
+  "stepTemplates": "템플릿"
 }

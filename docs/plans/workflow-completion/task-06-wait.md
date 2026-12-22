@@ -93,7 +93,11 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go"
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
+    "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_verification_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_projection_test.go",
+    "apps/backend/internal/task/statussummary/workflow_completion_wait_test.go"
   ],
   "scenarios": [
     {
@@ -124,6 +128,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowWait(Budget)?$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerificationIsExplicitlyUnsupported|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
 ```
 
 ## Files likely touched
@@ -265,6 +270,24 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "wait-1",
+    "attempt": 4,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "71ab5fd1ef24c9ba3e6341beaa399ffcf7c8cf48da3bd24a7bb67b7ccf10c0e5",
+    "command": "PostgreSQL-enabled TestWorkflowWait/TestWorkflowWaitBudget race selector and reviewer-reply/projection boundary selector from Verification",
+    "observed": "The PostgreSQL-enabled orchestrator and MCP server wait/budget race selector passed, and the new reviewer-reply wait, trusted-verification unsupported, primary-recipient wait projection and completion-summary-from-wait tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order06-wait.log": "b5caefe113712dfb0d12eab76597b98ff1923f83268cb94f42ad94c173de5db0"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

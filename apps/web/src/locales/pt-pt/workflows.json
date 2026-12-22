@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "o agente predefinido",
   "stepRuleInitialConversation": "a conversa inicial",
   "stepRuleConversationFromStep": "a conversa da etapa {{stepName}}",
-  "stepActions": "Ações da etapa"
+  "stepActions": "Ações da etapa",
+  "stepInstructions": "Instruções",
+  "stepPromptHint": "Escreva @ para inserir um prompt",
+  "stepTemplates": "Modelos"
 }

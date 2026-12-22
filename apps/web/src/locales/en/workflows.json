@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "the default agent",
   "stepRuleInitialConversation": "the initial conversation",
   "stepRuleConversationFromStep": "the conversation from {{stepName}}",
-  "stepActions": "Step actions"
+  "stepActions": "Step actions",
+  "stepInstructions": "Instructions",
+  "stepPromptHint": "Type @ to insert a prompt",
+  "stepTemplates": "Templates"
 }

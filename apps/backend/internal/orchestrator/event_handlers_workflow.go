@@ -574,6 +574,19 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		settleFailedTransitionSession(err)
 		return
 	}
+	reviewCtx, reviewAllowed, reviewErr := s.prepareWorkflowReviewMoveGuard(ctx, task, fromStep.ID)
+	if reviewErr != nil {
+		recordWorkflowTransitionError(ctx, reviewErr)
+		settleFailedTransitionSession(reviewErr)
+		return
+	}
+	if !reviewAllowed {
+		s.markStepCompletionBlocked(ctx, taskID, fromStep.ID, sessionID, models.StepCompletionReasonReviewRequired)
+		settleFailedTransitionSession(errors.New("review disposition is required before leaving this step"))
+		return
+	}
+	ctx = reviewCtx
+
 	// Atomically admit the target step before exit side effects. A full target
 	// is represented as a durable destination queue entry instead of a failed
 	// transition.
@@ -8699,9 +8712,11 @@ func (s *Service) acquireTurnCompletionCriticalSection(
 	if contended {
 		return unlock, observedTask, false
 	}
-	if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
-		if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
-			return unlock, observedTask, false
+	if _, retrying := workflowCompletionRetryIntentFromContext(ctx); !retrying {
+		if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
+			if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
+				return unlock, observedTask, false
+			}
 		}
 	}
 	current, err := s.repo.GetTask(ctx, taskID)
@@ -9211,6 +9226,24 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		}
 		ctx = completionCtx
 	}
+	reviewTask, reviewTaskErr := s.repo.GetTask(ctx, taskID)
+	if reviewTaskErr != nil {
+		recordWorkflowTransitionError(ctx, reviewTaskErr)
+		settleFailedTransitionSession()
+		return false
+	}
+	reviewCtx, reviewAllowed, reviewErr := s.prepareWorkflowReviewMoveGuard(ctx, reviewTask, result.FromStepID)
+	if reviewErr != nil {
+		recordWorkflowTransitionError(ctx, reviewErr)
+		settleFailedTransitionSession()
+		return false
+	}
+	if !reviewAllowed {
+		s.markStepCompletionBlocked(ctx, taskID, result.FromStepID, session.ID, models.StepCompletionReasonReviewRequired)
+		settleFailedTransitionSession()
+		return false
+	}
+	ctx = reviewCtx
 	if sessionLifecycle && !terminalTarget {
 		s.processOnExit(ctx, taskID, session, fromStep)
 	}

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
 
 async function assertCompletionDrawerContained(
@@ -515,11 +516,6 @@ test.describe("Workflow settings on mobile", () => {
     await childCompletionSelect.click();
     await testPage.getByRole("option", { name: "Move to next step" }).click();
 
-    const beforeSave = await apiClient.listWorkflowSteps(workflow.id);
-    expect(
-      beforeSave.steps.find((step) => step.id === waitStep.id)?.events?.on_children_completed,
-    ).toBeUndefined();
-
     const floatingSave = page.floatingSave;
     await expect(floatingSave).toBeVisible();
     const saveButton = floatingSave.getByRole("button", { name: "Save changes" });
@@ -594,6 +590,12 @@ test.describe("Workflow settings on mobile", () => {
       .selectStep(card, seedData.steps[0]!.name, true)
       .then(() => page.stepAgentProfileSelect(card));
     await expect(policySelect).toBeVisible();
+    const viewportWidth = await testPage.evaluate(() => window.innerWidth);
+    const policyBox = await policySelect.boundingBox();
+    expect(policyBox, "profile trigger").not.toBeNull();
+    expect(policyBox!.height, "profile trigger").toBeGreaterThanOrEqual(44);
+    expect(policyBox!.x, "profile trigger").toBeGreaterThanOrEqual(0);
+    expect(policyBox!.x + policyBox!.width, "profile trigger").toBeLessThanOrEqual(viewportWidth);
     await policySelect.tap();
 
     const lifecycleNavigation = page.stepProfileSessionLifecycleSelect();
@@ -605,13 +607,16 @@ test.describe("Workflow settings on mobile", () => {
     await expect(startOption).toBeVisible();
     await expect(endOption).toBeVisible();
 
-    const viewportWidth = await testPage.evaluate(() => window.innerWidth);
-    for (const control of [policySelect, startOption, endOption]) {
+    await waitForFiniteAnimations(testPage.locator("body"));
+    for (const [name, control] of [
+      ["session start option", startOption],
+      ["session end option", endOption],
+    ] as const) {
       const box = await control.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
+      expect(box, name).not.toBeNull();
+      expect(box!.height, name).toBeGreaterThanOrEqual(44);
+      expect(box!.x, name).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, name).toBeLessThanOrEqual(viewportWidth);
     }
 
     await startOption.tap();
@@ -628,8 +633,17 @@ test.describe("Workflow settings on mobile", () => {
     await page.goto(seedData.workspaceId);
     const reloadedCard = await page.findWorkflowCard("E2E Workflow");
     await page.selectStep(reloadedCard, seedData.steps[0]!.name, true);
-    await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText("New on start");
-    await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText("Park on end");
+    await page.stepAgentProfileSelect(reloadedCard).tap();
+    await page.stepProfileSessionLifecycleSelect().tap();
+    await expect(testPage.getByTestId(`${stepId}-profile-session-start-new`)).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    await expect(testPage.getByTestId(`${stepId}-profile-session-end-park`)).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    await testPage.keyboard.press("Escape");
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -9,6 +10,13 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+type workflowCompletionRecoveryStore interface {
+	ListDueWorkflowCompletionIntents(context.Context, time.Time, int) ([]*models.WorkflowCompletionEvaluation, error)
+	GetWorkflowCompletionOperationForVersion(context.Context, string, int64) (string, error)
+}
+
+const workflowCompletionRecoveryInterval = 5 * time.Second
 
 func (s *Service) subscribeWorkflowCompletionEvents() {
 	if s.eventBus == nil {
@@ -28,6 +36,7 @@ func (s *Service) handleWorkflowCompletionRetryRequested(ctx context.Context, ev
 		return nil
 	}
 	taskID := data["task_id"]
+	operationID := data["operation_id"]
 	if s.workflowCompletionStateStore == nil {
 		return nil
 	}
@@ -35,18 +44,43 @@ func (s *Service) handleWorkflowCompletionRetryRequested(ctx context.Context, ev
 	if err != nil {
 		return err
 	}
-	if state == nil || state.State != models.WorkflowCompletionStateReserved || state.OwnerSessionID == "" {
+	if state == nil || state.State != models.WorkflowCompletionStateReserved || operationID == "" {
 		return nil
 	}
-	go s.runWorkflowCompletionRetry(context.WithoutCancel(ctx), taskID, state)
+	if !s.workflowCompletionRetryRequestMatches(ctx, taskID, state, operationID) {
+		return nil
+	}
+	go s.runWorkflowCompletionRetryIntent(context.WithoutCancel(ctx), taskID, state, operationID)
 	return nil
 }
 
 func (s *Service) runWorkflowCompletionRetry(ctx context.Context, taskID string, requested *models.WorkflowCompletionEvaluation) {
+	operationID := ""
+	if requested != nil && requested.State == models.WorkflowCompletionStateReserved {
+		if store, ok := s.workflowCompletionRecoveryStore(); ok {
+			operationID, _ = store.GetWorkflowCompletionOperationForVersion(ctx, taskID, requested.Version)
+		}
+	}
+	s.runWorkflowCompletionRetryIntent(ctx, taskID, requested, operationID)
+}
+
+func (s *Service) runWorkflowCompletionRetryIntent(
+	ctx context.Context,
+	taskID string,
+	requested *models.WorkflowCompletionEvaluation,
+	operationID string,
+) {
+	if !s.workflowCompletionRetryRequestMatches(ctx, taskID, requested, operationID) {
+		return
+	}
 	session, current := s.currentWorkflowCompletionRetrySession(ctx, taskID, requested)
 	if !current {
 		return
 	}
+	ctx = withWorkflowCompletionRetryIntent(ctx, workflowCompletionRetryIntent{
+		operationID: operationID, state: requested.State, version: requested.Version,
+		correctionSequence: requested.CorrectionSequence,
+	})
 	if requested.OwnerTurnID != "" {
 		ctx = models.WithWorkflowCompletionTurnID(ctx, taskID, session.ID, requested.OwnerTurnID)
 	}
@@ -55,7 +89,169 @@ func (s *Service) runWorkflowCompletionRetry(ctx context.Context, taskID string,
 		cause = turnCompletionCauseUserCancellation
 	}
 	if !s.processOnTurnCompleteViaEngineWithCause(ctx, taskID, session, cause) {
+		s.deferUnchangedWorkflowCompletionIntent(ctx, taskID, requested)
 		s.logger.Info("workflow completion retry remains pending", zap.String("task_id", taskID))
+	}
+}
+
+func (s *Service) deferUnchangedWorkflowCompletionIntent(
+	ctx context.Context,
+	taskID string,
+	requested *models.WorkflowCompletionEvaluation,
+) {
+	if requested == nil || requested.State != models.WorkflowCompletionStateBlocked ||
+		s.workflowCompletionStateStore == nil {
+		return
+	}
+	current, err := s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, taskID)
+	if err != nil || current == nil || current.State != models.WorkflowCompletionStateBlocked ||
+		current.Version != requested.Version || current.RetryAt.After(time.Now().UTC()) {
+		return
+	}
+	current.RetryAt = workflowCompletionNextRetryAt(time.Now().UTC(), current.Evaluations, taskID, current.Version)
+	if _, saved, saveErr := s.workflowCompletionStateStore.SaveWorkflowCompletionEvaluation(ctx, current, current.Version); saveErr == nil && saved {
+		s.publishWorkflowCompletionChanged(ctx, taskID)
+	}
+}
+
+func (s *Service) workflowCompletionRetryRequestMatches(
+	ctx context.Context,
+	taskID string,
+	requested *models.WorkflowCompletionEvaluation,
+	operationID string,
+) bool {
+	if requested == nil || taskID == "" || s.workflowCompletionStateStore == nil {
+		return false
+	}
+	if requested.State != models.WorkflowCompletionStateReserved &&
+		requested.State != models.WorkflowCompletionStateBlocked {
+		return false
+	}
+	current, err := s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, taskID)
+	if err != nil || current == nil {
+		return false
+	}
+	if !workflowCompletionRetryStateMatches(taskID, current, requested) {
+		return false
+	}
+	if requested.State != models.WorkflowCompletionStateReserved {
+		return true
+	}
+	return s.workflowCompletionRetryOperationMatches(ctx, taskID, current.Version, operationID)
+}
+
+func workflowCompletionRetryStateMatches(
+	taskID string,
+	current, requested *models.WorkflowCompletionEvaluation,
+) bool {
+	return current.TaskID == taskID && current.WorkflowID == requested.WorkflowID &&
+		current.StepID == requested.StepID && current.EntryID == requested.EntryID &&
+		current.OwnerEpoch == requested.OwnerEpoch && current.OwnerSessionID == requested.OwnerSessionID &&
+		current.OwnerTurnID == requested.OwnerTurnID && current.Cause == requested.Cause &&
+		current.PolicyUpdatedAt.Equal(requested.PolicyUpdatedAt) &&
+		current.CorrectionSequence == requested.CorrectionSequence &&
+		current.Version == requested.Version && current.State == requested.State
+}
+
+func (s *Service) workflowCompletionRetryOperationMatches(
+	ctx context.Context,
+	taskID string,
+	version int64,
+	operationID string,
+) bool {
+	if operationID == "" {
+		return false
+	}
+	store, ok := s.workflowCompletionRecoveryStore()
+	if !ok {
+		return false
+	}
+	storedOperation, err := store.GetWorkflowCompletionOperationForVersion(ctx, taskID, version)
+	return err == nil && storedOperation == operationID
+}
+
+func (s *Service) workflowCompletionRecoveryStore() (workflowCompletionRecoveryStore, bool) {
+	if s.workflowCompletionStateStore == nil {
+		return nil, false
+	}
+	store, ok := s.workflowCompletionStateStore.(workflowCompletionRecoveryStore)
+	return store, ok && store != nil
+}
+
+func (s *Service) startWorkflowCompletionRecovery(ctx context.Context) {
+	if _, ok := s.workflowCompletionRecoveryStore(); !ok || ctx == nil || ctx.Err() != nil {
+		return
+	}
+	recoveryCtx, cancel := context.WithCancel(ctx)
+	s.workflowCompletionRecoveryMu.Lock()
+	if s.workflowCompletionRecoveryCancel != nil {
+		s.workflowCompletionRecoveryMu.Unlock()
+		cancel()
+		return
+	}
+	s.workflowCompletionRecoveryCancel = cancel
+	s.workflowCompletionRecoveryWorkers.Add(1)
+	s.workflowCompletionRecoveryMu.Unlock()
+	go func() {
+		defer s.workflowCompletionRecoveryWorkers.Done()
+		ticker := time.NewTicker(workflowCompletionRecoveryInterval)
+		defer ticker.Stop()
+		s.runWorkflowCompletionRecovery(recoveryCtx)
+		for {
+			select {
+			case <-recoveryCtx.Done():
+				return
+			case <-ticker.C:
+				s.runWorkflowCompletionRecovery(recoveryCtx)
+			}
+		}
+	}()
+}
+
+func (s *Service) stopWorkflowCompletionRecovery() {
+	s.workflowCompletionRecoveryMu.Lock()
+	cancel := s.workflowCompletionRecoveryCancel
+	s.workflowCompletionRecoveryCancel = nil
+	s.workflowCompletionRecoveryMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.workflowCompletionRecoveryWorkers.Wait()
+}
+
+func (s *Service) runWorkflowCompletionRecovery(ctx context.Context) {
+	if ctx == nil || ctx.Err() != nil {
+		return
+	}
+	store, ok := s.workflowCompletionRecoveryStore()
+	if !ok {
+		return
+	}
+	intents, err := store.ListDueWorkflowCompletionIntents(ctx, time.Now().UTC(), 128)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to list due workflow completion intents", zap.Error(err))
+		}
+		return
+	}
+	for _, intent := range intents {
+		if ctx.Err() != nil {
+			return
+		}
+		if intent == nil {
+			continue
+		}
+		operationID := ""
+		if intent.State == models.WorkflowCompletionStateReserved {
+			storedOperation, opErr := store.GetWorkflowCompletionOperationForVersion(ctx, intent.TaskID, intent.Version)
+			if opErr != nil || storedOperation == "" {
+				continue
+			}
+			operationID = storedOperation
+		} else if intent.State != models.WorkflowCompletionStateBlocked {
+			continue
+		}
+		s.runWorkflowCompletionRetryIntent(ctx, intent.TaskID, intent, operationID)
 	}
 }
 
@@ -91,8 +287,14 @@ func (s *Service) workflowCompletionRetrySession(
 	ctx context.Context,
 	taskID, sessionID string,
 ) (*models.TaskSession, bool) {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil || session.TaskID != taskID {
+	var session *models.TaskSession
+	var err error
+	if sessionID == "" {
+		session, err = s.repo.GetActiveTaskSessionByTaskID(ctx, taskID)
+	} else {
+		session, err = s.repo.GetTaskSession(ctx, sessionID)
+	}
+	if err != nil || session == nil || session.TaskID != taskID || isTerminalSessionState(session.State) {
 		return nil, false
 	}
 	return session, true

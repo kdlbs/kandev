@@ -18,6 +18,9 @@ const (
 	WorkflowCompletionStateComplete  = "complete"
 	WorkflowCompletionStateStale     = "stale"
 	WorkflowCompletionStateExhausted = "exhausted"
+
+	WorkflowCompletionEvaluationLimit  = 12
+	WorkflowCompletionEvaluationWindow = 30 * time.Minute
 )
 
 // WorkflowCompletionEvaluation is the task-owned, restart-safe state of one

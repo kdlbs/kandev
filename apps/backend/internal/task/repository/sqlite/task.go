@@ -2393,6 +2393,13 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 		if !completionMatches {
 			return false, false, nil
 		}
+		reviewMatches, err := r.workflowReviewMoveGuardMatchesTx(ctx, tx, task.ID, actualWorkflowID, actualSourceStepID)
+		if err != nil {
+			return false, false, err
+		}
+		if !reviewMatches {
+			return false, false, nil
+		}
 	}
 	if effect != nil {
 		if effect.WorkflowStepID != "" || effect.WorkflowPolicyUpdatedAt != nil {

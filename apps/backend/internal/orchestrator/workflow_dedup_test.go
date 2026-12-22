@@ -101,7 +101,7 @@ func TestWorkflowDedup(t *testing.T) {
 		// Revision B carries the unresolved finding and leaves prior human
 		// instructions intact. The old candidate can no longer authorize work.
 		changedInput := &models.WorkflowCompletionEvaluation{CandidateHeadSHA: "head-b", CandidateBaseSHA: "base-a"}
-		fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, changedInput, "")
+		require.NoError(t, fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, changedInput, ""))
 		gen2, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
 		require.NoError(t, err)
 		require.NotNil(t, gen2)

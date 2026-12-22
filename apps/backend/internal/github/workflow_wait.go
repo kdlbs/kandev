@@ -4,12 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"time"
 )
 
-// TaskPRWorkflowWaitCursor fingerprints the persisted fields that can wake a
-// CI wait. The public cursor is opaque; it contains no repository URL or head
-// SHA.
+// TaskPRWorkflowWaitCursor fingerprints only semantic fields that can wake a
+// CI wait. Sync timestamps are observation metadata and must not create wakes;
+// the public cursor is opaque and contains no repository URL or head SHA.
 func TaskPRWorkflowWaitCursor(pr *TaskPR) string {
 	if pr == nil {
 		return ""
@@ -21,8 +20,6 @@ func TaskPRWorkflowWaitCursor(pr *TaskPR) string {
 		ChecksState string
 		ChecksTotal int
 		ChecksPass  int
-		UpdatedAt   string
-		SyncedAt    string
 	}{
 		CandidateID: pr.ID,
 		State:       pr.State,
@@ -30,16 +27,7 @@ func TaskPRWorkflowWaitCursor(pr *TaskPR) string {
 		ChecksState: pr.ChecksState,
 		ChecksTotal: pr.ChecksTotal,
 		ChecksPass:  pr.ChecksPassing,
-		UpdatedAt:   pr.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000000000Z"),
-		SyncedAt:    taskPRWaitCursorTime(pr.LastSyncedAt),
 	})
 	digest := sha256.Sum256(value)
 	return hex.EncodeToString(digest[:])
-}
-
-func taskPRWaitCursorTime(valueTime *time.Time) string {
-	if valueTime == nil {
-		return ""
-	}
-	return valueTime.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }

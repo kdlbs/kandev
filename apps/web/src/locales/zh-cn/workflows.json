@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "默认智能体",
   "stepRuleInitialConversation": "初始对话",
   "stepRuleConversationFromStep": "{{stepName}} 步骤的对话",
-  "stepActions": "步骤操作"
+  "stepActions": "步骤操作",
+  "stepInstructions": "指令",
+  "stepPromptHint": "输入 @ 插入提示词",
+  "stepTemplates": "模板"
 }

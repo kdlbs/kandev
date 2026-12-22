@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "ţĥē ďēƒàŭĺţ àĝēńţ",
   "stepRuleInitialConversation": "ţĥē ĩńĩţĩàĺ ćōńvēŕśàţĩōń",
   "stepRuleConversationFromStep": "ţĥē ćōńvēŕśàţĩōń ƒŕōṁ {{stepName}}",
-  "stepActions": "Šţēṕ àçţĩōńś"
+  "stepActions": "Šţēṕ àçţĩōńś",
+  "stepInstructions": "Ĩńśţŕũćţĩōńś",
+  "stepPromptHint": "Ţŷƥē @ ţō ĩńśēŕţ à ƥŕōḿƥţ",
+  "stepTemplates": "Ţēḿƥĺàţēś"
 }

@@ -31,6 +31,8 @@ type taskStateChangedPublisher func(ctx context.Context, task *models.Task, oldS
 
 type guardedTransitionLifecycle func(ctx context.Context, taskID, sessionID, fromStepID, toStepID string, trigger engine.Trigger) (bool, error)
 
+type workflowReviewMoveGuard func(ctx context.Context, task *models.Task, fromStepID string) (context.Context, bool, error)
+
 // workflowTransitionCommitResult carries the admission decision and limit used by the transition commit.
 type workflowTransitionCommitResult struct {
 	Applied        bool
@@ -165,6 +167,7 @@ type workflowStore struct {
 	logger              *logger.Logger
 	stepHistoryRecorder StepHistoryRecorder
 	guardedLifecycle    guardedTransitionLifecycle
+	reviewMoveGuard     workflowReviewMoveGuard
 	ledger              *operationLedger
 	stepCache           *stepSpecCache
 }
@@ -219,6 +222,10 @@ func newWorkflowStore(
 
 func (s *workflowStore) setGuardedTransitionLifecycle(fn guardedTransitionLifecycle) {
 	s.guardedLifecycle = fn
+}
+
+func (s *workflowStore) setWorkflowReviewMoveGuard(fn workflowReviewMoveGuard) {
+	s.reviewMoveGuard = fn
 }
 
 // LoadState tolerates a blank sessionID (the AC-62/F38 case of a task with
@@ -427,6 +434,16 @@ func (s *workflowStore) applyTransitionWithResult(
 	// task.WorkflowID already), but applyPendingMove uses this path for
 	// cross-workflow move_task_kandev hand-offs too — without this, the task
 	// would end up with a step ID from a workflow its WorkflowID doesn't match.
+	if s.reviewMoveGuard != nil && fromStepID != "" {
+		guardedCtx, allowed, guardErr := s.reviewMoveGuard(ctx, task, fromStepID)
+		if guardErr != nil {
+			return 0, workflowTransitionCommitResult{}, guardErr
+		}
+		if !allowed {
+			return 0, workflowTransitionCommitResult{}, nil
+		}
+		ctx = guardedCtx
+	}
 	if err := markDeferredMoveApplied(task, moveID); err != nil {
 		return 0, workflowTransitionCommitResult{}, err
 	}

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -356,6 +358,14 @@ func newWorkflowWaitRequest(
 	return wait
 }
 
+func (h *Handlers) publishWorkflowWaitStatusChanged(ctx context.Context, taskID string) {
+	if h == nil || h.eventBus == nil || strings.TrimSpace(taskID) == "" {
+		return
+	}
+	event := bus.NewEvent(events.WorkflowCompletionUpdated, "mcp-handlers", map[string]string{"task_id": taskID})
+	_ = h.eventBus.Publish(ctx, events.WorkflowCompletionUpdated, event)
+}
+
 func workflowWaitRegistrationDigest(req workflowWaitRequest, deadline time.Time) string {
 	canonical, _ := json.Marshal(struct {
 		Kind, SourceRef, Cursor, Deadline string
@@ -425,6 +435,7 @@ func (h *Handlers) cancelWorkflowWait(
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to cancel workflow wait", nil)
 	}
+	h.publishWorkflowWaitStatusChanged(ctx, session.TaskID)
 	return workflowWaitResponse(msg, workflowWaitRegistrationPayload(wait, false))
 }
 

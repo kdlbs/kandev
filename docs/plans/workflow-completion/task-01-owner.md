@@ -102,6 +102,7 @@ Provider predicates and automatic publication.
     "apps/backend/internal/task/repository/sqlite/task_queue_promotion_claim.go",
     "apps/backend/internal/workflow/engine/engine.go",
     "apps/backend/internal/orchestrator/workflow_owner_clients_test.go",
+    "apps/backend/internal/orchestrator/workflow_owner_clients_model_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_resume.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_transition.go",
@@ -182,7 +183,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_owne
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwnerClients$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwner(Clients|LegacyBindingOptOut)$')
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver -run '^TestWorkflowOwner$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/task/repository/sqlite ./internal/mcp/handlers ./internal/mcp/server ./internal/orchestrator -run '^Test(WorkflowOwner|HandleStepComplete|PostgresStepCompletionEntry|StepCompletionEntry|StepComplete|StepCompletionOutcome_|OnStepCompletionSignaled)')
@@ -659,6 +660,42 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "owner-1",
+    "attempt": 11,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "f814c6ff597c4f0fcaca9ada8fd21e4c81519a0b328dcafc5b20bdfaa8aa8197",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwner(Clients|LegacyBindingOptOut)$'; go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver -run '^TestWorkflowOwner$'; PostgreSQL-enabled receipt/handler selector from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 issued real step completion calls through MCP for owner/referenced-owner and rejected peer cases, retained native conversations across resume, rejected the stale route, and passed legacy opt-out binding. The five-package owner race selector and PostgreSQL-enabled receipt/handler selector passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-postgres.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-owner.log": "6235cf884e28bd64df0779469717a896438d4ae2b904d05e404eb9862efeb47f",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-postgres.log": "1611fee3c13ccc39bee4aaf94f11d8256aeb470046a1ffcc77dafa847afc3b2f"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "owner-2",
+    "attempt": 11,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "f814c6ff597c4f0fcaca9ada8fd21e4c81519a0b328dcafc5b20bdfaa8aa8197",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwner(Clients|LegacyBindingOptOut)$'; go -C apps/backend test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver -run '^TestWorkflowOwner$'; PostgreSQL-enabled receipt/handler selector from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 issued real step completion calls through MCP for owner/referenced-owner and rejected peer cases, retained native conversations across resume, rejected the stale route, and passed legacy opt-out binding. The five-package owner race selector and PostgreSQL-enabled receipt/handler selector passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-postgres.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-owner.log": "6235cf884e28bd64df0779469717a896438d4ae2b904d05e404eb9862efeb47f",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order01-postgres.log": "1611fee3c13ccc39bee4aaf94f11d8256aeb470046a1ffcc77dafa847afc3b2f"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

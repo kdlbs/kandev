@@ -101,7 +101,10 @@ func workflowCompletionPRHeadMatches(initial, current *PR) bool {
 }
 
 func workflowCompletionPRBaseMatches(initial, current *PR) bool {
-	return initial.BaseBranch == current.BaseBranch && initial.BaseRepoID == current.BaseRepoID &&
+	initialBaseSHA := strings.TrimSpace(initial.BaseSHA)
+	currentBaseSHA := strings.TrimSpace(current.BaseSHA)
+	return initialBaseSHA != "" && initialBaseSHA == currentBaseSHA &&
+		initial.BaseBranch == current.BaseBranch && initial.BaseRepoID == current.BaseRepoID &&
 		strings.EqualFold(initial.BaseRepoOwner, current.BaseRepoOwner) &&
 		strings.EqualFold(initial.BaseRepoName, current.BaseRepoName) &&
 		initial.BaseDefaultBranch == current.BaseDefaultBranch
@@ -203,7 +206,7 @@ func readRequiredStatusCheckEvidence(
 		return CompletionCheckEvidence{}, false, nil
 	}
 	if check.Source == checkSourceStatusContext {
-		evidence, proven, err := completionCheckFromStatusContext(pr, check, required)
+		evidence, proven, err := completionCheckFromStatusContext(pr, check, required, epoch)
 		if proven {
 			evidence.Link = workflowCompletionSafeProviderURL(check.HTMLURL, candidate.GitHubHost)
 			evidence.Held = workflowCompletionRunIsHeld(check.Status, check.Conclusion, "", "")
@@ -231,13 +234,28 @@ func completionCheckFromStatusContext(
 	pr *PR,
 	check CheckRun,
 	required RequiredStatusCheck,
+	epoch PullRequestReadinessEpoch,
 ) (CompletionCheckEvidence, bool, error) {
-	if !currentCommitStatusIsProven(pr, check, required) {
+	if !currentCommitStatusIsProven(pr, check, required) || !statusContextBelongsToReadinessEpoch(epoch, check) {
 		return CompletionCheckEvidence{}, false, nil
 	}
 	return CompletionCheckEvidence{
 		Name: required.Context, Status: check.Status, Conclusion: check.Conclusion, Required: true, Current: true,
 	}, true, nil
+}
+
+// statusContextBelongsToReadinessEpoch requires promotion evidence for legacy
+// commit statuses. Without a trusted head-only producer, a status created
+// before a ready event cannot prove registration for the current epoch.
+func statusContextBelongsToReadinessEpoch(epoch PullRequestReadinessEpoch, check CheckRun) bool {
+	if !epoch.Known || epoch.StartedAt.IsZero() || strings.TrimSpace(epoch.EventID) == "" ||
+		check.StartedAt == nil || check.StartedAt.IsZero() {
+		return false
+	}
+	if strings.HasPrefix(epoch.EventID, "created:") {
+		return !check.StartedAt.Before(epoch.StartedAt)
+	}
+	return check.StartedAt.After(epoch.StartedAt)
 }
 
 func readRequiredWorkflowEvidence(

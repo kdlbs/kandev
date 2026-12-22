@@ -92,6 +92,7 @@ Universal PASS gates and reviewer replacement by the implementer.
     "apps/backend/internal/task/repository/sqlite/task_message_send_operation.go",
     "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
@@ -100,7 +101,12 @@ Universal PASS gates and reviewer replacement by the implementer.
     "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
     "apps/backend/internal/task/service/workflow_completion.go",
     "apps/backend/internal/task/statussummary/workflow_completion.go",
-    "apps/backend/internal/workflow/models/models.go"
+    "apps/backend/internal/workflow/models/models.go",
+    "apps/backend/internal/orchestrator/workflow_review_guard_test.go",
+    "apps/backend/internal/task/repository/sqlite/git_snapshots.go",
+    "apps/backend/internal/task/repository/sqlite/review_input_digest.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_failclosed_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_review_test.go"
   ],
   "scenarios": [
     {
@@ -131,6 +137,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_revi
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowRevision$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers -run '^(TestWorkflowReviewMoveGuard|TestWorkflowCompletionReviewFailsClosedOnReadErrors)$')
 ```
 
 ## Files likely touched
@@ -218,6 +225,24 @@ Pending.
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "revision-1",
+    "attempt": 3,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "294a2297a7cb4fcb4c81ee3f7d3ebdb4f40537bfae08307b75c990f96c07450a",
+    "command": "PostgreSQL-enabled TestWorkflowRevision race selector plus review move guard and fail-closed handler selector from Verification",
+    "observed": "The PostgreSQL-enabled orchestrator/MCP server TestWorkflowRevision race selector passed; review move guard and fail-closed handler read-error tests also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order09-revision.log": "249b6d8537f98731e1d5572cc05787ca25a45ea30c0b198f8e86fc425e3b0ff6"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

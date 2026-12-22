@@ -51,6 +51,7 @@ const (
 	StepCompletionReasonTransitionRefused       = "transition_refused"
 	StepCompletionReasonStepNotSignalGated      = "step_not_signal_gated"
 	StepCompletionReasonNoAutomaticMove         = "no_automatic_move"
+	StepCompletionReasonReviewRequired          = "review_disposition_required"
 )
 
 // StepCompletionTransition is the persisted proof of the move a winning

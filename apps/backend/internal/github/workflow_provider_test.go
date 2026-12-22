@@ -18,7 +18,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: "head-fresh", HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", AuthorLogin: "author", AuthorID: "U_1",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", AuthorLogin: "author", AuthorID: "U_1",
 			}, nil)
 			client.ReplaceReviews("acme", "widget", 42, []PRReview{{
 				ID: 1, AuthorID: "U_2", Author: "reviewer", AuthorAssociation: "COLLABORATOR",
@@ -44,7 +44,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: "head-fresh", HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
 			}, nil)
 			service := workflowEvidenceService(client, map[GitHubAppCapability]bool{
 				CapabilityPullRequestRead: true, CapabilityChecksRead: true,
@@ -65,7 +65,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: "head-fresh", HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
 				AuthorLogin: "author", AuthorID: "U_1",
 			}, nil)
 			client.ReplaceReviews("acme", "widget", 42, []PRReview{{
@@ -90,7 +90,7 @@ func TestWorkflowProvider(t *testing.T) {
 			initialPR := &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: "head-fresh", HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
 				AuthorLogin: "author", AuthorID: "U_1",
 			}
 			changedPR := *initialPR
@@ -139,7 +139,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: headSHA, HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
 				BaseDefaultBranch: "main", CreatedAt: createdAt,
 			}, nil)
 			client.AddCheckRuns("acme", "widget", headSHA, []CheckRun{{
@@ -201,7 +201,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: headSHA, HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", CreatedAt: startedAt,
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", CreatedAt: startedAt,
 			}, nil)
 			client.AddCheckRuns("acme", "widget", headSHA, []CheckRun{{
 				ID: 321, CommitRef: headSHA, Name: "external-build", Source: checkSourceStatusContext,
@@ -232,7 +232,7 @@ func TestWorkflowProvider(t *testing.T) {
 			initialPR := &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: headSHA, HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", CreatedAt: startedAt,
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget", CreatedAt: startedAt,
 			}
 			changedPR := *initialPR
 			changedPR.HeadSHA = "head-replaced"
@@ -285,7 +285,7 @@ func TestWorkflowProvider(t *testing.T) {
 			client.SetPRDetail("acme", "widget", 42, &PR{
 				Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
 				IsDraftObserved: true, HeadSHA: headSHA, HeadBranch: "feature", HeadRepoID: 901,
-				BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
+				BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme", BaseRepoName: "widget",
 				BaseDefaultBranch: "main", CreatedAt: createdAt,
 			}, nil)
 			client.AddCheckRuns("acme", "widget", headSHA, []CheckRun{{

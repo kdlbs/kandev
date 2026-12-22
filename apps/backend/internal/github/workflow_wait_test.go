@@ -18,6 +18,13 @@ func TestTaskPRWorkflowWaitCursorIsOpaqueAndTracksChecks(t *testing.T) {
 	require.NotContains(t, cursor, pr.HeadSHA)
 	require.Equal(t, cursor, TaskPRWorkflowWaitCursor(pr))
 
+	synced := *pr
+	syncAt := updated.Add(time.Minute)
+	synced.UpdatedAt = syncAt
+	synced.LastSyncedAt = &syncAt
+	require.Equal(t, cursor, TaskPRWorkflowWaitCursor(&synced),
+		"sync timestamps are observation metadata and must not wake a CI wait")
+
 	changed := *pr
 	changed.ChecksState = "success"
 	changed.ChecksPassing = 4

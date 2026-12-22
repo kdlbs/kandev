@@ -39,6 +39,12 @@ type workflowWaitRecoveryStore interface {
 	GetWorkflowWait(context.Context, string, string) (*models.WorkflowWait, error)
 }
 
+const workflowWaitKindReviewerReply = "reviewer_reply"
+
+type workflowWaitReviewReader interface {
+	ListWorkflowReviewCandidatesForSession(context.Context, string, string) ([]*models.WorkflowReviewCandidate, error)
+}
+
 const workflowWaitDispatchRetry = 10 * time.Second
 
 func (s *Service) workflowWaitStore() (workflowWaitRecoveryStore, bool) {
@@ -216,7 +222,7 @@ func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowW
 		s.logger.Warn("failed to list due workflow waits", zap.Error(err))
 		return
 	}
-	claimedByTask := make(map[string][]*models.WorkflowWait)
+	claimedPRByTask := make(map[string][]*models.WorkflowWait)
 	for _, wait := range waits {
 		if ctx.Err() != nil || wait == nil {
 			return
@@ -224,9 +230,20 @@ func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowW
 		if wait.Kind == workflowWaitKindProcess {
 			continue
 		}
-		s.reconcileDueWorkflowWait(ctx, store, wait, now, claimedByTask)
+		claimed := s.reconcileDueWorkflowWait(ctx, store, wait, now)
+		if claimed == nil {
+			continue
+		}
+		switch claimed.Kind {
+		case "ci":
+			claimedPRByTask[claimed.TaskID] = append(claimedPRByTask[claimed.TaskID], claimed)
+		case workflowWaitKindReviewerReply:
+			s.reconcileClaimedReviewWorkflowWait(ctx, store, claimed)
+		default:
+			_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
+		}
 	}
-	for taskID, claimed := range claimedByTask {
+	for taskID, claimed := range claimedPRByTask {
 		if ctx.Err() != nil {
 			return
 		}
@@ -239,24 +256,77 @@ func (s *Service) reconcileDueWorkflowWait(
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
 	now time.Time,
-	claimedByTask map[string][]*models.WorkflowWait,
-) {
+) *models.WorkflowWait {
 	if !wait.Deadline.After(now) {
 		s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", now)
-		return
+		return nil
 	}
 	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, now, false)
 	if err != nil {
 		s.logger.Warn("failed to claim fallback workflow wait evaluation", zap.String("wait_id", wait.WaitID), zap.Error(err))
-		return
+		return nil
 	}
 	if exhausted {
-		s.settleWorkflowWaitAndRelay(ctx, store, claimed, models.WorkflowWaitStateReady,
-			"ci:observation_budget_exhausted", now)
+		resultRef := "ci:observation_budget_exhausted"
+		if claimed.Kind == workflowWaitKindReviewerReply {
+			resultRef = "review:observation_budget_exhausted"
+		}
+		s.settleWorkflowWaitAndRelay(ctx, store, claimed, models.WorkflowWaitStateReady, resultRef, now)
+		return nil
+	}
+	if !acquired {
+		return nil
+	}
+	return claimed
+}
+
+func (s *Service) reconcileClaimedReviewWorkflowWait(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+) {
+	if wait == nil {
 		return
 	}
-	if acquired {
-		claimedByTask[claimed.TaskID] = append(claimedByTask[claimed.TaskID], claimed)
+	reader, ok := s.repo.(workflowWaitReviewReader)
+	if !ok {
+		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, wait.Version)
+		return
+	}
+	candidates, err := reader.ListWorkflowReviewCandidatesForSession(ctx, wait.TaskID, wait.SessionID)
+	if err != nil {
+		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, wait.Version)
+		s.logger.Warn("failed to read workflow review candidate for wait", zap.String("wait_id", wait.WaitID), zap.Error(err))
+		return
+	}
+	var candidate *models.WorkflowReviewCandidate
+	for _, value := range candidates {
+		if value != nil && value.TaskID == wait.TaskID && value.CandidateRef == wait.CandidateRef {
+			candidate = value
+			break
+		}
+	}
+	if candidate == nil || candidate.ReviewState == models.WorkflowReviewStateStale ||
+		candidate.ReviewState == models.WorkflowReviewStateSkipped {
+		s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateSuperseded, "review:source_changed", time.Now().UTC())
+		return
+	}
+	if models.WorkflowReviewWaitGeneration(candidate) != wait.SourceGeneration ||
+		models.WorkflowReviewWaitCursor(candidate) != wait.SourceCursor {
+		resultRef := "review:updated:" + safeWorkflowReviewState(candidate.ReviewState)
+		s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateReady, resultRef, time.Now().UTC())
+		return
+	}
+	_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, wait.Version)
+}
+
+func safeWorkflowReviewState(state string) string {
+	switch state {
+	case models.WorkflowReviewStateRequested, models.WorkflowReviewStateChangesRequested,
+		models.WorkflowReviewStateApproved, models.WorkflowReviewStateBlocked:
+		return state
+	default:
+		return "updated"
 	}
 }
 
@@ -269,6 +339,9 @@ func (s *Service) settleWorkflowWaitAndRelay(
 ) {
 	settled, changed, err := store.SettleWorkflowWait(ctx, wait.WaitID, wait.Version, state, resultRef, now)
 	if err == nil && changed {
+		if settled != nil {
+			s.publishWorkflowCompletionChanged(ctx, settled.TaskID)
+		}
 		s.relayWorkflowWait(ctx, store, settled)
 	}
 }
@@ -332,6 +405,7 @@ func (s *Service) relayWorkflowWait(ctx context.Context, store workflowWaitRecov
 	}
 	if !s.workflowWaitVisitCurrent(ctx, wait) {
 		_, _, _ = store.SupersedeWorkflowWait(ctx, wait.WaitID, "moved", time.Now().UTC())
+		s.publishWorkflowCompletionChanged(ctx, wait.TaskID)
 		steptelemetry.RecordWorkflowWake(wait.Kind, "superseded")
 		return
 	}
@@ -407,6 +481,7 @@ func (s *Service) admitWorkflowWaitWake(
 		}
 		return
 	}
+	s.publishWorkflowCompletionChanged(ctx, claimed.TaskID)
 	s.publishQueueStatusEventForIdentity(ctx, identity)
 	s.CheckQueueAdmissionReadiness(ctx, identity)
 }
@@ -432,14 +507,17 @@ func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
 	switch wait.ResultRef {
 	case "timeout":
 		return fmt.Sprintf("The deadline for %s expired. Check the source manually. This does not complete the workflow step.", label)
-	case "ci:source_changed":
+	case "ci:source_changed", "review:source_changed":
 		return fmt.Sprintf("%s changed identity. Discover the current source and review it manually; no replacement was selected. This does not complete the workflow step.", label)
-	case "ci:observation_budget_exhausted":
-		return fmt.Sprintf("The observer could not confirm a change for %s within its read budget. Check the current CI state manually. This does not complete the workflow step.", label)
-	default:
-		return fmt.Sprintf("The subscribed source %s changed (CI state: %s). Recheck the latest run results before taking action. This event does not complete the workflow step.",
-			label, strings.TrimPrefix(wait.ResultRef, "ci:updated:"))
+	case "ci:observation_budget_exhausted", "review:observation_budget_exhausted":
+		return fmt.Sprintf("The observer could not confirm a change for %s within its read budget. Check the current state manually. This does not complete the workflow step.", label)
 	}
+	if wait.Kind == workflowWaitKindReviewerReply {
+		return fmt.Sprintf("The subscribed source %s changed (review state: %s). Recheck the latest review disposition and findings before taking action. This event does not complete the workflow step.",
+			label, strings.TrimPrefix(wait.ResultRef, "review:updated:"))
+	}
+	return fmt.Sprintf("The subscribed source %s changed (CI state: %s). Recheck the latest run results before taking action. This event does not complete the workflow step.",
+		label, strings.TrimPrefix(wait.ResultRef, "ci:updated:"))
 }
 
 // RequestWorkflowWaitDispatch retries a ready subscription after an existing

@@ -4104,14 +4104,26 @@ func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID 
 	if err != nil {
 		return fmt.Errorf("load prompt turn for existing workspace: %w", err)
 	}
-	if turn == nil || models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart]) == "" {
+	return BindWorkflowInvocationForTurn(ctx, e.agentManager, executionID, turn)
+}
+
+// BindWorkflowInvocationForTurn binds a workflow-stamped protected turn to a
+// dedicated MCP invocation endpoint. Legacy/unrouted turns (no committed owner
+// epoch) stay on the legacy attachment path.
+func BindWorkflowInvocationForTurn(
+	ctx context.Context,
+	agentManager any,
+	executionID string,
+	turn *models.Turn,
+) error {
+	if !models.WorkflowTurnRequiresInvocationBinding(turn) {
 		return nil
 	}
-	binder, ok := e.agentManager.(WorkflowInvocationSetter)
-	if !ok {
+	binder, ok := agentManager.(WorkflowInvocationSetter)
+	if !ok || binder == nil {
 		return errors.New("agent manager cannot bind workflow invocation endpoints")
 	}
-	if err := binder.SetWorkflowInvocationID(ctx, executionID, turnID); err != nil {
+	if err := binder.SetWorkflowInvocationID(ctx, executionID, turn.ID); err != nil {
 		return fmt.Errorf("bind workflow invocation for existing workspace: %w", err)
 	}
 	return nil

@@ -307,14 +307,14 @@ func testWorkflowCommitExhaustionStaysActionable(t *testing.T) {
 	current, err := repo.GetWorkflowCompletionEvaluation(ctx, task.ID)
 	require.NoError(t, err)
 	require.Equal(t, workflowCommitEvaluationLimit, current.Evaluations)
-	require.Equal(t, models.WorkflowCompletionStateBlocked, current.State)
+	require.Equal(t, models.WorkflowCompletionStateExhausted, current.State)
+	require.Equal(t, "budget_exhausted", current.Reason)
+	require.Equal(t, "retry", current.Action)
+	require.Equal(t, current.StartedAt.Add(30*time.Minute), current.RetryAt)
 
 	_, ready := service.verifyAutomaticWorkflowCompletion(ctx, task.ID, task, step)
 	require.False(t, ready)
 	current, err = repo.GetWorkflowCompletionEvaluation(ctx, task.ID)
 	require.NoError(t, err)
 	require.Equal(t, models.WorkflowCompletionStateExhausted, current.State)
-	require.Equal(t, "budget_exhausted", current.Reason)
-	require.Equal(t, "retry", current.Action)
-	require.Equal(t, current.StartedAt.Add(30*time.Minute), current.RetryAt)
 }

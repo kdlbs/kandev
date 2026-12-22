@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -180,20 +179,15 @@ func workflowWaitSourceForReview(
 	openFindingIDs []string,
 	now time.Time,
 ) *models.WorkflowWaitSource {
-	cursor := modelReviewCursor(candidate.Generation, candidate.EvidenceVersion, candidate.ReviewState)
 	return &models.WorkflowWaitSource{
 		TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
 		SessionIncarnationID: session.QueueIncarnationID, Kind: workflowWaitKindReviewerReply,
-		CandidateRef: candidate.CandidateRef,
-		SourceGeneration: candidate.RequestID + ":" + strconv.FormatInt(candidate.Generation, 10) + ":" +
-			strconv.FormatInt(candidate.EvidenceVersion, 10) + ":" + candidate.ReviewState,
-		Label: "Review request " + candidate.RequestID, Cursor: cursor,
-		ExpiresAt: now.Add(workflowWaitSourceTTL),
+		CandidateRef:     candidate.CandidateRef,
+		SourceGeneration: models.WorkflowReviewWaitGeneration(candidate),
+		Label:            "Review request " + candidate.RequestID,
+		Cursor:           models.WorkflowReviewWaitCursor(candidate),
+		ExpiresAt:        now.Add(workflowWaitSourceTTL),
 	}
-}
-
-func modelReviewCursor(generation, evidenceVersion int64, state string) string {
-	return strconv.FormatInt(generation, 10) + ":" + strconv.FormatInt(evidenceVersion, 10) + ":" + state
 }
 
 func (h *Handlers) discoverCIWorkflowWaitSources(
@@ -382,6 +376,7 @@ func (h *Handlers) registerWorkflowWait(
 	if response != nil || err != nil {
 		return response, err
 	}
+	h.publishWorkflowWaitStatusChanged(ctx, task.ID)
 	return workflowWaitResponse(msg, workflowWaitRegistrationPayload(stored, inserted))
 }
 
@@ -605,11 +600,11 @@ func (h *Handlers) revalidateWorkflowReviewSource(
 		if candidate == nil || candidate.CandidateRef != source.CandidateRef || candidate.TaskID != taskID {
 			continue
 		}
-		expectedGeneration := candidate.RequestID + ":" + strconv.FormatInt(candidate.Generation, 10) + ":" +
-			strconv.FormatInt(candidate.EvidenceVersion, 10) + ":" + candidate.ReviewState
+		expectedGeneration := models.WorkflowReviewWaitGeneration(candidate)
+		expectedCursor := models.WorkflowReviewWaitCursor(candidate)
 		if candidate.ReviewState == models.WorkflowReviewStateStale || candidate.ReviewState == models.WorkflowReviewStateSkipped ||
 			source.SourceGeneration != expectedGeneration ||
-			(source.Cursor != "" && source.Cursor != modelReviewCursor(candidate.Generation, candidate.EvidenceVersion, candidate.ReviewState)) {
+			(source.Cursor != "" && source.Cursor != expectedCursor) {
 			return &workflowWaitSourceProblem{Status: "stale", Reason: "review candidate changed after discovery", NextAction: "discover the current candidate"}
 		}
 		return nil

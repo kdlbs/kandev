@@ -285,6 +285,7 @@ async function openWorkflowStep(
   await expect(card).toBeVisible();
   const panel = await settings.selectStep(card, stepName, touch);
   await expect(panel).toBeVisible();
+  await expect(panel.locator(".monaco-editor").first()).toBeVisible();
   const condition = panel.getByTestId("workflow-step-completion-condition");
   await condition.scrollIntoViewIfNeeded();
   return { card, panel, condition };

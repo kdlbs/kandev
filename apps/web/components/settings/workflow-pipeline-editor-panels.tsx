@@ -185,10 +185,10 @@ function StepSettingsAccordion({ items, summary }: { items: StepSettingsItem[]; 
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   return (
-    <section className="rounded-md border border-border/70" data-testid="workflow-step-settings">
+    <section className="border-t border-border" data-testid="workflow-step-settings">
       <button
         type="button"
-        className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-sm font-medium"
+        className="flex min-h-12 w-full items-center gap-2 px-3.5 text-left text-[13px] font-medium sm:px-5"
         aria-expanded={expanded}
         aria-controls="workflow-step-settings-content"
         onClick={() => setExpanded((current) => !current)}
@@ -197,11 +197,15 @@ function StepSettingsAccordion({ items, summary }: { items: StepSettingsItem[]; 
           ›
         </span>
         <span className="flex-1">{t("workflows:stepSettings")}</span>
-        {summary && <span className="text-xs font-normal text-muted-foreground">{summary}</span>}
+        {summary && (
+          <span className="pr-10 text-right text-[13px] font-normal text-muted-foreground sm:pr-0">
+            {summary}
+          </span>
+        )}
       </button>
       <div
         id="workflow-step-settings-content"
-        className="border-t border-border/70 px-3"
+        className="border-t border-border px-3.5 sm:px-5"
         hidden={!expanded}
       >
         {items.map((item) => {
@@ -371,7 +375,7 @@ export function StepConfigPanel({
   return (
     <div
       key={step.id}
-      className="rounded-lg border bg-card animate-in fade-in-0 slide-in-from-top-2 duration-200"
+      className="rounded-[10px] border bg-card animate-in fade-in-0 slide-in-from-top-2 duration-200"
       data-settings-dirty={isWorkflowStepDirty(step, savedStep)}
       data-settings-dirty-level="container"
       data-testid={`workflow-step-panel-${step.id}`}
@@ -386,7 +390,7 @@ export function StepConfigPanel({
         readOnly={readOnly}
         debouncedUpdateName={debouncedUpdateName}
       />
-      <div className="p-4 space-y-5">
+      <div className="space-y-4 px-3.5 py-3.5 sm:space-y-[18px] sm:px-5 sm:py-[18px]">
         <WorkflowStepRulesEditor
           step={step}
           steps={steps}
@@ -407,24 +411,26 @@ export function StepConfigPanel({
               readOnly={readOnly}
             />
           }
-        />
-        <StepPromptSection
-          step={step}
-          savedStep={savedStep}
-          localPrompt={localPrompt}
-          onLocalPromptChange={setLocalPrompt}
-          debouncedUpdatePrompt={debouncedUpdatePrompt}
-          readOnly={readOnly}
-        />
-        <StepSettingsGroups
-          step={step}
-          savedStep={savedStep}
-          steps={steps}
-          onUpdate={onUpdate}
-          readOnly={readOnly}
-          onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
+          instructions={
+            <StepPromptSection
+              step={step}
+              savedStep={savedStep}
+              localPrompt={localPrompt}
+              onLocalPromptChange={setLocalPrompt}
+              debouncedUpdatePrompt={debouncedUpdatePrompt}
+              readOnly={readOnly}
+            />
+          }
         />
       </div>
+      <StepSettingsGroups
+        step={step}
+        savedStep={savedStep}
+        steps={steps}
+        onUpdate={onUpdate}
+        readOnly={readOnly}
+        onSessionConfigResolutionPendingChange={onSessionConfigResolutionPendingChange}
+      />
     </div>
   );
 }

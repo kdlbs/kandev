@@ -62,3 +62,18 @@ func (s PendingStepCompletionSignal) MatchesWorkflowEntry(stepID string, entryID
 	}
 	return *s.WorkflowStepTransitionID == entryID
 }
+
+// WorkflowTurnRequiresInvocationBinding reports whether a persisted turn must
+// use a dedicated workflow invocation endpoint. Legacy/unrouted workflow steps
+// carry a step stamp but no committed owner epoch, so they stay on the legacy
+// MCP attachment path instead of failing on runtimes without native resume.
+func WorkflowTurnRequiresInvocationBinding(turn *Turn) bool {
+	if turn == nil || turn.Metadata == nil {
+		return false
+	}
+	if StringFromAny(turn.Metadata[TurnMetaKeyWorkflowStepIDAtStart]) == "" {
+		return false
+	}
+	_, valid := WorkflowSessionOwnerEpochFromAny(turn.Metadata[TurnMetaKeyWorkflowSessionOwnerEpochAtStart])
+	return valid
+}

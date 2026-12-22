@@ -217,6 +217,24 @@ Pending.
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "process-1",
+    "attempt": 3,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "8ce727c09d16ca3568f7db05b6ff62a19960d53359d427d54d61ec92a098e818",
+    "command": "Race-enabled TestWorkflowProcess selector from Verification",
+    "observed": "The orchestrator, agentctl API and task handler TestWorkflowProcess race selector passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order07-process.log": "7f9043dc2fbf85929e34c4224ba97c6a7d476a62a06c45f320b68056d391e4b6"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

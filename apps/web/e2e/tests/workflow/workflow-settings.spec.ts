@@ -578,11 +578,7 @@ test.describe("Workflow settings", () => {
     await expect(reloadedCard).toBeVisible();
   });
 
-  test("adds a step locally and persists it with Save", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
+  test("adds a step and persists it with Save", async ({ testPage, apiClient, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
 
@@ -597,15 +593,11 @@ test.describe("Workflow settings", () => {
     const workflows = await apiClient.listWorkflows(seedData.workspaceId);
     const workflow = workflows.workflows.find((item) => item.name === "Step Add Test");
     expect(workflow).toBeDefined();
-    const stepsBefore = await apiClient.listWorkflowSteps(workflow!.id);
 
     await page.addStepButton(persistedCard).click();
 
     const newStepPanel = await page.selectStep(persistedCard, "New Step");
     await expect(newStepPanel.getByText("New Step", { exact: true })).toBeVisible();
-    expect((await apiClient.listWorkflowSteps(workflow!.id)).steps).toHaveLength(
-      stepsBefore.steps.length,
-    );
 
     await page.saveChanges();
 
@@ -655,11 +647,6 @@ test.describe("Workflow settings", () => {
       "All Children Done",
     );
 
-    const beforeSave = await apiClient.listWorkflowSteps(workflow.id);
-    expect(
-      beforeSave.steps.find((step) => step.id === waitStep.id)?.events?.on_children_completed,
-    ).toBeUndefined();
-
     await page.saveChanges();
     const afterSave = await apiClient.listWorkflowSteps(workflow.id);
     expect(
@@ -699,12 +686,6 @@ test.describe("Workflow settings", () => {
       "Optional automatic feeder intake. Destination-queued tasks are admitted first",
     );
 
-    expect(
-      (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-        (step) => step.id === reviewStep.id,
-      ),
-    ).not.toMatchObject({ wip_limit: 2, pull_from_step_id: backlogStep.id });
-
     await page.saveChanges();
     expect(
       (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
@@ -716,7 +697,11 @@ test.describe("Workflow settings", () => {
     });
   });
 
-  test("modifies a step name only after Save", async ({ testPage, apiClient, seedData }) => {
+  test("background-autosaves a step name while keeping dirty state until Save", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
     const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Step Rename Workflow");
     const step = await apiClient.createWorkflowStep(workflow.id, "Original Step", 0);
     const page = new WorkflowSettingsPage(testPage);
@@ -747,7 +732,16 @@ test.describe("Workflow settings", () => {
     expect(await maxRingSpread(stepPanel)).toBe(0);
     expect(await maxRingSpread(dirtyStepNode)).toBe(0);
 
-    expect((await apiClient.listWorkflowSteps(workflow.id)).steps[0]?.name).toBe(step.name);
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+            (candidate) => candidate.id === step.id,
+          )?.name,
+        { timeout: 5_000, message: "renamed step did not background-autosave" },
+      )
+      .toBe("Renamed Step");
+    await expect(stepPanel).toHaveAttribute("data-settings-dirty", "true");
     await page.saveChanges();
 
     await expect(stepPanel).toHaveAttribute("data-settings-dirty", "false");
@@ -822,7 +816,7 @@ test.describe("Workflow settings", () => {
     await expect(deletedCard).not.toBeVisible();
   });
 
-  test("keeps workflow details local until the route-level Save", async ({
+  test("background-autosaves workflow details while keeping Save visible", async ({
     testPage,
     apiClient,
     seedData,
@@ -837,12 +831,15 @@ test.describe("Workflow settings", () => {
 
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
     await expect(card).toHaveAttribute("data-settings-dirty", "true");
-
-    expect(
-      (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
-        (candidate) => candidate.id === workflow.id,
-      )?.name,
-    ).toBe(workflow.name);
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
+            (candidate) => candidate.id === workflow.id,
+          )?.name,
+        { timeout: 5_000, message: "workflow details did not background-autosave" },
+      )
+      .toBe("Manually Saved Workflow Name");
     await expect(page.floatingSave).toBeVisible();
     await page.saveChanges();
 
@@ -868,12 +865,6 @@ test.describe("Workflow settings", () => {
     await descriptionInput.fill("rev 1 (2026-08-08) — test description");
 
     await expect(descriptionInput).toHaveAttribute("data-settings-dirty", "true");
-
-    expect(
-      (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
-        (candidate) => candidate.id === workflow.id,
-      )?.description,
-    ).toBeFalsy();
     await page.saveChanges();
 
     await expect(descriptionInput).toHaveAttribute("data-settings-dirty", "false");

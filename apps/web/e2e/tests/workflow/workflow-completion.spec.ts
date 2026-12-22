@@ -135,7 +135,15 @@ test.describe("Workflow completion journey captures", () => {
     await condition.click();
     await testPage.getByRole("menuitemradio", { name: "the turn ends", exact: true }).click();
     await expect(condition).toContainText("the turn ends");
-    await settings.saveChanges();
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+            (step) => step.id === working.id,
+          )?.auto_advance_requires_signal,
+        { timeout: 5_000, message: "valid workflow edit did not autosave" },
+      )
+      .toBe(false);
 
     await testPage.reload();
     await settings.goto(seedData.workspaceId);

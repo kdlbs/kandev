@@ -2,9 +2,9 @@ package orchestrator
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -21,6 +21,10 @@ type workflowReviewStore interface {
 	ListOpenWorkflowReviewFindings(context.Context, string, string) ([]*models.WorkflowReviewFinding, error)
 	MarkWorkflowReviewCandidateStale(context.Context, string) (bool, error)
 	BindWorkflowReviewReviewer(context.Context, string, string, string) (*models.WorkflowReviewCandidate, error)
+}
+
+type workflowReviewPRInputReader interface {
+	ListWorkflowReviewPRInputs(context.Context, string) ([]models.WorkflowReviewPRInput, error)
 }
 
 func (s *Service) recordWorkflowReviewOfferAfterTransition(
@@ -287,42 +291,152 @@ func (s *Service) workflowReviewInputDigestForTask(
 	if s.workflowCompletionStateStore != nil && task != nil {
 		evaluation, _ = s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, task.ID)
 	}
-	return workflowReviewInputDigest(task, evaluation, "")
+	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, "")
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to bind workflow review inputs at offer time",
+				zap.String("task_id", task.ID), zap.Error(err))
+		}
+		snapshot = workflowReviewMinimalSnapshot(task, evaluation, "")
+	}
+	return models.WorkflowReviewInputDigest(snapshot)
 }
 
-func workflowReviewInputDigest(
+func workflowReviewMinimalSnapshot(
 	task *models.Task,
 	evaluation *models.WorkflowCompletionEvaluation,
-	localDigest string,
-) string {
-	payload := struct {
-		WorkflowID  string `json:"workflow_id,omitempty"`
-		StepID      string `json:"step_id,omitempty"`
-		EntryID     int64  `json:"entry_id,omitempty"`
-		CandidateID string `json:"candidate_id,omitempty"`
-		HeadSHA     string `json:"candidate_head_sha,omitempty"`
-		BaseSHA     string `json:"candidate_base_sha,omitempty"`
-		UpdatedAt   string `json:"candidate_updated_at,omitempty"`
-		LocalDigest string `json:"local_digest,omitempty"`
-	}{
-		LocalDigest: strings.TrimSpace(localDigest),
-	}
+	extraDigest string,
+) models.WorkflowReviewInputSnapshot {
+	snapshot := models.WorkflowReviewInputSnapshot{ExtraDigest: extraDigest}
 	if task != nil {
-		payload.WorkflowID = task.WorkflowID
-		payload.StepID = task.WorkflowStepID
-		payload.EntryID = task.WorkflowStepTransitionID
+		snapshot.TaskID = task.ID
+		snapshot.WorkflowID = task.WorkflowID
+		snapshot.StepID = task.WorkflowStepID
+		snapshot.EntryID = task.WorkflowStepTransitionID
 	}
 	if evaluation != nil {
-		payload.CandidateID = evaluation.CandidateID
-		payload.HeadSHA = evaluation.CandidateHeadSHA
-		payload.BaseSHA = evaluation.CandidateBaseSHA
-		if !evaluation.CandidateUpdatedAt.IsZero() {
-			payload.UpdatedAt = evaluation.CandidateUpdatedAt.UTC().Format(time.RFC3339Nano)
-		}
+		snapshot.CandidateID = evaluation.CandidateID
+		snapshot.HeadSHA = evaluation.CandidateHeadSHA
+		snapshot.BaseSHA = evaluation.CandidateBaseSHA
 	}
-	encoded, _ := json.Marshal(payload)
-	digest := sha256.Sum256(encoded)
-	return hex.EncodeToString(digest[:])
+	return snapshot
+}
+
+func (s *Service) workflowReviewInputSnapshot(
+	ctx context.Context,
+	task *models.Task,
+	evaluation *models.WorkflowCompletionEvaluation,
+	extraDigest string,
+) (models.WorkflowReviewInputSnapshot, error) {
+	if task == nil {
+		return models.WorkflowReviewInputSnapshot{}, errors.New("workflow review task is unavailable")
+	}
+	snapshot := workflowReviewMinimalSnapshot(task, nil, extraDigest)
+	if err := s.applyWorkflowReviewEntryScope(ctx, task.ID, &snapshot); err != nil {
+		return snapshot, err
+	}
+	prs, err := s.workflowReviewPRInputs(ctx, task.ID)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.PRs = prs
+	locals, err := s.workflowReviewLocalInputs(ctx, task.ID)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Locals = locals
+	if len(snapshot.PRs) == 0 && len(snapshot.Locals) == 0 && evaluation != nil {
+		snapshot.CandidateID = evaluation.CandidateID
+		snapshot.HeadSHA = evaluation.CandidateHeadSHA
+		snapshot.BaseSHA = evaluation.CandidateBaseSHA
+	}
+	return snapshot, nil
+}
+
+func (s *Service) applyWorkflowReviewEntryScope(
+	ctx context.Context,
+	taskID string,
+	snapshot *models.WorkflowReviewInputSnapshot,
+) error {
+	reader, ok := s.repo.(workflowTaskStepEntryReader)
+	if !ok {
+		return nil
+	}
+	workflowID, stepID, entryID, err := reader.GetTaskWorkflowStepEntry(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if workflowID != "" {
+		snapshot.WorkflowID = workflowID
+	}
+	if stepID != "" {
+		snapshot.StepID = stepID
+	}
+	snapshot.EntryID = entryID
+	return nil
+}
+
+func (s *Service) workflowReviewPRInputs(
+	ctx context.Context,
+	taskID string,
+) ([]models.WorkflowReviewPRInput, error) {
+	if reader, ok := s.repo.(workflowReviewPRInputReader); ok {
+		return reader.ListWorkflowReviewPRInputs(ctx, taskID)
+	}
+	if s.githubService == nil {
+		return nil, nil
+	}
+	prsByTask, err := s.githubService.ListTaskPRs(ctx, []string{taskID})
+	if err != nil {
+		return nil, err
+	}
+	taskPRs := prsByTask[taskID]
+	prs := make([]models.WorkflowReviewPRInput, 0, len(taskPRs))
+	for _, pr := range taskPRs {
+		if pr == nil {
+			continue
+		}
+		baseSHA := ""
+		if pr.InboxEvidence != nil {
+			baseSHA = pr.InboxEvidence.BaseSHA
+		} else {
+			baseSHA = models.WorkflowReviewPRBaseSHA(pr.InboxEvidenceJSON)
+		}
+		prs = append(prs, models.WorkflowReviewPRInput{
+			CandidateID: pr.ID, State: pr.State, HeadSHA: pr.HeadSHA, BaseSHA: baseSHA,
+		})
+	}
+	return prs, nil
+}
+
+func (s *Service) workflowReviewLocalInputs(
+	ctx context.Context,
+	taskID string,
+) ([]models.WorkflowReviewLocalInput, error) {
+	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	locals := make([]models.WorkflowReviewLocalInput, 0, len(sessions))
+	for _, session := range sessions {
+		if session == nil || strings.TrimSpace(session.ID) == "" {
+			continue
+		}
+		gitSnapshot, snapshotErr := s.repo.GetLatestGitSnapshot(ctx, session.ID)
+		if errors.Is(snapshotErr, sql.ErrNoRows) {
+			continue
+		}
+		if snapshotErr != nil {
+			return nil, snapshotErr
+		}
+		if gitSnapshot == nil || strings.TrimSpace(gitSnapshot.ContentDigest) == "" {
+			continue
+		}
+		locals = append(locals, models.WorkflowReviewLocalInput{
+			SessionID: session.ID, Digest: gitSnapshot.ContentDigest,
+		})
+	}
+	return locals, nil
 }
 
 // reconcileWorkflowReviewInputChange renews an open review when observed
@@ -332,24 +446,35 @@ func (s *Service) reconcileWorkflowReviewInputChange(
 	task *models.Task,
 	evaluation *models.WorkflowCompletionEvaluation,
 	localDigest string,
-) {
+) error {
+	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, localDigest)
+	if err != nil {
+		return err
+	}
+	return s.reconcileWorkflowReviewDigest(ctx, task, models.WorkflowReviewInputDigest(snapshot))
+}
+
+func (s *Service) reconcileWorkflowReviewDigest(
+	ctx context.Context,
+	task *models.Task,
+	digest string,
+) error {
 	if s == nil || s.repo == nil || task == nil {
-		return
+		return nil
 	}
 	store, ok := s.repo.(workflowReviewStore)
 	if !ok {
-		return
+		return nil
 	}
-	digest := workflowReviewInputDigest(task, evaluation, localDigest)
 	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil || latest == nil {
-		return
+	if err != nil {
+		return err
 	}
-	if latest.ReviewState == models.WorkflowReviewStateStale || latest.ReviewState == models.WorkflowReviewStateSkipped {
-		return
+	if latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
+		return nil
 	}
 	if latest.InputDigest == digest {
-		return
+		return nil
 	}
 	renewed := *latest
 	renewed.CandidateRef = ""
@@ -362,13 +487,103 @@ func (s *Service) reconcileWorkflowReviewInputChange(
 	renewed.InputDigest = digest
 	renewed.CreatedAt = time.Time{}
 	renewed.UpdatedAt = time.Time{}
-	_, _ = store.MarkWorkflowReviewCandidateStale(ctx, latest.CandidateRef)
+	if _, err := store.MarkWorkflowReviewCandidateStale(ctx, latest.CandidateRef); err != nil {
+		return err
+	}
 	stored, _, createErr := store.CreateWorkflowReviewCandidate(ctx, &renewed)
 	if createErr != nil {
-		return
+		return createErr
 	}
 	s.attachWorkflowReviewReference(ctx, task.ID, stored.DestinationStepID, stored, store)
 	s.notifyWorkflowReviewRenewal(ctx, stored)
+	return nil
+}
+
+// prepareWorkflowReviewMoveGuard binds current review inputs to an automatic
+// transition and refuses movement without a current approved disposition.
+func (s *Service) prepareWorkflowReviewMoveGuard(
+	ctx context.Context,
+	task *models.Task,
+	fromStepID string,
+) (context.Context, bool, error) {
+	if s == nil || s.repo == nil || task == nil || fromStepID == "" {
+		return ctx, true, nil
+	}
+	store, ok := s.repo.(workflowReviewStore)
+	if !ok {
+		return ctx, true, nil
+	}
+	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
+	if err != nil {
+		return ctx, false, err
+	}
+	if latest == nil || latest.DestinationStepID != fromStepID ||
+		latest.ReviewState == models.WorkflowReviewStateSkipped {
+		return ctx, true, nil
+	}
+	latest, digest, err := s.refreshWorkflowReviewMoveCandidate(ctx, task, fromStepID, store)
+	if err != nil {
+		return ctx, false, err
+	}
+	allowed, err := s.workflowReviewMoveAllowed(ctx, task.ID, latest, digest, store)
+	if err != nil || !allowed {
+		return ctx, false, err
+	}
+	return models.WithWorkflowReviewMoveDigest(ctx, task.ID, fromStepID, digest), true, nil
+}
+
+func (s *Service) refreshWorkflowReviewMoveCandidate(
+	ctx context.Context,
+	task *models.Task,
+	fromStepID string,
+	store workflowReviewStore,
+) (*models.WorkflowReviewCandidate, string, error) {
+	var evaluation *models.WorkflowCompletionEvaluation
+	if s.workflowCompletionStateStore != nil {
+		var err error
+		evaluation, err = s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, task.ID)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, "")
+	if err != nil {
+		return nil, "", err
+	}
+	digest := models.WorkflowReviewInputDigest(snapshot)
+	if err := s.reconcileWorkflowReviewDigest(ctx, task, digest); err != nil {
+		return nil, "", err
+	}
+	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	if latest == nil || latest.DestinationStepID != fromStepID {
+		return nil, "", errors.New("workflow review candidate changed before admission")
+	}
+	return latest, digest, nil
+}
+
+func (s *Service) workflowReviewMoveAllowed(
+	ctx context.Context,
+	taskID string,
+	latest *models.WorkflowReviewCandidate,
+	digest string,
+	store workflowReviewStore,
+) (bool, error) {
+	if latest.ReviewState == models.WorkflowReviewStateSkipped {
+		return true, nil
+	}
+	if latest.ReviewState != models.WorkflowReviewStateApproved ||
+		latest.Disposition != models.WorkflowReviewDispositionPass ||
+		latest.InputDigest != digest {
+		return false, nil
+	}
+	open, err := store.ListOpenWorkflowReviewFindings(ctx, taskID, latest.LineageID)
+	if err != nil {
+		return false, err
+	}
+	return len(open) == 0, nil
 }
 
 func (s *Service) notifyWorkflowReviewRenewal(ctx context.Context, candidate *models.WorkflowReviewCandidate) {

@@ -182,7 +182,12 @@ func (h *Handlers) enforceWorkflowCompletionReview(
 		return nil, nil
 	}
 	candidate, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil || candidate == nil {
+	if err != nil {
+		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError,
+			"failed to read workflow review disposition", nil)
+		return response, nil
+	}
+	if candidate == nil {
 		return nil, nil
 	}
 	if response, responseErr := workflowReviewDispositionConflict(ctx, msg, store, task, candidate); response != nil || responseErr != nil {
@@ -203,7 +208,12 @@ func workflowReviewDispositionConflict(
 		candidate.ReviewState == models.WorkflowReviewStateSkipped {
 		return nil, nil
 	}
-	open, _ := store.ListOpenWorkflowReviewFindings(ctx, task.ID, candidate.LineageID)
+	open, err := store.ListOpenWorkflowReviewFindings(ctx, task.ID, candidate.LineageID)
+	if err != nil {
+		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError,
+			"failed to read unresolved workflow review findings", nil)
+		return response, nil
+	}
 	openIDs := make([]string, 0, len(open))
 	for _, finding := range open {
 		if finding != nil {
@@ -228,7 +238,9 @@ func (h *Handlers) enforceLegacyWorkflowCorrectionAcks(
 ) (*ws.Message, error) {
 	messages, err := store.ListMessages(ctx, session.ID)
 	if err != nil {
-		return nil, nil
+		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError,
+			"failed to read delivered peer corrections", nil)
+		return response, nil
 	}
 	acked := workflowAcknowledgedMessageIDs(session.Metadata)
 	pending := legacyWorkflowCorrectionPendingIDs(messages, candidate, acked, workflowMessageIDSet(acknowledgedIDs))
@@ -238,7 +250,11 @@ func (h *Handlers) enforceLegacyWorkflowCorrectionAcks(
 			map[string]interface{}{"reason": "acknowledgment_required", "pending_message_ids": pending})
 	}
 	if len(acknowledgedIDs) > 0 {
-		h.persistWorkflowAcknowledgedMessageIDs(ctx, store, session.ID, acked, acknowledgedIDs)
+		if err := h.persistWorkflowAcknowledgedMessageIDs(ctx, store, session.ID, acked, acknowledgedIDs); err != nil {
+			response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError,
+				"failed to persist acknowledged peer corrections", nil)
+			return response, nil
+		}
 	}
 	return nil, nil
 }
@@ -277,7 +293,7 @@ func (h *Handlers) persistWorkflowAcknowledgedMessageIDs(
 	sessionID string,
 	acked map[string]bool,
 	acknowledgedIDs []string,
-) {
+) error {
 	updated := make([]string, 0, len(acked)+len(acknowledgedIDs))
 	for id := range acked {
 		updated = append(updated, id)
@@ -289,10 +305,14 @@ func (h *Handlers) persistWorkflowAcknowledgedMessageIDs(
 		}
 	}
 	if len(updated) == 0 {
-		return
+		return nil
 	}
 	if err := store.SetSessionMetadataKey(ctx, sessionID,
-		models.SessionMetaKeyWorkflowAcknowledgedMessages, updated); err != nil && h.logger != nil {
-		h.logger.Warn("failed to persist acknowledged peer corrections", zap.Error(err))
+		models.SessionMetaKeyWorkflowAcknowledgedMessages, updated); err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to persist acknowledged peer corrections", zap.Error(err))
+		}
+		return err
 	}
+	return nil
 }

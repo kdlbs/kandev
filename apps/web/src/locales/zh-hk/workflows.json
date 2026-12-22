@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "預設代理程式",
   "stepRuleInitialConversation": "初始對話",
   "stepRuleConversationFromStep": "{{stepName}} 步驟的對話",
-  "stepActions": "步驟操作"
+  "stepActions": "步驟操作",
+  "stepInstructions": "指令",
+  "stepPromptHint": "輸入 @ 插入提示詞",
+  "stepTemplates": "範本"
 }

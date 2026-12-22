@@ -196,6 +196,24 @@ Pending.
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 3,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "effe8c5cf82ef89a860c3491c88d079b77cacedb3573506fb1ce15b9eb4a57c7",
+    "command": "PostgreSQL-enabled TestWorkflowDedup race selector from Verification",
+    "observed": "The PostgreSQL-enabled orchestrator/steptelemetry TestWorkflowDedup race selector passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order10-dedup.log": "335e114d9c0d666bfbcbd1fbd1e25b529d018095d4cf78cc3fc22ff3721b9e57"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

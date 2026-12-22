@@ -2,6 +2,7 @@ package models
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -275,4 +276,134 @@ func WorkflowReviewReferenceFor(candidate *WorkflowReviewCandidate, openFindingI
 		EvidenceVersion: candidate.EvidenceVersion, ReviewerSessionID: candidate.ReviewerSessionID,
 		OpenFindingIDs: append([]string(nil), openFindingIDs...),
 	}
+}
+
+// WorkflowReviewPRInput is the semantic identity of one linked change request
+// used for review input binding. Evidence-only provider updates such as check
+// rollups, comments and observation timestamps are deliberately excluded.
+type WorkflowReviewPRInput struct {
+	CandidateID string `json:"candidate_id"`
+	State       string `json:"state,omitempty"`
+	HeadSHA     string `json:"head_sha,omitempty"`
+	BaseSHA     string `json:"base_sha,omitempty"`
+}
+
+// WorkflowReviewLocalInput is one session's latest local workspace content
+// digest. Session identity stays opaque; only the digest binds material edits.
+type WorkflowReviewLocalInput struct {
+	SessionID string `json:"session_id"`
+	Digest    string `json:"digest"`
+}
+
+// WorkflowReviewInputSnapshot is the canonical input set compared across
+// review renewal, evidence updates and transition admission.
+type WorkflowReviewInputSnapshot struct {
+	TaskID      string                     `json:"task_id"`
+	WorkflowID  string                     `json:"workflow_id,omitempty"`
+	StepID      string                     `json:"step_id,omitempty"`
+	EntryID     int64                      `json:"entry_id,omitempty"`
+	PRs         []WorkflowReviewPRInput    `json:"prs,omitempty"`
+	Locals      []WorkflowReviewLocalInput `json:"locals,omitempty"`
+	CandidateID string                     `json:"fallback_candidate_id,omitempty"`
+	HeadSHA     string                     `json:"fallback_head_sha,omitempty"`
+	BaseSHA     string                     `json:"fallback_base_sha,omitempty"`
+	ExtraDigest string                     `json:"extra_digest,omitempty"`
+}
+
+// WorkflowReviewInputDigest computes the bounded stable digest for the supplied
+// semantic inputs. Arrays are sorted so provider read order cannot churn a
+// review request.
+func WorkflowReviewInputDigest(input WorkflowReviewInputSnapshot) string {
+	snapshot := input
+	snapshot.PRs = append([]WorkflowReviewPRInput(nil), input.PRs...)
+	for i := range snapshot.PRs {
+		snapshot.PRs[i] = WorkflowReviewPRInput{
+			CandidateID: strings.TrimSpace(snapshot.PRs[i].CandidateID),
+			State:       strings.ToLower(strings.TrimSpace(snapshot.PRs[i].State)),
+			HeadSHA:     strings.TrimSpace(snapshot.PRs[i].HeadSHA),
+			BaseSHA:     strings.TrimSpace(snapshot.PRs[i].BaseSHA),
+		}
+	}
+	sort.Slice(snapshot.PRs, func(i, j int) bool {
+		return snapshot.PRs[i].CandidateID < snapshot.PRs[j].CandidateID
+	})
+	snapshot.Locals = append([]WorkflowReviewLocalInput(nil), input.Locals...)
+	for i := range snapshot.Locals {
+		snapshot.Locals[i].SessionID = strings.TrimSpace(snapshot.Locals[i].SessionID)
+		snapshot.Locals[i].Digest = strings.TrimSpace(snapshot.Locals[i].Digest)
+	}
+	sort.Slice(snapshot.Locals, func(i, j int) bool {
+		return snapshot.Locals[i].SessionID < snapshot.Locals[j].SessionID
+	})
+	snapshot.ExtraDigest = strings.TrimSpace(snapshot.ExtraDigest)
+	encoded, _ := json.Marshal(snapshot)
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
+}
+
+// WorkflowReviewPRBaseSHA extracts the observation-only base SHA persisted in
+// inbox evidence without depending on provider package types.
+func WorkflowReviewPRBaseSHA(inboxEvidence string) string {
+	trimmed := strings.TrimSpace(inboxEvidence)
+	if trimmed == "" {
+		return ""
+	}
+	var evidence struct {
+		BaseSHA string `json:"base_sha"`
+	}
+	if err := json.Unmarshal([]byte(trimmed), &evidence); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(evidence.BaseSHA)
+}
+
+type workflowReviewMoveDigestKey struct{}
+
+type workflowReviewMoveDigest struct {
+	taskID string
+	stepID string
+	digest string
+}
+
+// WithWorkflowReviewMoveDigest binds the current semantic review inputs to a
+// transition commit so the repository can reject stale review authority.
+func WithWorkflowReviewMoveDigest(ctx context.Context, taskID, stepID, digest string) context.Context {
+	return context.WithValue(ctx, workflowReviewMoveDigestKey{}, workflowReviewMoveDigest{
+		taskID: taskID, stepID: stepID, digest: strings.TrimSpace(digest),
+	})
+}
+
+// WorkflowReviewMoveDigestFromContext returns the review input digest bound
+// to one automatic transition admission.
+func WorkflowReviewMoveDigestFromContext(ctx context.Context, taskID, stepID string) (string, bool) {
+	value, ok := ctx.Value(workflowReviewMoveDigestKey{}).(workflowReviewMoveDigest)
+	if !ok || value.taskID != taskID || value.stepID != stepID || value.digest == "" {
+		return "", false
+	}
+	return value.digest, true
+}
+
+// WorkflowReviewWaitGeneration is the generation-and-disposition identity of
+// one review candidate used by durable reviewer_reply waits.
+func WorkflowReviewWaitGeneration(candidate *WorkflowReviewCandidate) string {
+	if candidate == nil {
+		return ""
+	}
+	return candidate.RequestID + ":" + fmt.Sprintf("%d:%d:%s",
+		candidate.Generation, candidate.EvidenceVersion, candidate.ReviewState)
+}
+
+// WorkflowReviewWaitCursor adds the candidate update observation to the
+// generation identity so a reply that records no state transition still wakes
+// a subscribed waiter.
+func WorkflowReviewWaitCursor(candidate *WorkflowReviewCandidate) string {
+	if candidate == nil {
+		return ""
+	}
+	updatedAt := ""
+	if !candidate.UpdatedAt.IsZero() {
+		updatedAt = candidate.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("%d:%d:%s:%s",
+		candidate.Generation, candidate.EvidenceVersion, candidate.ReviewState, updatedAt)
 }

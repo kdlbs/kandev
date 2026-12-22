@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { IconDotsVertical, IconPencil, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@kandev/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,16 +54,13 @@ function StepColorControl({
     >
       <SelectTrigger
         aria-label={t("workflows:color")}
-        className={settingsControlClassName(
-          cn(
-            "shrink-0 justify-center gap-0 border-0 bg-transparent p-0 shadow-none",
-            isTouchPointer ? "size-11" : "h-8 w-10",
-          ),
+        className={cn(
+          "shrink-0 justify-center gap-0 rounded-md border-0 bg-transparent p-0 shadow-none hover:bg-muted/60 focus-visible:ring-2 [&>svg]:hidden",
+          isTouchPointer ? "size-11" : "size-8",
         )}
         data-settings-dirty={isWorkflowStepValueDirty(step, savedStep, (item) => item.color)}
       >
-        <span className={cn("size-3 rounded-full", step.color)} aria-hidden="true" />
-        <SelectValue className="sr-only" />
+        <span className={cn("size-[11px] shrink-0 rounded-full", step.color)} aria-hidden="true" />
       </SelectTrigger>
       <SelectContent position="popper" side="bottom" align="start">
         {STEP_COLORS.map((color) => (
@@ -147,8 +144,10 @@ function StepNameEditor({
   }
 
   return (
-    <>
-      <span className="min-w-0 truncate text-base font-semibold">{localName}</span>
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+      <span className="min-w-0 whitespace-normal break-words text-[15px] font-semibold leading-tight sm:text-base">
+        {localName}
+      </span>
       <Button
         ref={triggerRef}
         type="button"
@@ -162,7 +161,7 @@ function StepNameEditor({
       >
         <IconPencil className="size-4" aria-hidden="true" />
       </Button>
-    </>
+    </div>
   );
 }
 
@@ -220,7 +219,7 @@ export function StepConfigHeader({
   const isTouchPointer = isMobile || isTablet;
   const [editingName, setEditingName] = useState(false);
   return (
-    <div className="flex min-h-14 items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
+    <div className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3.5 py-[13px] sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-3.5">
       <StepColorControl
         step={step}
         savedStep={savedStep}

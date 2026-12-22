@@ -151,6 +151,7 @@ var workflowCompletionReasons = map[string]bool{
 	"required_check_pending": true, "required_checks_unknown": true, "threads_unknown": true,
 	"threads_unresolved": true, "state_not_satisfied": true, "deadline_expired": true,
 	"source_changed": true, "budget_exhausted": true, "unsupported": true,
+	"waiting_for_event": true,
 }
 
 var workflowCompletionActions = map[string]bool{
@@ -226,4 +227,32 @@ func truncateWorkflowText(value string, limit int) string {
 
 func safeWorkflowCompletionURL(raw string) bool {
 	return len(raw) <= 768 && validateWorkflowCompletionURL(raw) == nil
+}
+
+// WorkflowCompletionSummaryFromWait projects one active durable wait for the
+// current task recipient without exposing source handles or private identities.
+func WorkflowCompletionSummaryFromWait(wait *models.WorkflowWait) *WorkflowCompletionSummary {
+	if wait == nil || (wait.State != models.WorkflowWaitStateRegistered && wait.State != models.WorkflowWaitStateWaiting) {
+		return nil
+	}
+	observed := truncateWorkflowText(strings.TrimSpace(wait.SourceLabel), 192)
+	if observed == "" {
+		observed = truncateWorkflowText(wait.Kind, 192)
+	}
+	summary := &WorkflowCompletionSummary{
+		Kind: "wait", State: wait.State, Reason: "waiting_for_event",
+		Expected: "subscribed source change or deadline", Observed: observed,
+		Action: "rediscover", Version: "wait:" + truncateWorkflowText(wait.WaitID, 80),
+	}
+	if !wait.Deadline.IsZero() {
+		deadline := wait.Deadline.UTC()
+		summary.Deadline = &deadline
+	}
+	if encoded, err := json.Marshal(summary); err == nil && len(encoded) <= maxWorkflowCompletionSummaryBytes && validateWorkflowCompletion(summary) == nil {
+		return summary
+	}
+	return &WorkflowCompletionSummary{
+		Kind: "wait", State: wait.State, Reason: summary.Reason,
+		Action: summary.Action, Version: summary.Version,
+	}
 }

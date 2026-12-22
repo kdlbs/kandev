@@ -86,6 +86,7 @@ Editor layout and generalized agent subscriptions.
     "apps/backend/internal/task/repository/interface.go",
     "apps/backend/internal/task/repository/repoerrors/errors.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion_admission_test.go",
@@ -106,7 +107,9 @@ Editor layout and generalized agent subscriptions.
     "apps/backend/internal/orchestrator/workflow_entry_before_advance_test.go",
     "apps/backend/internal/task/models/step_completion_outcomes_test.go",
     "apps/backend/internal/task/models/workflow_step_transition_guard.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go"
+    "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go",
+    "apps/backend/internal/orchestrator/workflow_completion_recovery_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery_test.go"
   ],
   "scenarios": [
     {
@@ -150,7 +153,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_comm
 ```bash
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit|TestWorkflowCompletionAutomaticRecovery|TestWorkflowCompletionRecovery.*)$')
 ```
 
 ## Files likely touched
@@ -384,6 +387,42 @@ sequential
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "commit-1",
+    "attempt": 6,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "43be314e427dafe0c927e15d93643269c8e3c6ab2636d5d144a1ad8db8175ec9",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit plus completion recovery selector from Verification",
+    "observed": "The PostgreSQL-enabled four-package commit selector passed, including automatic recovery, reserved-intent invalidation, restart due-intent listing, and correction during retry verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order04-commit.log": "49eb462fa24250fc77a844cfeae0f20f2117a95986cf60a04e181f73116de24c"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "commit-2",
+    "attempt": 6,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "43be314e427dafe0c927e15d93643269c8e3c6ab2636d5d144a1ad8db8175ec9",
+    "command": "PostgreSQL-enabled four-package TestWorkflowCommit/TestPostgresWorkflowCommit plus completion recovery selector from Verification",
+    "observed": "The PostgreSQL-enabled four-package commit selector passed, including automatic recovery, reserved-intent invalidation, restart due-intent listing, and correction during retry verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order04-commit.log": "49eb462fa24250fc77a844cfeae0f20f2117a95986cf60a04e181f73116de24c"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

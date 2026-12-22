@@ -2,7 +2,10 @@ package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.uber.org/zap"
@@ -82,6 +85,27 @@ type workflowCompletionAttempt struct {
 	version    int64
 }
 
+type workflowCompletionRetryIntent struct {
+	operationID        string
+	state              string
+	version            int64
+	correctionSequence int64
+}
+
+type workflowCompletionRetryIntentKey struct{}
+
+func withWorkflowCompletionRetryIntent(
+	ctx context.Context,
+	intent workflowCompletionRetryIntent,
+) context.Context {
+	return context.WithValue(ctx, workflowCompletionRetryIntentKey{}, intent)
+}
+
+func workflowCompletionRetryIntentFromContext(ctx context.Context) (workflowCompletionRetryIntent, bool) {
+	intent, ok := ctx.Value(workflowCompletionRetryIntentKey{}).(workflowCompletionRetryIntent)
+	return intent, ok
+}
+
 func (s *Service) prepareWorkflowCompletionAttempt(
 	ctx context.Context,
 	taskID string,
@@ -120,8 +144,37 @@ func (s *Service) prepareWorkflowCompletionAttempt(
 		})
 		return nil, false
 	}
+	if !s.workflowCompletionRetryIntentMatches(ctx, taskID, state) {
+		return nil, false
+	}
 	evaluation := workflowCompletionAttemptEvaluation(task, step, workflowID, entryID, ownerGuard, hasOwner, ctx)
 	return restoreWorkflowCompletionAttempt(ctx, task, step, workflowID, entryID, evaluation, state), true
+}
+
+func (s *Service) workflowCompletionRetryIntentMatches(
+	ctx context.Context,
+	taskID string,
+	state *models.WorkflowCompletionEvaluation,
+) bool {
+	intent, ok := workflowCompletionRetryIntentFromContext(ctx)
+	if !ok {
+		return true
+	}
+	if state == nil || state.TaskID != taskID || state.State != intent.state ||
+		state.Version != intent.version || state.CorrectionSequence != intent.correctionSequence {
+		return false
+	}
+	if intent.operationID == "" {
+		return true
+	}
+	store, ok := s.workflowCompletionStateStore.(interface {
+		GetWorkflowCompletionOperationForVersion(context.Context, string, int64) (string, error)
+	})
+	if !ok {
+		return false
+	}
+	operationID, err := store.GetWorkflowCompletionOperationForVersion(ctx, taskID, state.Version)
+	return err == nil && operationID == intent.operationID
 }
 
 func workflowCompletionAttemptEvaluation(
@@ -211,17 +264,55 @@ func (s *Service) startWorkflowCompletionAttempt(
 
 func (s *Service) persistWorkflowCompletionExhausted(attempt *workflowCompletionAttempt) {
 	evaluation := attempt.evaluation
+	markWorkflowCompletionExhausted(evaluation)
+	if _, saved, err := s.workflowCompletionStateStore.SaveWorkflowCompletionEvaluation(attempt.ctx, evaluation, attempt.version); err == nil && saved {
+		s.publishWorkflowCompletionChanged(attempt.ctx, attempt.task.ID)
+	}
+}
+
+func markWorkflowCompletionExhausted(evaluation *models.WorkflowCompletionEvaluation) {
 	evaluation.State = models.WorkflowCompletionStateExhausted
 	evaluation.Reason = "budget_exhausted"
 	evaluation.Expected = "workflow completion evidence within the evaluation budget"
 	evaluation.Observed = "the evidence evaluation limit was reached"
 	evaluation.Action = string(RouteActionRetry)
-	if !evaluation.StartedAt.IsZero() {
-		evaluation.RetryAt = evaluation.StartedAt.Add(30 * time.Minute)
+	startedAt := evaluation.StartedAt
+	if startedAt.IsZero() {
+		startedAt = time.Now().UTC()
 	}
-	if _, saved, err := s.workflowCompletionStateStore.SaveWorkflowCompletionEvaluation(attempt.ctx, evaluation, attempt.version); err == nil && saved {
-		s.publishWorkflowCompletionChanged(attempt.ctx, attempt.task.ID)
+	evaluation.RetryAt = startedAt.Add(models.WorkflowCompletionEvaluationWindow)
+}
+
+// workflowCompletionNextRetryAt uses the bounded exponential automatic
+// schedule from the continuity design with deterministic positive jitter.
+func workflowCompletionNextRetryAt(
+	now time.Time,
+	evaluations int,
+	taskID string,
+	version int64,
+) time.Time {
+	if evaluations < 1 {
+		evaluations = 1
 	}
+	const maxDelay = 5 * time.Minute
+	base := 15 * time.Second
+	for i := 1; i < evaluations && base < maxDelay; i++ {
+		base *= 2
+		if base > maxDelay {
+			base = maxDelay
+		}
+	}
+	maxJitter := base / 5
+	jitter := time.Duration(0)
+	if maxJitter > 0 {
+		digest := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%d", taskID, version, evaluations)))
+		jitter = time.Duration(binary.BigEndian.Uint64(digest[:8])%uint64(maxJitter)) + 1
+	}
+	delay := base + jitter
+	if delay > maxDelay {
+		delay = maxDelay
+	}
+	return now.UTC().Add(delay)
 }
 
 func (s *Service) finishWorkflowCompletionAttempt(
@@ -279,7 +370,6 @@ func (s *Service) persistWorkflowCompletionReady(
 		return attempt.ctx, false
 	}
 	s.publishWorkflowCompletionChanged(attempt.ctx, attempt.task.ID)
-	s.reconcileWorkflowReviewInputChange(attempt.ctx, attempt.task, started, "")
 	return models.WithWorkflowCompletionProof(attempt.ctx, models.WorkflowCompletionProof{
 		TaskID: attempt.task.ID, WorkspaceID: attempt.task.WorkspaceID, WorkflowID: attempt.workflowID,
 		SourceStepID: attempt.step.ID, EntryID: attempt.entryID, OwnerEpoch: ready.OwnerEpoch,
@@ -297,11 +387,22 @@ func (s *Service) persistWorkflowCompletionBlocked(
 	verification WorkflowCompletionVerification,
 ) (context.Context, bool) {
 	s.recordWorkflowCompletionVerificationFailure(attempt.ctx, attempt.task.ID, attempt.step.ID, verification)
+	now := time.Now().UTC()
 	started.State = models.WorkflowCompletionStateBlocked
 	started.Reason, started.Expected = verification.Reason, verification.Expected
 	started.Observed, started.Action = verification.Observed, verification.Action
 	started.SafeURL = verification.Link
 	started.ProofID = ""
+	if started.Evaluations >= models.WorkflowCompletionEvaluationLimit ||
+		(!started.StartedAt.IsZero() && now.Sub(started.StartedAt) >= models.WorkflowCompletionEvaluationWindow) {
+		markWorkflowCompletionExhausted(started)
+	} else {
+		started.RetryAt = workflowCompletionNextRetryAt(now, started.Evaluations, attempt.task.ID, started.Version)
+		windowEnd := started.StartedAt.Add(models.WorkflowCompletionEvaluationWindow)
+		if !started.StartedAt.IsZero() && started.RetryAt.After(windowEnd) {
+			started.RetryAt = windowEnd
+		}
+	}
 	if _, saved, err := s.workflowCompletionStateStore.SaveWorkflowCompletionEvaluation(attempt.ctx, started, started.Version); err == nil && saved {
 		s.publishWorkflowCompletionChanged(attempt.ctx, attempt.task.ID)
 	}

@@ -86,7 +86,8 @@ Task mutation and provider writes.
     ".github/workflows/backend-tests.yml",
     ".github/workflows/e2e-tests.yml",
     "apps/backend/internal/github/constants.go",
-    "apps/backend/internal/github/gh_client_test.go"
+    "apps/backend/internal/github/gh_client_test.go",
+    "apps/backend/internal/github/completion_ci_regression_test.go"
   ],
   "scenarios": [
     {
@@ -143,7 +144,7 @@ Start with the failing case in `apps/backend/internal/backendapp/workflow_provid
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp ./internal/github -run '^Test(WorkflowProvider|WorkflowTriggerEvidence|WorkflowCompletionReadBudget|WorkflowCompletionHeldRunClassification|RunGHAPIPages|ReadPullRequestReadinessEpoch)')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp ./internal/github -run '^Test(WorkflowProvider|WorkflowTriggerEvidence|WorkflowCompletionReadBudget|WorkflowCompletionHeldRunClassification|WorkflowCompletionCIRequiresStableBaseAndPromotionEvidence|RunGHAPIPages|ReadPullRequestReadinessEpoch)')
 ```
 
 ## Files likely touched
@@ -425,6 +426,60 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     },
     "resolution": "Refreshed safe failure, unsupported capability, held-run recovery and bounded-read evidence against the current order digest."
+  },
+  {
+    "id": "provider-1",
+    "attempt": 5,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
+    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
+    "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "provider-2",
+    "attempt": 6,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
+    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
+    "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "provider-3",
+    "attempt": 4,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
+    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
+    "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

@@ -466,5 +466,8 @@
   "stepRuleDefaultAgent": "既定のエージェント",
   "stepRuleInitialConversation": "最初の会話",
   "stepRuleConversationFromStep": "「{{stepName}}」の会話",
-  "stepActions": "ステップの操作"
+  "stepActions": "ステップの操作",
+  "stepInstructions": "手順",
+  "stepPromptHint": "@ と入力してプロンプトを挿入",
+  "stepTemplates": "テンプレート"
 }

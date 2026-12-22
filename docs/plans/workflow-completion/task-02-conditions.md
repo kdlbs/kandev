@@ -319,6 +319,24 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 9,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "8c6492f95b65e85e1993606c4ce0de28e62a6e16579098901735f100e6d0f5b4",
+    "command": "PostgreSQL-enabled eight-package TestWorkflowConditions race selector from Verification",
+    "observed": "The PostgreSQL-enabled eight-package TestWorkflowConditions race selector passed with migration, replay and round-trip coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order02-conditions.log": "3ad7c404660455bb14eb6320a7ba7afedee921f8745a9886abfae123f646fc17"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

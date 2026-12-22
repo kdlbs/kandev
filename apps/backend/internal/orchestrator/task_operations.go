@@ -9000,14 +9000,7 @@ func (s *Service) bindPromptTurnID(ctx context.Context, session *models.TaskSess
 	if err != nil {
 		return fmt.Errorf("load prompt turn before dispatch: %w", err)
 	}
-	if turn == nil || models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart]) == "" {
-		return nil
-	}
-	binder, ok := s.agentManager.(executor.WorkflowInvocationSetter)
-	if !ok {
-		return errors.New("agent manager cannot bind workflow invocation endpoints")
-	}
-	if err := binder.SetWorkflowInvocationID(ctx, session.AgentExecutionID, turnID); err != nil {
+	if err := executor.BindWorkflowInvocationForTurn(ctx, s.agentManager, session.AgentExecutionID, turn); err != nil {
 		return fmt.Errorf("bind workflow invocation endpoint: %w", err)
 	}
 	return nil

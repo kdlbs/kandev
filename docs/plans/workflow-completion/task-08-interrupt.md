@@ -73,6 +73,7 @@ Interrupting active mutations or bypassing questions.
     "apps/backend/internal/task/models/workflow_wait.go",
     "apps/backend/internal/task/repository/sqlite/message.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
@@ -190,6 +191,24 @@ Pending.
     },
     "verdict": "pass",
     "resolution": "Refreshed proof after lint-only refactors to shared workflow code and declaration of split source inputs; reran the exact affected selector against the current digest."
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 3,
+    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "6a11cd0f95e377c8d44d13a3642493d698ce0df4e886c3512bdc878bfba41d68",
+    "command": "Race-enabled TestWorkflowInterrupt selector from Verification",
+    "observed": "The orchestrator TestWorkflowInterrupt race selector passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order08-interrupt.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order08-interrupt.log": "55d409c50dc4cb3768368627bce30f9027d251d235b7ac5a2ab9bdde7d5e7624"
+    },
+    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
   }
 ]
 ```

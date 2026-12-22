@@ -1,10 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteWorkflowAction } from "@/app/actions/workspaces";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
 import { SettingsSaveCancelledError, type SettingsSaveContributor } from "./settings-save-provider";
 import { persistWorkflowDraft } from "./workflow-card-actions";
 import { useWorkflowDraftContributor } from "./use-workflow-draft-contributor";
+
+const tempWorkflowID = "temp-workflow-1";
 
 const captured = vi.hoisted(() => ({ contributor: null as SettingsSaveContributor | null }));
 
@@ -92,7 +94,7 @@ function renderContributor({
       isSessionConfigResolutionPending,
     }),
   );
-  return { ...view, setWorkflowSteps, onDiscardWorkflow, onDeleteWorkflow };
+  return { ...view, setWorkflowSteps, setSavedWorkflowSteps, onDiscardWorkflow, onDeleteWorkflow };
 }
 
 function mockPersistedDraft(steps: WorkflowStep[]) {
@@ -107,7 +109,48 @@ beforeEach(() => {
   captured.contributor = null;
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("useWorkflowDraftContributor", () => {
+  it("background-autosaves valid existing edits while keeping the explicit save affordance", async () => {
+    vi.useFakeTimers();
+    mockPersistedDraft([step("step-1", savedWorkflow.id)]);
+    const view = renderContributor({ draftWorkflow: savedWorkflow });
+    expect(captured.contributor?.autoSaved).toBe(false);
+
+    await act(async () => {
+      vi.advanceTimersByTime(650);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(persistWorkflowDraft).toHaveBeenCalledOnce();
+    expect(captured.contributor?.autoSaved).toBe(true);
+    expect(view.setSavedWorkflowSteps).not.toHaveBeenCalled();
+    expect(captured.contributor?.isDirty).toBe(true);
+  });
+
+  it("keeps temporary workflows explicit-save only", async () => {
+    vi.useFakeTimers();
+    const draftWorkflow = workflow(tempWorkflowID);
+    renderContributor({
+      draftWorkflow,
+      workflowSteps: [step("temp-step-1", draftWorkflow.id)],
+      savedWorkflowSteps: [],
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(650);
+      await Promise.resolve();
+    });
+
+    expect(persistWorkflowDraft).not.toHaveBeenCalled();
+    expect(captured.contributor?.autoSaved).toBe(false);
+    expect(captured.contributor?.isDirty).toBe(true);
+  });
+
   it("normalizes optional workflow metadata in the save revision", () => {
     renderContributor({
       draftWorkflow: { ...savedWorkflow, description: null },
@@ -124,7 +167,7 @@ describe("useWorkflowDraftContributor", () => {
   });
 
   it("deletes a partially persisted temporary workflow when discarding", async () => {
-    const draftWorkflow = workflow("temp-workflow-1");
+    const draftWorkflow = workflow(tempWorkflowID);
     const steps = [step("temp-step-1", draftWorkflow.id)];
     mockPersistedDraft(steps);
     const view = renderContributor({ draftWorkflow, workflowSteps: steps, savedWorkflowSteps: [] });
@@ -148,7 +191,7 @@ describe("useWorkflowDraftContributor", () => {
   });
 
   it("reports guard cancellation as a cancelled coordinated save", async () => {
-    const draftWorkflow = workflow("temp-workflow-1");
+    const draftWorkflow = workflow(tempWorkflowID);
     const guardMutation = vi.fn(async () => undefined);
     renderContributor({ draftWorkflow, guardMutation });
 
@@ -159,7 +202,7 @@ describe("useWorkflowDraftContributor", () => {
   });
 
   it("coalesces concurrent removal requests for a persisted temporary draft", async () => {
-    const draftWorkflow = workflow("temp-workflow-1");
+    const draftWorkflow = workflow(tempWorkflowID);
     const steps = [step("temp-step-1", draftWorkflow.id)];
     mockPersistedDraft(steps);
     let finishDelete: (() => void) | undefined;

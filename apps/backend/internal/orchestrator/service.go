@@ -1020,13 +1020,16 @@ type Service struct {
 	// dynamicRecovery owns durable reset/retry deadlines. Only pending states
 	// are scheduled after restart; a retrying state means dispatch may have
 	// crossed the process boundary and remains manual until reconciled.
-	dynamicRecoveryMu           sync.Mutex
-	dynamicRecoveryCtx          context.Context
-	dynamicRecoveryCancel       context.CancelFunc
-	dynamicRecoveryTimers       map[string]*dynamicRecoveryTimer
-	workflowWaitRecoveryMu      sync.Mutex
-	workflowWaitRecoveryCancel  context.CancelFunc
-	workflowWaitRecoveryWorkers sync.WaitGroup
+	dynamicRecoveryMu                 sync.Mutex
+	dynamicRecoveryCtx                context.Context
+	dynamicRecoveryCancel             context.CancelFunc
+	dynamicRecoveryTimers             map[string]*dynamicRecoveryTimer
+	workflowWaitRecoveryMu            sync.Mutex
+	workflowWaitRecoveryCancel        context.CancelFunc
+	workflowWaitRecoveryWorkers       sync.WaitGroup
+	workflowCompletionRecoveryMu      sync.Mutex
+	workflowCompletionRecoveryCancel  context.CancelFunc
+	workflowCompletionRecoveryWorkers sync.WaitGroup
 	// failedRouteRetryDeferrals records the generation whose automatic retry
 	// deferral was already logged at Info, so a turn that keeps the retry
 	// waiting does not repeat that line every minute.
@@ -2819,6 +2822,7 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
+	store.setWorkflowReviewMoveGuard(s.prepareWorkflowReviewMoveGuard)
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs
@@ -3865,6 +3869,7 @@ func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
 		s.startWorkflowWaitRecovery(lifecycleCtx)
+		s.startWorkflowCompletionRecovery(lifecycleCtx)
 		if s.usageAdmission != nil {
 			s.nativeUsageRetryWG.Add(1)
 			go s.runNativeUsageRecovery(lifecycleCtx)
@@ -3955,6 +3960,7 @@ func (s *Service) Stop() error {
 	s.stopDynamicSuccessorWorkers()
 	s.stopBackgroundWorkSettleWorkers()
 	s.stopWorkflowWaitRecovery()
+	s.stopWorkflowCompletionRecovery()
 	s.stopDynamicPolicyRecovery()
 	s.stopLifecycleSweepAsync()
 	s.stopOrphanReentryWorkers()

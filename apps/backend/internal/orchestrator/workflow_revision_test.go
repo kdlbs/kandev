@@ -171,7 +171,7 @@ func TestWorkflowRevision(t *testing.T) {
 		require.Equal(t, models.WorkflowReviewStateApproved, approved.ReviewState)
 
 		// Delivery-only evidence outside reviewed inputs leaves approval intact.
-		fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, nil, "")
+		require.NoError(t, fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, nil, ""))
 		unchanged, err := store.GetWorkflowReviewCandidate(ctx, candidate.CandidateRef)
 		require.NoError(t, err)
 		require.Equal(t, models.WorkflowReviewStateApproved, unchanged.ReviewState)
@@ -179,7 +179,7 @@ func TestWorkflowRevision(t *testing.T) {
 
 		// Head change A -> B reopens a fresh request with the same reviewer and lineage.
 		changedEval := &models.WorkflowCompletionEvaluation{CandidateHeadSHA: "head-b", CandidateBaseSHA: "base-a"}
-		fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, changedEval, "")
+		require.NoError(t, fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, changedEval, ""))
 		old, err := fixture.repo.GetWorkflowReviewCandidate(ctx, candidate.CandidateRef)
 		require.NoError(t, err)
 		require.Equal(t, models.WorkflowReviewStateStale, old.ReviewState)
@@ -209,7 +209,7 @@ func TestWorkflowRevision(t *testing.T) {
 			})
 		require.NoError(t, err)
 		originalEval := &models.WorkflowCompletionEvaluation{CandidateHeadSHA: "head-a", CandidateBaseSHA: "base-a"}
-		fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, originalEval, "")
+		require.NoError(t, fixture.svc.reconcileWorkflowReviewInputChange(ctx, task, originalEval, ""))
 		gen3, err := store.GetLatestWorkflowReviewCandidate(ctx, "t1")
 		require.NoError(t, err)
 		require.Equal(t, candidate.LineageID, gen3.LineageID)
