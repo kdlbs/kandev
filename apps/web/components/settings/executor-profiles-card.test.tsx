@@ -64,13 +64,15 @@ describe("ExecutorProfilesCard profile navigation", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps Add scoped to a different Sprites executor", () => {
+  it("opens the full form for another Sprites executor", () => {
     renderCard(executor("sprites"));
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "New Profile" })).toBeTruthy();
+    expect(push).toHaveBeenCalledExactlyOnceWith(
+      "/settings/executors/new/sprites?executorId=executor%2Fprimary",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens a Kubernetes profile in the Kubernetes-aware editor", () => {

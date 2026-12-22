@@ -22,7 +22,7 @@ acceptance_criteria:
 ## Summary
 
 The name dialog omits the required token reference. Use the existing hub
-creation route for Add on the built-in Sprites executor.
+creation route for Add on Sprites executors, preserving each executor ID.
 
 ## In scope
 
@@ -30,8 +30,9 @@ Start in `executor-profiles-card.test.tsx`. Render the actual seeded ID
 `exec-sprites` with type `sprites` and `is_system: false`. Activate Add and
 observe "Add opens the built-in Sprites creation form" fail because the
 router never receives the destination. Then branch in the card's onCreate
-callback on both ID and type. Use `router.push` through the normal navigation
-guard and return before setting dialog state. Retain the existing fallback.
+callback on type. Pass custom Sprites IDs to the form, validate their owner
+type, and save to the matching executor. Use `router.push` through the normal
+navigation guard and retain the existing fallback.
 Update the public setup steps to name API Key > Secret and Save changes.
 
 ## Out of scope
@@ -111,10 +112,10 @@ See the [full plan](plan.md#ascii-ui-preview).
         "AC-EXECUTORS-PROFILE-EDITOR-001.2",
         "AC-EXECUTORS-PROFILE-EDITOR-001.7"
       ],
-      "setup": "Render ExecutorProfilesCard with exec-sprites and a separate owner control.",
-      "action": "Activate Add on each card.",
-      "expected": "Only the built-in Sprites card pushes the hub create route once. Other owners retain their dialog.",
-      "check": "Run the card Vitest command and retain the red and green logs for router calls and dialog state.",
+      "setup": "Render built-in and custom Sprites cards and another executor type. Seed a custom Sprites owner in local backend.",
+      "action": "Activate Add on each card, then save a custom profile with a secret.",
+      "expected": "Each Sprites card opens the full form. The custom form saves under the selected owner. Other types retain their dialog.",
+      "check": "Run card Vitest and the desktop routing spec. Read back the custom profile and secret reference.",
       "surfaces": []
     },
     {
@@ -455,6 +456,92 @@ Follow the existing Docker routing tests for saved readback and phone geometry.
       "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
     },
     "resolution": "The release note was added to declared inputs. It does not affect the tested UI or backend behavior."
+  },
+  {
+    "id": "add-route",
+    "attempt": 4,
+    "revision": "7f5bfed440603c06165292daecf8ef6194c75220 + working tree",
+    "digest": "b912af27a19816b520b3e12f5fc71dd22bd0ed51458d6f6a828971262ebf30c3",
+    "observed": "26 component tests and three desktop routing tests passed. A custom Sprites owner opened the full form and the local backend saved under its ID.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-custom.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-custom.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/green-custom.log": "9a54e1949c455012ed8957b7c367c42aa5a640674287f5be3dee58e4cf3089ac",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-custom.log": "211fcdcc3d995049e0744396f6b5f1df178593218215b182f1ba7f3dc51d1000"
+    },
+    "resolution": "Reviewer requested owner-aware custom Sprites creation; the form and card were updated and affected checks rerun."
+  },
+  {
+    "id": "second-profile",
+    "attempt": 4,
+    "revision": "7f5bfed440603c06165292daecf8ef6194c75220 + working tree",
+    "digest": "b912af27a19816b520b3e12f5fc71dd22bd0ed51458d6f6a828971262ebf30c3",
+    "observed": "Three desktop and two phone routing tests passed. Required secret, retry, readback and sibling identity remained correct.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-custom.log",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-custom.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Name and secret share one creation page.",
+        "visual_verdict": "pass",
+        "visual": "The required key prompt sits next to disabled Save changes and leaves the picker clear."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both inputs remain available alongside Retry save.",
+        "visual_verdict": "pass",
+        "visual": "The red failure message and retry action fit under the selected secret."
+      },
+      "desktop/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor title and name match without an extra dialog.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading are readable. The floating assistant partly covers the status badge at the lower viewport edge, away from the profile name."
+      },
+      "phone/required": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The save bar explains which input is missing before scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The prompt fits above the disabled Save button below the name."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the selected secret and draft name.",
+        "visual_verdict": "pass",
+        "visual": "The picker and error bar fit the phone width and Retry save remains reachable."
+      },
+      "phone/saved": {
+        "capture": "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved editor replaces the draft and removes its save bar.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb and heading show the saved name above stacked access cards. The secret field is below the fold."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-custom.log": "211fcdcc3d995049e0744396f6b5f1df178593218215b182f1ba7f3dc51d1000",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-custom.log": "51b1defc2eb1c3af9b4c0fba218c0efa54fb1b7934e3d9f4f3a16612cb6eedff",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-required.png": "0b0fa7af8ef03bf2826525e87938428b30eac0a5e010abc24b2c2d55b9047d5b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-retry.png": "3dec6fbc59f7405f7da4edb35f14845c4bff9e6d5bca45be19bbcd8629e8af8b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/desktop-saved.png": "9f71bada3116607b8ca570a8209d9ac76fb80d13826509082408131e7e23e10b",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-required.png": "22bec4a38b5c308e586339307360f4fa4e4de9c863b0a3fa2509bae9a59a9105",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-retry.png": "4fa80db719894433ddac9c673760e9fa653b73962bf6e569bca4ea77500cedb6",
+      "~/.cache/kdev-control/runs/sprites-profile-4f56f0/phone-saved.png": "139e68f07a5c187c3ceeb10f0f57ce0ac96a2c1ef2825672cbeb0937de2afa50"
+    },
+    "resolution": "Reviewer requested owner-aware custom Sprites creation; the form and card were updated and affected checks rerun."
   }
 ]
 ```

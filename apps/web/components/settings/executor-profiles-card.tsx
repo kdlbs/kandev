@@ -177,8 +177,13 @@ export function ExecutorProfilesCard({
           description={description ?? providerDescription}
           actionLabel={t("executors:add")}
           onCreate={() => {
-            if (executor?.type === "sprites" && executorId === "exec-sprites") {
-              router.push("/settings/executors/new/sprites");
+            if (executor?.type === "sprites") {
+              const route = "/settings/executors/new/sprites";
+              router.push(
+                executorId === "exec-sprites"
+                  ? route
+                  : `${route}?executorId=${encodeURIComponent(executorId)}`,
+              );
               return;
             }
             setDialogOpen(true);

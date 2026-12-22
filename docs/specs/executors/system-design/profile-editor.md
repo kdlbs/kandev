@@ -269,11 +269,11 @@ its state changes on both layouts.
 
 ## Normal creation catalogue publication
 
-For AC-EXECUTORS-PROFILE-EDITOR-001.2, .7 and .18, Add on the built-in
-Sprites card in `ExecutorProfilesCard` uses guarded navigation to
-`/settings/executors/new/sprites` on desktop and phone. Match both type
-`sprites` and ID `exec-sprites` because the route fixes the destination
-executor. Other cards keep their dialogs. The shared form requires a
+For AC-EXECUTORS-PROFILE-EDITOR-001.2, .7 and .18, Add on a Sprites card in
+`ExecutorProfilesCard` uses guarded navigation to the full creation form on
+desktop and phone. The built-in executor uses `/settings/executors/new/sprites`.
+Custom Sprites executors pass their ID in `executorId`. The form verifies the
+owner type before saving to that ID. Other types keep their dialogs. The shared form requires a
 personal global secret in `SpritesApiKeyCard` and sends its ID under
 `SPRITES_API_TOKEN` in `env_vars`. Opening the form performs no profile write.
 

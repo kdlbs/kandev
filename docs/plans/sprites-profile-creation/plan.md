@@ -23,9 +23,9 @@ selected secret ID and retains both profiles.
 
 Reuse the [active profile controls and creation requirements](../../specs/executors/requirements/profile-editor.md)
 and [normal creation design](../../specs/executors/system-design/profile-editor.md#normal-creation-catalogue-publication).
-Change only the Add callback in `apps/web/components/settings/executor-profiles-card.tsx`.
-For the built-in Sprites identity use normal router navigation to
-`/settings/executors/new/sprites`. The hub already uses this form.
+Route Sprites Add through the full creation form. The built-in executor uses
+`/settings/executors/new/sprites`. Custom Sprites executors pass their ID to
+the form, which validates the owner type before saving.
 Clarify the API Key selector in the Sprites setup steps in `docs/public/executors.md`.
 Exclude token validation changes, live provisioning, runtime version selection,
 and changes to other executors or storage.
@@ -88,7 +88,8 @@ Ran the work order verification commands on the working tree based on
 regression failed before the fix. All 26 component tests and both routing
 tests on each of Chromium and mobile Chrome passed after the fix. Reviewed
 the six validation, retry and reload captures. Local persistence preserved
-both secret references. Provider responses were simulated.
+both secret references. The custom Sprites executor also saved under its own
+ID in the three-test desktop suite. Provider responses were simulated.
 
 Changed-file lint, public documentation tests and validation, specification
 catalogue validation, specification lint and whitespace checks passed.
