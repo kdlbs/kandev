@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/acp-go-sdk"
@@ -2260,6 +2261,12 @@ func (sm *SessionManager) sendPrompt(
 		return nil, err
 	}
 
+	releaseInitialDispatch, err := execution.acquireInitialPromptDispatch(callbacks.initialPromptReservation)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseInitialDispatch()
+
 	// Signal when this prompt completes so CancelAgent can wait for it.
 	// In dispatch-only mode there is no in-flight wait to coordinate with, so the
 	// barrier is unused — skip it to avoid closing the channel before the agent's
@@ -2371,6 +2378,7 @@ func (sm *SessionManager) sendPrompt(
 	// The generation is now accepted by agentctl and in flight, so a concurrent
 	// steer may reuse it. (The steer path never marks — it reuses, not owns.)
 	sm.markPromptDispatched(execution, promptGeneration)
+	releaseInitialDispatch()
 	result, err := sm.finishAcceptedPrompt(
 		preparedCtx,
 		execution,
@@ -2382,6 +2390,21 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 	}
 	return result, err
+}
+
+func (e *AgentExecution) acquireInitialPromptDispatch(reservation uint64) (func(), error) {
+	if reservation == 0 {
+		return func() {}, nil
+	}
+	e.initialDispatchMu.Lock()
+	e.promptLifecycleMu.Lock()
+	current := e.initialPromptPending && e.initialPromptReservation == reservation
+	e.promptLifecycleMu.Unlock()
+	if !current {
+		e.initialDispatchMu.Unlock()
+		return nil, errors.New("initial prompt was superseded")
+	}
+	return sync.OnceFunc(e.initialDispatchMu.Unlock), nil
 }
 
 func (sm *SessionManager) reportPromptFailure(

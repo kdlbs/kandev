@@ -197,14 +197,15 @@ func newAgentEventPayloadWithTurnIDAndEvidence(
 ) AgentEventPayload {
 	startupFailure := execution.startupFailureMetadataSnapshot()
 	deliverySubmissionID := uncertainFailureSubmissionID(execution)
+	runID, terminalRunID := execution.officeRunIDs()
 	payload := AgentEventPayload{
 		AgentExecutionID:       execution.ID,
 		AttemptID:              execution.currentStartupAttemptID(),
 		OwnerKind:              executionOwnerKind(execution),
 		WorkspaceID:            execution.WorkspaceID,
 		RunID:                  execution.RunID,
-		CausingRunID:           execution.CausingRunID,
-		TerminalCausingRunID:   execution.TerminalCausingRunID,
+		CausingRunID:           runID,
+		TerminalCausingRunID:   terminalRunID,
 		RunSessionID:           execution.RunSessionID,
 		RunAttempt:             execution.RunAttempt,
 		TaskID:                 execution.TaskID,

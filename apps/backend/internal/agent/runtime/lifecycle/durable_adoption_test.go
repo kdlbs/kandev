@@ -450,7 +450,23 @@ func TestInitialPromptDeliverySubmissionIDSeparatesAuthorizedLaunchAttempts(t *t
 	if firstID != initialPromptDeliverySubmissionID(first) {
 		t.Fatal("one launch changed its immutable submission identity")
 	}
-	for _, id := range []string{firstID, initialPromptSubmissionID(first.SessionID, 3)} {
+	first.CausingRunID = "run-1"
+	first.setPromptTurnID("turn-1")
+	wakeID := initialPromptDeliverySubmissionID(first)
+	first.CausingRunID = "run-2"
+	if wakeID == firstID || wakeID == initialPromptDeliverySubmissionID(first) {
+		t.Fatal("different wakes reused one submission")
+	}
+	first.CausingRunID = "run-1"
+	first.setPromptTurnID("turn-2")
+	if wakeID == initialPromptDeliverySubmissionID(first) {
+		t.Fatal("different turns reused one submission")
+	}
+	first.setMetadataValue(initialDeliverySubmissionIDMetadataKey, "admitted")
+	if initialPromptDeliverySubmissionID(first) != "admitted" {
+		t.Fatal("Office wake replaced caller admission")
+	}
+	for _, id := range []string{wakeID, firstID, initialPromptSubmissionID(first.SessionID, 3)} {
 		if !isInitialPromptSubmission(second, journal.SubmissionSummary{ID: id, HarnessGeneration: 3}) {
 			t.Fatalf("retained initial submission %q cannot be adopted", id)
 		}

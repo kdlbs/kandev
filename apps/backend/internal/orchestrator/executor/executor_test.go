@@ -716,7 +716,7 @@ func TestLaunchPreparedSession_Success(t *testing.T) {
 	}
 
 	execution, err := executor.LaunchPreparedSession(context.Background(), task, "session-123", LaunchOptions{
-		AgentProfileID: "profile-123", Prompt: "test prompt", StartAgent: true, CausingRunID: "office-run-1",
+		AgentProfileID: "profile-123", Prompt: "test prompt", StartAgent: true, CausingRunID: "office-run-1", TurnID: "office-turn-1",
 	})
 	if err != nil {
 		t.Fatalf("LaunchPreparedSession failed: %v", err)

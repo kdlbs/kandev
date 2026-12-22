@@ -1028,8 +1028,7 @@ func claimNumberedPromptCompletionState(
 	// The Office cause belongs to the launch's first turn. Preserve it on
 	// that completion event, then clear it so later user turns on this
 	// session cannot inherit stale run causation.
-	current.CausingRunID = ""
-	current.deleteMetadataValues(MetadataKeyCausingRunID)
+	current.setOfficeRunIDsLocked("", current.TerminalCausingRunID)
 	return claim, true
 }
 

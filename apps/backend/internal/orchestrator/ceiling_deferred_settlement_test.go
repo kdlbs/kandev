@@ -179,6 +179,7 @@ func TestCeilingReplayWorkspaceFailureFailsBoundOfficeRunAndClearsDeferral(t *te
 		models.PermanentWorkspaceReuseError("the required worktree cannot be reused"),
 	))
 	f := newLaunchFailureReplayFixture(t, "office-workspace-failure", launchErr)
+	f.svc.SetTurnService(newServiceBackedMessageCreator(f.repo).svc)
 
 	officeDB, err := sqlx.Open("sqlite3", ":memory:")
 	require.NoError(t, err)
