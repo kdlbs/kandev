@@ -1,18 +1,29 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { EnvironmentReloadPanelFooter } from "./environment-reload-action";
 
 const hooks = vi.hoisted(() => ({
   restart: vi.fn(async () => true),
-  reset: vi.fn(async () => true),
+  reset: vi.fn(async (_opts: { pushBranch: boolean }) => true),
+  refresh: vi.fn(async (_sessionId: string) => {}),
 }));
 
 vi.mock("@/hooks/domains/session/use-session-restart", () => ({
   useSessionRestart: () => ({ restart: hooks.restart, isRestarting: false }),
 }));
 vi.mock("@/hooks/domains/session/use-task-environment", () => ({
-  useEnvironmentReset: () => ({ reset: hooks.reset, isResetting: false }),
+  useEnvironmentReset: (_taskId: string, onReset: () => void) => ({
+    reset: async (opts: { pushBranch: boolean }) => {
+      const ok = await hooks.reset(opts);
+      if (ok) onReset();
+      return ok;
+    },
+    isResetting: false,
+  }),
+}));
+vi.mock("@/lib/state/task-environment-freshness", () => ({
+  retryTaskEnvironmentFreshness: (_store: unknown, sessionId: string) => hooks.refresh(sessionId),
 }));
 
 afterEach(() => {
@@ -83,6 +94,25 @@ describe("EnvironmentReloadPanelFooter when reload is unavailable", () => {
       expect(hooks.reset).not.toHaveBeenCalled();
     },
   );
+
+  it("refreshes the shared freshness after a confirmed reset and keeps the dialog on failure", async () => {
+    renderFooter("cannot_restore");
+    const confirmReset = () => {
+      fireEvent.click(screen.getByTestId(FIX_ID));
+      fireEvent.click(screen.getByRole("checkbox", { name: /I understand/i }));
+      fireEvent.click(screen.getByTestId("reset-env-confirm"));
+    };
+
+    hooks.reset.mockResolvedValueOnce(false);
+    confirmReset();
+    await waitFor(() => expect(hooks.reset).toHaveBeenCalledWith({ pushBranch: false }));
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(hooks.refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("reset-env-confirm"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(hooks.refresh).toHaveBeenCalledWith(SESSION_ID);
+  });
 
   it("states the reason without an action while the agent is not running", () => {
     renderFooter("not_running");

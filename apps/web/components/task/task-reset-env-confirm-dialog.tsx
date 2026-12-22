@@ -33,18 +33,18 @@ export function TaskResetEnvConfirmDialog({
   const { t } = useTranslation();
   const [acknowledged, setAcknowledged] = useState(false);
   const [pushBranch, setPushBranch] = useState(false);
-
-  const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      // reset local state when closing
+  const [wasOpen, setWasOpen] = useState(open);
+  // Every opening starts unacknowledged, including after a parent closes the dialog itself.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
       setAcknowledged(false);
       setPushBranch(false);
     }
-    onOpenChange(next);
-  };
+  }
 
   return (
-    <AlertDialog open={open} onOpenChange={handleOpenChange}>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent onClick={(e) => e.stopPropagation()}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("task:resetEnvironment")}</AlertDialogTitle>

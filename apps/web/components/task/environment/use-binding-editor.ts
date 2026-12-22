@@ -8,6 +8,7 @@ import { validateRepositorySecretBindings } from "@/components/settings/reposito
 import { getRepositoryAction, updateRepositoryAction } from "@/app/actions/workspaces";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { requestTaskEnvironmentPreview } from "@/lib/ws/task-environment";
+import { currentAgentExecutionId } from "@/lib/state/task-environment-freshness";
 import type { RepositorySecretBinding, Repository } from "@/lib/types/http";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import type {
@@ -515,9 +516,12 @@ export function useBindingEditor({
   const taskEnvironmentId = useAppStore(
     (state) => state.taskSessions.items[sessionId]?.task_environment_id ?? null,
   );
+  const agentExecutionId = useAppStore(
+    (state) => currentAgentExecutionId(state, sessionId) ?? null,
+  );
   const finish = (repository: Repository) => {
     if (workspaceId) upsertRepository(workspaceId, repository);
-    markEnvironmentApplyPending(sessionId, taskEnvironmentId);
+    markEnvironmentApplyPending(sessionId, { taskEnvironmentId, agentExecutionId });
     onSaved();
   };
   const runtime: BindingEditorRuntime = {

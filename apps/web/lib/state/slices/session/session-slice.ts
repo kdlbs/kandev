@@ -1042,25 +1042,33 @@ function resetQueueStateForReincarnation(
   delete draft.queue.activeOperationBySessionId[incoming.id];
 }
 
+/** -1 when the snapshot is older than the agentctl observation, 1 when newer, 0 when unordered or equal. */
+function snapshotOrder(observedAt: string | undefined, snapshotAt: string | undefined): number {
+  const previous = parseStrictRfc3339Timestamp(observedAt);
+  const snapshot = parseStrictRfc3339Timestamp(snapshotAt);
+  if (previous === null || snapshot === null || snapshot === previous) return 0;
+  return snapshot > previous ? 1 : -1;
+}
+
+/**
+ * Promotes agentctl readiness from a session row. A row that attests its own
+ * execution and is strictly newer than the agentctl observation replaces that
+ * observation's execution; partial state events never attest one.
+ */
 function promoteAgentctlReadyFromSessionSnapshot(
   draft: Pick<SessionSliceState, "sessionAgentctl">,
   session: Pick<TaskSession, "id" | "state" | "updated_at" | "agent_execution_id">,
+  attestsExecution: boolean,
 ): void {
   const current = draft.sessionAgentctl.itemsBySessionId[session.id];
-  const previousObservedAt = parseStrictRfc3339Timestamp(current?.updatedAt);
-  const snapshotObservedAt = parseStrictRfc3339Timestamp(session.updated_at);
-  if (
-    previousObservedAt !== null &&
-    snapshotObservedAt !== null &&
-    snapshotObservedAt < previousObservedAt
-  ) {
-    return;
-  }
+  const order = snapshotOrder(current?.updatedAt, session.updated_at);
+  if (order < 0) return;
+  const observedExecutionId = attestsExecution && order > 0 ? undefined : current?.agentExecutionId;
   if (
     !sessionStateConfirmsAgentctlExecutionReady(
       session.state,
       session.agent_execution_id,
-      current?.agentExecutionId,
+      observedExecutionId,
     )
   ) {
     return;
@@ -1127,7 +1135,7 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
         (draft.taskSessionsByTask.errorByTaskId ??= {})[taskId] = null;
         for (const session of merged) {
           draft.taskSessions.items[session.id] = session;
-          promoteAgentctlReadyFromSessionSnapshot(draft, session);
+          promoteAgentctlReadyFromSessionSnapshot(draft, session, true);
           syncEnvironmentMapping(draft, session.id, session.task_environment_id);
           syncPrepareProgress(draft, session);
           reconcileMcpAttachmentHistory(
@@ -1168,7 +1176,7 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
           epochs[session.id] = (epochs[session.id] ?? 0) + 1;
         }
         draft.taskSessions.items[session.id] = merged;
-        promoteAgentctlReadyFromSessionSnapshot(draft, merged);
+        promoteAgentctlReadyFromSessionSnapshot(draft, merged, Boolean(session.agent_execution_id));
         const list = draft.taskSessionsByTask.itemsByTaskId[taskId];
         if (list) {
           const idx = list.findIndex((s) => s.id === session.id);
@@ -1215,7 +1223,7 @@ function buildTaskSessionActions(set: ImmerSet) {
           epochs[session.id] = (epochs[session.id] ?? 0) + 1;
         }
         draft.taskSessions.items[session.id] = mergedSession;
-        promoteAgentctlReadyFromSessionSnapshot(draft, mergedSession);
+        promoteAgentctlReadyFromSessionSnapshot(draft, mergedSession, true);
         const sessionsByTask = draft.taskSessionsByTask.itemsByTaskId[session.task_id];
         if (sessionsByTask) {
           const sessionIndex = sessionsByTask.findIndex((s) => s.id === session.id);

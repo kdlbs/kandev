@@ -6,6 +6,7 @@ import {
   observeTaskEnvironmentFreshness,
   retryTaskEnvironmentFreshness,
 } from "@/lib/state/task-environment-freshness";
+import { isEnvironmentApplyPending } from "@/lib/state/slices/ui/environment-apply-actions";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
 
@@ -152,38 +153,6 @@ describe("task environment freshness recovery", () => {
     stop();
   });
 
-  it("follows a restarted execution reported by agentctl and drops the old warning", async () => {
-    const request = vi
-      .fn()
-      .mockResolvedValueOnce({
-        environment: true,
-        recorded: true,
-        keys: [{ key: "K", change: "changed" }],
-      })
-      .mockResolvedValueOnce({ environment: true, recorded: false, keys: [] });
-    const { client } = makeClient(request);
-    const store = sessionStore();
-    setWebSocketClient(client);
-    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
-    await vi.waitFor(() =>
-      expect(store.getState().environmentFreshnessBySession["s-1"]?.lastKnownPending).toBe(true),
-    );
-
-    store.getState().setSessionAgentctlStatus("s-1", {
-      status: "ready",
-      agentExecutionId: NEXT_EXECUTION,
-      updatedAt: new Date().toISOString(),
-    });
-    expect(currentAgentExecutionId(store.getState(), "s-1")).toBe(NEXT_EXECUTION);
-    await retryTaskEnvironmentFreshness(store, "s-1");
-
-    const view = store.getState().environmentFreshnessBySession["s-1"];
-    expect(view?.identity).toBe(JSON.stringify(["s-1", "env-1", NEXT_EXECUTION]));
-    expect(view?.lastKnownPending).toBe(false);
-    expect(chatFreshnessNoticeMode(view!, false)).toBe("none");
-    stop();
-  });
-
   it("recovers after reconnect and a later successful check", async () => {
     const request = vi.fn().mockResolvedValue({ environment: true, recorded: true, keys: [] });
     const { client } = makeClient(request);
@@ -206,6 +175,59 @@ describe("task environment freshness recovery", () => {
     });
     expect(request).toHaveBeenCalledTimes(1);
     stopReconnected();
+  });
+});
+
+describe("task environment freshness after an agent restart", () => {
+  it("follows a restarted execution reported by agentctl and drops the old warning", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        environment: true,
+        recorded: true,
+        keys: [{ key: "K", change: "changed" }],
+      })
+      .mockResolvedValueOnce({ environment: true, recorded: false, keys: [] });
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() =>
+      expect(store.getState().environmentFreshnessBySession["s-1"]?.lastKnownPending).toBe(true),
+    );
+
+    const saveUnderCurrentExecution = () =>
+      store.getState().markEnvironmentApplyPending("s-1", {
+        taskEnvironmentId: "env-1",
+        agentExecutionId: currentAgentExecutionId(store.getState(), "s-1") ?? null,
+      });
+    const savedFallback = () =>
+      isEnvironmentApplyPending(
+        store.getState().environmentApplyPending["s-1"],
+        {
+          taskEnvironmentId: "env-1",
+          agentExecutionId: currentAgentExecutionId(store.getState(), "s-1") ?? null,
+        },
+        true,
+      );
+    saveUnderCurrentExecution();
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "ready",
+      agentExecutionId: NEXT_EXECUTION,
+      updatedAt: new Date().toISOString(),
+    });
+    expect(currentAgentExecutionId(store.getState(), "s-1")).toBe(NEXT_EXECUTION);
+    await retryTaskEnvironmentFreshness(store, "s-1");
+
+    const view = store.getState().environmentFreshnessBySession["s-1"];
+    expect(view?.identity).toBe(JSON.stringify(["s-1", "env-1", NEXT_EXECUTION]));
+    expect(view?.lastKnownPending).toBe(false);
+    expect(chatFreshnessNoticeMode(view!, savedFallback())).toBe("none");
+
+    saveUnderCurrentExecution();
+    expect(chatFreshnessNoticeMode(view!, savedFallback())).toBe("unverified");
+    stop();
   });
 });
 

@@ -49,8 +49,10 @@ the public docs.
 
 - With a verified pending change on an eligible session, both surfaces offer Reload first; it shows
   progress, then the warning clears only after the refreshed freshness check reports current.
-- An ineligible session shows the reason in the panel and no action anywhere; loading, unknown,
-  current, and no-environment states show no action.
+- An ineligible session shows the reason on both surfaces with its fix: Restart agent after MCP
+  changes were applied in place, Reset environment… behind its confirmation for the other reasons,
+  and no action while the agent is not running. Loading, unknown, current, and no-environment states
+  show no action.
 - The integrated journey passes on `chromium` and `mobile-chrome` with masked screenshots of each
   surface state.
 
@@ -171,7 +173,7 @@ Toast: Environment reloaded. Open terminals keep their old values; new terminals
       "owner": "03-web-action",
       "setup": "Phone viewport; one eligible worktree session and one session whose mock agent advertises no session/load, each with a verified pending change",
       "action": "Reload from the panel on the eligible session; answer the first request with a conflict refusal at the WebSocket boundary and retry; open the panel on the ineligible session",
-      "expected": "Full-width 44px actions without overflow, localized failure with a working retry, and the reason line with no action on the ineligible session",
+      "expected": "Full-width 44px actions without overflow, localized failure with a working retry, and the reason line with a 44px Reset environment… fix on the ineligible session",
       "check": "pnpm e2e:run --project mobile-chrome tests/task/mobile-task-environment-reload.spec.ts with masked screenshots and UI review",
       "surfaces": ["phone/chat", "phone/panel", "phone/failure", "phone/unavailable"]
     },

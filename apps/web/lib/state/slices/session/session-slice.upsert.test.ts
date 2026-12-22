@@ -382,6 +382,81 @@ describe("stale agentctl readiness snapshots", () => {
   });
 });
 
+describe("agentctl execution identity from session rows", () => {
+  const READY_EARLIER = { status: "ready" as const, updatedAt: TS };
+
+  it("adopts the execution of a newer authoritative snapshot", () => {
+    const store = makeStore();
+    store.getState().setSessionAgentctlStatus(SESSION_ID, {
+      ...READY_EARLIER,
+      agentExecutionId: FIRST_AGENT_EXECUTION_ID,
+    });
+
+    store.getState().setTaskSessionsForTask(
+      TASK_ID,
+      [
+        makeSession({
+          state: "WAITING_FOR_INPUT",
+          agent_execution_id: SECOND_AGENT_EXECUTION_ID,
+          updated_at: LATER_TS,
+        }),
+      ],
+      {},
+    );
+
+    expect(store.getState().sessionAgentctl.itemsBySessionId[SESSION_ID]).toEqual({
+      status: "ready",
+      agentExecutionId: SECOND_AGENT_EXECUTION_ID,
+      updatedAt: LATER_TS,
+    });
+  });
+
+  it("keeps the observed execution when an older snapshot names another one", () => {
+    const store = makeStore();
+    store.getState().setSessionAgentctlStatus(SESSION_ID, {
+      status: "ready",
+      agentExecutionId: SECOND_AGENT_EXECUTION_ID,
+      updatedAt: LATER_TS,
+    });
+
+    store
+      .getState()
+      .setTaskSessionsForTask(
+        TASK_ID,
+        [makeSession({ state: "WAITING_FOR_INPUT", agent_execution_id: FIRST_AGENT_EXECUTION_ID })],
+        {},
+      );
+
+    expect(store.getState().sessionAgentctl.itemsBySessionId[SESSION_ID]?.agentExecutionId).toBe(
+      SECOND_AGENT_EXECUTION_ID,
+    );
+  });
+
+  it("does not let a partial state event attest the stored execution", () => {
+    const store = makeStore();
+    store
+      .getState()
+      .setTaskSession(
+        makeSession({ state: "WAITING_FOR_INPUT", agent_execution_id: FIRST_AGENT_EXECUTION_ID }),
+      );
+    store.getState().setSessionAgentctlStatus(SESSION_ID, {
+      status: "ready",
+      agentExecutionId: SECOND_AGENT_EXECUTION_ID,
+      updatedAt: TS,
+    });
+
+    const { agent_execution_id: _omitted, ...partial } = makeSession({
+      state: "WAITING_FOR_INPUT",
+      updated_at: LATER_TS,
+    });
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, partial);
+
+    expect(store.getState().sessionAgentctl.itemsBySessionId[SESSION_ID]?.agentExecutionId).toBe(
+      SECOND_AGENT_EXECUTION_ID,
+    );
+  });
+});
+
 describe("resume projection ownership", () => {
   it("revokes an optimistic resume projection when an authoritative event arrives", () => {
     const store = makeStore();

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/components/state-provider";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { isEnvironmentApplyPending } from "@/lib/state/slices/ui/environment-apply-actions";
+import { currentAgentExecutionId } from "@/lib/state/task-environment-freshness";
 import {
   chatFreshnessNoticeMode,
   LOADING_PENDING,
@@ -50,6 +51,9 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
   const session = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId] : undefined,
   );
+  const agentExecutionId = useAppStore((state) =>
+    sessionId ? (currentAgentExecutionId(state, sessionId) ?? null) : null,
+  );
   const setMobileSessionPanel = useAppStore((state) => state.setMobileSessionPanel);
   const addEnvironmentPanel = useDockviewStore((state) => state.addEnvironmentPanel);
   const { isMobile } = useResponsiveBreakpoint();
@@ -58,7 +62,7 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
 
   const fallbackPending = isEnvironmentApplyPending(
     saveSignal,
-    session?.task_environment_id ?? null,
+    { taskEnvironmentId: session?.task_environment_id ?? null, agentExecutionId },
     !isTerminalSessionState(session?.state),
   );
   const mode = chatFreshnessNoticeMode(pending, fallbackPending);

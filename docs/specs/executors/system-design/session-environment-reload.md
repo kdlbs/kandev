@@ -209,8 +209,12 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
 
 - **Execution identity.** The freshness identity and the reload request use the live execution
   from `sessionAgentctl` (agentctl events), falling back to the session snapshot, because session
-  state events do not carry `agent_execution_id`. A new execution therefore drops the previous
-  execution's warning, and the freshness query runs again when the session leaves `STARTING`.
+  state events do not carry `agent_execution_id`. A complete session snapshot that is newer than
+  the agentctl observation replaces that observation's execution; a partial state event never does.
+  A new execution therefore drops the previous execution's warning, and the freshness query runs
+  again when the session leaves `STARTING`. The local save signal from the Environment panel is
+  scoped to the task environment and execution it was saved under, so it does not survive a restart.
+  A successful **Reset environment…** from the warning reruns the freshness query.
   A resumed execution has no launch record, so after **Restart agent** the panel reports the
   environment as unknown until the next fresh launch or reload.
 

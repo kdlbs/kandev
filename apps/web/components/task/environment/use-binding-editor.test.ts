@@ -36,6 +36,9 @@ vi.mock("@/components/state-provider", () => ({
       upsertRepository: mocks.upsertRepository,
       markEnvironmentApplyPending: mocks.markEnvironmentApplyPending,
       taskSessions: { items: { "session-1": { task_environment_id: "environment-1" } } },
+      sessionAgentctl: {
+        itemsBySessionId: { "session-1": { status: "ready", agentExecutionId: "execution-1" } },
+      },
     }),
 }));
 
@@ -103,6 +106,10 @@ describe("useBindingEditor retry", () => {
     expect(mocks.preview).toHaveBeenCalledTimes(2);
     expect(mocks.updateRepository).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(mocks.markEnvironmentApplyPending).toHaveBeenCalledWith("session-1", {
+      taskEnvironmentId: "environment-1",
+      agentExecutionId: "execution-1",
+    });
   });
 
   it("retries a failed removal preview with the same removal operation", async () => {

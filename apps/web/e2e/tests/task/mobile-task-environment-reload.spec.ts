@@ -85,11 +85,12 @@ test.describe("Mobile task environment reload", () => {
       await expect(ineligiblePanel.getByTestId("env-apply-notice-reload")).toHaveCount(0);
       const panelFix = ineligiblePanel.getByTestId("env-apply-notice-reload-fix");
       await expectTouchAction(panelFix, ineligiblePanel.getByTestId("env-apply-notice"));
+      await expectNoHorizontalOverflow(testPage);
+      await captureReloadSurface(testPage, "phone/unavailable", "Reason with Reset environment.");
       await panelFix.tap();
       const resetDialog = testPage.getByRole("alertdialog");
       await expect(resetDialog).toContainText("Reset environment?");
       await expectNoHorizontalOverflow(testPage);
-      await captureReloadSurface(testPage, "phone/unavailable", "Reason with Reset environment.");
       await resetDialog.getByRole("button", { name: "Cancel" }).tap();
       await expect(resetDialog).toBeHidden();
     } finally {

@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { cn } from "@/lib/utils";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useSessionRestart } from "@/hooks/domains/session/use-session-restart";
 import { useEnvironmentReset } from "@/hooks/domains/session/use-task-environment";
 import { TaskResetEnvConfirmDialog } from "@/components/task/task-reset-env-confirm-dialog";
+import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
 
 type ReloadFix = "restart" | "reset";
 
@@ -54,13 +55,16 @@ function RestartAgentButton({ sessionId, testId }: { sessionId: string; testId: 
   );
 }
 
-const noop = () => {};
-
 function ResetEnvironmentButton({ sessionId, testId }: { sessionId: string; testId: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const store = useAppStoreApi();
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
-  const { reset, isResetting } = useEnvironmentReset(session?.task_id, noop);
+  const refreshPending = useCallback(
+    () => void retryTaskEnvironmentFreshness(store, sessionId),
+    [store, sessionId],
+  );
+  const { reset, isResetting } = useEnvironmentReset(session?.task_id, refreshPending);
   const confirm = useCallback(
     async (opts: { pushBranch: boolean }) => {
       if (await reset(opts)) setOpen(false);

@@ -5,6 +5,8 @@ import { TaskResetEnvConfirmDialog } from "./task-reset-env-confirm-dialog";
 
 afterEach(cleanup);
 
+const CONFIRM_ID = "reset-env-confirm";
+
 describe("TaskResetEnvConfirmDialog", () => {
   it("renders structured warning copy through one left-aligned description", () => {
     render(
@@ -32,7 +34,7 @@ describe("TaskResetEnvConfirmDialog", () => {
       />,
     );
 
-    const confirm = screen.getByTestId("reset-env-confirm") as HTMLButtonElement;
+    const confirm = screen.getByTestId(CONFIRM_ID) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
 
     fireEvent.click(
@@ -51,6 +53,21 @@ describe("TaskResetEnvConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({ pushBranch: true });
   });
 
+  it("starts every opening unacknowledged after its parent closes it", () => {
+    const props = { onOpenChange: vi.fn(), hasWorktreePath: true, onConfirm: vi.fn() };
+    const { rerender } = render(<TaskResetEnvConfirmDialog open {...props} />);
+    for (const checkbox of screen.getAllByRole("checkbox")) fireEvent.click(checkbox);
+    expect((screen.getByTestId(CONFIRM_ID) as HTMLButtonElement).disabled).toBe(false);
+
+    rerender(<TaskResetEnvConfirmDialog open={false} {...props} />);
+    rerender(<TaskResetEnvConfirmDialog open {...props} />);
+
+    for (const checkbox of screen.getAllByRole("checkbox")) {
+      expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    }
+    expect((screen.getByTestId(CONFIRM_ID) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("locks both choices and confirmation while resetting", () => {
     render(
       <TaskResetEnvConfirmDialog
@@ -65,6 +82,6 @@ describe("TaskResetEnvConfirmDialog", () => {
     for (const checkbox of screen.getAllByRole("checkbox")) {
       expect((checkbox as HTMLButtonElement).disabled).toBe(true);
     }
-    expect((screen.getByTestId("reset-env-confirm") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId(CONFIRM_ID) as HTMLButtonElement).disabled).toBe(true);
   });
 });
