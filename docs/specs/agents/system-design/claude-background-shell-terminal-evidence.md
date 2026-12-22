@@ -84,7 +84,7 @@ every other recognition condition stays structural: a release that changes the
 launch sentence or the terminal envelope yields no evidence, so the job keeps
 its open-until-process-end fallback rather than settling incorrectly. Raise the
 floor or exclude a release only when inspected source contradicts this
-contract. The Claude Monitor evidence gate keeps its own exact versions. Model
+contract. The Claude Monitor evidence gate uses separate bridge and native version floors. Model
 names, including Opus, do not participate.
 
 ## Adapter and durable projection

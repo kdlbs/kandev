@@ -1106,6 +1106,9 @@ func (a *Adapter) emitUpdateLocked(event AgentEvent) {
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {
 		a.activateClaudeShellOutputForEvent(event)
+		if event.Type == streams.EventTypeToolUpdate && event.NormalizedPayload != nil && event.NormalizedPayload.IsActiveMonitor() {
+			a.startClaudeMonitorCompletionReader(event.SessionID, nil)
+		}
 	}
 }
 

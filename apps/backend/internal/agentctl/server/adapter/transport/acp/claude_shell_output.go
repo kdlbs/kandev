@@ -27,6 +27,34 @@ const (
 
 var claudeShellOutputPathPattern = regexp.MustCompile(`(^|[/\\])tasks[/\\][^/\\]+\.output`)
 
+// A terminal frame can precede the completed launch. Only the bridge's
+// launch sentence on this tool's own terminal can supply its file.
+func claudeTerminalLaunchPath(meta map[string]any, toolID, sessionID string) string {
+	fields, ok := meta["terminal_output"].(map[string]any)
+	if !ok || toolID == "" || fields["terminal_id"] != toolID {
+		return ""
+	}
+	data, _ := fields["data"].(string)
+	data = strings.TrimSpace(data)
+	if !strings.HasPrefix(data, "Command running in background with ID: ") &&
+		!strings.HasPrefix(data, "Command did not complete within its ") {
+		return ""
+	}
+	if strings.Count(data, claudeShellOutputPrefix) != 1 {
+		return ""
+	}
+	path, ok := claudeShellOutputPath(data, sessionID)
+	if !ok {
+		return ""
+	}
+	taskID := strings.TrimSuffix(filepath.Base(path), ".output")
+	if !strings.HasPrefix(data, "Command running in background with ID: "+taskID+". "+claudeShellOutputPrefix) &&
+		!strings.Contains(data, "was moved to the background (ID: "+taskID+"). "+claudeShellOutputPrefix) {
+		return ""
+	}
+	return path
+}
+
 func claudeShellOutputPath(stdout, nativeSessionID string) (string, bool) {
 	if nativeSessionID == "" {
 		return "", false

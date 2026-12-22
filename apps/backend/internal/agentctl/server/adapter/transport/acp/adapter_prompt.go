@@ -919,6 +919,13 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		}
 	}
 	a.activeToolCalls = preserved
+	var idleReader *claudeMonitorCompletionReader
+	if state := a.claudeMonitorReaders[sessionID]; state != nil && len(toCancel) > 0 {
+		for toolCallID := range toCancel {
+			delete(state.launches, toolCallID)
+		}
+		idleReader = a.releaseIdleClaudeMonitorReaderLocked(sessionID, state)
+	}
 	for key := range a.antigravityPermissionToolNames {
 		if key.sessionID != sessionID {
 			continue
@@ -928,6 +935,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		}
 	}
 	a.mu.Unlock()
+	if idleReader != nil {
+		_ = idleReader.Close()
+	}
 
 	for toolCallID, cancelled := range toCancel {
 		a.logger.Debug("cancelling active tool call",
