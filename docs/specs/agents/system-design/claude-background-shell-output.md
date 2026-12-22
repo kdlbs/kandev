@@ -114,8 +114,9 @@ when the native session changes.
     send it before the terminal observation, then remove it;
   - it never activated and has seen no growth for 30 minutes, including
     when its file never appeared;
-  - its file disappears after it existed, shrinks, or stops being a regular
-    file;
+  - its file disappears after it existed, shrinks, is replaced, or stops
+    being a regular file. Both polling and the final read compare the opened
+    file with the previously observed file identity.
   - the native session is replaced or the adapter closes, which drops the
     whole map.
 - **Ordering.** Queue the launch update before activating its output follower.

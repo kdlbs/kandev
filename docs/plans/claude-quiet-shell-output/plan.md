@@ -61,6 +61,9 @@ The targeted race suite, agentctl build, frozen dependency installation and
 diff check passed. Chromium passed one live and retained output test.
 See [Task 01](task-01-quiet-output.md#results) for the commands and evidence.
 
+PR review added file-replacement coverage. The follower rejects a different
+regular file at the same path during polling and the final read.
+
 ## Risks
 
 A missed exit may occupy a slot until session cleanup. At 20 tracked jobs

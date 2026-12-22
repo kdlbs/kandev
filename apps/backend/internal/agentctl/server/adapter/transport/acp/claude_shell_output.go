@@ -127,7 +127,7 @@ type claudeShellOutputJob struct {
 	lastGrowth       time.Time
 	nextPoll         time.Time
 	ready            bool
-	existed          bool
+	fileInfo         os.FileInfo
 }
 
 type claudeShellOutputFollower struct {
@@ -344,7 +344,7 @@ func (f *claudeShellOutputFollower) readJobLocked(job *claudeShellOutputJob, fin
 func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*os.File, int64, bool) {
 	info, err := os.Lstat(job.path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) && !job.existed {
+		if errors.Is(err, os.ErrNotExist) && job.fileInfo == nil {
 			f.observeIdle(job)
 		} else {
 			f.remove(job)
@@ -361,13 +361,18 @@ func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*
 		return nil, 0, false
 	}
 	opened, err := file.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+	if err != nil || !matchesClaudeShellOutputFile(info, opened, job.fileInfo) {
 		_ = file.Close()
 		f.remove(job)
 		return nil, 0, false
 	}
-	job.existed = true
+	job.fileInfo = opened
 	return file, opened.Size(), true
+}
+
+func matchesClaudeShellOutputFile(path, opened, previous os.FileInfo) bool {
+	return opened.Mode().IsRegular() && os.SameFile(path, opened) &&
+		(previous == nil || os.SameFile(previous, opened))
 }
 
 func (f *claudeShellOutputFollower) observeOutputSize(job *claudeShellOutputJob, size int64, final bool) bool {

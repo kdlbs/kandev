@@ -471,6 +471,7 @@ func TestClaudeShellOutputFollowerResumesAfterSilence(t *testing.T) {
 	follower.pollOnce()
 	require.Equal(t, "b", receiveClaudeShellOutputEvent(t, events).Chunk)
 	require.Empty(t, events)
+	// The quiet stream becomes eligible one minute after the idle check.
 	now.Add(int64(58 * time.Second))
 	follower.pollOnce()
 	require.Equal(t, "late", receiveClaudeShellOutputEvent(t, events).Chunk)
@@ -491,6 +492,50 @@ func TestClaudeShellOutputFollowerResumesAfterSilence(t *testing.T) {
 	follower.clear()
 	follower.finish("session", quiet)
 	require.Empty(t, events, "a cleared stream must ignore a late exit")
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-010.10
+func TestClaudeShellOutputFollowerRejectsReplacedFile(t *testing.T) {
+	for _, mode := range []string{"poll", "exit"} {
+		t.Run(mode, func(t *testing.T) {
+			checkClaudeShellOutputReplacement(t, mode)
+		})
+	}
+}
+
+func checkClaudeShellOutputReplacement(t *testing.T, mode string) {
+	t.Helper()
+	events := make(chan AgentEvent, 4)
+	follower := newClaudeShellOutputFollower(t.Context(), func(event AgentEvent) { events <- event })
+	follower.interval = time.Hour
+	var now atomic.Int64
+	follower.now = func() time.Time { return time.Unix(0, now.Load()) }
+	t.Cleanup(func() {
+		follower.clear()
+		follower.wait()
+	})
+
+	path := filepath.Join(t.TempDir(), "job.output")
+	require.NoError(t, os.WriteFile(path, []byte("start"), 0o600))
+	require.True(t, follower.follow("session", "job", path))
+	require.True(t, follower.activate("session", "job"))
+	follower.pollOnce()
+	require.Equal(t, "start", receiveClaudeShellOutputEvent(t, events).Chunk)
+	now.Add(int64(31 * time.Minute))
+	follower.pollOnce()
+
+	require.NoError(t, os.Rename(path, path+".old"))
+	require.NoError(t, os.WriteFile(path, []byte("different file"), 0o600))
+	if mode == "poll" {
+		now.Add(int64(time.Minute))
+		follower.pollOnce()
+		// Invalidation must also prevent the original file from reattaching.
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.Rename(path+".old", path))
+		require.NoError(t, os.WriteFile(path, []byte("start after invalidation"), 0o600))
+	}
+	follower.finish("session", "job")
+	require.Empty(t, events, "a replaced file invalidates the stream")
 }
 
 func TestClaudeShellOutputFollowerExpiresUnactivatedJobs(t *testing.T) {
