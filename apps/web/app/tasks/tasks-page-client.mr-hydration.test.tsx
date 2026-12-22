@@ -35,6 +35,8 @@ vi.mock("@/hooks/use-kanban-display-settings", () => ({
   useKanbanDisplaySettings: () => ({
     activeWorkspaceId: "ws1",
     activeWorkflowId: null,
+    workflowFilterIds: [],
+    repositoryIds: [],
     repositories: [],
     selectedRepositoryId: null,
   }),

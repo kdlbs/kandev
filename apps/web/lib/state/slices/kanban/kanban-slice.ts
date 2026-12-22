@@ -530,10 +530,13 @@ export const createKanbanSlice: (
       if (draft.workflows.activeId === workflowId) return;
       draft.workflows.activeId = workflowId;
     }),
-  setWorkflows: (workflows, coverage) =>
+  setWorkflows: (workflows, coverage, options) =>
     set((draft) => {
       draft.workflows.items = workflows;
       draft.workflows.taskWorkflowCoverage = coverage;
+      const workspaceId = options?.workspaceId;
+      draft.workflows.hiddenLoadedByWorkspaceId =
+        options?.hiddenIncluded && workspaceId ? { [workspaceId]: true } : {};
     }),
   reorderWorkflowItems: (workflowIds) =>
     set((draft) => {

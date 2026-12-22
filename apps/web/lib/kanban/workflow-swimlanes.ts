@@ -14,16 +14,15 @@ export type WorkflowLike = { id: string; name: string; hidden?: boolean };
  *   for a workflow that has tasks.
  */
 export function selectWorkflowSwimlanes(
-  workflowFilter: string | null | undefined,
+  workflowFilterIds: readonly string[],
   workflows: WorkflowLike[],
   snapshots: Record<string, unknown>,
   includeUnloaded = false,
 ): WorkflowLike[] {
-  if (workflowFilter) {
-    const workflow = workflows.find(
-      (item) => item.id === workflowFilter && (includeUnloaded || snapshots[item.id]),
+  if (workflowFilterIds.length > 0) {
+    return workflows.filter(
+      (item) => workflowFilterIds.includes(item.id) && (includeUnloaded || snapshots[item.id]),
     );
-    return workflow ? [workflow] : [];
   }
   return workflows.filter(
     (workflow) => !workflow.hidden && (includeUnloaded || snapshots[workflow.id]),
@@ -62,7 +61,7 @@ export function selectMobileNavigatorWorkflows(
 }
 
 export type SelectVisibleWorkflowsInput = {
-  workflowFilter: string | null;
+  workflowFilterIds: readonly string[];
   orderedWorkflows: WorkflowLike[];
   /** Whether the workflow has at least one task surviving every active filter. */
   hasTasks: (workflowId: string) => boolean;
@@ -87,13 +86,13 @@ export type SelectVisibleWorkflowsInput = {
  * board.
  */
 export function selectVisibleWorkflows({
-  workflowFilter,
+  workflowFilterIds,
   orderedWorkflows,
   hasTasks,
   hasLiveHiddenSteps,
   showEmptyBoard,
 }: SelectVisibleWorkflowsInput): WorkflowLike[] {
-  if (workflowFilter) return orderedWorkflows;
+  if (workflowFilterIds.length > 0) return orderedWorkflows;
   const retained = orderedWorkflows.filter(
     (workflow) => hasTasks(workflow.id) || hasLiveHiddenSteps(workflow.id),
   );
@@ -104,7 +103,7 @@ export function selectVisibleWorkflows({
 export function selectBoardDemandCandidates(
   workflows: WorkflowLike[],
   options: {
-    workflowFilter: string | null | undefined;
+    workflowFilterIds: readonly string[];
     workspaceId: string | null;
     coverage?: TaskWorkflowCoverage;
     snapshots: Record<string, unknown>;
@@ -112,8 +111,9 @@ export function selectBoardDemandCandidates(
     autoHideIds: string[];
   },
 ) {
-  const { workflowFilter, workspaceId, coverage, snapshots, hiddenStepIds, autoHideIds } = options;
-  if (workflowFilter || !coverage?.complete || coverage.workspace_id !== workspaceId)
+  const { workflowFilterIds, workspaceId, coverage, snapshots, hiddenStepIds, autoHideIds } =
+    options;
+  if (workflowFilterIds.length > 0 || !coverage?.complete || coverage.workspace_id !== workspaceId)
     return workflows;
   const populated = new Set(coverage.workflow_ids);
   const retained = workflows.filter(

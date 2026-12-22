@@ -14,6 +14,8 @@ function settings(tasksListShowDetails: boolean): UserSettingsState {
     loaded: true,
     workspaceId: WORKSPACE_ID,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: WORKSPACE_ID,
     repositoryIds: [],
     tasksListShowDetails,
   } as unknown as UserSettingsState;
@@ -24,6 +26,8 @@ function settingsWithHidden(hiddenWorkflowStepIds: Record<string, string[]>): Us
     loaded: true,
     workspaceId: WORKSPACE_ID,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: WORKSPACE_ID,
     repositoryIds: [],
     tasksListShowDetails: false,
     hiddenWorkflowStepIds,
@@ -35,6 +39,8 @@ function settingsWithAutoHide(workflowIdsWithAutoHideEmptySteps: string[]): User
     loaded: true,
     workspaceId: WORKSPACE_ID,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: WORKSPACE_ID,
     repositoryIds: [],
     tasksListShowDetails: false,
     hiddenWorkflowStepIds: {},
@@ -50,6 +56,8 @@ function settingsWithKanbanBoard(
     loaded: true,
     workspaceId: WORKSPACE_ID,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: WORKSPACE_ID,
     repositoryIds: [],
     tasksListShowDetails: false,
     hiddenWorkflowStepIds: {},
@@ -136,7 +144,7 @@ describe("buildNormalizedSettings — priority filter token order", () => {
     const normalized = buildNormalizedSettings(
       {
         workspaceId: WORKSPACE_ID,
-        workflowId: null,
+        workflowFilterIds: [],
         repositoryIds: [],
         kanbanPriorityFilterTokens: ["low", "medium"],
       },
@@ -208,7 +216,7 @@ describe("buildNormalizedSettings — snapshot-not-delta commit semantics (AC-00
     const normalized = buildNormalizedSettings(
       {
         workspaceId: WORKSPACE_ID,
-        workflowId: null,
+        workflowFilterIds: [],
         repositoryIds: [],
         kanbanSort: "priority_desc",
       },

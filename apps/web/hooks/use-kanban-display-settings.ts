@@ -7,6 +7,7 @@ import { useTaskListingView } from "@/hooks/use-task-listing-view";
 import type { TaskListingView } from "@/lib/task-listing/view-preference";
 import { listingHistoryHref } from "@/lib/task-listing/view-navigation";
 import type { WorkflowsState } from "@/lib/state/slices";
+import { toggleId } from "@/lib/kanban/workflow-selection";
 import { selectWorkflowSwimlanes } from "@/lib/kanban/workflow-swimlanes";
 import type { KanbanSort } from "@/lib/kanban/kanban-sort";
 import { toggleKanbanPriorityFilterToken } from "@/lib/kanban/priority-filter-tokens";
@@ -14,7 +15,7 @@ import type { TaskPriority } from "@/lib/types/http";
 
 type UserSettingsFields = {
   workspaceId: string | null;
-  workflowId: string | null;
+  workflowFilterIds: string[];
   repositoryIds: string[];
   hiddenWorkflowStepIds?: Record<string, string[]>;
   workflowIdsWithAutoHideEmptySteps?: string[];
@@ -33,7 +34,7 @@ type CommitSettingsFn = (
 function baseSettingsPayload(settings: UserSettingsFields): UserSettingsFields {
   return {
     workspaceId: settings.workspaceId,
-    workflowId: settings.workflowId,
+    workflowFilterIds: settings.workflowFilterIds,
     repositoryIds: settings.repositoryIds,
     hiddenWorkflowStepIds: settings.hiddenWorkflowStepIds,
     workflowIdsWithAutoHideEmptySteps: settings.workflowIdsWithAutoHideEmptySteps,
@@ -90,7 +91,7 @@ function useWorkspaceWorkflowHandlers({
     (nextWorkspaceId: string | null) => {
       setActiveWorkspace(nextWorkspaceId);
       replaceTaskOverviewHistory(nextWorkspaceId ?? undefined);
-      commitSettings({ workspaceId: nextWorkspaceId, workflowId: null, repositoryIds: [] });
+      commitSettings({ workspaceId: nextWorkspaceId, workflowFilterIds: [], repositoryIds: [] });
     },
     [setActiveWorkspace, commitSettings],
   );
@@ -107,7 +108,7 @@ function useWorkspaceWorkflowHandlers({
       }
       commitSettings({
         workspaceId: userSettings.workspaceId,
-        workflowId: nextWorkflowId,
+        workflowFilterIds: nextWorkflowId ? [nextWorkflowId] : [],
         repositoryIds: userSettings.repositoryIds,
       });
     },
@@ -128,11 +129,11 @@ function useStepVisibilityHandlers(
   snapshots: Record<string, unknown>,
   userSettings: UserSettingsFields,
   commitSettings: CommitSettingsFn,
-  activeWorkflowId: string | null,
+  workflowFilterIds: readonly string[],
 ) {
   const eligibleWorkflows = useMemo(
-    () => selectWorkflowSwimlanes(activeWorkflowId, workflows, snapshots),
-    [activeWorkflowId, workflows, snapshots],
+    () => selectWorkflowSwimlanes(workflowFilterIds, workflows, snapshots),
+    [workflowFilterIds, workflows, snapshots],
   );
   const onToggleStepVisibility = useCallback(
     (workflowId: string, stepId: string) => {
@@ -165,23 +166,94 @@ function useStepVisibilityHandlers(
   return { eligibleWorkflows, onToggleStepVisibility, onToggleAutoHideEmpty };
 }
 
+function useFilterSelectionHandlers(
+  userSettings: UserSettingsFields,
+  commitSettings: CommitSettingsFn,
+  setActiveWorkflow: (id: string | null) => void,
+) {
+  const onRepositoryToggle = useCallback(
+    (id: string) => {
+      commitSettings({
+        ...baseSettingsPayload(userSettings),
+        repositoryIds: toggleId(userSettings.repositoryIds, id),
+      });
+    },
+    [commitSettings, userSettings],
+  );
+  const onRepositoryClear = useCallback(() => {
+    commitSettings({ ...baseSettingsPayload(userSettings), repositoryIds: [] });
+  }, [commitSettings, userSettings]);
+  const onWorkflowToggle = useCallback(
+    (id: string) => {
+      commitSettings({
+        ...baseSettingsPayload(userSettings),
+        workflowFilterIds: toggleId(userSettings.workflowFilterIds, id),
+      });
+      if (toggleId(userSettings.workflowFilterIds, id).length === 0) setActiveWorkflow(null);
+    },
+    [commitSettings, userSettings, setActiveWorkflow],
+  );
+  const onWorkflowClear = useCallback(() => {
+    commitSettings({ ...baseSettingsPayload(userSettings), workflowFilterIds: [] });
+    setActiveWorkflow(null);
+  }, [commitSettings, userSettings, setActiveWorkflow]);
+
+  const onTogglePreviewOnClick = useCallback(
+    (enabled: boolean) => {
+      commitSettings({ ...baseSettingsPayload(userSettings), enablePreviewOnClick: enabled });
+    },
+    [commitSettings, userSettings],
+  );
+  const onToggleTasksListShowDetails = useCallback(
+    (enabled: boolean) => {
+      commitSettings({ ...baseSettingsPayload(userSettings), tasksListShowDetails: enabled });
+    },
+    [commitSettings, userSettings],
+  );
+  return {
+    onRepositoryToggle,
+    onRepositoryClear,
+    onWorkflowToggle,
+    onWorkflowClear,
+    onTogglePreviewOnClick,
+    onToggleTasksListShowDetails,
+  };
+}
+
 /**
  * Custom hook that consolidates all kanban display settings and eliminates prop drilling.
  * This hook provides access to workspaces, workflows, repositories, and preview settings,
  * along with handlers for changing these settings.
  */
+function useDisplayScopeStore() {
+  return {
+    workspaces: useAppStore((state) => state.workspaces.items),
+    activeWorkspaceId: useAppStore((state) => state.workspaces.activeId),
+    workflows: useAppStore((state) => state.workflows.items),
+    activeWorkflowId: useAppStore((state) => state.workflows.activeId),
+    snapshots: useAppStore((state) => state.kanbanMulti.snapshots),
+    setActiveWorkspace: useAppStore((state) => state.setActiveWorkspace),
+    setActiveWorkflow: useAppStore((state) => state.setActiveWorkflow),
+    enablePreviewOnClick: useAppStore((state) => state.userSettings.enablePreviewOnClick),
+  };
+}
+
 export function useKanbanDisplaySettings() {
-  const workspaces = useAppStore((state) => state.workspaces.items);
-  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const workflows = useAppStore((state) => state.workflows.items);
-  const activeWorkflowId = useAppStore((state) => state.workflows.activeId);
-  const snapshots = useAppStore((state) => state.kanbanMulti.snapshots);
-  const setActiveWorkspace = useAppStore((state) => state.setActiveWorkspace);
-  const setActiveWorkflow = useAppStore((state) => state.setActiveWorkflow);
-  const enablePreviewOnClick = useAppStore((state) => state.userSettings.enablePreviewOnClick);
+  const {
+    workspaces,
+    activeWorkspaceId,
+    workflows,
+    activeWorkflowId,
+    snapshots,
+    setActiveWorkspace,
+    setActiveWorkflow,
+    enablePreviewOnClick,
+  } = useDisplayScopeStore();
 
   const {
     settings: userSettings,
+    workflowFilterIds,
+    repositoryIds,
     commitSettings,
     repositories,
     repositoriesLoading,
@@ -197,27 +269,14 @@ export function useKanbanDisplaySettings() {
     setActiveWorkflow,
   });
 
-  const onRepositoryChange = useCallback(
-    (value: string | "all") => {
-      commitSettings({
-        ...baseSettingsPayload(userSettings),
-        repositoryIds: value === "all" ? [] : [value],
-      });
-    },
-    [commitSettings, userSettings],
-  );
-  const onTogglePreviewOnClick = useCallback(
-    (enabled: boolean) => {
-      commitSettings({ ...baseSettingsPayload(userSettings), enablePreviewOnClick: enabled });
-    },
-    [commitSettings, userSettings],
-  );
-  const onToggleTasksListShowDetails = useCallback(
-    (enabled: boolean) => {
-      commitSettings({ ...baseSettingsPayload(userSettings), tasksListShowDetails: enabled });
-    },
-    [commitSettings, userSettings],
-  );
+  const {
+    onRepositoryToggle,
+    onRepositoryClear,
+    onWorkflowToggle,
+    onWorkflowClear,
+    onTogglePreviewOnClick,
+    onToggleTasksListShowDetails,
+  } = useFilterSelectionHandlers(userSettings, commitSettings, setActiveWorkflow);
   const onBoardSortChange = useCallback(
     (sort: KanbanSort) => {
       commitSettings({ ...baseSettingsPayload(userSettings), kanbanSort: sort });
@@ -238,7 +297,13 @@ export function useKanbanDisplaySettings() {
   );
 
   const { eligibleWorkflows, onToggleStepVisibility, onToggleAutoHideEmpty } =
-    useStepVisibilityHandlers(workflows, snapshots, userSettings, commitSettings, activeWorkflowId);
+    useStepVisibilityHandlers(
+      workflows,
+      snapshots,
+      userSettings,
+      commitSettings,
+      workflowFilterIds,
+    );
 
   const { effectiveView, onViewModeChange } = useViewModeChange();
 
@@ -250,7 +315,8 @@ export function useKanbanDisplaySettings() {
     repositories,
     repositoriesLoading,
     allRepositoriesSelected,
-    selectedRepositoryId: userSettings.repositoryIds[0] ?? null,
+    workflowFilterIds,
+    repositoryIds,
     enablePreviewOnClick,
     tasksListShowDetails: userSettings.tasksListShowDetails ?? false,
     effectiveTaskListingView: effectiveView,
@@ -262,7 +328,10 @@ export function useKanbanDisplaySettings() {
     priorityFilterTokens: userSettings.kanbanPriorityFilterTokens ?? [],
     onWorkspaceChange,
     onWorkflowChange,
-    onRepositoryChange,
+    onRepositoryToggle,
+    onRepositoryClear,
+    onWorkflowToggle,
+    onWorkflowClear,
     onTogglePreviewOnClick,
     onToggleTasksListShowDetails,
     onToggleStepVisibility,

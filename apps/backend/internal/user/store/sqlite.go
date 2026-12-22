@@ -887,6 +887,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"kanban_view_mode":                         settings.KanbanViewMode,
 		"startup_page":                             models.NormalizeStartupPage(settings.StartupPage),
 		"workflow_filter_id":                       settings.WorkflowFilterID,
+		"workflow_filter_ids":                      settings.WorkflowFilterIDs,
 		"repository_ids":                           settings.RepositoryIDs,
 		"tasks_list_sort":                          models.NormalizeTasksListSort(settings.TasksListSort),
 		"tasks_list_group":                         models.NormalizeTasksListGroup(settings.TasksListGroup),
@@ -1094,6 +1095,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		KanbanViewMode                    string                                  `json:"kanban_view_mode"`
 		StartupPage                       string                                  `json:"startup_page"`
 		WorkflowFilterID                  string                                  `json:"workflow_filter_id"`
+		WorkflowFilterIDs                 []string                                `json:"workflow_filter_ids"`
 		RepositoryIDs                     []string                                `json:"repository_ids"`
 		TasksListSort                     string                                  `json:"tasks_list_sort"`
 		TasksListGroup                    string                                  `json:"tasks_list_group"`
@@ -1183,6 +1185,13 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.KanbanViewMode = payload.KanbanViewMode
 	settings.StartupPage = models.NormalizeStartupPage(payload.StartupPage)
 	settings.WorkflowFilterID = payload.WorkflowFilterID
+	settings.WorkflowFilterIDs = payload.WorkflowFilterIDs
+	if len(settings.WorkflowFilterIDs) == 0 {
+		settings.WorkflowFilterIDs = []string{}
+		if payload.WorkflowFilterID != "" {
+			settings.WorkflowFilterIDs = []string{payload.WorkflowFilterID}
+		}
+	}
 	settings.RepositoryIDs = payload.RepositoryIDs
 	if settings.RepositoryIDs == nil {
 		settings.RepositoryIDs = []string{}

@@ -438,6 +438,10 @@ export type UserSettingsState = {
   kanbanViewMode: string | null;
   startupPage: StartupPage;
   workflowId: string | null;
+  /** Persisted workflow selection; empty means all workflows. */
+  workflowFilterIds: string[];
+  /** Workspace the persisted selections belong to, as stored by the server. */
+  selectionWorkspaceId: string | null;
   repositoryIds: string[];
   tasksListSort: TasksListSortPreference;
   tasksListGroup: TasksListGroupPreference;

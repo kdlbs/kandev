@@ -160,7 +160,7 @@ export function TasksListView({
 function hasListFilters(filters?: TasksListFilterProps) {
   return Boolean(
     filters &&
-    (filters.searchQuery || filters.workflowId !== null || filters.repositoryId !== null),
+    (filters.searchQuery || filters.workflowIds.length > 0 || filters.repositoryIds.length > 0),
   );
 }
 

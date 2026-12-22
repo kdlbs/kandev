@@ -41,9 +41,11 @@ vi.mock("@/hooks/use-task-listing-view", () => ({
 }));
 vi.mock("@/hooks/use-user-display-settings", () => ({
   useUserDisplaySettings: () => ({
+    workflowFilterIds: [mocks.workflowId],
+    repositoryIds: mocks.repositoryIds,
     settings: {
       workspaceId: mocks.workspaceId,
-      workflowId: mocks.workflowId,
+      workflowFilterIds: [mocks.workflowId],
       repositoryIds: mocks.repositoryIds,
       tasksListShowDetails: false,
       hiddenWorkflowStepIds: mocks.hiddenWorkflowStepIds,
@@ -137,7 +139,7 @@ describe("useKanbanDisplaySettings — step visibility", () => {
 
     expect(mocks.commitSettings).toHaveBeenCalledWith({
       workspaceId: mocks.workspaceId,
-      workflowId: mocks.workflowId,
+      workflowFilterIds: [mocks.workflowId],
       repositoryIds: ["repo-1"],
       hiddenWorkflowStepIds: { [mocks.workflowId]: ["step-a"] },
       workflowIdsWithAutoHideEmptySteps: undefined,

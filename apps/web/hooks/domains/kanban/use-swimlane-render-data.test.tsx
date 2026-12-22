@@ -22,7 +22,7 @@ function snapshot(id: string): WorkflowSnapshotData {
 
 function renderOverview() {
   return renderHook(
-    () => ({ store: useAppStoreApi(), data: useSwimlaneRenderData(null, REPOSITORIES, "") }),
+    () => ({ store: useAppStoreApi(), data: useSwimlaneRenderData([], REPOSITORIES, "") }),
     {
       wrapper: ({ children }) => <StateProvider>{children}</StateProvider>,
     },
@@ -35,7 +35,7 @@ describe("overview snapshot hydration", () => {
     const { result } = renderHook(
       () => ({
         store: useAppStoreApi(),
-        data: useSwimlaneRenderData("selected", REPOSITORIES, ""),
+        data: useSwimlaneRenderData(["selected"], REPOSITORIES, ""),
       }),
       { wrapper: ({ children }) => <StateProvider>{children}</StateProvider> },
     );
@@ -134,7 +134,7 @@ describe("swimlane repository projections", () => {
     const { result, rerender } = renderHook(
       ({ searchQuery }) => ({
         store: useAppStoreApi(),
-        overview: useSwimlaneRenderData(null, selected, searchQuery),
+        overview: useSwimlaneRenderData([], selected, searchQuery),
         focused: useWorkflowSwimlaneData("first", repoFilter, searchQuery),
       }),
       {
@@ -205,7 +205,7 @@ it.each(["CLIENT-UI", "/projects/client"])(
     const { result } = renderHook(
       () => ({
         store: useAppStoreApi(),
-        overview: useSwimlaneRenderData(null, selected, searchQuery),
+        overview: useSwimlaneRenderData([], selected, searchQuery),
         focused: useWorkflowSwimlaneData("first", repoFilter, searchQuery),
       }),
       { wrapper: ({ children }) => <StateProvider>{children}</StateProvider> },
@@ -356,7 +356,7 @@ describe("bounded board candidates", () => {
 
     const { orderedWorkflows, hasLiveHiddenSteps, getFilteredTasks } = result.current.data;
     const visible = selectVisibleWorkflows({
-      workflowFilter: null,
+      workflowFilterIds: [],
       orderedWorkflows,
       hasLiveHiddenSteps,
       hasTasks: (id) => getFilteredTasks(id).length > 0,

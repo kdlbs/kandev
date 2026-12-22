@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { createDefaultUserSettings } from "@/lib/ssr/user-settings";
+import { buildSettingsUpdatePayload, keepQueuedFields } from "./display-settings-payload";
+
+describe("display settings payload", () => {
+  it("sends the set and the derived legacy value", () => {
+    const base = { ...createDefaultUserSettings(), workspaceId: "w" };
+    expect(buildSettingsUpdatePayload({ ...base, workflowFilterIds: ["a"] })).toMatchObject({
+      workflow_filter_ids: ["a"],
+      workflow_filter_id: "a",
+    });
+    expect(buildSettingsUpdatePayload({ ...base, workflowFilterIds: ["a", "b"] })).toMatchObject({
+      workflow_filter_ids: ["a", "b"],
+      workflow_filter_id: "",
+    });
+  });
+
+  it("echo guard keeps local queue fields and applies the rest", () => {
+    const local = {
+      ...createDefaultUserSettings(),
+      workflowFilterIds: ["b"],
+      repositoryIds: ["r"],
+    };
+    const incoming = {
+      ...createDefaultUserSettings(),
+      workflowFilterIds: ["a"],
+      repositoryIds: [],
+      preferredShell: "zsh",
+    };
+    const merged = keepQueuedFields(incoming, local);
+    expect(merged.workflowFilterIds).toEqual(["b"]);
+    expect(merged.repositoryIds).toEqual(["r"]);
+    expect(merged.preferredShell).toBe("zsh");
+  });
+});

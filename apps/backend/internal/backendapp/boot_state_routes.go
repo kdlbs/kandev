@@ -32,17 +32,17 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	settings, hasSettings := b.userSettings(ctx)
 	settingsWorkspaceID := ""
 	settingsWorkflowID := ""
-	settingsRepositoryID := ""
+	var settingsRepositoryIDs []string
+	storedWorkspaceID := ""
 	settingsTasksListSort := ""
 	settingsTasksListGroup := ""
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
-		settingsWorkflowID = settings.Settings.WorkflowFilterID
+		settingsWorkflowID = soleWorkflowFilterID(settings.Settings.WorkflowFilterIDs)
 		settingsTasksListSort = settings.Settings.TasksListSort
 		settingsTasksListGroup = settings.Settings.TasksListGroup
-		if len(settings.Settings.RepositoryIDs) > 0 {
-			settingsRepositoryID = settings.Settings.RepositoryIDs[0]
-		}
+		settingsRepositoryIDs = settings.Settings.RepositoryIDs
+		storedWorkspaceID = settings.Settings.WorkspaceID
 	}
 	tasksListSort := tasksListSortForRoute(queryValue(req, "sort"), settingsTasksListSort)
 	tasksListGroup := tasksListGroupForRoute(queryValue(req, "group"), settingsTasksListGroup)
@@ -67,14 +67,18 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	if activeWorkspaceID == "" {
 		return state, map[string]any{"activeWorkspaceId": nil, "workflows": []any{}, "steps": []any{}, "repositories": []any{}, "repositorySets": []any{}, "repositoryBranchPolicies": []any{}, "tasks": []any{}, "total": 0, "tasksListSort": tasksListSort, "tasksListGroup": tasksListGroup}
 	}
-	workflows, err := b.p.taskSvc.ListWorkflows(ctx, activeWorkspaceID, false)
+	workflows, err := b.p.taskSvc.ListWorkflows(ctx, activeWorkspaceID, true)
 	if err != nil {
 		b.logBootError("list tasks page workflows", err)
 		return state, nil
 	}
 	activeWorkflowID := validWorkflowOrEmpty(workflows, settingsWorkflowID)
 	workflowItems := workflowItemStates(workflows)
-	state["workflows"] = map[string]any{"items": workflowItems, "activeId": nullString(activeWorkflowID)}
+	state["workflows"] = map[string]any{
+		"items":                     workflowItems,
+		"activeId":                  nullString(activeWorkflowID),
+		"hiddenLoadedByWorkspaceId": map[string]any{activeWorkspaceID: true},
+	}
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsStateWithWorkflow(settings, activeWorkspaceID, activeWorkflowID)
 	}
@@ -82,7 +86,18 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
-	tasks, total := b.tasksForWorkspace(ctx, activeWorkspaceID, activeWorkflowID, settingsRepositoryID, usermodels.TasksListApiSort(tasksListSort))
+	workflowSelection, repositorySelection := settings.Settings.WorkflowFilterIDs, settingsRepositoryIDs
+	if !hasSettings || (storedWorkspaceID != "" && storedWorkspaceID != activeWorkspaceID) {
+		workflowSelection, repositorySelection = nil, nil
+	}
+	_, repositoriesLoaded := state["repositories"]
+	var tasks []taskdto.TaskDTO
+	total := 0
+	if selectionPresent(workflows, workflowSelection, repositories, repositorySelection, repositoriesLoaded) {
+		tasks, total = b.tasksForWorkspace(ctx, activeWorkspaceID, workflowSelection, repositorySelection, usermodels.TasksListApiSort(tasksListSort))
+	} else {
+		tasks = []taskdto.TaskDTO{}
+	}
 	routeData := map[string]any{
 		"activeWorkspaceId":        activeWorkspaceID,
 		"workflows":                workflowsToDTOs(workflows),
@@ -113,7 +128,7 @@ func (b bootStateBuilder) routeContextBootData(ctx context.Context, req *http.Re
 	settingsWorkflowID := ""
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
-		settingsWorkflowID = settings.Settings.WorkflowFilterID
+		settingsWorkflowID = soleWorkflowFilterID(settings.Settings.WorkflowFilterIDs)
 	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDSet(workspaces),
@@ -396,9 +411,39 @@ func (b bootStateBuilder) workflowStepsForWorkspace(ctx context.Context, workspa
 	return items
 }
 
+// selectionPresent reports whether every selected workflow and repository exists
+// in the workspace. A repository list that failed to load never proves absence,
+// so rows are withheld and the client loads the lists itself.
+func selectionPresent(workflows []*taskmodels.Workflow, workflowIDs []string, repositories []taskdto.RepositoryDTO, repositoryIDs []string, repositoriesLoaded bool) bool {
+	for _, id := range workflowIDs {
+		if validWorkflowOrEmpty(workflows, id) == "" {
+			return false
+		}
+	}
+	if len(repositoryIDs) == 0 {
+		return true
+	}
+	if !repositoriesLoaded {
+		return false
+	}
+	known := make(map[string]struct{}, len(repositories))
+	for _, repo := range repositories {
+		known[repo.ID] = struct{}{}
+	}
+	for _, id := range repositoryIDs {
+		if _, ok := known[id]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // tasksForWorkspace loads the task page's task list for a workspace/workflow, returning empty on failure.
-func (b bootStateBuilder) tasksForWorkspace(ctx context.Context, workspaceID, workflowID, repositoryID, sort string) ([]taskdto.TaskDTO, int) {
-	tasks, total, err := b.p.taskSvc.ListTasksByWorkspace(ctx, workspaceID, workflowID, repositoryID, "", 1, 25, sort, false, false, false, false)
+func (b bootStateBuilder) tasksForWorkspace(ctx context.Context, workspaceID string, workflowIDs, repositoryIDs []string, sort string) ([]taskdto.TaskDTO, int) {
+	tasks, total, err := b.p.taskSvc.ListTasksByWorkspaceScoped(ctx, taskmodels.TaskListParams{
+		WorkspaceID: workspaceID, WorkflowIDs: workflowIDs, RepositoryIDs: repositoryIDs,
+		Page: 1, PageSize: 25, Sort: sort,
+	})
 	if err != nil {
 		b.logBootError("list tasks page tasks", err)
 		return []taskdto.TaskDTO{}, 0
@@ -683,6 +728,8 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"kanbanViewMode":                  nullString(settings.KanbanViewMode),
 		"startupPage":                     usermodels.NormalizeStartupPage(settings.StartupPage),
 		"workflowId":                      nullString(settings.WorkflowFilterID),
+		"workflowFilterIds":               stringSlice(settings.WorkflowFilterIDs),
+		"selectionWorkspaceId":            nullString(settings.WorkspaceID),
 		"repositoryIds":                   stringSlice(settings.RepositoryIDs),
 		"tasksListSort":                   usermodels.NormalizeTasksListSort(settings.TasksListSort),
 		"tasksListGroup":                  usermodels.NormalizeTasksListGroup(settings.TasksListGroup),
@@ -1268,4 +1315,13 @@ func (b bootStateBuilder) logBootError(operation string, err error) {
 		return
 	}
 	b.p.log.Debug("SPA boot state skipped optional data", zap.String("operation", operation), zap.Error(err))
+}
+
+// soleWorkflowFilterID returns the only selected workflow ID, or "" for an
+// empty or multi-workflow selection.
+func soleWorkflowFilterID(ids []string) string {
+	if len(ids) == 1 {
+		return ids[0]
+	}
+	return ""
 }

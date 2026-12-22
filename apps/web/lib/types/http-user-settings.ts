@@ -273,6 +273,7 @@ export type UserSettings = {
   kanban_view_mode?: string;
   startup_page?: StartupPage;
   workflow_filter_id?: string;
+  workflow_filter_ids?: string[];
   repository_ids: string[];
   tasks_list_sort?: string;
   tasks_list_group?: string;
@@ -366,6 +367,7 @@ export type UserSettingsUpdatePayload = {
   office_task_filters?: OfficeTaskFiltersPatch;
   workspace_id?: string;
   workflow_filter_id?: string;
+  workflow_filter_ids?: string[];
   kanban_view_mode?: string;
   startup_page?: StartupPage;
   repository_ids?: string[];

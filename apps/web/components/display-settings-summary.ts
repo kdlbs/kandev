@@ -11,10 +11,10 @@ const UNAVAILABLE_SUMMARY_KEY = "common:unavailable";
 
 export type DisplayFilterSummaryOptions = {
   t: TFunction;
-  activeWorkflowId: string | null;
+  workflowFilterIds: readonly string[];
   workflows: WorkflowsState["items"];
   showWorkflow: boolean;
-  repositoryValue: string;
+  repositoryIds: readonly string[];
   repositories: Array<Pick<Repository, "id" | "name">>;
   repositoriesLoading: boolean;
   showRepository: boolean;
@@ -24,37 +24,35 @@ export type DisplayFilterSummaryOptions = {
   pluginFilterSelections?: Record<string, string[]>;
 };
 
+function joinNames(ids: readonly string[], names: Map<string, string>, t: TFunction): string {
+  return ids.map((id) => names.get(id) ?? t(UNAVAILABLE_SUMMARY_KEY)).join(", ");
+}
+
 function workflowSummary({
   t,
-  activeWorkflowId,
+  workflowFilterIds,
   workflows,
-}: Pick<DisplayFilterSummaryOptions, "t" | "activeWorkflowId" | "workflows">): string {
-  if (!activeWorkflowId) return t("kanban:allWorkflowsTitleCase");
-  return (
-    workflows.find((workflow) => workflow.id === activeWorkflowId)?.name ??
-    t(UNAVAILABLE_SUMMARY_KEY)
-  );
+}: Pick<DisplayFilterSummaryOptions, "t" | "workflowFilterIds" | "workflows">): string {
+  if (workflowFilterIds.length === 0) return t("kanban:allWorkflowsTitleCase");
+  return joinNames(workflowFilterIds, new Map(workflows.map((w) => [w.id, w.name])), t);
 }
 
 function repositorySummary({
   t,
-  repositoryValue,
+  repositoryIds,
   repositories,
   repositoriesLoading,
 }: Pick<
   DisplayFilterSummaryOptions,
-  "t" | "repositoryValue" | "repositories" | "repositoriesLoading"
+  "t" | "repositoryIds" | "repositories" | "repositoriesLoading"
 >): string {
   if (repositoriesLoading && repositories.length === 0) return t("common:loading");
-  if (repositoryValue === "all") {
+  if (repositoryIds.length === 0) {
     return repositories.length === 0
       ? t(getRepositoryPlaceholderKey(repositoriesLoading, true))
       : t("kanban:allRepositories");
   }
-  return (
-    repositories.find((repository) => repository.id === repositoryValue)?.name ??
-    t(UNAVAILABLE_SUMMARY_KEY)
-  );
+  return joinNames(repositoryIds, new Map(repositories.map((r) => [r.id, r.name])), t);
 }
 
 function prioritySummary(t: TFunction, priorityFilterTokens: TaskPriority[]): string {
@@ -83,10 +81,10 @@ function pluginFilterSummaries(
 /** Builds the display group summary without owning or changing preference state. */
 export function buildDisplayFilterSummary({
   t,
-  activeWorkflowId,
+  workflowFilterIds,
   workflows,
   showWorkflow,
-  repositoryValue,
+  repositoryIds,
   repositories,
   repositoriesLoading,
   showRepository,
@@ -96,9 +94,9 @@ export function buildDisplayFilterSummary({
   pluginFilterSelections,
 }: DisplayFilterSummaryOptions): string {
   const parts: string[] = [];
-  if (showWorkflow) parts.push(workflowSummary({ t, activeWorkflowId, workflows }));
+  if (showWorkflow) parts.push(workflowSummary({ t, workflowFilterIds, workflows }));
   if (showRepository) {
-    parts.push(repositorySummary({ t, repositoryValue, repositories, repositoriesLoading }));
+    parts.push(repositorySummary({ t, repositoryIds, repositories, repositoriesLoading }));
   }
   if (showPriority) parts.push(prioritySummary(t, priorityFilterTokens));
   parts.push(...pluginFilterSummaries(t, pluginFilters, pluginFilterSelections));
