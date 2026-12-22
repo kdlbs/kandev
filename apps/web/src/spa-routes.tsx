@@ -489,15 +489,25 @@ function DataBackedRoute({
   const tasksPage = route.kind === "tasks" ? routeData?.tasksPage : undefined;
   const routeContext = routeData?.routeContext;
   const searchParams = useSearchParams();
+  const usageWorkspace = route.kind === "tokenUsage" ? searchParams.get("workspace") : null;
   const bootstrapped = useRouteData({
-    skipBootstrap: Boolean(tasksPage || (route.kind !== "tasks" && routeContext)),
-    requestedWorkspaceId: route.kind === "tasks" ? searchParams.get("workspace") : null,
+    skipBootstrap: Boolean(
+      tasksPage || (route.kind !== "tasks" && routeContext && !usageWorkspace),
+    ),
+    requestedWorkspaceId: route.kind === "tasks" ? searchParams.get("workspace") : usageWorkspace,
   });
   if (route.kind === "tasks") {
     return <TasksDataRoute bootstrapped={bootstrapped} tasksPage={tasksPage} />;
   }
 
-  const effectiveData = resolveEffectiveRouteData(routeContext, bootstrapped);
+  if (usageWorkspace && bootstrapped.workspaceStatus !== "ready") {
+    if (bootstrapped.workspaceStatus === "loading") return null;
+    return <TasksWorkspaceError missing={bootstrapped.workspaceStatus === "not_found"} />;
+  }
+  const effectiveData = resolveEffectiveRouteData(
+    usageWorkspace ? undefined : routeContext,
+    bootstrapped,
+  );
   return <ExternalDataRoute route={route} data={effectiveData} />;
 }
 

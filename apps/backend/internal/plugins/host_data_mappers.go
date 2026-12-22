@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -25,7 +26,7 @@ func (h *pluginHost) sessionToDTO(ctx context.Context, s *taskmodels.TaskSession
 		ID:               s.ID,
 		TaskID:           s.TaskID,
 		AgentProfileID:   s.AgentProfileID,
-		AgentDisplayName: sessionSnapshotString(s.AgentProfileSnapshot, "agent_display_name"),
+		AgentDisplayName: cmp.Or(sessionSnapshotString(s.AgentProfileSnapshot, "agent_display_name"), sessionSnapshotString(s.AgentProfileSnapshot, "agent_name")),
 		AgentProfileName: sessionSnapshotString(s.AgentProfileSnapshot, "name"),
 		Model:            sessionSnapshotModel(s.AgentProfileSnapshot),
 		ACPSessionID:     h.resolveACPSessionID(ctx, s),

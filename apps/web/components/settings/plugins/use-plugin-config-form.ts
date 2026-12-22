@@ -100,6 +100,7 @@ function useConfigSave({
   setInitialValues: (values: FormValues) => void;
   setRequiredKeysUnsaved: (pending: boolean) => void;
 }) {
+  const [savedRevision, setSavedRevision] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saveInFlight = useRef<Promise<void> | null>(null);
 
@@ -137,6 +138,7 @@ function useConfigSave({
       setRequiredKeysUnsaved(false);
       toast.warning(t("plugins:settingsSavedReloadFailed"));
     }
+    setSavedRevision((current) => current + 1);
     setSaveStatus("success");
   };
 
@@ -152,6 +154,7 @@ function useConfigSave({
   };
 
   return {
+    savedRevision,
     saveStatus,
     handleSave,
     resetSaveStatus: () => setSaveStatus("idle"),
@@ -218,7 +221,7 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
   const showSaveDefaults =
     requiredKeysUnsaved && !isDirty && !configLoading && !configError && missing.length === 0;
 
-  const { saveStatus, handleSave, resetSaveStatus } = useConfigSave({
+  const { savedRevision, saveStatus, handleSave, resetSaveStatus } = useConfigSave({
     pluginId,
     fields,
     values,
@@ -239,6 +242,7 @@ export function usePluginConfigForm(plugin: PluginRecord | null) {
     initialValues,
     configLoading,
     configError,
+    savedRevision,
     saveStatus,
     isDirty,
     showSaveDefaults,
