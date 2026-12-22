@@ -107,10 +107,10 @@ Do not pass a skipped project or an unverified plugin binary.
 
 All three work orders passed implement verification with evidence hashes recorded in their Results blocks under `~/.cache/kdev-control/runs/usage-history-startup-20261221/`.
 
-- Core: `TestUsageHistoryStartupChoice`, `Replay` and `Shutdown` plus existing toggle/projection tests passed on SQLite and PostgreSQL; runtime/config/profile and focused analytics/plugin suites passed; `lint-go-changed` reported 0 issues and `git diff --check` passed.
-- Plugin: `make test` passed 12 Rust tests, Go server tests, 93 Node tests and package/release negative verifiers; format, vet, bundle syntax and diff checks passed. Local verification used a temporary modfile replacing sibling `pluginsdk` because checked-in v0.9.0 lacks ownership symbols and `sdk-check` requires network; `go.mod` is unchanged. Candidate host package verified SHA-256 `f1736afe74836bf6e3edbf84419b66c0f6607b8d7e92ed9f2d13c25084d71ab7`.
-- E2E: desktop chromium and phone mobile-chrome specs each passed two tests (native + Session Cost), plus a baseline run with unchanged 5a575f8 package on both layouts. Reviewed captures cover all scenario surfaces with no clipping, overlap or stuck busy state.
-- Feature-contract web tests passed (13 tests). Broad CI and independent review remain for the PR step; publication is deferred.
+- Core: `TestUsageHistoryStartupChoice`, `Replay`, `RestartWithoutPriming` (411 events with no manual migration priming), and `Shutdown` plus existing toggle/projection tests passed on SQLite and PostgreSQL; runtime/config/profile and focused analytics/plugin suites passed; `lint-go-changed` reported 0 issues and `git diff --check` passed. The startup regression suite is split under the 800-line limit without revive suppressions.
+- Plugin: `make check-format preview-check` passed with the pinned Kandev preview SDK: 13 Rust tests, Go server tests, 95 Node tests, package/release negative verifiers and vet. Candidate host package verified SHA-256 `6da48dbfc193c6f9630e175c554e47e4cc420420ca35c122be54cf1685a008f5`. Correction regressions cover explicit preparation validation, outage/deadline failure and recovery with matching Retry accessible names, bounded estimate cache age/size and observation times, scoped history-off reader with bounded directory discovery and decoy exclusion, and the reviewer probes.
+- E2E: desktop chromium and phone mobile-chrome specs each passed two tests (native + Session Cost), including server-side saved outage/retry recovery and refreshed captures, plus a baseline run with unchanged 5a575f8 package on both layouts. Reviewed captures cover all scenario surfaces with no clipping, overlap or stuck busy state.
+- Feature-contract web tests passed (13 tests). Review correction batch is pushed for independent re-review; merge/release remain deferred.
 
 ## Recovery after upgrade
 

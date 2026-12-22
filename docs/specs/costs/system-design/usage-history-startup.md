@@ -58,25 +58,35 @@ Its server/plugin.go dispatches verified LiveUsageSource directly for
 Supplying that field on every enabled call would bypass canonical reads in older builds.
 
 For enabled calls retain server/canonical_usage.go publication validation. Prefer
-a readable prior generation with freshness. Distinguish genuine preparation from
-errors and superseded reads before the savedUsageReadOnly return in sessionUsage.
-Only for genuine preparation without saved amounts allow an independent transient
-estimate. Resolve the exact current target through resolveUsageTarget, respect
-binding and quarantine, check membership and revalidate before returning. Pending
-eligibility is insufficient. Off uses the existing verified action and Host recheck.
-Use only a matching in-memory result or a bounded single-transcript read in
-the action deadline. Check the embedded reader's actual file access. Exclude
-global toolbar.Request loads, broad CLI fallback, ownership refresh, imports,
-submissions and scans. Cancel a request-owned read with its caller. Avoid
-starting another read on every poll. Unsupported or ambiguous input yields
-specific availability feedback. Never widen access to obtain an estimate.
+a readable prior generation with freshness. Distinguish explicit valid Host
+preparation from errors and superseded reads before the savedUsageReadOnly return
+in sessionUsage. Only for genuine preparation without saved amounts allow an
+independent transient estimate. Mixed, unknown, malformed or superseded
+publication pages fail closed without an estimate. Host unavailability and
+deadlines report failures with actionable retry, never preparation, and only
+retain an authorized completed saved result. Resolve the exact current target
+through resolveUsageTarget, respect binding and quarantine, check membership and
+revalidate before returning. Pending eligibility is insufficient. Off uses the
+existing verified action and Host recheck, through the same bounded single
+transcript reader rather than an unfiltered CLI report; directory enumeration is
+bounded and decoy payloads are never read. Use only a matching in-memory result
+or a bounded single-transcript read in the action deadline. Check the embedded
+reader's actual file access. Exclude global toolbar.Request loads, broad CLI
+fallback, ownership refresh, imports, submissions and scans. Cancel a
+request-owned read with its caller. Avoid starting another read on every poll:
+bound estimate cache age and size, reuse fresh observations without minting new
+observation times, and refresh stale or explicitly refreshed entries once.
+Unsupported or ambiguous input yields specific availability feedback. Never
+widen access to obtain an estimate.
 
 Keep saved=false and canonical_pending=true for provisional pending amounts.
 Use an additive explicit estimate indicator in the plugin response and validate
 it in ui/bundle.js. Keep native cost basis separate. Prefer current authorized
 saved data over any estimate. Never mix generations or carry values through
-identity changes, denial, invalid publication or erasure. Use existing open-only
-two-second polls under one monotonic 130-second budget per attempt. On expiry
-abort outstanding work, clear busy state, prioritize retry feedback over old
-pending copy and enable Refresh. Ignore late responses and clean up on close.
+identity changes, denial, invalid publication or erasure. Keep preparation
+distinct from unavailability and deadlines in both server and UI state, and make
+the retry control's accessible name match its visible label. Use existing
+open-only two-second polls under one monotonic 130-second budget per attempt. On
+expiry abort outstanding work, clear busy state, prioritize retry feedback over
+old pending copy and enable Refresh. Ignore late responses and clean up on close.
 Use accessible status text and existing localized controls on both layouts.

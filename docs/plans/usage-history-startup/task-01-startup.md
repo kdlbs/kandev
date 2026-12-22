@@ -52,6 +52,8 @@ No live data, real provider homes, workflow analytics, release, merge or unrelat
     "apps/backend/internal/backendapp/usage_history_projection_test.go",
     "apps/backend/internal/backendapp/usage_history_toggle_test.go",
     "apps/backend/internal/backendapp/usage_history_startup_test.go",
+    "apps/backend/internal/backendapp/usage_history_startup_replay_test.go",
+    "apps/backend/internal/backendapp/usage_history_startup_shutdown_test.go",
     "apps/backend/internal/runtimeflags/config.go",
     "apps/backend/internal/runtimeflags/registry.go",
     "apps/backend/internal/runtimeflags/service.go",
@@ -122,13 +124,13 @@ set -eu
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/backendapp -run 'TestUsageHistory(Startup|Toggle|Projection)')
 (cd apps/backend && go test -trimpath -count=1 ./internal/runtimeflags ./internal/common/config ./internal/profiles)
 (cd apps/backend && go test -trimpath -count=1 -v ./internal/analytics/repository/sqlite ./internal/analytics/service ./internal/plugins -run 'UsageHistory|UsageOwnership|NativeUsageAccounting|LiveUsageSource')
-bash scripts/lint-go-changed apps/backend/internal/backendapp/{main,storage,usage_history_startup_test}.go
+bash scripts/lint-go-changed apps/backend/internal/backendapp/{main,storage,usage_history_startup_test,usage_history_startup_replay_test,usage_history_startup_shutdown_test}.go
 git diff --check
 ```
 
 ## Files likely touched
 
-apps/backend/internal/backendapp/{main.go,storage.go,usage_history_startup_test.go}
+apps/backend/internal/backendapp/{main.go,storage.go,usage_history_startup_test.go,usage_history_startup_replay_test.go,usage_history_startup_shutdown_test.go}
 
 ## Dependencies
 
@@ -154,8 +156,8 @@ parallel-safe
     "id": "choice",
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupChoice passed on SQLite (11.51s) and PostgreSQL (62.58s) across production, development and E2E profiles and configured true/false with conflicting explicit environment. Effective Settings source, environment lock, runtime value, restart indicator, single worker and both stores agreed in both directions. Runtime package suites (runtimeflags, common/config, profiles) passed; analytics/plugin usage suites passed; go lint 0 issues and git diff --check clean.",
-    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
+    "observed": "TestUsageHistoryStartupChoice passed on SQLite (11.87s) and PostgreSQL (68.46s) across production, development and E2E profiles and configured true/false with conflicting explicit environment. Effective Settings source, environment lock, runtime value, restart indicator, single worker and both stores agreed in both directions. Runtime package suites (runtimeflags, common/config, profiles) passed; analytics/plugin usage suites passed; go lint 0 issues and git diff --check clean.",
+    "digest": "ebd22510aa5e3920a31d2889066add752564f7c8f7f8651a3042cbf70189edfd",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -166,19 +168,19 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "3ce78152fdb0e630b39a10f54e6df931d0c8997e30892a3b576ed2b26cfd24a5",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "976f1c6712a9a36b48ddd3c0cc99383e8ebb0faf1ca4ac824c49a409f90157c9",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "73a4fb0f1cbec0afe764c88f1791fd29d2aa70bcec3d6c89a003885de9acf752",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "ffc6a165b84811a7a11d56820d5d33611f952d7897d140a16bc1e23957c2e9a1"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
     }
   },
   {
     "id": "replay",
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
-    "observed": "TestUsageHistoryStartupReplay passed on SQLite (7.43s) and PostgreSQL (20.60s), including interruption during adoption and between committed pages, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. Existing projection/toggle tests and focused analytics, ownership and live-source suites passed; go lint and git diff --check clean.",
-    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
+    "observed": "TestUsageHistoryStartupReplay passed on SQLite (7.99s) and PostgreSQL (15.61s), including interrupted adoption/between-page cancellation, concurrent new usage, repeated reopen and disable/re-enable without resurrection or duplicate accepted charges. TestUsageHistoryStartupRestartWithoutPriming also passed on both engines with 411 native events, duplicate rejection and erased scope recovered by an ordinary enabled restart with no manual migration priming. File-length suppression was removed; the regression suite is split across test files under the 800-line limit. Existing projection/toggle and focused analytics/ownership/live-source suites passed; go lint and git diff --check clean.",
+    "digest": "ebd22510aa5e3920a31d2889066add752564f7c8f7f8651a3042cbf70189edfd",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -189,11 +191,11 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "3ce78152fdb0e630b39a10f54e6df931d0c8997e30892a3b576ed2b26cfd24a5",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "976f1c6712a9a36b48ddd3c0cc99383e8ebb0faf1ca4ac824c49a409f90157c9",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "73a4fb0f1cbec0afe764c88f1791fd29d2aa70bcec3d6c89a003885de9acf752",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "ffc6a165b84811a7a11d56820d5d33611f952d7897d140a16bc1e23957c2e9a1"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
     }
   },
   {
@@ -201,7 +203,7 @@ parallel-safe
     "attempt": 1,
     "revision": "core 3907ce20af09 + implement checkout (source hashes in revision.txt)",
     "observed": "TestUsageHistoryStartupShutdown passed all ten cases: flag-read, reconciliation, validation and cancellation failures clean up and reopen or prevent startup; missing analytics toggle/reconciliation/projection capability fails startup; restore joins the worker before pool close and permanently closes it while paused. Full backendapp usage startup/toggle/projection command passed on SQLite and PostgreSQL; lint and diff checks clean.",
-    "digest": "2b3a55aba047a7bed9b37bd689d5ce165b10129779f05cd40e1d488c173395b9",
+    "digest": "ebd22510aa5e3920a31d2889066add752564f7c8f7f8651a3042cbf70189edfd",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -212,11 +214,11 @@ parallel-safe
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "3ce78152fdb0e630b39a10f54e6df931d0c8997e30892a3b576ed2b26cfd24a5",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "976f1c6712a9a36b48ddd3c0cc99383e8ebb0faf1ca4ac824c49a409f90157c9",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "73a4fb0f1cbec0afe764c88f1791fd29d2aa70bcec3d6c89a003885de9acf752",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-backendapp.txt": "4d0c3860244b5ab995b4c46c3a6227e8bc873a7321855d6d2e1ceddb0097f038",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-runtime.txt": "762949c9dab4bba4f127eea9d6b0d09646b876eab796161987dadc52134c7e2f",
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-analytics.txt": "32c1d27fb541c1d3b9ff924861950556e0a5e15ca12423a9f6a02db833294b12",
       "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/core-lint.txt": "b0358cb9e2a54f5e5dedea5beda9b3185b97831955512db8640443044066db27",
-      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "ffc6a165b84811a7a11d56820d5d33611f952d7897d140a16bc1e23957c2e9a1"
+      "~/.cache/kdev-control/runs/usage-history-startup-20261221/evidence/revision.txt": "029213a1f0355a1c500b6dde81ab8a42069e2581b853b5782c19a63d1fcf5f8e"
     }
   }
 ]

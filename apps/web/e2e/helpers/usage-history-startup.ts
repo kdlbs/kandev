@@ -509,8 +509,9 @@ export async function exercisePluginRestartScenario(options: {
     await waitForWorkspaceProjectionReady(page, scratch.workspaceId);
     await page.reload();
     await openSessionCost(page, touch);
-    const refresh = page.locator('button[aria-label="Refresh session cost"]:visible').first();
+    const refresh = page.locator("#session-cost-refresh:visible").first();
     await expect(refresh).toBeVisible({ timeout: 15_000 });
+    await expect(refresh).toHaveAccessibleName("Refresh");
     await activate(refresh, touch);
     await expect(page.locator("body")).not.toContainText("Live estimate", { timeout: 30_000 });
     await expect(page.locator("body")).toContainText("$0.02", { timeout: 30_000 });
@@ -534,16 +535,41 @@ export async function exercisePluginRestartScenario(options: {
 
     await page.route(actionRoute, (route) =>
       route.fulfill({
-        status: 500,
+        status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ error: "unavailable" }),
+        body: JSON.stringify({
+          found: false,
+          acp_session_id: "",
+          report_state: "failed",
+          report_error: "saved_unavailable",
+          error: "saved usage is temporarily unavailable",
+          canonical_pending: false,
+          projection_pending: false,
+          cost_known: false,
+          models: [],
+        }),
       }),
     );
     await page.reload();
     await openSessionCost(page, touch);
-    await expect(page.locator("body")).toContainText("Try again.", { timeout: 20_000 });
+    await expect(page.locator("body")).toContainText(
+      "Saved usage is temporarily unavailable. Try again.",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator("body")).not.toContainText("Saved usage is preparing.");
+    const failedRetry = page.locator("#session-cost-refresh:visible").first();
+    await expect(failedRetry).toHaveAccessibleName("Retry");
     await shot(page, testInfo, `${prefix}-failed`);
     await page.unroute(actionRoute);
+    await activate(failedRetry, touch);
+    await expect(page.locator("body")).not.toContainText(
+      "Saved usage is temporarily unavailable. Try again.",
+      { timeout: 30_000 },
+    );
+    await expect(page.locator("body")).toContainText("$0.02", { timeout: 30_000 });
+    await expect(page.locator("#session-cost-refresh:visible").first()).toHaveAccessibleName(
+      "Refresh",
+    );
 
     await page.route(actionRoute, async (route) => {
       await injectLatency(15_000, "exceed the Session Cost action request timeout");
@@ -568,8 +594,9 @@ export async function exercisePluginRestartScenario(options: {
     });
     await shot(page, testInfo, `${prefix}-timeout`);
     await page.unroute(actionRoute);
-    const retry = page.locator('button[aria-label="Refresh session cost"]:visible').first();
+    const retry = page.locator("#session-cost-refresh:visible").first();
     await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(retry).toHaveAccessibleName("Retry");
     await activate(retry, touch);
     await expect(page.locator("body")).not.toContainText("The session cost request took too long", {
       timeout: 30_000,
@@ -579,9 +606,8 @@ export async function exercisePluginRestartScenario(options: {
     await expect(page.locator("body")).not.toContainText("Saved usage is updating.", {
       timeout: 30_000,
     });
-    const recoveredRefresh = page
-      .locator('button[aria-label="Refresh session cost"]:visible')
-      .first();
+    const recoveredRefresh = page.locator("#session-cost-refresh:visible").first();
+    await expect(recoveredRefresh).toHaveAccessibleName("Refresh");
     await expect(recoveredRefresh).toBeEnabled({ timeout: 30_000 });
     await shot(page, testInfo, `${prefix}-recovered`);
   } finally {
