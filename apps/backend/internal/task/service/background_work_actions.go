@@ -260,8 +260,8 @@ func (s *Service) ExecuteBackgroundWorkAction(
 }
 
 func (s *Service) executeWakeupAction(ctx context.Context, sessionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
-	resp := streams.BackgroundWorkActionResponse{WorkID: sessionID, Action: req.Action, Wakeups: "none", Success: req.Data == "inspect"}
-	if req.WorkID != sessionID || req.RunID == "" || (req.Data != "inspect" && req.Data != "paused" && req.Data != "enabled") {
+	resp := streams.BackgroundWorkActionResponse{WorkID: sessionID, Action: req.Action, Wakeups: streams.WakeupNone, Success: req.Data == streams.WakeupInspect}
+	if req.WorkID != sessionID || req.RunID == "" || (req.Data != streams.WakeupInspect && req.Data != streams.WakeupPaused && req.Data != streams.WakeupEnabled) {
 		return resp, errors.New("invalid wakeup action")
 	}
 	reader, ok := s.turns.(wakeupRepository)
@@ -296,22 +296,20 @@ func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepositor
 	if previous["stop"] == stop {
 		revision, _ = previous["revision"].(string)
 	}
-	inspect := req.Data == "inspect"
-	rejected := streams.BackgroundWorkActionResponse{WorkID: session.ID, Action: req.Action, Success: inspect, Wakeups: "none"}
-	if (inspect && req.RunID != stop) || (!inspect && req.RunID != revision) {
+	inspect := req.Data == streams.WakeupInspect
+	rejected := streams.BackgroundWorkActionResponse{WorkID: session.ID, Action: req.Action, Success: inspect, Wakeups: streams.WakeupNone}
+	expected := revision
+	if inspect {
+		expected = stop
+	}
+	if req.RunID != expected {
 		return rejected, nil
 	}
 	var pending map[string]any
 	if !inspect {
 		revision = uuid.NewString()
 		pending = map[string]any{"revision": revision, "stop": stop, "pending": req.Data}
-		var stored bool
-		var err error
-		if previous == nil {
-			stored, err = repo.SetSessionMetadataKeyIfAbsent(ctx, session.ID, models.OpenCodeWakeupMetadataKey, pending)
-		} else {
-			stored, err = repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, models.OpenCodeWakeupMetadataKey, previous, pending)
-		}
+		stored, err := storeWakeupRevision(ctx, repo, session.ID, previous, pending)
 		if !stored || err != nil {
 			return rejected, err
 		}
@@ -339,4 +337,11 @@ func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepositor
 		resp.Uncertain = true
 	}
 	return resp, err
+}
+
+func storeWakeupRevision(ctx context.Context, repo wakeupRepository, sessionID string, previous, pending map[string]any) (bool, error) {
+	if previous == nil {
+		return repo.SetSessionMetadataKeyIfAbsent(ctx, sessionID, models.OpenCodeWakeupMetadataKey, pending)
+	}
+	return repo.SetSessionMetadataKeyIfJSONValue(ctx, sessionID, models.OpenCodeWakeupMetadataKey, previous, pending)
 }

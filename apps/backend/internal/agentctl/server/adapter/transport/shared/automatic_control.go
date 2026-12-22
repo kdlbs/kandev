@@ -58,11 +58,11 @@ func (c *AutomaticControl) BeforeUserPrompt(ctx context.Context, b opencodeplugi
 		return nil
 	}
 	if c.owner != b.NativeSessionID || c.generation != b.NativeGeneration || c.paused {
-		result, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, "enabled")
+		result, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, streams.WakeupEnabled)
 		if err != nil {
 			return err
 		}
-		if result == "enabled" {
+		if result == streams.WakeupEnabled {
 			c.owner = b.NativeSessionID
 			c.generation = b.NativeGeneration
 			c.paused = false
@@ -82,47 +82,51 @@ func (c *AutomaticControl) ControlWakeups(ctx context.Context, b opencodeplugin.
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.send == nil || req.RunID == "" {
-		return "none", nil
+		return streams.WakeupNone, nil
 	}
 	id := b.NativeSessionID
 	if c.retiredStop != "" && c.retiredStop == req.RunID {
-		if req.Data == "inspect" {
-			return "none", nil
+		if req.Data == streams.WakeupInspect {
+			return streams.WakeupNone, nil
 		}
 		return "", errors.New("stale wakeup control")
 	}
 
-	if req.Data != "inspect" && (c.owner != id || c.generation != b.NativeGeneration || c.stop != req.RunID) {
+	if req.Data != streams.WakeupInspect && (c.owner != id || c.generation != b.NativeGeneration || c.stop != req.RunID) {
 		return "", errors.New("stale wakeup control")
 	}
-	state, err := c.send(ctx, id, b.NativeGeneration, "inspect")
+	state, err := c.send(ctx, id, b.NativeGeneration, streams.WakeupInspect)
 	if err != nil {
 		return "", err
 	}
 	if state == "" {
-		return "none", nil
+		return streams.WakeupNone, nil
 	}
 	c.owner = id
 	c.generation = b.NativeGeneration
 	c.stop = req.RunID
-	c.paused = state == "paused"
-	if req.Data == "inspect" {
+	c.paused = state == streams.WakeupPaused
+	if req.Data == streams.WakeupInspect {
 		return state, nil
 	}
-	if !(req.Data == "paused" && state == "available" || req.Data == "enabled" && state == "paused") {
+	return c.changeWakeupsLocked(ctx, b, req.Data, state)
+}
+
+func (c *AutomaticControl) changeWakeupsLocked(ctx context.Context, b opencodeplugin.ScheduledTurnBinding, mode, state string) (string, error) {
+	if !(mode == streams.WakeupPaused && state == streams.WakeupAvailable || mode == streams.WakeupEnabled && state == streams.WakeupPaused) {
 		return "", errors.New("wakeup state changed")
 	}
 	c.paused = true
-	result, err := c.send(ctx, id, b.NativeGeneration, req.Data)
+	result, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, mode)
 	if err != nil {
 		return "", err
 	}
-	if result != req.Data {
+	if result != mode {
 		return "", errors.New("wakeup change unconfirmed")
 	}
-	c.paused = result == "paused"
+	c.paused = result == streams.WakeupPaused
 	if !c.paused {
-		return "available", nil
+		return streams.WakeupAvailable, nil
 	}
 	return result, nil
 }

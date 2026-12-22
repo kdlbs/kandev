@@ -60,6 +60,15 @@ type WorkloadActionKind string
 
 const SessionActionWakeups WorkloadActionKind = "wakeups"
 
+// Wakeup control commands and states are shared by the task API and agentctl.
+const (
+	WakeupInspect   = "inspect"
+	WakeupEnabled   = "enabled"
+	WakeupPaused    = "paused"
+	WakeupAvailable = "available"
+	WakeupNone      = "none"
+)
+
 const (
 	WorkloadActionStop       WorkloadActionKind = "stop"
 	WorkloadActionInterrupt  WorkloadActionKind = "interrupt"

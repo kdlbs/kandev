@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 const BehaviorAutomaticControl = "automatic-control"
@@ -38,7 +41,7 @@ func (AutomaticControlBehavior) DecodeConfig(raw json.RawMessage) (any, error) {
 		return nil, errors.New("invalid automatic control binding")
 	}
 	switch b.Mode {
-	case "enabled", "paused", "interrupt", "inspect":
+	case streams.WakeupEnabled, streams.WakeupPaused, "interrupt", streams.WakeupInspect:
 		return b, nil
 	default:
 		return nil, errors.New("invalid automatic control mode")
@@ -58,13 +61,13 @@ func (p AutomaticControlPayload) matches(b AutomaticControlBinding) bool {
 	}
 	switch p.Kind {
 	case "control.applied":
-		return (b.Mode == "paused" || b.Mode == "enabled") && p.Result == b.Mode
+		return (b.Mode == streams.WakeupPaused || b.Mode == streams.WakeupEnabled) && p.Result == b.Mode
 	case "control.status":
-		return b.Mode == "inspect" && (p.Result == "paused" || p.Result == "available" || p.Result == "none")
+		return b.Mode == streams.WakeupInspect && slices.Contains([]string{streams.WakeupPaused, streams.WakeupAvailable, streams.WakeupNone}, p.Result)
 	case "control.blocked":
-		return (b.Mode == "paused" || b.Mode == "inspect") && (p.Result == "model" || p.Result == "tool")
+		return (b.Mode == streams.WakeupPaused || b.Mode == streams.WakeupInspect) && slices.Contains([]string{"model", "tool"}, p.Result)
 	case "control.interrupt":
-		return b.Mode == "interrupt" && (p.Result == "failed" || p.Result == "interrupted" || p.Result == "idle")
+		return b.Mode == "interrupt" && slices.Contains([]string{"failed", "interrupted", "idle"}, p.Result)
 	}
 	return false
 }

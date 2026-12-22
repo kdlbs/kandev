@@ -153,7 +153,7 @@ both views under visible-stop and chip-help in task 02.
     "apps/backend/internal/agentctl/server/opencodeplugin/registry_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go",
     "apps/backend/internal/agentctl/types/streams/background_work_contract.go",
-    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/task/repository/sqlite/session_manual_stop.go",
     "apps/backend/internal/task/service/background_work_actions_test.go",
     "apps/packages/opencode-plugin/README.md",
     "apps/packages/opencode-plugin/package.json",
