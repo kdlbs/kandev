@@ -1851,6 +1851,12 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
                         add_failure(line_number, "package", package, None)
     except OSError as exc:
         record_error("unreadable-stream", f"{artifact_name} cannot be read: {exc}")
+    for package, state in sorted(stream["package_states"].items()):
+        for test_name in sorted(state["test_runs"] - state["test_terminals"]):
+            package_error(
+                package, "unfinished-test",
+                f"test {package} {test_name} ran without a terminal event",
+            )
     for code, message, *extra in errors:
         entry_gap = {"artifact": artifact_name, "attempt": attempt}
         if extra:
@@ -1902,6 +1908,12 @@ def _parse_selection_file(path, mode, shard, merge, entry, attempt, gaps):
     selected = selection.get("selected")
     if not isinstance(inventory, list) or not isinstance(selected, list):
         bad("selection inventory or selected list is missing")
+        return None
+    if not all(isinstance(name, str) for name in inventory):
+        bad("selection inventory contains a non-string test name")
+        return None
+    if not all(isinstance(name, str) for name in selected):
+        bad("selection selected list contains a non-string test name")
         return None
     if len(inventory) < 3 or len(set(inventory)) != len(inventory) or inventory != sorted(inventory):
         bad("selection inventory is incomplete, unsorted or duplicated")
@@ -2079,6 +2091,9 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
                 add_gap("repository-package-skip", "repository package was skipped", line=line_number)
             after_completion = True
     if not inventory:
+        for unfinished in sorted(test_runs - test_terminals):
+            errors.append(("unfinished-test", f"test {unfinished} ran without terminal"))
+            add_gap("unfinished-test", f"test {unfinished} ran without terminal", test=unfinished)
         if package_terminal is None:
             errors.append(("missing-terminal", "missing package terminal"))
             add_gap("missing-terminal", "missing package terminal")
@@ -2629,6 +2644,44 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
     return state
 
 
+def _attempt_job_metadata(meta):
+    """Check optional job count/list metadata for internal consistency."""
+    detail = None
+    has_count = "job_count" in meta
+    job_count = meta.get("job_count")
+    if has_count and (type(job_count) is not int or job_count < 0):
+        detail = "job_count must be a non-negative integer"
+    has_ids = "job_ids" in meta or "jobs" in meta
+    ids_value = meta.get("job_ids") if "job_ids" in meta else meta.get("jobs")
+    if "job_ids" in meta and "jobs" in meta:
+        if meta.get("job_ids") != meta.get("jobs"):
+            detail = detail or "job_ids and jobs disagree"
+    if has_ids:
+        if (not isinstance(ids_value, list)
+                or not all(type(item) is int for item in ids_value)
+                or len(set(ids_value)) != len(ids_value)):
+            detail = detail or "job_ids must be a unique list of integers"
+        elif detail is None and has_count and isinstance(job_count, int) and len(ids_value) != job_count:
+            detail = f"job_count {job_count} contradicts {len(ids_value)} job_ids"
+    no_jobs = False
+    if detail is None:
+        if has_count and job_count == 0:
+            no_jobs = True
+        if has_ids and isinstance(ids_value, list) and len(ids_value) == 0:
+            no_jobs = True
+        if has_count and isinstance(job_count, int) and job_count > 0:
+            no_jobs = False
+        if has_ids and isinstance(ids_value, list) and len(ids_value) > 0:
+            no_jobs = False
+    return {
+        "consistent": detail is None,
+        "detail": detail,
+        "no_jobs": no_jobs,
+        "job_count": job_count if has_count and type(job_count) is int else None,
+        "job_ids": ids_value if has_ids and isinstance(ids_value, list) else None,
+    }
+
+
 def _job_outcomes(job_results):
     outcomes = {"success": 0, "failure": 0, "skip": 0, "missing_proof": 0, "justified_inapplicable": 0}
     for result in job_results.values():
@@ -2681,6 +2734,14 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             gap(gaps, "stale-retry", f"attempt {number} belongs to another head revision", attempt=number)
         if item.get("event") not in (None, "pull_request"):
             gap(gaps, "stale-retry", f"attempt {number} has another event identity", attempt=number)
+        job_meta = _attempt_job_metadata(item)
+        if not job_meta["consistent"]:
+            gap(gaps, "inconsistent-attempt-metadata",
+                f"attempt {number} job metadata is inconsistent: {job_meta['detail']}", attempt=number)
+        if item.get("conclusion") is None:
+            gap(gaps, "missing-conclusion", f"attempt {number} has no conclusion metadata", attempt=number)
+        if number != selected_attempt and item.get("status") != "completed":
+            gap(gaps, "attempt-not-completed", f"attempt {number} status is {item.get('status')!r}", attempt=number)
     for number in range(1, selected_attempt):
         if number not in attempts_meta:
             gap(gaps, "missing-attempt-metadata",
@@ -2691,17 +2752,45 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             gap(gaps, "ambiguous-history",
                 f"attempt {number} metadata is later than selected attempt {selected_attempt}",
                 attempt=number)
+    if run.get("conclusion") is None:
+        gap(gaps, "missing-conclusion", "run has no conclusion metadata")
+    elif run.get("conclusion") not in ("success", "failure"):
+        gap(gaps, "unsupported-attempt", f"run conclusion {run.get('conclusion')!r} is not terminal success or failure")
     if selected_attempt not in attempts_meta:
         gap(gaps, "unverified-attempt", f"selected attempt {selected_attempt} has no verified metadata",
             attempt=selected_attempt)
     else:
         selected_meta = attempts_meta[selected_attempt]
+        if selected_meta.get("conclusion") is None:
+            gap(gaps, "missing-conclusion", f"selected attempt {selected_attempt} has no conclusion metadata",
+                attempt=selected_attempt)
+        elif selected_meta.get("conclusion") not in ("success", "failure"):
+            gap(gaps, "unsupported-attempt",
+                f"selected attempt {selected_attempt} conclusion {selected_meta.get('conclusion')!r} is not supported",
+                attempt=selected_attempt)
         if run.get("conclusion") and selected_meta.get("conclusion") and selected_meta.get("conclusion") != run.get("conclusion"):
             gap(gaps, "inconsistent-attempt", "selected attempt conclusion differs from run metadata",
                 attempt=selected_attempt)
-        if selected_meta.get("status") not in (None, "completed"):
+        if selected_meta.get("status") != "completed":
             gap(gaps, "run-incomplete", f"selected attempt status is {selected_meta.get('status')!r}")
-    if run.get("status") not in (None, "completed"):
+        selected_meta_jobs = _attempt_job_metadata(selected_meta)
+        if selected_meta_jobs["consistent"]:
+            selected_jobs = manifest.get("jobs", [])
+            if isinstance(selected_jobs, list):
+                selected_ids = {
+                    job.get("id") for job in selected_jobs if isinstance(job, dict)
+                }
+                if (selected_meta_jobs["job_count"] is not None
+                        and selected_meta_jobs["job_count"] != len(selected_jobs)):
+                    gap(gaps, "inconsistent-attempt-metadata",
+                        "selected attempt job_count contradicts recorded jobs",
+                        attempt=selected_attempt)
+                if (selected_meta_jobs["job_ids"] is not None
+                        and set(selected_meta_jobs["job_ids"]) != selected_ids):
+                    gap(gaps, "inconsistent-attempt-metadata",
+                        "selected attempt job_ids contradict recorded jobs",
+                        attempt=selected_attempt)
+    if run.get("status") != "completed":
         gap(gaps, "run-incomplete", f"run status is {run.get('status')!r}")
     if run.get("event") not in (None, "pull_request"):
         gap(gaps, "revision-mismatch", "run event is not a pull request")
@@ -2751,25 +2840,79 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
     for number, meta in sorted(attempts_meta.items()):
         if number >= selected_attempt:
             continue
-        if number in processed_history or number in raw_history_numbers:
-            continue
-        job_count = meta.get("job_count")
-        job_ids_present = "job_ids" in meta or "jobs" in meta
-        job_ids = meta.get("job_ids", meta.get("jobs"))
-        no_jobs_verified = (
-            (isinstance(job_count, int) and job_count == 0)
-            or (job_ids_present and isinstance(job_ids, list) and len(job_ids) == 0)
+        conclusion = meta.get("conclusion")
+        job_meta = _attempt_job_metadata(meta)
+        history_item = next(
+            (item for item in candidate_attempts if item["attempt"] == number),
+            None,
         )
-        if meta.get("conclusion") == "action_required" and no_jobs_verified:
-            accounted_no_job.append({
-                "attempt": number,
-                "conclusion": "action_required",
-                "job_count": 0,
-            })
+        if conclusion is None:
+            if history_item is not None:
+                jobs_value = history_item.get("jobs")
+                if not isinstance(jobs_value, list) or not jobs_value:
+                    gap(gaps, "missing-attempt-evidence",
+                        f"prior attempt {number} has no recorded jobs", attempt=number)
+            continue
+        if conclusion not in ("success", "failure", "action_required"):
+            gap(gaps, "unsupported-attempt",
+                f"prior attempt {number} conclusion {conclusion!r} is not supported", attempt=number)
+            if history_item is not None:
+                jobs_value = history_item.get("jobs")
+                if not isinstance(jobs_value, list) or not jobs_value:
+                    gap(gaps, "missing-attempt-evidence",
+                        f"prior attempt {number} has no recorded jobs", attempt=number)
+            continue
+        if conclusion == "action_required":
+            evidence_ok = True
+            if history_item is not None:
+                jobs_value = history_item.get("jobs")
+                artifacts_value = history_item.get("artifacts")
+                if (not isinstance(jobs_value, list) or jobs_value
+                        or not isinstance(artifacts_value, list) or artifacts_value):
+                    gap(gaps, "inconsistent-attempt-metadata",
+                        f"prior attempt {number} action_required history must be empty",
+                        attempt=number)
+                    evidence_ok = False
+            if job_meta["consistent"] and job_meta["no_jobs"] and evidence_ok:
+                accounted_no_job.append({
+                    "attempt": number,
+                    "conclusion": "action_required",
+                    "job_count": 0,
+                })
+            elif job_meta["consistent"]:
+                gap(gaps, "unaccounted-attempt",
+                    f"prior attempt {number} action_required is not a verified zero-job hold",
+                    attempt=number)
+            continue
+        if history_item is None:
+            if number not in raw_history_numbers:
+                gap(gaps, "unaccounted-attempt",
+                    f"prior attempt {number} is not accounted by history or a verified no-job action_required gate",
+                    attempt=number, conclusion=conclusion)
+            continue
+        jobs_value = history_item.get("jobs")
+        artifacts_value = history_item.get("artifacts")
+        if not isinstance(jobs_value, list) or not jobs_value:
+            gap(gaps, "missing-attempt-evidence",
+                f"prior attempt {number} has no recorded jobs", attempt=number)
         else:
-            gap(gaps, "unaccounted-attempt",
-                f"prior attempt {number} is not accounted by history or a verified no-job action_required gate",
-                attempt=number, conclusion=meta.get("conclusion"))
+            if job_meta["consistent"]:
+                if job_meta["job_count"] is not None and job_meta["job_count"] != len(jobs_value):
+                    gap(gaps, "inconsistent-attempt-metadata",
+                        f"prior attempt {number} job_count contradicts recorded jobs", attempt=number)
+                if job_meta["job_ids"] is not None:
+                    actual_ids = {
+                        job.get("id") for job in jobs_value if isinstance(job, dict)
+                    }
+                    if set(job_meta["job_ids"]) != actual_ids:
+                        gap(gaps, "inconsistent-attempt-metadata",
+                            f"prior attempt {number} job_ids contradict recorded jobs", attempt=number)
+        if not isinstance(artifacts_value, list):
+            gap(gaps, "attempt-invalid",
+                f"prior attempt {number} artifacts must be a list", attempt=number)
+        elif not artifacts_value:
+            gap(gaps, "missing-attempt-evidence",
+                f"prior attempt {number} has no recorded artifacts", attempt=number)
     attempts_to_process = sorted(candidate_attempts, key=lambda item: item["attempt"])
     attempts_to_process.append(selected_record)
     states = []

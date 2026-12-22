@@ -1252,7 +1252,7 @@ class GoPackageImpactTests(unittest.TestCase):
                             for gap in result['gaps']))
 
         # Stream lifecycle rejects terminal-only packages and preserves attributed failures.
-        outside_package = f'{MODULE}/unrelated'
+        outside_package = f'{MODULE}/assetpkg'
         outside_shard = impact.package_shard(outside_package)
         outside_artifact = f'backend-test-results-{outside_shard}'
         truncated = fork_manifest(fixture, manifest)
@@ -1392,6 +1392,137 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertTrue(any(gap['code'] == 'unrelated-artifact'
                             for gap in unrelated_report['gaps']))
         self.assertFalse(unrelated_report['complete'])
+
+        # Dangling test runs (including subtests and repository streams) are incomplete.
+        unfinished = fork_manifest(fixture, manifest)
+        entry = artifact_entry(unfinished, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        events = [
+            event for event in events
+            if not (event.get('Package') == outside_package
+                    and event.get('Test') == 'TestFixture'
+                    and event.get('Action') == 'pass')
+        ]
+        rewrite_artifact_file(
+            unfinished, outside_artifact, f'test-results-{outside_shard}.json',
+            ''.join(json.dumps(event) + '\n' for event in events),
+        )
+        result = run_reconcile(unfinished, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'unfinished-test' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['eligible'])
+        self.assertFalse(result['narrowing_supported'])
+
+        dangling_subtest = fork_manifest(fixture, manifest)
+        entry = artifact_entry(dangling_subtest, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        terminal_index = next(
+            index for index, event in enumerate(events)
+            if event.get('Package') == outside_package and event.get('Action') == 'pass'
+            and event.get('Test') is None
+        )
+        events.insert(terminal_index, {
+            'Action': 'run', 'Package': outside_package, 'Test': 'TestFixture/sub',
+        })
+        rewrite_artifact_file(
+            dangling_subtest, outside_artifact, f'test-results-{outside_shard}.json',
+            ''.join(json.dumps(event) + '\n' for event in events),
+        )
+        result = run_reconcile(dangling_subtest, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'unfinished-test' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        repo_unfinished = fork_manifest(fixture, manifest)
+        repo_entry = artifact_entry(repo_unfinished, 'backend-repository-1')
+        stream = read_jsonl(Path(repo_entry['path']) / 'results.jsonl')
+        first_test_pass = next(
+            index for index, event in enumerate(stream)
+            if event.get('Action') == 'pass' and event.get('Test') and '/' not in event['Test']
+        )
+        # Keep the run event but remove its matching pass completion.
+        stream[first_test_pass] = {
+            'Action': 'output', 'Package': SQLITE, 'Test': stream[first_test_pass]['Test'],
+            'Output': 'dangling\n',
+        }
+        rewrite_artifact_file(
+            repo_unfinished, 'backend-repository-1', 'results.jsonl',
+            ''.join(json.dumps(event) + '\n' for event in stream),
+        )
+        result = run_reconcile(repo_unfinished, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'unfinished-test' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        # Metadata conclusions and counts must agree with recorded evidence.
+        missing_conclusion = copy.deepcopy(manifest)
+        missing_conclusion['run'].pop('conclusion', None)
+        missing_conclusion['run']['attempts'][0].pop('conclusion', None)
+        result = run_reconcile(
+            missing_conclusion, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'missing-conclusion' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['eligible'])
+        self.assertFalse(result['narrowing_supported'])
+
+        empty_history = copy.deepcopy(prior_failure)
+        empty_history['run']['attempts'][0] = {
+            'attempt': 1, 'status': 'completed', 'conclusion': 'cancelled',
+            'job_count': 10, 'head_sha': fixture.head, 'event': 'pull_request',
+        }
+        empty_history['history'] = [{'attempt': 1, 'jobs': [], 'artifacts': []}]
+        result = run_reconcile(
+            empty_history, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'unsupported-attempt' for gap in result['gaps']))
+        self.assertTrue(any(gap['code'] in ('missing-attempt-evidence', 'inconsistent-attempt-metadata')
+                            for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        contradiction = copy.deepcopy(prior_failure)
+        contradiction['run']['attempts'][0] = {
+            'attempt': 1, 'status': 'completed', 'conclusion': 'action_required',
+            'job_count': 8, 'job_ids': [], 'head_sha': fixture.head, 'event': 'pull_request',
+        }
+        result = run_reconcile(
+            contradiction, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'inconsistent-attempt-metadata'
+                            for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        empty_success_history = copy.deepcopy(prior_failure)
+        empty_success_history['history'] = [{'attempt': 1, 'jobs': [], 'artifacts': []}]
+        # Make the selected attempt clean so only the empty prior history is wrong.
+        empty_success_history['run']['attempts'][0]['conclusion'] = 'success'
+        result = run_reconcile(
+            empty_success_history, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'missing-attempt-evidence' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+
+        # Malformed SQLite selection inventories fail conservatively without TypeErrors.
+        for field, bad_value in (('inventory', []), ('inventory', 123),
+                                 ('selected', []), ('selected', 123)):
+            with self.subTest(field=field, value=bad_value):
+                malformed_repo = fork_manifest(fixture, manifest)
+                repo_entry = artifact_entry(malformed_repo, 'backend-repository-1')
+                selection = json.loads((Path(repo_entry['path']) / 'selection.json').read_text())
+                selection[field][0] = bad_value
+                rewrite_artifact_file(
+                    malformed_repo, 'backend-repository-1', 'selection.json',
+                    json.dumps(selection, indent=2) + '\n',
+                )
+                result = run_reconcile(
+                    malformed_repo, context, projection, diff_info, workflow_info, fixture
+                )
+                self.assertTrue(any(gap['code'] == 'invalid-selection'
+                                    for gap in result['gaps']))
+                self.assertFalse(result['complete'])
+                self.assertFalse(result['narrowing_supported'])
 
         # Fresh complete evidence restores the comparison.
         restored = run_reconcile(manifest, context, projection, diff_info, workflow_info, fixture)

@@ -76,9 +76,11 @@ gaps, misses or retained failures after the review corrections: run
 166 of 471, retaining the dedicated SQLite cohorts and all 27 workflow job
 expectations (including the justified skipped sidebar job; #5996 attempt 1 was
 a verified no-job action_required gate). Each replay used 14 shared graph calls
-(seven configurations across both trees) and measured about 48.1/45.6 seconds
-wall time, 47.4/46.2 seconds total CPU, 191/210 MB combined process-group peak
-RSS (4561/4346 samples) and 427/435 MB input bytes. The negative missing-archive fixture returned
+(seven configurations across both trees) and measured about 44.7/58.9 seconds
+wall time, 45.9/47.2 seconds total CPU, 197/198 MB combined process-group peak
+RSS (4256/5556 samples) and 427/435 MB input bytes. Stream reconciliation now
+also rejects unfinished test runs and malformed SQLite selection entries and
+requires consistent attempt metadata and evidence. The negative missing-archive fixture returned
 incomplete with one gap and one unavailable input. Go 1.26.0 was selected from
 PATH and verified against the manifest; discovery ran with GOPROXY=off,
 GOSUMDB=off, GOTOOLCHAIN=local, GOWORK=off and GOENV=off against verified
