@@ -151,6 +151,7 @@ Commit suspension, revision advance and audit before touching config or the vaul
     "apps/backend/internal/gateway/websocket/sso_revalidation_test.go",
     "apps/backend/internal/org/controller.go",
     "apps/backend/internal/org/deletion.go",
+    "apps/backend/internal/org/deletion_schema_test.go",
     "apps/backend/internal/org/service.go",
     "apps/backend/internal/org/store.go",
     "apps/backend/internal/orgunit/controller.go",

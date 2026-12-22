@@ -54,7 +54,7 @@ func (s *Store) initSchema() error {
 		)`, timestamp, timestamp),
 		`CREATE INDEX IF NOT EXISTS idx_orgs_status ON orgs(status)`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS org_deletions (
-			org_id TEXT PRIMARY KEY,
+			org_id TEXT NOT NULL PRIMARY KEY,
 			started_at %s NOT NULL,
 			updated_at %s NOT NULL
 		)`, timestamp, timestamp),

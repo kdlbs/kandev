@@ -179,17 +179,24 @@ func (h *ssoUpgradeHarness) runSSOOrder04AuthFaults(
 		map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision, "duplicate_rows": "0"})
 
 	// Commit the auth migration before the outer startup marker acknowledgement.
-	committed := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, committed, cell, baseline.snapshot(t))
-	committedRaw := committed.rawDB(t)
-	_, err = authstore.New(committedRaw, committedRaw)
-	require.NoError(t, err)
-	assertSSOOrder04AuthCommitted(t, committed)
-	committed.assertSchemaVersion(t, h.prior.Revision)
-	h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, committed,
-		committed.snapshot(t), nil, true,
-		map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision, "table_present": "true"})
 	for index, name := range []string{"auth-post-commit-retry-1", "auth-post-commit-retry-2"} {
+		committed := newSSOUpgradeTarget(t, cell.Engine)
+		h.restoreSnapshot(t, committed, cell, baseline.snapshot(t))
+		committedRaw := committed.rawDB(t)
+		_, err = authstore.New(committedRaw, committedRaw)
+		require.NoError(t, err)
+		assertSSOOrder04AuthCommitted(t, committed)
+		committed.assertSchemaVersion(t, h.prior.Revision)
+		if index == 0 {
+			h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, committed,
+				committed.snapshot(t), nil, true,
+				map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision, "table_present": "true"})
+		}
+		for range index {
+			runtime, err := h.boot(t.Context(), h.candidate, committed, cell)
+			require.NoError(t, err)
+			require.NoError(t, runtime.close())
+		}
 		runtime, err := h.boot(t.Context(), h.candidate, committed, cell)
 		require.NoError(t, err)
 		h.assertSSOOrder04Matches(t, baseline, controls[index+1], committed, baselineProbes, runtime, cell, nil)
@@ -246,20 +253,27 @@ func (h *ssoUpgradeHarness) runSSOOrder04OrgunitFaults(
 			"outer_version": h.prior.Revision, "duplicate_rows": "0",
 		})
 
-	committed := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, committed, cell, baseline.snapshot(t))
-	committedRaw := committed.rawDB(t)
-	_, err = orgunit.NewStore(db.NewPool(committedRaw, committedRaw))
-	require.NoError(t, err)
-	assertSSOOrder04OrgunitCommitted(t, committed)
-	committed.assertSchemaVersion(t, h.prior.Revision)
-	h.recordCheckpoint(t, report, "orgunit-interrupt-after-commit-before-version-ack", h.candidate, committed,
-		committed.snapshot(t), nil, true,
-		map[string]string{
-			"auth_sso_schema_version": "1", "sso_unit_grant_schema_version": "2",
-			"outer_version": h.prior.Revision, "table_present": "true",
-		})
 	for index, name := range []string{"orgunit-post-commit-retry-1", "orgunit-post-commit-retry-2"} {
+		committed := newSSOUpgradeTarget(t, cell.Engine)
+		h.restoreSnapshot(t, committed, cell, baseline.snapshot(t))
+		committedRaw := committed.rawDB(t)
+		_, err = orgunit.NewStore(db.NewPool(committedRaw, committedRaw))
+		require.NoError(t, err)
+		assertSSOOrder04OrgunitCommitted(t, committed)
+		committed.assertSchemaVersion(t, h.prior.Revision)
+		if index == 0 {
+			h.recordCheckpoint(t, report, "orgunit-interrupt-after-commit-before-version-ack", h.candidate, committed,
+				committed.snapshot(t), nil, true,
+				map[string]string{
+					"auth_sso_schema_version": "1", "sso_unit_grant_schema_version": "2",
+					"outer_version": h.prior.Revision, "table_present": "true",
+				})
+		}
+		for range index {
+			runtime, err := h.boot(t.Context(), h.candidate, committed, cell)
+			require.NoError(t, err)
+			require.NoError(t, runtime.close())
+		}
 		runtime, err := h.boot(t.Context(), h.candidate, committed, cell)
 		require.NoError(t, err)
 		h.assertSSOOrder04Matches(t, baseline, controls[index+1], committed, baselineProbes, runtime, cell, nil)
