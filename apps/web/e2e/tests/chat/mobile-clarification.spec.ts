@@ -10,6 +10,7 @@ import {
   seedSupersededClarification,
   type SupersededClarificationStatus,
 } from "../../helpers/clarification";
+import { setComposerKeyboardOverlay } from "../../helpers/composer-visual-viewport";
 import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
@@ -163,7 +164,9 @@ test.describe("Mobile clarification multiline answer", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
+    await testPage.setViewportSize({ width: 432, height: 848 });
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -181,6 +184,30 @@ test.describe("Mobile clarification multiline answer", () => {
     // is the mobile touch target and should transfer focus into the textarea.
     await session.clarificationCustomInput().tap({ position: { x: 4, y: 4 } });
     await expect(input).toBeFocused();
+    const dock = testPage.locator('[data-keyboard-docked-task-chat="true"]');
+    const shell = dock.getByTestId("chat-input-editor-shell");
+    for (const height of [470, 550]) {
+      await setComposerKeyboardOverlay(testPage, 848 - height);
+      await expect(shell).toHaveCSS("height", "110px");
+      await expect(input).toBeFocused();
+      await expect
+        .poll(async () => {
+          const area = await dock.boundingBox();
+          return area && Math.round(area.y + area.height);
+        })
+        .toBe(height - 8);
+      await expect(session.clarificationCustomInput()).toBeInViewport({ ratio: 0.99 });
+      await expect
+        .poll(async () => {
+          const answer = await session.clarificationCustomInput().boundingBox();
+          const area = await dock.boundingBox();
+          return !!answer && !!area && answer.y + answer.height <= area.y + 1;
+        })
+        .toBe(true);
+      await prCapture.screenshot(`mobile-question-compact-dock-${height}`, {
+        caption: "The custom answer stays above the compact queue input with the keyboard open.",
+      });
+    }
     await input.pressSequentially("first line");
     // On touch, Enter inserts a newline rather than submitting.
     await input.press("Enter");

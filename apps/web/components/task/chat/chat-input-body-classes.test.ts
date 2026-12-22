@@ -14,9 +14,9 @@ describe("getChatInputEditorShellStyle", () => {
     ).toEqual({ minHeight: "12rem" });
   });
 
-  it("uses the keyboard allocation when compact context is docked", () => {
+  it("uses the standard height instead of a saved size while docked", () => {
     expect(
       getChatInputEditorShellStyle({ height: "12rem", compact: true, keyboardDocked: true }),
-    ).toEqual({ minHeight: 0, flex: "1 1 0%" });
+    ).toEqual({ height: 110 });
   });
 });

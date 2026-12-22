@@ -408,6 +408,25 @@ function buildCustomInputKeyDown(ctx: {
   };
 }
 
+function usePhoneAnswerVisibility(isMobile: boolean) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const region = row?.closest<HTMLElement>('[data-testid="clarification-scroll-region"]');
+    if (!isMobile || !row || !region) return;
+    // The keyboard can shrink the question panel after the browser has scrolled to focus.
+    const observer = new ResizeObserver(() => {
+      if (!row.contains(document.activeElement)) return;
+      const overflow = row.getBoundingClientRect().bottom - region.getBoundingClientRect().bottom;
+      if (overflow > 0) region.scrollTop += Math.ceil(overflow);
+    });
+    observer.observe(region);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [isMobile]);
+  return rowRef;
+}
+
 export function ClarificationCustomInput({
   draft,
   isSubmitting,
@@ -428,7 +447,8 @@ export function ClarificationCustomInput({
   // Touch keyboards have no Shift+Enter chord, so on coarse-pointer devices we
   // let Enter insert a newline and rely on the always-visible Submit button to
   // send — otherwise the multiline feature would be desktop-only.
-  const { isFinePointer } = useResponsiveBreakpoint();
+  const { isFinePointer, isMobile } = useResponsiveBreakpoint();
+  const rowRef = usePhoneAnswerVisibility(isMobile);
   const runeCount = countRunes(draft);
   const overLimit = runeCount > CLARIFICATION_CUSTOM_TEXT_MAX_RUNES;
   // Surface the boundary once the user is close enough that it matters,
@@ -446,6 +466,7 @@ export function ClarificationCustomInput({
 
   return (
     <div
+      ref={rowRef}
       data-testid="clarification-custom-input"
       data-active={active ? "true" : "false"}
       onMouseDown={(event) => {

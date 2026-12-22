@@ -24,6 +24,7 @@ UI owns responsive spacing and the allocation of visible space between scrolling
 - **AC-UI-MOBILE-TASK-LAYOUT-001.2:** In phone task chat, the complete bottom action row and at least one editable line remain visible when usage appears or installed plugins become available. When the latest response is visible before an overlay keyboard opens or resizes, it remains readable above the composer while the composer retains focus. Users can send a draft before dismissing the keyboard and continue typing after resizing or dismissal.
 - **AC-UI-MOBILE-TASK-LAYOUT-001.3:** Phone List leaves at least 8 CSS pixels between the visible saved-view tabs and both the header divider and the first result at rest. Selecting another view and returning retains that separation and shows the corresponding results.
 - **AC-UI-MOBILE-TASK-LAYOUT-001.4:** These phone controls have unobstructed targets of at least 44 CSS pixels in each dimension without horizontal page scrolling. Wider layouts retain their dialog, toolbar and list interactions.
+- **AC-UI-MOBILE-TASK-LAYOUT-001.5:** In phone task chat with the keyboard open, an empty or single-line input at default settings stays compact as more vertical space becomes available. Give that space to the conversation, including a pending question and its custom answer control. Keep the caret and actions reachable for multiline drafts and restore the usual input size and draft on keyboard dismissal.
 
 ### REQ-UI-MOBILE-TASK-LAYOUT-002: Compact phone file browsing
 
