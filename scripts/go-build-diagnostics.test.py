@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import pathlib
 import shutil
 import signal
 import subprocess
@@ -159,6 +160,25 @@ if args[:1] == ["test"] and "-c" in args:
         raise SystemExit(0)
     if not output:
         raise SystemExit(8)
+    state_log = os.environ.get("FAKE_OUTPUT_STATE_LOG")
+    if state_log:
+        with open(state_log, "a", encoding="utf-8") as stream:
+            stream.write("1\n" if pathlib.Path(output).exists() else "0\n")
+    edit_during_run = os.environ.get("FAKE_EDIT_DURING_RUN")
+    if edit_during_run:
+        pathlib.Path(edit_during_run).write_text("changed during run\n", encoding="utf-8")
+    peer_after = os.environ.get("FAKE_PEER_AFTER_FIRST")
+    if peer_after:
+        peer = pathlib.Path(peer_after) / "9999999"
+        peer.mkdir(parents=True, exist_ok=True)
+        (peer / "cmdline").write_bytes(b"go build ./...")
+        (peer / "comm").write_text("go\n", encoding="utf-8")
+    load_after = os.environ.get("FAKE_LOAD_AFTER_FIRST")
+    if load_after:
+        pathlib.Path(load_after).write_text("99.0 99.0 99.0 1/1 1\n", encoding="utf-8")
+    lock_after = os.environ.get("FAKE_LOCK_AFTER_FIRST")
+    if lock_after:
+        pathlib.Path(lock_after).write_text(os.environ.get("FAKE_LOCK_CONTENT", ""), encoding="utf-8")
     test_name = {
         "orchestrator": "TestReplayFixtureEvidenceLayer",
         "lifecycle": "TestProcessActivityKind",
@@ -224,7 +244,55 @@ if dry_run and target == "build-dev":
         print(f"CGO_ENABLED=1 go build -trimpath -ldflags \"-X main.BuildTime={build_time}\" -o {out}/{name} {package}")
     raise SystemExit(0)
 if target == "build-dev":
-    for name in ("kandev", "agentctl", "mock-agent", "acpdbg", "codexdbg", "winjob"):
+    events_path = os.environ.get("KANDEV_GO_DIAG_EVENTS")
+    trial = os.environ.get("KANDEV_GO_DIAG_TRIAL", "")
+    import json
+    import time
+    names = ("kandev", "agentctl", "mock-agent", "acpdbg", "codexdbg", "winjob")
+    if events_path:
+        first_exists = (out / "kandev").exists()
+        changed_timestamp = build_time.endswith("01Z")
+        lines = []
+        if (not first_exists) or changed_timestamp:
+            for name in names:
+                start = time.monotonic_ns()
+                end = start + 1_000_000
+                lines.append(json.dumps({
+                    "trial": trial,
+                    "tool": "link",
+                    "import_path": "github.com/kandev/kandev/cmd/" + name,
+                    "hint": "normal",
+                    "output": "a.out",
+                    "goos": os.environ.get("GOOS", ""),
+                    "goarch": os.environ.get("GOARCH", ""),
+                    "cgo_enabled": os.environ.get("CGO_ENABLED", ""),
+                    "probe": False,
+                    "inner_used": False,
+                    "pid": os.getpid(),
+                    "start_ns": start,
+                    "end_ns": end,
+                    "exit_code": 0,
+                }))
+        else:
+            lines.append(json.dumps({
+                "trial": trial,
+                "tool": "link",
+                "import_path": "",
+                "hint": "normal",
+                "output": "",
+                "goos": os.environ.get("GOOS", ""),
+                "goarch": os.environ.get("GOARCH", ""),
+                "cgo_enabled": os.environ.get("CGO_ENABLED", ""),
+                "probe": True,
+                "inner_used": False,
+                "pid": os.getpid(),
+                "start_ns": time.monotonic_ns(),
+                "end_ns": time.monotonic_ns() + 1,
+                "exit_code": 0,
+            }))
+        with open(events_path, "a", encoding="utf-8") as stream:
+            stream.write("\n".join(lines) + "\n")
+    for name in names:
         path = out / name
         path.write_text(f"#!/bin/sh\necho {name} {build_time}\n", encoding="utf-8")
         os.chmod(path, 0o755)
@@ -673,6 +741,7 @@ class DiagnosticsTest(unittest.TestCase):
         full_private = self.root / "full-private"
         full_output = self.root / "full-baseline.md"
         full_make_log = self.root / "full-make.log"
+        full_output_log = self.root / "full-output-state.log"
         full = subprocess.run(
             [
                 sys.executable,
@@ -696,7 +765,11 @@ class DiagnosticsTest(unittest.TestCase):
                 "--no-ci",
             ],
             cwd=fixture.repo,
-            env=fixture.env(FAKE_GO_MODE="write", FAKE_MAKE_LOG=str(full_make_log)),
+            env=fixture.env(
+                FAKE_GO_MODE="write",
+                FAKE_MAKE_LOG=str(full_make_log),
+                FAKE_OUTPUT_STATE_LOG=str(full_output_log),
+            ),
             text=True,
             capture_output=True,
             timeout=30,
@@ -709,10 +782,32 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertEqual(full_report["fixture_summary"]["missing"], [])
         self.assertEqual(len(full_report["fixture_summary"]["rows"]), 4)
         self.assertTrue(all(row["listed_fixture"] for row in full_report["fixture_summary"]["rows"]))
+        self.assertEqual(
+            {
+                row["fixture_id"]: row["recipe_branch"]
+                for row in full_report["fixture_summary"]["rows"]
+                if row["condition"] == "cold"
+            },
+            {"delivery": "full-lifecycle-package", "send-now": "unix-file-list"},
+        )
         self.assertEqual(full_report["dev_summary"]["status"], "pass")
         self.assertTrue(full_report["dev_summary"]["dry_run"]["projection"])
         self.assertEqual(len(full_report["dev_summary"]["binaries"]), 6)
         self.assertTrue(all(item["digest_changed"] for item in full_report["dev_summary"]["binaries"]))
+        self.assertTrue(
+            all(
+                item["changed_timestamp_link_status"] == "executed"
+                for item in full_report["dev_summary"]["binaries"]
+            )
+        )
+        self.assertTrue(
+            all(
+                item["warm_same_timestamp_link_status"] == "not_executed"
+                for item in full_report["dev_summary"]["binaries"]
+            )
+        )
+        output_states = full_output_log.read_text().split()
+        self.assertEqual(output_states, ["0", "0", "1", "1", "1", "1", "0", "0", "1"])
         self.assertEqual(full_report["consumer_inventory"]["status"], "complete")
         production_consumers = full_report["consumer_inventory"]["consumers"]["orchestrator"]["production"]
         self.assertIn("github.com/kandev/kandev/internal/consumer", production_consumers["consumers"])
@@ -749,6 +844,380 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertFalse(cleanup["removed"])
         self.assertTrue(cleanup["retained_for_manual_inspection"])
         self.assertTrue(uncertain_root.exists())
+
+    def test_review_output_integrity_and_sentinels(self):
+        # Default CLI must not overwrite a dirty pre-existing repository baseline.
+        fixture = Fixture(self.root / "dirty-default")
+        baseline = fixture.repo / "docs/plans/go-build-diagnostics/baseline.md"
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_text("reviewer local edits\n", encoding="utf-8")
+        cmd = fixture.command()
+        del cmd[cmd.index("--output") : cmd.index("--output") + 2]
+        result = subprocess.run(
+            cmd,
+            cwd=fixture.repo,
+            env=fixture.env(FAKE_GO_MODE="write"),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(baseline.read_text(), "reviewer local edits\n")
+        report = json.loads(sorted(fixture.private.glob("run-*"))[-1].joinpath("evidence", "report.json").read_text())
+        self.assertTrue(report["output_publication"]["written"])
+        self.assertFalse(report["output_publication"]["replaced_existing"])
+        self.assertIn("baseline_path", report)
+        self.assertIn("<private-run>", report["baseline_path"])
+
+        # Explicit pre-existing output requires an overwrite guard and is refused early.
+        fixture = Fixture(self.root / "explicit-guard")
+        baseline = fixture.output
+        baseline.write_text("pre-existing explicit\n", encoding="utf-8")
+        log_path = self.root / "explicit-guard.log"
+        refused = fixture.run_cli(env=fixture.env(FAKE_GO_MODE="write", FAKE_GO_LOG=str(log_path)))
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertEqual(baseline.read_text(), "pre-existing explicit\n")
+        self.assertFalse(log_path.exists(), "driver started work before output guard refusal")
+
+        # A target changed during the run is preserved even when overwrite was requested.
+        fixture = Fixture(self.root / "explicit-changed")
+        baseline = fixture.output
+        baseline.write_text("initial explicit\n", encoding="utf-8")
+        changed = fixture.run_cli(
+            "--overwrite-output",
+            env=fixture.env(
+                FAKE_GO_MODE="write",
+                FAKE_EDIT_DURING_RUN=str(baseline),
+            ),
+        )
+        self.assertNotEqual(changed.returncode, 0)
+        self.assertEqual(baseline.read_text(), "changed during run\n")
+        report = json.loads(sorted(fixture.private.glob("run-*"))[-1].joinpath("evidence", "report.json").read_text())
+        self.assertEqual(report["status"], "failed")
+        self.assertTrue(report["mandatory_failures"])
+
+        # No sentinel means unknown, never proven unchanged; root stat is reported independently.
+        fixture = Fixture(self.root / "no-sentinel")
+        cmd = fixture.command()
+        cmd = cmd[:-2]  # drop --sentinel PATH
+        result = subprocess.run(
+            cmd,
+            cwd=fixture.repo,
+            env=fixture.env(FAKE_GO_MODE="write"),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(sorted(fixture.private.glob("run-*"))[-1].joinpath("evidence", "report.json").read_text())
+        integrity = report["integrity"]
+        self.assertEqual(integrity["sentinels_before"], [])
+        self.assertIsNone(integrity["sentinels_unchanged"])
+        self.assertIsNone(integrity["shared_cache_unchanged"])
+        self.assertIn(integrity["shared_cache_root_unchanged"], (True, False, None))
+
+    def test_review_dev_timestamp_failures_and_unknowns(self):
+        cases = [
+            ("fail_changed", "if build_time.endswith(\"01Z\"): raise SystemExit(7)\n", None, "build-dev changed_timestamp build 3 failed"),
+            ("missing_binary", "if name == \"agentctl\":\n        continue\n    ", None, "expected outputs missing"),
+            ("absent_trace", None, "absent", "observer trace is missing"),
+        ]
+        for label, make_patch, mode, expected_reason in cases:
+            with self.subTest(label=label):
+                fixture = Fixture(self.root / f"dev-{label}")
+                cmd = fixture.command()
+                cmd.remove("--no-dev")
+                cmd.remove("--no-fixtures")
+                cmd.remove("--no-inventory")
+                cmd.remove("--no-ci")
+                if label == "fail_changed":
+                    fixture.make.write_text(
+                        fixture.make.read_text().replace("out = pathlib", make_patch + "out = pathlib"),
+                        encoding="utf-8",
+                    )
+                elif label == "missing_binary":
+                    fixture.make.write_text(
+                        fixture.make.read_text().replace(
+                            "    for name in names:\n        path = out / name",
+                            "    for name in names:\n        if name == \"agentctl\":\n            continue\n        path = out / name",
+                        ),
+                        encoding="utf-8",
+                    )
+                elif label == "absent_trace":
+                    fixture.make.write_text(
+                        fixture.make.read_text().replace(
+                            'events_path = os.environ.get("KANDEV_GO_DIAG_EVENTS")',
+                            'events_path = None',
+                        ),
+                        encoding="utf-8",
+                    )
+                result = subprocess.run(
+                    cmd,
+                    cwd=fixture.repo,
+                    env=fixture.env(FAKE_GO_MODE="write"),
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(fixture.output.exists(), "failed development trial published a baseline")
+                run = sorted(fixture.private.glob("run-*"))[-1]
+                report = json.loads((run / "evidence" / "report.json").read_text())
+                self.assertEqual(report["status"], "failed")
+                self.assertEqual(report["dev_summary"]["status"], "failed")
+                reasons = " ".join(report["dev_summary"]["reasons"] + report["dev_summary"]["gaps"])
+                self.assertIn(expected_reason, reasons)
+                if label == "fail_changed":
+                    self.assertEqual(
+                        [build["exit_code"] for build in report["dev_summary"]["builds"]],
+                        [0, 0, 7],
+                    )
+                if label == "absent_trace":
+                    self.assertEqual(len(report["dev_summary"]["binaries"]), 6)
+                    for binary in report["dev_summary"]["binaries"]:
+                        self.assertEqual(binary["changed_timestamp_link_status"], "unknown")
+                        self.assertIsNone(binary["link_executed_on_changed_timestamp"])
+                        self.assertIsNone(binary["link_interval_seconds"])
+                        self.assertIn("trace is missing", binary["link_unknown_reason"])
+                    b2 = report["ranking"][0]["observed_evidence"]
+                    self.assertFalse(any("0/6 development binaries executed" in item for item in b2))
+                    self.assertTrue(any("no link claim" in item or "failed" in item for item in b2))
+
+    def test_review_boundary_contention(self):
+        cases = [
+            ("peer", "FAKE_PEER_AFTER_FIRST", "KANDEV_GO_DIAG_PROC"),
+            ("load", "FAKE_LOAD_AFTER_FIRST", "KANDEV_GO_DIAG_LOADAVG"),
+            ("lock", "FAKE_LOCK_AFTER_FIRST", "KANDEV_GO_DIAG_PROC_LOCKS"),
+        ]
+        for label, variable, path_env in cases:
+            with self.subTest(label=label):
+                fixture = Fixture(self.root / f"boundary-{label}")
+                log_path = self.root / f"boundary-{label}.log"
+                env = fixture.env(FAKE_GO_MODE="write", FAKE_GO_LOG=str(log_path))
+                env[variable] = str(fixture.proc_root) if label == "peer" else (
+                    str(fixture.loadavg) if label == "load" else str(fixture.proc_locks)
+                )
+                if label == "lock":
+                    lock = fixture.locks / "kandev-go-build.lock"
+                    info = lock.stat()
+                    key = f"{os.major(info.st_dev):x}:{os.minor(info.st_dev):x}:{info.st_ino}"
+                    env["FAKE_LOCK_CONTENT"] = f"1: FLOCK ADVISORY WRITE 7 {key} 0 EOF\n"
+                result = fixture.run_cli(env=env)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(fixture.output.exists())
+                calls = log_path.read_text() if log_path.exists() else ""
+                self.assertLessEqual(calls.count("test -c"), 1, "expensive builds continued after contention boundary")
+                run = sorted(fixture.private.glob("run-*"))[-1]
+                self.assertFalse((run / "scratch").exists())
+                self.assertTrue((run / "evidence" / "partial-run.json").is_file())
+                self.assertIn("contention", (run / "evidence" / "partial-run.json").read_text())
+
+    def test_review_group_lifetime_and_timing(self):
+        root = self.root / "guarded"
+        root.mkdir()
+        free_calls = {"count": 0}
+
+        def slow_free(_path):
+            free_calls["count"] += 1
+            time.sleep(0.15)
+            return 10_000_000
+
+        timing = self.module.run_guarded(
+            ["sleep", "0.02"],
+            cwd=root,
+            env=os.environ.copy(),
+            stdout_path=root / "timing.out",
+            stderr_path=root / "timing.err",
+            scratch_root=root,
+            budget_bytes=10_000_000,
+            min_free_bytes=0,
+            stage="timing",
+            free_fn=slow_free,
+        )
+        self.assertEqual(timing["status"], "ok")
+        self.assertLess(timing["elapsed_seconds"], 0.25)
+        self.assertGreaterEqual(timing["accounting_elapsed_seconds"], 0.1)
+        self.assertLessEqual(timing["polling_uncertainty_bound_seconds"], 0.05)
+        self.assertTrue(timing["children_exited"])
+
+        marker = f"diag-child-{os.getpid()}-{time.monotonic_ns()}"
+        child_program = (
+            "import subprocess, sys\n"
+            f"subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', {marker!r}])\n"
+            "raise SystemExit(7)\n"
+        )
+        child = self.module.run_guarded(
+            [sys.executable, "-c", child_program],
+            cwd=root,
+            env=os.environ.copy(),
+            stdout_path=root / "child.out",
+            stderr_path=root / "child.err",
+            scratch_root=root,
+            budget_bytes=10_000_000,
+            min_free_bytes=0,
+            stage="child",
+        )
+        self.assertEqual(child["status"], "failed")
+        self.assertEqual(child["exit_code"], 7)
+        self.assertTrue(child["children_exited"])
+        remaining = []
+        for entry in pathlib.Path("/proc").iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                raw = (entry / "cmdline").read_bytes().replace(b"\0", b" ")
+            except OSError:
+                continue
+            if marker.encode() in raw:
+                remaining.append(entry.name)
+        self.assertEqual(remaining, [], "owned child process survived after group cleanup")
+
+        # Uncertain group exit must be surfaced as stopped with children_exited false.
+        original_ensure = self.module._ensure_group_exit
+        try:
+            self.module._ensure_group_exit = lambda *_args, **_kwargs: {
+                "terminated": False,
+                "killed": False,
+                "children_exited": False,
+            }
+            uncertain = self.module.run_guarded(
+                ["sleep", "0.02"],
+                cwd=root,
+                env=os.environ.copy(),
+                stdout_path=root / "uncertain.out",
+                stderr_path=root / "uncertain.err",
+                scratch_root=root,
+                budget_bytes=10_000_000,
+                min_free_bytes=0,
+                stage="uncertain",
+            )
+        finally:
+            self.module._ensure_group_exit = original_ensure
+        self.assertEqual(uncertain["status"], "stopped")
+        self.assertEqual(uncertain["stop_reason"], "children_not_exited")
+        self.assertFalse(uncertain["children_exited"])
+
+    def test_review_dual_target_matching(self):
+        events = [
+            {
+                "trial": "dev", "tool": "link", "import_path": "github.com/kandev/kandev/cmd/agentctl",
+                "output": "a.out", "goos": "darwin", "goarch": "arm64", "cgo_enabled": "1",
+                "probe": False, "start_ns": 1_000_000_000, "end_ns": 2_000_000_000,
+            },
+            {
+                "trial": "dev", "tool": "link", "import_path": "github.com/kandev/kandev/cmd/agentctl",
+                "output": "a.out", "goos": "linux", "goarch": "amd64", "cgo_enabled": "0",
+                "probe": False, "start_ns": 3_000_000_000, "end_ns": 4_000_000_000,
+            },
+        ]
+        attribution = self.module.summarize_observer_trace(events=events, trial_id="dev")
+        links = attribution["link"]["outputs"]
+        self.assertEqual(len(links), 2)
+        host = {"goos": "darwin", "goarch": "arm64", "cgo_enabled": "1"}
+        native = self.module._match_dev_link(
+            "agentctl",
+            {"goos": "darwin", "goarch": "arm64", "cgo_enabled": "1"},
+            links,
+            host,
+            trace_present=True,
+            trace_complete=True,
+            trace_reasons=[],
+        )
+        cross = self.module._match_dev_link(
+            "agentctl",
+            {"goos": "linux", "goarch": "amd64", "cgo_enabled": "0"},
+            links,
+            host,
+            trace_present=True,
+            trace_complete=True,
+            trace_reasons=[],
+        )
+        self.assertEqual(native["status"], "executed")
+        self.assertEqual(cross["status"], "executed")
+        self.assertEqual(native["matches"][0]["goos"], "darwin")
+        self.assertEqual(cross["matches"][0]["goos"], "linux")
+        ambiguous_events = events + [
+            {
+                "trial": "dev", "tool": "link", "import_path": "github.com/kandev/kandev/cmd/agentctl",
+                "output": "a.out", "goos": "darwin", "goarch": "arm64", "cgo_enabled": "1",
+                "probe": False, "start_ns": 5_000_000_000, "end_ns": 6_000_000_000,
+            }
+        ]
+        ambiguous_attr = self.module.summarize_observer_trace(events=ambiguous_events, trial_id="dev")
+        ambiguous = self.module._match_dev_link(
+            "agentctl",
+            {"goos": "darwin", "goarch": "arm64", "cgo_enabled": "1"},
+            ambiguous_attr["link"]["outputs"],
+            host,
+            trace_present=True,
+            trace_complete=True,
+            trace_reasons=[],
+        )
+        self.assertEqual(ambiguous["status"], "unknown")
+        self.assertIn("ambiguous", ambiguous["reason"])
+        missing = self.module._match_dev_link(
+            "agentctl",
+            {"goos": "darwin", "goarch": "arm64", "cgo_enabled": "1"},
+            [],
+            host,
+            trace_present=False,
+            trace_complete=False,
+            trace_reasons=["observer trace is missing"],
+        )
+        self.assertEqual(missing["status"], "unknown")
+        self.assertIn("missing", missing["reason"])
+        config = {
+            "goos": "darwin", "goarch": "arm64", "cgo_enabled": "1",
+        }
+        expected = self.module._expected_dev_binaries(
+            config,
+            [
+                {"output_binary": "agentctl", "cross_env": {}, "go_target": "./cmd/agentctl"},
+                {"output_binary": "agentctl-linux-amd64", "cross_env": {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0"}, "go_target": "./cmd/agentctl"},
+            ],
+        )
+        identities = {item["name"]: item["target_identity"] for item in expected}
+        self.assertNotEqual(identities["agentctl"], identities["agentctl-linux-amd64"])
+
+    def test_review_flags_and_report_accuracy(self):
+        fixture = Fixture(self.root / "flags")
+        env = fixture.env(FAKE_GO_MODE="write", GOFLAGS="-race -trimpath -p=1")
+        result = fixture.run_cli(env=env)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(sorted(fixture.private.glob("run-*"))[-1].joinpath("evidence", "report.json").read_text())
+        self.assertTrue(report["environment"]["race"])
+        row = next(
+            item
+            for item in report["package_summary"]["observations"]
+            if item["condition"] == "cold"
+        )
+        self.assertTrue(row["race"])
+        self.assertIn("-race", row["flags_sanitized"])
+        self.assertIn("selector", row)
+        self.assertIn("activity_start", row)
+        self.assertIn("cache_state", row)
+        production_edit = next(
+            item
+            for item in report["package_summary"]["observations"]
+            if item["condition"] == "production_edit"
+        )
+        self.assertEqual(production_edit["edit"]["scope"], "comment_only_production_line")
+        self.assertTrue(production_edit["edit"]["comment_only"])
+        self.assertEqual(
+            production_edit["edit_invalidation"]["scope"],
+            "comment_only_production_line",
+        )
+        test_edit = next(
+            item
+            for item in report["package_summary"]["observations"]
+            if item["condition"] == "test_edit"
+        )
+        self.assertEqual(test_edit["edit"]["scope"], "comment_only_test_line")
+        self.assertFalse(test_edit["edit_invalidation"]["production_fanout_established"])
+        markdown = fixture.output.read_text()
+        self.assertIn("### Package condition detail", markdown)
+        self.assertIn("comment_only_production_line", markdown)
+        self.assertIn("inherited_tags", markdown)
 
     def test_intervals(self):
         # Overlapping compile intervals merge; link is separate; unrelated waiter ignored.
@@ -1125,7 +1594,7 @@ class DiagnosticsTest(unittest.TestCase):
                         "condition": "cold",
                         "status": "pass",
                         "recipe": "go test -c -o <output> ./internal/agent/runtime/lifecycle",
-                        "recipe_branch": "unix-file-list",
+                        "recipe_branch": "full-lifecycle-package",
                         "listed_fixture": True,
                         "listed_tests": ["TestDeliveryRecordRecoveryFixture"],
                         "build": {"elapsed_seconds": 12.0, "exit_code": 0, "peak_rss_kib": 1000, "peak_rss_scope": "max individual process"},
@@ -1138,7 +1607,7 @@ class DiagnosticsTest(unittest.TestCase):
                         "condition": "warm",
                         "status": "pass",
                         "recipe": "go test -c -o <output> ./internal/agent/runtime/lifecycle",
-                        "recipe_branch": "unix-file-list",
+                        "recipe_branch": "full-lifecycle-package",
                         "listed_fixture": True,
                         "listed_tests": ["TestDeliveryRecordRecoveryFixture"],
                         "build": {"elapsed_seconds": 2.0, "exit_code": 0, "peak_rss_kib": 900, "peak_rss_scope": "max individual process"},
@@ -1189,7 +1658,8 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertEqual(fixture_summary["missing"], [])
         self.assertTrue(all(row["listed_fixture"] for row in fixture_summary["rows"]))
         self.assertEqual(
-            {row["recipe_branch"] for row in fixture_summary["rows"]}, {"unix-file-list"}
+            {row["recipe_branch"] for row in fixture_summary["rows"]},
+            {"full-lifecycle-package", "unix-file-list"},
         )
 
         dev_trial = {
@@ -1217,6 +1687,10 @@ class DiagnosticsTest(unittest.TestCase):
                     "before_sha256": "e" * 64,
                     "after_sha256": "f" * 64,
                     "digest_changed": True,
+                    "warm_same_timestamp_digest_changed": False,
+                    "changed_timestamp_digest_changed": True,
+                    "warm_same_timestamp_link_status": "not_executed",
+                    "changed_timestamp_link_status": "executed",
                     "link_executed_on_changed_timestamp": True,
                     "link_interval_seconds": 0.7,
                     "link_work_seconds": 0.7,
@@ -1228,6 +1702,10 @@ class DiagnosticsTest(unittest.TestCase):
                     "before_sha256": "1" * 64,
                     "after_sha256": "2" * 64,
                     "digest_changed": True,
+                    "warm_same_timestamp_digest_changed": False,
+                    "changed_timestamp_digest_changed": True,
+                    "warm_same_timestamp_link_status": "not_executed",
+                    "changed_timestamp_link_status": "executed",
                     "link_executed_on_changed_timestamp": True,
                     "link_interval_seconds": 0.5,
                     "link_work_seconds": 0.5,

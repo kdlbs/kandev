@@ -12,7 +12,7 @@ Platform owns repository verification performance. Maintainers need comparable l
 
 ### REQ-PLATFORM-GO-DIAGNOSTICS-001: Reproducible cost attribution
 
-### Acceptance criteria
+#### Acceptance criteria
 
 - **AC-PLATFORM-GO-DIAGNOSTICS-001.1:** A maintainer shall be able to repeat cold, warm, unchanged, one-line production and test-only trials for orchestrator, agent/runtime/lifecycle, task/repository/sqlite and task/service. Each comparison shall identify inputs, environment, load, cache state, sample counts and peak memory scope.
 - **AC-PLATFORM-GO-DIAGNOSTICS-001.2:** Reports shall distinguish compiler queue wait, compilation, linking, focused test execution and CI queue delay. They shall distinguish observed rebuilds from potential reverse consumers and flag missing or ambiguous observations with reasons.

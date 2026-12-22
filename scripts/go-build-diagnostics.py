@@ -95,6 +95,8 @@ FIXTURE_SPECS: list[dict[str, Any]] = [
         "expected_test": "TestDeliveryRecordRecoveryFixture",
         "recipe_unix": "go test -c -trimpath -tags fts5 -o <output> ./internal/agent/runtime/lifecycle",
         "recipe_windows": "go test -c -trimpath -tags fts5 -o <output> ./internal/agent/runtime/lifecycle",
+        "recipe_branch_unix": "full-lifecycle-package",
+        "recipe_branch_windows": "full-lifecycle-package",
     },
     {
         "id": "send-now",
@@ -110,6 +112,8 @@ FIXTURE_SPECS: list[dict[str, Any]] = [
         "recipe_windows": (
             "go test -c -trimpath -tags fts5 -o <output> ./internal/orchestrator"
         ),
+        "recipe_branch_unix": "unix-file-list",
+        "recipe_branch_windows": "native-windows-package",
     },
 ]
 
@@ -199,6 +203,18 @@ static void emit_event(const char *path, const char *tool, const char *import_pa
     write_escaped(stream, hint);
     fprintf(stream, ",\"output\":");
     write_escaped(stream, output);
+    const char *goos = getenv("GOOS");
+    if (!goos) goos = "";
+    const char *goarch = getenv("GOARCH");
+    if (!goarch) goarch = "";
+    const char *cgo_enabled = getenv("CGO_ENABLED");
+    if (!cgo_enabled) cgo_enabled = "";
+    fprintf(stream, ",\"goos\":");
+    write_escaped(stream, goos);
+    fprintf(stream, ",\"goarch\":");
+    write_escaped(stream, goarch);
+    fprintf(stream, ",\"cgo_enabled\":");
+    write_escaped(stream, cgo_enabled);
     fprintf(stream, ",\"probe\":%s,\"inner_used\":%s,\"pid\":%d,\"start_ns\":%lld,"
                     "\"end_ns\":%lld,\"exit_code\":%d}\n",
             probe ? "true" : "false", inner_used ? "true" : "false", (int)getpid(),
@@ -320,6 +336,9 @@ def main(argv):
         "import_path": import_path,
         "hint": hint,
         "output": output,
+        "goos": os.environ.get("GOOS", ""),
+        "goarch": os.environ.get("GOARCH", ""),
+        "cgo_enabled": os.environ.get("CGO_ENABLED", ""),
         "probe": probe,
         "inner_used": bool(inner),
         "pid": os.getpid(),
@@ -853,6 +872,25 @@ def sanitized_flags(tokens: Sequence[str]) -> list[str]:
     return [sanitize_flag_token(token) for token in tokens]
 
 
+def flags_attributes(tokens: Sequence[str]) -> dict[str, Any]:
+    race = False
+    tags: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("-race", "--race") or token.startswith("-race=") or token.startswith("--race="):
+            value = token.split("=", 1)[1] if "=" in token else "true"
+            if value.lower() not in ("false", "0"):
+                race = True
+        if token in ("-tags", "--tags") and index + 1 < len(tokens):
+            tags.extend(item for item in tokens[index + 1].split(",") if item)
+            index += 1
+        elif token.startswith("-tags=") or token.startswith("--tags="):
+            tags.extend(item for item in token.split("=", 1)[1].split(",") if item)
+        index += 1
+    return {"race": race, "inherited_tags": tags}
+
+
 def _read_first_line(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8").splitlines()[0]
@@ -921,6 +959,7 @@ def environment_snapshot(config: dict[str, Any], repo_root: Path) -> dict[str, A
     mem = read_meminfo()
     limits = read_cgroup_limits()
     load = read_loadavg()
+    attributes = flags_attributes(config["base_tokens"])
     return {
         "os": platform.platform(),
         "kernel": platform.release(),
@@ -936,7 +975,8 @@ def environment_snapshot(config: dict[str, Any], repo_root: Path) -> dict[str, A
         "goarch": config["goarch"],
         "cgo_enabled": config["cgo_enabled"],
         "tags": "fts5",
-        "race": False,
+        "inherited_tags": attributes["inherited_tags"],
+        "race": attributes["race"],
         "parallelism": extract_parallelism(config["base_tokens"]),
         "effective_flags_sanitized": sanitized_flags(config["original_tokens"]),
         "host_wrapper_present": config["host_wrapper_present"],
@@ -1072,32 +1112,18 @@ def scan_peer_activity(proc_root: Path | None = None) -> dict[str, Any]:
     return {"available": True, "count": len(peers), "peers": peers, "reason": None}
 
 
-def admission_check(
-    repo_root: Path,
-    revision: str,
+def quiet_host_checks(
     disk_budget_bytes: int,
     min_free_bytes: int,
     *,
+    free_probe: Callable[[], int | None],
     lock_dir: Path | None = None,
     proc_locks: Path | None = None,
     loadavg_path: Path | None = None,
     proc_root: Path | None = None,
-) -> dict[str, Any]:
+) -> tuple[list[str], dict[str, Any]]:
     reasons: list[str] = []
     checks: dict[str, Any] = {}
-    try:
-        commit, tree_sha = resolve_revision(repo_root, revision)
-        checks["revision"] = {"commit": commit, "tree_sha": tree_sha}
-    except DiagnosticsError as error:
-        return {
-            "admitted": False,
-            "reasons": [f"revision unavailable: {error}"],
-            "checks": checks,
-        }
-    state = original_state(repo_root)
-    checks["original_checkout"] = state
-    if state["toplevel"] != str(repo_root):
-        reasons.append("repository toplevel does not match the requested root")
     lock_directory = lock_dir or Path(os.environ.get("KANDEV_GO_DIAG_LOCK_DIR", "/run/lock"))
     proc_table = proc_locks or Path(os.environ.get("KANDEV_GO_DIAG_PROC_LOCKS", "/proc/locks"))
     lock_files = []
@@ -1140,7 +1166,7 @@ def admission_check(
         reasons.append("peer process activity is unknown")
     elif peers.get("count"):
         reasons.append(f"active peer build work detected ({peers['count']} process(es))")
-    free = FREE_BYTES_FN(repo_root)
+    free = free_probe()
     checks["free_bytes"] = free
     checks["disk_budget_bytes"] = disk_budget_bytes
     checks["min_free_bytes"] = min_free_bytes
@@ -1151,6 +1177,46 @@ def admission_check(
             reasons.append("free disk headroom is below the minimum reserve")
         if free < disk_budget_bytes + min_free_bytes:
             reasons.append("free disk space cannot cover the private scratch budget plus headroom")
+    return reasons, checks
+
+
+def admission_check(
+    repo_root: Path,
+    revision: str,
+    disk_budget_bytes: int,
+    min_free_bytes: int,
+    *,
+    lock_dir: Path | None = None,
+    proc_locks: Path | None = None,
+    loadavg_path: Path | None = None,
+    proc_root: Path | None = None,
+) -> dict[str, Any]:
+    reasons: list[str] = []
+    checks: dict[str, Any] = {}
+    try:
+        commit, tree_sha = resolve_revision(repo_root, revision)
+        checks["revision"] = {"commit": commit, "tree_sha": tree_sha}
+    except DiagnosticsError as error:
+        return {
+            "admitted": False,
+            "reasons": [f"revision unavailable: {error}"],
+            "checks": checks,
+        }
+    state = original_state(repo_root)
+    checks["original_checkout"] = state
+    if state["toplevel"] != str(repo_root):
+        reasons.append("repository toplevel does not match the requested root")
+    quiet_reasons, quiet_checks = quiet_host_checks(
+        disk_budget_bytes,
+        min_free_bytes,
+        free_probe=lambda: FREE_BYTES_FN(repo_root),
+        lock_dir=lock_dir,
+        proc_locks=proc_locks,
+        loadavg_path=loadavg_path,
+        proc_root=proc_root,
+    )
+    reasons.extend(quiet_reasons)
+    checks.update(quiet_checks)
     if not shutil.which("go"):
         reasons.append("Go toolchain is unavailable")
     if not shutil.which("make"):
@@ -1481,7 +1547,31 @@ def _wait4_poll(proc: subprocess.Popen) -> tuple[int | None, Any]:
     return code, rusage
 
 
+def _group_live_pids(pgid: int) -> list[int] | None:
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return None
+    live: list[int] = []
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            raw = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+            after = raw.rsplit(")", 1)[1].split()
+            state = after[0]
+            pgrp = int(after[2])
+        except (OSError, ValueError, IndexError):
+            continue
+        if pgrp == pgid and state != "Z":
+            live.append(int(entry.name))
+    return live
+
+
 def _group_alive(pgid: int) -> bool:
+    live = _group_live_pids(pgid)
+    if live is not None:
+        return bool(live)
     try:
         os.killpg(pgid, 0)
     except ProcessLookupError:
@@ -1489,6 +1579,38 @@ def _group_alive(pgid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _ensure_group_exit(pgid: int, grace: float = 1.0) -> dict[str, Any]:
+    if not _group_alive(pgid):
+        return {"terminated": False, "killed": False, "children_exited": True}
+    terminated = False
+    killed = False
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+        terminated = True
+    except ProcessLookupError:
+        return {"terminated": False, "killed": False, "children_exited": True}
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if not _group_alive(pgid):
+            return {"terminated": terminated, "killed": False, "children_exited": True}
+        time.sleep(0.02)
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+        killed = True
+    except ProcessLookupError:
+        return {"terminated": terminated, "killed": False, "children_exited": True}
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if not _group_alive(pgid):
+            return {"terminated": terminated, "killed": True, "children_exited": True}
+        time.sleep(0.02)
+    return {
+        "terminated": terminated,
+        "killed": killed,
+        "children_exited": not _group_alive(pgid),
+    }
 
 
 def _stop_owned_process(proc: subprocess.Popen, grace: float = 2.0) -> dict[str, Any]:
@@ -1519,21 +1641,11 @@ def _stop_owned_process(proc: subprocess.Popen, grace: float = 2.0) -> dict[str,
                 if code is not None:
                     break
                 time.sleep(0.02)
-    exited = False
-    for _ in range(20):
-        if not _group_alive(pgid):
-            exited = True
-            break
-        try:
-            os.killpg(pgid, signal.SIGKILL)
-        except ProcessLookupError:
-            exited = True
-            break
-        time.sleep(0.02)
+    cleanup = _ensure_group_exit(pgid, grace=0.5)
     return {
-        "terminated": terminated,
-        "killed": killed,
-        "children_exited": exited,
+        "terminated": terminated or cleanup["terminated"],
+        "killed": killed or cleanup["killed"],
+        "children_exited": cleanup["children_exited"],
     }
 
 
@@ -1571,6 +1683,7 @@ def run_guarded(
         except ValueError:
             poll_interval = 0.5
     poll_interval = max(0.02, poll_interval)
+    poll_step = min(0.05, poll_interval)
     free_provider = free_fn or FREE_BYTES_FN
     usage_root = scratch_for_usage or scratch_root
     started_wall = utc_now()
@@ -1581,6 +1694,7 @@ def run_guarded(
         "started_at": started_wall,
         "finished_at": None,
         "elapsed_seconds": None,
+        "accounting_elapsed_seconds": None,
         "returncode": None,
         "exit_code": None,
         "status": "running",
@@ -1588,6 +1702,7 @@ def run_guarded(
         "terminated": False,
         "killed": False,
         "children_exited": None,
+        "group_cleanup": None,
         "peak_rss_kib": None,
         "peak_rss_scope": (
             "maximum individual process RSS observed via wait4 ru_maxrss and sampled "
@@ -1596,6 +1711,9 @@ def run_guarded(
         "samples": [],
         "max_scratch_bytes": 0,
         "min_free_bytes": None,
+        "poll_interval_seconds": poll_interval,
+        "polling_step_seconds": poll_step,
+        "polling_uncertainty_bound_seconds": poll_step,
         "stdout_file": str(stdout_path.name),
         "stderr_file": str(stderr_path.name),
     }
@@ -1620,6 +1738,7 @@ def run_guarded(
                 status="failed",
                 stop_reason="spawn_failed",
                 exit_code=127,
+                children_exited=True,
                 finished_at=utc_now(),
                 elapsed_seconds=time.monotonic() - start,
                 error=str(error),
@@ -1633,7 +1752,10 @@ def run_guarded(
         peak_hwm: int | None = None
         rusage_maxrss: int | None = None
         stop_reason: str | None = None
-        next_sample = start
+        exit_monotonic: float | None = None
+        exit_wall: str | None = None
+        exit_code: int | None = None
+        next_sample = start + poll_step
         try:
             while True:
                 code, rusage = _wait4_poll(proc)
@@ -1642,6 +1764,9 @@ def run_guarded(
                     rusage_maxrss = value if rusage_maxrss is None else max(rusage_maxrss, value)
                 now = time.monotonic()
                 if code is not None:
+                    exit_monotonic = now
+                    exit_wall = utc_now()
+                    exit_code = normalize_status(code)
                     break
                 if CANCEL_REQUESTED["signal"] is not None:
                     stop_reason = "cancelled"
@@ -1676,13 +1801,36 @@ def run_guarded(
                 if stop_reason:
                     stop_info = _stop_owned_process(proc)
                     result.update(stop_info)
+                    if proc.returncode is None:
+                        code, rusage = _wait4_poll(proc)
+                        if rusage is not None and getattr(rusage, "ru_maxrss", None):
+                            value = int(rusage.ru_maxrss)
+                            rusage_maxrss = value if rusage_maxrss is None else max(rusage_maxrss, value)
+                    exit_monotonic = time.monotonic()
+                    exit_wall = utc_now()
+                    exit_code = normalize_status(proc.returncode)
                     break
-                time.sleep(min(0.05, poll_interval))
+                time.sleep(poll_step)
+            if exit_monotonic is None:
+                exit_monotonic = time.monotonic()
+                exit_wall = utc_now()
+                exit_code = normalize_status(proc.returncode)
             if proc.returncode is None:
                 code, rusage = _wait4_poll(proc)
                 if rusage is not None and getattr(rusage, "ru_maxrss", None):
                     value = int(rusage.ru_maxrss)
                     rusage_maxrss = value if rusage_maxrss is None else max(rusage_maxrss, value)
+                if code is not None:
+                    exit_monotonic = time.monotonic()
+                    exit_wall = utc_now()
+                    exit_code = normalize_status(code)
+            cleanup = _ensure_group_exit(proc.pid, grace=1.0)
+            result["group_cleanup"] = cleanup
+            result["terminated"] = bool(result.get("terminated")) or cleanup["terminated"]
+            result["killed"] = bool(result.get("killed")) or cleanup["killed"]
+            children_exited = bool(cleanup["children_exited"])
+            if not children_exited:
+                stop_reason = "children_not_exited"
             final_logical_dynamic, final_allocated_dynamic = scratch_usage_bytes(
                 usage_root, skip_paths=skip_usage_paths
             )
@@ -1707,8 +1855,11 @@ def run_guarded(
                     stop_reason = "disk_headroom_exceeded"
             peak_values = [value for value in (rusage_maxrss, peak_hwm) if value is not None]
             peak_rss = max(peak_values) if peak_values else None
-            exit_code = normalize_status(proc.returncode)
-            if stop_reason in ("disk_budget_exceeded", "disk_headroom_exceeded", "timeout"):
+            accounting_done = time.monotonic()
+            if not children_exited:
+                status = "stopped"
+                stop_reason = "children_not_exited"
+            elif stop_reason in ("disk_budget_exceeded", "disk_headroom_exceeded", "timeout"):
                 status = "stopped"
             elif stop_reason == "cancelled":
                 status = "cancelled"
@@ -1717,12 +1868,14 @@ def run_guarded(
             else:
                 status = "failed"
             result.update(
-                finished_at=utc_now(),
-                elapsed_seconds=round(time.monotonic() - start, 6),
+                finished_at=exit_wall or utc_now(),
+                elapsed_seconds=round((exit_monotonic or accounting_done) - start, 6),
+                accounting_elapsed_seconds=round(accounting_done - (exit_monotonic or accounting_done), 6),
                 returncode=proc.returncode,
                 exit_code=exit_code,
                 status=status,
                 stop_reason=stop_reason,
+                children_exited=children_exited,
                 peak_rss_kib=peak_rss,
                 samples=samples,
                 max_scratch_bytes=max_scratch,
@@ -1735,7 +1888,15 @@ def run_guarded(
                     result.update(stop_info)
                 except Exception:
                     pass
-            result.setdefault("children_exited", not _group_alive(proc.pid))
+            try:
+                cleanup = _ensure_group_exit(proc.pid, grace=0.5)
+                result["group_cleanup"] = result.get("group_cleanup") or cleanup
+                result["children_exited"] = bool(cleanup["children_exited"])
+            except Exception:
+                result["children_exited"] = False
+            if result.get("children_exited") is False:
+                result["status"] = "stopped"
+                result["stop_reason"] = result.get("stop_reason") or "children_not_exited"
     if partial_path is not None:
         write_json_atomic_private(partial_path, result)
     return result
@@ -1886,12 +2047,15 @@ def summarize_observer_trace(
         classified = classify_observer_variant(record)
         key = (classified["owner"], classified["import_path"], classified["variant"])
         variants[key] = variants.get(key, 0) + 1
-    linked_outputs: dict[tuple[str, str], int] = {}
-    link_intervals_by_output: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    linked_outputs: dict[tuple[str, str, str, str, str], int] = {}
+    link_intervals_by_output: dict[tuple[str, str, str, str, str], list[tuple[float, float]]] = {}
     for record in link_events:
         output = str(record.get("output") or "unknown")
         import_path = str(record.get("import_path") or "")
-        key = (output, import_path)
+        goos = str(record.get("goos") or "")
+        goarch = str(record.get("goarch") or "")
+        cgo_enabled = str(record.get("cgo_enabled") or "")
+        key = (output, import_path, goos, goarch, cgo_enabled)
         linked_outputs[key] = linked_outputs.get(key, 0) + 1
         try:
             start_ns = int(record.get("start_ns"))
@@ -1976,16 +2140,23 @@ def summarize_observer_trace(
                 {
                     "output": output,
                     "import_path": import_path,
+                    "goos": goos,
+                    "goarch": goarch,
+                    "cgo_enabled": cgo_enabled,
                     "invocations": count,
                     "interval_seconds": intervals_elapsed(
-                        link_intervals_by_output.get((output, import_path), [])
+                        link_intervals_by_output.get((output, import_path, goos, goarch, cgo_enabled), [])
                     ),
                     "work_seconds": sum(
                         end - start
-                        for start, end in link_intervals_by_output.get((output, import_path), [])
+                        for start, end in link_intervals_by_output.get(
+                            (output, import_path, goos, goarch, cgo_enabled), []
+                        )
                     ),
                 }
-                for (output, import_path), count in sorted(linked_outputs.items())
+                for (output, import_path, goos, goarch, cgo_enabled), count in sorted(
+                    linked_outputs.items()
+                )
             ],
             "sampled_lower_bound": malformed > 0 or invalid_intervals > 0,
         },
@@ -2447,6 +2618,10 @@ def measurement_env(
         env["GOMODCACHE"] = state.config["module_cache"]
     if state.config["cgo_enabled"]:
         env["CGO_ENABLED"] = state.config["cgo_enabled"]
+    if state.config["goos"] and state.config["goos"] != "unknown":
+        env["GOOS"] = state.config["goos"]
+    if state.config["goarch"] and state.config["goarch"] != "unknown":
+        env["GOARCH"] = state.config["goarch"]
     if state.config["inner_toolexec"]:
         env["KANDEV_GO_DIAG_INNER_TOOLEXEC"] = state.config["inner_toolexec"]
     if events is not None:
@@ -2480,6 +2655,7 @@ class RunState:
     trials: list[dict[str, Any]] = dataclasses.field(default_factory=list)
     raw_evidence_files: list[str] = dataclasses.field(default_factory=list)
     static_scratch_bytes: int = 0
+    uncertain_children: bool = False
 
     def trace_path(self, trial_id: str, condition: str) -> Path:
         path = self.evidence_dir / "traces" / f"{trial_id}-{condition}.jsonl"
@@ -2522,7 +2698,8 @@ def _guarded(
     stage: str,
     timeout: float | None = None,
 ) -> dict[str, Any]:
-    return run_guarded(
+    check_quiet_boundary(state, stage)
+    result = run_guarded(
         command,
         cwd=cwd,
         env=env,
@@ -2539,6 +2716,9 @@ def _guarded(
         skip_usage_paths=(state.snapshot_root,),
         usage_base_bytes=state.static_scratch_bytes,
     )
+    if result.get("children_exited") is False:
+        state.uncertain_children = True
+    return result
 
 
 def check_resource_limits(state: RunState, stage: str) -> None:
@@ -2559,6 +2739,32 @@ def check_resource_limits(state: RunState, stage: str) -> None:
         )
 
 
+def check_quiet_boundary(state: RunState, stage: str) -> None:
+    check_resource_limits(state, stage)
+    if state.uncertain_children:
+        raise TrialAborted(
+            "children_not_exited",
+            f"{stage}: previous owned process group exit could not be confirmed",
+        )
+    reasons, checks = quiet_host_checks(
+        state.budget_bytes,
+        state.min_free_bytes,
+        free_probe=lambda: state.free(),
+    )
+    if reasons:
+        state.write_partial(
+            f"boundary-{stage.replace(' ', '_')}",
+            {
+                "stage": stage,
+                "status": "stopped",
+                "stop_reason": "contention",
+                "reasons": reasons,
+                "checks": checks,
+            },
+        )
+        raise TrialAborted("contention", f"{stage}: " + "; ".join(reasons))
+
+
 def _sanitized_build_result(result: dict[str, Any]) -> dict[str, Any]:
     return {
         "stage": result.get("stage"),
@@ -2573,6 +2779,10 @@ def _sanitized_build_result(result: dict[str, Any]) -> dict[str, Any]:
         "terminated": result.get("terminated"),
         "killed": result.get("killed"),
         "children_exited": result.get("children_exited"),
+        "group_cleanup": result.get("group_cleanup"),
+        "accounting_elapsed_seconds": result.get("accounting_elapsed_seconds"),
+        "polling_step_seconds": result.get("polling_step_seconds"),
+        "polling_uncertainty_bound_seconds": result.get("polling_uncertainty_bound_seconds"),
         "samples": result.get("samples", []),
     }
 
@@ -2627,6 +2837,24 @@ def _abort_trial(state: RunState, trial_id: str, reason: str, detail: str) -> No
     state.write_partial(trial_id, existing)
 
 
+def _remove_owned_output(output: Path, output_dir: Path) -> bool:
+    if not output.exists() and not output.is_symlink():
+        return False
+    info = os.lstat(output)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise DiagnosticsError("owned output path is not a regular file")
+    try:
+        output.resolve().relative_to(output_dir.resolve())
+    except ValueError as error:
+        raise DiagnosticsError("owned output path escapes the trial output directory") from error
+    if info.st_uid != os.geteuid():
+        raise DiagnosticsError("owned output path is not owned by the current user")
+    output.unlink()
+    if output.exists() or output.is_symlink():
+        raise DiagnosticsError("owned output removal did not leave the path absent")
+    return True
+
+
 def run_package_condition(
     state: RunState,
     spec: dict[str, Any],
@@ -2639,6 +2867,8 @@ def run_package_condition(
     tmp: Path,
     output: Path,
     instrumented: bool,
+    prebuild_output_exists: bool | None = None,
+    output_removed_before_build: bool = False,
 ) -> dict[str, Any]:
     trace = state.trace_path(trial_id, condition) if instrumented else None
     if trace is not None:
@@ -2647,6 +2877,7 @@ def run_package_condition(
         except OSError:
             pass
     flags = effective_flags(state.config, state.observer_path, instrumented=instrumented)
+    attributes = flags_attributes(flags)
     env = measurement_env(
         state,
         cache=cache,
@@ -2668,8 +2899,11 @@ def run_package_condition(
         "test_file": spec["test_file"],
         "production_file": spec["production_file"],
         "tags": "fts5",
-        "race": False,
+        "inherited_tags": attributes["inherited_tags"],
+        "race": attributes["race"],
         "flags_sanitized": sanitized_flags(flags),
+        "prebuild_output_exists": prebuild_output_exists,
+        "output_removed_before_build": output_removed_before_build,
         "cache": {
             "state": "cold" if condition == "cold" else "retained",
             "before": cache_before,
@@ -2861,6 +3095,19 @@ def run_package_trial(
     try:
         for condition in conditions:
             check_resource_limits(state, f"{spec['id']} {condition}")
+            prebuild_output_exists = output.exists()
+            output_removed = False
+            if condition == "cold":
+                if prebuild_output_exists:
+                    raise DiagnosticsError("cold condition requires an absent output binary")
+            elif condition == "warm":
+                output_removed = _remove_owned_output(output, output_dir)
+                prebuild_output_exists = output.exists()
+                if prebuild_output_exists:
+                    raise DiagnosticsError("warm condition requires the owned output binary to be absent")
+            elif condition == "unchanged":
+                if not output.is_file():
+                    raise DiagnosticsError("unchanged condition requires the retained owned output binary")
             if condition == "production_edit" or condition == "test_edit":
                 if condition == "production_edit":
                     restore_pristine_file(production_path, production_pristine.decode("utf-8"), production_sha)
@@ -2886,6 +3133,7 @@ def run_package_trial(
                         tmp=tmp,
                         output=output,
                         instrumented=instrumented,
+                        prebuild_output_exists=output.exists(),
                     )
                     trial["setup"]["baseline_reestablish"] = baseline
                     if baseline["status"] != "pass":
@@ -2904,6 +3152,13 @@ def run_package_trial(
                     if key not in ("original_text", "patch_text")
                 }
                 edit_record["patch_file"] = patch_path.name
+                edit_record["scope"] = (
+                    "comment_only_production_line"
+                    if condition == "production_edit"
+                    else "comment_only_test_line"
+                )
+                edit_record["comment_only"] = True
+                edit_record["semantics"] = "trailing comment on one active line preserves semantics"
                 condition_result = run_package_condition(
                     state,
                     spec,
@@ -2915,6 +3170,8 @@ def run_package_trial(
                     tmp=tmp,
                     output=output,
                     instrumented=instrumented,
+                    prebuild_output_exists=prebuild_output_exists,
+                    output_removed_before_build=output_removed,
                 )
                 condition_result["edit"] = edit_record
                 trial["edits"].append(edit_record)
@@ -2942,10 +3199,59 @@ def run_package_trial(
                     tmp=tmp,
                     output=output,
                     instrumented=instrumented,
+                    prebuild_output_exists=prebuild_output_exists,
+                    output_removed_before_build=output_removed,
                 )
                 if condition == "unchanged" and condition_result.get("output"):
                     baseline_output_digest = condition_result["output"]["sha256"]
             condition_result["pristine_file_digests"] = trial["file_digests"]
+            attribution = condition_result.get("attribution") or {}
+            compile_info = attribution.get("compile") or {}
+            observed_variants = compile_info.get("variants", []) or []
+            condition_result["observed_compile_variant_count"] = len(observed_variants)
+            condition_result["observed_target_variants"] = [
+                item
+                for item in observed_variants
+                if item.get("owner") == spec["import_path"]
+                or str(item.get("import_path") or "").startswith(spec["import_path"])
+            ]
+            condition_result["observed_link_outputs"] = (attribution.get("link") or {}).get("outputs", [])
+            if condition in ("production_edit", "test_edit"):
+                unchanged_condition = next(
+                    (item for item in trial["conditions"] if item.get("condition") == "unchanged"),
+                    None,
+                )
+                base_variants = (
+                    (unchanged_condition.get("attribution") or {}).get("compile", {}).get("variants", [])
+                    if unchanged_condition
+                    else []
+                )
+                base_keys = {
+                    (item.get("owner"), item.get("import_path"), item.get("variant"))
+                    for item in base_variants
+                }
+                added_variants = [
+                    item
+                    for item in observed_variants
+                    if (item.get("owner"), item.get("import_path"), item.get("variant"))
+                    not in base_keys
+                ]
+                condition_result["edit_invalidation"] = {
+                    "scope": (
+                        "comment_only_production_line"
+                        if condition == "production_edit"
+                        else "comment_only_test_line"
+                    ),
+                    "comment_only": True,
+                    "observed_rebuilds_after_edit": added_variants,
+                    "observed_compile_variant_count": len(added_variants),
+                    "production_fanout_established": False if condition == "test_edit" else None,
+                    "note": (
+                        "comment-only test edit; production fan-out is not established"
+                        if condition == "test_edit"
+                        else "comment-only production edit; potential reverse consumers are listed separately in inventory"
+                    ),
+                }
             cold_condition = next(
                 (item for item in trial["conditions"] if item.get("condition") == "cold"),
                 None,
@@ -3002,7 +3308,8 @@ def run_package_trial(
                 restore_pristine_file(test_path, test_pristine.decode("utf-8"), test_sha)
             except DiagnosticsError:
                 pass
-        cleanup_trial_dir(trial_dir)
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
     trial["finished_at"] = utc_now()
     activity_end = _activity_snapshot()
     trial["activity"]["end"] = activity_end
@@ -3044,7 +3351,11 @@ def run_fixture_trials(state: RunState) -> list[dict[str, Any]]:
             "target": fixture["target"],
             "expected_test": fixture["expected_test"],
             "recipe": fixture["recipe_windows"] if is_windows else fixture["recipe_unix"],
-            "recipe_branch": "native-windows-package" if is_windows else "unix-file-list",
+            "recipe_branch": (
+                fixture["recipe_branch_windows"]
+                if is_windows
+                else fixture["recipe_branch_unix"]
+            ),
             "conditions": [],
             "status": "running",
             "started_at": utc_now(),
@@ -3054,9 +3365,17 @@ def run_fixture_trials(state: RunState) -> list[dict[str, Any]]:
         state.write_partial(trial_id, fixture_result)
         try:
             for condition in ("cold", "warm"):
-                check_resource_limits(state, f"{fixture['id']} fixture {condition}")
-                if condition == "warm" and output_binary.exists():
-                    output_binary.unlink()
+                check_quiet_boundary(state, f"{fixture['id']} fixture {condition}")
+                prebuild_output_exists = output_binary.exists()
+                output_removed = False
+                if condition == "cold":
+                    if prebuild_output_exists:
+                        raise DiagnosticsError("cold fixture condition requires an absent output binary")
+                elif condition == "warm":
+                    output_removed = _remove_owned_output(output_binary, output_dir)
+                    prebuild_output_exists = output_binary.exists()
+                    if prebuild_output_exists:
+                        raise DiagnosticsError("warm fixture condition requires the owned output binary to be absent")
                 trace = state.trace_path(trial_id, condition)
                 try:
                     trace.unlink()
@@ -3094,6 +3413,8 @@ def run_fixture_trials(state: RunState) -> list[dict[str, Any]]:
                     "status": "failed",
                     "recipe": fixture_result["recipe"],
                     "recipe_branch": fixture_result["recipe_branch"],
+                    "prebuild_output_exists": prebuild_output_exists,
+                    "output_removed_before_build": output_removed,
                     "build": _sanitized_build_result(build),
                     "cache": {
                         "state": "cold" if condition == "cold" else "retained",
@@ -3183,7 +3504,8 @@ def run_fixture_trials(state: RunState) -> list[dict[str, Any]]:
             fixture_result["detail"] = error.detail
             _abort_trial(state, trial_id, error.reason, error.detail)
             _record_trial(state, fixture_result)
-            cleanup_trial_dir(trial_dir)
+            if not state.uncertain_children:
+                cleanup_trial_dir(trial_dir)
             raise
         fixture_result["finished_at"] = utc_now()
         activity_end = _activity_snapshot()
@@ -3196,8 +3518,11 @@ def run_fixture_trials(state: RunState) -> list[dict[str, Any]]:
                 condition["contaminated"] = True
                 condition.setdefault("gaps", []).append("contaminated trial: " + "; ".join(contamination_reasons))
         _record_trial(state, fixture_result)
-        cleanup_trial_dir(trial_dir)
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
         results.append(fixture_result)
+        if fixture_result.get("status") != "pass":
+            break
     return results
 
 
@@ -3230,8 +3555,10 @@ def _parse_make_commands(text: str) -> list[dict[str, Any]]:
     return commands
 
 
-def _expected_dev_binaries(config: dict[str, Any]) -> list[dict[str, str]]:
-    binaries = [
+def _expected_dev_binaries(
+    config: dict[str, Any], dry_commands: Sequence[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    binaries: list[dict[str, Any]] = [
         {"name": "kandev", "role": "native", "target": "build-kandev"},
         {"name": "agentctl", "role": "native-agentctl", "target": "build-agentctl"},
     ]
@@ -3251,7 +3578,92 @@ def _expected_dev_binaries(config: dict[str, Any]) -> list[dict[str, str]]:
             {"name": "winjob", "role": "native", "target": "build-winjob"},
         ]
     )
+    command_by_output = {
+        str(command.get("output_binary")): command for command in (dry_commands or [])
+    }
+    for item in binaries:
+        command = command_by_output.get(item["name"])
+        env = (command or {}).get("cross_env", {})
+        item["target_identity"] = {
+            "goos": env.get("GOOS", config["goos"]),
+            "goarch": env.get("GOARCH", config["goarch"]),
+            "cgo_enabled": env.get("CGO_ENABLED", config["cgo_enabled"]),
+        }
+        if command:
+            item["go_target"] = command.get("go_target")
+            item["import_name"] = str(command.get("go_target") or "").rsplit("/", 1)[-1] or item["name"]
+            item["projection"] = True
+        else:
+            item["import_name"] = item["name"]
     return binaries
+
+
+def _match_dev_link(
+    target_name: str,
+    target_identity: dict[str, str],
+    links: Sequence[dict[str, Any]],
+    host_identity: dict[str, str],
+    *,
+    trace_present: bool,
+    trace_complete: bool,
+    trace_reasons: Sequence[str],
+    import_name: str | None = None,
+) -> dict[str, Any]:
+    if not trace_present or not trace_complete:
+        reason = "; ".join(trace_reasons) or "observer trace missing or incomplete"
+        return {
+            "status": "unknown",
+            "reason": f"link observation unavailable: {reason}",
+            "matches": [],
+        }
+    accepted_names = {target_name}
+    if import_name:
+        accepted_names.add(import_name)
+    candidates = [
+        entry
+        for entry in links
+        if str(entry.get("import_path") or "").rsplit("/", 1)[-1] in accepted_names
+        or entry.get("output") == target_name
+    ]
+    if not candidates:
+        return {"status": "not_executed", "reason": None, "matches": []}
+    identity_missing = []
+    matches = []
+    for entry in candidates:
+        event_goos = entry.get("goos")
+        event_goarch = entry.get("goarch")
+        event_cgo = entry.get("cgo_enabled")
+        if not event_goos and not event_goarch and event_cgo in (None, ""):
+            identity_missing.append(entry)
+            continue
+        event_identity = {
+            "goos": event_goos or host_identity.get("goos"),
+            "goarch": event_goarch or host_identity.get("goarch"),
+            "cgo_enabled": event_cgo if event_cgo not in (None, "") else host_identity.get("cgo_enabled"),
+        }
+        if event_identity == target_identity:
+            matches.append(entry)
+    if len(matches) == 1:
+        if int(matches[0].get("invocations") or 1) > 1:
+            return {
+                "status": "unknown",
+                "reason": "ambiguous link match for target identity (multiple invocations)",
+                "matches": matches,
+            }
+        return {"status": "executed", "reason": None, "matches": matches}
+    if len(matches) > 1:
+        return {
+            "status": "unknown",
+            "reason": "ambiguous link match for target identity",
+            "matches": matches,
+        }
+    if identity_missing:
+        return {
+            "status": "unknown",
+            "reason": "link target identity is unavailable in observer event",
+            "matches": [],
+        }
+    return {"status": "not_executed", "reason": None, "matches": []}
 
 
 def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
@@ -3264,22 +3676,21 @@ def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
     for directory in (cache, gotmp, tmp, output_dir):
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(directory, 0o700)
-    expected = _expected_dev_binaries(state.config)
     result: dict[str, Any] = {
         "kind": "dev-timestamp",
         "trial_id": trial_id,
         "status": "running",
         "host_goos": state.config["goos"],
         "host_goarch": state.config["goarch"],
-        "native_agentctl": "agentctl" in [item["name"] for item in expected],
-        "additional_linux_amd64_helper": any(
-            item["role"] == "additional-linux-amd64-helper" for item in expected
-        ),
-        "expected_binaries": expected,
+        "native_agentctl": True,
+        "additional_linux_amd64_helper": False,
+        "expected_binaries": [],
         "dry_run": None,
         "builds": [],
         "binaries": [],
+        "comparison": {},
         "gaps": [],
+        "reasons": [],
         "started_at": utc_now(),
     }
     activity_start = _activity_snapshot()
@@ -3295,56 +3706,73 @@ def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
     base_env["GOWORK"] = "off"
     if state.config["module_cache"]:
         base_env["GOMODCACHE"] = state.config["module_cache"]
-    # Dry-run is a projection only; it records helper selection and commands by host.
-    try:
-        dry_completed = subprocess.run(
-            [
-                "make",
-                "-C",
-                str(state.snapshot_root / "apps" / "backend"),
-                f"BUILD_DIR={output_dir}",
-                "BUILD_TIME=2026-01-01T00:00:00Z",
-                f"VERSION={fixed_version}",
-                f"COMMIT={fixed_commit}",
-                "-n",
-                "build-dev",
-            ],
-            cwd=state.snapshot_root / "apps" / "backend",
-            env=base_env,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=60,
-        )
-        dry_log = state.log_path(trial_id, "dry-run.stdout")
-        dry_log.write_text(dry_completed.stdout, encoding="utf-8")
-        (state.log_path(trial_id, "dry-run.stderr")).write_text(
-            dry_completed.stderr, encoding="utf-8"
-        )
-        result["dry_run"] = {
-            "status": "projection" if dry_completed.returncode == 0 else "failed",
-            "exit_code": dry_completed.returncode,
-            "projection": True,
-            "commands": _parse_make_commands(dry_completed.stdout),
-            "gaps": [] if dry_completed.returncode == 0 else ["make -n build-dev failed"],
-        }
-        if dry_completed.returncode != 0:
-            result["gaps"].append("build-dev dry-run projection is unavailable")
-    except (OSError, subprocess.TimeoutExpired) as error:
-        result["dry_run"] = {
-            "status": "failed",
-            "projection": True,
-            "commands": [],
-            "gaps": [f"make -n build-dev failed: {type(error).__name__}"],
-        }
-        result["gaps"].append("build-dev dry-run projection is unavailable")
     flags = effective_flags(state.config, state.observer_path, instrumented=True)
-    timestamps = ["2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z"]
-    build_traces: list[dict[str, Any]] = []
-    output_digests: list[dict[str, dict[str, Any]]] = []
+    build_specs = [
+        ("cold", "2026-01-01T00:00:00Z"),
+        ("warm_same_timestamp", "2026-01-01T00:00:00Z"),
+        ("changed_timestamp", "2026-01-01T00:00:01Z"),
+    ]
     try:
-        for index, timestamp in enumerate(timestamps, start=1):
-            check_resource_limits(state, f"development timestamp build {index}")
+        check_quiet_boundary(state, "development dry run")
+        # Dry-run is a projection only; it records helper selection and commands by host.
+        try:
+            dry_completed = subprocess.run(
+                [
+                    "make",
+                    "-C",
+                    str(state.snapshot_root / "apps" / "backend"),
+                    f"BUILD_DIR={output_dir}",
+                    "BUILD_TIME=2026-01-01T00:00:00Z",
+                    f"VERSION={fixed_version}",
+                    f"COMMIT={fixed_commit}",
+                    "-n",
+                    "build-dev",
+                ],
+                cwd=state.snapshot_root / "apps" / "backend",
+                env=base_env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+            dry_log = state.log_path(trial_id, "dry-run.stdout")
+            dry_log.write_text(dry_completed.stdout, encoding="utf-8")
+            (state.log_path(trial_id, "dry-run.stderr")).write_text(
+                dry_completed.stderr, encoding="utf-8"
+            )
+            dry_commands = _parse_make_commands(dry_completed.stdout)
+            result["dry_run"] = {
+                "status": "projection" if dry_completed.returncode == 0 else "failed",
+                "exit_code": dry_completed.returncode,
+                "projection": True,
+                "commands": dry_commands,
+                "gaps": [] if dry_completed.returncode == 0 else ["make -n build-dev failed"],
+            }
+            if dry_completed.returncode != 0:
+                result["gaps"].append("build-dev dry-run projection is unavailable")
+        except (OSError, subprocess.TimeoutExpired) as error:
+            dry_commands = []
+            result["dry_run"] = {
+                "status": "failed",
+                "projection": True,
+                "commands": [],
+                "gaps": [f"make -n build-dev failed: {type(error).__name__}"],
+            }
+            result["gaps"].append("build-dev dry-run projection is unavailable")
+        expected = _expected_dev_binaries(state.config, dry_commands)
+        result["expected_binaries"] = expected
+        result["native_agentctl"] = "agentctl" in [item["name"] for item in expected]
+        result["additional_linux_amd64_helper"] = any(
+            item["role"] == "additional-linux-amd64-helper" for item in expected
+        )
+        build_traces: list[dict[str, Any]] = []
+        build_outputs: list[dict[str, dict[str, Any]]] = []
+        failed = False
+        reasons: list[str] = []
+        for index, (kind, timestamp) in enumerate(build_specs, start=1):
+            if CANCEL_REQUESTED["signal"] is not None:
+                raise TrialAborted("cancelled", "signal received before development timestamp build")
+            check_quiet_boundary(state, f"development {kind} build {index}")
             trace = state.trace_path(trial_id, f"t{index}")
             try:
                 trace.unlink()
@@ -3382,8 +3810,21 @@ def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
                 inner_toolexec_present=bool(state.config["inner_toolexec"]),
                 waiter_observations=state.waiter_observations,
             )
+            observed_outputs: dict[str, dict[str, Any]] = {}
+            missing_outputs: list[str] = []
+            for item in expected:
+                path = output_dir / item["name"]
+                if path.is_file() and not path.is_symlink():
+                    observed_outputs[item["name"]] = {
+                        "sha256": sha256_file(path),
+                        "bytes": path.stat().st_size,
+                    }
+                else:
+                    observed_outputs[item["name"]] = {"sha256": None, "bytes": None, "missing": True}
+                    missing_outputs.append(item["name"])
             build_record = {
                 "index": index,
+                "kind": kind,
                 "build_time": timestamp,
                 "version": fixed_version,
                 "commit": fixed_commit,
@@ -3394,89 +3835,176 @@ def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
                 "peak_rss_kib": build["peak_rss_kib"],
                 "peak_rss_scope": build["peak_rss_scope"],
                 "stop_reason": build.get("stop_reason"),
+                "children_exited": build.get("children_exited"),
                 "attribution": attribution,
+                "trace_present": attribution.get("present"),
+                "trace_complete": attribution.get("complete"),
+                "trace_reasons": attribution.get("reasons", []),
+                "outputs": observed_outputs,
+                "missing_outputs": missing_outputs,
             }
             result["builds"].append(build_record)
-            build_traces.append(attribution)
             if build["status"] in ("stopped", "cancelled"):
                 raise TrialAborted(
                     build.get("stop_reason") or build["status"],
-                    "during build-dev timestamp comparison",
+                    f"during build-dev {kind} build {index}",
                 )
-            digests: dict[str, dict[str, Any]] = {}
-            for item in expected:
-                path = output_dir / item["name"]
-                if path.is_file():
-                    digests[item["name"]] = {
-                        "sha256": sha256_file(path),
-                        "bytes": path.stat().st_size,
-                    }
-                else:
-                    digests[item["name"]] = {"sha256": None, "bytes": None, "missing": True}
-                    result["gaps"].append(f"{item['name']} output is missing after timestamp build {index}")
-            output_digests.append(digests)
-            if build["exit_code"] != 0:
-                result["gaps"].append(f"build-dev timestamp build {index} failed")
+            if build["status"] != "ok" or build["exit_code"] != 0:
+                message = (
+                    f"build-dev {kind} build {index} failed with exit code {build['exit_code']} "
+                    f"and status {build['status']}"
+                )
+                reasons.append(message)
+                result["gaps"].append(message)
+                failed = True
                 break
+            if missing_outputs:
+                message = (
+                    f"expected outputs missing after build-dev {kind} build {index}: "
+                    + ", ".join(missing_outputs)
+                )
+                reasons.append(message)
+                result["gaps"].append(message)
+                failed = True
+                break
+            build_traces.append(attribution)
+            build_outputs.append(observed_outputs)
             state.write_partial(trial_id, result)
-        if len(output_digests) == 2 and len(build_traces) == 2:
-            second_links = build_traces[1].get("link", {}).get("outputs", [])
+        if not failed and len(build_outputs) == 3 and len(build_traces) == 3:
+            host_identity = {
+                "goos": state.config["goos"],
+                "goarch": state.config["goarch"],
+                "cgo_enabled": state.config["cgo_enabled"],
+            }
+            for build_index, attribution in enumerate(build_traces, start=1):
+                if not attribution.get("present") or not attribution.get("complete"):
+                    message = (
+                        f"development timestamp build {build_index} observer trace is missing or incomplete: "
+                        + "; ".join(attribution.get("reasons", []))
+                    )
+                    reasons.append(message)
+                    result["gaps"].append(message)
+                    failed = True
             for item in expected:
                 name = item["name"]
-                before = output_digests[0].get(name, {})
-                after = output_digests[1].get(name, {})
-                matches = [
-                    entry
-                    for entry in second_links
-                    if entry.get("output") == name
-                ]
-                if not matches:
-                    matches = [
-                        entry
-                        for entry in second_links
-                        if str(entry.get("import_path") or "").rsplit("/", 1)[-1] == name
-                    ]
-                link_info = matches[0] if len(matches) == 1 else None
+                cold = build_outputs[0].get(name, {})
+                warm = build_outputs[1].get(name, {})
+                changed = build_outputs[2].get(name, {})
+                warm_links = build_traces[1].get("link", {}).get("outputs", [])
+                changed_links = build_traces[2].get("link", {}).get("outputs", [])
+                warm_match = _match_dev_link(
+                    name,
+                    item["target_identity"],
+                    warm_links,
+                    host_identity,
+                    trace_present=bool(build_traces[1].get("present")),
+                    trace_complete=bool(build_traces[1].get("complete")),
+                    trace_reasons=build_traces[1].get("reasons", []),
+                    import_name=item.get("import_name"),
+                )
+                changed_match = _match_dev_link(
+                    name,
+                    item["target_identity"],
+                    changed_links,
+                    host_identity,
+                    trace_present=bool(build_traces[2].get("present")),
+                    trace_complete=bool(build_traces[2].get("complete")),
+                    trace_reasons=build_traces[2].get("reasons", []),
+                    import_name=item.get("import_name"),
+                )
+                if warm_match["status"] == "unknown" or changed_match["status"] == "unknown":
+                    message = (
+                        f"{name} link status is unknown: "
+                        f"warm={warm_match['reason']}; changed={changed_match['reason']}"
+                    )
+                    reasons.append(message)
+                    result["gaps"].append(message)
+                    failed = True
+                warm_interval = (
+                    sum(float(entry.get("interval_seconds") or 0.0) for entry in warm_match["matches"])
+                    if warm_match["status"] == "executed"
+                    else None
+                )
+                changed_interval = (
+                    sum(float(entry.get("interval_seconds") or 0.0) for entry in changed_match["matches"])
+                    if changed_match["status"] == "executed"
+                    else None
+                )
                 result["binaries"].append(
                     {
                         "name": name,
                         "role": item["role"],
                         "target": item["target"],
-                        "before_sha256": before.get("sha256"),
-                        "after_sha256": after.get("sha256"),
-                        "before_bytes": before.get("bytes"),
-                        "after_bytes": after.get("bytes"),
+                        "target_identity": item["target_identity"],
+                        "cold_sha256": cold.get("sha256"),
+                        "warm_same_timestamp_sha256": warm.get("sha256"),
+                        "changed_timestamp_sha256": changed.get("sha256"),
+                        "before_sha256": cold.get("sha256"),
+                        "after_sha256": changed.get("sha256"),
+                        "warm_same_timestamp_digest_changed": (
+                            cold.get("sha256") is not None
+                            and warm.get("sha256") is not None
+                            and cold.get("sha256") != warm.get("sha256")
+                        ),
+                        "changed_timestamp_digest_changed": (
+                            warm.get("sha256") is not None
+                            and changed.get("sha256") is not None
+                            and warm.get("sha256") != changed.get("sha256")
+                        ),
                         "digest_changed": (
-                            before.get("sha256") is not None
-                            and after.get("sha256") is not None
-                            and before.get("sha256") != after.get("sha256")
+                            warm.get("sha256") is not None
+                            and changed.get("sha256") is not None
+                            and warm.get("sha256") != changed.get("sha256")
                         ),
-                        "link_executed_on_changed_timestamp": bool(matches),
-                        "link_match_ambiguous": len(matches) > 1,
-                        "link_interval_seconds": (
-                            sum(float(entry.get("interval_seconds") or 0.0) for entry in matches)
-                            if matches
+                        "warm_same_timestamp_link_status": warm_match["status"],
+                        "warm_same_timestamp_link_reason": warm_match["reason"],
+                        "warm_same_timestamp_link_interval_seconds": warm_interval,
+                        "changed_timestamp_link_status": changed_match["status"],
+                        "changed_timestamp_link_reason": changed_match["reason"],
+                        "link_executed_on_changed_timestamp": (
+                            True
+                            if changed_match["status"] == "executed"
+                            else False
+                            if changed_match["status"] == "not_executed"
                             else None
                         ),
-                        "link_work_seconds": (
-                            sum(float(entry.get("work_seconds") or 0.0) for entry in matches)
-                            if matches
-                            else None
-                        ),
+                        "link_status": changed_match["status"],
+                        "link_unknown_reason": changed_match["reason"],
+                        "link_match_ambiguous": changed_match["status"] == "unknown",
+                        "link_interval_seconds": changed_interval,
+                        "link_work_seconds": changed_interval,
                     }
                 )
-            result["status"] = "pass"
+            result["comparison"] = {
+                "warm_same_timestamp": {
+                    "before_build_index": 1,
+                    "after_build_index": 2,
+                    "build_time_changed": False,
+                },
+                "changed_timestamp": {
+                    "before_build_index": 2,
+                    "after_build_index": 3,
+                    "build_time_changed": True,
+                },
+            }
         else:
-            result["status"] = "failed"
-            result["reasons"] = ["both timestamp builds did not complete"]
+            if not reasons:
+                reasons.append("development timestamp builds did not complete")
+            failed = True
+        result["reasons"] = reasons
+        result["status"] = "failed" if failed else "pass"
     except TrialAborted as error:
         result["status"] = "aborted"
         result["stop_reason"] = error.reason
         result["detail"] = error.detail
         _abort_trial(state, trial_id, error.reason, error.detail)
         _record_trial(state, result)
-        cleanup_trial_dir(trial_dir)
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
         raise
+    finally:
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
     result["finished_at"] = utc_now()
     activity_end = _activity_snapshot()
     result["activity"]["end"] = activity_end
@@ -3486,9 +4014,7 @@ def run_dev_timestamp_trial(state: RunState) -> dict[str, Any]:
         result["contamination_reasons"] = contamination_reasons
         result["gaps"].extend("contaminated trial: " + reason for reason in contamination_reasons)
     _record_trial(state, result)
-    cleanup_trial_dir(trial_dir)
     return result
-
 
 def _host_reverse_closure(
     packages: Sequence[dict[str, Any]], paths: Sequence[str], root: Path
@@ -3681,11 +4207,13 @@ def collect_consumer_inventory(
                 else ["full linux+windows reverse graph unavailable; host-only or unknown results are labelled"]
             ),
         }
-        cleanup_trial_dir(trial_dir)
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
         return inventory_result
     except TrialAborted as error:
         _abort_trial(state, trial_id, error.reason, error.detail)
-        cleanup_trial_dir(trial_dir)
+        if not state.uncertain_children:
+            cleanup_trial_dir(trial_dir)
         raise
 
 
@@ -4227,6 +4755,9 @@ def summarize_package_trials(
                 "instrumented": condition.get("instrumented", trial.get("instrumented", True)),
                 "status": condition.get("status"),
                 "selector": condition.get("selector"),
+                "tags": condition.get("tags"),
+                "inherited_tags": condition.get("inherited_tags", []),
+                "race": condition.get("race"),
                 "build_seconds": build.get("elapsed_seconds"),
                 "build_exit_code": build.get("exit_code"),
                 "test_seconds": test_run.get("elapsed_seconds"),
@@ -4236,6 +4767,16 @@ def summarize_package_trials(
                 "compile_work_seconds": compile_info.get("work_seconds"),
                 "compile_invocations": compile_info.get("invocations"),
                 "compile_variants": compile_info.get("variants", []),
+                "observed_compile_variant_count": condition.get(
+                    "observed_compile_variant_count", len(compile_info.get("variants", []))
+                ),
+                "observed_target_variants": condition.get("observed_target_variants", []),
+                "observed_link_outputs": condition.get(
+                    "observed_link_outputs", link_info.get("outputs", [])
+                ),
+                "edit_invalidation": condition.get("edit_invalidation"),
+                "prebuild_output_exists": condition.get("prebuild_output_exists"),
+                "output_removed_before_build": condition.get("output_removed_before_build"),
                 "link_interval_seconds": link_info.get("interval_seconds"),
                 "link_work_seconds": link_info.get("work_seconds"),
                 "link_invocations": link_info.get("invocations"),
@@ -4245,6 +4786,8 @@ def summarize_package_trials(
                 "trace_present": attribution.get("present"),
                 "trace_complete": attribution.get("complete"),
                 "trace_reasons": attribution.get("reasons", []),
+                "activity_start": (trial.get("activity") or {}).get("start"),
+                "activity_end": (trial.get("activity") or {}).get("end"),
                 "peak_rss_kib": build.get("peak_rss_kib"),
                 "peak_rss_scope": build.get("peak_rss_scope"),
                 "cache_before_bytes": (condition.get("cache") or {}).get("before", {}).get("bytes"),
@@ -4358,6 +4901,8 @@ def summarize_fixture_trials(trials: Sequence[dict[str, Any]]) -> dict[str, Any]
                     "status": condition.get("status"),
                     "recipe": condition.get("recipe"),
                     "recipe_branch": condition.get("recipe_branch"),
+                    "prebuild_output_exists": condition.get("prebuild_output_exists"),
+                    "output_removed_before_build": condition.get("output_removed_before_build"),
                     "expected_test": trial.get("expected_test"),
                     "listed_fixture": condition.get("listed_fixture"),
                     "listed_tests_count": len(condition.get("listed_tests", [])),
@@ -4374,6 +4919,8 @@ def summarize_fixture_trials(trials: Sequence[dict[str, Any]]) -> dict[str, Any]
                     "output_bytes": (condition.get("output") or {}).get("bytes"),
                     "cache_state": (condition.get("cache") or {}).get("state"),
                     "cache_after_bytes": (condition.get("cache") or {}).get("after", {}).get("bytes"),
+                    "activity_start": (trial.get("activity") or {}).get("start"),
+                    "activity_end": (trial.get("activity") or {}).get("end"),
                     "contaminated": bool(condition.get("contaminated")),
                     "gaps": condition.get("gaps", []),
                     "reasons": condition.get("reasons", []),
@@ -4416,6 +4963,9 @@ def summarize_dev_trial(trial: dict[str, Any] | None) -> dict[str, Any]:
         "dry_run": trial.get("dry_run"),
         "builds": trial.get("builds", []),
         "binaries": trial.get("binaries", []),
+        "comparison": trial.get("comparison", {}),
+        "contaminated": trial.get("contaminated"),
+        "contamination_reasons": trial.get("contamination_reasons", []),
         "gaps": trial.get("gaps", []),
         "reasons": trial.get("reasons", []),
     }
@@ -4492,14 +5042,36 @@ def build_ranking(report_data: dict[str, Any]) -> list[dict[str, Any]]:
         return None
 
     dev_binaries = dev_summary.get("binaries", [])
-    relinked = [item for item in dev_binaries if item.get("link_executed_on_changed_timestamp")]
-    digest_changed = [item for item in dev_binaries if item.get("digest_changed")]
-    link_work_total = sum(
-        float(item.get("link_work_seconds") or 0.0) for item in dev_binaries
-    )
+    dev_passed = dev_summary.get("status") == "pass"
+    relinked = [
+        item
+        for item in dev_binaries
+        if item.get("changed_timestamp_link_status", item.get("link_status")) == "executed"
+    ]
+    link_unknown = [
+        item
+        for item in dev_binaries
+        if item.get("changed_timestamp_link_status", item.get("link_status")) == "unknown"
+    ]
+    warm_unchanged_digest = [
+        item for item in dev_binaries if item.get("warm_same_timestamp_digest_changed") is False
+    ]
+    warm_not_relinked = [
+        item
+        for item in dev_binaries
+        if item.get("warm_same_timestamp_link_status") == "not_executed"
+    ]
+    digest_changed = [item for item in dev_binaries if item.get("changed_timestamp_digest_changed")]
+    link_work_values = [
+        float(item.get("link_work_seconds"))
+        for item in dev_binaries
+        if item.get("link_work_seconds") is not None
+    ]
+    link_work_total = sum(link_work_values) if len(link_work_values) == len(dev_binaries) and dev_binaries else None
     dev_contaminated = bool(
         "contaminated" in str(dev_summary.get("gaps", []))
         or any("contaminated" in str(gap) for gap in dev_summary.get("gaps", []))
+        or dev_summary.get("contaminated")
     )
     dry_commands = (dev_summary.get("dry_run") or {}).get("commands", [])
     fixture_rows = fixture_summary.get("rows", [])
@@ -4550,17 +5122,27 @@ def build_ranking(report_data: dict[str, Any]) -> list[dict[str, Any]]:
             "id": "B2",
             "priority": "P0",
             "name": "incremental development builds",
-            "observed_evidence": [
-                f"{len(relinked)}/{len(dev_binaries)} development binaries executed a link on a changed BUILD_TIME alone"
-                if dev_binaries
-                else "development timestamp binary observations unavailable (gap)",
-                f"{len(digest_changed)}/{len(dev_binaries)} output digests changed; summed observed link work {link_work_total:.3f}s"
-                if dev_binaries
-                else "development output digest comparison unavailable (gap)",
-                f"dry-run build-dev projection lists {len(dry_commands)} go build commands; native agentctl and additional linux/amd64 helper roles recorded separately"
-                if dry_commands
-                else "build-dev dry-run helper inventory unavailable (gap)",
-            ] + (["development timestamp trial is contaminated by sibling host load; treat timing as descriptive"] if dev_contaminated else []),
+            "observed_evidence": (
+                [
+                    f"{len(warm_not_relinked)}/{len(dev_binaries)} development binaries skipped linking on a warm same-timestamp repeat; "
+                    f"{len(warm_unchanged_digest)}/{len(dev_binaries)} warm repeat digests unchanged",
+                    f"{len(relinked)}/{len(dev_binaries)} development binaries executed a link on a changed BUILD_TIME alone"
+                    if not link_unknown
+                    else f"changed-timestamp link observation unknown for {len(link_unknown)}/{len(dev_binaries)} binaries",
+                    (
+                        f"{len(digest_changed)}/{len(dev_binaries)} output digests changed; summed observed link work {link_work_total:.3f}s"
+                        if link_work_total is not None
+                        else f"{len(digest_changed)}/{len(dev_binaries)} output digests changed; link work unknown with reasons"
+                    ),
+                    f"dry-run build-dev projection lists {len(dry_commands)} go build commands; native agentctl and additional linux/amd64 helper roles recorded separately"
+                    if dry_commands
+                    else "build-dev dry-run helper inventory unavailable (gap)",
+                ]
+                if dev_passed and dev_binaries
+                else [
+                    "development timestamp trial failed or produced unknown observations; no link claim published"
+                ]
+            ) + (["development timestamp trial is contaminated by sibling host load; treat timing as descriptive"] if dev_contaminated else []),
             "evidence_refs": ["dev_timestamp"],
             "assumptions": [
                 "the measured host relink behavior represents development build usage",
@@ -4569,8 +5151,11 @@ def build_ranking(report_data: dict[str, Any]) -> list[dict[str, Any]]:
             "projections": [
                 "Projected (not measured): avoiding relinks for unchanged binaries could reduce repeated build-dev time; fleet savings are not claimed."
             ],
-            "gaps": list(dev_summary.get("gaps", []))
-            or (["single timestamp pair on one host"] if dev_binaries else ["no development timestamp measurement"]),
+            "gaps": (
+                list(dev_summary.get("gaps", []))
+                or list(dev_summary.get("reasons", []))
+                or (["single timestamp pair on one host"] if dev_binaries else ["no development timestamp measurement"])
+            ),
             "next_experiment": (
                 "Repeat matched same-timestamp and changed-timestamp build-dev runs on a quiet host, "
                 "vary host OS/arch, and record link count plus wall time per binary."
@@ -4593,9 +5178,10 @@ def build_ranking(report_data: dict[str, Any]) -> list[dict[str, Any]]:
                     f"send-now={send_now_cold.get('listed_fixture') if send_now_cold else None}"
                 ),
                 (
-                    f"send-now recipe branch observed as {send_now_cold.get('recipe_branch')}"
+                    f"send-now recipe branch observed as {send_now_cold.get('recipe_branch')}; "
+                    f"delivery recipe branch observed as {delivery_cold.get('recipe_branch') if delivery_cold else None}"
                     if send_now_cold
-                    else "send-now recipe branch not observed (gap)"
+                    else "fixture recipe branches not observed (gap)"
                 ),
             ] + (["fixture trials are contaminated by sibling host load; cold/warm timings are descriptive"] if fixture_contaminated else []),
             "evidence_refs": ["fixture_trials"],
@@ -4721,7 +5307,7 @@ def render_baseline_markdown(report: dict[str, Any]) -> str:
     )
     lines.append(
         f"- Go: {env.get('go_version')} {env.get('goos')}/{env.get('goarch')} CGO={env.get('cgo_enabled')}; "
-        f"tags={env.get('tags')} race={env.get('race')} parallelism={env.get('parallelism')}"
+        f"tags={env.get('tags')} inherited_tags={env.get('inherited_tags', [])} race={env.get('race')} parallelism={env.get('parallelism')}"
     )
     lines.append(
         f"- Effective flags (sanitized): `{' '.join(env.get('effective_flags_sanitized', []))}`"
@@ -4792,8 +5378,44 @@ def render_baseline_markdown(report: dict[str, Any]) -> str:
         "Unresolved wrapper wait inside observer tool intervals is flagged."
     )
     lines.append(
-        "- Rebuilt packages are listed by observed compile variant; cache misses inferred from differing inputs are separate; consumers outside the measured command have unknown rebuild status."
+        "- Report JSON records observed compile variants; the baseline lists variant counts, target/edit invalidations and comment-only edit scope separately from potential reverse consumers. Consumers outside the measured command have unknown rebuild status."
     )
+    lines.append("")
+    lines.append("### Package condition detail")
+    lines.append("")
+    lines.append("| Package | Condition | Selector | Tags/race | Flags | Cache before→after (state) | Activity peers/load start→end | Target observed variants | Edit scope / observed rebuilds | Reasons/gaps |")
+    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    for row in package_summary.get("observations", []):
+        if not row.get("instrumented"):
+            continue
+        activity_start = row.get("activity_start") or {}
+        activity_end = row.get("activity_end") or {}
+        target_variants = ",".join(
+            f"{item.get('import_path')}:{item.get('variant')}"
+            for item in (row.get("observed_target_variants") or [])
+        ) or "none"
+        edit = row.get("edit") or {}
+        invalidation = row.get("edit_invalidation") or {}
+        if edit or invalidation:
+            rebuilds = ",".join(
+                f"{item.get('import_path')}:{item.get('variant')}"
+                for item in (invalidation.get("observed_rebuilds_after_edit") or [])
+            ) or "none"
+            edit_label = f"{edit.get('scope') or invalidation.get('scope')}; observed_rebuilds={rebuilds}; comment_only={edit.get('comment_only', invalidation.get('comment_only'))}"
+        else:
+            edit_label = "none"
+        reasons = "; ".join(
+            [str(item) for item in row.get("reasons", [])]
+            + [str(item) for item in row.get("gaps", [])]
+        ) or "none"
+        flags_label = " ".join(row.get("flags_sanitized") or [])
+        lines.append(
+            f"| {row.get('package_id')} | {row.get('condition')} | {row.get('selector')} | "
+            f"tags={row.get('tags')} inherited={row.get('inherited_tags', [])} race={row.get('race')} | "
+            f"`{flags_label}` | {row.get('cache_before_bytes')}→{row.get('cache_after_bytes')} ({row.get('cache_state')}) | "
+            f"{activity_start.get('peer_build_count')}/{activity_start.get('loadavg')}→"
+            f"{activity_end.get('peer_build_count')}/{activity_end.get('loadavg')} | {target_variants} | {edit_label} | {reasons} |"
+        )
     control = report.get("overhead_control", {})
     lines.append("")
     lines.append("### Instrumentation overhead control")
@@ -4816,7 +5438,7 @@ def render_baseline_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     fixture_summary = report.get("fixture_summary", {})
     lines.append(
-        "Delivery builds the lifecycle package tests; send-now selects production files, the leak guard and fixture on Unix and the package on native Windows. "
+        "Delivery builds the full lifecycle package tests; send-now selects production files, the leak guard and fixture on Unix and the package on native Windows. "
         "Each fixture used an independent cold then warm private cache and the binary was checked with `-test.list`."
     )
     lines.append("")
@@ -4850,19 +5472,42 @@ def render_baseline_markdown(report: dict[str, Any]) -> str:
             )
     lines.append("")
     lines.append(
-        "Timestamp control: repeated `build-dev` builds held revision, version, output directory and cache constant while only BUILD_TIME changed."
+        "Timestamp control: three `build-dev` builds held revision, version, output directory and cache constant: cold timestamp A, warm same-timestamp A repeat, then changed timestamp B. "
+        "Link observations with missing or ambiguous target identity are reported as unknown, never as zero."
     )
+    if dev_summary.get("builds"):
+        lines.append("")
+        lines.append("| Build | Kind | BUILD_TIME | Exit | Status | Trace present/complete |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for row in dev_summary["builds"]:
+            lines.append(
+                f"| {row.get('index')} | {row.get('kind')} | {row.get('build_time')} | {row.get('exit_code')} | "
+                f"{row.get('status')} | {row.get('trace_present')}/{row.get('trace_complete')} |"
+            )
     if dev_summary.get("binaries"):
         lines.append("")
-        lines.append("| Binary | Role | Link executed on changed timestamp | Digest changed | Before SHA-256 | After SHA-256 | Link interval s |")
-        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        lines.append("| Binary | Role / target identity | Warm repeat link / digest changed | Changed timestamp link / digest changed | Link interval s | Reasons |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
         for row in dev_summary["binaries"]:
+            reasons = "; ".join(
+                str(item)
+                for item in (
+                    [row.get("warm_same_timestamp_link_reason"), row.get("changed_timestamp_link_reason")]
+                )
+                if item
+            ) or "none"
             lines.append(
-                f"| {row.get('name')} | {row.get('role')} | {row.get('link_executed_on_changed_timestamp')} | "
-                f"{row.get('digest_changed')} | {row.get('before_sha256')} | {row.get('after_sha256')} | {row.get('link_interval_seconds')} |"
+                f"| {row.get('name')} | {row.get('role')} {row.get('target_identity')} | "
+                f"{row.get('warm_same_timestamp_link_status')} / {row.get('warm_same_timestamp_digest_changed')} | "
+                f"{row.get('changed_timestamp_link_status')} / {row.get('changed_timestamp_digest_changed')} | "
+                f"{row.get('link_interval_seconds')} | {reasons} |"
             )
     else:
         lines.append("Timestamp binary observations unavailable: " + "; ".join(dev_summary.get("gaps", [])))
+    if dev_summary.get("status") != "pass":
+        lines.append("")
+        lines.append("Development timestamp trial status: " + str(dev_summary.get("status")))
+        lines.append("Reasons: " + "; ".join(dev_summary.get("reasons", []) or dev_summary.get("gaps", [])))
     lines.append("")
     lines.append("## CI attempts, cache and queue evidence")
     lines.append("")
@@ -4978,12 +5623,25 @@ def render_baseline_markdown(report: dict[str, Any]) -> str:
         lines.append("")
     lines.append("## Isolation, integrity and cleanup")
     lines.append("")
-    lines.append(f"- Original checkout before/after unchanged: {report.get('integrity', {}).get('original_unchanged')}")
-    lines.append(f"- Sentinel hashes unchanged: {report.get('integrity', {}).get('sentinels_unchanged')}")
-    lines.append(f"- Shared cache root unchanged: {report.get('integrity', {}).get('shared_cache_unchanged')}")
+    integrity = report.get("integrity", {})
+    lines.append(f"- Original checkout before/after unchanged: {integrity.get('original_unchanged')}")
+    lines.append(f"- Repository root unchanged / matches requested root: {integrity.get('root_unchanged')} / {integrity.get('root_matches_requested')}")
+    lines.append(
+        f"- Sentinel hashes unchanged: {integrity.get('sentinels_unchanged')} "
+        f"(configured={integrity.get('sentinels_configured', len(integrity.get('sentinels_before', [])))}; None means unknown/unavailable)"
+    )
+    lines.append(
+        f"- Shared cache root unchanged (independent root stat): {integrity.get('shared_cache_root_unchanged')}; "
+        f"shared cache preservation proven by sentinels: {integrity.get('shared_cache_unchanged')}; "
+        f"private cache isolated: {integrity.get('shared_cache_private_isolated')}"
+    )
     cleanup = report.get("cleanup", {})
     lines.append(
         f"- Owned scratch cleanup: removed={cleanup.get('removed')}, retained_for_manual_inspection={cleanup.get('retained_for_manual_inspection')}, reason={cleanup.get('reason')}"
+    )
+    publication = report.get("output_publication") or {}
+    lines.append(
+        f"- Output publication: written={publication.get('written')}, replaced_existing={publication.get('replaced_existing')}, reason={publication.get('reason')}"
     )
     lines.append(
         "- Snapshot excluded live checkout edits, verified required generated inputs, rejected escaping links and preserved local module replacements."
@@ -5019,8 +5677,9 @@ def _shared_cache_state(config: dict[str, Any]) -> dict[str, Any]:
         info = os.stat(path)
         return {
             "exists": True,
-            "mtime_ns": info.st_mtime_ns,
+            "dev": info.st_dev,
             "inode": info.st_ino,
+            "mtime_ns": info.st_mtime_ns,
             "private_cache_is_distinct": bool(
                 config.get("shared_gocache") and config.get("shared_gocache") != ""
             ),
@@ -5044,6 +5703,113 @@ def _evidence_hashes(directory: Path) -> dict[str, str]:
         except OSError:
             continue
     return hashes
+
+
+def _inspect_output_target(path: Path, overwrite: bool) -> dict[str, Any]:
+    path = Path(os.path.abspath(path))
+    if path.is_symlink():
+        raise DiagnosticsError("output path must not be a symlink")
+    parent = path.parent
+    if not parent.exists() or not parent.is_dir() or parent.resolve() != parent:
+        raise DiagnosticsError("output parent must be an existing real directory")
+    if not os.path.lexists(path):
+        return {"exists": False, "path": str(path)}
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise DiagnosticsError("output path must be a regular file")
+    if info.st_uid != os.geteuid():
+        raise DiagnosticsError("output path is not owned by the current user")
+    if info.st_nlink > 1:
+        raise DiagnosticsError("output path is a hardlink alias")
+    if not overwrite:
+        raise DiagnosticsError("output path already exists; pass --overwrite-output to replace it")
+    return {
+        "exists": True,
+        "path": str(path),
+        "sha256": sha256_file(path),
+        "size": info.st_size,
+        "mtime_ns": info.st_mtime_ns,
+        "dev": info.st_dev,
+        "ino": info.st_ino,
+        "nlink": info.st_nlink,
+    }
+
+
+def _output_target_unchanged(path: Path, initial: dict[str, Any]) -> bool:
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return not initial.get("exists")
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        return False
+    if not initial.get("exists"):
+        return False
+    return (
+        info.st_dev == initial.get("dev")
+        and info.st_ino == initial.get("ino")
+        and info.st_nlink == initial.get("nlink")
+        and info.st_size == initial.get("size")
+        and info.st_mtime_ns == initial.get("mtime_ns")
+        and sha256_file(path) == initial.get("sha256")
+    )
+
+
+def _publish_output(
+    path: Path,
+    text: str,
+    initial: dict[str, Any],
+    *,
+    overwrite: bool,
+    owned_default: bool,
+) -> dict[str, Any]:
+    path = Path(os.path.abspath(path))
+    if path.is_symlink():
+        raise DiagnosticsError("output path became a symlink")
+    parent = path.parent
+    if not parent.exists() or not parent.is_dir() or parent.resolve() != parent:
+        raise DiagnosticsError("output parent is no longer a real directory")
+    if not owned_default:
+        if initial.get("exists"):
+            if not overwrite:
+                raise DiagnosticsError("existing output was not authorized for overwrite")
+            if not _output_target_unchanged(path, initial):
+                raise DiagnosticsError("output target changed during the run; existing file preserved")
+            temp = parent / f".{path.name}.{secrets.token_hex(6)}.tmp"
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                os.write(fd, text.encode("utf-8"))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            try:
+                if not _output_target_unchanged(path, initial):
+                    raise DiagnosticsError("output target changed before replacement; existing file preserved")
+                os.replace(temp, path)
+            finally:
+                if temp.exists():
+                    try:
+                        temp.unlink()
+                    except OSError:
+                        pass
+            return {"written": True, "replaced_existing": True, "sha256": sha256_text(text)}
+        if os.path.lexists(path):
+            raise DiagnosticsError("output path appeared during the run; existing file preserved")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(fd, text.encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        return {"written": True, "replaced_existing": False, "sha256": sha256_text(text)}
+    if os.path.lexists(path):
+        raise DiagnosticsError("owned output path already exists")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return {"written": True, "replaced_existing": False, "sha256": sha256_text(text)}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -5085,7 +5851,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         type=Path,
         default=None,
-        help="sanitized baseline markdown path (defaults to docs/plans/go-build-diagnostics/baseline.md)",
+        help="sanitized baseline markdown path (defaults to an owned file inside the private run directory)",
+    )
+    parser.add_argument(
+        "--overwrite-output",
+        action="store_true",
+        help="allow explicitly replacing an existing regular --output file if it is unchanged during the run",
     )
     parser.add_argument("--json-output", type=Path, default=None, help="optional sanitized JSON report path")
     parser.add_argument(
@@ -5122,11 +5893,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DiagnosticsError as error:
         print(f"go-build-diagnostics: {error}", file=sys.stderr)
         return 2
-    output_path = args.output
-    if output_path is None:
-        output_path = repo_root / "docs" / "plans" / "go-build-diagnostics" / "baseline.md"
-    elif not output_path.is_absolute():
-        output_path = repo_root / output_path
+    explicit_output = args.output is not None
+    output_path: Path | None = None
+    output_initial_state: dict[str, Any] = {}
+    if explicit_output:
+        candidate_output = args.output
+        if candidate_output is None:
+            candidate_output = Path("")
+        if not candidate_output.is_absolute():
+            candidate_output = repo_root / candidate_output
+        output_path = Path(os.path.abspath(candidate_output))
+        try:
+            output_initial_state = _inspect_output_target(output_path, args.overwrite_output)
+        except DiagnosticsError as error:
+            print(f"go-build-diagnostics: {error}", file=sys.stderr)
+            return 2
     private_root = args.private_root
     if private_root is None:
         env_root = os.environ.get("KANDEV_GO_DIAG_PRIVATE_ROOT")
@@ -5177,6 +5958,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"go-build-diagnostics: {error}", file=sys.stderr)
         return 2
     evidence_dir = run_dir / "evidence"
+    if output_path is None:
+        output_path = evidence_dir / "baseline.md"
+        output_initial_state = {"exists": False, "path": str(output_path)}
     observer_dir = scratch_root / "observer"
     snapshot_root = scratch_root / "snapshot"
     started_at = utc_now()
@@ -5244,6 +6028,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "original_before": original_before,
             "sentinels_before": sentinel_before,
             "shared_cache_before": shared_cache_before,
+            "output_target": output_initial_state,
             "admission": admission,
             "options": {
                 "samples": args.samples,
@@ -5263,38 +6048,56 @@ def main(argv: Sequence[str] | None = None) -> int:
         dev_trial: dict[str, Any] | None = None
         fixture_trials: list[dict[str, Any]] = []
         consumer_inventory: dict[str, Any] = {}
+        stop_remaining = False
         for sample_index in range(1, args.samples + 1):
             for spec in selected_specs:
                 if CANCEL_REQUESTED["signal"] is not None:
                     raise TrialAborted("cancelled", "signal received between trials")
-                check_resource_limits(state, f"before package {spec['id']} sample {sample_index}")
-                run_package_trial(state, spec, sample_index)
+                check_quiet_boundary(state, f"before package {spec['id']} sample {sample_index}")
+                trial = run_package_trial(state, spec, sample_index)
+                if trial.get("status") != "pass":
+                    stop_remaining = True
+                    break
+            if stop_remaining:
+                break
             if CANCEL_REQUESTED["signal"] is not None:
                 raise TrialAborted("cancelled", "signal received between trials")
             control_spec = selected_specs[0]
-            check_resource_limits(state, f"before control {control_spec['id']} sample {sample_index}")
-            run_package_trial(
+            check_quiet_boundary(state, f"before control {control_spec['id']} sample {sample_index}")
+            control_trial = run_package_trial(
                 state,
                 control_spec,
                 sample_index,
                 instrumented=False,
                 conditions=("cold", "warm", "unchanged"),
             )
-        if not args.no_fixtures:
+            if control_trial.get("status") != "pass":
+                stop_remaining = True
+                break
+        if not stop_remaining and not args.no_fixtures:
             if CANCEL_REQUESTED["signal"] is not None:
                 raise TrialAborted("cancelled", "signal received before fixture trials")
+            check_quiet_boundary(state, "before fixture trials")
             fixture_trials = run_fixture_trials(state)
-        if not args.no_dev:
+            if any(item.get("status") != "pass" for item in fixture_trials):
+                stop_remaining = True
+        if not stop_remaining and not args.no_dev:
             if CANCEL_REQUESTED["signal"] is not None:
                 raise TrialAborted("cancelled", "signal received before development trials")
+            check_quiet_boundary(state, "before development trials")
             dev_trial = run_dev_timestamp_trial(state)
-        if not args.no_inventory:
+            if dev_trial.get("status") != "pass":
+                stop_remaining = True
+        if not stop_remaining and not args.no_inventory:
             if CANCEL_REQUESTED["signal"] is not None:
                 raise TrialAborted("cancelled", "signal received before inventory")
+            check_quiet_boundary(state, "before consumer inventory")
             consumer_inventory = collect_consumer_inventory(state, selected_specs)
         ci_evidence: dict[str, Any]
         if args.no_ci:
             ci_evidence = {"attempts": [], "gaps": ["CI evidence skipped by --no-ci"]}
+        elif stop_remaining and args.ci_job:
+            ci_evidence = {"attempts": [], "gaps": ["CI evidence collection skipped after trial failure"]}
         elif args.ci_evidence is not None:
             try:
                 ci_evidence = json.loads(args.ci_evidence.read_text(encoding="utf-8"))
@@ -5344,9 +6147,41 @@ def main(argv: Sequence[str] | None = None) -> int:
             and original_before["worktree_manifest_sha256"] == original_after["worktree_manifest_sha256"]
             and original_before["core_worktree"] == original_after["core_worktree"]
         )
-        sentinels_unchanged = sentinel_before == sentinel_after
+        root_unchanged = (
+            original_before["toplevel"] == original_after["toplevel"]
+            if original_before.get("toplevel") and original_after.get("toplevel")
+            else None
+        )
+        root_matches_requested = (
+            original_before.get("toplevel") == str(repo_root)
+            and original_after.get("toplevel") == str(repo_root)
+            if original_before.get("toplevel") is not None
+            and original_after.get("toplevel") is not None
+            else None
+        )
+        if not sentinel_before:
+            sentinels_unchanged = None
+        else:
+            sentinels_unchanged = sentinel_before == sentinel_after
+        shared_cache_root_unchanged = (
+            (
+                shared_cache_before.get("exists") == shared_cache_after.get("exists")
+                and shared_cache_before.get("dev") == shared_cache_after.get("dev")
+                and shared_cache_before.get("inode") == shared_cache_after.get("inode")
+                and shared_cache_before.get("mtime_ns") == shared_cache_after.get("mtime_ns")
+            )
+            if shared_cache_before.get("exists") or shared_cache_after.get("exists")
+            else None
+        )
         shared_cache_unchanged = sentinels_unchanged
-        cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
+        if state.uncertain_children:
+            cleanup_result = {
+                "removed": False,
+                "retained_for_manual_inspection": True,
+                "reason": "owned process group exit could not be confirmed",
+            }
+        else:
+            cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
         package_summary = summarize_package_trials(state.trials, selected_specs)
         fixture_summary = summarize_fixture_trials(state.trials)
         dev_summary = summarize_dev_trial(dev_trial)
@@ -5376,6 +6211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "worktree_manifest_sha256": original_before["worktree_manifest_sha256"],
                     "worktree_file_count": original_before["worktree_file_count"],
                     "core_worktree": original_before["core_worktree"],
+                    "toplevel": original_before.get("toplevel"),
                 },
                 "original_after": {
                     "head": original_after["head"],
@@ -5384,13 +6220,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "worktree_manifest_sha256": original_after["worktree_manifest_sha256"],
                     "worktree_file_count": original_after["worktree_file_count"],
                     "core_worktree": original_after["core_worktree"],
+                    "toplevel": original_after.get("toplevel"),
                 },
                 "original_unchanged": original_unchanged,
+                "root_unchanged": root_unchanged,
+                "root_matches_requested": root_matches_requested,
                 "sentinels_before": sentinel_before,
                 "sentinels_after": sentinel_after,
+                "sentinels_configured": len(sentinel_before),
                 "sentinels_unchanged": sentinels_unchanged,
                 "shared_cache_before": shared_cache_before,
                 "shared_cache_after": shared_cache_after,
+                "shared_cache_root_unchanged": shared_cache_root_unchanged,
                 "shared_cache_unchanged": shared_cache_unchanged,
                 "shared_cache_private_isolated": (
                     bool(config.get("shared_gocache"))
@@ -5402,6 +6243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 path.name
                 for path in evidence_dir.glob("partial-*.json")
             ),
+            "output_target": output_initial_state,
         }
         report["ranking"] = build_ranking(report)
         replacements = [
@@ -5409,17 +6251,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             (str(state.scratch_root), "<private-scratch>"),
             (str(state.snapshot_root), "<private-snapshot>"),
             (str(repo_root), "<repo>"),
+            (str(output_path), "<output-target>"),
             (config.get("module_cache") or "", "<module-cache>"),
             (config.get("shared_gocache") or "", "<shared-gocache>"),
         ]
         report = sanitize_structure(report, replacements)
-        report["private_evidence_sha256"] = _evidence_hashes(evidence_dir)
-        write_json_atomic_private(evidence_dir / "report.json", report)
-        if args.json_output is not None:
-            json_path = args.json_output
-            if not json_path.is_absolute():
-                json_path = repo_root / json_path
-            write_json(json_path, report)
         mandatory_failures: list[str] = []
         if package_summary.get("failed_trials") or package_summary.get("missing_conditions"):
             mandatory_failures.append("package matrix has failed or missing conditions")
@@ -5429,25 +6265,71 @@ def main(argv: Sequence[str] | None = None) -> int:
             mandatory_failures.append("development timestamp trial did not pass")
         if not original_unchanged:
             mandatory_failures.append("original checkout changed during the run")
-        if not sentinels_unchanged:
+        if root_unchanged is False:
+            mandatory_failures.append("repository root changed during the run")
+        if root_matches_requested is False:
+            mandatory_failures.append("repository root does not match the requested root")
+        if sentinels_unchanged is False:
             mandatory_failures.append("a sentinel changed during the run")
+        if shared_cache_root_unchanged is False:
+            mandatory_failures.append("shared cache root changed during the run")
+        if report["integrity"].get("shared_cache_private_isolated") is False:
+            mandatory_failures.append("private cache isolation could not be established")
+        if state.uncertain_children:
+            mandatory_failures.append("owned process group exit could not be confirmed; scratch retained")
         if not cleanup_result.get("removed") or cleanup_result.get("retained_for_manual_inspection"):
             mandatory_failures.append("owned scratch was retained for manual inspection")
         status = "pass" if not mandatory_failures else "failed"
         report["status"] = status
         report["mandatory_failures"] = mandatory_failures
+        markdown = render_baseline_markdown(report)
+        publication_result: dict[str, Any] = {"written": False, "reason": None}
+        if status == "pass":
+            pre_publish_state = original_state(repo_root)
+            if (
+                pre_publish_state["head"] != original_after["head"]
+                or pre_publish_state["status_sha256"] != original_after["status_sha256"]
+                or pre_publish_state["worktree_manifest_sha256"] != original_after["worktree_manifest_sha256"]
+                or pre_publish_state["core_worktree"] != original_after["core_worktree"]
+            ):
+                mandatory_failures.append("original checkout changed before output publication")
+                status = "failed"
+                publication_result = {
+                    "written": False,
+                    "reason": "original checkout changed before output publication",
+                }
+            else:
+                try:
+                    publication_result = _publish_output(
+                        output_path,
+                        markdown,
+                        output_initial_state,
+                        overwrite=args.overwrite_output,
+                        owned_default=not explicit_output,
+                    )
+                    publication_result["path"] = str(output_path)
+                except (DiagnosticsError, OSError) as error:
+                    publication_result = {
+                        "written": False,
+                        "reason": str(error),
+                        "path": str(output_path),
+                    }
+                    mandatory_failures.append(f"output publication failed: {error}")
+                    status = "failed"
+        report["status"] = status
+        report["mandatory_failures"] = mandatory_failures
+        report["output_publication"] = sanitize_structure(publication_result, replacements)
+        if status == "pass":
+            report["baseline_path"] = sanitize_structure(str(output_path), replacements)
+        else:
+            (evidence_dir / "failed-report.md").write_text(markdown, encoding="utf-8")
+        report["private_evidence_sha256"] = _evidence_hashes(evidence_dir)
         write_json_atomic_private(evidence_dir / "report.json", report)
         if args.json_output is not None:
             json_path = args.json_output
             if not json_path.is_absolute():
                 json_path = repo_root / json_path
             write_json(json_path, report)
-        markdown = render_baseline_markdown(report)
-        if status == "pass":
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_text(markdown, encoding="utf-8")
-        else:
-            (evidence_dir / "failed-report.md").write_text(markdown, encoding="utf-8")
         print(
             json.dumps(
                 {
@@ -5463,15 +6345,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if status == "pass" else 1
     except TrialAborted as error:
         abort = error
-        try:
-            state_marker_digest = marker_digest
-            cleanup_result = cleanup_owned_scratch(scratch_root, state_marker_digest)
-        except Exception as cleanup_error:
+        if state is not None and state.uncertain_children:
             cleanup_result = {
                 "removed": False,
                 "retained_for_manual_inspection": True,
-                "reason": f"cleanup after abort failed: {type(cleanup_error).__name__}",
+                "reason": "owned process group exit could not be confirmed after abort",
             }
+        else:
+            try:
+                cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
+            except Exception as cleanup_error:
+                cleanup_result = {
+                    "removed": False,
+                    "retained_for_manual_inspection": True,
+                    "reason": f"cleanup after abort failed: {type(cleanup_error).__name__}",
+                }
         partial_payload = {
             "run_id": run_id,
             "status": "aborted",
@@ -5504,14 +6392,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 4
     except KeyboardInterrupt:
         error = TrialAborted("cancelled", "keyboard interrupt")
-        try:
-            cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
-        except Exception as cleanup_error:
+        if state is not None and state.uncertain_children:
             cleanup_result = {
                 "removed": False,
                 "retained_for_manual_inspection": True,
-                "reason": f"cleanup after interrupt failed: {type(cleanup_error).__name__}",
+                "reason": "owned process group exit could not be confirmed after interrupt",
             }
+        else:
+            try:
+                cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
+            except Exception as cleanup_error:
+                cleanup_result = {
+                    "removed": False,
+                    "retained_for_manual_inspection": True,
+                    "reason": f"cleanup after interrupt failed: {type(cleanup_error).__name__}",
+                }
         try:
             write_json_atomic_private(
                 evidence_dir / "partial-run.json",
@@ -5540,10 +6435,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 130
     except Exception as error:
-        try:
-            cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
-        except Exception:
-            pass
+        if state is not None and state.uncertain_children:
+            cleanup_result = {
+                "removed": False,
+                "retained_for_manual_inspection": True,
+                "reason": "owned process group exit could not be confirmed after error",
+            }
+        else:
+            try:
+                cleanup_result = cleanup_owned_scratch(scratch_root, marker_digest)
+            except Exception:
+                pass
         try:
             write_json_atomic_private(
                 evidence_dir / "error.json",
