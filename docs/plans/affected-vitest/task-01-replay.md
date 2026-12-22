@@ -199,11 +199,20 @@ node .github/scripts/affected-vitest.mjs --input "${A4_INPUT:?}" --controls --ou
 git diff --check
 ```
 
+Second review blockers were reproduced and fixed: destructured parameter
+shadowing, local functions named like path helpers and leading-slash
+Vite root-relative targets are rejected conservatively unless proven bounded,
+while the bounded literal control remains proven disjoint; missing workflow or
+shard-job provenance and non-success conclusions suppress modeled jobs and
+runner savings; Git helpers clear every inherited `GIT_*` override and isolate
+global/system Git configuration. Evidence files 07 and 08 preserve the second
+red/green regression run, and 09 records the refreshed replay.
+
 ### Hashed receipts
 
 Preserved first failures and TDD red/green evidence are under
 `docs/plans/affected-vitest/evidence/`. The current receipt digest is
-`05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5` and covers all five scenarios with final verdict `pass`.
+`456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410` and covers all five scenarios with final verdict `pass`.
 
 ```json
 [
@@ -225,7 +234,7 @@ Preserved first failures and TDD red/green evidence are under
     "id": "isolated-source",
     "attempt": 2,
     "revision": "0c6ab1cb5cc + review fixes working tree",
-    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
     "observed": "Unfiltered real-tree query matched direct branch-filter and transitive repo-filter tests, excluded ansi, stayed a strict subset of 3,862 discovered modules, and the conservative union retained full fallback solely from the unchanged host importer; worker used the isolated allowlisted environment.",
     "evidence": [
       "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
@@ -256,7 +265,7 @@ Preserved first failures and TDD red/green evidence are under
     "id": "native-candidate",
     "attempt": 2,
     "revision": "0c6ab1cb5cc + review fixes working tree",
-    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
     "observed": "Draft and ready merges retained earlier transitive consumers, removed base edges, alias re-exports, literal lazy imports and all current changed test instances with exact project/path sets and hashes.",
     "evidence": [
       "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
@@ -289,7 +298,7 @@ Preserved first failures and TDD red/green evidence are under
     "id": "broad-fallback",
     "attempt": 2,
     "revision": "0c6ab1cb5cc + review fixes working tree",
-    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
     "observed": "Five single-file controls and proof-boundary fixtures passed: host hash unchanged, host sole or concurrent as expected, mutable and unbounded targets fallback full, unverifiable and dirty checkouts blocked, worker environment allowlisted, Git overrides cleared, and raw matches retained through moves/deletions.",
     "evidence": [
       "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
@@ -322,7 +331,7 @@ Preserved first failures and TDD red/green evidence are under
     "id": "seeded-misses",
     "attempt": 2,
     "revision": "0c6ab1cb5cc + review fixes working tree",
-    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
     "observed": "Repeated failures, collection failures, hook-only module failures, skipped/todo cases, excluded recoveries and inconsistent diagnostics behave distinctly; excluded recoveries block promotion on either proposal and incomplete or stale evidence remains inconclusive.",
     "evidence": [
       "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
@@ -355,7 +364,7 @@ Preserved first failures and TDD red/green evidence are under
     "id": "replay-cost",
     "attempt": 2,
     "revision": "0c6ab1cb5cc + review fixes working tree",
-    "digest": "05c65eb6b60c07424300fdc1e8ac41c3535b87e8079036fa0e28850d02fe07f5",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
     "observed": "Refreshed three matching PR replays and five synthetic controls all joined complete artifacts with no missed failures; all required full fallback and reported no meaningful reduction. One/two-job models, negative savings, unavailable timing, invalid job evidence, conclusions and blocked summary counts passed checks.",
     "evidence": [
       "docs/plans/affected-vitest/evidence/03-implementation-green.txt",
@@ -369,6 +378,97 @@ Preserved first failures and TDD red/green evidence are under
     },
     "verdict": "pass",
     "resolution": "Validated job conclusions and identities, suppressed projections and savings on invalid timing, and counted blocked samples in host-unassessed and meaningful-unknown totals; refreshed the offline replay and summary."
+  },
+  {
+    "id": "isolated-source",
+    "attempt": 3,
+    "revision": "2430bd3d8fa + second review fixes working tree",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
+    "observed": "Unfiltered real-tree query still matched direct branch-filter and transitive repo-filter tests, excluded ansi, stayed a strict subset of 3,862 discovered modules, and retained conservative fallback solely from the unchanged host importer; worker isolation and full tests passed.",
+    "resolution": "Preserved the bounded literal control and reran the unfiltered isolated-source query under the allowlisted worker environment.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "native-candidate",
+    "attempt": 3,
+    "revision": "2430bd3d8fa + second review fixes working tree",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
+    "observed": "Draft and ready multi-project merges retained earlier consumers, removed base edges, aliases, literal lazy imports and changed test instances with exact identities and hashes after conservative ambiguity changes.",
+    "resolution": "Reran the multi-project draft/ready replay checks after tightening dynamic-import proof rules.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "broad-fallback",
+    "attempt": 3,
+    "revision": "2430bd3d8fa + second review fixes working tree",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
+    "observed": "Broad fallback now rejects mutable, shadowed destructured, local-call and leading-slash unsupported dynamic targets, keeps bounded literal targets proven disjoint, rejects unverifiable/dirty checkouts, isolates worker env, clears all GIT_* overrides and preserves raw matches.",
+    "resolution": "Required immutable imported path helpers, rejected destructured/shadowed/local/root-relative unsupported targets conservatively, cleared all GIT_* overrides with isolated Git config, and added red/green regressions.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/07-review2-red.txt",
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/07-review2-red.txt": "ba7b606ea3a44eae7bef63543512ae8d87a252a9ddc4a1befb1edba2ec99da8b",
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "seeded-misses",
+    "attempt": 3,
+    "revision": "2430bd3d8fa + second review fixes working tree",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
+    "observed": "Repeated failures, hook-only module failures, excluded recoveries, inconsistent retry/flaky diagnostics and incomplete shard evidence remain distinct; excluded recoveries block promotion and partial evidence remains inconclusive.",
+    "resolution": "Reran seeded-miss and recovery regressions with the final proof and evidence rules.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replay-cost",
+    "attempt": 3,
+    "revision": "2430bd3d8fa + second review fixes working tree",
+    "digest": "456bf6287a00880e0d80c1e0a8f9368d1c540fea1d774f5d00f11c7a7e1e4410",
+    "observed": "Missing or mismatched workflow/shard provenance and non-success conclusions now suppress modeled jobs and runner savings. Refreshed replay: 3 PR samples complete with no missed failures, 5 controls full fallback, host sole 3/concurrent 2, no meaningful reduction.",
+    "resolution": "Required positive workflow/job provenance and success conclusions, blocked projections when absent, and refreshed the real replay summary.",
+    "evidence": [
+      "docs/plans/affected-vitest/evidence/07-review2-red.txt",
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt",
+      "docs/plans/affected-vitest/evidence/09-review2-replay-summary.txt"
+    ],
+    "sha256": {
+      "docs/plans/affected-vitest/evidence/07-review2-red.txt": "ba7b606ea3a44eae7bef63543512ae8d87a252a9ddc4a1befb1edba2ec99da8b",
+      "docs/plans/affected-vitest/evidence/08-review2-green.txt": "b13e2bb4e8b12dbc059e93c1e7c4d26f1baeaba2f059203284862f031ba8d1c9",
+      "docs/plans/affected-vitest/evidence/04-workflow-contract.txt": "d5b7036bbe23fe70d9478fd0fdcfe83ae4a268ef56cfc06a95c1c08d0049033a",
+      "docs/plans/affected-vitest/evidence/09-review2-replay-summary.txt": "7d466ce5812666d6f6f7ef040d9c5d46fb6879131b99718d6362ff1373558fd4"
+    },
+    "verdict": "pass"
   }
 ]
 ```

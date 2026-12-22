@@ -189,24 +189,14 @@ function sortedOutcomeKeys(identity, tests) {
   return tests.map((testCase) => outcomeKey(identity, testCase.fullName, testCase.status)).sort();
 }
 
-const GIT_OVERRIDE_ENV_KEYS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_COMMON_DIR",
-  "GIT_NAMESPACE",
-  "GIT_CEILING_DIRECTORIES",
-  "GIT_PREFIX",
-  "GIT_REPLACE_REF_BASE",
-  "GIT_SHALLOW_FILE",
-  "GIT_GRAFT_FILE",
-];
-
 function cleanGitEnvironment(baseEnv = process.env) {
-  const env = { ...baseEnv, GIT_TERMINAL_PROMPT: "0" };
-  for (const key of GIT_OVERRIDE_ENV_KEYS) delete env[key];
+  const env = { ...baseEnv };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("GIT_")) delete env[key];
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_NOSYSTEM = "1";
   return env;
 }
 
@@ -1132,27 +1122,87 @@ export function buildWebGraph({
   };
 }
 
+function collectBindingNames(ts, nameNode, output) {
+  if (!nameNode) return;
+  if (ts.isIdentifier(nameNode)) {
+    output.add(nameNode.text);
+  } else if (ts.isObjectBindingPattern(nameNode) || ts.isArrayBindingPattern(nameNode)) {
+    for (const element of nameNode.elements) {
+      if (ts.isBindingElement(element)) collectBindingNames(ts, element.name, output);
+    }
+  }
+}
+
+function collectsAssignmentNames(ts, node, output) {
+  if (ts.isIdentifier(node)) {
+    output.add(node.text);
+  } else if (ts.isObjectLiteralExpression(node)) {
+    for (const property of node.properties) {
+      if (ts.isShorthandPropertyAssignment(property)) output.add(property.name.text);
+      else if (ts.isPropertyAssignment(property)) collectsAssignmentNames(ts, property.initializer, output);
+      else if (ts.isSpreadAssignment(property)) collectsAssignmentNames(ts, property.expression, output);
+    }
+  } else if (ts.isArrayLiteralExpression(node)) {
+    for (const element of node.elements) collectsAssignmentNames(ts, element, output);
+  } else if (ts.isParenthesizedExpression(node)) {
+    collectsAssignmentNames(ts, node.expression, output);
+  }
+}
+
 function collectVariableInitializers(ts, sourceFile) {
   const initializers = new Map();
   const assignedNames = new Set();
+  const importBindings = new Map();
+  const addDeclaration = (name, entry) => {
+    const list = initializers.get(name) ?? [];
+    list.push(entry);
+    initializers.set(name, list);
+  };
   const visit = (node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
-      const list = initializers.get(node.name.text) ?? [];
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.importClause) {
+      const moduleName = node.moduleSpecifier.text;
+      const clause = node.importClause;
+      if (!clause.isTypeOnly) {
+        if (clause.name) importBindings.set(clause.name.text, { module: moduleName, kind: "default", imported: "default" });
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            importBindings.set(clause.namedBindings.name.text, { module: moduleName, kind: "namespace", imported: "*" });
+          } else {
+            for (const element of clause.namedBindings.elements) {
+              if (element.isTypeOnly) continue;
+              importBindings.set(element.name.text, {
+                module: moduleName,
+                kind: "named",
+                imported: element.propertyName?.text ?? element.name.text,
+              });
+            }
+          }
+        }
+      }
+    } else if (ts.isVariableDeclaration(node)) {
       const mutable = !ts.isVariableDeclarationList(node.parent) ||
         (node.parent.flags & ts.NodeFlags.Const) === 0;
-      list.push({ initializer: node.initializer ?? null, mutable });
-      initializers.set(node.name.text, list);
-    } else if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
-      const list = initializers.get(node.name.text) ?? [];
-      list.push({ parameter: true });
-      initializers.set(node.name.text, list);
+      if (ts.isIdentifier(node.name)) {
+        addDeclaration(node.name.text, { initializer: node.initializer ?? null, mutable });
+      } else {
+        const names = new Set();
+        collectBindingNames(ts, node.name, names);
+        for (const name of names) addDeclaration(name, { initializer: null, mutable: true });
+      }
+    } else if (ts.isParameter(node)) {
+      const names = new Set();
+      collectBindingNames(ts, node.name, names);
+      for (const name of names) addDeclaration(name, { parameter: true });
+    } else if (ts.isFunctionDeclaration(node) && node.name) {
+      addDeclaration(node.name.text, { initializer: null, mutable: true });
+    } else if (ts.isClassDeclaration(node) && node.name) {
+      addDeclaration(node.name.text, { initializer: null, mutable: true });
     } else if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      ts.isIdentifier(node.left)
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
     ) {
-      assignedNames.add(node.left.text);
+      collectsAssignmentNames(ts, node.left, assignedNames);
     } else if (
       (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
       (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken) &&
@@ -1169,7 +1219,33 @@ function collectVariableInitializers(ts, sourceFile) {
   };
   visit(sourceFile);
   initializers.assignedNames = assignedNames;
+  initializers.importBindings = importBindings;
   return initializers;
+}
+
+function importedHelperName(ts, calleeNode, initializers) {
+  const isShadowed = (name) => initializers.has(name);
+  const isPathModule = (moduleName) => moduleName === "path" || moduleName === "node:path";
+  const isUrlModule = (moduleName) => moduleName === "url" || moduleName === "node:url";
+  if (ts.isPropertyAccessExpression(calleeNode) && ts.isIdentifier(calleeNode.expression)) {
+    const root = calleeNode.expression.text;
+    if (isShadowed(root)) return null;
+    const binding = initializers.importBindings?.get(root);
+    if (!binding || !isPathModule(binding.module)) return null;
+    if (binding.kind !== "default" && binding.kind !== "namespace") return null;
+    if (calleeNode.name.text === "resolve" || calleeNode.name.text === "join") return calleeNode.name.text;
+    return null;
+  }
+  if (ts.isIdentifier(calleeNode)) {
+    if (isShadowed(calleeNode.text)) return null;
+    const binding = initializers.importBindings?.get(calleeNode.text);
+    if (!binding || binding.kind !== "named") return null;
+    if (isPathModule(binding.module) && (binding.imported === "resolve" || binding.imported === "join")) {
+      return binding.imported;
+    }
+    if (isUrlModule(binding.module) && binding.imported === "pathToFileURL") return "pathToFileURL";
+  }
+  return null;
 }
 
 function evaluateConstantExpression({ts, node, sourceFile, sourceAbs, webRoot, initializers, seen = new Set(), env = {}}) {
@@ -1266,6 +1342,7 @@ function evaluateConstantExpression({ts, node, sourceFile, sourceAbs, webRoot, i
     return { bounded: false, reason: "unbounded binary expression" };
   }
   if (ts.isNewExpression(node) && node.expression.getText(sourceFile) === "URL") {
+    if (initializers.has("URL")) return { bounded: false, reason: "shadowed URL constructor" };
     const args = node.arguments ?? [];
     const first = evaluateConstantExpression({ts, node: args[0], sourceFile, sourceAbs, webRoot, initializers, seen, env});
     const second = evaluateConstantExpression({ts, node: args[1], sourceFile, sourceAbs, webRoot, initializers, seen, env});
@@ -1282,31 +1359,32 @@ function evaluateConstantExpression({ts, node, sourceFile, sourceAbs, webRoot, i
   }
   if (ts.isCallExpression(node)) {
     const callee = node.expression.getText(sourceFile);
+    const helperName = importedHelperName(ts, node.expression, initializers);
     const evaluatedArgs = node.arguments.map((argument) =>
       evaluateConstantExpression({ts, node: argument, sourceFile, sourceAbs, webRoot, initializers, seen, env}),
     );
-    if (callee === "path.resolve" || callee === "resolve") {
-      if (evaluatedArgs.every((value) => value.bounded && value.values.length === 1)) {
+    if (helperName === "resolve") {
+      if (evaluatedArgs.length > 0 && evaluatedArgs.every((value) => value.bounded && value.values.length === 1)) {
         return {
           bounded: true,
           values: [path.resolve(path.dirname(sourceAbs), ...evaluatedArgs.map((value) => value.values[0]))],
         };
       }
-      return { bounded: false, reason: "path.resolve has an unbounded argument" };
+      return { bounded: false, reason: "path resolve helper has an unbounded argument" };
     }
-    if (callee === "path.join" || callee === "join") {
-      if (evaluatedArgs.every((value) => value.bounded && value.values.length === 1)) {
+    if (helperName === "join") {
+      if (evaluatedArgs.length > 0 && evaluatedArgs.every((value) => value.bounded && value.values.length === 1)) {
         const parts = evaluatedArgs.map((value) => value.values[0]);
         if (parts[0] && path.isAbsolute(parts[0])) return { bounded: true, values: [path.join(...parts)] };
         return { bounded: true, values: [path.join(path.dirname(sourceAbs), ...parts)] };
       }
-      return { bounded: false, reason: "path.join has an unbounded argument" };
+      return { bounded: false, reason: "path join helper has an unbounded argument" };
     }
-    if (callee.endsWith("pathToFileURL")) {
+    if (helperName === "pathToFileURL") {
       if (evaluatedArgs.length === 1 && evaluatedArgs[0].bounded && evaluatedArgs[0].values.length === 1) {
         return { bounded: true, values: [pathToFileURL(evaluatedArgs[0].values[0]).href] };
       }
-      return { bounded: false, reason: "pathToFileURL has an unbounded argument" };
+      return { bounded: false, reason: "pathToFileURL helper has an unbounded argument" };
     }
     return { bounded: false, reason: `unbounded call ${callee.slice(0, 80)}` };
   }
@@ -1341,18 +1419,20 @@ function normalizeEvaluatedTarget({ts, raw, sourceAbs, webRoot, options, cache, 
     }
     return { kind: "unresolved", target: value };
   }
-  if (path.isAbsolute(value)) {
-    const inside = pathInsideRoot(webRoot, value);
-    if (inside && virtualFileExists({absolute: value, webRoot, overrides, removed})) return { kind: "inside", target: inside };
-    return { kind: "external", target: value };
-  }
-  // Root-relative runtime URL strings are not source-file module specifiers in
-  // the Case A evaluation; leave them unbounded unless explicitly proven.
-  if (/^\/[^/]/.test(value)) {
-    const absolute = path.resolve(webRoot, value.slice(1).split(/[?#]/)[0]);
-    const inside = pathInsideRoot(webRoot, absolute);
-    if (inside && virtualFileExists({absolute, webRoot, overrides, removed})) return { kind: "inside", target: inside };
-    return { kind: "external", target: value };
+  if (value.startsWith("/")) {
+    // A leading slash can be a Vite root-relative module URL or an absolute
+    // filesystem path. Check both; otherwise leave it unresolved rather than
+    // claiming it is disjoint from a web source change.
+    const rootRelative = path.resolve(webRoot, value.slice(1).split(/[?#]/)[0]);
+    const rootInside = pathInsideRoot(webRoot, rootRelative);
+    if (rootInside && virtualFileExists({absolute: rootRelative, webRoot, overrides, removed})) {
+      return { kind: "inside", target: rootInside };
+    }
+    if (path.isAbsolute(value) && virtualFileExists({absolute: value, webRoot, overrides, removed})) {
+      const inside = pathInsideRoot(webRoot, value);
+      if (inside) return { kind: "inside", target: inside };
+    }
+    return { kind: "unresolved", target: value };
   }
   // A bare string can still be resolved by the configured alias/resolver.
   const resolved = resolveWebSpecifier({ts, webRoot, sourceAbs, specifier: value, options, cache, host: resolutionHost, overrides, removed});
@@ -3122,13 +3202,29 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
   const missing = [];
   const identityMismatches = [];
   if (!jobList.length) missing.push("missing jobs metadata");
-  if (run && run.conclusion !== undefined && run.conclusion !== "success") {
-    missing.push(`invalid workflow run conclusion: ${String(run.conclusion)}`);
+  if (!run) {
+    missing.push("missing workflow run metadata");
+  } else {
+    if (run.id === undefined || run.id === null || run.id === "") missing.push("missing workflow run id");
+    if (run.run_attempt === undefined || run.run_attempt === null || run.run_attempt === "") {
+      missing.push("missing workflow attempt");
+    }
+    if (!SHA1_OR_SHA256.test(String(run.head_sha ?? ""))) {
+      missing.push("missing or invalid workflow head SHA");
+    }
+    if (run.conclusion !== "success") {
+      missing.push(`invalid workflow run conclusion: ${String(run.conclusion)}`);
+    }
+    if (run.status !== undefined && run.status !== "completed") {
+      missing.push(`incomplete workflow run status: ${String(run.status)}`);
+    }
   }
   if (run && jobList.length > 0) {
     for (const job of jobList) {
-      if (job.run_id && run.id && job.run_id !== run.id) identityMismatches.push(`job ${job.id} run id mismatch`);
-      if (job.run_attempt && run.run_attempt && job.run_attempt !== run.run_attempt) {
+      if (job.run_id && run.id && String(job.run_id) !== String(run.id)) {
+        identityMismatches.push(`job ${job.id} run id mismatch`);
+      }
+      if (job.run_attempt && run.run_attempt && String(job.run_attempt) !== String(run.run_attempt)) {
         identityMismatches.push(`job ${job.id} attempt mismatch`);
       }
       if (job.head_sha && run.head_sha && job.head_sha !== run.head_sha) {
@@ -3176,6 +3272,23 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
       continue;
     }
     const job = matches[0];
+    if (run) {
+      for (const [field, expected] of [
+        ["run_id", run.id],
+        ["run_attempt", run.run_attempt],
+        ["head_sha", run.head_sha],
+      ]) {
+        const value = job[field];
+        if (value === undefined || value === null || value === "") {
+          missing.push(`frontend shard ${shard} missing ${field}`);
+        } else if (expected !== undefined && expected !== null && String(value) !== String(expected)) {
+          missing.push(`frontend shard ${shard} job ${field} mismatch`);
+        }
+      }
+    }
+    if (job.status !== undefined && job.status !== "completed") {
+      missing.push(`frontend shard ${shard} job is not completed: ${String(job.status)}`);
+    }
     const jobExecutionSeconds = secondsBetween(job.started_at, job.completed_at);
     const testStep = (Array.isArray(job.steps) ? job.steps : [])
       .find((step) => step.name === "Run tests" || /^Run tests\b/.test(String(step.name ?? "")));

@@ -52,31 +52,20 @@ function writeFile(file, content) {
   writeFileSync(file, content);
 }
 
-const GIT_OVERRIDE_ENV_KEYS = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_COMMON_DIR",
-  "GIT_NAMESPACE",
-  "GIT_CEILING_DIRECTORIES",
-  "GIT_PREFIX",
-  "GIT_REPLACE_REF_BASE",
-  "GIT_SHALLOW_FILE",
-  "GIT_GRAFT_FILE",
-];
-
 function fixtureGitEnvironment(baseEnv = process.env) {
-  const env = {
-    ...baseEnv,
+  const env = { ...baseEnv };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("GIT_")) delete env[key];
+  }
+  Object.assign(env, {
     GIT_AUTHOR_NAME: "Fixture",
     GIT_AUTHOR_EMAIL: "fixture@example.org",
     GIT_COMMITTER_NAME: "Fixture",
     GIT_COMMITTER_EMAIL: "fixture@example.org",
     GIT_TERMINAL_PROMPT: "0",
-  };
-  for (const key of GIT_OVERRIDE_ENV_KEYS) delete env[key];
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+  });
   return env;
 }
 
@@ -1048,6 +1037,37 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
   assert.equal(invalidJobsCost.meaningfulReduction, null);
   assert.match(invalidJobsCost.statement, /Savings remain unknown/);
 
+  const missingProvenanceJobs = structuredClone(jobs);
+  for (const job of missingProvenanceJobs.jobs) {
+    delete job.run_id;
+    delete job.run_attempt;
+    delete job.head_sha;
+  }
+  const missingJobProvenance = extractJobEvidence({ run, jobs: missingProvenanceJobs });
+  assert.equal(missingJobProvenance.available, false);
+  assert.ok(missingJobProvenance.missing.some((item) => /missing run_id/.test(item)));
+  assert.ok(missingJobProvenance.missing.some((item) => /missing run_attempt/.test(item)));
+  assert.ok(missingJobProvenance.missing.some((item) => /missing head_sha/.test(item)));
+  const missingProvenanceCost = projectCosts({
+    proposal: proposalFor(["node:src/a.test.ts"]),
+    evidence,
+    jobEvidence: missingJobProvenance,
+    analysisMs: 1000,
+    catalogCount: 4,
+  });
+  assert.equal(missingProvenanceCost.modeled.jobs, null);
+  assert.equal(missingProvenanceCost.jobReduction, null);
+  assert.equal(missingProvenanceCost.runnerTimeReductionSeconds, null);
+  assert.equal(missingProvenanceCost.meaningfulReduction, null);
+  assert.match(missingProvenanceCost.statement, /Savings remain unknown/);
+
+  const missingRunIdentity = extractJobEvidence({ run: { ...run, id: undefined }, jobs });
+  assert.equal(missingRunIdentity.available, false);
+  assert.ok(missingRunIdentity.missing.some((item) => /workflow run id/.test(item)));
+  const missingRunHead = extractJobEvidence({ run: { ...run, head_sha: undefined }, jobs });
+  assert.equal(missingRunHead.available, false);
+  assert.ok(missingRunHead.missing.some((item) => /workflow head SHA/.test(item)));
+
   const badJobConclusion = structuredClone(jobs);
   badJobConclusion.jobs[0].conclusion = "failure";
   const badJobConclusionEvidence = extractJobEvidence({ run, jobs: badJobConclusion });
@@ -1453,6 +1473,43 @@ test("broad-fallback audits unchanged host importer, five single-file edits and 
     } finally {
       rmSync(mutable.root, { recursive: true, force: true });
     }
+    // Shadowed bindings, local functions named like path helpers and
+    // root-relative Vite URLs must not be treated as proven disjoint.
+    const unsupportedLoaders = [
+      [
+        "destructured parameter shadow",
+        'const target = "./target-a"; export const load = ({target}: {target: string}) => import(target);\n',
+      ],
+      [
+        "local resolve function",
+        'const resolve = (_x: string) => "./unrelated"; export const load = () => import(resolve("./target-a"));\n',
+      ],
+      [
+        "root-relative target",
+        'const target = "/src/unrelated.ts"; export const load = () => import(target);\n',
+      ],
+    ];
+    for (const [name, source] of unsupportedLoaders) {
+      const unsupported = createAmbiguityFixture(source);
+      try {
+        const result = analyzeFixtureEdit(unsupported, "apps/web/src/unrelated.ts", "export const unrelated = 7;\n", {
+          native: {
+            status: "ok",
+            catalog: { entries: unsupported.catalogEntries },
+            matches: ["node:src/unrelated.test.ts"],
+          },
+        });
+        assert.notEqual(result.ambiguousImports[0].status, "proven-disjoint", name);
+        assert.equal(result.proposal.mode, "full", name);
+        assert.ok(result.proposal.selected.includes("node:src/loader.test.ts"), name);
+        assert.ok(
+          result.proposal.reasons.some((reason) => reason.code.startsWith("ambiguous-import")),
+          name,
+        );
+      } finally {
+        rmSync(unsupported.root, { recursive: true, force: true });
+      }
+    }
     const missingDiscovery = analyzeCandidate({
       webRoot: fixture.web,
       candidate: syntheticCandidate(["apps/web/lib/utils/ansi.ts"]),
@@ -1662,6 +1719,8 @@ test("broad-fallback clears inherited Git environment overrides", () => {
     GIT_OBJECT_DIRECTORY: "/nonexistent/objects",
     GIT_ALTERNATE_OBJECT_DIRECTORIES: "/nonexistent/alternates",
     GIT_COMMON_DIR: "/nonexistent/common",
+    GIT_CONFIG_GLOBAL: "/nonexistent/global-config",
+    GIT_CONFIG_NOSYSTEM: "0",
   };
   const saved = Object.fromEntries(Object.keys(overrides).map((key) => [key, process.env[key]]));
   const root = makeTemp("kandev-affected-vitest-git-env-");

@@ -94,8 +94,8 @@ exclusions:
   and 1,932/17,798). It fell back to full because of the host importer
   (concurrent), an unsupported E2E helper and E2E files outside unit
   discovery. Native and independent matches agreed at 125/3,862. The
-  unfiltered query and comparison took 134.6 seconds with an 8.40 GB
-  peak; the projection retained two jobs and netted -134.6 seconds.
+  unfiltered query and comparison took 150.4 seconds with a 9.11 GB
+  peak; the projection retained two jobs and netted -150.4 seconds.
 - PR #6063, [run 51007929180](https://github.com/kdlbs/kandev/actions/runs/51007929180),
   source `ce158d849d56d99408a1a81f24cd3676b0f06bce` with parents
   `9cc105459b63c0ecf3288429de47ed8bd81bd8fc` and
@@ -104,8 +104,8 @@ exclusions:
   cases (1,931/17,447 and 1,931/18,594). It fell back to full for the
   host importer (concurrent), unsupported, generated and E2E paths, and a
   widely shared closure of 2,460/3,862 tests. Native omitted four
-  independent matches (2,456 vs 2,460). Analysis took 128.0 seconds with
-  a 10.31 GB peak; the projection retained two jobs and netted -128.0
+  independent matches (2,456 vs 2,460). Analysis took 103.4 seconds with
+  a 9.78 GB peak; the projection retained two jobs and netted -103.4
   seconds.
 - PR #6085, [run 51069845267](https://github.com/kdlbs/kandev/actions/runs/51069845267),
   source `3dd0ec70372b3581556d24d483e0622cf9768553` with parents
@@ -115,8 +115,8 @@ exclusions:
   1,931/17,647). It fell back to full for the host importer (concurrent),
   unsupported and generated/E2E paths, and a widely shared closure of
   2,460/3,862 tests. Native omitted the same four independent matches.
-  Analysis took 115.8 seconds with an 11.09 GB peak; the projection
-  retained two jobs and netted -115.8 seconds.
+  Analysis took 118.9 seconds with a 10.63 GB peak; the projection
+  retained two jobs and netted -118.9 seconds.
 
 The five synthetic controls on the verified reference checkout all
 retained full coverage (full 5/5, narrower 0/5, unknown 0/5): branch
@@ -126,8 +126,8 @@ hash matched in both trees for every edit. Its computed default import
 was the sole fallback cause for the first three controls (3/5) and
 concurrent for setup and config (2/5). `resolvePluginUrl` can return the
 caller string unchanged, so no bounded target set exists. All controls
-projected two jobs and negative net runner time after analysis (-110.5 to
--195.3 seconds), so no meaningful reduction was found. Proof-boundary
+projected two jobs and negative net runner time after analysis (-106.2 to
+-125.4 seconds), so no meaningful reduction was found. Proof-boundary
 fixtures cleared the ambiguity reason only for a bounded literal target
 set disjoint from the edit; overlapping or unbounded targets retained
 full coverage. Seeded-miss tests kept terminal and collection failures
@@ -148,6 +148,17 @@ private HOME, TMPDIR and XDG directories and no credentials; inherited Git
 overrides are cleared. Regression fixtures reproduced each first failure
 before fixes and pass afterward; evidence is recorded under
 `docs/plans/affected-vitest/evidence/`.
+
+Second review correction: dynamic-import proofs reject destructured or
+shadowed bindings, local functions named like path helpers, and ambiguous
+leading-slash targets instead of assuming a bounded constant; bounded literal
+controls remain proven-disjoint. Job projections require positive workflow
+and shard-job provenance (run id, attempt, head SHA) plus successful workflow,
+job and test-step conclusions; missing or mismatched provenance suppresses
+modeled jobs and savings. Git helpers clear every inherited `GIT_*` override
+and isolate global/system Git configuration. Evidence files 07 and 08 preserve
+the second red/green regression run, and the replay summary is refreshed after
+the fixes.
 
 ## Risks
 
