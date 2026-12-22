@@ -204,7 +204,7 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
   | Reason | Fix action |
   | --- | --- |
   | `mcp_applied` | **Restart agent**: the existing session restart, which stops the execution and resumes the conversation in a new one with the saved values |
-  | `cannot_restore`, `passthrough`, `unsupported_executor` | **Reset environment…**: opens the existing reset confirmation |
+  | `cannot_restore`, `passthrough`, `unsupported_executor` | **Reset environment…**: opens the existing reset confirmation; the warning tells the user to start a new session afterwards, since Reset deletes the environment the old session is bound to and resume never creates a new one |
   | `not_running` | None; the composer's start or resume action applies the new values |
 
 - **Execution identity.** The freshness identity and the reload request use the live execution

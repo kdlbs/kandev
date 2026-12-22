@@ -149,7 +149,8 @@ illustrative; final copy is localized.
 |   conversation and files.                [Restart agent] [View environment]  |
 +-----------------------------------------------------------------------------+
 | ! Reload isn't available: this agent can't restore its conversation. Reset   |
-|   the environment to use the new values.  [Reset environment…] [View env…]   |
+|   the environment, then start a new session to use the new values.           |
+|                                          [Reset environment…] [View env…]   |
 +-----------------------------------------------------------------------------+
 ```
 

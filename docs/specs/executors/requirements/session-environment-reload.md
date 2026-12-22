@@ -115,7 +115,8 @@ and repository bindings remain owned by
   shall offer the action that applies the new values: **Restart agent** when MCP changes were
   applied, stating that it keeps the conversation and files; **Reset environment…**, opening the
   existing reset confirmation, for an unsupported runtime, a provider that cannot restore, or a
-  passthrough agent. When the agent is not running, the existing start or resume action applies
+  passthrough agent; that warning shall state that a new session is started after the reset,
+  because a reset environment cannot be resumed by the session that used it. When the agent is not running, the existing start or resume action applies
   the new values. After a restart, neither surface shall keep the warning from the previous agent.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.3:** While a reload runs, both surfaces shall show it in
   progress and disable the action. After success, Kandev shall state that terminals that were
