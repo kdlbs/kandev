@@ -17,7 +17,7 @@ No new queries, storage or action permissions.
 ## Requirement mapping
 
 REQ-UI-CHANGES-ROOTS-001 maps to grouping (criteria 1 and 2), interaction
-(3 and 4) and responsive rendering (5 through 7).
+(3 and 4) and responsive rendering (5 through 8).
 
 ## Grouping
 
@@ -55,18 +55,29 @@ Refresh metadata in place without replacing local trees on provider failure.
 
 ## Responsive rendering
 
-Use full-width root bands in the existing virtual groups. Position each
-heading at its measured offset relative to its group in VisibleTimelineNode.
-Use the normal virtual range plus focused-row retention. Preserve group
-identity when a heading leaves the viewport. In buildChangesTimelineRows,
-give the preceding repository row 4px of bottom padding when the next
-emitted row is another heading. Include that padding in the row estimate
-and measurement. Keep history gaps and trailing edges unchanged.
+Keep full-width, transparent repository rows in VisibleTimelineNode without
+a bottom shadow or border. Return the ordered rows from buildChangesTimelineRows
+without adjacent repository padding. Keep history spacing, focused-row retention
+and normal virtual measurements. Use the existing content gutter. In
+ChangesRootHeader center the 12px disclosure over the 6px section marker
+and start the name at the section label offset (6px plus 10px at default
+scale). Apply the same geometry to collapsed roots and phone sections,
+including inline files. Keep file indentation separate.
 
-The scroll owner spans the panel and supplies the existing content gutter.
-ChangesRootHeader extends its background through that gutter on both sides.
-Center the toggle and PR links in each flex line, with centered text and icons
-inside each control. Let links wrap on narrow docks. Keep the 44px touch targets.
+Use one nonwrapping line with a truncating name and sibling links. Measure
+available row width on resize, reserving room for disclosure and a readable
+name. Fit complete links in source order. When they cannot all fit, reserve
+the actual +N trigger width and fit the longest remaining prefix. Allow
+overflow alone at extreme widths. Recompute on font and data changes.
+Use a single anchor for each status icon and number with a localized
+accessible name and tooltip. Use emerald for open, purple and a merge
+glyph for merged, and existing lifecycle icons for other known states.
+Keep unknown states neutral. Preserve external targets and unassigned rows.
+
+Use the shared responsive dropdown for remaining links with their numbers,
+status and available titles. Keep trigger and menu independent of disclosure.
+Restore focus on dismissal or to the root toggle if resize removes the trigger.
+Use 44px touch targets and the phone bottom sheet.
 
 In CommitRow reserve the desktop action height (18px at default scale)
 on the inner flex line before hover. Keep the time and action controls
@@ -84,6 +95,6 @@ beside it and use the file menu for unstaging. Filtering a larger section
 to one visible entry must retain the full section actions. Keep separate 44px tap
 targets for disclosure, diff and actions. In the mobile task Changes view reuse the
 full-height panel and its safe-area inset and single scroll owner for deep
-trees. Keep the primary action visible, allow additional PRs on their own
-lines and use the shared responsive menu for secondary actions when crowded.
+trees. Keep the primary action visible, use counted overflow for extra PRs
+and use the shared responsive menu for secondary actions when crowded.
 Use 36px phone header controls inside 44px targets. Restore focus on dismissal.
