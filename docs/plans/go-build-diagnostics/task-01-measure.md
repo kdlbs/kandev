@@ -118,17 +118,17 @@ Use the paired protocol and existing evidence in plan.md. Preserve the measured 
 
 ```json
 {
-  "progress": "Implemented all seven review correction findings in commit 44141ea7b21: development timestamp success/output/trace requirements and warm same-timestamp repeat, boundary quiet rechecks, process-group exit and timing, output publication guards and sentinel unknown reporting, accurate fixture/race/edit/selector/cache/load reporting, warm output removal and dual-target link identity matching, and the requirement heading fix. Focused regressions and local PR documentation coverage pass.",
-  "files": "scripts/go-build-diagnostics.py, scripts/go-build-diagnostics.test.py, docs/specs/platform/requirements/go-build-diagnostics.md, docs/specs/platform/system-design/go-build-diagnostics.md, TOOLING-GUIDANCE.md, docs/plans/go-build-diagnostics/baseline.md, task/plan evidence.",
-  "evidence": "docs/plans/go-build-diagnostics/evidence/07-isolation-r2.txt, 08-attribution-r2.txt, 09-go-baseline-r2.txt, 10-docs-coverage-r2.txt, 11-validation-r2.txt; private run 20261222T172359Z-dd6af8d1c244.",
-  "remaining": "Corrected full-matrix baseline rerun is blocked by shared-host contention; historical baseline rows are preserved with explicit limitations and not relabelled. Hosted PR checks for the correction push are pending.",
-  "next": "When the shared host is quiet and disk headroom is proven, run the corrected baseline command with explicit output publication, then refresh baseline/proof and finish review validation; do not start a heavy rerun on a busy or low-disk host."
+  "progress": "Repaired remaining-budget boundary accounting against the actual scratch filesystem while keeping reserve/load/lock gates and removed trailing blank EOF lines. Full 10-test suite and local PR documentation coverage pass.",
+  "files": "scripts/go-build-diagnostics.py, scripts/go-build-diagnostics.test.py, docs/specs/platform/system-design/go-build-diagnostics.md, TOOLING-GUIDANCE.md, docs/plans/go-build-diagnostics/baseline.md, task/plan evidence 12-15.",
+  "evidence": "docs/plans/go-build-diagnostics/evidence/12-isolation-r3.txt, 13-attribution-r3.txt, 14-go-baseline-r3.txt, 15-validation-r3.txt; previous safe abort 20261222T172359Z-dd6af8d1c244.",
+  "remaining": "Corrected full-matrix baseline rerun is blocked because the host is not genuinely quiet with sufficient free disk for the configured budget plus reserve. Historical baseline rows are preserved with explicit limitations and not relabelled. Hosted PR checks for the repair push are pending.",
+  "next": "When genuinely quiet with sufficient free disk, run the corrected baseline with explicit output publication, refresh baseline/proof, and finish review validation; do not clear shared space or bypass checks."
 }
 ```
 
 ## Results
 
-Original implementation attempt preserved below; review correction attempt 2 is appended. Correction pass at `44141ea7b21` with review correction inputs passed focused isolation/attribution regressions and local documentation coverage. A corrected full-baseline rerun was safely aborted at the first contention boundary (run `20261222T172359Z-dd6af8d1c244`, no build launched), so corrected full-matrix rows remain open as a blocker rather than fabricated or relabelled; the earlier run is preserved with an explicit historical limitation notice in `docs/plans/go-build-diagnostics/baseline.md`. Raw traces, logs, patches and partial observations remain private outside Git; only allowlisted metadata and hashes are published.
+Original implementation attempt and review correction attempts are preserved below; correction pass 3 is appended. Remaining-budget boundary accounting and EOF whitespace were repaired at working-tree inputs, with 10 focused tests and local documentation coverage passing. A corrected full-baseline rerun remains blocked because the host is not genuinely quiet with sufficient free disk for the configured budget plus reserve; shared space was not cleared or checks bypassed. The earlier run is preserved with an explicit historical limitation notice in `docs/plans/go-build-diagnostics/baseline.md`; no corrected rows are fabricated or relabelled.
 
 ```json
 [
@@ -234,6 +234,56 @@ Original implementation attempt preserved below; review correction attempt 2 is 
     "verdict": "blocked",
     "proof_kind": "local",
     "resolution": "Corrected driver, tests, documentation heading and focused probes verified; corrected full-matrix rerun is blocked by shared-host contention and must not be started on a busy host. Historical baseline limitations are documented without relabelling."
+  },
+  {
+    "id": "isolation",
+    "attempt": 3,
+    "revision": "review correction r3 + working tree inputs",
+    "digest": "82a04d2c6207e95e13414f401d73e260673f85f5004aafd383538ec4ca44623f",
+    "observed": "Correction pass 3 passed focused remaining-budget boundary regression: admission requires full budget plus reserve; after consumed scratch, 12 GiB free with 10 GiB remaining budget and 1 GiB reserve passes; tight remaining budget/reserve fails; check_quiet_boundary uses consumed scratch against actual filesystem while preserving reserve and load/lock gates. EOF blank lines removed; all 10 tests pass including isolation.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/12-isolation-r3.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/12-isolation-r3.txt": "db09d14a637444d6b4c1f965cff5ce2654b769a34bb38d5b0836da1dc1a765bd"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Addressed remaining-budget boundary double-counting and EOF whitespace; focused regressions passed."
+  },
+  {
+    "id": "attribution",
+    "attempt": 3,
+    "revision": "review correction r3 + working tree inputs",
+    "digest": "82a04d2c6207e95e13414f401d73e260673f85f5004aafd383538ec4ca44623f",
+    "observed": "Correction pass 3 full suite passed 10 tests including remaining-budget boundary; all prior interval, matrix, dual-target, group-lifetime, output-integrity, boundary and timestamp regressions remain green.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/13-attribution-r3.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/13-attribution-r3.txt": "19bcc59d1ecf9d5d42a775675f9ee8618f54fca7968fb138099b4e38adf30400"
+    },
+    "verdict": "pass",
+    "proof_kind": "local",
+    "resolution": "Re-ran full suite after boundary repair; 10 tests passed."
+  },
+  {
+    "id": "go-baseline",
+    "attempt": 3,
+    "revision": "review correction r3 + working tree inputs",
+    "digest": "82a04d2c6207e95e13414f401d73e260673f85f5004aafd383538ec4ca44623f",
+    "observed": "Correction pass 3 verified remaining-budget boundary and local PR documentation coverage; corrected full-baseline rerun was not started because the host was not genuinely quiet with sufficient free disk for the configured budget plus reserve. Shared space was not cleared and checks were not bypassed. Previous safe contention abort 20261222T172359Z-dd6af8d1c244 and historical baseline limitations remain preserved without relabelled/fabricated rows.",
+    "evidence": [
+      "docs/plans/go-build-diagnostics/evidence/14-go-baseline-r3.txt",
+      "docs/plans/go-build-diagnostics/evidence/15-validation-r3.txt"
+    ],
+    "sha256": {
+      "docs/plans/go-build-diagnostics/evidence/14-go-baseline-r3.txt": "7434242e2d8b7f7dfb1fc95d0a3bfc1e98a521412c7b1f4573ec83eae06670d0",
+      "docs/plans/go-build-diagnostics/evidence/15-validation-r3.txt": "ce13ca27601a44bcce80afbdf910ac6919f11fb53f42ec17027dcd8a1906a709"
+    },
+    "verdict": "blocked",
+    "proof_kind": "local",
+    "resolution": "Boundary and whitespace repairs verified; corrected full-baseline rerun remains blocked by host quiet/disk prerequisites and must not bypass checks."
   }
 ]
 ```

@@ -1219,6 +1219,102 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertIn("comment_only_production_line", markdown)
         self.assertIn("inherited_tags", markdown)
 
+    def test_review_remaining_budget_boundary(self):
+        fixture = Fixture(self.root / "remaining-budget")
+        gib = 1024 ** 3
+        budget = 12 * gib
+        reserve = 1 * gib
+        consumed = 2 * gib
+        common = dict(
+            lock_dir=fixture.locks,
+            proc_locks=fixture.proc_locks,
+            loadavg_path=fixture.loadavg,
+            proc_root=fixture.proc_root,
+        )
+        reasons, checks = self.module.quiet_host_checks(
+            budget,
+            reserve,
+            free_probe=lambda: 12 * gib,
+            consumed_scratch_bytes=consumed,
+            **common,
+        )
+        self.assertEqual(reasons, [], reasons)
+        self.assertEqual(checks["remaining_budget_bytes"], 10 * gib)
+        self.assertEqual(checks["consumed_scratch_bytes"], consumed)
+
+        admission_reasons, admission_checks = self.module.quiet_host_checks(
+            budget,
+            reserve,
+            free_probe=lambda: 12 * gib,
+            consumed_scratch_bytes=0,
+            **common,
+        )
+        self.assertTrue(
+            any("remaining private scratch budget plus headroom" in reason for reason in admission_reasons)
+        )
+        self.assertEqual(admission_checks["remaining_budget_bytes"], 12 * gib)
+
+        tight_reasons, _ = self.module.quiet_host_checks(
+            budget,
+            reserve,
+            free_probe=lambda: 11 * gib - 1,
+            consumed_scratch_bytes=consumed,
+            **common,
+        )
+        self.assertTrue(
+            any("remaining private scratch budget plus headroom" in reason for reason in tight_reasons)
+        )
+
+        class FakeState:
+            def __init__(self, free_value):
+                self.root = fixture.root / "fake-state"
+                self.root.mkdir(parents=True, exist_ok=True)
+                self.scratch_root = self.root / "scratch"
+                self.snapshot_root = self.root / "snapshot"
+                self.static_scratch_bytes = consumed
+                self.budget_bytes = budget
+                self.min_free_bytes = reserve
+                self.uncertain_children = False
+                self.free_value = free_value
+                self.partials = []
+                self.scratch_root.mkdir(exist_ok=True)
+                self.snapshot_root.mkdir(exist_ok=True)
+
+            def free(self, _path=None):
+                return self.free_value
+
+            def write_partial(self, name, data):
+                self.partials.append((name, data))
+
+        original_usage = self.module.scratch_usage_bytes
+        original_env = {
+            key: os.environ.get(key)
+            for key in (
+                "KANDEV_GO_DIAG_LOCK_DIR",
+                "KANDEV_GO_DIAG_PROC_LOCKS",
+                "KANDEV_GO_DIAG_LOADAVG",
+                "KANDEV_GO_DIAG_PROC",
+            )
+        }
+        try:
+            self.module.scratch_usage_bytes = lambda *_args, **_kwargs: (0, 0)
+            os.environ["KANDEV_GO_DIAG_LOCK_DIR"] = str(fixture.locks)
+            os.environ["KANDEV_GO_DIAG_PROC_LOCKS"] = str(fixture.proc_locks)
+            os.environ["KANDEV_GO_DIAG_LOADAVG"] = str(fixture.loadavg)
+            os.environ["KANDEV_GO_DIAG_PROC"] = str(fixture.proc_root)
+            state = FakeState(12 * gib)
+            self.module.check_quiet_boundary(state, "remaining budget test")
+            state.free_value = 11 * gib - 1
+            with self.assertRaises(self.module.TrialAborted):
+                self.module.check_quiet_boundary(state, "tight remaining budget test")
+        finally:
+            self.module.scratch_usage_bytes = original_usage
+            for key, value in original_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
     def test_intervals(self):
         # Overlapping compile intervals merge; link is separate; unrelated waiter ignored.
         events = [

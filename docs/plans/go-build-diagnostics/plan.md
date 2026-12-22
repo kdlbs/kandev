@@ -38,7 +38,7 @@ In scripts/go-build-diagnostics.test.py use test_isolation for criterion 4, test
 
 ## Verification results
 
-Review correction pass implemented at `44141ea7b21`; focused regressions and local PR documentation coverage passed. Corrected full-baseline rerun was safely aborted at the first shared-host contention boundary (`20261222T172359Z-dd6af8d1c244`, no build launched) and remains blocked rather than fabricated; the earlier baseline is preserved with explicit historical limitations. Hosted checks for the correction push are pending. No optimization, CI job or merge was added.
+Review correction pass 3 repaired remaining-budget boundary accounting and EOF whitespace; 10 focused tests and local PR documentation coverage pass. Corrected full-baseline rerun remains blocked by host quiet/disk prerequisites and is not bypassed or fabricated; historical baseline limitations remain documented. Hosted checks for the repair push are pending.
 
 ## Risks
 

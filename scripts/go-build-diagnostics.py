@@ -1117,6 +1117,7 @@ def quiet_host_checks(
     min_free_bytes: int,
     *,
     free_probe: Callable[[], int | None],
+    consumed_scratch_bytes: int = 0,
     lock_dir: Path | None = None,
     proc_locks: Path | None = None,
     loadavg_path: Path | None = None,
@@ -1167,16 +1168,22 @@ def quiet_host_checks(
     elif peers.get("count"):
         reasons.append(f"active peer build work detected ({peers['count']} process(es))")
     free = free_probe()
+    consumed = max(0, int(consumed_scratch_bytes))
+    remaining_budget = max(0, disk_budget_bytes - consumed)
     checks["free_bytes"] = free
     checks["disk_budget_bytes"] = disk_budget_bytes
+    checks["consumed_scratch_bytes"] = consumed
+    checks["remaining_budget_bytes"] = remaining_budget
     checks["min_free_bytes"] = min_free_bytes
     if free is None:
         reasons.append("free disk space is unknown")
     else:
         if free < min_free_bytes:
             reasons.append("free disk headroom is below the minimum reserve")
-        if free < disk_budget_bytes + min_free_bytes:
-            reasons.append("free disk space cannot cover the private scratch budget plus headroom")
+        if free < remaining_budget + min_free_bytes:
+            reasons.append(
+                "free disk space cannot cover the remaining private scratch budget plus headroom"
+            )
     return reasons, checks
 
 
@@ -1793,9 +1800,10 @@ def run_guarded(
                     max_scratch = max(max_scratch, logical)
                     if free is not None:
                         min_free = free if min_free is None else min(min_free, free)
+                    remaining_budget = max(0, budget_bytes - logical)
                     if logical > budget_bytes:
                         stop_reason = "disk_budget_exceeded"
-                    elif free is not None and free < min_free_bytes:
+                    elif free is not None and free < min_free_bytes + remaining_budget:
                         stop_reason = "disk_headroom_exceeded"
                     next_sample = now + poll_interval
                 if stop_reason:
@@ -1849,9 +1857,10 @@ def run_guarded(
             if final_free is not None:
                 min_free = final_free if min_free is None else min(min_free, final_free)
             if stop_reason is None:
+                remaining_budget = max(0, budget_bytes - final_logical)
                 if final_logical > budget_bytes:
                     stop_reason = "disk_budget_exceeded"
-                elif final_free is not None and final_free < min_free_bytes:
+                elif final_free is not None and final_free < min_free_bytes + remaining_budget:
                     stop_reason = "disk_headroom_exceeded"
             peak_values = [value for value in (rusage_maxrss, peak_hwm) if value is not None]
             peak_rss = max(peak_values) if peak_values else None
@@ -2721,7 +2730,7 @@ def _guarded(
     return result
 
 
-def check_resource_limits(state: RunState, stage: str) -> None:
+def check_resource_limits(state: RunState, stage: str) -> int:
     dynamic, _allocated = scratch_usage_bytes(
         state.scratch_root, skip_paths=(state.snapshot_root,)
     )
@@ -2737,10 +2746,11 @@ def check_resource_limits(state: RunState, stage: str) -> None:
             "disk_headroom_exceeded",
             f"between stages at {stage}: free bytes {free} below minimum {state.min_free_bytes}",
         )
+    return logical
 
 
 def check_quiet_boundary(state: RunState, stage: str) -> None:
-    check_resource_limits(state, stage)
+    logical = check_resource_limits(state, stage)
     if state.uncertain_children:
         raise TrialAborted(
             "children_not_exited",
@@ -2749,6 +2759,7 @@ def check_quiet_boundary(state: RunState, stage: str) -> None:
     reasons, checks = quiet_host_checks(
         state.budget_bytes,
         state.min_free_bytes,
+        consumed_scratch_bytes=logical,
         free_probe=lambda: state.free(),
     )
     if reasons:
@@ -6480,6 +6491,3 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-
