@@ -144,6 +144,12 @@ func (a *Adapter) AdmitPrompt(
 	admitted := &admittedPrompt{
 		adapter: a, turn: turn, blocks: blocks, releaseForeground: releaseForeground,
 	}
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			admitted.cleanup()
+			return nil, nil, fmt.Errorf("%w: OpenCode wakeup resume: %v", streams.ErrPromptAdmissionDeferred, err)
+		}
+	}
 	return admitted.run, admitted.abort, nil
 }
 
@@ -323,6 +329,30 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
+		if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+			if err := a.acquire(ctx); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			same := a.turn == nil && a.scope == scope
+			a.mu.Unlock()
+			if !same {
+				a.release()
+				return errors.New("automatic turn changed before interrupt")
+			}
+			handled, err := a.InterruptAutomatic(ctx, b)
+			if handled && err == nil {
+				a.mu.Lock()
+				if a.scope == scope {
+					a.retireInteractionScopeLocked("explicit_cancel")
+				}
+				a.mu.Unlock()
+			}
+			a.release()
+			if handled {
+				return err
+			}
+		}
 		return a.cancelInteractionScope(ctx, scope)
 	}
 	select {

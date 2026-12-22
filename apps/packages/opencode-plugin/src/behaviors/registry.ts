@@ -1,3 +1,4 @@
+import { AutomaticControl, type ControlRuntime } from "./automatic-control.js";
 import {
   CONTEXT_WINDOW_BEHAVIOR,
   CONTEXT_WINDOW_VERSION,
@@ -45,6 +46,7 @@ export function supportsContextWindow(runtimeVersion: string): boolean {
 }
 
 export interface ProductionBehaviorOptions {
+  readonly runtime?: ControlRuntime;
   readonly lookupModelLimit?: ContextModelLimitLookup;
 }
 
@@ -58,8 +60,13 @@ export function productionBehaviors(
   options: ProductionBehaviorOptions = {},
 ): Behavior[] {
   const behaviors: Behavior[] = [new ShellOutcomesBehavior()];
+  const control =
+    options.runtime && runtimeVersion && ["2.4.2", "2.5.1", "2.6.3"].includes(runtimeVersion)
+      ? new AutomaticControl(options.runtime)
+      : undefined;
+  if (control) behaviors.push(control);
   if (runtimeVersion === undefined || supportsScheduledTurns(runtimeVersion)) {
-    behaviors.push(new ScheduledTurnsBehavior());
+    behaviors.push(new ScheduledTurnsBehavior((id) => control?.paused(id) ?? false));
   }
   if (runtimeVersion === undefined || supportsContextWindow(runtimeVersion)) {
     behaviors.push(

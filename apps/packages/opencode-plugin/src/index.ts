@@ -29,6 +29,7 @@ const plugin: OpenCode.Plugin.Plugin = {
       return await startCore(
         context as unknown as OpenCodePluginContext,
         productionBehaviors(runtimeVersion, {
+          runtime: context as unknown as import("./behaviors/automatic-control.js").ControlRuntime,
           lookupModelLimit: createModelLimitLookup(context as unknown as ModelCatalogContext),
         }),
       );

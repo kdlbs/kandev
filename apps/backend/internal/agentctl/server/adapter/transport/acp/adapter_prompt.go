@@ -110,6 +110,11 @@ func (a *Adapter) sendPrompt(
 		return err
 	}
 	defer a.finishPromptTurn(turn)
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && humanPrompt {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			return err
+		}
+	}
 
 	a.mu.Lock()
 	conn := a.acpConn
@@ -782,6 +787,15 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Cancel cancels the current operation.
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
+		if a.OpenCodePluginScheduledTurnActive() {
+			if handled, err := a.InterruptAutomatic(ctx, b); handled {
+				return err
+			}
+		} else if handled, err := a.cancelUnpromptedOpenCode(ctx, b); handled {
+			return err
+		}
+	}
 	a.mu.RLock()
 	conn := a.acpConn
 	sessionID := a.sessionID
