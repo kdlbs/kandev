@@ -21,7 +21,8 @@ cover native rendering, trusted identity and replay.
 
 ### In scope
 
-Preserve the accepted version 2 report from Antigravity through chat replay.
+Preserve accepted version 2 reports from Antigravity through chat replay, using
+backend-owned MCP package provenance for the exact ACP session.
 
 ### Out of scope
 
@@ -39,11 +40,13 @@ Register an Antigravity parser in newACPDialect in dialect.go. Use the existing
 adapter_tools.go opening override and streams.NewMCPTool to replace the shell
 payload before tracking. Preserve default configuration behavior. Keep wrapper
 recognition specific to call_mcp_tool and the complete server/tool/arguments
-shape. Check the structured name at the opening boundary where it is available.
+shape. For canonical Kandev servers, corroborate the provider-reported name
+against host-injected package names supplied to the exact ACP session. Accept
+complete terminal arguments only when they match the tracked server and tool.
 
 | ACP input | Behavior | Proof |
 | --- | --- | --- |
-| Antigravity complete wrapper | Keep qualified identity and arguments across updates | Lifecycle regression |
+| Antigravity complete wrapper and matching backend session provenance | Keep qualified identity and final arguments across updates | Session-provenance lifecycle regression |
 | Foreign server with matching tool | Preserve foreign namespace, no native report | Negative fixture |
 | Missing fields, ordinary execute or title alone | Retain default handling | Negative fixtures |
 | Cursor and Grok | Keep existing dialects and late promotion | Existing ACP tests |
@@ -68,8 +71,10 @@ existing file viewer. Pending activity and failed calls retain existing states.
 
 ## Tests
 
-TestAntigravityMCPRichOutput in dialect_antigravity_test.go covers
-AC-AGENTS-AGENT-RICH-OUTPUT-001.1, .13 and 002.9 through adapter events.
+TestAntigravityMCPRichOutput and
+TestAntigravityBuiltinMCPProvenanceFollowsSessionDelivery in
+dialect_antigravity_test.go cover AC-AGENTS-AGENT-RICH-OUTPUT-001.1, .13 and
+002.9 through adapter events and session transitions.
 
 ## E2E tests
 
@@ -84,12 +89,16 @@ a table. The adapter fixture carries the three original image positions.
 
 ## Verification results
 
-The adapter regression failed on shell_exec before the fix and passed afterward.
-Cursor and Grok controls passed. Desktop and emulated phone Playwright checks
-passed live and after reload using the built-in report fixture. See the work
-order for evidence. Live Antigravity was not exercised.
+The adapter regression reproduced the shell_exec fallback and a partial-argument
+update gap before the correction. The backend now checks host-injected package
+provenance for the exact Antigravity session and refreshes arguments from a
+matching complete terminal wrapper. Cursor and Grok controls pass. Desktop and
+emulated phone Playwright checks passed live and after reload using the
+built-in report fixture. See the work order for exact evidence. Live Antigravity
+was not exercised.
 
 ## Risks
 
-A title match could incorrectly select a native renderer. A completion update
-could erase accepted input. Verify both boundaries locally before broad CI.
+A provider-reported built-in name must remain bound to host-owned package
+delivery for that exact session. A completion update could erase accepted
+input. Verify both boundaries locally before broad CI.

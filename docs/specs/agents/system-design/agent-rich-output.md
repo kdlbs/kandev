@@ -301,11 +301,14 @@ changes. Native controls use localized names and host callbacks.
 Keep `<provider>/<tool>` and arguments through completion. Promote tracked
 calls before result normalization, preserving accumulated output. Retain
 historic `kandev: <tool>_kandev` and nested `raw_input.args`/`arguments` helpers.
+Antigravity's canonical Kandev server name requires host-injection evidence for
+the exact session. Matching terminal wrappers may replace partial opening
+arguments.
 
 | Evidence | Handling | Verification |
 | --- | --- | --- |
 | Trusted Kandev input/result | Shared v1/v2 renderer | Renderer fixtures and MCP E2E |
-| Antigravity ACP `call_mcp_tool` opening with `ServerName`, `ToolName`, object `Arguments` | Override execute with MCP even for text acknowledgements | Adapter lifecycle and replay |
+| Antigravity ACP `call_mcp_tool` with `ServerName`, `ToolName`, object `Arguments`, and matching backend session provenance | Override execute with MCP, and accept complete correlated arguments on terminal updates | Adapter session-provenance and lifecycle fixtures |
 | Codex marked `{server, tool, arguments}` | Preserve identity and composition | Adapter and v2 fixtures |
 | Cursor/Grok complete `{providerIdentifier, toolName, args}` on open or correlated update, or historic Kandev title | Resolve input and result without rewriting history | Normalization and v1/v2 fixtures |
 | Claude/bare Kandev title | Existing matcher only | Identity and renderer fixtures |

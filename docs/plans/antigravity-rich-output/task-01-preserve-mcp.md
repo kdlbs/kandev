@@ -26,7 +26,8 @@ system_design:
 ## Summary
 
 Restore the existing native transcript path by retaining Antigravity MCP
-identity and arguments. Verify the adapter and the downstream replay path.
+identity and arguments, backed by host-owned provenance for the exact ACP
+session. Verify the adapter and downstream replay path.
 
 ## In scope
 
@@ -39,7 +40,9 @@ Rich output accepted. Record the initial shell_exec failure before implementatio
 Add the dialect parser and gate it on the structured wrapper name at the
 adapter call site. Retain the default configuration command. Pass nonempty
 server and tool names and object arguments through the canonical MCP path.
-Reject ambiguous qualified segments. Reuse existing completion handling.
+Reject ambiguous qualified segments and require backend-confirmed delivery for
+canonical Kandev server names. A matching complete terminal wrapper may replace
+partial opening arguments. Reuse existing completion handling.
 
 ## Out of scope
 
@@ -48,7 +51,11 @@ No historical backfill, browser parser changes or additional provider formats.
 ## Acceptance
 
 - Both events carry kandev-rich-output/show_rich_output_kandev and intact
-  arguments. A rejected call keeps error status without a successful report.
+  arguments. Partial opening arguments are replaced by matching complete
+  terminal arguments. A rejected call keeps error status without a successful
+  report.
+- Canonical Kandev server identity is accepted only when the exact ACP session
+  was sent a backend-injected package with that runtime name.
 - Test foreign server, missing Arguments, misleading title, unrelated execute
   and a different agent. No false native identity or shell regression.
 - Verify UI-01 through existing downstream browser fixtures.
@@ -79,13 +86,19 @@ See [full plan](plan.md#ascii-ui-preview).
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_mcp_provenance.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_antigravity.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_antigravity_test.go",
     "apps/web/e2e/tests/chat/builtin-rich-output.spec.ts",
     "apps/web/e2e/tests/chat/mobile-builtin-rich-output.spec.ts",
-    "apps/web/e2e/tests/chat/builtin-rich-output-helpers.ts"
+    "apps/web/e2e/tests/chat/builtin-rich-output-helpers.ts",
+    ".changelog/pr-6105.json",
+    "docs/plans/antigravity-rich-output/plan.md",
+    "docs/specs/agents/system-design/agent-rich-output.md"
   ],
   "scenarios": [
     {
@@ -99,7 +112,8 @@ See [full plan](plan.md#ascii-ui-preview).
       "setup": "Synthetic Antigravity execute call with three FilePreview children",
       "action": "Replay opening and correlated text completion, failed retry and negative controls",
       "expected": "One canonical MCP identity with intact input and status. Foreign or incomplete calls never select native output. Ordinary commands remain shell events.",
-      "check": "TestAntigravityMCPRichOutput",
+      "inputs": [0, 1, 2, 3, 4, 5, 6],
+      "check": "TestAntigravityMCPRichOutput and TestAntigravityBuiltinMCPProvenanceFollowsSessionDelivery",
       "surfaces": []
     },
     {
@@ -116,6 +130,7 @@ See [full plan](plan.md#ascii-ui-preview).
       "setup": "Seed the existing built-in package report with image fixtures",
       "action": "Open task chat and reload on both projects",
       "expected": "One inline report retains both images and table in order, within the viewport with usable phone controls",
+      "inputs": [7, 8, 9],
       "check": "Managed Playwright built-in rich output specs on chromium and mobile-chrome",
       "surfaces": [
         "desktop",
@@ -135,8 +150,8 @@ touch targets and horizontal overflow. Record usability and visual verdicts.
 Browser fixtures prove downstream behavior only. No live provider is required.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp -run '^TestAntigravityMCPRichOutput$' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp -run '^Test(CursorMCP|LateMCPInput)' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp -run '^(TestAntigravityMCPRichOutput|TestAntigravityBuiltinMCPProvenanceFollowsSessionDelivery)$' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp -run '^(TestCursorMCP|TestLateMCPInput)' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/chat/builtin-rich-output.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-builtin-rich-output.spec.ts
@@ -145,6 +160,9 @@ git diff --check
 
 ## Files likely touched
 
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_mcp_provenance.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/dialect.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_antigravity.go`
@@ -207,6 +225,29 @@ the existing Cursor lifecycle fixtures.
     "resolution": "Require the Antigravity wrapper name and parse its complete MCP input before tracking. Rechecked after adding raw result assertions."
   },
   {
+    "id": "wrapper",
+    "attempt": 3,
+    "revision": "2a2a43915167c7ae5ba9b90f20d3c34979b8450e + working tree",
+    "digest": "64cabd4f6830f52454f4f3cd88afce04c4f7912c46facf5d4724380fd1b10fec",
+    "observed": "Backend-injected MCP provenance followed the exact Antigravity session across new, load and resume. Complete terminal arguments replaced partial opening input; compatibility controls, Go lint, docs validation, spec lint and implementation handoff passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/fixup-go.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/fixup-lint.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/docs-validate.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/implementation-handoff.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/fixup-go.txt": "c7f9ebf38ff64acdb6c36613ed151f14e1fecc13f8490c13af988a52817ab3f2",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/fixup-lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/docs-validate.txt": "7d1dc5261b9bf8cdf263303c663e802fa2e074162c2a9b38841d290fb908a791",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/implementation-handoff.txt": "ad12a3fea7d39871db00c626cc8d7546f70d9e38f26dde24eaead817818e349b"
+    },
+    "verdict": "pass",
+    "resolution": "Bind canonical Kandev server names to host-injected package names for the exact ACP session and replace partial arguments only from a matching complete terminal wrapper."
+  },
+  {
     "id": "replay",
     "attempt": 1,
     "revision": "8a3cf62959271d07efe5d3abd9bb51fbc02a9721 + working tree",
@@ -255,6 +296,47 @@ the existing Cursor lifecycle fixtures.
         "visual": "Stacked preview controls and phone table fit the narrow viewport. The touch target and overflow checks passed."
       }
     }
+  },
+  {
+    "id": "replay",
+    "attempt": 2,
+    "revision": "2a2a43915167c7ae5ba9b90f20d3c34979b8450e + working tree",
+    "digest": "64cabd4f6830f52454f4f3cd88afce04c4f7912c46facf5d4724380fd1b10fec",
+    "observed": "Fresh managed chromium built the current backend and web app, then passed live and reload rendering. Mobile-chrome passed on the unchanged UI fixtures before this backend-only fixup. These browser specs use normalized events and a simulated agent.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-fixup.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone.txt",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-live.png",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-reload.png",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone-live.png",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone-reload.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-fixup.txt": "8d5951e1540c9fc7ad609bf52f4cb0ac3f68da276db586b73d54c72c4006d8b5",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone.txt": "824950d06141e5ab131354a72c53722e6b3b5f59bcd8fd35d18d8be95e9c5030",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-live.png": "91a5627cfa3182ce50dde18a2cd526aa5605777ca99e5fbfd2abadaac2c78aa4",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-reload.png": "ae59567ffdd021088ac345adcbb9925ca573e9b767e419aa57561cdbb850df37",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone-live.png": "bf2a1e6d3b05b3016c2595f12da91f7e1fb1c723fa78d50d9651005bae7f6b41",
+      "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone-reload.png": "bf2a1e6d3b05b3016c2595f12da91f7e1fb1c723fa78d50d9651005bae7f6b41"
+    },
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/desktop-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One inline report shows both images without opening tool output and remains available after reload.",
+        "visual_verdict": "pass",
+        "visual": "Both file headings and actions fit the transcript. Table rows remain aligned above the next tool group."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/antigravity-43cf3c2e/phone-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One inline report shows both images without opening tool output and remains available after reload.",
+        "visual_verdict": "pass",
+        "visual": "Stacked preview controls and phone table fit the narrow viewport. The touch target and overflow checks passed."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reused the passing mobile fixture result because the fixup did not change web UI files; ran desktop against the fresh current build."
   }
 ]
 ```
