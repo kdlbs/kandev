@@ -194,7 +194,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	toolKind := string(tc.Kind)
 	toolName := resolveToolCallIdentity(toolKind, tc.Name, tc.Meta)
 	normalizedPayload := a.normalizer.NormalizeToolCall(toolName, args)
-	if frame, ok := a.dialect.parseMCPToolCall(tc.Meta, tc.RawInput); ok {
+	if frame, ok := a.dialect.parseMCPToolCall(tc.Name, tc.Meta, tc.RawInput); ok {
 		toolName = frame.name
 		normalizedPayload = streams.NewMCPTool(frame.name, frame.arguments)
 	}
@@ -897,7 +897,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
 		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
 		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {
-		if frame, ok := a.dialect.parseMCPToolCall(tcu.Meta, tcu.RawInput); ok {
+		if frame, ok := a.dialect.parseMCPToolCall(tcu.Name, tcu.Meta, tcu.RawInput); ok {
 			promoted := streams.NewMCPTool(frame.name, frame.arguments)
 			promoted.Generic().Output = payload.Generic().Output
 			payload = promoted
