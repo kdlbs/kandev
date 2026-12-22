@@ -5627,16 +5627,9 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	s.populateEnvironmentWorkspaceInfo(ctx, session, &resp)
 
 	// Inspecting a sleeping Sprite through its private proxy can wake it.
-	if running != nil && running.Runtime == "sprites" && running.IdleSuspensionState == models.ExecutorIdleSuspensionNone &&
-		(resp.RemoteState != "running" || resp.RemoteStatusErr != "") {
-		resp.NeedsResume = eligibleSpriteFocus(session, running)
-		return resp, nil
-	}
-	// 2. Check if this session's agent is running
-	if exec, ok := s.executor.GetExecutionBySession(sessionID); ok && exec != nil {
-		resp.IsAgentRunning = true
-		resp.IsIdleSuspended = false
-		resp.NeedsResume = false
+	skipAgentProbe := running != nil && running.Runtime == "sprites" &&
+		(resp.RemoteState != "running" || resp.RemoteStatusErr != "")
+	if !skipAgentProbe && s.reportLiveTaskSession(sessionID, &resp) {
 		return resp, nil
 	}
 	if session.State == models.TaskSessionStateStarting && running != nil &&
@@ -5653,6 +5646,12 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.IsResumable = running.Resumable && strings.TrimSpace(running.ResumeToken) != ""
 		resp.NeedsResume = resp.IsResumable
 		resp.ResumeReason = "idle_suspension"
+		return resp, nil
+	}
+
+	if skipAgentProbe && eligibleFocusedSession(session, taskID) &&
+		(session.State == models.TaskSessionStateWaitingForInput || session.State == models.TaskSessionStateIdle) {
+		resp.NeedsResume = eligibleSpriteFocus(session, running)
 		return resp, nil
 	}
 
@@ -5919,6 +5918,17 @@ func publicRemoteStatusError(errorMessage string) string {
 }
 
 // populateWorktreeInfo copies worktree path and branch into the response if present.
+func (s *Service) reportLiveTaskSession(sessionID string, resp *dto.TaskSessionStatusResponse) bool {
+	exec, ok := s.executor.GetExecutionBySession(sessionID)
+	if !ok || exec == nil {
+		return false
+	}
+	resp.IsAgentRunning = true
+	resp.IsIdleSuspended = false
+	resp.NeedsResume = false
+	return true
+}
+
 func canRestoreWorkspace(resp *dto.TaskSessionStatusResponse) bool {
 	return resp != nil && resp.WorktreePath != nil && *resp.WorktreePath != ""
 }

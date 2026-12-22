@@ -156,6 +156,7 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 		}
 	}
 
+	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	if execution, err := m.cachedWorkspaceExecutionForEnvironment(ctx, taskEnvironmentID); execution != nil || err != nil {
 		return execution, err
 	}
@@ -406,7 +407,21 @@ func (m *Manager) cachedWorkspaceExecution(ctx context.Context, sessionID, taskE
 	if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
 		return nil, err
 	}
+	if err := m.checkPassiveSpriteExecution(ctx, execution); err != nil {
+		return nil, err
+	}
 	return execution, nil
+}
+
+func (m *Manager) checkPassiveSpriteExecution(ctx context.Context, execution *AgentExecution) error {
+	if execution.RuntimeName != agentruntime.RuntimeSprites || !agentruntime.IsPassiveSandboxAccess(ctx) {
+		return nil
+	}
+	status, ok := m.readCurrentSpriteStatus(ctx, m.remoteStatusInstance(ctx, execution))
+	if !ok || status.State != spriteStateRunning || status.ErrorMessage != "" {
+		return ErrSandboxPaused
+	}
+	return nil
 }
 
 // validateWorkspaceExecutionEnvironment rejects missing or mismatched registered runtimes.

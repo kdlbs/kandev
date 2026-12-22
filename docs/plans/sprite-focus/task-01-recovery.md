@@ -2,7 +2,7 @@
 id: "01-recovery"
 specification_version: 1
 title: "Recover the original Sprite on authorized focus"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -72,7 +72,12 @@ Rendered controls and localization.
     "apps/backend/internal/agent/runtime/lifecycle/manager_remote_status.go",
     "apps/backend/internal/agent/runtime/lifecycle/recovery_launch_coalescing.go",
     "apps/backend/internal/agent/runtime/lifecycle/recovery_launch_coalescing_test.go",
-    "apps/backend/internal/orchestrator/idle_session_focus.go"
+    "apps/backend/internal/orchestrator/idle_session_focus.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_remote_status_test.go",
+    "apps/backend/internal/orchestrator/ceiling_seam4.go",
+    "apps/backend/internal/orchestrator/ceiling_seam4_test.go",
+    "apps/backend/internal/orchestrator/ceiling_session_keyed_reservation.go",
+    "apps/backend/internal/orchestrator/task_operations_resume_test.go"
   ],
   "scenarios": [
     {
@@ -144,7 +149,7 @@ Rendered controls and localization.
 Record each scenario with backend generation, sanitized wake and attachment counts and session identity. Capture Go assertions and the race ordering. No visual changes.
 
 ```bash
-(cd apps/backend && go test -trimpath -run '^TestSpriteFocus' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/executor ./internal/task/repository/sqlite)
+(cd apps/backend && go test -trimpath -run '^(TestSpriteFocus|TestRemoteContinuitySprites|TestGetTaskSessionStatus|TestGetRemoteStatusBySessionID|TestFocusTaskSession|TestAdmitOrDeferSeam4)' ./internal/agent/runtime/lifecycle ./internal/orchestrator)
 ```
 
 ## Files likely touched

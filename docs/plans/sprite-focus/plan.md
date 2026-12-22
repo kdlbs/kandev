@@ -1,6 +1,6 @@
 ---
 created: 2026-12-22
-status: done
+status: draft
 requirements:
   - REQ-PLATFORM-SPRITE-FOCUS-001
 system_design:
@@ -69,16 +69,16 @@ These are successive or alternative states. Keep cloud in the fixed header, deta
 Run both backend fixtures through each browser journey for AC-PLATFORM-SPRITE-FOCUS-001.1 through AC-PLATFORM-SPRITE-FOCUS-001.4. Record UI states and count provider calls.
 
 ```bash
-(cd apps/backend && go test -trimpath -run '^TestSpriteFocus' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/executor ./internal/task/repository/sqlite)
-(cd apps/web && pnpm exec vitest run hooks/domains/session/remote-executor-status-resource.test.ts hooks/domains/session/use-session-resumption.test.ts && pnpm run i18n:check)
+(cd apps/backend && go test -trimpath -run '^(TestSpriteFocus|TestRemoteContinuitySprites|TestGetTaskSessionStatus|TestGetRemoteStatusBySessionID|TestFocusTaskSession|TestAdmitOrDeferSeam4)' ./internal/agent/runtime/lifecycle ./internal/orchestrator)
+(cd apps/web && pnpm exec vitest run hooks/domains/session/{use-session-recovery-feedback.test.ts,use-session-resumption.test.ts,use-session-resumption-guard-refusal.test.ts,remote-executor-status-resource.test.ts} components/task/{remote-cloud-tooltip.test.tsx,task-page-mobile-feedback.test.ts,task-page-recovery-feedback.test.tsx,executor-settings-button.test.tsx})
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/sprite-focus.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-sprite-focus.spec.ts
 ```
 
 ## Work orders
 
-- [x] [Task 01: Recover the original Sprite on authorized focus](task-01-recovery.md)
-- [x] [Task 02: Show status and reconnect the focused task](task-02-task-focus.md)
+- [ ] [Task 01: Recover the original Sprite on authorized focus](task-01-recovery.md)
+- [ ] [Task 02: Show status and reconnect the focused task](task-02-task-focus.md)
 
 ## Verification results
 
@@ -91,6 +91,10 @@ The Go tests cover both provider response formats and the private transport, con
 ## Risks
 
 A cached running flag can hide a dead tunnel. Race two tabs while stopping one session. Provider fixtures cannot certify actual sleep latency or live account permissions.
+
+## Remaining verification
+
+The PR fixup covered cold cached access, capacity refusal, completed workspace status and progress during STARTING. The initial browser runs used controlled statuses and launch responses. They did not cover a full provider wake with a lost controller, a mid-wake session switch, or a provider transport timeout. The work orders retain those scenarios as open. The existing Results record the earlier local fixture runs.
 
 ## Decisions
 

@@ -347,6 +347,18 @@ function sendSessionFocus(
   }
 }
 
+function refreshSettledFocus(
+  status: SessionStatus,
+  setters: ResumeStateSetter,
+  client: ReturnType<typeof getWebSocketClient>,
+  taskId: string,
+  sessionId: string,
+) {
+  if (!isSettledLiveSession(status)) return;
+  if (isSpriteSession(status)) setters.setError(null);
+  sendSessionFocus(client, taskId, sessionId);
+}
+
 type VisibleRestartParams = {
   requested: { current: string | null };
   key: string;
@@ -423,7 +435,26 @@ function needsSpriteFocus(status: SessionStatus) {
     isSpriteSession(status) &&
     !status.is_agent_running &&
     !status.is_idle_suspended &&
-    (status.needs_resume || status.remote_state !== "running" || !!status.remote_status_error)
+    !status.needs_workspace_restore &&
+    (status.state === "WAITING_FOR_INPUT" ||
+      status.state === "IDLE" ||
+      status.remote_state !== "running" ||
+      !!status.remote_status_error)
+  );
+}
+
+function spriteRecoveryBlocked(status: SessionStatus) {
+  return (
+    isSpriteSession(status) &&
+    !status.is_agent_running &&
+    ["stopped", "unknown"].includes(spriteState(status))
+  );
+}
+
+function shouldDeferSpriteRecovery(status: SessionStatus, preventAutoStart: boolean) {
+  return (
+    spriteRecoveryBlocked(status) ||
+    (needsSpriteFocus(status) && !spriteFocusAllowed(status, preventAutoStart))
   );
 }
 
@@ -436,12 +467,12 @@ async function performResumeAction({
   preventAutoStart,
   canContinue,
 }: ResumeActionParams): Promise<boolean> {
+  if (shouldDeferSpriteRecovery(status, preventAutoStart)) {
+    if (preventAutoStart) recordResumeSkipIfStopped(setters, sessionId);
+    setters.setResumptionState("idle");
+    return false;
+  }
   if (needsSpriteFocus(status)) {
-    if (!spriteFocusAllowed(status, preventAutoStart)) {
-      if (preventAutoStart) recordResumeSkipIfStopped(setters, sessionId);
-      setters.setResumptionState("idle");
-      return false;
-    }
     return resumeWithSilentFallback(taskId, sessionId, session, setters, {
       canContinue,
       activationSource: "session_focus",
@@ -863,7 +894,7 @@ function useSessionResetAndCheck({
           return;
         }
         applyStatusToState(status, taskId, sessionId, session, guardedSetters);
-        if (isSettledLiveSession(status)) sendSessionFocus(client, taskId, sessionId);
+        refreshSettledFocus(status, guardedSetters, client, taskId, sessionId);
       } catch {
         // Browser focus is a best-effort recovery signal; explicit retry keeps
         // using the existing session recovery UI.
@@ -1215,15 +1246,6 @@ export function useSessionResumption(
     onTaskArchiveConflict: options.onTaskArchiveConflict,
   };
 
-  useSessionRecoveryFeedback({
-    sessionId,
-    sessionState: session?.state,
-    error,
-    notice,
-    noticeKind,
-    setters,
-  });
-
   const { sessionStatus, committedRequest, captureRequest, buildGuardedSettersFor, retryStatus } =
     useSessionResetAndCheck({
       taskId,
@@ -1236,6 +1258,17 @@ export function useSessionResumption(
       taskArchiveState,
       skipAutomaticRecovery: options.skipAutomaticRecovery ?? false,
     });
+
+  useSessionRecoveryFeedback({
+    sessionId,
+    sessionState: session?.state,
+    keepProgress:
+      resumptionState === "resuming" && !!sessionStatus && needsSpriteFocus(sessionStatus),
+    error,
+    notice,
+    noticeKind,
+    setters,
+  });
 
   const resumeSession = useManualResumeSession({
     taskId,

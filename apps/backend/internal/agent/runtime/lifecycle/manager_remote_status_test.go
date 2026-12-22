@@ -925,3 +925,18 @@ func TestManagerEnvironmentReportsMissingBackends(t *testing.T) {
 	require.ErrorContains(t, err, "docker backend unavailable")
 	require.ErrorContains(t, mgr.DestroySandbox(ctx, "sandbox-1", "exec-1"), "sprites backend unavailable")
 }
+
+func TestSpriteFocusCachedWorkspaceRejectsColdSprite(t *testing.T) {
+	provider := &statusProviderExecutor{
+		MockExecutor: MockExecutor{name: executor.NameSprites},
+		status:       &RemoteStatus{State: "cold"},
+	}
+	mgr := newRemoteStatusManager(t, provider)
+	require.NoError(t, mgr.executionStore.Add(&AgentExecution{
+		ID: "exec-1", SessionID: "session-1", RuntimeName: agentruntime.RuntimeSprites,
+	}))
+	execution, err := mgr.GetOrEnsureExecution(t.Context(), "session-1")
+	require.Nil(t, execution)
+	require.ErrorIs(t, err, ErrSandboxPaused)
+	require.Len(t, provider.observed, 1)
+}

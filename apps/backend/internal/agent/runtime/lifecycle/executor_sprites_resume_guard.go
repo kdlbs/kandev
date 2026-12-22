@@ -95,9 +95,13 @@ func sameStartingSpriteOwner(initial, current *RemoteRecoverySnapshot, record *m
 	return sameRemoteRecoveryOwner(&expected, current, record)
 }
 
-func authorizedNativeSpriteResume(ctx context.Context, req *LaunchRequest) bool {
+func isFocusedSpriteExecution(ctx context.Context, executionID string) bool {
 	focused, _ := ctx.Value(spriteFocusExecutionKey{}).(string)
-	authorized := req.RecoveryAction == spriteResumeAction || (req.RecoveryAction == "" && focused == req.PreviousExecutionID)
+	return executionID != "" && focused == executionID
+}
+
+func authorizedNativeSpriteResume(ctx context.Context, req *LaunchRequest) bool {
+	authorized := req.RecoveryAction == spriteResumeAction || (req.RecoveryAction == "" && isFocusedSpriteExecution(ctx, req.PreviousExecutionID))
 	return authorized && ResumeAttemptIDFromContext(ctx) != "" && ctx.Err() == nil &&
 		req.StartAgent && req.ACPSessionID != "" && req.PreviousExecutionID != ""
 }

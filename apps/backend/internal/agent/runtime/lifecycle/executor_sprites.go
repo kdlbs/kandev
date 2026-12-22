@@ -236,7 +236,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 		if err != nil || state.State != spriteStateRunning {
 			return nil, ErrSandboxPaused
 		}
-		if req.PreviousExecutionID != "" && req.DurableJournalInitialize != nil && !*req.DurableJournalInitialize {
+		if req.PreviousExecutionID != "" && (req.DurableJournalInitialize == nil || !*req.DurableJournalInitialize) {
 			return nil, ErrSessionRecoveryRequired
 		}
 	}
@@ -357,7 +357,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	localPort, err := r.setupPortForwarding(launchCtx, token, sprite, backend, spriteName, req.InstanceID, instancePort)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-		return nil, err
+		return nil, spriteRecoveryError(req, reconnect, err)
 	}
 
 	r.logger.Info("sprite instance ready",
@@ -684,7 +684,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 		if infoErr == nil && info.Port > 0 {
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env):
+			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {

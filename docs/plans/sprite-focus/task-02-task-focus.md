@@ -2,7 +2,7 @@
 id: "02-task-focus"
 specification_version: 1
 title: "Show status and reconnect the focused task"
-status: done
+status: in_progress
 wave: 2
 depends_on: []
 finishes_after: [01-recovery]
@@ -107,7 +107,9 @@ These are successive or alternative states. Keep cloud in the fixed header, deta
     "apps/web/hooks/domains/session/use-session-resumption-operations.ts",
     "apps/web/components/task/task-page-content-helpers.ts",
     "apps/web/components/task/task-page-inner.tsx",
-    "apps/web/components/task/task-page-mobile-feedback.test.ts"
+    "apps/web/components/task/task-page-mobile-feedback.test.ts",
+    "apps/web/hooks/domains/session/use-session-recovery-feedback.test.ts",
+    "apps/web/hooks/domains/session/use-session-recovery-feedback.ts"
   ],
   "scenarios": [
     {
@@ -211,7 +213,7 @@ These are successive or alternative states. Keep cloud in the fixed header, deta
 Record each scenario with backend generation, sanitized wake and attachment counts and session identity. Capture screenshots of progress, success and failure plus traces of foreground and background requests.
 
 ```bash
-(cd apps/web && pnpm exec vitest run hooks/domains/session/remote-executor-status-resource.test.ts hooks/domains/session/use-session-resumption.test.ts && pnpm run i18n:check)
+(cd apps/web && pnpm exec vitest run hooks/domains/session/{use-session-recovery-feedback.test.ts,use-session-resumption.test.ts,use-session-resumption-guard-refusal.test.ts,remote-executor-status-resource.test.ts} components/task/{remote-cloud-tooltip.test.tsx,task-page-mobile-feedback.test.ts,task-page-recovery-feedback.test.tsx,executor-settings-button.test.tsx})
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/sprite-focus.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-sprite-focus.spec.ts
 ```

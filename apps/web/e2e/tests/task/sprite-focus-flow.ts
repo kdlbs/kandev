@@ -91,7 +91,22 @@ export function spriteFocusFlow() {
                 },
                 "error",
               );
-            if (!connected) launches.push(frame.payload);
+            if (!connected) {
+              launches.push(frame.payload);
+              socket.send(
+                JSON.stringify({
+                  type: "notification",
+                  action: "session.state_changed",
+                  payload: {
+                    task_id: task.id,
+                    session_id: sessionId,
+                    old_state: "WAITING_FOR_INPUT",
+                    new_state: "STARTING",
+                    updated_at: new Date().toISOString(),
+                  },
+                }),
+              );
+            }
             await wake.promise;
             connected = true;
             return reply({
@@ -125,7 +140,7 @@ export function spriteFocusFlow() {
             state === "warm" ? /Standby/ : /Sleeping/,
           );
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-          expect(launches).toHaveLength(1);
+          await expect.poll(() => launches.length).toBe(1);
           expect(launches[0]).toMatchObject({
             activation_source: "session_focus",
             intent: "resume",
