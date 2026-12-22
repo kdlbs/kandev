@@ -1660,12 +1660,11 @@ def _validate_attempt_records(
         valid_entry["_dir"] = artifact_root
         valid_entry["_producer"] = producer
         valid_artifacts[name] = valid_entry
-    if selected:
-        for name in REQUIRED_ARTIFACTS:
-            if name not in grouped:
-                unavailable.append({"artifact": name, "reason": "missing-artifact"})
-                gap(gaps, "missing-artifact", f"required artifact {name} is not recorded",
-                    attempt=attempt, artifact=name)
+    for name in REQUIRED_ARTIFACTS:
+        if name not in grouped:
+            unavailable.append({"artifact": name, "reason": "missing-artifact"})
+            gap(gaps, "missing-artifact", f"required artifact {name} is not recorded",
+                attempt=attempt, artifact=name)
     return valid_artifacts, job_by_id, job_by_name, invalid_jobs
 
 
@@ -2268,7 +2267,7 @@ def _read_repository_events(path, entry, attempt, mode, shard, selected_set, gap
         parsed["valid"] = False
     return parsed
 def _parse_attempt(attempt_number, candidate, manifest, selected, projection, workflow_info,
-                   gaps, measure, seen_artifact_ids, unavailable):
+                   gaps, measure, seen_artifact_ids, unavailable, attempt_conclusion=None):
     gap_start = len(gaps)
     run = manifest.get("run") if isinstance(manifest.get("run"), dict) else {}
     revisions = manifest.get("revisions") if isinstance(manifest.get("revisions"), dict) else {}
@@ -2446,7 +2445,7 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
     for number in range(1, 4):
         job_artifacts[f"Backend Repository ({number}/3)"] = f"backend-repository-{number}"
         job_artifacts[f"Backend Postgres ({number})"] = f"postgres-repository-{number}"
-    if workflow_info is not None and selected:
+    if workflow_info is not None:
         expected_jobs = workflow_info["jobs"]
         for expectation in expected_jobs:
             key = expectation["key"]
@@ -2558,10 +2557,9 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
                 else:
                     add_job_failure(name, job.get("id"))
             elif conclusion == "success" and mapped_artifact and failures_by_artifact.get(mapped_artifact):
-                if selected:
-                    gap(gaps, "job-evidence-mismatch",
-                        f"job {name} succeeded while {mapped_artifact} records failures",
-                        attempt=attempt_number, job=name, artifact=mapped_artifact)
+                gap(gaps, "job-evidence-mismatch",
+                    f"job {name} succeeded while {mapped_artifact} records failures",
+                    attempt=attempt_number, job=name, artifact=mapped_artifact)
     base_failures = []
     for shard in range(1, 5):
         stream = ordinary_streams.get(f"backend-test-results-{shard}")
@@ -2569,7 +2567,7 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
             base_failures.extend(stream["failures"])
     base_failures.extend(repository["normal"]["failures"])
     base_failures.extend(repository["postgres"]["failures"])
-    if selected and workflow_info is not None:
+    if workflow_info is not None:
         gate_key = next(
             (key for key in job_results if key.endswith(":Run Backend Tests") or key == "Run Backend Tests"),
             None,
@@ -2591,34 +2589,33 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
                     "Run Backend Tests failed without any recorded failure evidence",
                     attempt=attempt_number, job="Run Backend Tests")
                 add_job_failure("Run Backend Tests", gate_job.get("id") if gate_job else None)
-    run_conclusion = run.get("conclusion")
-    if selected:
-        total_failures_so_far = base_failures or job_failures
-        if run_conclusion == "failure":
-            if not total_failures_so_far:
-                gap(gaps, "missing-failure-evidence",
-                    "run conclusion is failure without any recorded failure evidence",
-                    attempt=attempt_number)
-                job_failures.append({
-                    "attempt": attempt_number,
-                    "producer": {"artifact": None, "artifact_id": None, "job_id": None, "job_name": "run"},
-                    "stream": "run",
-                    "line": None,
-                    "order": 0,
-                    "kind": "run",
-                    "package": None,
-                    "test": None,
-                    "job": None,
-                    "source_verified": True,
-                })
-        elif run_conclusion == "success":
-            if total_failures_so_far:
-                gap(gaps, "run-conclusion-mismatch",
-                    "run conclusion is success while failure evidence exists",
-                    attempt=attempt_number)
-        elif run_conclusion is not None:
-            gap(gaps, "run-not-completed", f"run conclusion is {run_conclusion!r}",
+    run_conclusion = attempt_conclusion if attempt_conclusion is not None else run.get("conclusion")
+    total_failures_so_far = base_failures or job_failures
+    if run_conclusion == "failure":
+        if not total_failures_so_far:
+            gap(gaps, "missing-failure-evidence",
+                "run conclusion is failure without any recorded failure evidence",
                 attempt=attempt_number)
+            job_failures.append({
+                "attempt": attempt_number,
+                "producer": {"artifact": None, "artifact_id": None, "job_id": None, "job_name": "run"},
+                "stream": "run",
+                "line": None,
+                "order": 0,
+                "kind": "run",
+                "package": None,
+                "test": None,
+                "job": None,
+                "source_verified": True,
+            })
+    elif run_conclusion == "success":
+        if total_failures_so_far:
+            gap(gaps, "run-conclusion-mismatch",
+                "run conclusion is success while failure evidence exists",
+                attempt=attempt_number)
+    elif run_conclusion is not None:
+        gap(gaps, "run-not-completed", f"run conclusion is {run_conclusion!r}",
+            attempt=attempt_number)
     attempt_failures = base_failures + job_failures
     for index, failure in enumerate(attempt_failures):
         failure["order"] = index
@@ -2913,7 +2910,11 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
         elif not artifacts_value:
             gap(gaps, "missing-attempt-evidence",
                 f"prior attempt {number} has no recorded artifacts", attempt=number)
-    attempts_to_process = sorted(candidate_attempts, key=lambda item: item["attempt"])
+    verified_no_job_numbers = {entry["attempt"] for entry in accounted_no_job}
+    attempts_to_process = sorted(
+        (item for item in candidate_attempts if item["attempt"] not in verified_no_job_numbers),
+        key=lambda item: item["attempt"],
+    )
     attempts_to_process.append(selected_record)
     states = []
     for item in attempts_to_process:
@@ -2921,9 +2922,11 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
         is_selected = attempt_number == selected_attempt
         if not is_selected and attempt_number not in attempts_meta:
             continue
+        meta = attempts_meta.get(attempt_number, {})
+        attempt_conclusion = run.get("conclusion") if is_selected else meta.get("conclusion")
         state = _parse_attempt(
             attempt_number, item, manifest, is_selected, projection, workflow_info,
-            gaps, measure, seen_artifact_ids, unavailable,
+            gaps, measure, seen_artifact_ids, unavailable, attempt_conclusion,
         )
         states.append(state)
     for state in states:
@@ -2935,7 +2938,7 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             name for name, result in state["job_conclusions"].items()
             if result.get("conclusion") not in ("success", "skipped", None)
         ]
-        if conclusion == "failure" and not state["failures"] and not abnormal_jobs:
+        if conclusion == "failure" and not state["failures"]:
             gap(gaps, "missing-failure-evidence",
                 f"prior attempt {state['attempt']} concluded failure without recorded failure evidence",
                 attempt=state["attempt"])

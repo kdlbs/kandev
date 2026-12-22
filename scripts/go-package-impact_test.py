@@ -1251,6 +1251,100 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertTrue(any(gap['code'] == 'missing-attempt-metadata'
                             for gap in result['gaps']))
 
+        # Prior executed attempts require complete workflow jobs/artifacts evidence.
+        prior_jobs = make_jobs(1, fixture.run_id)
+        prior_artifacts = build_artifacts(
+            fixture, 1, prior_jobs, ordinary, no_test=no_test,
+            id_base=8300, data_root=fixture.root / 'prior-full',
+        )
+        prior_control = copy.deepcopy(prior_failure)
+        prior_control['run']['attempts'][0]['conclusion'] = 'success'
+        prior_control['history'] = [{
+            'attempt': 1,
+            'jobs': copy.deepcopy(prior_jobs),
+            'artifacts': copy.deepcopy(prior_artifacts),
+        }]
+        control = run_reconcile(
+            prior_control, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(control['complete'], control['gaps'])
+        self.assertTrue(control['eligible'], control['gaps'])
+        self.assertTrue(control['narrowing_supported'])
+
+        explicit_hold = copy.deepcopy(prior_no_job)
+        explicit_hold['history'] = [{'attempt': 1, 'jobs': [], 'artifacts': []}]
+        held = run_reconcile(
+            explicit_hold, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(held['complete'], held['gaps'])
+        self.assertTrue(held['narrowing_supported'])
+
+        gate_failure = copy.deepcopy(prior_control)
+        gate_failure['run']['attempts'][0]['conclusion'] = 'failure'
+        next(
+            job for job in gate_failure['history'][0]['jobs']
+            if job['name'] == 'Run Backend Tests'
+        )['conclusion'] = 'failure'
+        result = run_reconcile(
+            gate_failure, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'missing-failure-evidence'
+                            for gap in result['gaps']))
+        self.assertTrue(result['failures'])
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        missing_prior_shard = copy.deepcopy(prior_control)
+        missing_prior_shard['history'][0]['artifacts'] = [
+            entry for entry in missing_prior_shard['history'][0]['artifacts']
+            if entry['name'] != 'backend-test-results-4'
+        ]
+        result = run_reconcile(
+            missing_prior_shard, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'missing-artifact' for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        cancelled_shard = copy.deepcopy(prior_control)
+        cancelled_shard['run']['attempts'][0]['conclusion'] = 'failure'
+        for job in cancelled_shard['history'][0]['jobs']:
+            if job['name'] == 'Run Backend Tests':
+                job['conclusion'] = 'failure'
+            elif job['name'] == 'Backend Tests (4/4)':
+                job['conclusion'] = 'cancelled'
+        cancelled_shard['history'][0]['artifacts'] = [
+            entry for entry in cancelled_shard['history'][0]['artifacts']
+            if entry['name'] != 'backend-test-results-4'
+        ]
+        result = run_reconcile(
+            cancelled_shard, context, projection, diff_info, workflow_info, fixture
+        )
+        self.assertTrue(any(gap['code'] == 'missing-artifact' for gap in result['gaps']))
+        self.assertTrue(any(gap['code'] == 'job-not-completed' for gap in result['gaps']))
+        self.assertTrue(any(gap['code'] == 'missing-failure-evidence'
+                            for gap in result['gaps']))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        partial_prior = copy.deepcopy(prior_control)
+        partial_prior['history'][0]['jobs'] = [
+            job for job in partial_prior['history'][0]['jobs']
+            if job['name'] == 'Backend Tests (1/4)'
+        ]
+        partial_prior['history'][0]['artifacts'] = [
+            entry for entry in partial_prior['history'][0]['artifacts']
+            if entry['name'] == 'backend-test-results-1'
+        ]
+        result = run_reconcile(
+            partial_prior, context, projection, diff_info, workflow_info, fixture
+        )
+        gap_codes = [gap['code'] for gap in result['gaps']]
+        self.assertIn('missing-artifact', gap_codes)
+        self.assertIn('missing-job', gap_codes)
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
         # Stream lifecycle rejects terminal-only packages and preserves attributed failures.
         outside_package = f'{MODULE}/assetpkg'
         outside_shard = impact.package_shard(outside_package)
