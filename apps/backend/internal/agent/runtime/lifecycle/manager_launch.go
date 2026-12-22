@@ -2429,6 +2429,24 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
+		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
+		if err != nil {
+			return nil, err
+		}
+		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
+		if err != nil {
+			return nil, err
+		}
+		if !agentConfig.Enabled() {
+			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
+		}
+		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+		if err := m.validateMistralVibeLoginAdmission(sharedCtx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+
 		promotedEnv, err := m.managedGitEnvironmentForPromotion(sharedCtx, execution, req.Env)
 		if err != nil {
 			return nil, err
@@ -2451,27 +2469,8 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
-		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
-		if err != nil {
-			return nil, err
-		}
-		// Same login guard as launchInternal for the workspace-promotion
-		// path, before the agent command is built.
-		if err := m.validateMistralVibeLoginAdmission(agentTypeName, req.ExecutorType); err != nil {
-			return nil, err
-		}
 		releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
 		defer releaseOpenCodeAdmission()
-		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
-		if err != nil {
-			return nil, err
-		}
-		if !agentConfig.Enabled() {
-			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
-		}
-		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
-			return nil, err
-		}
 		if req.LocalRuntimeSelection == nil {
 			req.LocalRuntimeSelection = execution.LocalRuntimeSelection
 		}
@@ -2711,13 +2710,6 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if err != nil {
 		return nil, err
 	}
-	// Refuse new built-in Vibe launches when no usable Vibe login exists,
-	// before credential preparation, workspace mutation, runtime allocation,
-	// or execution creation. Host-local executors only; remote executors
-	// resolve credentials later.
-	if err := m.validateMistralVibeLoginAdmission(agentTypeName, req.ExecutorType); err != nil {
-		return nil, err
-	}
 	releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
 	defer releaseOpenCodeAdmission()
 
@@ -2754,6 +2746,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// execution created by EnsureWorkspaceExecutionForSession /
 	// GetOrEnsureExecution has no AgentCommand — return it so the outer Launch
 	// can promote it instead of erroring as if a real agent were running.
+	admissionChecked := false
 	if req.SessionID != "" {
 		if existingExecution, exists := m.executionStore.GetBySessionID(req.SessionID); exists {
 			switch {
@@ -2772,6 +2765,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			case existingExecution.AgentCommand == "":
 				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
 				if freshInputs {
+					if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+						return nil, err
+					}
+					admissionChecked = true
 					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
 						return nil, err
 					}
@@ -2780,6 +2777,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 					}
 				}
 				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
+					if !admissionChecked {
+						if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+							return nil, err
+						}
+						admissionChecked = true
+					}
 					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
@@ -2789,6 +2792,14 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			default:
 				return nil, fmt.Errorf("%w: session %q (execution: %s)", ErrAgentAlreadyRunning, req.SessionID, existingExecution.ID)
 			}
+		}
+	}
+	// Admission runs only after the retained-session path has returned, so a
+	// live process is not re-evaluated. Check the effective host-local API key
+	// before workspace preparation or provider updates begin.
+	if !admissionChecked {
+		if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
 		}
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, req); err != nil {

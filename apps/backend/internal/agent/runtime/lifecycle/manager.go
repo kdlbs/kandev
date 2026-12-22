@@ -150,7 +150,7 @@ type Manager struct {
 	// mistralVibeLogin resolves the read-only Vibe login for the launch
 	// guard. Wired to the process-environment resolver in NewManager; tests
 	// replace it with a fake per login state.
-	mistralVibeLogin func() agents.MistralVibeLogin
+	mistralVibeLogin func(context.Context) agents.MistralVibeLogin
 
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
 	// AC-EXECUTORS-SURVIVAL-002.8, taken over the live standalone
@@ -598,7 +598,7 @@ func NewManager(
 		standaloneOwnSessions:          make(map[string]struct{}),
 		passthroughMCPActiveClaims:     make(map[string]map[string]passthroughMCPFileClaim),
 		passthroughMCPActiveExecutions: make(map[string]map[string]*AgentExecution),
-		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().Resolve,
+		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().ResolveContext,
 	}
 	// Initialize stream manager with callbacks that delegate to manager methods
 	// mcpHandler will be set later via SetMCPHandler.

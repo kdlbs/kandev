@@ -16,19 +16,23 @@ import (
 // fakeVibeLoginSources scripts every resolver seam without touching the real
 // environment, keyring, or filesystem.
 type fakeVibeLoginSources struct {
-	env        map[string]string
-	keyring    map[string]string // service + "\x00" + account -> value
-	keyringErr error
-	dotenv     string
-	files      map[string]string // full path -> content (e.g. oidc_tokens.json)
-	home       string
-	now        time.Time
+	env           map[string]string
+	keyring       map[string]string // service + "\x00" + account -> value
+	keyringErrors map[string]error
+	keyringErr    error
+	dotenv        string
+	files         map[string]string // full path -> content (e.g. oidc_tokens.json)
+	home          string
+	now           time.Time
 }
 
 func (f *fakeVibeLoginSources) resolver() *MistralVibeLoginResolver {
 	return &MistralVibeLoginResolver{
 		Getenv: func(k string) string { return f.env[k] },
-		Keyring: func(service, account string) (string, error) {
+		Keyring: func(_ context.Context, service, account string) (string, error) {
+			if err := f.keyringErrors[service+"\x00"+account]; err != nil {
+				return "", err
+			}
 			if f.keyringErr != nil {
 				return "", f.keyringErr
 			}
@@ -582,6 +586,42 @@ func TestMistralVibeReadOnly_InvalidTokenStoreEnvIsUnavailable(t *testing.T) {
 	login := f.resolver().Resolve()
 	if login.State != MistralVibeLoginUnavailable {
 		t.Fatalf("state = %q, want unavailable for an invalid VIBE_TOKEN_STORE (Vibe raises too)", login.State)
+	}
+}
+
+func TestMistralVibeReadOnly_ExplicitKeyringLookupFailureIsUnavailable(t *testing.T) {
+	f := &fakeVibeLoginSources{
+		env:     map[string]string{"VIBE_TOKEN_STORE": "keyring"},
+		keyring: map[string]string{},
+		keyringErrors: map[string]error{
+			vibeKeyringKey("ai.mistral.vibe.oidc", "cli-oidc:v1:tokens"): errMistralVibeKeyringUnconsultable,
+		},
+		home: "/home/u",
+		now:  vibeLoginTestNow,
+	}
+	login := f.resolver().Resolve()
+	if login.State != MistralVibeLoginUnavailable {
+		t.Fatalf("state = %q, want unavailable when the explicit keyring lookup fails", login.State)
+	}
+}
+
+func TestMistralVibeReadOnly_AutoModeUsesFileWhenOIDCKeyringIsUnavailable(t *testing.T) {
+	f := &fakeVibeLoginSources{
+		keyring: map[string]string{},
+		keyringErrors: map[string]error{
+			vibeKeyringKey("ai.mistral.vibe.oidc", "cli-oidc:v1:tokens"): errMistralVibeKeyringUnsupported,
+		},
+		files: map[string]string{
+			"/home/u/.vibe/oidc_tokens.json": vibeTokenStoreFile(map[string]string{
+				"cli-oidc:v1:tokens:fallback": vibeOIDCPayload("file-token", vibeEpoch(vibeLoginTestNow.Add(time.Hour))),
+			}),
+		},
+		home: "/home/u",
+		now:  vibeLoginTestNow,
+	}
+	login := f.resolver().Resolve()
+	if login.State != MistralVibeLoginReady || login.Token != "file-token" {
+		t.Fatalf("login = %+v, want the auto-mode file fallback", login)
 	}
 }
 

@@ -81,7 +81,7 @@ func (l MistralVibeLogin) Projection() (MistralVibeLoginKind, MistralVibeLoginSt
 // a seam so tests can script them without touching the real environment.
 type MistralVibeLoginResolver struct {
 	Getenv   func(string) string
-	Keyring  func(service, account string) (string, error)
+	Keyring  func(context.Context, string, string) (string, error)
 	ReadFile func(path string) ([]byte, error)
 	HomeDir  func() (string, error)
 	Now      func() time.Time
@@ -92,13 +92,21 @@ type MistralVibeLoginResolver struct {
 // yields a login, an unconsultable store means "unavailable" rather than a
 // silent "setup required".
 func (r *MistralVibeLoginResolver) Resolve() MistralVibeLogin {
+	return r.ResolveContext(context.Background())
+}
+
+// ResolveContext resolves the Vibe login while honoring caller cancellation.
+func (r *MistralVibeLoginResolver) ResolveContext(ctx context.Context) MistralVibeLogin {
+	if ctx.Err() != nil {
+		return MistralVibeLogin{State: MistralVibeLoginUnavailable}
+	}
 	if v := strings.TrimSpace(r.Getenv(mistralVibeEnvKey)); v != "" {
 		return MistralVibeLogin{Kind: MistralVibeLoginEnv, State: MistralVibeLoginReady, Token: v}
 	}
 
 	var keyringErr error
 	for _, service := range []string{mistralVibeKeyringService, mistralVibeKeyringLegacyService} {
-		v, err := r.Keyring(service, mistralVibeKeyringAccount)
+		v, err := r.Keyring(ctx, service, mistralVibeKeyringAccount)
 		if err == nil && strings.TrimSpace(v) != "" {
 			return MistralVibeLogin{Kind: MistralVibeLoginKeyring, State: MistralVibeLoginReady, Token: strings.TrimSpace(v)}
 		}
@@ -111,7 +119,7 @@ func (r *MistralVibeLoginResolver) Resolve() MistralVibeLogin {
 		return login
 	}
 
-	if login, state := r.resolveOIDC(); state != MistralVibeLoginSetup {
+	if login, state := r.resolveOIDC(ctx); state != MistralVibeLoginSetup {
 		return login
 	}
 
@@ -242,10 +250,10 @@ func (r *MistralVibeLoginResolver) oidcLoginFromEntry(entry mistralVibeOIDCEntry
 // means setup. The file fallback is read on every platform (Vibe restricts
 // its auto fallback to Linux and macOS over SSH; explicit VIBE_TOKEN_STORE=file
 // is honored everywhere).
-func (r *MistralVibeLoginResolver) resolveOIDC() (MistralVibeLogin, MistralVibeLoginState) {
+func (r *MistralVibeLoginResolver) resolveOIDC(ctx context.Context) (MistralVibeLogin, MistralVibeLoginState) {
 	switch store := strings.ToLower(strings.TrimSpace(r.Getenv(mistralVibeTokenStoreEnv))); store {
 	case "keyring":
-		entry, state := r.readOIDCKeyringEntry()
+		entry, state := r.readOIDCKeyringEntry(ctx)
 		if entry == nil {
 			if state == MistralVibeLoginSetup {
 				return MistralVibeLogin{}, state
@@ -263,12 +271,16 @@ func (r *MistralVibeLoginResolver) resolveOIDC() (MistralVibeLogin, MistralVibeL
 		// Vibe raises on an invalid VIBE_TOKEN_STORE; fail closed the same way.
 		return MistralVibeLogin{State: MistralVibeLoginUnavailable}, MistralVibeLoginUnavailable
 	}
-	entry, state := r.readOIDCKeyringEntry()
-	if state == MistralVibeLoginUnavailable {
-		return MistralVibeLogin{Kind: MistralVibeLoginOIDC, State: state}, state
-	}
+	entry, state := r.readOIDCKeyringEntry(ctx)
 	if entry == nil {
-		return r.resolveOIDCFile()
+		fileLogin, fileState := r.resolveOIDCFile()
+		if fileState != MistralVibeLoginSetup {
+			return fileLogin, fileState
+		}
+		if state == MistralVibeLoginUnavailable {
+			return MistralVibeLogin{Kind: MistralVibeLoginOIDC, State: state}, state
+		}
+		return fileLogin, fileState
 	}
 	if fallback, ok := r.readOIDCFileFallbackEntry(); ok && mistralVibeExpiryOf(fallback) > mistralVibeExpiryOf(*entry) {
 		return r.oidcLoginFromEntry(fallback)
@@ -277,11 +289,17 @@ func (r *MistralVibeLoginResolver) resolveOIDC() (MistralVibeLogin, MistralVibeL
 }
 
 // readOIDCKeyringEntry returns the parsed cli-oidc:v1:tokens keyring entry
-// with an empty state, or nil with setup (no entry, or the lookup failed) or
-// unavailable (an entry exists but cannot be read).
-func (r *MistralVibeLoginResolver) readOIDCKeyringEntry() (*mistralVibeOIDCEntry, MistralVibeLoginState) {
-	raw, err := r.Keyring(mistralVibeOIDCService, mistralVibeOIDCAccount)
-	if err != nil || strings.TrimSpace(raw) == "" {
+// with an empty state, or nil with setup (no entry) or unavailable (the store
+// cannot be consulted or the entry cannot be parsed).
+func (r *MistralVibeLoginResolver) readOIDCKeyringEntry(ctx context.Context) (*mistralVibeOIDCEntry, MistralVibeLoginState) {
+	raw, err := r.Keyring(ctx, mistralVibeOIDCService, mistralVibeOIDCAccount)
+	if err != nil {
+		if errors.Is(err, errMistralVibeKeyringNotFound) {
+			return nil, MistralVibeLoginSetup
+		}
+		return nil, MistralVibeLoginUnavailable
+	}
+	if strings.TrimSpace(raw) == "" {
 		return nil, MistralVibeLoginSetup
 	}
 	entry, ok := parseMistralVibeOIDCEntry(raw)
@@ -383,17 +401,17 @@ func DefaultMistralVibeLoginResolver() *MistralVibeLoginResolver {
 // unanswered store or unlock prompt cannot hold the launch guard's session
 // slot forever. A lookup that hits the deadline maps to
 // errMistralVibeKeyringUnconsultable.
-const mistralVibeKeyringLookupTimeout = 60 * time.Second
+const mistralVibeKeyringLookupTimeout = 5 * time.Second
 
 // mistralVibePlatformKeyringLookup dispatches to the platform store Vibe
 // writes to (vibe/utils/keyring.py: darwin uses /usr/bin/security, other
 // platforms use the Python keyring library, which on linux is SecretService).
-func mistralVibePlatformKeyringLookup(service, account string) (string, error) {
+func mistralVibePlatformKeyringLookup(ctx context.Context, service, account string) (string, error) {
 	switch runtime.GOOS {
 	case "darwin":
-		return mistralVibeSecurityLookup(service, account)
+		return mistralVibeSecurityLookup(ctx, service, account)
 	case "linux":
-		return mistralVibeSecretToolLookup(service, account)
+		return mistralVibeSecretToolLookup(ctx, service, account)
 	default:
 		return "", errMistralVibeKeyringUnsupported
 	}
@@ -403,8 +421,8 @@ func mistralVibePlatformKeyringLookup(service, account string) (string, error) {
 // deadline and classifies the outcome. classify maps a failure, given the
 // command's stdout and stderr, to a keyring error; a successful empty output
 // means the entry does not exist.
-func mistralVibeKeyringCommand(name string, args []string, classify func(ctx context.Context, stdout, stderr string, err error) error) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), mistralVibeKeyringLookupTimeout)
+func mistralVibeKeyringCommand(parent context.Context, name string, args []string, classify func(ctx context.Context, stdout, stderr string, err error) error) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, mistralVibeKeyringLookupTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, name, args...).Output()
 	if err != nil {
@@ -423,8 +441,8 @@ func mistralVibeKeyringCommand(name string, args []string, classify func(ctx con
 }
 
 // mistralVibeSecretToolLookup reads one SecretService entry via secret-tool.
-func mistralVibeSecretToolLookup(service, account string) (string, error) {
-	return mistralVibeKeyringCommand("secret-tool", secretToolLookupArgs(service, account), classifySecretToolError)
+func mistralVibeSecretToolLookup(ctx context.Context, service, account string) (string, error) {
+	return mistralVibeKeyringCommand(ctx, "secret-tool", secretToolLookupArgs(service, account), classifySecretToolError)
 }
 
 // secretToolLookupArgs builds the secret-tool lookup argv using the
@@ -467,8 +485,8 @@ func securityLookupArgs(service, account string) []string {
 
 // mistralVibeSecurityLookup reads one macOS Keychain entry via security(1),
 // the store Vibe writes to on darwin.
-func mistralVibeSecurityLookup(service, account string) (string, error) {
-	return mistralVibeKeyringCommand("/usr/bin/security", securityLookupArgs(service, account), classifySecurityLookupError)
+func mistralVibeSecurityLookup(ctx context.Context, service, account string) (string, error) {
+	return mistralVibeKeyringCommand(ctx, "/usr/bin/security", securityLookupArgs(service, account), classifySecurityLookupError)
 }
 
 // classifySecurityLookupError maps a security(1) failure to a keyring error,
