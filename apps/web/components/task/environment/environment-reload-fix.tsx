@@ -12,6 +12,7 @@ import { TaskResetEnvConfirmDialog } from "@/components/task/task-reset-env-conf
 
 type ReloadFix = "restart" | "reset";
 
+/** The action that applies the new values when reload is unavailable. */
 const FIX_BY_REASON: Record<string, ReloadFix> = {
   mcp_applied: "restart",
   cannot_restore: "reset",
@@ -27,16 +28,6 @@ export const UNAVAILABLE_KEYS: Record<string, string> = {
   cannot_restore: "task:envReloadUnavailableCannotRestore",
   mcp_applied: "task:envReloadUnavailableMcpApplied",
 };
-
-/** Localization key for why a session cannot reload in place. */
-export function environmentReloadUnavailableKey(reason: string): string {
-  return UNAVAILABLE_KEYS[reason] ?? UNAVAILABLE_KEYS.not_running;
-}
-
-/** The action that applies the new values when reload is unavailable, if one exists. */
-export function environmentReloadFix(reason: string): ReloadFix | undefined {
-  return FIX_BY_REASON[reason];
-}
 
 const FIX_BUTTON_CLASS =
   "min-h-7 cursor-pointer gap-1.5 px-2 max-md:min-h-11 max-md:w-full pointer-coarse:min-h-11";
@@ -111,7 +102,7 @@ export function EnvironmentReloadFixButton({
   reason: string;
   testId: string;
 }) {
-  const fix = environmentReloadFix(reason);
+  const fix = FIX_BY_REASON[reason];
   if (fix === "restart") return <RestartAgentButton sessionId={sessionId} testId={testId} />;
   if (fix === "reset") return <ResetEnvironmentButton sessionId={sessionId} testId={testId} />;
   return null;
@@ -135,7 +126,7 @@ export function EnvironmentReloadUnavailableReason({
       data-reason={reason}
     >
       <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
-      <span className="min-w-0">{t(environmentReloadUnavailableKey(reason))}</span>
+      <span className="min-w-0">{t(UNAVAILABLE_KEYS[reason] ?? UNAVAILABLE_KEYS.not_running)}</span>
     </p>
   );
 }
