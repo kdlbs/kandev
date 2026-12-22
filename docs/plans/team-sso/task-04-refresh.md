@@ -109,6 +109,7 @@ Commit suspension, revision advance and audit before touching config or the vaul
     "apps/backend/internal/backendapp/auth.go",
     "apps/backend/internal/backendapp/auth_plugin_bridge_test.go",
     "apps/backend/internal/backendapp/gateway.go",
+    "apps/backend/internal/backendapp/gateway_owner_delivery_test.go",
     "apps/backend/internal/backendapp/helpers.go",
     "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/backendapp/org_secret_postgres_test.go",
