@@ -95,6 +95,9 @@ No layout, controls or browser-specific logic change.
   the prior unresolved submission with zero duplicate dispatch or replacement
   before a bounded second recovery dispatched once. Detailed scenario
   observations and private log hashes are in the work order Results.
+- E2E restart-recovery fixture hardening closed the task view before stopping
+  the session; local managed-runner replay of `archive-task-redirect` plus
+  `claude-background-terminal-exit` passed 3/3.
 - ACP focused async-turn and retired-call suite passed, including
   `TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion`,
   fresh untracked active updates, binding-scoped retirement evidence and reused
