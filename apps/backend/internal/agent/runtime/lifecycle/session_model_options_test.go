@@ -132,6 +132,25 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	}
 	configureModelCatalogResponses(mock, setupModel, evidence)
 
+	_, failures := runStartupReplay(t, mock, agentID, runtimeModel,
+		map[string]string{"fast": "false"},
+		map[string]string{"fast": "false", "reasoning_effort": "high"})
+	_, called := seen.Load("fast")
+	require.False(t, called, "stale fast option reached agentctl")
+	value, called := seen.Load("reasoning_effort")
+	require.Equal(t, applySupported, called)
+	if called {
+		require.Equal(t, "high", value)
+	}
+	if reject == "" {
+		require.Empty(t, failures)
+	} else {
+		require.Equal(t, []string{reject}, failures)
+	}
+}
+
+func runStartupReplay(t *testing.T, mock *mockAgentServer, agentID, runtimeModel string, profile, runtime map[string]string) (map[string]string, []string) {
+	t.Helper()
 	log := newSessionTestLogger()
 	events := &MockEventBusWithTracking{}
 	sm := NewSessionManager(log, newTestStopCh(t))
@@ -161,25 +180,22 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	defer cancel()
 	err := sm.InitializeAndPromptWithLayers(
 		ctx, execution, config, "", nil, nil, func(string) error { ready = true; return nil },
-		"", "", map[string]string{"fast": "false"},
-		runtimeModel, "", map[string]string{"fast": "false", "reasoning_effort": "high"},
+		"", "", profile,
+		runtimeModel, "", runtime,
 		StartModelPolicy{},
 	)
 	require.NoError(t, err)
 	require.True(t, ready)
 	require.Equal(t, modelOptionsTestNativeID, execution.ACPSessionID())
 	require.Contains(t, mock.getActionLog(), "agent.session.load")
-	_, called := seen.Load("fast")
-	require.False(t, called, "stale fast option reached agentctl")
-	value, called := seen.Load("reasoning_effort")
-	require.Equal(t, applySupported, called)
-	if called {
-		require.Equal(t, "high", value)
-	}
+	original := make(map[string]string)
 	var failures []string
 	for _, event := range events.getStreamEvents() {
 		if event.Data == nil {
 			continue
+		}
+		for _, option := range event.Data.OriginalConfigCandidate {
+			original[option.ID] = option.CurrentValue
 		}
 		if data, ok := event.Data.Data.(map[string]any); ok {
 			if failed, ok := data["workflow_session_config_failures"].([]string); ok {
@@ -187,11 +203,7 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 			}
 		}
 	}
-	if reject == "" {
-		require.Empty(t, failures)
-	} else {
-		require.Equal(t, []string{reject}, failures)
-	}
+	return original, failures
 }
 
 func configureModelCatalogResponses(mock *mockAgentServer, setupModel, evidence string) {

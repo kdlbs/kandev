@@ -27,7 +27,7 @@ All criterion suffixes below refer to
 
 | Requirement | Criteria | Design sections |
 | --- | --- | --- |
-| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9 | Backend replay and persistence |
+| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10 | Backend replay and persistence |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .4, .7 | Selector availability |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .5 | Hydration and live updates |
 
@@ -105,10 +105,25 @@ supplies the options. A synchronous snapshot of copied display options can
 supply only independently verified entries.
 
 Filter both saved option layers by the verified IDs. Defer unverified options
-when evidence is missing. Keep the order and values of supported writes, the
+when evidence is missing. Keep the order and meaning of supported writes, the
 dedicated model and mode setters, and the provider-restored recovery policy.
 Record errors from attempted runtime setters in the startup failure list.
 After startup, a late catalog can reconcile saved options for future use.
+
+### Boolean replay
+
+After `verifiedStartupOptions` filters each layer, use the unique advertised
+option ID and type for the effective model. For `boolean` only, map exact
+`on` and `off` to the canonical strings `true` and `false`. Leave select
+tokens and other input unchanged. The adapter retains strict validation.
+
+Skip the setter only for a canonical boolean matching verified current state.
+Use the same comparison for profile and runtime settings. An intervening
+write to that option invalidates its initial value for later comparisons.
+Without fresh confirmation send the canonical value. Preserve profile baseline
+bookkeeping for matches and keep the last actual setter ID for settlement.
+Do not mutate shared snapshots or saved selections. Runtime failures flow
+through the existing startup warning. See the [replay plan](../../../plans/boolean-option-replay/plan.md).
 
 ### Persistence
 
