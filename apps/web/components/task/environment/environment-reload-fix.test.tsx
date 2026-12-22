@@ -6,24 +6,13 @@ import { EnvironmentReloadPanelFooter } from "./environment-reload-action";
 const hooks = vi.hoisted(() => ({
   restart: vi.fn(async () => true),
   reset: vi.fn(async (_opts: { pushBranch: boolean }) => true),
-  refresh: vi.fn(async (_sessionId: string) => {}),
 }));
 
 vi.mock("@/hooks/domains/session/use-session-restart", () => ({
   useSessionRestart: () => ({ restart: hooks.restart, isRestarting: false }),
 }));
 vi.mock("@/hooks/domains/session/use-task-environment", () => ({
-  useEnvironmentReset: (_taskId: string, onReset: () => void) => ({
-    reset: async (opts: { pushBranch: boolean }) => {
-      const ok = await hooks.reset(opts);
-      if (ok) onReset();
-      return ok;
-    },
-    isResetting: false,
-  }),
-}));
-vi.mock("@/lib/state/task-environment-freshness", () => ({
-  retryTaskEnvironmentFreshness: (_store: unknown, sessionId: string) => hooks.refresh(sessionId),
+  useEnvironmentReset: () => ({ reset: hooks.reset, isResetting: false }),
 }));
 
 afterEach(() => {
@@ -95,7 +84,7 @@ describe("EnvironmentReloadPanelFooter when reload is unavailable", () => {
     },
   );
 
-  it("refreshes the shared freshness after a confirmed reset and keeps the dialog on failure", async () => {
+  it("closes the reset dialog only after a confirmed reset succeeds", async () => {
     renderFooter("cannot_restore");
     const confirmReset = () => {
       fireEvent.click(screen.getByTestId(FIX_ID));
@@ -107,11 +96,10 @@ describe("EnvironmentReloadPanelFooter when reload is unavailable", () => {
     confirmReset();
     await waitFor(() => expect(hooks.reset).toHaveBeenCalledWith({ pushBranch: false }));
     expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(hooks.refresh).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("reset-env-confirm"));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(hooks.refresh).toHaveBeenCalledWith(SESSION_ID);
+    expect(hooks.reset).toHaveBeenCalledTimes(2);
   });
 
   it("states the reason without an action while the agent is not running", () => {

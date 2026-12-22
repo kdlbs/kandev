@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   fetchTaskEnvironmentLive: vi.fn(),
   getKubernetesTaskSession: vi.fn(),
   resetTaskEnvironment: vi.fn(),
+  retryTaskEnvironmentFreshness: vi.fn(async () => {}),
 }));
 
 vi.mock("@/lib/api/domains/task-environment-api", () => ({
@@ -19,11 +20,17 @@ vi.mock("@/lib/api/domains/kubernetes-api", () => ({
   getKubernetesTaskSession: mocks.getKubernetesTaskSession,
 }));
 
+vi.mock("@/lib/state/task-environment-freshness", () => ({
+  retryTaskEnvironmentFreshness: mocks.retryTaskEnvironmentFreshness,
+}));
+
 vi.mock("@/lib/toast/sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-import { useTaskEnvironment } from "./use-task-environment";
+import { createElement, type ReactNode } from "react";
+import { StateProvider } from "@/components/state-provider";
+import { useEnvironmentReset, useTaskEnvironment } from "./use-task-environment";
 import { useExecutorEnvironmentAvailability } from "./use-executor-environment-availability";
 
 const TASK_ONE = "task-1";
@@ -270,5 +277,46 @@ describe("useTaskEnvironment explicit refresh", () => {
       await Promise.all([firstRefresh, joinedRefresh]);
     });
     expect(joinedSettled).toBe(true);
+  });
+});
+
+describe("useEnvironmentReset", () => {
+  function renderReset(activeSessionTaskId: string) {
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(StateProvider, {
+        initialState: {
+          tasks: { activeSessionId: SESSION_ONE },
+          taskSessions: {
+            items: { [SESSION_ONE]: { id: SESSION_ONE, task_id: activeSessionTaskId } },
+          },
+        } as never,
+        children,
+      });
+    return renderHook(() => useEnvironmentReset(TASK_ONE), { wrapper });
+  }
+
+  it("rechecks the active session's environment freshness after a reset", async () => {
+    mocks.resetTaskEnvironment.mockResolvedValue({ success: true });
+    const { result } = renderReset(TASK_ONE);
+
+    await act(() => result.current.reset({ pushBranch: false }));
+
+    expect(mocks.retryTaskEnvironmentFreshness).toHaveBeenCalledWith(
+      expect.anything(),
+      SESSION_ONE,
+    );
+  });
+
+  it("leaves another task's active session alone and skips the check on failure", async () => {
+    mocks.resetTaskEnvironment.mockResolvedValue({ success: true });
+    const other = renderReset("task-2");
+    await act(() => other.result.current.reset({ pushBranch: false }));
+    other.unmount();
+
+    mocks.resetTaskEnvironment.mockRejectedValue(new Error("busy"));
+    const failing = renderReset(TASK_ONE);
+    await act(() => failing.result.current.reset({ pushBranch: false }));
+
+    expect(mocks.retryTaskEnvironmentFreshness).not.toHaveBeenCalled();
   });
 });

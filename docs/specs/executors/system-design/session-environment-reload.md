@@ -214,7 +214,8 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
   A new execution therefore drops the previous execution's warning, and the freshness query runs
   again when the session leaves `STARTING`. The local save signal from the Environment panel is
   scoped to the task environment and execution it was saved under, so it does not survive a restart.
-  A successful **Reset environment…** from the warning reruns the freshness query.
+  A successful environment reset, from the warning or the executor popover, reruns the active
+  session's freshness query.
   A resumed execution has no launch record, so after **Restart agent** the panel reports the
   environment as unknown until the next fresh launch or reload.
 
