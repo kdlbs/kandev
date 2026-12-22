@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/pkg/agent"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,7 +44,11 @@ func TestProviderReplacementWorkloadIdentityExcludesWorkspaceProcesses(t *testin
 	orphan.Env = append(orphan.Env, "KANDEV_PROVIDER_WORKLOAD_ID="+mgr.ProcessManagerID())
 	require.NoError(t, orphan.Start())
 	t.Cleanup(func() { _ = orphan.Process.Kill(); _ = orphan.Wait() })
-	result, err = observer.ProviderBackgroundWorkloads(start)
-	require.NoError(t, err)
-	require.Equal(t, probe.ResultLive, result, "a reparented provider workload must still block retirement")
+	// The child must be visible to the process table and its environment reader.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		result, err := observer.ProviderBackgroundWorkloads(start)
+		if assert.NoError(c, err) {
+			assert.Equal(c, probe.ResultLive, result, "a reparented provider workload must still block retirement")
+		}
+	}, 5*time.Second, 25*time.Millisecond)
 }

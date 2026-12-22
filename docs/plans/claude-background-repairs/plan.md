@@ -68,6 +68,8 @@ Temporary adapter replays at 9cc105459b reproduced all four failures. The same B
 
 The ambient integration environment CI job exposed a fixture callback that can run more than once. The test now signals its first invocation once, captures that enrichment job before unblocking it, and stops its tracker before repository cleanup. Verify with `go test -trimpath -race -count=10 -run "^TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission$" ./internal/agentctl/server/process` from `apps/backend` with the CI GitLab host variables.
 
+A second ambient CI run showed that one process-table snapshot can miss a newly spawned provider fixture. The test waits for the observable live result within a deadline. Verify both process fixtures with `go test -trimpath -race -count=8 -run "^Test(ProviderReplacementWorkloadIdentityExcludesWorkspaceProcesses|WorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission)$" ./internal/agentctl/server/process` under the CI GitLab host variables.
+
 ## Risks
 
 Incorrect attribution can close another watch or expose another job’s output. Require mixed-session and sibling controls before publishing.

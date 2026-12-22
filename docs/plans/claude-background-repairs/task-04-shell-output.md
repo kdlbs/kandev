@@ -40,6 +40,7 @@ AC-AGENTS-BACKGROUND-WORK-010.10 — The job advertises stream and emits file by
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agentctl/server/process/provider_workloads_test.go",
     "apps/backend/internal/agentctl/server/process/workspace_git_status_progressive_test.go",
     ".changelog/pr-6078.json",
     "apps/backend/internal/agentctl/types/streams/tool_payload.go",
@@ -74,6 +75,7 @@ cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestClaudeShellT
 ```
 
 ## Files likely touched
+- `apps/backend/internal/agentctl/server/process/provider_workloads_test.go` for the process-fixture synchronization
 - `apps/backend/internal/agentctl/server/process/workspace_git_status_progressive_test.go` for the CI fixture repair
 - `apps/backend/internal/agentctl/types/streams/tool_payload.go`
 
@@ -174,6 +176,23 @@ Use the linked design and adjacent adapter test helpers. Keep synthetic replay r
     "sha256": {
       "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch-refresh.txt": "f42d82d370e75b4f9fc39749453a8359acef1a72fc80878f89c459d37e0ac1b6",
       "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/ambient-fixture-race.txt": "990ee0a79bb50eb2435ba543f31736b4a4c4b9c27b3cf8d0270db03a1150f1bb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "resolution": "Repeated after the CI fixture fix.",
+    "id": "shell-output",
+    "attempt": 6,
+    "revision": "f01098dffc + provider fixture fix",
+    "digest": "b9cb70b1061405064baf226cabff2b99b416bbf0a3ebf3164da2e56c0ddaf6ab",
+    "observed": "The terminal-output replay still streams live and final bytes after the adapter emission changes. Both process fixtures passed eight runs under the race detector.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch-provider.txt",
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/provider-fixtures-race.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/TestClaudeShellTerminalLaunch-provider.txt": "eb0f7ec9c26dd60aee4ea25e333637194968383be02fdf95608527062afdc78a",
+      "/root/.cache/kdev-control/runs/k6078-fixup-1797933621/provider-fixtures-race.txt": "b4150e685aba5c9c1836918f187b42bc81728dd7080949028dfc8b59931d51a6"
     },
     "verdict": "pass"
   }
