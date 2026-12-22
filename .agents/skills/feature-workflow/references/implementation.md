@@ -88,9 +88,13 @@ report the verified new head. Never race a reviewer editing the checkout.
 Reproduce review findings first. Add regression coverage when appropriate
 and refresh affected evidence. Follow the [correction wait](../../pr-fixup/references/waiting.md#correction-wait)
 for assigned CI. As soon as the reviewer can recheck, explicitly reply to
-the requesting session when authorized. Include the verified remote head,
-identity, proof and pending checks with their owner. If blocked, send the
-failure and next action instead. Confirm message acceptance. A final chat
-summary alone cannot hand back ownership. Yield without advancing Review
-once assigned waits are collected or handed off. For Delivery corrections
-use [renewal](renewal.md).
+the requesting session when authorized. Identify the tested candidate by
+verified remote SHA after a push, or by local identity and tested inputs
+for unpublished changes. Include proof and name the owner of pending checks.
+If blocked before recheck, send the blocker and next action immediately.
+
+If you retain checks after that reply, send the requesting session the final
+results for that candidate or the blocker and next action before yielding.
+For a transfer, confirm the new owner has accepted the outstanding checks
+and tell the requester who took over. Confirm message acceptance. Yield
+without advancing Review. For Delivery corrections use [renewal](renewal.md).

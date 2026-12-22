@@ -104,9 +104,10 @@ arrives during review, separate old observations from the new candidate.
    name the missing prerequisite and next safe action.
 2. Keep Review open. Use an authorized handoff to the existing implementer.
    Name one CI owner, include any active waiter and separate required runs,
-   and request a direct reply with corrected head, proof and pending checks
-   or a blocker. If authority, recipient or delivery is uncertain, report
-   the findings and pause. Never assume a sent message means a fix was made.
+   and request a direct reply with the corrected candidate identity, proof
+   and pending checks or a blocker. If authority, recipient or delivery is
+   uncertain, report the findings and pause. Never assume a sent message
+   means a fix was made.
 3. Check returned proof against the changed inputs. Independently repeat
    failed and adjacent scenarios and preserve the original finding. Pause
    on recurring failure or scope changes.
