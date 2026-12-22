@@ -1,22 +1,24 @@
 import type { ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { IconSearch, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { TasksListArchiveMode } from "@/lib/tasks/tasks-list-query";
+import { MultiSelectFilterSection } from "@/components/multi-select-filter-section";
+import { toggleId } from "@/lib/kanban/workflow-selection";
 import { TasksListArchiveModes } from "./tasks-list-archive-modes";
 import { TasksListFiltersDrawer } from "./tasks-list-filters-drawer";
 
 export type TasksListFilterProps = {
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  workflowId: string | null;
-  onWorkflowChange: (value: string | null) => void;
-  repositoryId: string | null;
-  onRepositoryChange: (value: string | null) => void;
+  workflowIds: string[];
+  onWorkflowChange: (ids: string[]) => void;
+  repositoryIds: string[];
+  onRepositoryChange: (ids: string[]) => void;
   workflows: ReadonlyArray<{ id: string; name: string }>;
   repositories: ReadonlyArray<{ id: string; name: string }>;
   onClearFilters: () => void;
@@ -33,7 +35,7 @@ export function TasksListFilters(
 ) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const count = Number(props.workflowId !== null) + Number(props.repositoryId !== null);
+  const count = Number(props.workflowIds.length > 0) + Number(props.repositoryIds.length > 0);
   const fields = <TasksListScopeFields {...props} />;
   return (
     <div className="space-y-3" data-testid="tasks-list-filters">
@@ -95,13 +97,13 @@ function TaskListSearch({ value, onChange }: { value: string; onChange: (value: 
 function TasksListScopeFields(props: TasksListFilterProps) {
   const { t } = useTranslation();
   const hasFilters = Boolean(
-    props.searchQuery || props.workflowId !== null || props.repositoryId !== null,
+    props.searchQuery || props.workflowIds.length > 0 || props.repositoryIds.length > 0,
   );
   return (
     <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
       <TaskListScopeSelect
         label={t("kanban:workflow")}
-        value={props.workflowId}
+        value={props.workflowIds}
         onChange={props.onWorkflowChange}
         options={props.workflows}
         allLabel={t("kanban:allWorkflowsTitleCase")}
@@ -110,7 +112,7 @@ function TasksListScopeFields(props: TasksListFilterProps) {
       />
       <TaskListScopeSelect
         label={t("kanban:repository")}
-        value={props.repositoryId}
+        value={props.repositoryIds}
         onChange={props.onRepositoryChange}
         options={props.repositories}
         allLabel={t("kanban:allRepositories")}
@@ -144,42 +146,71 @@ function TaskListScopeSelect({
   testId,
 }: {
   label: string;
-  value: string | null;
-  onChange: (value: string | null) => void;
+  value: string[];
+  onChange: (ids: string[]) => void;
   options: ReadonlyArray<{ id: string; name: string }>;
   allLabel: string;
   unavailableLabel: string;
   testId: string;
 }) {
+  const names = new Map(options.map((item) => [item.id, item.name]));
+  const summary =
+    value.length === 0 ? allLabel : value.map((id) => names.get(id) ?? unavailableLabel).join(", ");
   return (
-    <div className="min-w-0 space-y-1 md:w-44">
+    <div className="min-w-0 space-y-1 md:w-52">
       <label className="text-xs text-muted-foreground" id={`${testId}-label`}>
         {label}
       </label>
-      <Select
-        value={value ?? "all"}
-        onValueChange={(next) => onChange(next === "all" ? null : next)}
-      >
-        <SelectTrigger
-          aria-labelledby={`${testId}-label`}
-          data-testid={testId}
-          className={controlSizingClassName("standard", "w-full cursor-pointer")}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{allLabel}</SelectItem>
-          {value && !options.some((item) => item.id === value) && (
-            <SelectItem value={value}>{unavailableLabel}</SelectItem>
-          )}
-          {options.map((item) => (
-            <SelectItem key={item.id} value={item.id}>
-              {item.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            aria-labelledby={`${testId}-label`}
+            data-testid={testId}
+            className={controlSizingClassName(
+              "standard",
+              "w-full cursor-pointer justify-start overflow-hidden",
+            )}
+          >
+            <span className="truncate">{summary}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="max-h-80 w-64 overflow-y-auto p-3">
+          <MultiSelectFilterSection
+            label={label}
+            allLabel={allLabel}
+            testIdPrefix={`${testId}-menu`}
+            options={[...options]}
+            selectedIds={value}
+            rowClassName="flex min-h-11 items-center gap-3 cursor-pointer md:min-h-0 md:gap-2"
+            onToggle={(id) => onChange(toggleId(value, id))}
+            onClear={() => onChange([])}
+          />
+        </PopoverContent>
+      </Popover>
     </div>
+  );
+}
+
+function AppliedChip({
+  label,
+  removeLabel,
+  onRemove,
+}: {
+  label: string;
+  removeLabel: string;
+  onRemove: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      onClick={onRemove}
+      aria-label={removeLabel}
+      className={controlSizingClassName("standard", "max-w-full cursor-pointer gap-2 text-xs")}
+    >
+      <span className="truncate">{label}</span>
+      <IconX className="size-3 shrink-0" aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -187,40 +218,27 @@ function TaskListAppliedScope(props: TasksListFilterProps) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap gap-2 empty:hidden" data-testid="tasks-list-applied-filters">
-      {props.workflowId !== null && (
-        <Button
-          variant="outline"
-          onClick={() => props.onWorkflowChange(null)}
-          aria-label={t("tasks:removeWorkflowFilter")}
-          className={controlSizingClassName("standard", "max-w-full cursor-pointer gap-2 text-xs")}
-        >
-          <span className="truncate">
-            {t("tasks:appliedWorkflow", {
-              name:
-                props.workflows.find((w) => w.id === props.workflowId)?.name ??
-                t("tasks:workflowUnavailable"),
-            })}
-          </span>
-          <IconX className="size-3 shrink-0" aria-hidden="true" />
-        </Button>
-      )}
-      {props.repositoryId !== null && (
-        <Button
-          variant="outline"
-          onClick={() => props.onRepositoryChange(null)}
-          aria-label={t("tasks:removeRepositoryFilter")}
-          className={controlSizingClassName("standard", "max-w-full cursor-pointer gap-2 text-xs")}
-        >
-          <span className="truncate">
-            {t("tasks:appliedRepository", {
-              name:
-                props.repositories.find((r) => r.id === props.repositoryId)?.name ??
-                t("tasks:repositoryUnavailable"),
-            })}
-          </span>
-          <IconX className="size-3 shrink-0" aria-hidden="true" />
-        </Button>
-      )}
+      {props.workflowIds.map((id) => (
+        <AppliedChip
+          key={`workflow-${id}`}
+          label={t("tasks:appliedWorkflow", {
+            name: props.workflows.find((w) => w.id === id)?.name ?? t("tasks:workflowUnavailable"),
+          })}
+          removeLabel={t("tasks:removeWorkflowFilter")}
+          onRemove={() => props.onWorkflowChange(props.workflowIds.filter((x) => x !== id))}
+        />
+      ))}
+      {props.repositoryIds.map((id) => (
+        <AppliedChip
+          key={`repository-${id}`}
+          label={t("tasks:appliedRepository", {
+            name:
+              props.repositories.find((r) => r.id === id)?.name ?? t("tasks:repositoryUnavailable"),
+          })}
+          removeLabel={t("tasks:removeRepositoryFilter")}
+          onRemove={() => props.onRepositoryChange(props.repositoryIds.filter((x) => x !== id))}
+        />
+      ))}
     </div>
   );
 }

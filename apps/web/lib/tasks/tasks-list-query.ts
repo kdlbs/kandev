@@ -1,5 +1,5 @@
 export type TasksListArchiveMode = "active" | "archived" | "all";
-export type TasksListScope = { workflowId: string | null; repositoryId: string | null };
+export type TasksListScope = { workflowIds: string[]; repositoryIds: string[] };
 export type TasksListMetadataReady = { workflows: boolean; repositories: boolean };
 export type TasksListQuery = TasksListScope & {
   archiveMode: TasksListArchiveMode;
@@ -14,14 +14,17 @@ export function resolveTasksListQuery(
   return {
     archiveMode: archive === "archived" || archive === "all" ? archive : "active",
     searchQuery: params.get("q") ?? "",
-    workflowId: resolveScope(params.get("workflow"), defaults.workflowId),
-    repositoryId: resolveScope(params.get("repository"), defaults.repositoryId),
+    workflowIds: resolveScope(params.getAll("workflow"), defaults.workflowIds),
+    repositoryIds: resolveScope(params.getAll("repository"), defaults.repositoryIds),
   };
 }
 
-function resolveScope(value: string | null, fallback: string | null): string | null {
-  if (value === null) return fallback;
-  return value === "all" ? null : value;
+/** Repeated URL values select IDs; `all` alone is an explicit empty selection. */
+function resolveScope(values: string[], fallback: string[]): string[] {
+  if (values.length === 0) return fallback;
+  const ids = values.map((value) => value.trim()).filter((value) => value !== "all");
+  // A blank value stays a selected (unavailable) ID so a malformed link never widens the list.
+  return Array.from(new Set(ids)).sort();
 }
 
 export function tasksListArchiveParams(mode: TasksListArchiveMode): {
@@ -53,13 +56,13 @@ export function tasksListFilterStatus(input: {
   repositoryFailed: boolean;
 }) {
   const workflow = filterFieldStatus(
-    input.query.workflowId,
+    input.query.workflowIds,
     input.workflowIds,
     input.workflowReady,
     input.workflowFailed,
   );
   const repository = filterFieldStatus(
-    input.query.repositoryId,
+    input.query.repositoryIds,
     input.repositoryIds,
     input.repositoryReady,
     input.repositoryFailed,
@@ -75,15 +78,17 @@ export function tasksListFilterStatus(input: {
   };
 }
 
+/** Only a dimension with a selected ID waits on, or fails with, its option list. */
 function filterFieldStatus(
-  id: string | null,
+  selected: readonly string[],
   ids: readonly string[],
   ready: boolean,
   failed: boolean,
 ) {
+  const active = selected.length > 0;
   return {
-    loading: id !== null && !ready && !failed,
-    failed: id !== null && failed,
-    missing: id !== null && ready && !failed && !ids.includes(id),
+    loading: active && !ready && !failed,
+    failed: active && failed,
+    missing: active && ready && !failed && selected.some((id) => !ids.includes(id)),
   };
 }

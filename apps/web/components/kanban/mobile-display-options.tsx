@@ -22,6 +22,7 @@ import {
 import { TASK_PRIORITY_TOKENS, TASK_PRIORITY_LABEL_KEYS } from "@/lib/tasks/task-priority";
 import { useTranslation } from "react-i18next";
 import { getRepositoryPlaceholderKey } from "@/lib/kanban/repository-placeholder";
+import { MultiSelectFilterSection } from "@/components/multi-select-filter-section";
 import { ColumnsMenu, type ColumnsMenuStep } from "./columns-menu";
 import {
   MobileTasksListOptions,
@@ -41,13 +42,15 @@ import {
 } from "./mobile-menu-styles";
 
 export type MobileDisplayOptionsProps = {
-  activeWorkflowId: string | null;
+  workflowFilterIds: readonly string[];
   workflows: WorkflowsState["items"];
-  onWorkflowChange: (id: string | null) => void;
-  repositoryValue: string;
+  onWorkflowToggle: (id: string) => void;
+  onWorkflowClear: () => void;
+  repositoryIds: readonly string[];
   repositories: Repository[];
   repositoriesLoading: boolean;
-  onRepositoryChange: (value: string | "all") => void;
+  onRepositoryToggle: (id: string) => void;
+  onRepositoryClear: () => void;
   enablePreviewOnClick: boolean | undefined;
   onTogglePreviewOnClick: ((checked: boolean) => void) | undefined;
   tasksListShowDetails: boolean;
@@ -83,67 +86,42 @@ export type MobileColumnsSection = {
   onToggleAutoHide: (workflowId: string) => void;
 };
 
+const MOBILE_FILTER_ROW_CLASS = "flex min-h-11 items-center gap-3 cursor-pointer";
+
 function MobileDisplaySelects({ settings }: { settings: MobileDisplayOptionsProps }) {
   const { t } = useTranslation();
   return (
     <>
       {settings.showWorkflow && (
         <div className={mobileFieldClass}>
-          <label className={mobileFieldLabelClass}>{t("kanban:workflow")}</label>
-          <Select
-            value={settings.activeWorkflowId ?? "all"}
-            onValueChange={(value) => settings.onWorkflowChange(value === "all" ? null : value)}
-          >
-            <SelectTrigger
-              data-testid="mobile-display-workflow-filter"
-              aria-label={t("kanban:workflow")}
-              className={mobileDisplayControlClass}
-            >
-              <SelectValue placeholder={t("kanban:allWorkflows")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("kanban:allWorkflows")}</SelectItem>
-              {settings.workflows.map((workflow: WorkflowsState["items"][number]) => (
-                <SelectItem key={workflow.id} value={workflow.id}>
-                  {workflow.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MultiSelectFilterSection
+            label={t("kanban:workflow")}
+            allLabel={t("kanban:allWorkflows")}
+            testIdPrefix="mobile-display-workflow-filter"
+            options={settings.workflows.filter(
+              (workflow) => !workflow.hidden || settings.workflowFilterIds.includes(workflow.id),
+            )}
+            selectedIds={settings.workflowFilterIds}
+            rowClassName={MOBILE_FILTER_ROW_CLASS}
+            onToggle={settings.onWorkflowToggle}
+            onClear={settings.onWorkflowClear}
+          />
         </div>
       )}
 
       {settings.showRepository && (
         <div className={mobileFieldClass}>
-          <label className={mobileFieldLabelClass}>{t("kanban:repository")}</label>
-          <Select
-            value={settings.repositoryValue}
-            onValueChange={(value) => settings.onRepositoryChange(value as string | "all")}
-            disabled={settings.repositories.length === 0}
-          >
-            <SelectTrigger
-              data-testid="mobile-display-repository-filter"
-              aria-label={t("kanban:repository")}
-              className={mobileDisplayControlClass}
-            >
-              <SelectValue
-                placeholder={t(
-                  getRepositoryPlaceholderKey(
-                    settings.repositoriesLoading,
-                    settings.repositories.length === 0,
-                  ),
-                )}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("kanban:allRepositories")}</SelectItem>
-              {settings.repositories.map((repo: Repository) => (
-                <SelectItem key={repo.id} value={repo.id}>
-                  {repo.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MultiSelectFilterSection
+            label={t("kanban:repository")}
+            allLabel={t("kanban:allRepositories")}
+            testIdPrefix="mobile-display-repository-filter"
+            options={settings.repositories}
+            selectedIds={settings.repositoryIds}
+            emptyLabel={t(getRepositoryPlaceholderKey(settings.repositoriesLoading, true))}
+            rowClassName={MOBILE_FILTER_ROW_CLASS}
+            onToggle={settings.onRepositoryToggle}
+            onClear={settings.onRepositoryClear}
+          />
         </div>
       )}
     </>
@@ -301,10 +279,10 @@ function MobileFiltersGroup({ settings, expanded, onExpandedChange }: MobileDisp
       title={t("kanban:filters")}
       summary={buildDisplayFilterSummary({
         t,
-        activeWorkflowId: settings.activeWorkflowId,
+        workflowFilterIds: settings.workflowFilterIds,
         workflows: settings.workflows,
         showWorkflow: settings.showWorkflow,
-        repositoryValue: settings.repositoryValue,
+        repositoryIds: settings.repositoryIds,
         repositories: settings.repositories,
         repositoriesLoading: settings.repositoriesLoading,
         showRepository: settings.showRepository,

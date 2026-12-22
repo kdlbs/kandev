@@ -70,23 +70,20 @@ function useStableWorkflowOptions(
 }
 
 function useOrderedWorkflowLists(
-  workflowFilter: string | null | undefined,
+  workflowFilterIds: readonly string[],
   workflows: Parameters<typeof selectWorkflowSwimlanes>[1],
   snapshots: Record<string, unknown>,
 ) {
   const allOrderedWorkflows = useStableWorkflowList(
-    useMemo(
-      () => selectWorkflowSwimlanes(null, workflows, snapshots, true),
-      [workflows, snapshots],
-    ),
+    useMemo(() => selectWorkflowSwimlanes([], workflows, snapshots, true), [workflows, snapshots]),
   );
   const orderedWorkflows = useStableWorkflowList(
     useMemo(
       () =>
-        workflowFilter
-          ? selectWorkflowSwimlanes(workflowFilter, workflows, snapshots, true)
+        workflowFilterIds.length > 0
+          ? selectWorkflowSwimlanes(workflowFilterIds, workflows, snapshots, true)
           : allOrderedWorkflows,
-      [allOrderedWorkflows, workflowFilter, workflows, snapshots],
+      [allOrderedWorkflows, workflowFilterIds, workflows, snapshots],
     ),
   );
   return { allOrderedWorkflows, orderedWorkflows };
@@ -196,7 +193,7 @@ function useBoardCandidates(
 ) {
   const {
     workflows,
-    workflowFilter,
+    workflowFilterIds,
     workspaceId,
     coverage,
     snapshots,
@@ -206,14 +203,14 @@ function useBoardCandidates(
   return useMemo(
     () =>
       selectBoardDemandCandidates(workflows, {
-        workflowFilter,
+        workflowFilterIds,
         workspaceId,
         coverage,
         snapshots,
         hiddenStepIds,
         autoHideIds,
       }),
-    [workflows, workflowFilter, workspaceId, coverage, snapshots, hiddenStepIds, autoHideIds],
+    [workflows, workflowFilterIds, workspaceId, coverage, snapshots, hiddenStepIds, autoHideIds],
   );
 }
 
@@ -234,8 +231,32 @@ function useHiddenStepDemand(
   );
 }
 
+function useWorkspaceWorkflows(
+  workflows: WorkflowsState["items"],
+  activeWorkspaceId: string | null,
+) {
+  return useMemo(
+    () =>
+      activeWorkspaceId
+        ? workflows.filter((workflow) => workflow.workspaceId === activeWorkspaceId)
+        : workflows,
+    [activeWorkspaceId, workflows],
+  );
+}
+
+function useSwimlaneDisplayPrefs() {
+  const hiddenWorkflowStepIds = useAppStore((state) => state.userSettings.hiddenWorkflowStepIds);
+  const workflowIdsWithAutoHideEmptySteps = useAppStore(
+    (state) => state.userSettings.workflowIdsWithAutoHideEmptySteps,
+  );
+  const priorityFilterTokens = useAppStore(
+    (state) => state.userSettings.kanbanPriorityFilterTokens,
+  );
+  return { hiddenWorkflowStepIds, workflowIdsWithAutoHideEmptySteps, priorityFilterTokens };
+}
+
 export function useSwimlaneRenderData(
-  workflowFilter: string | null | undefined,
+  workflowFilterIds: readonly string[],
   selectedRepositoryIds: string[],
   searchQuery: string,
   matchesPluginTaskFilters?: (taskId: string) => boolean,
@@ -247,13 +268,8 @@ export function useSwimlaneRenderData(
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
   const workflowCoverage = useAppStore((state) => state.workflows.taskWorkflowCoverage);
   const repositoriesByWorkspace = useAppStore((state) => state.repositories.itemsByWorkspaceId);
-  const hiddenWorkflowStepIds = useAppStore((state) => state.userSettings.hiddenWorkflowStepIds);
-  const workflowIdsWithAutoHideEmptySteps = useAppStore(
-    (state) => state.userSettings.workflowIdsWithAutoHideEmptySteps,
-  );
-  const priorityFilterTokens = useAppStore(
-    (state) => state.userSettings.kanbanPriorityFilterTokens,
-  );
+  const { hiddenWorkflowStepIds, workflowIdsWithAutoHideEmptySteps, priorityFilterTokens } =
+    useSwimlaneDisplayPrefs();
 
   const repositories = useMemo(
     () => Object.values(repositoriesByWorkspace).flat() as Repository[],
@@ -263,23 +279,21 @@ export function useSwimlaneRenderData(
     () => mapSelectedRepositoryIds(repositories, selectedRepositoryIds),
     [repositories, selectedRepositoryIds],
   );
-  const workspaceWorkflows = useMemo(
-    () =>
-      activeWorkspaceId
-        ? workflows.filter((workflow) => workflow.workspaceId === activeWorkspaceId)
-        : workflows,
-    [activeWorkspaceId, workflows],
-  );
+  const workspaceWorkflows = useWorkspaceWorkflows(workflows, activeWorkspaceId);
   const boardCandidates = useBoardCandidates({
     workflows: workspaceWorkflows,
-    workflowFilter,
+    workflowFilterIds,
     workspaceId: activeWorkspaceId,
     coverage: workflowCoverage,
     snapshots,
     hiddenStepIds: hiddenWorkflowStepIds,
     autoHideIds: workflowIdsWithAutoHideEmptySteps,
   });
-  const { orderedWorkflows } = useOrderedWorkflowLists(workflowFilter, boardCandidates, snapshots);
+  const { orderedWorkflows } = useOrderedWorkflowLists(
+    workflowFilterIds,
+    boardCandidates,
+    snapshots,
+  );
   const repositoryLookups = useWorkflowRepositoryLookups(workflows, repositoriesByWorkspace);
   const getFilteredTasks = useTaskProjectionCache({
     snapshots,
@@ -300,12 +314,17 @@ export function useSwimlaneRenderData(
 
   const workflowOptions = useStableWorkflowOptions(
     useMemo(() => {
-      const candidates = workflowFilter
-        ? workspaceWorkflows
-        : workspaceWorkflows.filter((workflow) => !workflow.hidden);
+      const offered =
+        workflowFilterIds.length > 1
+          ? workspaceWorkflows.filter((workflow) => workflowFilterIds.includes(workflow.id))
+          : workspaceWorkflows;
+      const candidates =
+        workflowFilterIds.length > 0
+          ? offered
+          : workspaceWorkflows.filter((workflow) => !workflow.hidden);
       return selectMobileNavigatorWorkflows(
         candidates,
-        workspaceWorkflows,
+        offered,
         getFilteredTasks,
         hasLiveHiddenSteps,
         (workflowId) =>
@@ -323,7 +342,7 @@ export function useSwimlaneRenderData(
       hasLiveHiddenSteps,
       snapshots,
       workflowCoverage,
-      workflowFilter,
+      workflowFilterIds,
       workspaceWorkflows,
     ]),
   );

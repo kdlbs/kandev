@@ -18,35 +18,37 @@ describe("selectWorkflowSwimlanes — hidden workflow filter resolution", () => 
   };
 
   it("retains unloaded boards as demand candidates", () => {
+    expect(selectWorkflowSwimlanes([], workflows, {}, true).map((workflow) => workflow.id)).toEqual(
+      ["dev"],
+    );
     expect(
-      selectWorkflowSwimlanes(null, workflows, {}, true).map((workflow) => workflow.id),
-    ).toEqual(["dev"]);
-    expect(
-      selectWorkflowSwimlanes("improve", workflows, {}, true).map((workflow) => workflow.id),
+      selectWorkflowSwimlanes(["improve"], workflows, {}, true).map((workflow) => workflow.id),
     ).toEqual(["improve"]);
-    expect(selectWorkflowSwimlanes("missing", workflows, {}, true)).toEqual([]);
+    expect(selectWorkflowSwimlanes(["missing"], workflows, {}, true)).toEqual([]);
   });
 
   it("keeps hidden workflows off the All Workflows board", () => {
-    expect(selectWorkflowSwimlanes(null, workflows, snapshots).map((w) => w.id)).toEqual(["dev"]);
+    expect(selectWorkflowSwimlanes([], workflows, snapshots).map((w) => w.id)).toEqual(["dev"]);
   });
 
   it("renders a hidden workflow the user explicitly selects", () => {
-    expect(selectWorkflowSwimlanes("improve", workflows, snapshots).map((w) => w.id)).toEqual([
+    expect(selectWorkflowSwimlanes(["improve"], workflows, snapshots).map((w) => w.id)).toEqual([
       "improve",
     ]);
   });
 
   it("does not render a hidden workflow before its snapshot has loaded", () => {
-    expect(selectWorkflowSwimlanes("improve", workflows, {})).toEqual([]);
+    expect(selectWorkflowSwimlanes(["improve"], workflows, {})).toEqual([]);
   });
 
   it("still renders a visible workflow under an explicit filter", () => {
-    expect(selectWorkflowSwimlanes("dev", workflows, snapshots).map((w) => w.id)).toEqual(["dev"]);
+    expect(selectWorkflowSwimlanes(["dev"], workflows, snapshots).map((w) => w.id)).toEqual([
+      "dev",
+    ]);
   });
 
   it("returns no workflows for a filter that does not exist in the store", () => {
-    expect(selectWorkflowSwimlanes("missing", workflows, snapshots)).toEqual([]);
+    expect(selectWorkflowSwimlanes(["missing"], workflows, snapshots)).toEqual([]);
   });
 });
 
@@ -125,7 +127,7 @@ describe("selectVisibleWorkflows — lane retention for hidden columns", () => {
 
   it("drops a task-less workflow whose hidden set is empty, as before the feature", () => {
     const result = selectVisibleWorkflows({
-      workflowFilter: null,
+      workflowFilterIds: [],
       orderedWorkflows: ordered,
       hasTasks: (id) => id === WF_B.id,
       hasLiveHiddenSteps: noneHidden,
@@ -137,7 +139,7 @@ describe("selectVisibleWorkflows — lane retention for hidden columns", () => {
 
   it("retains a task-less workflow that has a live hidden step, so its menu stays reachable", () => {
     const result = selectVisibleWorkflows({
-      workflowFilter: null,
+      workflowFilterIds: [],
       orderedWorkflows: ordered,
       hasTasks: (id) => id === WF_B.id,
       hasLiveHiddenSteps: (id) => id === WF_A.id,
@@ -149,7 +151,7 @@ describe("selectVisibleWorkflows — lane retention for hidden columns", () => {
 
   it("preserves the board's workflow order when retaining", () => {
     const result = selectVisibleWorkflows({
-      workflowFilter: null,
+      workflowFilterIds: [],
       orderedWorkflows: ordered,
       hasTasks: () => false,
       hasLiveHiddenSteps: () => true,
@@ -161,7 +163,7 @@ describe("selectVisibleWorkflows — lane retention for hidden columns", () => {
 
   it("returns every workflow when an explicit workflow filter is set", () => {
     const result = selectVisibleWorkflows({
-      workflowFilter: WF_A.id,
+      workflowFilterIds: [WF_A.id],
       orderedWorkflows: ordered,
       hasTasks: () => false,
       hasLiveHiddenSteps: noneHidden,
@@ -173,7 +175,7 @@ describe("selectVisibleWorkflows — lane retention for hidden columns", () => {
 
   it("falls back to every workflow on an empty mobile board", () => {
     const result = selectVisibleWorkflows({
-      workflowFilter: null,
+      workflowFilterIds: [],
       orderedWorkflows: ordered,
       hasTasks: () => false,
       hasLiveHiddenSteps: noneHidden,

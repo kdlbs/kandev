@@ -23,7 +23,8 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { mergeSubsetOrder } from "@/lib/kanban/workflow-selection";
 import { useWorkflowBoardDemand } from "@/hooks/domains/kanban/use-workflow-board-demand";
 import { useSwimlaneCollapse } from "@/hooks/domains/kanban/use-swimlane-collapse";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -56,7 +57,7 @@ import {
 
 export type SwimlaneContainerProps = {
   viewMode: string;
-  workflowFilter: string | null;
+  workflowFilterIds: readonly string[];
   onPreviewTask: (task: Task) => void;
   onOpenTask: (task: Task) => void;
   onEditTask: (task: Task) => void;
@@ -283,13 +284,13 @@ const WorkflowItemContent = memo(function WorkflowItemContent({
 
 function useWorkflowReorder(
   orderedWorkflows: { id: string; name: string }[],
-  workflowFilter: string | null,
+  workflowFilterIds: readonly string[],
 ) {
   const reorderWorkflowItems = useAppStore((state) => state.reorderWorkflowItems);
-  const workflows = useAppStore((state) => state.workflows.items);
-  const workspaceId = workflows[0]?.workspaceId;
+  const store = useAppStoreApi();
+  const workspaceId = useAppStore((state) => state.workspaces.activeId) ?? undefined;
   const sensors = useSensors(useSensor(PointerSensor, WORKFLOW_POINTER_SENSOR_OPTIONS));
-  const canSort = !workflowFilter && orderedWorkflows.length > 1;
+  const canSort = workflowFilterIds.length !== 1 && orderedWorkflows.length > 1;
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -299,15 +300,15 @@ function useWorkflowReorder(
       const newIndex = orderedWorkflows.findIndex((wf) => wf.id === over.id);
       if (oldIndex === -1 || newIndex === -1) return;
       const reordered = arrayMove(orderedWorkflows, oldIndex, newIndex);
-      reorderWorkflowItems(reordered.map((wf) => wf.id));
-      if (workspaceId) {
-        reorderWorkflows(
-          workspaceId,
-          reordered.map((wf) => wf.id),
-        ).catch(() => {});
-      }
+      const { workflows: current } = store.getState();
+      const fullOrder = mergeSubsetOrder(
+        current.items.filter((wf) => wf.workspaceId === workspaceId).map((wf) => wf.id),
+        reordered.map((wf) => wf.id),
+      );
+      reorderWorkflowItems(fullOrder);
+      if (workspaceId) reorderWorkflows(workspaceId, fullOrder).catch(() => {});
     },
-    [orderedWorkflows, reorderWorkflowItems, workspaceId],
+    [orderedWorkflows, reorderWorkflowItems, store, workspaceId],
   );
 
   return { sensors, canSort, handleDragEnd };
@@ -351,11 +352,11 @@ function getContainerClass(isMobileKanban: boolean, isMobile: boolean): string {
 function shouldHideHeaders(
   isMobile: boolean,
   isMobileKanban: boolean,
-  workflowFilter: string | null,
+  workflowFilterIds: readonly string[],
   workflowCount: number,
 ): boolean {
   if (!isMobile) return false;
-  return isMobileKanban || workflowFilter !== null || workflowCount === 1;
+  return isMobileKanban || workflowFilterIds.length === 1 || workflowCount === 1;
 }
 
 type WorkflowItemsProps = {
@@ -451,7 +452,7 @@ function usePublishMobileFocus(focusedWorkflowId: string | null) {
 }
 
 type RenderedWorkflowLayoutOptions = {
-  workflowFilter: string | null;
+  workflowFilterIds: readonly string[];
   orderedWorkflows: { id: string; name: string }[];
   getFilteredTasks: (workflowId: string) => Task[];
   snapshots: Record<string, WorkflowSnapshotData>;
@@ -462,7 +463,7 @@ type RenderedWorkflowLayoutOptions = {
 };
 
 function useRenderedWorkflowLayout({
-  workflowFilter,
+  workflowFilterIds,
   orderedWorkflows,
   getFilteredTasks,
   snapshots,
@@ -473,7 +474,7 @@ function useRenderedWorkflowLayout({
 }: RenderedWorkflowLayoutOptions) {
   const visibleWorkflows = useStableWorkflowList(
     selectVisibleWorkflows({
-      workflowFilter,
+      workflowFilterIds,
       orderedWorkflows,
       hasTasks: (workflowId) => !snapshots[workflowId] || getFilteredTasks(workflowId).length > 0,
       hasLiveHiddenSteps,
@@ -526,7 +527,7 @@ function collapsedWorkflowIds(
 export function SwimlaneContainer(containerProps: SwimlaneContainerProps) {
   const {
     viewMode,
-    workflowFilter,
+    workflowFilterIds,
     searchQuery,
     selectedRepositoryIds = EMPTY_SELECTED_REPOSITORY_IDS,
   } = containerProps;
@@ -543,7 +544,7 @@ export function SwimlaneContainer(containerProps: SwimlaneContainerProps) {
     hasLiveHiddenSteps,
     repoFilter,
   } = useSwimlaneRenderData(
-    workflowFilter,
+    workflowFilterIds,
     selectedRepositoryIds,
     searchQuery ?? "",
     containerProps.matchesPluginTaskFilters,
@@ -553,13 +554,13 @@ export function SwimlaneContainer(containerProps: SwimlaneContainerProps) {
     sensors: workflowSensors,
     canSort: canSortWorkflows,
     handleDragEnd: handleWorkflowDragEnd,
-  } = useWorkflowReorder(orderedWorkflows, workflowFilter);
+  } = useWorkflowReorder(orderedWorkflows, workflowFilterIds);
 
   const view = getEffectiveView(viewMode, isMobile);
   const isMobileKanban = isMobile && view.id === "kanban";
   const { visibleWorkflows, renderedWorkflows, sortableWorkflowIds, mobileWorkflowNavigation } =
     useRenderedWorkflowLayout({
-      workflowFilter,
+      workflowFilterIds,
       orderedWorkflows,
       getFilteredTasks,
       snapshots,
@@ -572,13 +573,13 @@ export function SwimlaneContainer(containerProps: SwimlaneContainerProps) {
   const hideHeaders = shouldHideHeaders(
     isMobile,
     isMobileKanban,
-    workflowFilter,
+    workflowFilterIds,
     orderedWorkflows.length,
   );
   const demandRootRef = useWorkflowBoardDemand({
     workflowIds: renderedWorkflows.map((workflow) => workflow.id),
     collapsedIds: collapsedWorkflowIds(renderedWorkflows, isCollapsed, hideHeaders),
-    focused: isMobileKanban || workflowFilter !== null,
+    focused: isMobileKanban || workflowFilterIds.length === 1,
     onDemandChange: containerProps.onSnapshotDemandChange,
   });
 

@@ -32,10 +32,10 @@ const t = ((key: string, options?: { count?: number; label?: string }) => {
 
 const baseOptions = {
   t,
-  activeWorkflowId: null,
+  workflowFilterIds: [],
   workflows: [],
   showWorkflow: true,
-  repositoryValue: "all",
+  repositoryIds: [],
   repositories: [],
   repositoriesLoading: false,
   showRepository: false,
@@ -52,8 +52,8 @@ describe("display settings summaries", () => {
     expect(
       buildDisplayFilterSummary({
         ...baseOptions,
-        activeWorkflowId: "missing-workflow",
-        repositoryValue: "all",
+        workflowFilterIds: ["missing-workflow"],
+        repositoryIds: [],
         repositoriesLoading: true,
         showRepository: true,
       }),
@@ -62,8 +62,8 @@ describe("display settings summaries", () => {
     expect(
       buildDisplayFilterSummary({
         ...baseOptions,
-        activeWorkflowId: "missing-workflow",
-        repositoryValue: "missing-repository",
+        workflowFilterIds: ["missing-workflow"],
+        repositoryIds: ["missing-repository"],
         showRepository: true,
       }),
     ).toBe("Unavailable, Unavailable, All priorities");
@@ -74,9 +74,9 @@ describe("display settings summaries", () => {
       buildDisplayFilterSummary({
         ...baseOptions,
         workflows: [{ id: "wf-a", workspaceId: "workspace-a", name: "Workflow A" }],
-        activeWorkflowId: "wf-a",
+        workflowFilterIds: ["wf-a"],
         repositories: [{ id: "repo-a" as RepositoryId, name: "Repository A" }],
-        repositoryValue: "repo-a",
+        repositoryIds: ["repo-a"],
         showRepository: true,
         priorityFilterTokens: ["critical", "high", "medium", "low"],
         pluginFilters: [

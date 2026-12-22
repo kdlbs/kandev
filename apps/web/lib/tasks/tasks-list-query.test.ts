@@ -6,7 +6,7 @@ import {
   tasksListFilterStatus,
 } from "./tasks-list-query";
 
-const defaults = { workflowId: "saved-flow", repositoryId: "saved-repo" };
+const defaults = { workflowIds: ["saved-flow"], repositoryIds: ["saved-repo"] };
 
 describe("workspace task list query", () => {
   // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-001.2 AC-TASKS-LIST-ARCHIVE-FILTERS-002.5
@@ -16,7 +16,7 @@ describe("workspace task list query", () => {
         new URLSearchParams("archive=archived&workflow=all&repository=all"),
         defaults,
       ),
-    ).toEqual({ archiveMode: "archived", searchQuery: "", workflowId: null, repositoryId: null });
+    ).toEqual({ archiveMode: "archived", searchQuery: "", workflowIds: [], repositoryIds: [] });
   });
 
   it("inherits ordinary saved scope without normalizing literal search text", () => {
@@ -40,7 +40,7 @@ describe("workspace task list query", () => {
   it("defaults an unsupported archive mode to Active without dropping explicit IDs", () => {
     expect(
       resolveTasksListQuery(new URLSearchParams("archive=invalid&workflow=unavailable"), defaults),
-    ).toMatchObject({ archiveMode: "active", workflowId: "unavailable" });
+    ).toMatchObject({ archiveMode: "active", workflowIds: ["unavailable"] });
   });
 
   // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-004.2
@@ -54,7 +54,7 @@ describe("workspace task list query", () => {
 
   it("distinguishes missing scope, pending metadata, and failed metadata", () => {
     const scope = {
-      query: { workflowId: "missing", repositoryId: null },
+      query: { workflowIds: ["missing"], repositoryIds: [] },
       workflowIds: [],
       repositoryIds: [],
       workflowReady: false,
@@ -79,7 +79,7 @@ describe("workspace task list query", () => {
   it("does not broaden an explicitly empty workflow identifier", () => {
     expect(
       tasksListFilterStatus({
-        query: { workflowId: "", repositoryId: null },
+        query: { workflowIds: [""], repositoryIds: [] },
         workflowIds: [],
         repositoryIds: [],
         workflowReady: true,

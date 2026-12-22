@@ -4,6 +4,8 @@ import type { AppState } from "@/lib/state/store";
 import type { UserSettingsUpdatedPayload } from "@/lib/types/backend";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { mapUserSettingsData } from "@/lib/ssr/user-settings";
+import { isSettingsSavePending } from "@/lib/settings/settings-save-queue";
+import { keepQueuedFields } from "@/lib/settings/display-settings-payload";
 import { fromApiSidebarDraft, fromApiSidebarView } from "@/lib/state/slices/ui/sidebar-view-wire";
 import { fromApiThreadDraft, fromApiThreadView } from "@/lib/state/slices/ui/thread-view-wire";
 import { normalizeThreadViews } from "@/lib/state/slices/ui/thread-view-builtins";
@@ -65,7 +67,8 @@ export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
 }
 
 function buildUserSettingsState(state: AppState, payload: UserSettingsUpdatedPayload) {
-  return mapUserSettingsData(payload, state.userSettings);
+  const incoming = mapUserSettingsData(payload, state.userSettings);
+  return isSettingsSavePending() ? keepQueuedFields(incoming, state.userSettings) : incoming;
 }
 
 function buildSidebarTaskPrefsState(state: AppState, payload: UserSettingsUpdatedPayload) {
