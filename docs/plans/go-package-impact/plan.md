@@ -71,21 +71,37 @@ test_recovered_miss. The historical replay owns actual cost evidence.
 ## Verification results
 
 Both verified samples replayed offline with complete, clean evidence and no
-gaps or misses: run 49837532060 proposed 230 of 470 ordinary packages and run
-50331437165 proposed 166 of 471, retaining the dedicated SQLite cohorts and all
-27 workflow job expectations. Each replay used 12 graph calls and measured
-about 31 seconds, 35-36 seconds total CPU, 178-180 MB peak RSS and 425-433 MB
-input volume; the missing-archive negative fixture returned incomplete with one
-gap and one unavailable input. Resource accounting is in each private
-`resources.txt` because GNU `/usr/bin/time` was unavailable. Focused tests and
-the historical replay commands passed; see the work order for evidence hashes.
+gaps, misses or retained failures after the review corrections: run
+49837532060 proposed 230 of 470 ordinary packages and run 50331437165 proposed
+166 of 471, retaining the dedicated SQLite cohorts and all 27 workflow job
+expectations (including the justified skipped sidebar job; #5996 attempt 1 was
+a verified no-job action_required gate). Each replay used 14 shared graph calls
+(seven configurations across both trees) and measured about 48.1/45.6 seconds
+wall time, 47.4/46.2 seconds total CPU, 191/210 MB combined process-group peak
+RSS (4561/4346 samples) and 427/435 MB input bytes. The negative missing-archive fixture returned
+incomplete with one gap and one unavailable input. Go 1.26.0 was selected from
+PATH and verified against the manifest; discovery ran with GOPROXY=off,
+GOSUMDB=off, GOTOOLCHAIN=local, GOWORK=off and GOENV=off against verified
+snapshots and a prepared module cache. Combined process-group memory was
+sampled every 10 ms by a separate helper process summing evaluator and
+descendant RSS (excluding the helper), and is also recorded per run in
+resources.txt alongside CPU and input volume because GNU `/usr/bin/time` was
+unavailable. Reproducible commands are the evaluator invocation in the work
+order Verification section with `go version` confirming go1.26.0 on PATH.
+Focused tests and the historical replay commands passed; see the work order
+Results for evidence hashes.
 
 ## Risks
 
-The shallow checkout lacks both tested merge objects. Archives were inspected
-in memory and may expire (SQLite after 14 days, ordinary after 30). Toolchain
-parity, exact producer attribution, full stream integrity and dependency
-availability remain unverified. Missing proof cannot support narrowing.
+Replay requires the local commit objects, verified snapshots, prepared module
+cache and private artifacts under the cache run directory. Artifacts expire
+(SQLite 2026-12-30; ordinary 2027-01-15/18) and must be replaced with verified
+evidence before further replay. Go 1.26.0 must remain on PATH; manifests record
+the expected version but never select an executable, and network/toolchain
+fetches are disabled for discovery. Combined process-group memory is sampled
+at 10 ms, so very short spikes below that interval could be missed. Missing
+proof, unaccounted attempts or failures and observed misses still block
+narrowing; no live CI activation, profiling or measured savings follow.
 
 ## Decisions
 

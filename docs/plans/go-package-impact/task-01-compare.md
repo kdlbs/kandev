@@ -175,7 +175,7 @@ The workflow and existing CI scripts are read-only references.
 
 ## Results
 
-All four scenarios passed. Private raw evidence lives under the cache run directory referenced below (reports are large; manifests carry artifact and snapshot digests).
+All four scenarios passed on attempt 2 after review corrections. Private raw evidence lives under the cache run directory referenced below (reports are large; manifests carry artifact and snapshot digests).
 
 ```json
 [
@@ -252,6 +252,86 @@ All four scenarios passed. Private raw evidence lives under the cache run direct
       "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/report.json": "35f15aa6482095a7acc6b8c38d7117872feb9221f650ae6811f329ef7708e0c8",
       "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/manifest.json": "226ce81a335097cf1029a0918f5067366ba4bdc3248c4049b04248d2ef297be3",
       "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/resources.txt": "ab43499bd9af73ea2bbfc407ee4dae5e0d0603f67e3290a883e593d9d253145a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "paired-graph",
+    "attempt": 2,
+    "revision": "7928c892f6 + working tree",
+    "digest": "e87c795ea5547a30a80205d03059dd6cf066850db0135d439404b0dd06d8e2da",
+    "resolution": "Addressed review finding 3 and AC1 variant coverage: added windows-race without fts5, restricted ordinary projections to default Linux merge owners while keeping variant diagnostics, projected D+A/rename/delete/add structural changes full while preserving diagnostic closure, and kept incomplete graphs incomplete.",
+    "observed": "python3 scripts/go-package-impact_test.py -k test_paired_graph -v passed (1 test). Verified windows && race && !fts5 importer ownership, race/tag-only variant classes excluded from ordinary proposals, full-mode structural rename/delete/add with diagnostic closure, default-merge-owner restriction, shared/module/generated/unknown/override fallbacks, embedded assets, test imports, and missing-platform incomplete discovery.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-paired-graph.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-paired-graph.txt": "8f6a0d65c4190dfde914fd1d508fd1b391baf52978036ea5f055664c927bd4e3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "seeded-miss",
+    "attempt": 2,
+    "revision": "7928c892f6 + working tree",
+    "digest": "e87c795ea5547a30a80205d03059dd6cf066850db0135d439404b0dd06d8e2da",
+    "resolution": "Addressed review finding 1 prior-attempt accounting and AC2/3 failure handling while preserving recovered misses and retained failures; updated fixtures so gate conclusions match job failures.",
+    "observed": "python3 scripts/go-package-impact_test.py -k test_recovered_miss -v passed (1 test). Recovered outside build/test/package failures remain misses, inside failures remain retained and distinct, ordered failures persist, and incomplete/stale/ambiguous histories block narrowing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-recovered-miss.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-recovered-miss.txt": "f146b9631c423f89ef4f6f17c8a4eaffcb6cbc7e2e06903d79fe9b4f18c45060"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "full-inventory",
+    "attempt": 2,
+    "revision": "7928c892f6 + working tree",
+    "digest": "e87c795ea5547a30a80205d03059dd6cf066850db0135d439404b0dd06d8e2da",
+    "resolution": "Addressed review findings 1, 2, 4 and 5: rejected unsubstantiated derived job/gate/run failures and unaccounted attempts, verified no-job action_required holds, validated stream lifecycle and malformed UTF-8/JSON/test fields while preserving attributable failures, made missing manifest fields conservative, ignored manifest go paths and disabled Git lazy fetch, accepted verified sidebar member jobs and uploads while rejecting unrelated artifacts, and added separate process-group memory sampling.",
+    "observed": "python3 scripts/go-package-impact_test.py -k test_full_inventory -v passed (1 test) and python3 .github/scripts/ci-dependencies_test.py -v passed (2 tests); full suite passed (3 tests). Covered derived job and run failure evidence rejection, prior failure vs verified no-job action_required attempts, terminal-only/malformed streams preserving misses, malformed UTF-8/JSON, conservative missing manifest fields, manifest toolchain path rejection, four successful sidebar members with sidebar-resource evidence and unrelated-artifact rejection, process-group memory fields/method, and restored complete evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-full-inventory.txt",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/ci-dependencies.txt",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-all.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-full-inventory.txt": "1b9c9370da1fdca3a7b2565cabea699be3501fcaf197f53618859c8ea051c919",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/ci-dependencies.txt": "cca54b167ea273e67588668863b9d6bc4296839a897f7f4b254f149158c3a7d8",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/evidence/test-all.txt": "dab1d1e06d9a7268301c76f9f23d4cd7444012231566638c2136943f00ee0dbe"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "historical-replay",
+    "attempt": 2,
+    "revision": "7928c892f6 + working tree",
+    "digest": "e87c795ea5547a30a80205d03059dd6cf066850db0135d439404b0dd06d8e2da",
+    "resolution": "Addressed review finding 5 and refreshed private evidence after corrections: re-ran both verified historical samples and the negative missing-archive fixture with 14 shared graph calls, combined process-group RSS sampling, verified no-job prior action_required attempt, and refreshed manifests/resources/reports and evidence hashes.",
+    "observed": "Replayed both verified private samples offline with python3 scripts/go-package-impact.py. Run 49837532060 (PR 5959) and 50331437165 (PR 5996 attempt 2 with verified no-job action_required attempt 1) were complete and eligible with zero gaps, misses or retained failures; proposed 230/470 and 166/471 ordinary packages, reconciled all 4 ordinary streams, 3 normal and 3 PostgreSQL SQLite cohorts, and 27 workflow job expectations including the justified sidebar skip. Each used 14 graph calls and measured about 48.1/45.6 s wall, 47.4/46.2 s total CPU, 191/210 MB combined process-group peak RSS (4561/4346 samples), 427/435 MB input bytes. Missing-archive negative fixture returned complete=false, eligible=false with one missing-archive gap and one unavailable input. GNU /usr/bin/time was absent; evaluator-reported resources and reproducible toolchain selection (Go 1.26.0 on PATH; GOTOOLCHAIN=local, GOPROXY=off) are recorded in resources.txt and plan Risks/Verification results.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/report.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/manifest.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/resources.txt",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/report.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/manifest.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/resources.txt",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/report.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/manifest.json",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/resources.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/report.json": "61906b0c3e23ae4eaec89db3e16436459c550b13e8f33a0d02b26c703b761382",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/manifest.json": "214885cacce7902aab05ff83e19ed48741be83dc5fd391b532d54ef19c80deea",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/49837532060/resources.txt": "a169db7b7f1ddd368a260ebfdae8d951b1cfcf2b1fb089546257b4909a5ee4ed",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/report.json": "c83df40b3c9a31c7f6b3045111388a8589fc87d918d6057f5b93d5380614d7ff",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/manifest.json": "d5db888885924847be21f861ddabc09985d8291147328749a67f285e19ecaf36",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/50331437165/resources.txt": "19d58dc5d4144c7f708464633c750ef2b091437c702af15db901f8c3fd338d8c",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/report.json": "4f267c86b7eadfd9a098551be5467c7a2eb6bae6df2980a78a4c326f7956b7f5",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/manifest.json": "226ce81a335097cf1029a0918f5067366ba4bdc3248c4049b04248d2ef297be3",
+      "/root/.cache/kdev-control/runs/go-package-impact-a5/inputs/negative-49837532060/resources.txt": "ce3b35343a6d804fe7ec54ee5ae191b1e1caacf1e43b7fc0cf69da5b3c015488"
     },
     "verdict": "pass"
   }

@@ -29,6 +29,7 @@ import resource
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import yaml
@@ -55,6 +56,10 @@ ARTIFACT_PRODUCERS = {
     **{f"backend-test-results-{n}": f"Backend Tests ({n}/4)" for n in range(1, 5)},
     **{f"backend-repository-{n}": f"Backend Repository ({n}/3)" for n in range(1, 4)},
     **{f"postgres-repository-{n}": f"Backend Postgres ({n})" for n in range(1, 4)},
+    **{
+        f"sidebar-resource-evidence-{mode}": f"Sidebar resource bounds ({mode})"
+        for mode in ("memory-1", "memory-2", "memory-3", "timing")
+    },
 }
 
 LIST_FIELDS = (
@@ -71,6 +76,7 @@ CONFIGURATIONS = (
     {"id": "linux-fts5", "goos": "linux", "goarch": "amd64", "cgo": "1", "race": False, "tags": ["fts5"]},
     {"id": "linux-sqlite_fts5", "goos": "linux", "goarch": "amd64", "cgo": "1", "race": False, "tags": ["sqlite_fts5"]},
     {"id": "windows", "goos": "windows", "goarch": "amd64", "cgo": "1", "race": False, "tags": []},
+    {"id": "windows-race", "goos": "windows", "goarch": "amd64", "cgo": "1", "race": True, "tags": []},
     {"id": "windows-race-fts5", "goos": "windows", "goarch": "amd64", "cgo": "1", "race": True, "tags": ["fts5"]},
 )
 
@@ -141,6 +147,183 @@ def package_shard(package: str) -> int:
     return posix_cksum((package + "\n").encode("utf-8")) % 4 + 1
 
 
+def _proc_children(pid):
+    """Return immediate child PIDs from procfs, or None when unavailable."""
+    try:
+        return [int(item) for item in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+    except (OSError, ValueError):
+        return None
+
+
+def _proc_rss_bytes(pid, page_size):
+    try:
+        fields = Path(f"/proc/{pid}/statm").read_text().split()
+        return int(fields[1]) * page_size
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _all_proc_children():
+    children = {}
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return children
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            status = Path(f"/proc/{name}/status").read_text()
+            parent = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("PPid:"))
+        except (OSError, StopIteration, ValueError):
+            continue
+        children.setdefault(parent, []).append(int(name))
+    return children
+
+
+def process_tree_rss_bytes(root_pid=None):
+    """Sum resident memory of the evaluator and every descendant process."""
+    if not Path("/proc/self/statm").exists():
+        return 0
+    page_size = os.sysconf("SC_PAGE_SIZE")
+    root = os.getpid() if root_pid is None else root_pid
+    total = 0
+    seen = set()
+    stack = [root]
+    fallback = None
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        total += _proc_rss_bytes(pid, page_size)
+        children = _proc_children(pid)
+        if children is None:
+            if fallback is None:
+                fallback = _all_proc_children()
+            children = fallback.get(pid, [])
+        stack.extend(children)
+    return total
+
+
+_MONITOR_CODE = r"""
+import json, os, select, sys
+root = int(sys.argv[1])
+self_pid = os.getpid()
+page = os.sysconf("SC_PAGE_SIZE")
+def children(pid):
+    try:
+        return [int(x) for x in open(f"/proc/{pid}/task/{pid}/children").read().split()]
+    except OSError:
+        return None
+def rss(pid):
+    try:
+        return int(open(f"/proc/{pid}/statm").read().split()[1]) * page
+    except (OSError, ValueError, IndexError):
+        return 0
+print(json.dumps({"ready": True}), flush=True)
+peak = 0
+samples = 0
+fallback = None
+while True:
+    readable, _, _ = select.select([0], [], [], 0.01)
+    if readable:
+        break
+    total = 0
+    seen = set()
+    stack = [root]
+    while stack:
+        pid = stack.pop()
+        if pid in seen or pid == self_pid:
+            continue
+        seen.add(pid)
+        total += rss(pid)
+        kids = children(pid)
+        if kids is None:
+            if fallback is None:
+                fallback = {}
+                for name in os.listdir("/proc"):
+                    if not name.isdigit():
+                        continue
+                    try:
+                        status = open(f"/proc/{name}/status").read()
+                        ppid = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("PPid:"))
+                        fallback.setdefault(ppid, []).append(int(name))
+                    except (OSError, ValueError, StopIteration):
+                        pass
+            kids = fallback.get(pid, [])
+        stack.extend(kids)
+    samples += 1
+    if total > peak:
+        peak = total
+print(json.dumps({"peak": peak, "samples": samples}), flush=True)
+"""
+
+
+class ProcessTreeSampler:
+    """Measure combined evaluator + descendant RSS from a separate process.
+
+    Sampling runs in a child process so it cannot contend for the evaluator's
+    interpreter lock and does not distort the measured analysis CPU.
+    """
+
+    def __init__(self, interval=0.01):
+        self.interval = interval
+        self._proc = None
+
+    def start(self):
+        if self._proc is not None or not Path("/proc/self/statm").exists():
+            return
+        try:
+            self._proc = subprocess.Popen(
+                [sys.executable, "-c", _MONITOR_CODE, str(os.getpid())],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            ready = self._proc.stdout.readline()
+            if not ready.strip():
+                raise OSError("monitor did not start")
+        except (OSError, subprocess.SubprocessError):
+            if self._proc is not None:
+                try:
+                    self._proc.kill()
+                    self._proc.wait(timeout=1)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            self._proc = None
+
+    def stop(self):
+        if self._proc is None:
+            return 0, 0
+        proc = self._proc
+        self._proc = None
+        try:
+            if proc.stdin is not None:
+                proc.stdin.close()
+            lines = proc.stdout.read().splitlines()
+            proc.stdout.close()
+            proc.wait(timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            try:
+                proc.kill()
+                proc.wait(timeout=1)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            return 0, 0
+        result = {}
+        for line in reversed(lines):
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(value, dict) and isinstance(value.get("peak"), int):
+                result = value
+                break
+        return max(0, int(result.get("peak", 0))), max(0, int(result.get("samples", 0)))
+
+
 class Measure:
     """Collect bounded analysis resource measurements."""
 
@@ -151,6 +334,12 @@ class Measure:
         self.bytes_by_kind = defaultdict(int)
         self._seen = set()
         self.go_version = None
+        self.monitor = None
+
+    def start_monitoring(self):
+        if self.monitor is None:
+            self.monitor = ProcessTreeSampler()
+            self.monitor.start()
 
     @contextmanager
     def stage(self, name):
@@ -182,10 +371,15 @@ class Measure:
         child_usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         cpu_self = self_usage.ru_utime + self_usage.ru_stime
         cpu_children = child_usage.ru_utime + child_usage.ru_stime
-        # Linux reports ru_maxrss in KiB; there is no portable aggregate peak
-        # across independent sequential children besides the maximum.
+        # Linux reports ru_maxrss in KiB; it is a per-process maximum, not the
+        # combined resident memory of the evaluator and concurrent children.
         self_peak = self_usage.ru_maxrss * 1024
         child_peak = child_usage.ru_maxrss * 1024
+        monitor_peak, monitor_samples = 0, 0
+        if self.monitor is not None:
+            monitor_peak, monitor_samples = self.monitor.stop()
+        if not monitor_peak:
+            monitor_peak = max(self_peak, child_peak)
         toolchain = manifest.get("toolchain") if isinstance(manifest.get("toolchain"), dict) else {}
         gocache = toolchain.get("gocache") or os.environ.get("GOCACHE")
         gomodcache = toolchain.get("gomodcache") or os.environ.get("GOMODCACHE")
@@ -201,8 +395,15 @@ class Measure:
                     "children": round(cpu_children, 6),
                     "total": round(cpu_self + cpu_children, 6),
                 },
-                "peak_memory_bytes": max(self_peak, child_peak),
-                "peak_memory_method": "max(resource.getrusage SELF/CHILDREN ru_maxrss)",
+                "peak_memory_bytes": monitor_peak,
+                "peak_memory_method": "sampled combined process-group/process-tree /proc descendant RSS sum (evaluator plus concurrent children) every 10 ms",
+                "process_group_memory": {
+                    "peak_rss_bytes": monitor_peak,
+                    "samples": monitor_samples,
+                    "interval_seconds": 0.01,
+                    "method": "procfs process-tree resident pages summed for evaluator and all descendants",
+                },
+                "rusage_max_rss_bytes": {"self": self_peak, "largest_child": child_peak},
                 "graph_calls": self.graph_calls,
                 "input_bytes": {
                     "evidence": self.bytes_by_kind.get("evidence", 0),
@@ -277,6 +478,9 @@ def git_cmd(repo_dir, *args, timeout=90):
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(key, None)
     env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_ALLOW_PROTOCOL"] = "file"
     try:
         return subprocess.run(
             ["git", "-C", str(repo_dir), *args],
@@ -629,6 +833,7 @@ def build_diff(manifest, context, gaps):
         "records": [],
         "policy_reasons": [],
         "candidate_module_paths": [],
+        "diagnostic_module_paths": [],
         "module_paths": [],
         "valid": False,
     }
@@ -701,12 +906,16 @@ def build_diff(manifest, context, gaps):
     for record in non_exempt:
         path = record["path"]
         codes = record["policy_codes"]
-        regular_change = (
-            (record["status"] == "M" and record["old_mode"] == "100644" and record["new_mode"] == "100644")
+        strict_regular = (
+            record["status"] == "M"
+            and record["old_mode"] == "100644" and record["new_mode"] == "100644"
+        )
+        diagnostic_regular = (
+            strict_regular
             or (record["status"] == "A" and record["old_mode"] == "000000" and record["new_mode"] == "100644")
             or (record["status"] == "D" and record["old_mode"] == "100644" and record["new_mode"] == "000000")
         )
-        if not regular_change:
+        if not strict_regular:
             codes.append("structural-change")
             reasons.append({
                 "code": "structural-change",
@@ -718,9 +927,8 @@ def build_diff(manifest, context, gaps):
             rel = path[len(MODULE_PREFIX):]
             record["module_path"] = rel
             diff_info["module_paths"].append(rel)
-            if regular_change:
-                diff_info["candidate_module_paths"].append(rel)
-            if rel in MODULE_FILES or rel.startswith("vendor/"):
+            module_definition = rel in MODULE_FILES or rel.startswith("vendor/")
+            if module_definition:
                 codes.append("module-change")
                 reasons.append({
                     "code": "module-change",
@@ -738,6 +946,12 @@ def build_diff(manifest, context, gaps):
                         "detail": f"{path} is a generated source file",
                         "path": path,
                     })
+                if diagnostic_regular:
+                    # A/D changes remain useful for the diagnostic closure, but
+                    # only ordinary M edits may narrow execution.
+                    diff_info["diagnostic_module_paths"].append(rel)
+                    if strict_regular:
+                        diff_info["candidate_module_paths"].append(rel)
         else:
             shared = (
                 path.startswith(("pluginsdk/", ".github/", "scripts/", "config/"))
@@ -752,6 +966,7 @@ def build_diff(manifest, context, gaps):
                 "path": path,
             })
     diff_info["candidate_module_paths"] = sorted(set(diff_info["candidate_module_paths"]))
+    diff_info["diagnostic_module_paths"] = sorted(set(diff_info["diagnostic_module_paths"]))
     diff_info["module_paths"] = sorted(set(diff_info["module_paths"]))
     return diff_info
 
@@ -775,7 +990,9 @@ def discover(manifest, context, measure):
         })
         return discovery
     toolchain = manifest.get("toolchain") if isinstance(manifest.get("toolchain"), dict) else {}
-    go_bin = toolchain.get("go") or shutil.which("go") or "go"
+    # Toolchain selection is restricted to the repository host PATH; manifests
+    # only record the expected version and never name an executable.
+    go_bin = shutil.which("go") or "go"
     expected_go = toolchain.get("go_version")
     try:
         version_run = subprocess.run([go_bin, "version"], capture_output=True, text=True, timeout=30, check=False)
@@ -791,7 +1008,7 @@ def discover(manifest, context, measure):
             "detail": f"expected toolchain {expected_go!r}, found {actual_go!r}",
         })
         return discovery
-    module_root_rel = manifest.get("module_root", "apps/backend")
+    module_root_rel = context.get("module_root", "apps/backend")
     env_base = os.environ.copy()
     for key in ("GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS", "GOPROXY", "GOSUMDB", "GOTOOLCHAIN", "GOWORK", "GOENV"):
         env_base.pop(key, None)
@@ -848,7 +1065,14 @@ def discover(manifest, context, measure):
                     "detail": detail or f"go list exited {result.returncode}",
                 })
                 continue
-            text = result.stdout.decode("utf-8")
+            try:
+                text = result.stdout.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                discovery["errors"].append({
+                    "code": "graph-invalid", "tree": tree, "configuration": config_id,
+                    "detail": f"go list output is not valid UTF-8: {exc}",
+                })
+                continue
             decoder = json.JSONDecoder()
             rows = []
             offset = 0
@@ -886,7 +1110,7 @@ def discover(manifest, context, measure):
 
 
 def _normalize_inventories(manifest, context, discovery):
-    module_rel = manifest.get("module_root", "apps/backend")
+    module_rel = context.get("module_root", "apps/backend")
     normalized = {config["id"]: {"base": None, "merge": None} for config in discovery["configurations"]}
     reasons = []
     for tree in ("base", "merge"):
@@ -1023,23 +1247,28 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
         normalized[config["id"]][tree] is not None
         for config in discovery["configurations"] for tree in ("base", "merge")
     ) and not graph_reasons
-    candidate_paths = list(diff_info["candidate_module_paths"])
+    projection_paths = list(diff_info["candidate_module_paths"])
+    diagnostic_paths = list(diff_info.get("diagnostic_module_paths", projection_paths))
+    diagnostic_owned = {
+        path: any(path in graph["owners"] for graph in graphs.values())
+        for path in diagnostic_paths
+    }
     if all_graphs_valid:
-        for path in candidate_paths:
-            if not any(path in graph["owners"] for graph in graphs.values()):
+        for path in projection_paths:
+            if not diagnostic_owned.get(path, False):
                 reasons.append({
                     "code": "unowned-input",
                     "detail": f"{MODULE_PREFIX}{path} is not owned by any discovered package",
                     "path": MODULE_PREFIX + path,
                 })
-    package_info = _closure_from_graphs(graphs, candidate_paths)
-    if all_graphs_valid and candidate_paths:
+    package_info = _closure_from_graphs(graphs, diagnostic_paths)
+    if all_graphs_valid and diagnostic_paths and all(diagnostic_owned.values()):
         normalized_for_library = {
             config["id"]: [normalized[config["id"]]["base"], normalized[config["id"]]["merge"]]
             for config in discovery["configurations"]
         }
         try:
-            library_result = ci_dependencies.affected(normalized_for_library, candidate_paths, Path("/module"))
+            library_result = ci_dependencies.affected(normalized_for_library, diagnostic_paths, Path("/module"))
         except Exception as exc:  # pragma: no cover - defensive
             library_result = None
             reasons.append({"code": "incomplete-graph", "detail": f"ci-dependencies raised {exc}"})
@@ -1054,18 +1283,25 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
                 "detail": "paired closure disagrees with ci-dependencies.affected",
             })
     base_ids = set()
-    merge_linux_ids = set()
+    merge_any_linux_ids = set()
     merge_windows_ids = set()
     for (tree, _config_id), graph in graphs.items():
         if tree == "base":
             base_ids.update(graph["packages"])
-        else:
-            if graph["config"]["goos"] == "linux":
-                merge_linux_ids.update(graph["packages"])
-            if graph["config"]["goos"] == "windows":
-                merge_windows_ids.update(graph["packages"])
-    # Ordinary shard owners come from default Linux package discovery at merge.
+        elif graph["config"]["goos"] == "windows":
+            merge_windows_ids.update(graph["packages"])
+        elif graph["config"]["goos"] == "linux":
+            merge_any_linux_ids.update(graph["packages"])
+    # Ordinary shard owners are exactly the default (untagged, non-race) Linux
+    # package inventory at merge; race/tag-only variants stay diagnostic.
+    linux_default_base = normalized["linux"]["base"]
     linux_default_merge = normalized["linux"]["merge"]
+    base_default_linux_ids = (
+        {row["ImportPath"] for row in linux_default_base} if linux_default_base is not None else set()
+    )
+    merge_default_linux_ids = (
+        {row["ImportPath"] for row in linux_default_merge} if linux_default_merge is not None else set()
+    )
     expected_ordinary = None
     if linux_default_merge is not None:
         expected_ordinary = sorted(
@@ -1074,11 +1310,11 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
     affected_packages = {}
     for package in sorted(package_info):
         info = package_info[package]
-        if package in merge_linux_ids:
+        if package in merge_default_linux_ids:
             klass = "sqlite_repository" if package == SQLITE_PACKAGE else "ordinary"
-        elif package in merge_windows_ids:
+        elif package in merge_windows_ids and package not in merge_any_linux_ids:
             klass = "platform_only"
-        elif package in base_ids:
+        elif package in base_default_linux_ids:
             klass = "old_only"
         else:
             klass = "variant_only"
@@ -1104,6 +1340,9 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
     )
     old_only = sorted(
         package for package, info in affected_packages.items() if info["class"] == "old_only"
+    )
+    variant_only = sorted(
+        package for package, info in affected_packages.items() if info["class"] == "variant_only"
     )
     sqlite_affected = SQLITE_PACKAGE in package_info
 
@@ -1171,6 +1410,7 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
         "ordinary_proposed": closure_ordinary,
         "platform_only_consumers": platform_only,
         "old_only_consumers": old_only,
+        "variant_only_consumers": variant_only,
         "sqlite_repository_affected": sqlite_affected,
         "complete": all_graphs_valid and discovery["complete"],
     }
@@ -1193,6 +1433,7 @@ def evaluate_projection(manifest, context, diff_info, discovery, measure):
         "affected_packages": affected_packages,
         "platform_only_consumers": platform_only,
         "old_only_consumers": old_only,
+        "variant_only_consumers": variant_only,
         "diagnostic_closure": diagnostic_closure,
         "discovery": {
             "complete": all_graphs_valid and discovery["complete"],
@@ -1458,6 +1699,10 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
         else:
             errors.append((code, message, package))
 
+    def package_error(package, code, message):
+        record_error(code, message, package)
+        stream["package_errors"].setdefault(package, set()).add(code)
+
     stream = {
         "artifact": artifact_name,
         "shard": shard,
@@ -1469,6 +1714,8 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
         "packages_with_tests": set(),
         "started": set(),
         "finished_packages": set(),
+        "package_states": {},
+        "package_errors": {},
         "valid": True,
     }
     producer = entry["_producer"]
@@ -1494,16 +1741,21 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
         stream["failures"].append(record)
 
     try:
-        with open(events_path, "r", encoding="utf-8") as stream_file:
+        with open(events_path, "rb") as stream_file:
             for line_number, raw_line in enumerate(stream_file, 1):
                 if not raw_line.strip():
                     continue
                 stream["events"] += 1
                 try:
-                    event = json.loads(raw_line)
+                    raw_text = raw_line.decode("utf-8")
+                except UnicodeDecodeError:
+                    record_error("malformed-utf8", f"line {line_number} is not valid UTF-8")
+                    continue
+                try:
+                    event = json.loads(raw_text)
                 except ValueError:
                     record_error("malformed-json", f"malformed JSON at line {line_number}")
-                    break
+                    continue
                 if not isinstance(event, dict):
                     record_error("malformed-event", f"line {line_number} is not an event object")
                     continue
@@ -1512,13 +1764,19 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
                 test = event.get("Test")
                 if action in ("build-output", "build-fail", "build-start"):
                     if action == "build-fail":
-                        build_package = event.get("Package") or event.get("ImportPath")
-                        add_failure(line_number, "build", build_package, None)
+                        build_package = (
+                            package if isinstance(package, str) and package
+                            else event.get("ImportPath")
+                        )
+                        if isinstance(build_package, str) and build_package:
+                            add_failure(line_number, "build", build_package, None)
+                        else:
+                            record_error("malformed-event", f"line {line_number} build-fail lacks a package")
                     continue
                 if action not in ("start", "run", "pause", "cont", "output", "pass", "fail", "skip", "bench"):
                     record_error("unexpected-action", f"line {line_number} has unknown action {action!r}")
                     continue
-                if not isinstance(package, str):
+                if not isinstance(package, str) or not package:
                     record_error("missing-package", f"line {line_number} has no package")
                     continue
                 if expected_ordinary is not None and package not in expected_ordinary:
@@ -1528,37 +1786,70 @@ def _parse_ordinary_stream(events_path, artifact_name, entry, attempt, shard, ex
                     if expected_shard_map[package] != shard:
                         record_error("wrong-shard", f"package {package} belongs to shard {expected_shard_map[package]}, not {shard}",
                                      package)
-                if package in stream["finished_packages"]:
-                    if test is None and action in ("pass", "fail", "skip"):
-                        record_error("duplicate-terminal", f"duplicate terminal for {package}", package)
-                    else:
-                        record_error("event-after-completion", f"events after terminal for {package}", package)
-                    continue
+                state = stream["package_states"].setdefault(
+                    package, {"started": False, "terminal": None, "test_runs": set(), "test_terminals": set()}
+                )
                 if test is not None:
+                    if not isinstance(test, str) or not test:
+                        package_error(package, "malformed-test", f"line {line_number} has a non-string test name")
+                        if action == "fail":
+                            add_failure(line_number, "test", package, None, malformed_test=True)
+                        continue
+                    if state["terminal"] is not None:
+                        package_error(package, "event-after-completion",
+                                      f"test event {test} after package terminal for {package}")
+                    if not state["started"]:
+                        package_error(package, "event-before-start",
+                                      f"test event for {package} appeared before package start")
                     stream["packages_with_tests"].add(package)
-                    if action in ("pass", "fail", "skip"):
+                    if action == "run":
+                        if test in state["test_runs"]:
+                            package_error(package, "duplicate-test-run", f"duplicate run event for {package} {test}")
+                        state["test_runs"].add(test)
+                    elif action in ("pass", "fail", "skip"):
+                        if test not in state["test_runs"]:
+                            package_error(package, "test-terminal-without-run",
+                                          f"test {package} {test} terminated without run")
+                        if test in state["test_terminals"]:
+                            package_error(package, "duplicate-test-terminal",
+                                          f"duplicate test terminal for {package} {test}")
+                        state["test_terminals"].add(test)
                         stream["test_actions"][(package, test)].add(action)
-                    if action == "fail":
-                        kind = "subtest" if "/" in str(test) else "test"
-                        add_failure(line_number, kind, package, test)
+                        if action == "fail":
+                            kind = "subtest" if "/" in test else "test"
+                            add_failure(line_number, kind, package, test)
+                    continue
+                if state["terminal"] is not None:
+                    if action in ("pass", "fail", "skip"):
+                        package_error(package, "duplicate-terminal", f"duplicate terminal for {package}")
+                        if action == "fail":
+                            add_failure(line_number, "package", package, None)
+                    else:
+                        package_error(package, "event-after-completion",
+                                      f"events after terminal for {package}")
                     continue
                 if action == "start":
+                    if state["started"]:
+                        package_error(package, "duplicate-start", f"duplicate start for {package}")
+                    state["started"] = True
                     stream["started"].add(package)
-                elif action == "output":
+                    continue
+                if not state["started"]:
+                    package_error(package, "event-before-start",
+                                  f"package {package} event appeared before start")
+                if action == "output":
                     output = event.get("Output", "")
                     if isinstance(output, str):
                         for output_line in output.splitlines():
                             if re.fullmatch(r"\?\s+" + re.escape(package) + r"\t\[no test files\]", output_line):
                                 stream["no_test"].add(package)
                 elif action in ("pass", "fail", "skip"):
-                    if package in stream["terminals"]:
-                        record_error("duplicate-terminal", f"duplicate terminal for {package}", package)
-                        continue
+                    state["terminal"] = action
                     stream["terminals"][package] = {"action": action, "line": line_number}
                     stream["finished_packages"].add(package)
                     if action == "fail":
                         add_failure(line_number, "package", package, None)
-    except (OSError, UnicodeDecodeError) as exc:
+    except OSError as exc:
         record_error("unreadable-stream", f"{artifact_name} cannot be read: {exc}")
     for code, message, *extra in errors:
         entry_gap = {"artifact": artifact_name, "attempt": attempt}
@@ -1633,11 +1924,30 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
     package_terminal = None
     failures = []
     completed = set()
+    test_runs = set()
+    test_terminals = set()
     failed = False
     after_completion = False
+    started = False
 
     def add_gap(code, message, **extra):
         gap(gaps, code, f"{artifact_name}: {message}", artifact=artifact_name, attempt=attempt, **extra)
+
+    def add_failure(line_number, kind, test, detail=None):
+        record = {
+            "attempt": attempt,
+            "producer": {"artifact": artifact_name, "artifact_id": None, "job_id": None, "job_name": None},
+            "stream": "results.jsonl",
+            "line": line_number,
+            "order": len(failures),
+            "kind": kind,
+            "package": package,
+            "test": test,
+            "source_verified": True,
+        }
+        if detail:
+            record.update(detail)
+        failures.append(record)
 
     for line_number, event in result_events:
         action = event.get("Action")
@@ -1645,20 +1955,47 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
         event_test = event.get("Test")
         if not event_package and action in ("build-start", "build-output"):
             continue
-        if event_package != package or after_completion:
-            errors.append(("unexpected-package", "unexpected package or event after completion"))
-            add_gap("unexpected-package", "unexpected package or event after package completion",
-                    line=line_number, event_package=event_package)
+        if event_package != package:
+            errors.append(("unexpected-package", "unexpected package"))
+            add_gap("unexpected-package", "unexpected package", line=line_number, event_package=event_package)
             continue
-        if action not in ("start", "run", "pause", "cont", "output", "pass", "fail", "skip"):
+        if action not in ("start", "run", "pause", "cont", "output", "pass", "fail", "skip", "bench"):
             errors.append(("unexpected-action", f"unknown Go test action {action!r}"))
             add_gap("unexpected-action", f"unknown Go test action {action!r}", line=line_number)
+            continue
+        if event_test is not None and not isinstance(event_test, str):
+            errors.append(("malformed-test", "non-string test name"))
+            add_gap("malformed-test", "non-string test name", line=line_number)
+            if action == "fail":
+                add_failure(line_number, "test", None, {"malformed_test": True})
+            continue
+        if after_completion:
+            if action == "fail":
+                if event_test is not None:
+                    add_failure(line_number, "subtest" if "/" in event_test else "test", event_test)
+                else:
+                    add_failure(line_number, "package", None)
+            if event_test is None and action in ("pass", "fail", "skip"):
+                errors.append(("duplicate-terminal", "duplicate package terminal"))
+                add_gap("duplicate-terminal", "duplicate package terminal", line=line_number)
+            else:
+                errors.append(("event-after-completion", "event after package completion"))
+                add_gap("event-after-completion", "event after package completion", line=line_number)
             continue
         if inventory:
             if event_test is not None:
                 errors.append(("unexpected-test-event", "test event appeared during inventory"))
                 add_gap("unexpected-test-event", "test event appeared during inventory", line=line_number)
                 continue
+            if action == "start":
+                if started:
+                    errors.append(("duplicate-start", "duplicate package start"))
+                    add_gap("duplicate-start", "duplicate package start", line=line_number)
+                started = True
+                continue
+            if not started:
+                errors.append(("event-before-start", "event before package start"))
+                add_gap("event-before-start", "event before package start", line=line_number)
             if action == "output":
                 for line in error_event_output(event):
                     if not line or line == "PASS" or line.startswith(("ok \t", "ok  \t", "ok\t", "ok ")):
@@ -1680,37 +2017,43 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
                     package_terminal = "pass"
                 else:
                     package_terminal = "fail"
-                if after_completion:
-                    errors.append(("event-after-completion", "event after package completion"))
                 after_completion = True
             continue
+        if action == "start":
+            if started:
+                errors.append(("duplicate-start", "duplicate package start"))
+                add_gap("duplicate-start", "duplicate package start", line=line_number)
+            started = True
+            continue
+        if not started:
+            errors.append(("event-before-start", "event before package start"))
+            add_gap("event-before-start", "event before package start", line=line_number)
         if event_test is not None:
-            name = str(event_test)
+            name = event_test
             top = name.split("/", 1)[0]
             if selected_set is not None and top not in selected_set:
                 errors.append(("unselected-test", f"unselected test {name} executed"))
                 add_gap("unselected-test", f"unselected test {name} executed", line=line_number, test=name)
+            if action == "run":
+                if name in test_runs:
+                    errors.append(("duplicate-test-run", f"duplicate test run for {name}"))
+                    add_gap("duplicate-test-run", f"duplicate test run for {name}", line=line_number, test=name)
+                test_runs.add(name)
             if action in ("pass", "fail", "skip"):
+                if name not in test_runs:
+                    errors.append(("test-terminal-without-run", f"test {name} ended without run"))
+                    add_gap("test-terminal-without-run", f"test {name} ended without run",
+                            line=line_number, test=name)
+                if name in test_terminals:
+                    errors.append(("duplicate-test-terminal", f"duplicate test terminal for {name}"))
+                    add_gap("duplicate-test-terminal", f"duplicate test terminal for {name}",
+                            line=line_number, test=name)
+                test_terminals.add(name)
                 test_actions[(package, name)].add(action)
             if action == "fail":
                 failed = True
                 kind = "subtest" if "/" in name else "test"
-                failures.append({
-                    "attempt": attempt,
-                    "producer": {
-                        "artifact": artifact_name,
-                        "artifact_id": None,
-                        "job_id": None,
-                        "job_name": None,
-                    },
-                    "stream": "results.jsonl",
-                    "line": line_number,
-                    "order": len(failures),
-                    "kind": kind,
-                    "package": package,
-                    "test": name,
-                    "source_verified": True,
-                })
+                add_failure(line_number, kind, name)
             if "/" not in name and action in ("pass", "skip", "fail"):
                 if name in completed:
                     errors.append(("duplicate-test", f"duplicate test completion {name}"))
@@ -1723,22 +2066,14 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
             if package_terminal is not None:
                 errors.append(("duplicate-terminal", "duplicate package terminal"))
                 add_gap("duplicate-terminal", "duplicate package terminal", line=line_number)
+                if action == "fail":
+                    add_failure(line_number, "package", None)
                 after_completion = True
                 continue
             package_terminal = action
             if action == "fail":
                 failed = True
-                failures.append({
-                    "attempt": attempt,
-                    "producer": {"artifact": artifact_name, "artifact_id": None, "job_id": None, "job_name": None},
-                    "stream": "results.jsonl",
-                    "line": line_number,
-                    "order": len(failures),
-                    "kind": "package",
-                    "package": package,
-                    "test": None,
-                    "source_verified": True,
-                })
+                add_failure(line_number, "package", None)
             elif action == "skip":
                 errors.append(("repository-package-skip", "repository package was skipped"))
                 add_gap("repository-package-skip", "repository package was skipped", line=line_number)
@@ -1759,13 +2094,6 @@ def _event_actions(result_events, selected_set, package, artifact_name, attempt,
             add_gap("missing-terminal", "missing package terminal")
         if package_terminal == "fail":
             errors.append(("repository-failure", "repository package failed"))
-    for failure in failures:
-        failure["producer"] = {
-            "artifact": artifact_name,
-            "artifact_id": None,
-            "job_id": None,
-            "job_name": None,
-        }
     return {
         "names": names,
         "test_actions": test_actions,
@@ -1890,42 +2218,46 @@ def _read_repository_events(path, entry, attempt, mode, shard, selected_set, gap
     """Read one SQLite JSONL stream with strict Go test event validation."""
     package = SQLITE_PACKAGE
     events = []
-    parse_error = None
+    parse_errors = []
     try:
-        with open(path, "r", encoding="utf-8") as stream:
-            for line_number, line in enumerate(stream, 1):
-                if not line.strip():
+        with open(path, "rb") as stream:
+            for line_number, raw_line in enumerate(stream, 1):
+                if not raw_line.strip():
                     continue
                 try:
-                    event = json.loads(line)
+                    raw_text = raw_line.decode("utf-8")
+                except UnicodeDecodeError:
+                    parse_errors.append(("malformed-utf8", f"line {line_number} is not valid UTF-8"))
+                    continue
+                try:
+                    event = json.loads(raw_text)
                 except ValueError as exc:
-                    parse_error = f"malformed JSON at line {line_number}: {exc}"
-                    break
+                    parse_errors.append(("malformed-json", f"malformed JSON at line {line_number}: {exc}"))
+                    continue
                 if not isinstance(event, dict):
-                    parse_error = f"line {line_number} is not an event object"
-                    break
+                    parse_errors.append(("malformed-event", f"line {line_number} is not an event object"))
+                    continue
                 events.append((line_number, event))
-    except (OSError, UnicodeDecodeError) as exc:
+    except OSError as exc:
         gap(gaps, "unreadable-stream", f"{entry['name']}: {exc}", artifact=entry["name"], attempt=attempt)
         return {
             "names": set(), "test_actions": defaultdict(set), "package_terminal": None,
             "failures": [], "valid": False,
         }
-    if parse_error:
-        gap(gaps, "malformed-json", f"{entry['name']}: {parse_error}",
-            artifact=entry["name"], attempt=attempt)
+    for code, detail in parse_errors:
+        gap(gaps, code, f"{entry['name']}: {detail}", artifact=entry["name"], attempt=attempt)
     parsed = _event_actions(
         events, selected_set, package, entry["name"], attempt, gaps, inventory=inventory
     )
-    if parse_error:
+    if parse_errors:
         parsed["valid"] = False
     return parsed
-
-
 def _parse_attempt(attempt_number, candidate, manifest, selected, projection, workflow_info,
                    gaps, measure, seen_artifact_ids, unavailable):
+    gap_start = len(gaps)
     run = manifest.get("run") if isinstance(manifest.get("run"), dict) else {}
-    merge = manifest["revisions"]["merge"]
+    revisions = manifest.get("revisions") if isinstance(manifest.get("revisions"), dict) else {}
+    merge = revisions.get("merge")
     expected_ordinary = projection["discovery"].get("expected_ordinary_packages")
     expected_shard_map = (
         {package: package_shard(package) for package in expected_ordinary}
@@ -2017,13 +2349,16 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
         shard = int(name.rsplit("-", 1)[1])
         no_test = (package in ordinary_streams[name]["no_test"]
                    and package not in ordinary_streams[name]["packages_with_tests"])
+        package_errors = ordinary_streams[name]["package_errors"].get(package, set())
         if package in wrong_shards:
             status = "wrong_shard"
-        elif action == "pass":
-            status = "success"
         elif action == "fail":
             status = "failure"
-        else:
+        elif package_errors:
+            status = "invalid"
+        elif action == "pass":
+            status = "success"
+        elif action == "skip":
             if no_test:
                 status = "no_test"
             else:
@@ -2031,6 +2366,8 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
                 unexplained.add(package)
                 gap(gaps, "unexplained-skip", f"package {package} skipped without no-test corroboration",
                     attempt=attempt_number, artifact=name, package=package)
+        else:
+            status = "invalid"
         package_results[package] = {
             "status": status,
             "terminal": action,
@@ -2077,11 +2414,28 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
     # Job-level evidence.
     job_results = {}
     job_conclusions = {}
+    failures_by_artifact = defaultdict(list)
+    for shard in range(1, 5):
+        name = f"backend-test-results-{shard}"
+        stream = ordinary_streams.get(name)
+        if stream:
+            failures_by_artifact[name].extend(stream["failures"])
+    for mode in ("normal", "postgres"):
+        for cohort in repository[mode]["cohorts"].values():
+            results = cohort.get("results")
+            if results:
+                failures_by_artifact[cohort["artifact"]].extend(results.get("failures", []))
+    job_artifacts = {}
+    for number in range(1, 5):
+        job_artifacts[f"Backend Tests ({number}/4)"] = f"backend-test-results-{number}"
+    for number in range(1, 4):
+        job_artifacts[f"Backend Repository ({number}/3)"] = f"backend-repository-{number}"
+        job_artifacts[f"Backend Postgres ({number})"] = f"postgres-repository-{number}"
     if workflow_info is not None and selected:
         expected_jobs = workflow_info["jobs"]
         for expectation in expected_jobs:
             key = expectation["key"]
-            if expectation["condition"] == "sidebar":
+            if expectation["condition"] == "sidebar" and expectation.get("name") is None:
                 prefix = expectation.get("name_prefix", "")
                 matches = [
                     job for job in jobs if isinstance(job, dict)
@@ -2147,40 +2501,110 @@ def _parse_attempt(attempt_number, candidate, manifest, selected, projection, wo
                     attempt=attempt_number, job=name)
                 job_results[key] = {"status": "missing_proof", "conclusion": conclusion, "job_ids": [job.get("id")]}
     job_failures = []
+
+    def add_job_failure(name, job_id=None):
+        job_failures.append({
+            "attempt": attempt_number,
+            "producer": {
+                "artifact": None, "artifact_id": None,
+                "job_id": job_id, "job_name": name,
+            },
+            "stream": "job",
+            "line": None,
+            "order": 0,
+            "kind": "job",
+            "package": None,
+            "test": None,
+            "job": name,
+            "source_verified": True,
+        })
+
     for name, entries in sorted(job_by_name.items()):
         valid_entries = [job for job in entries if job.get("id") not in invalid_jobs]
         if len(valid_entries) == 1:
             job = valid_entries[0]
             conclusion = job.get("conclusion")
             job_conclusions[name] = {"conclusion": conclusion, "status": job.get("status")}
-            derived = (
-                name.startswith("Backend Tests (") or name.startswith("Backend Repository (")
-                or name in ("Run Backend Tests", "Detect relevant changes")
-            )
-            if conclusion == "failure" and not derived:
-                job_failures.append({
-                    "attempt": attempt_number,
-                    "producer": {
-                        "artifact": None, "artifact_id": None,
-                        "job_id": job.get("id"), "job_name": name,
-                    },
-                    "stream": "job",
-                    "line": None,
-                    "order": 0,
-                    "kind": "job",
-                    "package": None,
-                    "test": None,
-                    "job": name,
-                    "source_verified": True,
-                })
-    attempt_failures = []
+            mapped_artifact = job_artifacts.get(name)
+            if conclusion == "failure":
+                if mapped_artifact:
+                    if not failures_by_artifact.get(mapped_artifact):
+                        gap(gaps, "missing-failure-evidence",
+                            f"job {name} failed without recorded failures in {mapped_artifact}",
+                            attempt=attempt_number, job=name, artifact=mapped_artifact)
+                        add_job_failure(name, job.get("id"))
+                elif name == "Run Backend Tests":
+                    pass
+                elif name == "Detect relevant changes":
+                    gap(gaps, "missing-failure-evidence",
+                        f"job {name} failed without recorded failure evidence",
+                        attempt=attempt_number, job=name)
+                    add_job_failure(name, job.get("id"))
+                else:
+                    add_job_failure(name, job.get("id"))
+            elif conclusion == "success" and mapped_artifact and failures_by_artifact.get(mapped_artifact):
+                if selected:
+                    gap(gaps, "job-evidence-mismatch",
+                        f"job {name} succeeded while {mapped_artifact} records failures",
+                        attempt=attempt_number, job=name, artifact=mapped_artifact)
+    base_failures = []
     for shard in range(1, 5):
         stream = ordinary_streams.get(f"backend-test-results-{shard}")
         if stream:
-            attempt_failures.extend(stream["failures"])
-    attempt_failures.extend(repository["normal"]["failures"])
-    attempt_failures.extend(repository["postgres"]["failures"])
-    attempt_failures.extend(job_failures)
+            base_failures.extend(stream["failures"])
+    base_failures.extend(repository["normal"]["failures"])
+    base_failures.extend(repository["postgres"]["failures"])
+    if selected and workflow_info is not None:
+        gate_key = next(
+            (key for key in job_results if key.endswith(":Run Backend Tests") or key == "Run Backend Tests"),
+            None,
+        )
+        gate_result = job_results.get(gate_key) if gate_key else None
+        other_bad = [
+            key for key, result in job_results.items()
+            if key != gate_key and result.get("status") not in ("success", "skipped_inapplicable")
+        ]
+        if gate_result is not None:
+            gate_job = next((job for job in job_by_name.get("Run Backend Tests", [])
+                             if job.get("id") not in invalid_jobs), None)
+            if gate_result.get("status") == "success" and other_bad:
+                gap(gaps, "gate-inconsistency",
+                    "Run Backend Tests succeeded while required jobs are not successful",
+                    attempt=attempt_number, failed_jobs=other_bad)
+            elif gate_result.get("status") == "failure" and not (base_failures or job_failures):
+                gap(gaps, "missing-failure-evidence",
+                    "Run Backend Tests failed without any recorded failure evidence",
+                    attempt=attempt_number, job="Run Backend Tests")
+                add_job_failure("Run Backend Tests", gate_job.get("id") if gate_job else None)
+    run_conclusion = run.get("conclusion")
+    if selected:
+        total_failures_so_far = base_failures or job_failures
+        if run_conclusion == "failure":
+            if not total_failures_so_far:
+                gap(gaps, "missing-failure-evidence",
+                    "run conclusion is failure without any recorded failure evidence",
+                    attempt=attempt_number)
+                job_failures.append({
+                    "attempt": attempt_number,
+                    "producer": {"artifact": None, "artifact_id": None, "job_id": None, "job_name": "run"},
+                    "stream": "run",
+                    "line": None,
+                    "order": 0,
+                    "kind": "run",
+                    "package": None,
+                    "test": None,
+                    "job": None,
+                    "source_verified": True,
+                })
+        elif run_conclusion == "success":
+            if total_failures_so_far:
+                gap(gaps, "run-conclusion-mismatch",
+                    "run conclusion is success while failure evidence exists",
+                    attempt=attempt_number)
+        elif run_conclusion is not None:
+            gap(gaps, "run-not-completed", f"run conclusion is {run_conclusion!r}",
+                attempt=attempt_number)
+    attempt_failures = base_failures + job_failures
     for index, failure in enumerate(attempt_failures):
         failure["order"] = index
     state["failures"] = attempt_failures
@@ -2235,7 +2659,8 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
         selected_attempt = selected_attempt if isinstance(selected_attempt, int) else 1
     if run.get("head_sha") != head_sha:
         gap(gaps, "revision-mismatch", "run head SHA does not match the verified PR head")
-    expected_wf_path = (manifest.get("workflow") or {}).get("path", ".github/workflows/backend-tests.yml")
+    workflow_manifest = manifest.get("workflow") if isinstance(manifest.get("workflow"), dict) else {}
+    expected_wf_path = workflow_manifest.get("path", ".github/workflows/backend-tests.yml")
     if run.get("path") != expected_wf_path:
         gap(gaps, "revision-mismatch", "run workflow path does not match the verified workflow")
     attempts_meta = {}
@@ -2256,6 +2681,16 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             gap(gaps, "stale-retry", f"attempt {number} belongs to another head revision", attempt=number)
         if item.get("event") not in (None, "pull_request"):
             gap(gaps, "stale-retry", f"attempt {number} has another event identity", attempt=number)
+    for number in range(1, selected_attempt):
+        if number not in attempts_meta:
+            gap(gaps, "missing-attempt-metadata",
+                f"attempt {number} metadata is missing before selected attempt {selected_attempt}",
+                attempt=number)
+    for number in attempts_meta:
+        if number > selected_attempt:
+            gap(gaps, "ambiguous-history",
+                f"attempt {number} metadata is later than selected attempt {selected_attempt}",
+                attempt=number)
     if selected_attempt not in attempts_meta:
         gap(gaps, "unverified-attempt", f"selected attempt {selected_attempt} has no verified metadata",
             attempt=selected_attempt)
@@ -2308,6 +2743,33 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             gap(gaps, "stale-retry", f"history attempt {number} records another head SHA", attempt=number)
             continue
         candidate_attempts.append(item)
+    processed_history = {item["attempt"] for item in candidate_attempts}
+    raw_history_numbers = {
+        item.get("attempt") for item in history if isinstance(item, dict) and isinstance(item.get("attempt"), int)
+    }
+    accounted_no_job = []
+    for number, meta in sorted(attempts_meta.items()):
+        if number >= selected_attempt:
+            continue
+        if number in processed_history or number in raw_history_numbers:
+            continue
+        job_count = meta.get("job_count")
+        job_ids_present = "job_ids" in meta or "jobs" in meta
+        job_ids = meta.get("job_ids", meta.get("jobs"))
+        no_jobs_verified = (
+            (isinstance(job_count, int) and job_count == 0)
+            or (job_ids_present and isinstance(job_ids, list) and len(job_ids) == 0)
+        )
+        if meta.get("conclusion") == "action_required" and no_jobs_verified:
+            accounted_no_job.append({
+                "attempt": number,
+                "conclusion": "action_required",
+                "job_count": 0,
+            })
+        else:
+            gap(gaps, "unaccounted-attempt",
+                f"prior attempt {number} is not accounted by history or a verified no-job action_required gate",
+                attempt=number, conclusion=meta.get("conclusion"))
     attempts_to_process = sorted(candidate_attempts, key=lambda item: item["attempt"])
     attempts_to_process.append(selected_record)
     states = []
@@ -2321,6 +2783,23 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             gaps, measure, seen_artifact_ids, unavailable,
         )
         states.append(state)
+    for state in states:
+        if state["selected"]:
+            continue
+        meta = attempts_meta.get(state["attempt"], {})
+        conclusion = meta.get("conclusion")
+        abnormal_jobs = [
+            name for name, result in state["job_conclusions"].items()
+            if result.get("conclusion") not in ("success", "skipped", None)
+        ]
+        if conclusion == "failure" and not state["failures"] and not abnormal_jobs:
+            gap(gaps, "missing-failure-evidence",
+                f"prior attempt {state['attempt']} concluded failure without recorded failure evidence",
+                attempt=state["attempt"])
+        elif conclusion == "success" and (state["failures"] or abnormal_jobs):
+            gap(gaps, "attempt-conclusion-mismatch",
+                f"prior attempt {state['attempt']} concluded success with recorded failures",
+                attempt=state["attempt"])
     selected_state = next((state for state in states if state["selected"]), None)
     # Join retries by verified producer, attempt and original identity.
     all_failures = []
@@ -2442,6 +2921,7 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
             "selected": selected_attempt,
             "evaluated": [state["attempt"] for state in states],
             "history": [state["attempt"] for state in states if not state["selected"]],
+            "verified_no_job": accounted_no_job,
         },
     }
     return {
@@ -2460,9 +2940,14 @@ def reconcile_evidence(manifest, context, projection, diff_info, workflow_info, 
 def analyze(manifest, base_dir="."):
     """Run the complete offline evaluation and return the report dictionary."""
     measure = Measure()
+    measure.start_monitoring()
     gaps = []
     base_dir = Path(base_dir)
-    manifest = dict(manifest)
+    if not isinstance(manifest, dict):
+        gap(gaps, "manifest-invalid", "manifest must be a JSON object")
+        manifest = {}
+    else:
+        manifest = dict(manifest)
     manifest["_base_dir"] = str(base_dir)
     with measure.stage("verify"):
         context = verify_manifest(manifest, base_dir, measure, gaps)

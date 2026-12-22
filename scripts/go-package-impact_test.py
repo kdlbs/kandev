@@ -150,6 +150,10 @@ def base_module():
             '//go:build windows\n\npackage winconsumer\n\nimport "github.com/kandev/kandev/leaf"\n\n'
             'var _ = leaf.Value\n'
         ),
+        'apps/backend/windowsraceconsumer/consumer_windows.go': (
+            '//go:build windows && race && !fts5\n\npackage windowsraceconsumer\n\n'
+            'import "github.com/kandev/kandev/leaf"\n\nvar _ = leaf.Value\n'
+        ),
         'apps/backend/ftspkg/fts_only.go': '//go:build fts5\n\npackage ftspkg\n\nvar F int\n',
         'apps/backend/taggedpkg/sqlite_only.go': (
             '//go:build sqlite_fts5\n\npackage taggedpkg\n\nvar S int\n'
@@ -581,6 +585,11 @@ class GoPackageImpactTests(unittest.TestCase):
         win = projection['affected_packages'][f'{MODULE}/winconsumer']
         self.assertEqual(win['class'], 'platform_only')
         self.assertTrue(all(variant.startswith('windows') for variant in win['variants']))
+        race_win = projection['affected_packages'][f'{MODULE}/windowsraceconsumer']
+        self.assertEqual(race_win['class'], 'platform_only')
+        self.assertIn('windows-race', race_win['variants'])
+        self.assertNotIn('windows-race-fts5', race_win['variants'])
+        self.assertIn(f'{MODULE}/windowsraceconsumer', projection['platform_only_consumers'])
         self.assertEqual([item['kind'] for item in projection['changed_paths']], ['go-source'])
 
         # Embedded asset: owner and its consumers are affected; source siblings are not.
@@ -614,7 +623,9 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertIn('structural-change', [reason['code'] for reason in projection['reasons']])
 
         # Unowned module input (not Go and not embedded) retains full coverage.
-        fixture = Fixture(self, base, {'apps/backend/unknown/fixture.dat': 'not embedded\n'})
+        base_with_unknown = dict(base)
+        base_with_unknown['apps/backend/unknown/fixture.dat'] = 'not embedded\n'
+        fixture = Fixture(self, base_with_unknown, {'apps/backend/unknown/fixture.dat': 'still not embedded\n'})
         projection, *_ = analyze_projection(fixture, fixture.manifest())
         self.assertEqual(projection['mode'], 'full')
         self.assertIn('unowned-input', [reason['code'] for reason in projection['reasons']])
@@ -646,16 +657,23 @@ class GoPackageImpactTests(unittest.TestCase):
             'apps/backend/leaf/renamed_helper.go': 'package leaf\n\nfunc helper() int { return 2 }\n',
         })
         projection, *_ = analyze_projection(fixture, fixture.manifest())
-        self.assertEqual(projection['mode'], 'selected')
-        self.assertIn(f'{MODULE}/leaf', projection['proposed_ordinary_packages'])
-        self.assertIn(f'{MODULE}/consumer', projection['proposed_ordinary_packages'])
+        self.assertEqual(projection['mode'], 'full')
+        self.assertIn('structural-change', [reason['code'] for reason in projection['reasons']])
+        self.assertEqual(projection['proposed_ordinary_packages'], fixture.ordinary_packages())
         self.assertEqual({item['status'] for item in projection['changed_paths']}, {'D', 'A'})
+        diagnostic = set(projection['diagnostic_closure']['ordinary_proposed'])
+        self.assertIn(f'{MODULE}/leaf', diagnostic)
+        self.assertIn(f'{MODULE}/consumer', diagnostic)
+        self.assertNotIn(f'{MODULE}/unrelated', diagnostic)
 
         fixture = Fixture(self, base, {'apps/backend/leaf/extra.go': None})
         projection, *_ = analyze_projection(fixture, fixture.manifest())
-        self.assertEqual(projection['mode'], 'selected')
-        self.assertIn(f'{MODULE}/leaf', projection['proposed_ordinary_packages'])
-        self.assertIn(f'{MODULE}/consumer', projection['proposed_ordinary_packages'])
+        self.assertEqual(projection['mode'], 'full')
+        self.assertEqual(projection['proposed_ordinary_packages'], fixture.ordinary_packages())
+        self.assertIn('structural-change', [reason['code'] for reason in projection['reasons']])
+        diagnostic = set(projection['diagnostic_closure']['ordinary_proposed'])
+        self.assertIn(f'{MODULE}/leaf', diagnostic)
+        self.assertIn(f'{MODULE}/consumer', diagnostic)
 
         fixture = Fixture(self, base, {
             'apps/backend/newconsumer/new.go': (
@@ -664,9 +682,9 @@ class GoPackageImpactTests(unittest.TestCase):
             ),
         })
         projection, *_ = analyze_projection(fixture, fixture.manifest())
-        self.assertEqual(projection['mode'], 'selected')
-        self.assertIn(f'{MODULE}/newconsumer', projection['proposed_ordinary_packages'])
-        self.assertNotIn(f'{MODULE}/unrelated', projection['proposed_ordinary_packages'])
+        self.assertEqual(projection['mode'], 'full')
+        self.assertEqual(projection['proposed_ordinary_packages'], fixture.ordinary_packages())
+        self.assertIn(f'{MODULE}/newconsumer', projection['diagnostic_closure']['ordinary_proposed'])
 
         # Build variants contribute variant ownership and separate platform-only consumers.
         fixture = Fixture(self, base, {'apps/backend/racepkg/race_only.go': '//go:build race\n\npackage racepkg\n\nvar R int = 1\n'})
@@ -676,12 +694,17 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertIn('linux-race', variants)
         self.assertIn('windows-race-fts5', variants)
         self.assertNotIn('linux', variants)
+        self.assertEqual(projection['affected_packages'][f'{MODULE}/racepkg']['class'], 'variant_only')
+        self.assertIn(f'{MODULE}/racepkg', projection['variant_only_consumers'])
+        self.assertNotIn(f'{MODULE}/racepkg', projection['proposed_ordinary_packages'])
 
         fixture = Fixture(self, base, {'apps/backend/taggedpkg/sqlite_only.go': '//go:build sqlite_fts5\n\npackage taggedpkg\n\nvar S int = 1\n'})
         projection, *_ = analyze_projection(fixture, fixture.manifest())
         self.assertEqual(projection['mode'], 'selected')
         variants = projection['affected_packages'][f'{MODULE}/taggedpkg']['variants']
         self.assertEqual(variants, ['linux-sqlite_fts5'])
+        self.assertEqual(projection['affected_packages'][f'{MODULE}/taggedpkg']['class'], 'variant_only')
+        self.assertNotIn(f'{MODULE}/taggedpkg', projection['proposed_ordinary_packages'])
 
         fixture = Fixture(self, base, {
             'apps/backend/winconsumer/win_only_windows.go': (
@@ -711,6 +734,8 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertIn('unavailable-variant', [reason['code'] for reason in degraded['reasons']])
         self.assertEqual(degraded['proposed_ordinary_packages'], fixture.ordinary_packages())
         self.assertTrue(degraded['diagnostic_closure']['ordinary_proposed'])
+        self.assertFalse(degraded['discovery']['complete'])
+        self.assertFalse(degraded['diagnostic_closure']['complete'])
 
         # Explicit full override wins over an eligible candidate diff.
         manifest = fixture.manifest(override=True)
@@ -792,22 +817,24 @@ class GoPackageImpactTests(unittest.TestCase):
             {'attempt': 1, 'status': 'completed', 'conclusion': 'failure', 'head_sha': fixture.head, 'event': 'pull_request'},
             {'attempt': 2, 'status': 'completed', 'conclusion': 'failure', 'head_sha': fixture.head, 'event': 'pull_request'},
         ]
-        manifest['jobs'] = make_jobs(2, fixture.run_id, {f'Backend Tests ({inside_shard}/4)': 'failure'})
+        manifest['jobs'] = make_jobs(2, fixture.run_id, {
+            f'Backend Tests ({inside_shard}/4)': 'failure', 'Run Backend Tests': 'failure',
+        })
         manifest['artifacts'] = build_artifacts(
             fixture, 2, manifest['jobs'], ordinary, stream_mutator=attempt2_streams,
             id_base=6300, data_root=fixture.root / 'selected'
         )
+        history_conclusions = {
+            f'Backend Tests ({inside_shard}/4)': 'failure',
+            f'Backend Tests ({outside_shard}/4)': 'failure',
+            'Run Backend Tests': 'failure',
+        }
         manifest['history'] = [{
             'attempt': 1,
-            'jobs': make_jobs(1, fixture.run_id, {
-                f'Backend Tests ({inside_shard}/4)': 'failure',
-                f'Backend Tests ({outside_shard}/4)': 'failure',
-            }),
+            'jobs': make_jobs(1, fixture.run_id, history_conclusions),
             'artifacts': build_artifacts(
-                fixture, 1, make_jobs(1, fixture.run_id, {
-                    f'Backend Tests ({inside_shard}/4)': 'failure',
-                    f'Backend Tests ({outside_shard}/4)': 'failure',
-                }), ordinary, stream_mutator=attempt1_streams,
+                fixture, 1, make_jobs(1, fixture.run_id, history_conclusions), ordinary,
+                stream_mutator=attempt1_streams,
                 id_base=6400, data_root=fixture.root / 'history'
             ),
         }]
@@ -949,10 +976,17 @@ class GoPackageImpactTests(unittest.TestCase):
         self.assertEqual(report['outcomes']['jobs']['justified_inapplicable'], 1)
         self.assertEqual(report['outcomes']['jobs']['success'], len(JOB_NAMES) - 1)
         analysis = report['resources']['analysis']
-        self.assertEqual(analysis['graph_calls'], 12)
+        self.assertEqual(analysis['graph_calls'], 14)
         self.assertGreater(analysis['elapsed_seconds'], 0)
         self.assertGreater(analysis['cpu_seconds']['total'], 0)
         self.assertGreater(analysis['peak_memory_bytes'], 0)
+        self.assertGreater(analysis['process_group_memory']['samples'], 0)
+        self.assertEqual(
+            analysis['process_group_memory']['peak_rss_bytes'], analysis['peak_memory_bytes']
+        )
+        self.assertIn('rusage_max_rss_bytes', analysis)
+        self.assertIn('process-group', analysis['peak_memory_method'])
+        self.assertGreater(impact.process_tree_rss_bytes(), 0)
         self.assertGreater(analysis['input_bytes']['evidence'], 0)
         self.assertGreater(analysis['input_bytes']['graph_output'], 0)
         self.assertIn('host', analysis)
@@ -1144,6 +1178,220 @@ class GoPackageImpactTests(unittest.TestCase):
                             for gap in bad_report['gaps']))
         self.assertFalse(bad_report['complete'])
         self.assertFalse(bad_report['eligible'])
+
+        # Missing failure evidence for derived jobs and run conclusions is rejected.
+        for failed_name in ('Backend Tests (1/4)', 'Backend Repository (3/3)', 'Run Backend Tests'):
+            with self.subTest(failed_name=failed_name):
+                derived = copy.deepcopy(manifest)
+                for job in derived['jobs']:
+                    if job['name'] in (failed_name, 'Run Backend Tests'):
+                        job['conclusion'] = 'failure'
+                derived['run']['conclusion'] = 'failure'
+                result = run_reconcile(derived, context, projection, diff_info, workflow_info, fixture)
+                self.assertFalse(result['complete'])
+                self.assertFalse(result['eligible'])
+                self.assertFalse(result['narrowing_supported'])
+                self.assertTrue(any(gap['code'] == 'missing-failure-evidence' for gap in result['gaps']))
+                self.assertTrue(result['failures'])
+                self.assertTrue(any(failure['kind'] == 'job' for failure in result['failures']))
+
+        run_only_failure = copy.deepcopy(manifest)
+        run_only_failure['run']['conclusion'] = 'failure'
+        result = run_reconcile(run_only_failure, context, projection, diff_info, workflow_info, fixture)
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['eligible'])
+        self.assertTrue(any(gap['code'] == 'missing-failure-evidence' for gap in result['gaps']))
+        self.assertTrue(result['failures'])
+
+        # Prior attempts must be accounted or proven to be no-job action_required holds.
+        jobs_attempt2 = make_jobs(2, fixture.run_id)
+        artifacts_attempt2 = build_artifacts(
+            fixture, 2, jobs_attempt2, ordinary, no_test=no_test,
+            id_base=8100, data_root=fixture.root / 'attempt-two',
+        )
+        prior_failure = copy.deepcopy(manifest)
+        prior_failure['run']['attempt'] = 2
+        prior_failure['run']['conclusion'] = 'success'
+        prior_failure['run']['attempts'] = [
+            {'attempt': 1, 'status': 'completed', 'conclusion': 'failure',
+             'head_sha': fixture.head, 'event': 'pull_request'},
+            {'attempt': 2, 'status': 'completed', 'conclusion': 'success',
+             'head_sha': fixture.head, 'event': 'pull_request'},
+        ]
+        prior_failure['jobs'] = jobs_attempt2
+        prior_failure['artifacts'] = artifacts_attempt2
+        prior_failure['checkout']['job_id'] = jobs_attempt2[0]['id']
+        result = run_reconcile(prior_failure, context, projection, diff_info, workflow_info, fixture)
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['eligible'])
+        self.assertTrue(any(gap['code'] == 'unaccounted-attempt' for gap in result['gaps']))
+
+        prior_no_job = copy.deepcopy(prior_failure)
+        prior_no_job['run']['attempts'][0] = {
+            'attempt': 1, 'status': 'completed', 'conclusion': 'action_required',
+            'head_sha': fixture.head, 'event': 'pull_request', 'job_count': 0,
+        }
+        result = run_reconcile(prior_no_job, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(result['complete'], result['gaps'])
+        self.assertTrue(result['eligible'])
+        self.assertEqual(result['evidence']['attempts']['verified_no_job'], [{
+            'attempt': 1, 'conclusion': 'action_required', 'job_count': 0,
+        }])
+
+        unverified_hold = copy.deepcopy(prior_no_job)
+        del unverified_hold['run']['attempts'][0]['job_count']
+        result = run_reconcile(unverified_hold, context, projection, diff_info, workflow_info, fixture)
+        self.assertFalse(result['complete'])
+        self.assertTrue(any(gap['code'] == 'unaccounted-attempt' for gap in result['gaps']))
+
+        missing_metadata = copy.deepcopy(prior_failure)
+        missing_metadata['run']['attempts'] = [missing_metadata['run']['attempts'][1]]
+        result = run_reconcile(missing_metadata, context, projection, diff_info, workflow_info, fixture)
+        self.assertFalse(result['complete'])
+        self.assertTrue(any(gap['code'] == 'missing-attempt-metadata'
+                            for gap in result['gaps']))
+
+        # Stream lifecycle rejects terminal-only packages and preserves attributed failures.
+        outside_package = f'{MODULE}/unrelated'
+        outside_shard = impact.package_shard(outside_package)
+        outside_artifact = f'backend-test-results-{outside_shard}'
+        truncated = fork_manifest(fixture, manifest)
+        entry = artifact_entry(truncated, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        events = [event for event in events if event.get('Package') != outside_package]
+        events.append({'Action': 'pass', 'Package': outside_package})
+        rewrite_artifact_file(
+            truncated, outside_artifact, f'test-results-{outside_shard}.json',
+            ''.join(json.dumps(event) + '\n' for event in events),
+        )
+        result = run_reconcile(truncated, context, projection, diff_info, workflow_info, fixture)
+        self.assertIn('event-before-start', [gap['code'] for gap in result['gaps']])
+        self.assertEqual(
+            result['evidence']['ordinary']['package_results'][outside_package]['status'], 'invalid'
+        )
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        duplicate_fail = fork_manifest(fixture, manifest)
+        entry = artifact_entry(duplicate_fail, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        events.append({'Action': 'fail', 'Package': outside_package})
+        rewrite_artifact_file(
+            duplicate_fail, outside_artifact, f'test-results-{outside_shard}.json',
+            ''.join(json.dumps(event) + '\n' for event in events),
+        )
+        result = run_reconcile(duplicate_fail, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'duplicate-terminal' for gap in result['gaps']))
+        self.assertTrue(any(
+            failure['package'] == outside_package and failure['kind'] == 'package'
+            for failure in result['misses']
+        ))
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['narrowing_supported'])
+
+        malformed_test = fork_manifest(fixture, manifest)
+        entry = artifact_entry(malformed_test, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        events.insert(0, {'Action': 'fail', 'Package': outside_package, 'Test': []})
+        rewrite_artifact_file(
+            malformed_test, outside_artifact, f'test-results-{outside_shard}.json',
+            ''.join(json.dumps(event) + '\n' for event in events),
+        )
+        result = run_reconcile(malformed_test, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'malformed-test' for gap in result['gaps']))
+        self.assertTrue(any(
+            failure['package'] == outside_package and failure['test'] is None
+            for failure in result['misses']
+        ))
+
+        malformed_utf8 = fork_manifest(fixture, manifest)
+        entry = artifact_entry(malformed_utf8, outside_artifact)
+        events = read_jsonl(Path(entry['path']) / f'test-results-{outside_shard}.json')
+        events.append({'Action': 'fail', 'Package': outside_package, 'Test': 'TestOutside'})
+        payload = b'\xff\xfe\n' + ''.join(json.dumps(event) + '\n' for event in events).encode()
+        rewrite_artifact_file(
+            malformed_utf8, outside_artifact, f'test-results-{outside_shard}.json', payload
+        )
+        result = run_reconcile(malformed_utf8, context, projection, diff_info, workflow_info, fixture)
+        self.assertTrue(any(gap['code'] == 'malformed-utf8' for gap in result['gaps']))
+        self.assertTrue(any(
+            failure['package'] == outside_package and failure['test'] == 'TestOutside'
+            for failure in result['misses']
+        ))
+
+        # Missing manifest fields fail conservatively without crashing, and
+        # manifest toolchain paths never select the executable.
+        for malformed_manifest in ({}, {'version': 1}):
+            bad = impact.analyze(malformed_manifest, fixture.root)
+            self.assertFalse(bad['complete'])
+            self.assertFalse(bad['eligible'])
+            self.assertTrue(bad['gaps'])
+        trusted_manifest = copy.deepcopy(manifest)
+        trusted_manifest['toolchain']['go'] = '/bin/false'
+        direct_measure = impact.Measure()
+        discovery = impact.discover(trusted_manifest, context, direct_measure)
+        self.assertTrue(discovery['complete'], discovery['errors'])
+
+        # Successful sidebar runs validate exact member names and accept known uploads.
+        sidebar_base = base_module()
+        sidebar_base['apps/backend/internal/task/repository/sqlite/sidebar_task_query.go'] = (
+            'package sqlite\n\nfunc sidebarQuery() int { return 1 }\n'
+        )
+        sidebar_fixture = Fixture(self, sidebar_base, {
+            'apps/backend/internal/task/repository/sqlite/sidebar_task_query.go': (
+                'package sqlite\n\nfunc sidebarQuery() int { return 2 }\n'
+            ),
+        })
+        sidebar_ordinary = sidebar_fixture.ordinary_packages()
+        sidebar_jobs = make_jobs(1, sidebar_fixture.run_id)
+        placeholder = next(
+            index for index, job in enumerate(sidebar_jobs)
+            if job['name'].startswith('Sidebar resource bounds')
+        )
+        sidebar_modes = ('memory-1', 'memory-2', 'memory-3', 'timing')
+        next_job_id = max(job['id'] for job in sidebar_jobs) + 1
+        expanded_sidebar = []
+        for mode in sidebar_modes:
+            expanded_sidebar.append({
+                'id': next_job_id, 'run_id': sidebar_fixture.run_id, 'run_attempt': 1,
+                'name': f'Sidebar resource bounds ({mode})', 'status': 'completed',
+                'conclusion': 'success',
+            })
+            next_job_id += 1
+        sidebar_jobs = sidebar_jobs[:placeholder] + expanded_sidebar + sidebar_jobs[placeholder + 1:]
+        sidebar_jobs_by_name = {job['name']: job for job in sidebar_jobs}
+        sidebar_artifacts = build_artifacts(
+            sidebar_fixture, 1, sidebar_jobs, sidebar_ordinary
+        )
+        next_artifact_id = 71000
+        for mode in sidebar_modes:
+            sidebar_artifacts.append(write_artifact(
+                sidebar_fixture.root, 1, f'sidebar-resource-evidence-{mode}',
+                sidebar_jobs_by_name[f'Sidebar resource bounds ({mode})']['id'],
+                {'sidebar-resource.log': f'{mode}\n'}, next_artifact_id,
+            ))
+            next_artifact_id += 1
+        sidebar_manifest = sidebar_fixture.manifest(
+            jobs=sidebar_jobs, artifacts=sidebar_artifacts
+        )
+        sidebar_manifest['checkout']['job_id'] = sidebar_jobs[0]['id']
+        sidebar_report = impact.analyze(sidebar_manifest, sidebar_fixture.root)
+        self.assertTrue(sidebar_report['complete'], sidebar_report['gaps'])
+        self.assertTrue(sidebar_report['eligible'], sidebar_report['gaps'])
+        self.assertEqual(sidebar_report['gaps'], [])
+        self.assertEqual(sidebar_report['outcomes']['jobs']['success'], 30)
+        self.assertEqual(sidebar_report['outcomes']['jobs']['justified_inapplicable'], 0)
+
+        unrelated_sidebar = copy.deepcopy(sidebar_manifest)
+        unrelated_sidebar['artifacts'].append(write_artifact(
+            sidebar_fixture.root, 1, 'sidebar-resource-evidence-unknown',
+            sidebar_jobs_by_name['Sidebar resource bounds (memory-1)']['id'],
+            {'sidebar-resource.log': 'unknown\n'}, 72000,
+        ))
+        unrelated_report = impact.analyze(unrelated_sidebar, sidebar_fixture.root)
+        self.assertTrue(any(gap['code'] == 'unrelated-artifact'
+                            for gap in unrelated_report['gaps']))
+        self.assertFalse(unrelated_report['complete'])
 
         # Fresh complete evidence restores the comparison.
         restored = run_reconcile(manifest, context, projection, diff_info, workflow_info, fixture)
