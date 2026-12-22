@@ -454,11 +454,16 @@ independent 20-second fixture slots for arming, flushing, finalization and
 each owned page fixture; disabled collection keeps the ordinary test budget.
 Each owned blank page is armed before setup or navigation (Chromium CDP
 precise block coverage), flushed before close, and finalized once per attempt.
-Context tracking installs the `newPage` wrapper and page listener before any
-page is armed, and `sourceCoverage.newPage(context)` awaits arming.
-`flushContext(context)` flushes every page before context close. First document
-load separates startup from later activity; reloads and extra tracked pages
-are observed, and every `Debugger.scriptParsed` event revalidates the script
+Context tracking installs the `newPage`, `close` and page-listener hooks before
+any page is armed; `sourceCoverage.newPage(context)` awaits arming and
+`flushContext(context)` flushes every page before context close. The browser
+fixture hook tracks built-in Playwright `context`/`page` fixtures and
+test-created `browser.newContext()` contexts before their first page loads,
+flushes closed contexts before close, and leaves API-only tests browser-free
+while keeping their zero-page, zero-execution records valid. Internal raw
+fixtures bypass auto-arming so their work stays in independent observation
+slots. Direct browser launches that cannot be observed are conservatively
+marked unknown, while each `Debugger.scriptParsed` event revalidates script
 bytes by script ID so reloads cannot reuse stale path data. Late pages,
 crashes, unclosed boundaries, unsupported browsers, missing or mismatched
 lookups, unknown scripts and invalid offsets produce fixed reason codes and an
@@ -479,7 +484,9 @@ postings instead of raw envelopes and binds each partition to the SHA-256 of
 its ZIP report; the report job matches that digest to the downloaded ZIP.
 Records are bounded: attempt 256 KiB, shard 8 MiB, lookup 64 MiB and final index
 16 MiB uncompressed. Malformed or overflowing input becomes unknown with a
-preserved diagnostic rather than truncated valid data. The report job validates
+preserved diagnostic rather than truncated valid data; impossible
+`counts.pages = 0` records with executed units, loaded sources or postings are
+rejected instead of becoming eligible. The report job validates
 the native catalog snapshot and ungrouped ZIP observations before
 retry-summary deduplication, reading only original ZIPs (JSONL copies from
 `merge-reports` are ignored), and requires matching manifests, shard counts,

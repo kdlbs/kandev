@@ -148,9 +148,10 @@ record commands, revision, dirty inputs, first failures and sanitized proof.
 Implemented and verified on 2026-12-21; review correction pass verified on 2026-12-22.
 
 - Review correction pass: missing maps are accepted only for proven empty facade or virtual chunks, while unproven chunks and `decodeSourceMapAsset` with a null map fail closed; contexts register before arming so explicit second pages are awaited, all pages flush before close, script bytes are revalidated per script ID on reload, CDP detach is bounded, fixture slots have independent 20-second budgets and scratch failures remain outside test outcomes; the mapped build still produces 0 raw maps and the ordinary rebuild removes stale lookups before recording its receipt.
+- Follow-up lifecycle pass: the browser fixture hook observes built-in `context`/`page` fixtures and test-created `browser.newContext()` contexts before navigation and flushes contexts before close; internal raw fixtures bypass auto-arming to preserve fixture budgets; API-only tests do not instantiate a browser; direct unobservable browser launches are still conservatively unknown; `counts.pages = 0` with executed units, loaded sources or postings is rejected. Real Chromium: built-in-page cross-step case complete with pages 1 and positive execution; cross-context plugin case complete with pages 2 and increased execution; API-only cross-step case complete with pages 0 and zero execution; original sidebar two-page, reload, desktop and mobile flows remain complete.
 - `source-map.test.ts` (`ranges`): verified exact executed path attribution with nested zero counts, non-BMP UTF-16 offsets, unmapped segment boundaries, excluded vendor/virtual/generated/rejected classes, untrusted path rejection and no source sentinel leakage. Swapped JS, raw map presence, source-map reference presence, malformed maps and oversized lookups fail closed with fixed reason codes.
 - `source-coverage.test.ts` (`pages`): verified initial, reload and second-page hits stay in one complete attempt with two pages; nested zero counts exclude uncalled ranges; early close, unsupported engine and teardown timeout yield unknown with fixed reasons; a fresh retry starts empty; atomic bounded records contain no raw URLs or source bytes.
-- Command checks: `cd apps/web && pnpm exec vitest run e2e/scripts/source-map.test.ts e2e/scripts/source-coverage.test.ts` (11 tests passed); `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e` exited 0 with no `*.map` files in `apps/web/dist` and wrote `apps/web/source-map-lookup.json` (620 assets, 4917 paths, 527492 bytes, 0 raw maps); final byte verification passed against dist; ordinary rebuild removed the stale lookup and `host-build.py` receipt verified; `pnpm exec tsrs --noEmit --fast` and targeted Oxlint passed.
+- Command checks: `cd apps/web && pnpm exec vitest run e2e/scripts/source-map.test.ts e2e/scripts/source-coverage.test.ts` (13 tests passed; 97 across the 8-file targeted batch); `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e` exited 0 with no `*.map` files in `apps/web/dist` and wrote `apps/web/source-map-lookup.json` (620 assets, 4917 paths, 527492 bytes, 0 raw maps); final byte verification passed against dist; ordinary rebuild removed the stale lookup and `host-build.py` receipt verified; `pnpm exec tsrs --noEmit --fast` and targeted Oxlint passed.
 - Instrumentation failure path was exercised during development: incomplete output was discarded and the ordinary build ran with observation disabled; ordinary build failures remain fatal.
 - Private evidence logs remain outside Git under `/tmp`.
 
@@ -160,9 +161,9 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
   {
     "id": "ranges",
     "attempt": 1,
-    "observed": "source-map.test.ts ranges passed with proven-generated chunk exemptions and null-map rejection; mapped build 620 assets/4917 paths/527492 bytes and shared verifier valid",
+    "observed": "source-map.test.ts ranges passed with proven-generated chunk exemptions, null-map rejection and pages=0 execution validation; mapped build 620 assets/4917 paths/527492 bytes and shared verifier valid",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "f7dbb0837cac7850fcf05bb2ad0ae81beaf43ff1257f49e59e15fc76b2788e3a",
+    "digest": "e5bb58cb9491c1cce509b11449279ee68d93cbd85a95acef815077207e0e413e",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -170,39 +171,43 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "apps/web/e2e/scripts/source-map.ts",
       "apps/web/vite.config.ts",
       "apps/web/source-map-lookup.json",
-      ".github/scripts/verify-source-map-lookup.mjs"
+      ".github/scripts/verify-source-map-lookup.mjs",
+      "apps/web/e2e/scripts/source-coverage-format.ts"
     ],
     "sha256": {
       "apps/web/e2e/scripts/source-map.test.ts": "275493a2e75f4f5b89c6f5d5779f9503e4a5e78d34bb55e8cd92ebe25e81e7a8",
       "apps/web/e2e/scripts/source-map.ts": "f01794728b9e162ca07436849bc472e362e43ec5b26741b9aef2d1ce9759a416",
       "apps/web/vite.config.ts": "ed0819ebbc16245a0171522d3fba59c5f754d72539e4aa0356c4dba6de32c19a",
-      "apps/web/source-map-lookup.json": "63a670d4dbb858a627c01ac762e992fbf2bfcec528e3e463fdf9aa6e6ebc51ae",
-      ".github/scripts/verify-source-map-lookup.mjs": "4ea7e79048d0ebea6ecbe9e6fbb1a3b4843ca3090fc690a1b82190828ca7bc8f"
+      "apps/web/source-map-lookup.json": "49ec7758fa6ef7ff631d79f02b824ecbf1999ea9219df4e17243642546d30771",
+      ".github/scripts/verify-source-map-lookup.mjs": "4ea7e79048d0ebea6ecbe9e6fbb1a3b4843ca3090fc690a1b82190828ca7bc8f",
+      "apps/web/e2e/scripts/source-coverage-format.ts": "018b43bc21515737990c166c954b5146794fbc26baa445035bed29adbf9984d9"
     }
   },
   {
     "id": "pages",
     "attempt": 1,
-    "observed": "source-coverage.test.ts pages passed; real Chromium two-page and pre-reload hit survival probes passed with complete attempts; paired desktop/mobile runs complete",
+    "observed": "source-coverage.test.ts pages passed; real Chromium built-in-page (pages=1), cross-context (pages=2), API-only (pages=0 zero execution), two-page sidebar and reload probes passed with complete attempts; paired desktop/mobile complete",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "f7dbb0837cac7850fcf05bb2ad0ae81beaf43ff1257f49e59e15fc76b2788e3a",
+    "digest": "e5bb58cb9491c1cce509b11449279ee68d93cbd85a95acef815077207e0e413e",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
       "apps/web/e2e/scripts/source-coverage.test.ts",
       "apps/web/e2e/fixtures/source-coverage.ts",
-      "apps/web/e2e/fixtures/test-base.ts",
       "apps/web/e2e/fixtures/backend.ts",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json"
+      "apps/web/e2e/fixtures/test-base.ts",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-evidence-summary.md",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-local-readback.json"
     ],
     "sha256": {
-      "apps/web/e2e/scripts/source-coverage.test.ts": "b1af77b652b03d8381e20eaa16fe7ae8548cc81bb786b7677ab6f3400a8ead6a",
-      "apps/web/e2e/fixtures/source-coverage.ts": "a6e91bd9c19ab774d98f9f2adce213ca3163c7d45b9267e84f28fa555751ee61",
-      "apps/web/e2e/fixtures/test-base.ts": "bd30f5c06ed8b3d63b261615e6bc878af297943d943ed3085e8206b4ba7261a8",
-      "apps/web/e2e/fixtures/backend.ts": "0e231e146861087b3fe73839a0eaaf058db716c6792e870006e1aec3eb1472d8",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md": "ce844e37b33934d44bd758d6aba8cb38297f34286a064021ed84ceb943513b4d",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json": "8f49547d8aecbf67e7910a25453b77c2a63270e67b61cbf4fd74c460ad3da1b4"
+      "apps/web/e2e/scripts/source-coverage.test.ts": "81c090e5bdbcf5ccda308ebe19337dd317d9233e08b2c3fd44189364343cc02a",
+      "apps/web/e2e/fixtures/source-coverage.ts": "fb1a389436222f9b38a0fca7650b4e4b04fff4f56212e162567551254ec4e7c1",
+      "apps/web/e2e/fixtures/backend.ts": "e06a4add2f82b653fc69aa6df134d86d0be228d69ac98b8d58b2c98971d5e923",
+      "apps/web/e2e/fixtures/test-base.ts": "a2a7d51867c8ebc4de4b5b78bdb2ecba3d0b8a0c59ef86205f248c375019c77a",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-evidence-summary.md": "b5df98721bd654309e0aba95e744e58c9015a5b195554b050cc8fa2805b53823",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json": "1449375f37daef44fefa2e1fb42cc46d32a1f6dca6aceaa1f4d1fba563919420",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-local-readback.json": "6f9527f9a5e5952d7d70ed7f410b6beb393a333c981bab66cf6e5a82943f5bd3"
     }
   }
 ]

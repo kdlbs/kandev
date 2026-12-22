@@ -166,6 +166,8 @@ class ControllerFakePage extends FakePage {
 class ControllerFakeContext extends EventEmitter {
   readonly pagesList: ControllerFakePage[] = [];
   readonly sessions = new Map<ControllerFakePage, FakeSession>();
+  closed = false;
+  detachedAtClose: boolean[] = [];
   async newPage(): Promise<ControllerFakePage> {
     const page = new ControllerFakePage();
     page.setContext(this);
@@ -183,6 +185,26 @@ class ControllerFakeContext extends EventEmitter {
     const session = sessionFor({});
     this.sessions.set(page, session);
     return session;
+  }
+  async close(): Promise<void> {
+    this.closed = true;
+    this.detachedAtClose = [...this.sessions.values()].map((session) => session.detached);
+    this.emit("close");
+  }
+}
+
+class ControllerFakeBrowser {
+  readonly contextsList: ControllerFakeContext[] = [];
+  async newContext(): Promise<ControllerFakeContext> {
+    const context = new ControllerFakeContext();
+    this.contextsList.push(context);
+    return context;
+  }
+  contexts(): ControllerFakeContext[] {
+    return this.contextsList;
+  }
+  browserType(): { name: () => string } {
+    return { name: () => "chromium" };
   }
 }
 
@@ -533,7 +555,7 @@ describe("coverage controller and reload validation", () => {
         backendFrontendUrl: "http://localhost:3000",
         webRoot: output,
       });
-      await controller.bindBrowser({
+      controller.bindBrowser({
         browserType: () => ({ name: () => "chromium" }),
         contexts: () => [],
       } as never);
@@ -564,6 +586,90 @@ describe("coverage controller and reload validation", () => {
       const files = fs.readdirSync(attempts);
       expect(files).toHaveLength(1);
       const envelope = parseCoverageEnvelope(fs.readFileSync(path.join(attempts, files[0]!)));
+      expect(envelope.record.counts.pages).toBe(2);
+    } finally {
+      fs.rmSync(output, { recursive: true, force: true });
+    }
+  });
+
+  it("covers built-in context pages before navigation and flushes before close", async () => {
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-builtin-page-"));
+    try {
+      vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+      vi.stubEnv("E2E_SOURCE_OUTPUT", output);
+      vi.stubEnv("E2E_SOURCE_LOOKUP", path.join(output, "missing-lookup.json"));
+      const controller = new SourceCoverageController({
+        backendFrontendUrl: "http://localhost:3000",
+        webRoot: output,
+      });
+      const browser = new ControllerFakeBrowser();
+      controller.bindBrowser(browser as never);
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const session = context.sessions.get(page)!;
+      expect(session.calls.some((call) => call.method === "Profiler.startPreciseCoverage")).toBe(
+        true,
+      );
+      await context.close();
+      expect(context.closed).toBe(true);
+      expect(session.detached).toBe(true);
+      expect(context.detachedAtClose.every(Boolean)).toBe(true);
+      await controller.finalize({
+        file: "",
+        status: "passed",
+        expectedStatus: "passed",
+        project: { name: "chromium" },
+        testId: "builtin-page",
+        repeatEachIndex: 0,
+        retry: 0,
+      } as never);
+      const attempts = path.join(output, "attempts");
+      const envelope = parseCoverageEnvelope(
+        fs.readFileSync(path.join(attempts, fs.readdirSync(attempts)[0]!)),
+      );
+      expect(envelope.record.counts.pages).toBe(1);
+    } finally {
+      fs.rmSync(output, { recursive: true, force: true });
+    }
+  });
+
+  it("observes test-created browser contexts and flushes them before close", async () => {
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-cross-context-"));
+    try {
+      vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+      vi.stubEnv("E2E_SOURCE_OUTPUT", output);
+      vi.stubEnv("E2E_SOURCE_LOOKUP", path.join(output, "missing-lookup.json"));
+      const controller = new SourceCoverageController({
+        backendFrontendUrl: "http://localhost:3000",
+        webRoot: output,
+      });
+      const browser = new ControllerFakeBrowser();
+      controller.bindBrowser(browser as never);
+      const primary = await controller.createRawContext(browser as never);
+      const first = await controller.newPage(primary as never);
+      const secondContext = await browser.newContext();
+      const second = await secondContext.newPage();
+      expect(primary.sessions.get(first as unknown as ControllerFakePage)).toBeTruthy();
+      const secondSession = secondContext.sessions.get(second)!;
+      expect(
+        secondSession.calls.some((call) => call.method === "Profiler.startPreciseCoverage"),
+      ).toBe(true);
+      await secondContext.close();
+      expect(secondSession.detached).toBe(true);
+      expect(secondContext.detachedAtClose.every(Boolean)).toBe(true);
+      await controller.finalize({
+        file: "",
+        status: "passed",
+        expectedStatus: "passed",
+        project: { name: "chromium" },
+        testId: "cross-context",
+        repeatEachIndex: 0,
+        retry: 0,
+      } as never);
+      const attempts = path.join(output, "attempts");
+      const envelope = parseCoverageEnvelope(
+        fs.readFileSync(path.join(attempts, fs.readdirSync(attempts)[0]!)),
+      );
       expect(envelope.record.counts.pages).toBe(2);
     } finally {
       fs.rmSync(output, { recursive: true, force: true });
@@ -705,6 +811,68 @@ describe("coverage controller and reload validation", () => {
       },
     };
     expect(() => parseCoverageEnvelope(JSON.stringify(sumMismatch))).toThrowError(
+      expect.objectContaining({ code: "invalid-record" }),
+    );
+    const apiOnlyAttempt = attemptState();
+    const apiOnly = apiOnlyAttempt.finalize(
+      {
+        project: "chromium",
+        testId: "api-only",
+        repeat: 0,
+        retry: 0,
+        declaredFile: "tests/example.spec.ts",
+      },
+      "passed",
+      "passed",
+    );
+    expect(apiOnly.counts.pages).toBe(0);
+    expect(apiOnly.complete).toBe(true);
+    expect(
+      parseCoverageEnvelope(JSON.stringify({ version: 1, producer, build, record: apiOnly })).record
+        .counts.pages,
+    ).toBe(0);
+    const zeroPages: CoverageEnvelope = {
+      version: 1,
+      producer,
+      build,
+      record: {
+        ...record,
+        counts: {
+          mapped: 1,
+          unmapped: 0,
+          excluded: 0,
+          total: 1,
+          evaluation: 1,
+          activity: 0,
+          pages: 0,
+        },
+        sources: encodeCoverageSources([source]),
+      },
+    };
+    expect(() => parseCoverageEnvelope(JSON.stringify(zeroPages))).toThrowError(
+      expect.objectContaining({ code: "invalid-record" }),
+    );
+    const zeroPagesLoadedOnly: CoverageEnvelope = {
+      version: 1,
+      producer,
+      build,
+      record: {
+        ...record,
+        counts: {
+          mapped: 0,
+          unmapped: 0,
+          excluded: 0,
+          total: 0,
+          evaluation: 0,
+          activity: 0,
+          pages: 0,
+        },
+        sources: encodeCoverageSources([
+          { path: source.path, startup: 0, postLoad: 0, loaded: 10 },
+        ]),
+      },
+    };
+    expect(() => parseCoverageEnvelope(JSON.stringify(zeroPagesLoadedOnly))).toThrowError(
       expect.objectContaining({ code: "invalid-record" }),
     );
   });

@@ -368,8 +368,16 @@ function validCounts(value: unknown): value is CoverageCounts {
     return false;
   }
   const fields = Object.values(counts);
+  if (!fields.every((field) => isInt(field, 0, Number.MAX_SAFE_INTEGER))) return false;
+  const executesAnything =
+    counts.total !== 0 ||
+    counts.mapped !== 0 ||
+    counts.unmapped !== 0 ||
+    counts.excluded !== 0 ||
+    counts.evaluation !== 0 ||
+    counts.activity !== 0;
   return (
-    fields.every((field) => isInt(field, 0, Number.MAX_SAFE_INTEGER)) &&
+    !(counts.pages === 0 && executesAnything) &&
     (counts.mapped as number) + (counts.unmapped as number) + (counts.excluded as number) ===
       counts.total &&
     (counts.evaluation as number) + (counts.activity as number) === counts.mapped
@@ -450,6 +458,7 @@ function validRecord(value: unknown): value is CoverageAttemptRecord {
   const record = value as Record<string, unknown>;
   if (!validRecordHeader(record)) return false;
   if (!Array.isArray(record.sources)) return false;
+  if ((record.counts as CoverageCounts).pages === 0 && record.sources.length > 0) return false;
   try {
     sortedUniqueReasons(record.reasons);
   } catch {
@@ -632,11 +641,14 @@ function validCompactRecord(value: unknown, pathCount: number): value is Compact
   if (!validCompactRecordHeader(record)) return false;
   try {
     sortedUniqueReasons(record.reasons);
-    return validCompactPostings(
-      record.postings as CoverageShardPosting,
-      pathCount,
-      (record.counts as CoverageCounts).mapped,
-    );
+    const postings = record.postings as CoverageShardPosting;
+    if (
+      (record.counts as CoverageCounts).pages === 0 &&
+      (postings.startup !== "" || postings.postLoad !== "" || postings.loaded !== "")
+    ) {
+      return false;
+    }
+    return validCompactPostings(postings, pathCount, (record.counts as CoverageCounts).mapped);
   } catch {
     return false;
   }

@@ -794,7 +794,14 @@ function sourceFileUsesDirectBrowser(filePath: string, seen = new Set<string>())
   } catch {
     return false;
   }
-  if (/\bbrowser\.(?:newContext|newPage)\s*\(/.test(content)) return true;
+  if (
+    /\b(?:chromium|firefox|webkit)\s*\.\s*(?:launch|launchPersistentContext|connect)\s*\(/.test(
+      content,
+    ) ||
+    /\.connectOverCDP\s*\(/.test(content)
+  ) {
+    return true;
+  }
   for (const match of content.matchAll(IMPORT_PATTERN)) {
     const imported = match[1]!;
     const base = path.resolve(path.dirname(resolved), imported);
@@ -902,13 +909,38 @@ export async function withObservedPage(
   use: (page: Page) => Promise<void>,
 ): Promise<void> {
   const page = rawPage.page;
-  await sourceCoverage.bindBrowser(browser);
+  sourceCoverage.bindBrowser(browser);
   await sourceCoverage.armPage(page);
   try {
     await use(page);
   } finally {
     await sourceCoverage.flushContext(page.context());
   }
+}
+
+const activeSourceCoverageControllers = new Set<SourceCoverageController>();
+const hookedBrowsers = new WeakSet<object>();
+const originalBrowserNewContext = new WeakMap<object, Browser["newContext"]>();
+
+function installBrowserHook(browser: Browser): void {
+  if (hookedBrowsers.has(browser)) return;
+  if (typeof browser.newContext !== "function") return;
+  hookedBrowsers.add(browser);
+  const original = browser.newContext.bind(browser);
+  originalBrowserNewContext.set(browser, original);
+  browser.newContext = (async (...args: Parameters<Browser["newContext"]>) => {
+    const context = await original(...args);
+    for (const controller of activeSourceCoverageControllers) {
+      controller.bindBrowser(browser);
+      controller.trackContext(context);
+    }
+    return context;
+  }) as Browser["newContext"];
+}
+
+export function observeBrowserFixture(browser: Browser): void {
+  installBrowserHook(browser);
+  for (const controller of activeSourceCoverageControllers) controller.bindBrowser(browser);
 }
 
 export class SourceCoverageController {
@@ -948,18 +980,21 @@ export class SourceCoverageController {
       build,
       producer: resolveProducer(),
     });
+    activeSourceCoverageControllers.add(this);
   }
-  async bindBrowser(browser: Browser): Promise<void> {
+  bindBrowser(browser: Browser): void {
     this.boundBrowser = browser;
     if (!this.enabled || !this.attempt) return;
+    installBrowserHook(browser);
     this.attempt.noteBrowser(browser.browserType().name());
   }
 
-  private trackContext(context: BrowserContext): void {
+  trackContext(context: BrowserContext): void {
     if (!this.enabled || !this.attempt || this.trackedContexts.has(context)) return;
     this.trackedContexts.add(context);
     const navigator = context as unknown as {
       newPage: (...args: never[]) => Promise<Page>;
+      close?: (options?: unknown) => Promise<void>;
     };
     const originalNewPage = navigator.newPage.bind(context);
     navigator.newPage = (async (...args: never[]) => {
@@ -967,12 +1002,33 @@ export class SourceCoverageController {
       await this.armPage(page);
       return page;
     }) as typeof navigator.newPage;
+    if (typeof navigator.close === "function") {
+      const originalClose = navigator.close.bind(context);
+      navigator.close = async (options?: unknown) => {
+        try {
+          await this.flushContext(context);
+        } catch {
+          // Context close must not be blocked by observation cleanup.
+        }
+        return originalClose(options);
+      };
+    }
     context.on("page", (page) => {
       if (this.trackedPages.has(page) || this.pageRecorders.has(page)) return;
       const pending = this.armPage(page).then(() => undefined);
       this.pendingPages.add(pending);
       void pending.finally(() => this.pendingPages.delete(pending));
     });
+  }
+
+  async createRawContext(
+    browser: Browser,
+    options?: Parameters<Browser["newContext"]>[0],
+  ): Promise<BrowserContext> {
+    if (!this.enabled || !this.attempt) return browser.newContext(options);
+    installBrowserHook(browser);
+    const original = originalBrowserNewContext.get(browser) ?? browser.newContext.bind(browser);
+    return original(options as never);
   }
 
   async armPage(page: Page): Promise<void> {
@@ -1081,6 +1137,8 @@ export class SourceCoverageController {
       }
     } catch {
       // Observation failures must never alter the test outcome.
+    } finally {
+      activeSourceCoverageControllers.delete(this);
     }
   }
 }

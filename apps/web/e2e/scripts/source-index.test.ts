@@ -708,6 +708,17 @@ describe("source index lineage", () => {
     expect(() => countSwap.buildIndex()).toThrowError(
       expect.objectContaining({ code: "invalid-shard-metadata" }),
     );
+
+    const zeroPages = fixture();
+    zeroPages.rewriteCoverage("normal", (metadata) => {
+      const envelopes = metadata.envelopes as Array<{
+        record: { counts: { pages: number } };
+      }>;
+      envelopes[0]!.record.counts.pages = 0;
+    });
+    expect(() => zeroPages.buildIndex()).toThrowError(
+      expect.objectContaining({ code: "invalid-shard-metadata" }),
+    );
   });
 
   it("uses workflow seconds for the report budget and publishes only fresh eligible output", () => {

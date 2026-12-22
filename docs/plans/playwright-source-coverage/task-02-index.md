@@ -230,20 +230,21 @@ record commands, revision, dirty inputs, first failures and sanitized proof.
 
 Implemented and verified on 2026-12-21; review correction pass verified on 2026-12-22.
 
+- Follow-up lifecycle pass closed the two missed-lifecycle P1 cases and impossible zero-page records: built-in Playwright page and cross-context `browser.newContext` lifecycles are armed before navigation and flushed before close, API-only tests create no browser and remain zero-page zero-execution valid, and `counts.pages=0` with positive counts, sources or postings is rejected in both attempt and compact shard schemas. Real Chromium rechecks: cross-step built-in page complete pages=1 total=5,431,194 mapped=1,738,489 sources=3,518; plugin cross-context complete pages=2 total=11,368,006 mapped=4,784,430 sources=4,484; API-only complete pages=0 total=0 sources=0; original sidebar two-page and desktop/mobile flows complete.
 - Review correction pass closed all six blockers: report budget uses workflow seconds with a 2-minute step timeout and internal deadline, removes stale output and gates a non-fatal upload on fresh successful output; shard metadata uses a path dictionary plus adaptive compressed postings (base64 bitset/run encoding), binds each partition to its ZIP SHA-256 and caps overlap comparisons at 24 journeys (276 pairs) per project; the collector registers contexts before arming, awaits explicit new pages, flushes every page, revalidates script IDs on reload and bounds detach; missing maps are only exempt for proven empty facade or virtual chunks; traversal/attempt/count/lineage/ZIP-digest validation and explicit expected skips are enforced; scratch failures disable only coverage, fixture work has independent timeouts and ordinary builds remove stale lookups; local readback reports per-project and per-journey loaded/post-load overlap after removing common startup with null zero-denominator results.
-- Full-catalog replay probe (`5832` synthetic catalog cases: `28` normal shards x `202` plus `176` containers cases, `4484` tracked source paths): every shard compacted under the `8 MiB` bound (max raw attempts `29,838,095` bytes, max compacted metadata `5,885,663` bytes), total metadata `169,958,374` bytes, compactor elapsed `~36.8s`; final index `7,922,865` bytes under the `16 MiB` bound with state `complete`, `5832/5832` eligible, build elapsed `~18.1s`, overlap sampled `24/5656` chromium and `24/176` containers journeys (`276` pairs each).
+- Full-catalog replay probe (`5832` synthetic catalog cases: `28` normal shards x `202` plus `176` containers cases, `4484` tracked source paths): every shard compacted under the `8 MiB` bound (max raw attempts `29,838,095` bytes, max compacted metadata `5,885,663` bytes), total metadata `169,958,374` bytes, compactor elapsed `~43.8s`; final index `7,922,865` bytes under the `16 MiB` bound with state `complete`, `5832/5832` eligible, build elapsed `~22.5s`, overlap sampled `24/5656` chromium and `24/176` containers journeys (`276` pairs each).
 - `source-index.test.ts` (`lineage`): verified deterministic canonical JSON across shuffled ZIP/sidecar inputs; only complete first-try passes produce primary startup/post-load postings; failed retry then pass, explicit expected skips without envelopes and missing records stay identifiable unknowns; missing passing records produce partial state while expected skips keep complete; duplicate retries, dropped partitions, swapped producer/attempt/build/revision/source, ZIP digest swaps, invented tracked paths, inconsistent counts/postings, oversized metadata and ineligible events/gates reject publication; CLI publication consumes workflow seconds-form start time, removes stale output and rejects PR or low-budget runs; attempt overflow becomes a bounded unknown record without truncating valid data; 202 large attempts compact under the shard bound; local readback reports per-journey overlap and unknown empty unions.
 - `planned-processes.test.ts`: verified child cohort/shard/partition/attempt propagation into private scratch, ZIP SHA-256 stored in partition metadata, atomic compaction into one optional `coverage-{cohort}-{shard}-metadata.json`, scratch removal after child exit, and injected scratch allocation, partition directory and cleanup failures leaving test launch and shard exits unchanged. `download-e2e-blobs_test.py` preserves coverage sidecars beside ZIPs.
 - Workflow contracts (`test_coverage_gates`, `ci-gates_test.py`, `download-e2e-blobs_test.py`, existing workflow contracts): 29 + 7 + 8 tests passed; shared lookup verifier: 5 Node tests passed. Opt-in is restricted to full main pushes; one tested verifier checks build/shard producer identity, revision, digest, bytes and raw-map absence and disables observation on mismatch without failing tests; the optional report step runs after required evidence/comparison with a 2-minute timeout and `continue-on-error`, removes stale output and gates upload on success and a fresh file; upload is `continue-on-error`; candidate artifact is attempt-qualified with 7-day retention; failed/cancelled evidence and observer faults do not flip required gates.
-- Targeted Vitest batch: 8 files / 95 tests passed (`source-map`, `source-coverage`, `source-index`, `planned-processes`, `native-catalog`, `plan-shards`, `retry-summary`, `e2e-timings`). Typecheck and targeted Oxlint passed. Mapped build: 620 assets, 4917 paths, 527492-byte lookup, 0 raw maps; ordinary rebuild removed stale lookup and `host-build.py` receipt verified.
+- Targeted Vitest batch: 8 files / 97 tests passed (`source-map`, `source-coverage`, `source-index`, `planned-processes`, `native-catalog`, `plan-shards`, `retry-summary`, `e2e-timings`). Typecheck and targeted Oxlint passed. Mapped build: 620 assets, 4917 paths, 527492-byte lookup, 0 raw maps; ordinary rebuild removed stale lookup and `host-build.py` receipt verified.
 - Paired local measurement on one mapped build (`KANDEV_E2E_SOURCE_MAPS=1`; lookup 527492 bytes):
-  - disabled run: 4 passed in 17.8s test time, output directory absent.
-  - enabled desktop: 4 passed in 37.0s (+19.2s, +107.9% for this single sample; disabled ran first); 4/4 complete attempts, pages per attempt 1/1/1/2 (5 total; sidebar second tab), 4484 distinct source paths, collected 33109 ms, profiler 14141 ms, attempt bytes 590795, compacted metadata 361115 bytes (path dictionary plus postings), mapped 12692453 / total 30377152 = 41.78%.
-  - enabled mobile: 3 passed in 13.6s; 3/3 complete attempts, pages 3, 4432 source paths, collected 11250 ms, profiler 3799 ms, attempt bytes 461582, compacted metadata 326500 bytes, mapped 8947102 / total 19979530 = 44.78%.
+  - disabled run: 4 passed in 16.9s test time, output directory absent.
+  - enabled desktop: 4 passed in 34.0s (+17.1s, +101.2% for this single sample; disabled ran first); 4/4 complete attempts, pages per attempt 1/1/2/1 (5 total; sidebar second tab), 4484 distinct source paths, collected 30521 ms, profiler 12970 ms, attempt bytes 590796, compacted metadata 361115 bytes (path dictionary plus postings), mapped 12695630 / total 30379342 = 41.79%.
+  - enabled mobile: 3 passed in 13.8s; 3/3 complete attempts, pages 3, 4432 source paths, collected 11369 ms, profiler 3826 ms, attempt bytes 461579, compacted metadata 326496 bytes, mapped 8946799 / total 19979657 = 44.78%.
   - original feature paths observed: desktop storage `apps/web/components/settings/system/storage/storage-overview-resources.ts` post-load positive; workflow previews `apps/web/hooks/use-workflow-option-previews.ts` post-load positive; sidebar `apps/web/components/app-sidebar/app-sidebar.tsx` post-load positive; mobile storage post-load positive.
   - real Chromium reload probe: a temporary spec opened the workflow preview before navigating away and reloading; its complete attempt recorded `apps/web/hooks/use-workflow-option-previews.ts` as startup 0, post-load 1909, loaded 2210, proving pre-reload/post-navigation hits survive document destruction.
-  - local readback remained untrusted and now reports per-project/per-journey sets after removing common startup: desktop chromium 4 journeys / 6 pairs, common startup 1865, loaded Jaccard 0.815769, post-load Jaccard 0.412350; mobile-chrome 3 journeys / 3 pairs, common startup 1875, loaded Jaccard 1.0, post-load Jaccard 0.996519; desktop storage-vs-workflow pair post-load Jaccard 0.013382 (loaded 0.631539), sidebar-vs-workflow 0.068156 (loaded 0.631539). Sample size is one per mode; order effects exist.
-  - hosted wall time, artifact transfer costs and whole-catalog completeness remain unmeasured until a hosted full-main observation. Local sanitized evidence is retained under `/tmp/opencode/source-sample-fix2`, `/tmp/opencode/local-readback-final.json` and `/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-full-catalog.log`.
+  - local readback remained untrusted and now reports per-project/per-journey sets after removing common startup: desktop chromium 4 journeys / 6 pairs, common startup 1865, loaded Jaccard 0.815769, post-load Jaccard 0.411911; mobile-chrome 3 journeys / 3 pairs, common startup 1875, loaded Jaccard 1.0, post-load Jaccard 0.996516; desktop storage-vs-workflow pair post-load Jaccard 0.013382 (loaded 0.631539). Sample size is one per mode; order effects exist.
+  - hosted wall time, artifact transfer costs and whole-catalog completeness remain unmeasured until a hosted full-main observation. Local sanitized evidence is retained under `/tmp/opencode/source-sample-fix3`, `/tmp/opencode/local-readback-final3.json`, `/tmp/opencode/extra-fix` and `/root/.cache/kdev-control/runs/playwright-source-coverage/followup-*`.
 - Documentation updated in `VERIFICATION.md` and `apps/web/e2e/README.md`. Publication remains deferred to the assigned PR phase.
 
 
@@ -252,9 +253,9 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
   {
     "id": "lineage",
     "attempt": 1,
-    "observed": "source-index.test.ts lineage passed; deterministic canonical JSON, lineage/count/source/ZIP-digest validation, expected skips, seconds budget and bounded compaction verified; 5832-case replay index 7922865 bytes and max shard 5885663 bytes",
+    "observed": "source-index.test.ts lineage passed; deterministic canonical JSON, lineage/count/source/ZIP-digest validation, expected skips, seconds budget, zero-page positive-execution rejection and bounded compaction verified; 5832-case replay index 7922865 bytes and max shard 5885663 bytes",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "e2663e905c625812317bc01f819b87ed3637567e1c7eeddb41eccd55816eeb08",
+    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -263,15 +264,15 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
       "apps/web/e2e/scripts/source-coverage-format.ts",
       "apps/web/e2e/scripts/planned-processes.ts",
       "apps/web/e2e/scripts/planned-processes.test.ts",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-full-catalog.log"
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-full-catalog.log"
     ],
     "sha256": {
-      "apps/web/e2e/scripts/source-index.test.ts": "a05a7254b4621d174b943e1fbb6b60a8fb6e840d59e96d50658192af035a1c40",
+      "apps/web/e2e/scripts/source-index.test.ts": "43f848b94a18dcd0e9645e9e0a30fca2c83bea479699407bed8e81cafd2a8e3d",
       "apps/web/e2e/scripts/source-index.ts": "d0f995e14474563db5216c4d078a4de2a750997ae4e191542977e256753c155c",
-      "apps/web/e2e/scripts/source-coverage-format.ts": "6715ebb20526d1bea533368c5d36da24d1aebeaf6a82f5ed76287ce10feaaa20",
+      "apps/web/e2e/scripts/source-coverage-format.ts": "018b43bc21515737990c166c954b5146794fbc26baa445035bed29adbf9984d9",
       "apps/web/e2e/scripts/planned-processes.ts": "a66510a123a6b0d463e0806da60cffea8bdc4a054cf1e93553e2f8d6678533f0",
       "apps/web/e2e/scripts/planned-processes.test.ts": "6dd0b24b89eb296f6d53f670f7e7e8617d9643c679e8c16ddef665585949b467",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-full-catalog.log": "1a46fa6de612481544edf0881c72f6619c4bb4f510617c1c2ca1d9ac5cc82f51"
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-full-catalog.log": "6a3203741545e7696eb4df5b98447c64dafa21b61e8467b73e2c6fd6d9fe0c8e"
     }
   },
   {
@@ -279,7 +280,7 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
     "attempt": 1,
     "observed": "test_coverage_gates, shared lookup verifier, ci-gates_test.py and download-e2e-blobs_test.py passed; full-main opt-in, stale-output removal, success-gated nonfatal upload and timeout/deadline preserved",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "e2663e905c625812317bc01f819b87ed3637567e1c7eeddb41eccd55816eeb08",
+    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
@@ -302,22 +303,24 @@ Implemented and verified on 2026-12-21; review correction pass verified on 2026-
   {
     "id": "paired",
     "attempt": 1,
-    "observed": "paired local runs passed disabled 4 (17.8s), desktop 4 (37.0s, 4/4 complete, pages 1/1/1/2) and mobile 3 (13.6s, 3/3 complete); reload probe kept pre-reload hits; untrusted readback reports per-journey overlap after common-startup removal",
+    "observed": "paired local runs passed disabled 4 (16.9s), desktop 4 (34.0s, 4/4 complete, pages 1/1/2/1) and mobile 3 (13.8s, 3/3 complete); built-in page/cross-context/API-only/reload probes verified; untrusted readback reports per-journey overlap after common-startup removal",
     "revision": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6 + dirty implementation inputs",
-    "digest": "e2663e905c625812317bc01f819b87ed3637567e1c7eeddb41eccd55816eeb08",
+    "digest": "a0f9d0aa26033ca930cad89f4b3f87327283a79d51af0059c5fd9f776699e9a4",
     "verdict": "pass",
     "proof_kind": "local",
     "evidence": [
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-evidence-summary.md",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-local-readback.json",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json",
       "apps/web/e2e/README.md",
       "VERIFICATION.md"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-evidence-summary.md": "ce844e37b33934d44bd758d6aba8cb38297f34286a064021ed84ceb943513b4d",
-      "/root/.cache/kdev-control/runs/playwright-source-coverage/review-fix-local-readback.json": "8f49547d8aecbf67e7910a25453b77c2a63270e67b61cbf4fd74c460ad3da1b4",
-      "apps/web/e2e/README.md": "f1eb08a0c5bffbb3896f68dd9405fa0c6db515237778a7b66d9a5994edce5743",
-      "VERIFICATION.md": "73c66f5f48e5a8bfc30dd866a92e062b24696ef6de082da430f4a6668f475501"
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-evidence-summary.md": "b5df98721bd654309e0aba95e744e58c9015a5b195554b050cc8fa2805b53823",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-local-readback.json": "6f9527f9a5e5952d7d70ed7f410b6beb393a333c981bab66cf6e5a82943f5bd3",
+      "/root/.cache/kdev-control/runs/playwright-source-coverage/followup-extra-attempts.json": "1449375f37daef44fefa2e1fb42cc46d32a1f6dca6aceaa1f4d1fba563919420",
+      "apps/web/e2e/README.md": "9e83251bbd0841598e77e0eda55d925f2ea5293250eca6326f133856e71be2e6",
+      "VERIFICATION.md": "83de2a4224e52fe3345b840505bba8ff0934ae314ffa23124c0d4a4dfb3d3a8c"
     }
   }
 ]

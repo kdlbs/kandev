@@ -52,8 +52,8 @@ export const remoteDockerTest = backendFixture.extend<
   { apiClient: ApiClient; seedData: RemoteDockerSeedData }
 >({
   rawRemoteDockerTestPage: [
-    async ({ browser, backend }, use) => {
-      const context = await browser.newContext({
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
         ...devices["Desktop Chrome"],
         baseURL: backend.frontendUrl,
       });

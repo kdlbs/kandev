@@ -371,7 +371,7 @@ export const test = backendFixture.extend<
   // SSR always resolves to the correct workspace regardless of what commitSettings
   // may have written during previous tests.
   rawTestPage: [
-    async ({ browser, backend, apiClient, seedData }, use, testInfo) => {
+    async ({ browser, backend, apiClient, seedData, sourceCoverage }, use, testInfo) => {
       await backend.ensureReady();
       // A suite-level test may restart the worker backend after the worker-scoped
       // seed fixture ran. Health only proves that the listener is serving; it does
@@ -479,7 +479,7 @@ export const test = backendFixture.extend<
         });
       });
       const capturePilot = process.env.KDEV_PILOT_MEDIA === "1";
-      const context = await browser.newContext({
+      const context = await sourceCoverage.createRawContext(browser, {
         ...(capturePilot ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
         ...(testInfo.project.name === "mobile-chrome" ||
         testInfo.project.name === "mobile-first-profile-capability"
@@ -521,10 +521,10 @@ export const test = backendFixture.extend<
   },
 
   rawDesktopTestPage: [
-    async ({ browser, backend, testPage }, use) => {
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
       // Share the test's backend reset while observing it from a desktop context.
       void testPage;
-      const context = await browser.newContext({
+      const context = await sourceCoverage.createRawContext(browser, {
         ...devices["Desktop Chrome"],
         baseURL: backend.frontendUrl,
       });
@@ -552,11 +552,11 @@ export const test = backendFixture.extend<
   },
 
   rawTabletTestPage: [
-    async ({ browser, backend, testPage }, use) => {
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
       // Depend on testPage so its per-test backend and settings reset runs before
       // this specialized context is created.
       void testPage;
-      const context = await browser.newContext({
+      const context = await sourceCoverage.createRawContext(browser, {
         baseURL: backend.frontendUrl,
         viewport: { width: 900, height: 900 },
         hasTouch: true,
@@ -586,9 +586,9 @@ export const test = backendFixture.extend<
   },
 
   rawCoarseDesktopTestPage: [
-    async ({ browser, backend, testPage }, use) => {
+    async ({ browser, backend, testPage, sourceCoverage }, use) => {
       void testPage;
-      const context = await browser.newContext({
+      const context = await sourceCoverage.createRawContext(browser, {
         baseURL: backend.frontendUrl,
         viewport: { width: 1280, height: 900 },
         hasTouch: true,

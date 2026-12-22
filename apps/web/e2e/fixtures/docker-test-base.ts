@@ -180,8 +180,10 @@ export const dockerTest = backendFixture.extend<
   ],
 
   rawDockerTestPage: [
-    async ({ browser, backend }, use) => {
-      const context = await browser.newContext({ baseURL: backend.frontendUrl });
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+      });
       const page = await context.newPage();
       try {
         await use(page);
