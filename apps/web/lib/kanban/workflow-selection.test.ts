@@ -4,6 +4,7 @@ import {
   focusedWorkflowId,
   mergeSubsetOrder,
   normalizeIds,
+  resolveBoardSelection,
   resolveSelection,
   scopedSelection,
   toggleId,
@@ -48,5 +49,31 @@ describe("workflow selection helpers", () => {
     expect(focusedWorkflowId(["a"])).toBe("a");
     expect(focusedWorkflowId(["a", "b"])).toBeNull();
     expect(focusedWorkflowId([])).toBeNull();
+  });
+});
+
+describe("resolveBoardSelection authority", () => {
+  const base = {
+    routeWorkflowId: null,
+    persistedIds: ["a", "hidden"],
+    selectionWorkspaceId: "ws",
+    activeWorkspaceId: "ws",
+  };
+
+  it("keeps every selected id while the workspace list is not authoritative", () => {
+    expect(resolveBoardSelection({ ...base, workspaceWorkflowIds: undefined })).toEqual([
+      "a",
+      "hidden",
+    ]);
+  });
+
+  it("honours a route workflow id as given while the list is not authoritative", () => {
+    expect(
+      resolveBoardSelection({ ...base, routeWorkflowId: "r", workspaceWorkflowIds: undefined }),
+    ).toEqual(["r"]);
+  });
+
+  it("drops ids absent from an authoritative list", () => {
+    expect(resolveBoardSelection({ ...base, workspaceWorkflowIds: ["a"] })).toEqual(["a"]);
   });
 });

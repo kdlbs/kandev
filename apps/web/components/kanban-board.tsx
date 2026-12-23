@@ -24,6 +24,11 @@ import {
   resolveBoardWorkflowSteps,
   resolveDesiredWorkflowId,
 } from "@/lib/kanban/resolve-workflow";
+import {
+  baseSettingsPayload,
+  rewriteBoardWorkflowUrl,
+  useLatestSettings,
+} from "@/hooks/use-kanban-display-settings";
 import { focusedWorkflowId, resolveBoardSelection } from "@/lib/kanban/workflow-selection";
 import { useWorkspacePRs } from "@/hooks/domains/github/use-task-pr";
 import { useWorkspaceMRs } from "@/hooks/domains/gitlab/use-task-mr";
@@ -87,7 +92,9 @@ function useWorkflowSelection({
       (workflow: WorkflowsState["items"][number]) => workflow.workspaceId === workspaceId,
     );
 
-    const workspaceWorkflowIds = workspaceWorkflows.map((workflow) => workflow.id);
+    const workspaceWorkflowIds = workflowsState.hiddenLoadedByWorkspaceId?.[workspaceId]
+      ? workspaceWorkflows.map((workflow) => workflow.id)
+      : undefined;
     const resolved = resolveBoardSelection({
       routeWorkflowId,
       persistedIds: settings.workflowFilterIds,
@@ -103,6 +110,10 @@ function useWorkflowSelection({
             workspaceWorkflows,
           });
     setActiveWorkflow(desiredWorkflowId);
+    // A change that no user handler made (prune, deleted event, another device) keeps the URL in step.
+    if (!routeWorkflowId) {
+      rewriteBoardWorkflowUrl(resolved.length === 1 ? resolved[0] : null, workspaceId, "replace");
+    }
     if (!desiredWorkflowId) {
       store.getState().hydrate({
         kanban: { workflowId: null, steps: [], tasks: [] },
@@ -111,6 +122,7 @@ function useWorkflowSelection({
   }, [
     workflowsState.activeId,
     workflowsState.items,
+    workflowsState.hiddenLoadedByWorkspaceId,
     userSettings.workflowFilterIds,
     userSettings.selectionWorkspaceId,
     commitSettings,
@@ -197,16 +209,16 @@ function useKanbanBoardHooks(
       onWorkflowChange: handleWorkflowChange,
       searchQuery,
     });
+  const latestSettings = useLatestSettings();
   const handlePersistedWorkflowChange = useCallback(
     (workflowId: string | null) => {
       commitSettings({
-        workspaceId: userSettings.workspaceId,
+        ...baseSettingsPayload(latestSettings()),
         workflowFilterIds: workflowId ? [workflowId] : [],
-        repositoryIds: userSettings.repositoryIds,
       });
       handleWorkflowChange(workflowId);
     },
-    [commitSettings, handleWorkflowChange, userSettings.repositoryIds, userSettings.workspaceId],
+    [commitSettings, handleWorkflowChange, latestSettings],
   );
   return {
     isDialogOpen,
@@ -317,6 +329,11 @@ function useBoardWorkflowFilterIds(
   workflows: WorkflowsState["items"],
 ) {
   const routeWorkflowId = useRouteWorkflowOverride();
+  const hiddenLoaded = useAppStore((state) =>
+    activeWorkspaceId
+      ? state.workflows.hiddenLoadedByWorkspaceId?.[activeWorkspaceId] === true
+      : false,
+  );
   return useMemo(
     () =>
       resolveBoardSelection({
@@ -324,11 +341,11 @@ function useBoardWorkflowFilterIds(
         persistedIds: userSettings.workflowFilterIds,
         selectionWorkspaceId: userSettings.selectionWorkspaceId,
         activeWorkspaceId,
-        workspaceWorkflowIds: workflows
-          .filter((wf) => wf.workspaceId === activeWorkspaceId)
-          .map((wf) => wf.id),
+        workspaceWorkflowIds: hiddenLoaded
+          ? workflows.filter((wf) => wf.workspaceId === activeWorkspaceId).map((wf) => wf.id)
+          : undefined,
       }),
-    [routeWorkflowId, userSettings, activeWorkspaceId, workflows],
+    [routeWorkflowId, userSettings, activeWorkspaceId, workflows, hiddenLoaded],
   );
 }
 

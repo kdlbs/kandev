@@ -559,11 +559,7 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 		return err
 	}
 	if req.RepositoryIDs != nil {
-		ids, err := normalizeIDSet("repository_ids", *req.RepositoryIDs)
-		if err != nil {
-			return err
-		}
-		settings.RepositoryIDs = ids
+		settings.RepositoryIDs = *req.RepositoryIDs
 	}
 	if err := applyTasksListPreferences(settings, req.TasksListSort, req.TasksListGroup); err != nil {
 		return err

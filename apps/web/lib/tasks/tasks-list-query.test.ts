@@ -102,4 +102,17 @@ describe("workspace task list query", () => {
       }),
     ).toMatchObject({ unavailableFilter: "workflow" });
   });
+  it("reports the dimension unavailable when only part of a multi-id selection resolves", () => {
+    expect(
+      tasksListFilterStatus({
+        query: { workflowIds: [], repositoryIds: ["present", "gone"] },
+        workflowIds: [],
+        repositoryIds: ["present"],
+        workflowReady: true,
+        repositoryReady: true,
+        workflowFailed: false,
+        repositoryFailed: false,
+      }),
+    ).toMatchObject({ unavailableFilter: "repository" });
+  });
 });

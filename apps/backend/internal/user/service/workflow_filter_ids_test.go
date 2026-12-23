@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -100,19 +101,16 @@ func TestLegacyWorkflowFilterWriteIsNormalized(t *testing.T) {
 	}
 }
 
-func TestRepositoryIDsAreNormalizedAndBounded(t *testing.T) {
+func TestRepositoryIDsKeepExistingValidation(t *testing.T) {
 	s := models.UserSettings{}
-	if err := applyBasicSettings(&s, &UpdateUserSettingsRequest{RepositoryIDs: ptr([]string{" b ", "a", "b", ""})}); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(s.RepositoryIDs, []string{"a", "b"}) {
-		t.Fatalf("repository ids = %#v", s.RepositoryIDs)
-	}
 	many := make([]string, 501)
 	for i := range many {
-		many[i] = "r" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + strings.Repeat("y", i/26)
+		many[i] = fmt.Sprintf("repo-%d", i)
 	}
-	if err := applyBasicSettings(&s, &UpdateUserSettingsRequest{RepositoryIDs: ptr(many)}); err == nil {
-		t.Fatal("501 repository ids must be rejected")
+	if err := applyBasicSettings(&s, &UpdateUserSettingsRequest{RepositoryIDs: ptr(many)}); err != nil {
+		t.Fatalf("repository ids keep their existing validation: %v", err)
+	}
+	if len(s.RepositoryIDs) != 501 {
+		t.Fatalf("repository ids = %d", len(s.RepositoryIDs))
 	}
 }
