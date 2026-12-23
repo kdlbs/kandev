@@ -206,6 +206,11 @@ new test failed on the earlier code. All five checks passed again as attempt 5.
 In the full lifecycle packages, the same eight tests failed as on `472190ae32`,
 and no others.
 
+Upstream main `b35c3f156b` was then merged, without conflicts. All five checks
+passed again as attempt 6, and so did the full orchestrator packages. In the full
+lifecycle packages, the same eight tests failed on this branch and on
+`b35c3f156b`, and no others.
+
 ```json
 [
   {
@@ -577,6 +582,81 @@ and no others.
       "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/client-state.txt": "3e023242921da1b866d27ed38e0f4cd3e363926991fac5b559dfbfbc0c5b9b0c"
     },
     "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 6,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "07985eaeba8b266c104562408deda96e3e50d8391d03dc5e11d717505f00151c",
+    "observed": "The complete ACP adapter package passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/tracker.txt": "08095305e75a4067f5b371a9e930af6d6aeeb2d1ad69dce51be07bc6b9610c6f"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 6,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "07985eaeba8b266c104562408deda96e3e50d8391d03dc5e11d717505f00151c",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/orchestrator-focused.txt": "caa746ed18161b78d27cac4eb094e59b6db839ced3041542672f75de02dcb544"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 6,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "07985eaeba8b266c104562408deda96e3e50d8391d03dc5e11d717505f00151c",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/orchestrator-focused.txt": "caa746ed18161b78d27cac4eb094e59b6db839ced3041542672f75de02dcb544"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 6,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "07985eaeba8b266c104562408deda96e3e50d8391d03dc5e11d717505f00151c",
+    "observed": "The fence delivered unknown reports and the newest final state of each job, with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/reset-fence.txt": "4e0fee23d314e0fbd90f10083cc633abac07bcd8c6b1f1947235cfc5eec4cae2"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 6,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "07985eaeba8b266c104562408deda96e3e50d8391d03dc5e11d717505f00151c",
+    "observed": "All 16 tests in the file passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/client-state.txt": "e39e2ecb0d91ea8fe971a451f3a39fcd11f233440cedc8b12705d5b676247cd3"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
   }
 ]
 ```

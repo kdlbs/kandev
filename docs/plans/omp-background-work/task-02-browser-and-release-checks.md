@@ -170,6 +170,13 @@ that cannot start a job. The captures did not change.
 Attempt 4 repeats the browser tests after the reset fence changed. The captures
 did not change.
 
+Upstream main `b35c3f156b` was then merged. It shows the job count as "Background
+N" and opens a list above the message box instead of a drawer. The OMP tests
+failed on the old chip text, so they now read its accessible name, and the phone
+test closes the list. Attempt 5 passed with these changes, and the captures of the
+job panel did not change. The other Background Work specs passed on the merge: 23
+on desktop and 12 on phone.
+
 ```json
 [
   {
@@ -425,6 +432,70 @@ did not change.
         "visual": "Titles, kinds, and states align and do not overlap"
       }
     }
+  },
+  {
+    "id": "viewer",
+    "attempt": 5,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "f43efc54827a9cb04d5353ec09b8d1095740a03fa34bc7a59c3f6eb9e36fc6b5",
+    "observed": "Desktop and phone showed one row for the bash job, running and then completed, with its exact two-line command and its output and no controls. The agent received the queued message only after it sent the wake. On desktop, a failed bash job and an eval job kept their rows, outcomes, and output after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-phone.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-running.png",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/mobile-omp-background-work--omp-job-running.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-desktop.txt": "6525ea791ffe00a07f43a4d3eab8219b64f06126d8119641f8cf3ba52e1bd72c",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-phone.txt": "acc26ee6b03fec6480bfe8c62a3d59368ce3041c9558880713f12e25bba1939d",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-running.png": "2bd013f4d1fc6ec349825f63cac4485b2f42d641c3344c6835c2de0c00744ea8",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/mobile-omp-background-work--omp-job-running.png": "51f39c304b3a179e2f317a3dc994e36ed90755298e905ee443e26bebc4477687",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-finished.png": "b3fb193d1b0d2a00a8dda17be48ab7b78e227d544eb4a39d3d508f3c81cce3d9",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/mobile-omp-background-work--omp-job-finished.png": "b16341b99c5b44a28ba97664479a1bde03bf6ce1b006d4b19b274c780a73cbfc"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 4 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing detail view, with the command and result in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable without clipping"
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/mobile-omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing full-height view, from the running list or the overview",
+        "visual_verdict": "pass",
+        "visual": "The title, command, and output fit the width without horizontal scrolling"
+      }
+    }
+  },
+  {
+    "id": "task-batch",
+    "attempt": 5,
+    "revision": "92f37382d50f6069fad6ccfee8203fe680d4bf90",
+    "digest": "f43efc54827a9cb04d5353ec09b8d1095740a03fa34bc7a59c3f6eb9e36fc6b5",
+    "observed": "A batch of two agents showed one Subagent row, running and then completed. The row and outcome stayed after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-desktop.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/browser-omp-desktop.txt": "6525ea791ffe00a07f43a4d3eab8219b64f06126d8119641f8cf3ba52e1bd72c",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-kinds.png": "3cf07d5aa3b68c395604467521e040b03788710f1b370ef73d1ac7462ac3c4ef"
+    },
+    "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 4 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/shots/omp-background-work--omp-job-kinds.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One row represents the whole call beside the other jobs",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align and do not overlap"
+      }
+    }
   }
 ]
 ```
@@ -435,7 +506,7 @@ did not change.
 {
   "progress": "The fixture, the browser tests, the public documentation, and a recording with a scripted model are done. The viewer and task-batch scenarios passed on the combined branch.",
   "files": "The mock agent fixture and identity, the OMP browser specs, and docs/public/agents-and-profiles.md",
-  "evidence": "Attempts viewer 4 and task-batch 4 in Results",
+  "evidence": "Attempts viewer 5 and task-batch 5 in Results",
   "remaining": "The real-omp scenario. It needs a provider key from the user, so it has not run.",
   "next": "Run OMP 19.8.11 with a real model in the prepared disposable instance, compare the frames with protocol-evidence.md, and record the attempt"
 }
