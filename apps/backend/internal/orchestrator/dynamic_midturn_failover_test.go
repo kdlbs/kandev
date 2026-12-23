@@ -312,11 +312,14 @@ func TestMidTurnFailover_EnabledHandsOffOnceWithContinuation(t *testing.T) {
 			AgentID: "claude-acp", ErrorMessage: message,
 			ProviderError: &streams.ProviderError{
 				Source: streams.ProviderErrorSourceACPPrompt, ProviderID: "claude-acp", Message: message,
-				RPCCode: -32003, ErrorKind: "rate_limit", OccurredAt: time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC),
+				RPCCode: -32003, ErrorKind: "rate_limit_error", OccurredAt: time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC),
 			},
 		})
 		if classified.Code != routingerr.CodeQuotaLimited {
 			t.Fatalf("expected Claude quota, got %+v", classified)
+		}
+		if classified.ClassifierRule != "claude.stderr.five_hour_limit.v1" {
+			t.Fatalf("Claude quota classifier = %q, want five-hour quota rule", classified.ClassifierRule)
 		}
 		requireMidTurnHandoff(t, classified)
 	})

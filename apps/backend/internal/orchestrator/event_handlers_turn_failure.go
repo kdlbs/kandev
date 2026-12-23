@@ -423,7 +423,8 @@ func (s *Service) recordTaskTurnErrorAttention(
 
 func retainedTurnFailureMessage(data watcher.AgentEventData) string {
 	message := data.ErrorMessage
-	if data.ProviderError != nil && data.ProviderError.Valid() {
+	if data.ProviderError != nil && data.ProviderError.Valid() &&
+		data.ErrorMessage != streams.ACPForegroundFailureMessage {
 		message = data.ProviderError.Message
 	}
 	message = streams.SanitizeProviderMessage(message)

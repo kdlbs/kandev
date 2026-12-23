@@ -17,8 +17,8 @@ func claudeLimitIdle() map[string]any {
 		"error": map[string]any{
 			"code": -32003, "message": claudeLimitMessage,
 			"data": map[string]any{
-				"errorKind": "rate_limit", "poolId": "private-pool",
-				"meterId": "five_hour", "resetsAt": "2026-12-23T03:50:00.000Z",
+				"errorKind": "rate_limit_error", "poolId": "private-pool",
+				"meterId": "five_hour",
 			},
 		},
 	}
@@ -64,20 +64,20 @@ func TestClaudeLimitInAcceptedTurnReachesRouting(t *testing.T) {
 				ack()
 			}
 			failure := f.event(streams.EventTypeError)
-			require.Equal(t, claudeLimitMessage, failure.Error, "provider=%+v", failure.ProviderError)
+			require.Equal(t, streams.ACPForegroundFailureMessage, failure.Error)
 			require.Equal(t, "accepted", failure.OperationID)
 			require.EqualValues(t, 27, failure.PromptGeneration)
 			require.Equal(t, streams.PromptFailureDispositionRetainRuntime, failure.PromptFailureDisposition)
 			err := f.wait(done)
 			require.ErrorAs(t, err, new(*streams.ReportedPromptFailure))
-			require.EqualError(t, err, claudeLimitMessage)
+			require.EqualError(t, err, streams.ACPForegroundFailureMessage)
 			p := failure.ProviderError
 			require.NotNil(t, p)
-			require.Equal(t, failure.Error, p.Message)
+			require.Equal(t, claudeLimitMessage, p.Message)
 			require.Equal(t, "claude-acp", p.ProviderID)
 			require.Equal(t, "model-a", p.ModelID)
 			require.Equal(t, -32003, p.RPCCode)
-			require.Equal(t, "rate_limit", p.ErrorKind)
+			require.Equal(t, "rate_limit_error", p.ErrorKind)
 			encoded, err := json.Marshal(failure)
 			require.NoError(t, err)
 			require.NotContains(t, string(encoded), "private-pool")
@@ -87,6 +87,7 @@ func TestClaudeLimitInAcceptedTurnReachesRouting(t *testing.T) {
 			require.True(t, c.FallbackAllowed)
 			require.NotNil(t, c.ResetHint)
 			require.Equal(t, "03:50", c.ResetHint.UTC().Format("15:04"))
+			require.Equal(t, "claude.stderr.five_hour_limit.v1", c.ClassifierRule)
 		})
 	}
 }

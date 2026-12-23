@@ -296,7 +296,7 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
-		finishTurn(turn, turn.stopReason, foregroundErrorMessage(turn.providerError), turn.providerError, true, batch)
+		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)
 	case wire.StopReasonEndTurn:
 		turn.configurationResult = a.configurationCommandResult(turn, turn.session)
 		finishTurn(turn, turn.stopReason, "", nil, false, batch)

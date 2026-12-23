@@ -334,7 +334,7 @@ func (a *Adapter) settleUnsolicitedNotification(
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError
 		event.ProviderError = a.stateProviderErrorLocked(update)
-		event.Error = foregroundErrorMessage(event.ProviderError)
+		event.Error = streams.ACPForegroundFailureMessage
 	}
 	batch.add(event)
 }
@@ -520,13 +520,6 @@ func textContent(content []wire.ContentBlock) string {
 
 func entityID[T ~string](session wire.SessionID, id T) string {
 	return strconv.Quote(string(session)) + ":" + string(id)
-}
-
-func foregroundErrorMessage(providerError *streams.ProviderError) string {
-	if providerError == nil {
-		return "ACP v2 agent reported a foreground error"
-	}
-	return providerError.Message
 }
 
 func (a *Adapter) stateProviderErrorLocked(update *wire.StateUpdate) *streams.ProviderError {
