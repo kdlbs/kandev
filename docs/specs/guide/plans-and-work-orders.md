@@ -34,6 +34,20 @@ Use a separate work order when work has an independent result or verification
 boundary. Do not split work only by backend and frontend layers when a vertical
 slice can remain functional.
 
+## Plan artifacts
+
+Keep `docs/plans/**` to UTF-8 text, at most 1 MiB (1,048,576 bytes) per
+file. Use Markdown summaries and Mermaid source, not images (including SVG),
+recordings, archives, binaries or embedded base64. Keep raw logs and traces
+in temporary storage or CI artifacts. Retain private proof under
+`~/.cache/kdev-control/runs/`. Stage sanitized captures for publication in
+ignored `apps/web/.pr-assets/` and use the [PR skill](../../../.agents/skills/pr/SKILL.md)
+to publish native GitHub attachments. Link evidence rather than copying it.
+
+Run `python3 scripts/lint-plan-artifacts.py --staged` to check the index.
+The required harness job checks the proposed merge. Untouched legacy files
+and deletions pass; move new evidence out of the package before retrying.
+
 ## Execution and evidence
 
 Use the exact sibling work-order ID or an explicit relative path to a

@@ -1,0 +1,19 @@
+Local, nonvisual verification at 4efb6ccd6a with the uncommitted guard changes.
+
+python3 scripts/lint-plan-artifacts.test.py: 3 passed. Before implementation,
+normal staging included media and both snapshot tests lacked the CLI.
+The staged and commit checks rejected prohibited content and oversize text,
+accepted 1048576 bytes, and allowed removal without scanning legacy files.
+
+Isolated Git fixtures: pre-commit run plan-artifacts rejected a force-added
+PNG, then accepted new text with the existing PNG untouched. The PR step
+rejected the image. The first queue fixture lacked a clone directory; after
+creating it, the actual workflow shell fetched the missing group base in a
+depth-two clone, rejected an earlier image addition and passed after deletion.
+No hosted Actions run was requested.
+
+pre-commit validate-config and scripts/check-workflows.py passed using
+Homebrew actionlint after the mise shim rejected an untrusted configuration.
+Harness tests (24), harness lint, spec tests (36), catalog validation, spec
+lint and whitespace checks passed. Planning, implementation, handoff and QA
+guidance direct evidence to private runs or ignored attachment storage.
