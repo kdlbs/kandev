@@ -66,7 +66,8 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	require.NoError(t, err)
 	sourcePackageDir := filepath.Join(sourceDir, "apps/backend/internal/backendapp")
 	testFiles := []string{
-		"sso_upgrade_access_test.go", "sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
+		"sso_upgrade_access_test.go", "sso_upgrade_candidate_schema_test.go",
+		"sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
 		"sso_upgrade_control_test.go", "sso_upgrade_harness_test.go", "sso_upgrade_legacy_test.go",
 		"sso_upgrade_order02_test.go", "sso_upgrade_order03_fullstartup_test.go", "sso_upgrade_order03_test.go",
 		"sso_upgrade_order04_runner_test.go", "sso_upgrade_order04_test.go", "sso_upgrade_precommit_test.go",

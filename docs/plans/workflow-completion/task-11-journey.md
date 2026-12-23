@@ -198,6 +198,7 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/backend/internal/backendapp/workflow_completion_provider.go",
     "apps/backend/internal/backendapp/sso_upgrade_candidate_schema_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order03_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order04_test.go",
     "apps/backend/internal/backendapp/workflow_completion_public_surface_test.go",
@@ -949,8 +950,20 @@ Pending.
     "attempt": 16,
     "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
     "digest": "a34d50b10ff73ea000ae304dc568ab509fe3afdb94773c1a8ae85740a7cdf81d",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Go race selectors, SQL guard and full PostgreSQL race store conformance.",
     "observed": "The integrated workflow race selectors passed, with PostgreSQL and full race store conformance. Desktop and phone exercise covered settings save, reload, execution and recovery. The 72 required surfaces were inspected.",
+    "verdict": "pass",
+    "resolution": "The full preceding attempt is retained in Git and the archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/journey-prior-receipts.json"
+    ]
+  },
+  {
+    "id": "journey-1",
+    "attempt": 17,
+    "revision": "ddc201a33b8a60cd6a2dd413c58c8bba9e674a49 plus tested SSO control-overlay fix",
+    "digest": "eb22312c296ba546e3acba22571acf59ad51d632e887fb4fc4e6a1c40f2b21b8",
+    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Go race selectors, SQL guard and full PostgreSQL race store conformance. Pinned order 03 TestSSOUpgradeCompatibility and report verification.",
+    "observed": "The integrated workflow race selectors passed, with PostgreSQL and full race store conformance. Desktop and phone exercise covered settings save, reload, execution and recovery. The 72 required surfaces were inspected. The pinned SSO order 03 control compiled and all ten SQLite and PostgreSQL 18 upgrade cells passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
@@ -965,10 +978,13 @@ Pending.
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/storeconformance.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/sqlguard.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/matrix.jsonl",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/checker.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log"
     ],
     "verdict": "pass",
-    "resolution": "Rechecked edited surfaces on the rebased code. Historical results preserved in Git 66c67180c024.",
+    "resolution": "Added the workflow schema comparator dependency to the pinned control overlay. Reused the integrated journey and visual receipts because the change affects only the historical test harness.",
     "review": {
       "desktop/review": {
         "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png",
@@ -1561,7 +1577,10 @@ Pending.
       "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
       "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
       "/root/.cache/kdev-control/runs/pr6088-rebase/sqlguard.log": "e8e641060b3beb85b6d9cd20dd427652d8bf27caf9be9b3a97d0711ce92eb399",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/storeconformance.log": "303cffdc13cf54462deabf90e511413931210323f853a736d925d4540e71af71"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/storeconformance.log": "303cffdc13cf54462deabf90e511413931210323f853a736d925d4540e71af71",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/matrix.jsonl": "cf8f8bc9e8a5c405c0b2f0b7080e4af38145805fe495a009a8e863ea43b14822",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/checker.log": "9dbdfdd60a86c12c62b160c500e3e034ed998b9a3a60ab783ff62a77c1b908cc",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]
