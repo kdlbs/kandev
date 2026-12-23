@@ -271,6 +271,7 @@ effect. Focus returns to the revised status or the invoking control.
     "apps/backend/internal/backendapp/boot_state_sso_test.go",
     "apps/backend/internal/backendapp/helpers.go",
     "apps/backend/internal/backendapp/sso_access_ui_browser_fixture_test.go",
+    "apps/backend/internal/backendapp/sso_access_ui_connection_test.go",
     "apps/backend/internal/backendapp/sso_access_ui_test.go",
     "apps/backend/internal/backendapp/sso_account_lifecycle_test.go",
     "apps/backend/internal/backendapp/sso_refresh_access_test.go",
@@ -845,5 +846,10 @@ focused prerequisite selectors, all PostgreSQL 16 and 18 upgrade jobs,
 and the order 05 browser job. Pin every receipt to the tested inputs and
 retain the earlier attempts. The original run `51357668081` reached the
 historical builds but failed to compile the control helpers and could
-not start the browser job. Local browser and SQLite checks cannot
-satisfy the hosted gates.
+not start the browser job. Run `51382501669` passed the browser job and
+the first post-commit replay in every order 05 cell. Its second replay
+compared a database altered by the first replay's login probes with an
+unprobed control. Each post-commit replay now boots a separate populated
+copy with the matching startup count. Order 03 keeps its exact Go result
+set by leaving order 05 cases to their own checker. Local browser and
+SQLite checks cannot satisfy the hosted gates.

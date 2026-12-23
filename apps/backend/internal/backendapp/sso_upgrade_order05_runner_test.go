@@ -163,17 +163,28 @@ func (h *ssoUpgradeHarness) runSSOOrder05PostCommitRetries(
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
-	target := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
-	committed, err := authstore.New(target.rawDB(t), target.rawDB(t))
-	require.NoError(t, err)
-	require.NotNil(t, committed)
-	assertSSOOrder05TablesComplete(t, target)
-	target.assertSchemaVersion(t, h.prior.Revision)
-	h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, target,
-		target.snapshot(t), nil, true,
-		map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "table_present": "true"})
+	baselineSnapshot := baseline.snapshot(t)
 	for index, name := range []string{"auth-post-commit-retry-1", "auth-post-commit-retry-2"} {
+		// Login probes write rows. Each replay needs its own copy so its startup
+		// count and probe history match the control being compared.
+		target := newSSOUpgradeTarget(t, cell.Engine)
+		h.restoreSnapshot(t, target, cell, baselineSnapshot)
+		raw := target.rawDB(t)
+		committed, err := authstore.New(raw, raw)
+		require.NoError(t, err)
+		require.NotNil(t, committed)
+		assertSSOOrder05TablesComplete(t, target)
+		target.assertSchemaVersion(t, h.prior.Revision)
+		if index == 0 {
+			h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, target,
+				target.snapshot(t), nil, true,
+				map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "table_present": "true"})
+		}
+		for range index {
+			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
+			require.NoError(t, err)
+			require.NoError(t, runtime.close())
+		}
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
 		h.assertSSOOrder05Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)

@@ -39,6 +39,7 @@ function ssoFixtureArtifacts(fixtureTargets: Set<string>): BackendArtifact[] {
       rebuildTarget: "build-e2e-sso-fixture",
       sourceFiles: [
         path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_browser_fixture_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_connection_test.go"),
         path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_test.go"),
         path.join(BACKEND_DIR, "internal/backendapp/sso_refresh_test.go"),
         path.join(BACKEND_DIR, "internal/backendapp/helpers_test.go"),
