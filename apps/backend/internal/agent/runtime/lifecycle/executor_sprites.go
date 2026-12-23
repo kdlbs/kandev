@@ -712,8 +712,10 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 			return nil, false, fmt.Errorf("inspect existing Sprite instance: %w", infoErr)
 		}
 		if infoErr == nil && info.Port > 0 {
+			refresh := shouldRefreshSpriteCredentials(ctx, req)
+			running := !refresh && r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port)
 			switch {
-			case shouldRefreshSpriteCredentials(ctx, req):
+			case refresh || (!running && (spriteHadHostLogin(req) || spriteHostLogin(req))):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {
@@ -724,7 +726,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 				instanceResponse = replacement
 				r.logger.Info("deleted existing agent instance to refresh managed GitHub credentials",
 					zap.String("instance_id", instanceID))
-			case r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port):
+			case running:
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				reusingExisting = true
 			default:
@@ -798,7 +800,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 		helperID = response.ID
 	}
 	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
-		MetadataKeySpriteHostLoginUsed:  spriteHostLogin(req),
+		MetadataKeySpriteHostLoginUsed:  spriteHostLogin(req) || (reusingExisting && spriteHadHostLogin(req)),
 		MetadataKeySpriteName:           spriteName,
 		MetadataKeySpriteBackend:        string(backend),
 		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),

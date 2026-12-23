@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -18,13 +19,15 @@ import (
 )
 
 func TestSpriteGitHubLaunch(t *testing.T) {
-	req := &ExecutorCreateRequest{ExecutorProfileResolved: true, ExecutorProfileConfig: map[string]string{"sprites_github_login": "alex"}, Env: map[string]string{"GH_TOKEN": "sentinel", "GITHUB_TOKEN": "sentinel"}, Metadata: map[string]any{"repository_clone_url": "git@github.com:org/project.git"}}
+	req := &ExecutorCreateRequest{ExecutorProfileResolved: true, ExecutorProfileConfig: map[string]string{"sprites_github_login": "alex"}, Env: map[string]string{"GH_TOKEN": "sentinel", "GITHUB_TOKEN": "sentinel"}, Metadata: map[string]any{"repository_clone_url": "git@github.com:org/project.git", MetadataKeySetupScript: DefaultPrepareScript("sprites") + "\n{{kandev.agentctl.start}}\n"}}
 	r := &SpritesExecutor{}
 	script, err := r.resolvePrepareScript(req)
 	require.NoError(t, err)
 	require.NotContains(t, script, "sentinel")
 	require.Contains(t, script, "https://github.com/org/project.git")
-	require.Contains(t, script, "unset GH_TOKEN GITHUB_TOKEN")
+	require.Contains(t, script, "(\nunset GH_TOKEN GITHUB_TOKEN\n")
+	require.NotContains(t, spritePrepareProgress("begin senti", req), "senti")
+	require.Contains(t, spritePrepareProgress("begin sentinel", req), "[REDACTED]")
 	controller, err := r.spriteControllerLaunchEnv(req)
 	require.NoError(t, err)
 	require.NotContains(t, strings.Join(controller, " "), "sentinel")
@@ -116,9 +119,10 @@ esac`)
 	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
 	sprite := sprites.New("fixture", sprites.WithDisableControl()).Sprite("fixture")
 	for _, value := range []string{"sentinel1", "sentinel2"} {
-		req := &ExecutorCreateRequest{ExecutorProfileResolved: true, ExecutorProfileConfig: map[string]string{"sprites_github_login": "alex"}, Env: map[string]string{"GH_TOKEN": value, "GITHUB_TOKEN": value}}
+		req := &ExecutorCreateRequest{ExecutorProfileResolved: true, ExecutorProfileConfig: map[string]string{"sprites_github_login": "alex"}, Env: map[string]string{"GH_TOKEN": value, "GITHUB_TOKEN": value, "PATH": "/profile/bin"}}
 		require.NoError(t, executor.prepareSpriteGitHub(t.Context(), sprite, req, spriteBackendV2, "fixture"))
 		instance := agentctlInstanceRequest(req, "/workspace")
+		require.Contains(t, instance.Env["PATH"], ":/profile/bin:")
 		child := exec.CommandContext(t.Context(), "sh", "-ec", `gh api user && gh pr comment --help`)
 		child.Env = []string{"EXPECTED=" + value}
 		for key, v := range instance.Env {
@@ -128,4 +132,31 @@ esac`)
 		require.NoError(t, err)
 		require.Equal(t, "alex\n  --attach file\n", string(output))
 	}
+}
+
+func TestSpriteGitHubLaunchRecoveredWorkspace(t *testing.T) {
+	var calls int
+	m := &Manager{
+		managedRuntimeSingleUserOwner: func() (string, bool) { return "owner", true },
+		spriteGitHubLogin: func(_ context.Context, login string) (string, error) {
+			calls++
+			require.Equal(t, "alex", login)
+			return "synthetic-token", nil
+		},
+	}
+	req := &ExecutorCreateRequest{
+		ExecutorProfileResolved: true, ExecutorType: "sprites", TaskID: "task", SessionID: "session", WorkspaceID: "workspace",
+		ExecutorProfileConfig: map[string]string{"sprites_github_login": "alex"},
+	}
+	info := &WorkspaceInfo{OwnerUserID: "owner", WorkspaceRepositories: []WorkspaceRepositorySpec{{PRNumber: 12}}}
+	require.Error(t, m.resolveRecoveredSpriteLogin(t.Context(), info, req))
+	info.WorkspaceRepositories[0].PRNumber = 0
+	req.ApprovedSecretEnvKeys = []string{"GITHUB_TOKEN"}
+	require.Error(t, m.resolveRecoveredSpriteLogin(t.Context(), info, req))
+	require.Zero(t, calls)
+	req.ApprovedSecretEnvKeys = nil
+	require.NoError(t, m.resolveRecoveredSpriteLogin(t.Context(), info, req))
+	require.Equal(t, 1, calls)
+	require.Equal(t, "synthetic-token", req.Env["GH_TOKEN"])
+	require.Equal(t, req.Env["GH_TOKEN"], req.Env["GITHUB_TOKEN"])
 }

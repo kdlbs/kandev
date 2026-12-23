@@ -291,7 +291,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		outputMu.Lock()
 		outputBuf.Write(chunk)
 		if onOutput != nil {
-			onOutput(lastLines(stripPrepareANSI(outputBuf.String()), spriteOutputMaxLines))
+			onOutput(spritePrepareProgress(outputBuf.String(), req))
 		}
 		outputMu.Unlock()
 	}
@@ -353,6 +353,22 @@ func (r *SpritesExecutor) runPrepareScript(
 	return nil
 }
 
+func spritePrepareProgress(raw string, req *ExecutorCreateRequest) string {
+	output := stripPrepareANSI(raw)
+	if spriteHostLogin(req) && req.Env["GH_TOKEN"] != "" {
+		secret := req.Env["GH_TOKEN"]
+		output = strings.ReplaceAll(output, secret, "[REDACTED]")
+		// Hold a trailing fragment until the next chunk disambiguates it.
+		for length := min(len(secret)-1, len(output)); length > 0; length-- {
+			if strings.HasSuffix(output, secret[:length]) {
+				output = output[:len(output)-length]
+				break
+			}
+		}
+	}
+	return lastLines(output, spriteOutputMaxLines)
+}
+
 // resolvePrepareScript builds the resolved prepare script using scriptengine.
 //
 // The kandev-managed feature-branch checkout is appended as an invariant
@@ -391,7 +407,7 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 	injector := injectGitHubTokenIntoCloneURL
 	if spriteHostLogin(req) {
 		injector = spriteCloneURL
-		script = strings.ReplaceAll(script, "{{kandev.agentctl.start}}", "unset GH_TOKEN GITHUB_TOKEN\n{{kandev.agentctl.start}}")
+		script = strings.ReplaceAll(script, "{{kandev.agentctl.start}}", "(\nunset GH_TOKEN GITHUB_TOKEN\n{{kandev.agentctl.start}}\n)")
 	}
 
 	resolver := scriptengine.NewResolver().

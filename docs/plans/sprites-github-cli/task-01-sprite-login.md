@@ -79,23 +79,31 @@ return. Capture both layouts in the profile scenario.
 {
   "version": 1,
   "inputs": [
-    "docs/decisions/2026-12-23-sprites-host-login.md",
     "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_controller.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
+    "apps/backend/internal/backendapp/agents.go",
     "apps/backend/internal/executors/spritelogin/login.go",
     "apps/backend/internal/github/gh_accounts.go",
+    "apps/backend/internal/github/token_client.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_credentials.go",
     "apps/backend/internal/orchestrator/executor/executor_credentials_test.go",
     "apps/backend/internal/orchestrator/executor/sprite_login.go",
     "apps/backend/internal/task/handlers/executor_profile_handlers_test.go",
+    "apps/backend/internal/task/repository/sqlite/executor_profile_script_update.go",
+    "apps/backend/internal/task/repository/sqlite/executor_profile_test.go",
     "apps/backend/internal/task/service/service_resources.go",
+    "apps/web/app/settings/executors/[profileId]/page.tsx",
     "apps/web/components/settings/profile-edit/build-create-profile-config.ts",
     "apps/web/components/settings/profile-edit/executor-profile-baselines.ts",
+    "apps/web/components/settings/profile-edit/profile-edit-form-helpers.ts",
+    "apps/web/components/settings/profile-edit/profile-runtime-sections.tsx",
     "apps/web/components/settings/profile-edit/remote-credentials-card.tsx",
     "apps/web/components/settings/profile-edit/serialize-executor-config.test.ts",
     "apps/web/components/settings/profile-edit/serialize-executor-config.ts",
@@ -112,6 +120,7 @@ return. Capture both layouts in the profile scenario.
     "apps/web/src/locales/zh-cn/executors.json",
     "apps/web/src/locales/zh-hk/executors.json",
     "apps/web/src/locales/zh-tw/executors.json",
+    "docs/decisions/2026-12-23-sprites-host-login.md",
     "docs/public/executors.md"
   ],
   "scenarios": [
@@ -685,6 +694,192 @@ named account and remote credential tests.
       "/root/.cache/kdev-control/runs/81dd-sprite/final/phone.txt": "683c1f29f24e8ef3a96d3dbd788f4b88153e4bc1fd593b9fcff0f6bb2cf22ba0",
       "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
       "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b"
+    }
+  },
+  {
+    "id": "authority",
+    "attempt": 4,
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout.",
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "9bcc819a88cd67cfc58efabbc71d544e3cb944120d65965c6bd47226c9422508",
+    "observed": "Repeated after declaring the decision document. The initial shared profile write and six launch denials failed before implementation. HTTP saves now require synthetic admin and denied launches perform zero host lookups.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/authority.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/authority.txt": "b3c85aa14317332f65197ddde514ea139ea091d741e3dff329b68b3a4b22ddbc",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    }
+  },
+  {
+    "id": "runtime",
+    "attempt": 4,
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout.",
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "9bcc819a88cd67cfc58efabbc71d544e3cb944120d65965c6bd47226c9422508",
+    "observed": "Repeated after declaring the decision document. Corrected the fixture to decode v2 POST argv. Installer rejects a bad digest. Two SDK calls reused one verified fixture download. Controller and checkout script excluded the sentinel.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/runtime.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/runtime.txt": "958cf8bd742d5c7f1df69ed33de6a97bdbc77e67911b1938ccca42d5b3573293",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    }
+  },
+  {
+    "id": "profile",
+    "attempt": 4,
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout.",
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "9bcc819a88cd67cfc58efabbc71d544e3cb944120d65965c6bd47226c9422508",
+    "observed": "Repeated after declaring the decision document. The initial serialization case lost the account. Create and edit now separate the login from legacy IDs. Both browser projects saved, independently read, reloaded and removed the selection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/serializer.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/install.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/retired": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/retired.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The legacy setting is inert and removable",
+        "visual_verdict": "pass",
+        "visual": "The notice and removal control are visible together"
+      },
+      "desktop/error": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry stays beside sign-in guidance",
+        "visual_verdict": "pass",
+        "visual": "The two messages wrap independently with no clipped controls"
+      },
+      "desktop/selected": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/selected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One named selection and the grant warning precede save",
+        "visual_verdict": "pass",
+        "visual": "The warning fits above the save bar and no competing GitHub status appears"
+      },
+      "desktop/off": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/off.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Disabled remains explicit after reloading",
+        "visual_verdict": "pass",
+        "visual": "The selector and label fit within the credentials group"
+      },
+      "phone/retired": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/retired.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The legacy setting is inert and removable",
+        "visual_verdict": "pass",
+        "visual": "The notice and removal control are visible together"
+      },
+      "phone/error": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry stays beside sign-in guidance",
+        "visual_verdict": "pass",
+        "visual": "The two messages wrap independently with no clipped controls"
+      },
+      "phone/drawer": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/drawer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The account choices and off action share one sheet",
+        "visual_verdict": "pass",
+        "visual": "All choices have separate touch rows below the permission notice"
+      },
+      "phone/selected": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/selected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One named selection and the grant warning precede save",
+        "visual_verdict": "pass",
+        "visual": "The warning fits above the save bar and no competing GitHub status appears"
+      },
+      "phone/off": {
+        "capture": "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/off.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Disabled remains explicit after reloading",
+        "visual_verdict": "pass",
+        "visual": "The selector and label fit within the credentials group"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/serializer.txt": "57577c0ce76b8053dd2c7c36f1e4dade8e6bd8de7bf869eaf8707c94b08b7efe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop.txt": "ee808014904fc7fc0b23daf78c910ac6b57bc52f83909ce08d2d601d707d0a7a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone.txt": "683c1f29f24e8ef3a96d3dbd788f4b88153e4bc1fd593b9fcff0f6bb2cf22ba0",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/install.txt": "8835594fe26be39236634d739c6998521b2be8c15296949699e2547af34c93cd",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/retired.png": "872acb224d0a3b65bd2379e04d65627471d6840d98072d443e9ceb6bcee13678",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/error.png": "872acb224d0a3b65bd2379e04d65627471d6840d98072d443e9ceb6bcee13678",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/selected.png": "ff3ec688374cb2808d9a56a9a1850240cf935ac4d23b42b5f38ebd3214bd6fe0",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop/off.png": "63aed7a026b496dc14b13a71e4b343ee824f67043b636864e0ecf95a69ad1a84",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/retired.png": "b446188a55235a1aa670d4099206a4ea2fd1cf7385e5f2702675e8e3c07e61ef",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/error.png": "b446188a55235a1aa670d4099206a4ea2fd1cf7385e5f2702675e8e3c07e61ef",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/drawer.png": "f1ec6ca6e72736c7d947d1af2cb95caba52c3cc68dead369998be31015ccdeea",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/selected.png": "6ae69739b12c512f75dee3c1cfa543964d74dee2dd93e3a8139648eb2918bb27",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone/off.png": "7400af18e156829183351f050a213cc534c0943382285981f0d2fbcd02cbc375",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    }
+  },
+  {
+    "id": "journey",
+    "attempt": 4,
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout.",
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "9bcc819a88cd67cfc58efabbc71d544e3cb944120d65965c6bd47226c9422508",
+    "observed": "Repeated after declaring the decision document. Simulated across focused boundaries. Real profile handler and browser readback, injected account resolver through launch and resume, simulated SDK and local release archive with child viewer and attachment help. Rotation and revocation recovered without fallback. No personal token or PR used.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/authority.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/runtime.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/authority.txt": "b3c85aa14317332f65197ddde514ea139ea091d741e3dff329b68b3a4b22ddbc",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/runtime.txt": "958cf8bd742d5c7f1df69ed33de6a97bdbc77e67911b1938ccca42d5b3573293",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/desktop.txt": "ee808014904fc7fc0b23daf78c910ac6b57bc52f83909ce08d2d601d707d0a7a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/final/phone.txt": "683c1f29f24e8ef3a96d3dbd788f4b88153e4bc1fd593b9fcff0f6bb2cf22ba0",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
     }
   }
 ]

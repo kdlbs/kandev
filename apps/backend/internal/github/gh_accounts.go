@@ -263,15 +263,14 @@ func requireActiveLegacyGHAccount(
 // ResolveVerifiedGitHubLogin requires deterministic account selection for
 // remote execution. Never use an active-account fallback on legacy CLIs.
 func ResolveVerifiedGitHubLogin(ctx context.Context, login string) (string, error) {
-	supported, err := ghTokenUserSelectionSupported(ctx, systemGHAccountRunner{})
-	if err != nil || !supported {
-		return "", errors.New("host gh needs named account support")
-	}
-	token, err := ResolveGHAccountToken(ctx, defaultGitHubHost, login)
-	if err != nil {
+	raw, err := (systemGHAccountRunner{}).Run(ctx, "auth", "token", "--hostname", defaultGitHubHost, "--user", login)
+	token := strings.TrimSpace(raw)
+	if err != nil || token == "" {
 		return "", errors.New("selected host login unavailable")
 	}
-	viewer, err := NewPATClient(token).GetAuthenticatedUser(ctx)
+	client := NewPATClient(token)
+	defer client.httpClient.CloseIdleConnections()
+	viewer, err := client.GetAuthenticatedUser(ctx)
 	if err != nil || !strings.EqualFold(viewer, login) {
 		return "", errors.New("selected host login could not be verified")
 	}

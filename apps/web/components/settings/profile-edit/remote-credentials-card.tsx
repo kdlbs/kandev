@@ -35,6 +35,7 @@ export type RemoteCredentialsCardProps = {
   onConfigBundleChange: (ids: string[]) => void;
   isSSH?: boolean;
   agentEnvVars: Record<string, string | null>;
+  hasGitHubToken?: boolean;
   baselineAgentEnvVars?: Record<string, string | null>;
   onAgentEnvVarChange: (methodId: string, secretId: string | null) => void;
   secrets: SecretListItem[];
@@ -64,6 +65,7 @@ export function RemoteCredentialsCard(props: RemoteCredentialsCardProps) {
       configBundles={configBundles}
       loading={loading}
       dirty={dirty}
+      hasGitHubToken={Boolean(props.agentEnvVars.gh_cli_env || props.hasGitHubToken)}
     />
   );
   if (!llmProxy) return card;
@@ -96,6 +98,7 @@ function RemoteCredentialsCardView({
   onConfigBundleChange,
   isSSH = false,
   agentEnvVars,
+  hasGitHubToken,
   baselineAgentEnvVars = {},
   onAgentEnvVarChange,
   secrets,
@@ -123,7 +126,7 @@ function RemoteCredentialsCardView({
           <SpriteHostLogin
             ids={selectedIds}
             onChange={onChange}
-            hasSecret={!!agentEnvVars.gh_cli_env}
+            hasSecret={Boolean(hasGitHubToken)}
           />
         )}
         <RemoteCredentialsCardBody

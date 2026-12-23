@@ -134,6 +134,7 @@ type SpritesSectionsProps = {
   onConfigBundleChange: (ids: string[]) => void;
   isSSH?: boolean;
   agentEnvVars: Record<string, string | null>;
+  hasGitHubToken?: boolean;
   baselineAgentEnvVars?: Record<string, string | null>;
   onAgentEnvVarChange: (agentId: string, secretId: string | null) => void;
   gitIdentityMode: GitIdentityMode;
@@ -170,6 +171,7 @@ export function SpritesSections({
   onConfigBundleChange,
   isSSH,
   agentEnvVars,
+  hasGitHubToken,
   baselineAgentEnvVars,
   onAgentEnvVarChange,
   gitIdentityMode,
@@ -203,6 +205,7 @@ export function SpritesSections({
         onConfigBundleChange={onConfigBundleChange}
         isSSH={isSSH}
         agentEnvVars={agentEnvVars}
+        hasGitHubToken={hasGitHubToken}
         baselineAgentEnvVars={baselineAgentEnvVars}
         onAgentEnvVarChange={onAgentEnvVarChange}
         secrets={secrets}

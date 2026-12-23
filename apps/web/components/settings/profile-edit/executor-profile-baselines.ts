@@ -151,3 +151,7 @@ function parseJsonSetting<T>(raw: string | undefined, fallback: T): T {
     return fallback;
   }
 }
+
+export function hasSpriteGitHubToken(rows: { key: string }[]) {
+  return rows.some(({ key }) => ["GH_TOKEN", "GITHUB_TOKEN"].includes(key.trim().toUpperCase()));
+}

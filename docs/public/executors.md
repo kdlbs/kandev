@@ -912,7 +912,7 @@ A pool can supply its own private workspace claim template. A claim that request
 
 Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox and uses the matching private connection. If your organizations use different versions, create a profile for each organization with its own token. Switching the local CLI organization leaves saved profiles unchanged.
 
-> **Protect your credentials.** Use a trusted sandbox. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
+> **Protect your credentials.** Use a trusted sandbox. Setup scripts and agents can use all of a selected host GitHub account’s token permissions, including access to other repositories. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
 
 <details>
 <summary>Sprites.dev details</summary>
@@ -928,7 +928,7 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 
 On a single-user installation with authentication disabled, sign in with `gh` as the OS user running Kandev. Under **Remote Credentials > Host GitHub CLI account**, select a github.com login and save. Remove any competing GitHub token first. The retired host login method stays disabled until you choose an account.
 
-**Use only trusted code.** Setup scripts, the agent and its subprocesses can use the full permissions of the selected account's token, including access to other repositories. Choose **Disabled** to stop sharing with new processes. Revoke a compromised credential at GitHub. Changing this setting cannot revoke a token already in use.
+Choose **Disabled** to stop sharing with new processes. Revoke a compromised credential at GitHub. Changing this setting cannot revoke a token already in use.
 
 Kandev checks the selected login again on launch and resume. If authentication fails, sign in again on the host and retry. Inside the agent, check `gh api user --jq .login` and `gh pr comment --help` for `--attach`. Older Sprites need network access to GitHub release downloads for a verified CLI upgrade. The host CLI stays unchanged. Repository permissions still determine whether uploads succeed.
 

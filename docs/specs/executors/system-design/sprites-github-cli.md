@@ -56,7 +56,15 @@ environment-backed Git helpers for authenticated checkout, with a clean
 origin. Exclude token values from shell text, setup logs, SDK diagnostics,
 snapshots and stored launch records. Restrict errors to reason and recovery
 such as sign in again on the host or choose another account. Reconnecting
-to an already running process leaves its environment unchanged.
+to an already running process leaves its environment in place and retains
+the record that it received host credentials. A stopped agent must receive
+current authorization before restart. Lazy workspace creation and
+passthrough recovery use the same verified login resolver after checking
+the workspace owner, profile, checkout kind and conflicting secrets.
+Scope the controller's environment separately from later checkout commands.
+Redact the selected credential before sending setup progress, including
+when a token spans output chunks. Omitted profile config preserves the
+transaction's current account selection.
 
 ## Tool preparation
 

@@ -46,6 +46,7 @@ branches, other executors and UI changes.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6142.json",
     "apps/backend/internal/agent/runtime/lifecycle/default_scripts.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
@@ -55,17 +56,26 @@ branches, other executors and UI changes.
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
+    "apps/backend/internal/backendapp/agents.go",
     "apps/backend/internal/executors/spritelogin/login.go",
     "apps/backend/internal/github/gh_accounts.go",
+    "apps/backend/internal/github/token_client.go",
     "apps/backend/internal/githubauth/environment.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_credentials.go",
     "apps/backend/internal/orchestrator/executor/executor_credentials_test.go",
     "apps/backend/internal/orchestrator/executor/sprite_login.go",
     "apps/backend/internal/task/handlers/executor_profile_handlers_test.go",
+    "apps/backend/internal/task/repository/sqlite/executor_profile_script_update.go",
+    "apps/backend/internal/task/repository/sqlite/executor_profile_test.go",
     "apps/backend/internal/task/service/service_resources.go",
+    "apps/web/app/settings/executors/[profileId]/page.tsx",
     "apps/web/components/settings/profile-edit/build-create-profile-config.ts",
     "apps/web/components/settings/profile-edit/executor-profile-baselines.ts",
+    "apps/web/components/settings/profile-edit/profile-edit-form-helpers.ts",
+    "apps/web/components/settings/profile-edit/profile-runtime-sections.tsx",
     "apps/web/components/settings/profile-edit/remote-credentials-card.tsx",
     "apps/web/components/settings/profile-edit/serialize-executor-config.test.ts",
     "apps/web/components/settings/profile-edit/serialize-executor-config.ts",
@@ -92,7 +102,9 @@ branches, other executors and UI changes.
   "scenarios": [
     {
       "id": "fresh",
-      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.1"],
+      "ac": [
+        "AC-EXECUTORS-REPOSITORY-BRANCH-004.1"
+      ],
       "owner": "01-sprite-push",
       "setup": "Bare file origin, fresh default and saved depth-one main clone, nested task branch",
       "action": "Prepare, check remote refs, push twice with no arguments across two commits and fetch",
@@ -102,7 +114,9 @@ branches, other executors and UI changes.
     },
     {
       "id": "resume",
-      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.2"],
+      "ac": [
+        "AC-EXECUTORS-REPOSITORY-BRANCH-004.2"
+      ],
       "owner": "01-sprite-push",
       "setup": "Base-only fetch config, existing remote task ref, dirty files and staged work",
       "action": "Resume twice, push, then repeat setup with detached, switched, custom, wildcard, opt-out and contribution controls",
@@ -112,7 +126,9 @@ branches, other executors and UI changes.
     },
     {
       "id": "auth",
-      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.3"],
+      "ac": [
+        "AC-EXECUTORS-REPOSITORY-BRANCH-004.3"
+      ],
       "owner": "01-sprite-push",
       "setup": "Isolated child with HTTPS origin, no saved helper and synthetic rotating account",
       "action": "Use noninteractive Git credential fill on fresh and retained launches, rotate, disable and try an unrelated host. Inject push rejection",
@@ -289,6 +305,93 @@ and [launch design](../../specs/executors/system-design/repository-branch-resolu
     },
     "verdict": "pass",
     "resolution": "Refreshed after updating the login work order receipts. Combined Go regression checks passed and real Git pushed to a temporary repository in a disposable Sprite."
+  },
+  {
+    "id": "fresh",
+    "attempt": 3,
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "2b5d25460ff4488c9034b53c564c342a406739326a0d2629edfb5c0514e8e460",
+    "observed": "Both default and saved clones initially rejected plain push. Through a simulated Sprite v2 endpoint, real Git pushed two successive commits to a temporary bare origin, resolved the upstream, preserved main and rejected a non-fast-forward push.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    },
+    "verdict": "pass",
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout."
+  },
+  {
+    "id": "resume",
+    "attempt": 3,
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "2b5d25460ff4488c9034b53c564c342a406739326a0d2629edfb5c0514e8e460",
+    "observed": "Repeated repair preserved staged and unstaged bytes and the existing remote branch. A locked config failed and recovered on retry. Switched, detached, excluded, custom routing and explicit opt-out checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    },
+    "verdict": "pass",
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout."
+  },
+  {
+    "id": "auth",
+    "attempt": 3,
+    "revision": "80a7fc10d9e37f6d1c7222a16b7e95a244decfd9+dirty",
+    "digest": "2b5d25460ff4488c9034b53c564c342a406739326a0d2629edfb5c0514e8e460",
+    "observed": "Git credential fill initially exited 128. A fresh agent request and its replacement supplied the respective synthetic token only to GitHub. Disabled and unrelated host lookups failed. The controller and indexed config contained no token.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/host.txt": "23a8c4bfd9f4b6187092fa5ccfa89dd22629083e4121f36a15ad4ca1c57aade4",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/web.txt": "7e03a5860c34ddf2e37d04ae7d96987c9f4c92fded4635b6d34d6fe8bb955a38",
+      "/root/.cache/kdev-control/runs/81dd-sprite/fixup/backend.txt": "02118d69cab006ca85ad1f26637e62b62e65969761193569912f2f901d780352"
+    },
+    "verdict": "pass",
+    "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout."
   }
 ]
 ```
