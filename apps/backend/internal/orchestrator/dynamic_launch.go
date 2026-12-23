@@ -963,7 +963,7 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	generation := session.RouteGeneration
 	// Registered before the action_required guard so it runs after it and
 	// sees the route's final recovery state.
-	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, classified)
+	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, data.TurnID, classified)
 	handled := false
 	defer func() {
 		if !handled {

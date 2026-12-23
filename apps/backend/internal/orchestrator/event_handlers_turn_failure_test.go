@@ -164,6 +164,44 @@ func TestRetainedFailedDeliveryRecordsNoSuccessWorkflowOutcome(t *testing.T) {
 	}
 }
 
+type failedRetainedWorkflowOutcomeRepository struct {
+	Repository *sqliterepo.Repository
+}
+
+func (r *failedRetainedWorkflowOutcomeRepository) RecordAgentDeliveryWorkflowOutcome(
+	context.Context,
+	string,
+	*models.AgentDeliveryEffect,
+) (bool, error) {
+	return false, errors.New("workflow receipt write unavailable")
+}
+
+func TestRetainedFailureAlertsAfterWorkflowReceiptWriteFailure(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTransientTestService(t)
+	repo := svc.repo.(*sqliterepo.Repository)
+	svc.repo = newRepoDouble(&failedRetainedWorkflowOutcomeRepository{Repository: repo})
+	svc.beginPromptAttempt("s1", "execution-1", 7, false)
+	b := &mockEventBus{}
+	svc.eventBus = b
+
+	data := retainedTurnFailureData()
+	data.DeliveryOutcome = string(models.DeliverySubmissionFailed)
+	data.DeliveryStreamID = "failed-stream"
+	data.DeliveryIncarnationID = "failed-incarnation"
+	data.DeliveryHarnessGeneration = 1
+	data.DeliverySequence = 1
+	data.DeliverySubmissionID = "failed-submission"
+	svc.handleAgentTurnFailed(ctx, data)
+
+	session, err := repo.GetTaskSession(ctx, data.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	require.Equal(t, []any{map[string]any{
+		"task_id": data.TaskID, "session_id": data.SessionID, "turn_id": data.TurnID,
+	}}, publishedTurnFailures(b))
+}
+
 func TestRetainedFailureCompleteStreamDefersSettlementToTurnOwner(t *testing.T) {
 	ctx := context.Background()
 	svc, messageCreator := newTransientTestService(t)

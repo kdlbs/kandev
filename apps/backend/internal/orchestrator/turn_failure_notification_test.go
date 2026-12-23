@@ -41,6 +41,60 @@ func TestResumableFailureSettlement(t *testing.T) {
 			require.Equal(t, []any{map[string]any{"task_id": "t1", "session_id": "s1", "turn_id": "turn-1"}}, publishedTurnFailures(b))
 		})
 	}
+	t.Run("already waiting", func(t *testing.T) {
+		svc, _ := newTransientTestService(t)
+		b := &mockEventBus{}
+		svc.eventBus = b
+		session, err := svc.repo.GetTaskSession(ctx, "s1")
+		require.NoError(t, err)
+		session.State = models.TaskSessionStateWaitingForInput
+		require.NoError(t, svc.repo.UpdateTaskSession(ctx, session))
+
+		dispatch, settled := svc.handleRecoverableFailureLockedState(ctx, watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", TurnID: "turn-1", ErrorMessage: "unclassified failure",
+		}, "test")
+		require.True(t, settled)
+		dispatch(ctx)
+		require.Equal(t, []any{map[string]any{"task_id": "t1", "session_id": "s1", "turn_id": "turn-1"}}, publishedTurnFailures(b))
+	})
+	t.Run("successful recovery before dispatch", func(t *testing.T) {
+		svc, _ := newTransientTestService(t)
+		b := &mockEventBus{}
+		svc.eventBus = b
+		dispatch, settled := svc.handleRecoverableFailureLockedState(ctx, watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", TurnID: "turn-1", ErrorMessage: "unclassified failure",
+		}, "test")
+		require.True(t, settled)
+		session, err := svc.repo.GetTaskSession(ctx, "s1")
+		require.NoError(t, err)
+		session.State = models.TaskSessionStateRunning
+		require.NoError(t, svc.repo.UpdateTaskSession(ctx, session))
+		dispatch(ctx)
+		require.Empty(t, publishedTurnFailures(b))
+	})
+	t.Run("continuation failure", func(t *testing.T) {
+		svc, _, entry := dispatchContinuationFixture(t)
+		b := &mockEventBus{}
+		svc.eventBus = b
+		dispatch, settled := svc.settleContinuationFailureLocked(ctx, watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", TurnID: "turn-1", AgentExecutionID: "replacement-1", ErrorMessage: "interrupted",
+		}, entry)
+		require.True(t, settled)
+		dispatch(ctx)
+		require.Equal(t, []any{map[string]any{"task_id": "t1", "session_id": "s1", "turn_id": "turn-1"}}, publishedTurnFailures(b))
+	})
+	t.Run("continuation cancellation", func(t *testing.T) {
+		svc, _, entry := dispatchContinuationFixture(t)
+		b := &mockEventBus{}
+		svc.eventBus = b
+		dispatch, settled := svc.settleContinuationFailureLocked(ctx, watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", TurnID: "turn-1", AgentExecutionID: "replacement-1",
+			ErrorMessage: "interrupted", RecoveryDisposition: stopReasonCancelled,
+		}, entry)
+		require.True(t, settled)
+		dispatch(ctx)
+		require.Empty(t, publishedTurnFailures(b))
+	})
 	t.Run("automatic failover", func(t *testing.T) {
 		f := newMidTurnFixture(t, "notify-failover", true)
 		b := &mockEventBus{}

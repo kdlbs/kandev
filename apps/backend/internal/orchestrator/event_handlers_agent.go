@@ -4210,6 +4210,9 @@ func (s *Service) recoverableFailureAfterRoute(ctx context.Context, data watcher
 				return
 			}
 		}
+		if !s.turnFailureSessionNeedsInput(workerCtx, data.SessionID) {
+			return
+		}
 		notify(workerCtx)
 	}, settled
 }
@@ -4237,10 +4240,10 @@ func (s *Service) settleRecoverableFailureLocked(ctx context.Context, data watch
 	s.completeTurnForSession(ctx, data.SessionID)
 	settled = turnSettled && s.persistRecoverableFailureOutcome(ctx, data, failedTurnID)
 	nextState := s.recoverableFailureNextState(ctx, data.SessionID)
-	stateSettled, changed := s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp)
+	stateSettled, _ := s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp)
 	settled = settled && stateSettled
 	cleanup = s.recoverableFailureCleanup(data, stopReason, completionFollowUp)
-	if !settled || !changed || nextState != models.TaskSessionStateWaitingForInput || data.RecoveryDisposition == stopReasonCancelled {
+	if !settled || nextState != models.TaskSessionStateWaitingForInput || data.RecoveryDisposition == stopReasonCancelled {
 		return cleanup, nil, settled
 	}
 	if failedTurnID == "" {

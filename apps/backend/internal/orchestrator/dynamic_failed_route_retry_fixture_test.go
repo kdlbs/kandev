@@ -192,7 +192,7 @@ func (f *failedRouteFixture) failPreResult(classified *routingerr.Error) {
 	f.svc.bindDynamicAttemptExecution(f.session, "execution-"+session.ExecutionProfileID)
 	f.svc.routeDynamicAgentFailure(f.ctx, watcher.AgentEventData{
 		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: "execution-" + session.ExecutionProfileID,
-		ExecutionProfileID: session.ExecutionProfileID, PromptGeneration: 1,
+		ExecutionProfileID: session.ExecutionProfileID, PromptGeneration: 1, TurnID: "turn-" + f.session,
 	}, classified)
 	f.updateSession(func(session *models.TaskSession) { session.State = models.TaskSessionStateWaitingForInput })
 }

@@ -77,6 +77,7 @@ func (s *Service) midTurnCurrentAttempt(data watcher.AgentEventData, session *mo
 type midTurnFailoverFailure struct {
 	executionProfileID string
 	code               routingerr.Code
+	turnID             string
 }
 
 const midTurnFailoverExecutionHistoryLimit = 64
@@ -245,7 +246,9 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	s.dynamicSuccessorWorkers.Add(1)
 	s.dynamicSuccessorMu.Unlock()
 	sessionID, executionID := session.ID, data.AgentExecutionID
-	failure := midTurnFailoverFailure{executionProfileID: session.ExecutionProfileID, code: classified.Code}
+	failure := midTurnFailoverFailure{
+		executionProfileID: session.ExecutionProfileID, code: classified.Code, turnID: data.TurnID,
+	}
 	// Some routing callers only need the scheduling side effect. Never block the worker on a reader.
 	handedOff := make(chan bool, 1)
 	go func() {
@@ -293,7 +296,7 @@ func (s *Service) runMidTurnProviderFailover(
 			// No candidate could take over: the route is exhausted, which is
 			// where an opted-in automatic failed-route retry applies.
 			s.scheduleFailedRouteAutoRetry(ctx, sessionID, dynamicruntime.FailedRouteFailure{
-				ExecutionProfileID: failure.executionProfileID, Code: failure.code,
+				ExecutionProfileID: failure.executionProfileID, Code: failure.code, TurnID: failure.turnID,
 			})
 		}
 	}

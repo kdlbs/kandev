@@ -86,6 +86,9 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	settleCtx := withSettledDeliverySessionStateGuardHeld(context.WithoutCancel(ctx))
 	settleErr := s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
 	releaseGuard()
+	if notify != nil {
+		notify(ctx)
+	}
 	if settleErr != nil {
 		s.logger.Warn("retained turn failure workflow settlement did not complete; successor admission remains fenced",
 			zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
@@ -93,9 +96,6 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		return
 	}
 	s.acknowledgeRetainedTurnFailure(data)
-	if notify != nil {
-		notify(ctx)
-	}
 }
 
 func retainedCapacityFailureOwns(data watcher.AgentEventData) bool {
@@ -277,6 +277,11 @@ func (s *Service) turnFailureNotification(taskID, sessionID, turnID string) func
 			s.logger.Warn("failed to publish turn failure", zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
 		}
 	}
+}
+
+func (s *Service) turnFailureSessionNeedsInput(ctx context.Context, sessionID string) bool {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	return err == nil && session != nil && session.State == models.TaskSessionStateWaitingForInput
 }
 
 func (s *Service) acknowledgeRetainedTurnFailure(data watcher.AgentEventData) {

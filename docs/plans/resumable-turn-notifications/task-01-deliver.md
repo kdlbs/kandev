@@ -32,7 +32,10 @@ captured sends before wiring. Add TestResumableFailureSettlement to
 turn_failure_notification_test.go and TestRetainedRetryFailureNotification
 to event_handlers_transient_retained_runtime_test.go using existing fixtures.
 Implement the design's settlement checks and post-lock publication, then
-the subscriber, safe copy and native key selection.
+the subscriber, safe copy and native key selection. Preserve the failed turn ID
+in the existing durable automatic route retry policy so a retry that stops
+without a successor can publish the same alert after restart. Give Web Push a
+turn-specific topic for resumable failures.
 
 ## Out of scope
 
@@ -41,8 +44,9 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
 ## Acceptance
 
 - Eligible failed turns emit one scoped alert after recovery stops.
+- A durable automatic route retry that stops without a successor publishes its failed turn, including after restart.
 - Cancellation, stale ownership and recovery handoff stay silent. Terminal and successful outcomes retain their own paths.
-- Provider replay and native delivery preserve distinct failed turns.
+- Provider replay, Web Push and native delivery preserve distinct failed turns.
 
 ## Scenarios
 
@@ -69,6 +73,7 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
     "apps/backend/internal/orchestrator/dynamic_unclassified_workflow_fence_test.go",
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/agent/runtime/dynamic/failed_route_retry.go",
+    "apps/backend/internal/agent/runtime/dynamic/failed_route_retry_test.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow_test.go",
     "apps/backend/internal/orchestrator/provider_interruption_ownership_test.go",
     "apps/backend/internal/orchestrator/event_handlers_transient_state.go",
@@ -77,6 +82,8 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
     "apps/backend/internal/backendapp/gateway_git_association_test.go",
     "apps/backend/internal/backendapp/notification_webpush.go",
     "apps/backend/internal/backendapp/notification_webpush_test.go",
+    "apps/backend/internal/notifications/webpush/provider.go",
+    "apps/backend/internal/notifications/webpush/provider_test.go",
     "apps/backend/internal/notifications/service/service.go",
     "apps/backend/internal/notifications/service/webpush_events_test.go",
     "apps/backend/internal/notifications/providers/local.go",
@@ -94,8 +101,8 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
       "owner": "01-deliver",
       "setup": "Running session with an owned turn, direct and retained variants",
       "action": "Fail the turn, replay it, then repeat with Office, failed persistence and accepted failover",
-      "expected": "One scoped event after successful waiting settlement only, no success or extra terminal alert",
-      "check": "TestResumableFailureSettlement, TestAgentTurnFailedSettlesDurableErrorWithoutStoppingRuntime, TestAgentTurnFailureStorageErrorKeepsSessionAdmissionClosed, TestAgentTurnFailedRoutesOfficeTasksToTerminalFailureOwner, TestFailedSessionOccurrenceFiresOnlyOnTransitionIntoFailed and TestErrorTerminatedTurnDoesNotNotify with bus and session readback",
+      "expected": "One scoped event after durable waiting settlement, including a failed follow-up workflow receipt write, no success or extra terminal alert",
+      "check": "TestResumableFailureSettlement, TestRetainedFailureAlertsAfterWorkflowReceiptWriteFailure, TestAgentTurnFailedSettlesDurableErrorWithoutStoppingRuntime, TestAgentTurnFailureStorageErrorKeepsSessionAdmissionClosed, TestAgentTurnFailedRoutesOfficeTasksToTerminalFailureOwner, TestFailedSessionOccurrenceFiresOnlyOnTransitionIntoFailed and TestErrorTerminatedTurnDoesNotNotify with bus and session readback",
       "surfaces": []
     },
     {
@@ -107,8 +114,8 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
       "owner": "01-deliver",
       "setup": "Retained retry with current or superseded owner",
       "action": "Refuse, exhaust, expire, cancel, replace or complete recovery",
-      "expected": "Only the current refused, exhausted or expired entry alerts once, successor remains intact",
-      "check": "TestTransientReplayUsesRetainedRuntime and TestRetainedRetryFailureNotification with retry entry and event assertions",
+      "expected": "Only the current refused, exhausted or expired entry alerts once, successor remains intact; an automatic route retry that declines alerts the original failed turn and replays the same identity after restart",
+      "check": "TestTransientReplayUsesRetainedRuntime, TestRetainedRetryFailureNotification and TestFailedRouteAutoRetryNotifiesWhenNoCandidateCanTakeOver with retry entry and event assertions",
       "surfaces": []
     },
     {
@@ -134,8 +141,8 @@ No new retry scheduling, durable queue, settings, layout or error-text repair.
       "owner": "01-deliver",
       "setup": "Eligible Local client with native spy",
       "action": "Send two distinct turn failures then a terminal failure",
-      "expected": "Two distinct native turn keys and original terminal session key",
-      "check": "notifications.test.ts case preserves failed turn identity",
+      "expected": "Two distinct native turn keys, distinct Web Push topics and original terminal session key",
+      "check": "notifications.test.ts and TestTurnFailureTopicsPreserveTurnIdentity preserve failed turn identity",
       "surfaces": []
     }
   ]
@@ -150,7 +157,7 @@ Run the focused Go cases before and after the change. Save test output with
 the observed counts and IDs for each scenario. Run from repository root.
 
 ```bash
-(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run 'Test(MidTurnFailover_EnabledHandsOffOnceWithContinuation|FailedRouteAutoRetry_RetriesOnceAfterEarliestCircuitExpiry|UnclassifiedWorkflowContextFencedBeforeDetachedLaunch|AgentTurnFailedSettlesDurableErrorWithoutStoppingRuntime|AgentTurnFailureStorageErrorKeepsSessionAdmissionClosed|AgentTurnFailedRoutesOfficeTasksToTerminalFailureOwner|TransientReplayUsesRetainedRuntime|ResumableTurnDelivery|ResumableFailureSettlement|RetainedRetryFailureNotification|FailedSessionOccurrenceFiresOnlyOnTransitionIntoFailed|ErrorTerminatedTurnDoesNotNotify|AttentionEventCopyIsShortStatusOnly)$' ./internal/backendapp ./internal/orchestrator ./internal/notifications/service)
+(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run 'Test(MidTurnFailover_EnabledHandsOffOnceWithContinuation|FailedRouteAutoRetry_RetriesOnceAfterEarliestCircuitExpiry|FailedRouteAutoRetryNotifiesWhenNoCandidateCanTakeOver|FailedRouteRetryKeepsTurnIdentityWhenRetryIsDeclined|UnclassifiedWorkflowContextFencedBeforeDetachedLaunch|AgentTurnFailedSettlesDurableErrorWithoutStoppingRuntime|AgentTurnFailureStorageErrorKeepsSessionAdmissionClosed|AgentTurnFailedRoutesOfficeTasksToTerminalFailureOwner|RetainedFailureAlertsAfterWorkflowReceiptWriteFailure|TransientReplayUsesRetainedRuntime|ResumableTurnDelivery|ResumableFailureSettlement|RetainedRetryFailureNotification|TurnFailureTopicsPreserveTurnIdentity|FailedSessionOccurrenceFiresOnlyOnTransitionIntoFailed|ErrorTerminatedTurnDoesNotNotify|AttentionEventCopyIsShortStatusOnly)$' ./internal/backendapp ./internal/agent/runtime/dynamic ./internal/orchestrator ./internal/notifications/service ./internal/notifications/webpush)
 bash scripts/lint-go-changed \
   apps/backend/internal/backendapp/notification_webpush.go \
   apps/backend/internal/backendapp/notification_webpush_test.go \

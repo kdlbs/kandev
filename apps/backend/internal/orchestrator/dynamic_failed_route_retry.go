@@ -74,13 +74,14 @@ func (s *Service) profileFailedRouteAutoRetryLimit(ctx context.Context, session 
 func (s *Service) scheduleFailedRouteAutoRetryAfterFailure(
 	ctx context.Context,
 	sessionID, failedExecutionProfileID string,
+	failedTurnID string,
 	classified *routingerr.Error,
 ) {
 	if !midTurnProviderCapacityFailure(classified) {
 		return
 	}
 	s.scheduleFailedRouteAutoRetry(ctx, sessionID, dynamicruntime.FailedRouteFailure{
-		ExecutionProfileID: failedExecutionProfileID, Code: classified.Code,
+		ExecutionProfileID: failedExecutionProfileID, Code: classified.Code, TurnID: failedTurnID,
 	})
 }
 
@@ -166,7 +167,9 @@ func (s *Service) restoreFailedRouteAutoRetries(ctx context.Context) {
 	for _, state := range states {
 		if pending, scheduled := dynamicruntime.FailedRouteRetryPending(state); scheduled {
 			s.armFailedRouteAutoRetry(state.SessionID, pending)
+			continue
 		}
+		s.publishFailedRouteRetryTurnFailure(ctx, state.SessionID)
 	}
 }
 
@@ -198,13 +201,50 @@ func (s *Service) runFailedRouteAutoRetry(ctx context.Context, sessionID string,
 		}
 		s.logger.Info("automatic failed-route retry did not run; route left for manual recovery",
 			zap.String("session_id", sessionID), zap.Int64("route_generation", generation), zap.Error(err))
+		s.stopFailedRouteAutoRetry(ctx, sessionID, generation)
+		s.publishFailedRouteRetryTurnFailure(ctx, sessionID)
 		return
 	}
 	if result != nil {
 		s.logger.Info("automatic failed-route retry submitted",
 			zap.String("session_id", sessionID), zap.Int64("failed_route_generation", generation),
 			zap.Int64("route_generation", result.RouteGeneration), zap.String("route_state", result.State))
+		if failedRouteAutoRetryStatus(result.State) {
+			s.stopFailedRouteAutoRetry(ctx, sessionID, result.RouteGeneration)
+		}
 	}
+	s.publishFailedRouteRetryTurnFailure(ctx, sessionID)
+}
+
+func (s *Service) stopFailedRouteAutoRetry(ctx context.Context, sessionID string, generation int64) {
+	if s.profileExecutionResolver == nil {
+		return
+	}
+	if err := s.profileExecutionResolver.StopFailedRouteRetry(ctx, sessionID, generation); err != nil &&
+		!errors.Is(err, dynamicruntime.ErrStaleGeneration) && !errors.Is(err, dynamicruntime.ErrFailedRouteRetryDeclined) {
+		s.logger.Warn("failed to record stopped automatic failed-route retry",
+			zap.String("session_id", sessionID), zap.Int64("route_generation", generation), zap.Error(err))
+	}
+}
+
+func (s *Service) publishFailedRouteRetryTurnFailure(ctx context.Context, sessionID string) {
+	loader, ok := s.repo.(dynamicRouteStateLoader)
+	if !ok || sessionID == "" {
+		return
+	}
+	state, err := loader.LoadRouteState(ctx, sessionID)
+	if err != nil || state == nil {
+		return
+	}
+	turnID := dynamicruntime.FailedRouteRetryNotificationTurnID(*state)
+	if turnID == "" {
+		return
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil || session.State != models.TaskSessionStateWaitingForInput {
+		return
+	}
+	s.turnFailureNotification(session.TaskID, sessionID, turnID)(ctx)
 }
 
 // claimFailedRouteAutoRetry admits the retry under the route-action lock: the
