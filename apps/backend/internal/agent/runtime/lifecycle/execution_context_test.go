@@ -147,6 +147,56 @@ func TestContextResetKeepsAFinalJobStateFromTheReplacedSession(t *testing.T) {
 	require.Equal(t, []agentctl.AgentEvent{finished}, execution.finishContextReset("new-session"))
 }
 
+// A provider can report a final state again, for example when output arrives
+// after the exit. Only the newest report of each job is kept, in the position of
+// its first one.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestContextResetKeepsTheNewestFinalStateOfEachJob(t *testing.T) {
+	event := func(session string, kind streams.WorkloadKind, work, run string, state streams.RunState, output string) agentctl.AgentEvent {
+		return agentctl.AgentEvent{
+			Type: streams.EventTypeBackgroundWorkUpdated, SessionID: session,
+			BackgroundWork: &streams.WorkloadRunObservation{
+				Kind: kind, WorkID: work, RunID: run, State: state, Output: output, SourceCallID: "launch",
+			},
+		}
+	}
+	const oldSession, newSession = "old-session", "new-session"
+	shell, completed := streams.WorkloadKindShell, streams.RunStateCompleted
+	first := event(oldSession, shell, "job", "run-1", completed, "a")
+	newest := event(oldSession, shell, "job", "run-1", streams.RunStateFailed, "abc")
+	repeats := []agentctl.AgentEvent{event(oldSession, shell, "job", "run-1", completed, "ab"), newest}
+	otherJob := event(oldSession, shell, "other-job", "run-1", completed, "other")
+	otherRun := event(oldSession, shell, "job", "run-2", completed, "second run")
+	otherSession := event(newSession, shell, "job", "run-1", completed, "new session")
+	// Claude reports a subagent without a run ID.
+	subagent := event(oldSession, streams.WorkloadKindSubagent, "agent", "", completed, "")
+	monitor := event(oldSession, streams.WorkloadKindMonitor, "watch", "watch", streams.RunStateEnded, "")
+	retired := event(newSession, shell, "job", "run-1", streams.RunStateUnknown, "")
+	setup := agentctl.AgentEvent{Type: streams.EventTypeSessionModels, SessionID: newSession}
+
+	for name, test := range map[string]struct{ events, want []agentctl.AgentEvent }{
+		"repeats":             {append([]agentctl.AgentEvent{first}, repeats...), []agentctl.AgentEvent{newest}},
+		"two jobs":            {append([]agentctl.AgentEvent{first, otherJob}, repeats...), []agentctl.AgentEvent{newest, otherJob}},
+		"two runs of one job": {append([]agentctl.AgentEvent{first, otherRun}, repeats...), []agentctl.AgentEvent{newest, otherRun}},
+		"two sessions":        {[]agentctl.AgentEvent{first, otherSession, newest}, []agentctl.AgentEvent{newest, otherSession}},
+		"other kinds of work": {[]agentctl.AgentEvent{subagent, monitor, subagent}, []agentctl.AgentEvent{subagent, monitor}},
+		"unknown and setup events": {
+			[]agentctl.AgentEvent{retired, setup, first, retired, setup, newest, otherSession},
+			[]agentctl.AgentEvent{retired, setup, newest, retired, setup, otherSession},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			execution := &AgentExecution{}
+			require.NoError(t, execution.beginContextReset())
+			for _, buffered := range test.events {
+				require.True(t, execution.bufferOrDropContextResetEvent(buffered))
+			}
+			require.Equal(t, test.want, execution.finishContextReset(newSession))
+		})
+	}
+}
+
 func TestContextResetRetainsWatchRetirementsBeyondSetupBufferLimit(t *testing.T) {
 	execution := &AgentExecution{}
 	require.NoError(t, execution.beginContextReset())

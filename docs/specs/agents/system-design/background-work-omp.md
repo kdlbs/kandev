@@ -88,15 +88,21 @@ report while the agent still waits for an answer. This applies to every agent.
 
 ## Delivery
 
-The adapter reports each final state once, so no later gate may drop it. Two
+The OMP adapter reports each final state once, so no later gate may drop it. Two
 shared gates treat Background Work events separately, for every agent:
 
 - While a prompt is being cancelled, the orchestrator admits a stream event only
   from the same execution and prompt generation. A Background Work event needs
   only the same execution, because its generation is that of its launch prompt.
   The generation still determines the origin turn.
-- The context-reset fence drops events from the replaced session. It keeps a
-  final workload state and delivers it when the reset commits.
+- The context-reset fence drops events from the replaced session. It keeps the
+  final states of workloads and delivers them when the reset commits. This covers
+  every agent and every kind of work.
+
+Some providers can repeat a final state. ACP v2 does so when output arrives after
+the exit. The fence therefore keeps only the newest final state for each session,
+work ID, and run ID, in the position of the first one. The number of jobs limits
+these events. There is no fixed cap, because a cap could drop a result.
 
 Events from a previous execution or resume attempt are still rejected.
 

@@ -116,7 +116,8 @@ func (e *AgentExecution) finishContextReset(newSessionID string) []agentctl.Agen
 }
 
 // acceptedContextResetEvents keeps the replacement session's events and the
-// final state of the replaced session's work, which its provider reports once.
+// final state of the replaced session's work, which its provider may not report
+// again.
 func acceptedContextResetEvents(buffered []agentctl.AgentEvent, newSessionID string) []agentctl.AgentEvent {
 	accepted := make([]agentctl.AgentEvent, 0, len(buffered))
 	for _, event := range buffered {
@@ -192,13 +193,31 @@ func (e *AgentExecution) bufferOrDropContextResetEvent(event agentctl.AgentEvent
 	if !e.contextResetInFlight {
 		return false
 	}
-	if isContextResetRetiredWorkProjection(event) || isFinalWorkProjection(event) {
+	switch {
+	case isFinalWorkProjection(event):
+		e.bufferFinalWorkLocked(event)
+	case isContextResetRetiredWorkProjection(event):
 		e.contextResetEvents = append(e.contextResetEvents, event)
-	} else if isContextResetSetupEvent(event) && e.contextResetSetupEventCount < maxContextResetSetupEvents {
+	case isContextResetSetupEvent(event) && e.contextResetSetupEventCount < maxContextResetSetupEvents:
 		e.contextResetEvents = append(e.contextResetEvents, event)
 		e.contextResetSetupEventCount++
 	}
 	return true
+}
+
+// bufferFinalWorkLocked keeps one final state per job, so repeats cannot grow
+// the buffer. The newest report takes the place of the earlier one: moved behind
+// a later run of the same work, it could make the older run current again.
+func (e *AgentExecution) bufferFinalWorkLocked(event agentctl.AgentEvent) {
+	for i, buffered := range e.contextResetEvents {
+		if isFinalWorkProjection(buffered) && buffered.SessionID == event.SessionID &&
+			buffered.BackgroundWork.WorkID == event.BackgroundWork.WorkID &&
+			buffered.BackgroundWork.RunID == event.BackgroundWork.RunID {
+			e.contextResetEvents[i] = event
+			return
+		}
+	}
+	e.contextResetEvents = append(e.contextResetEvents, event)
 }
 
 func isContextResetRetiredWorkProjection(event agentctl.AgentEvent) bool {
