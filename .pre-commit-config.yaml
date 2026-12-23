@@ -24,6 +24,7 @@ repos:
         language: system
         files: ^docs/plans/
         pass_filenames: false
+        always_run: true
 
       - id: harness-lint
         name: Harness file lint

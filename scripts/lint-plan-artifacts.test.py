@@ -98,6 +98,36 @@ class PlanArtifacts(unittest.TestCase):
         self.git("add", "docs")
         self.assertEqual(self.git("ls-files"), str(PLANS / "results.json"))
 
+    # @covers AC-PLATFORM-PLAN-ARTIFACTS-001.2
+    def test_precommit_checks_symlink_and_submodule_snapshots(self):
+        folder = self.repo / PLANS
+        shutil.copy(ROOT / ".pre-commit-config.yaml", self.repo)
+        (self.repo / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts/lint-plan-artifacts.py", self.repo / "scripts")
+
+        (folder / "target.md").write_text("target")
+        (folder / "link.md").symlink_to("target.md")
+        self.git("add", "-f", "docs")
+        result = subprocess.run(
+            ["pre-commit", "run", "plan-artifacts", "--config", ".pre-commit-config.yaml"],
+            cwd=self.repo, env=self.env, text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("link.md", result.stdout + result.stderr)
+
+        self.git("rm", "-q", "-r", "--cached", "docs")
+        oid = subprocess.check_output(
+            ["git", "hash-object", "-w", "--stdin"], cwd=self.repo, env=self.env,
+            input=b"submodule fixture",
+        ).decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{oid},{PLANS}/module")
+        result = subprocess.run(
+            ["pre-commit", "run", "plan-artifacts", "--config", ".pre-commit-config.yaml"],
+            cwd=self.repo, env=self.env, text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("module", result.stdout + result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
