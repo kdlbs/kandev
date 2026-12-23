@@ -3,7 +3,6 @@
 
 
  Test Files  13 passed (13)
-      Tests  180 passed (180)
-   Start at  13:02:07
-   Duration  11.41s (transform 76.53s, setup 4.78s, import 7.82s, tests 5.07s, environment 3.37s)
-
+      Tests  213 passed (213)
+   Start at  14:29:11
+   Duration  10.02s (transform 124.57s, setup 4.93s, import 7.09s, tests 2.73s, environment 3.16s)

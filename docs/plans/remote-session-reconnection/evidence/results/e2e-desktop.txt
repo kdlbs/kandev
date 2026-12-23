@@ -4,11 +4,13 @@
 
 [36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
 [36m[e2e][0m preparing PR asset directory
-[36m[e2e][0m previous captures preserved in /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web/.pr-assets-history/run.WXrMDpvd/assets
+[36m[e2e][0m previous captures preserved in /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web/.pr-assets-history/run.oEmZ6yKs/assets
 [36m[e2e][0m building backend (host)
+github.com/kandev/kandev/internal/maintenance
 github.com/kandev/kandev/internal/backendapp
 github.com/kandev/kandev/internal/launcher
 github.com/kandev/kandev/cmd/kandev
+github.com/kandev/kandev/cmd/acpdbg
 [36m[e2e][0m building Vite web assets (with the pseudo QA locale)
 
 > @kandev/web@0.1.0 build:e2e /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
@@ -32,177 +34,74 @@ vite v8.0.16 building client environment for production...
 
  WARN  advancedChunks option is deprecated, please use codeSplitting instead.
 
-[2Ktransforming...
-[2m[1.25ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.min.css
-[2m[1.22ms][22m  [2m ↳ [22mQuick bail check
+[2K
+transforming...
+[2m[2.34ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/katex@0.16.47/node_modules/katex/dist/katex.min.css
+[2m[2.30ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.13ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/@xterm+xterm@6.0.0/node_modules/@xterm/xterm/css/xterm.css
-[2m[0.10ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[3476.95ms][22m [@tailwindcss/postcss] app/globals.css
+[2m[4213.44ms][22m [@tailwindcss/postcss] app/globals.css
 [2m[   0.11ms][22m  [2m ↳ [22mQuick bail check
-[2m[  69.73ms][22m  [2m ↳ [22mSetup compiler
-[2m[   7.93ms][22m    [2m ↳ [22mPostCSS AST -> Tailwind CSS AST
-[2m[  61.70ms][22m    [2m ↳ [22mCreate compiler
-[2m[   0.24ms][22m  [2m ↳ [22mRegister full rebuild paths
-[2m[   2.18ms][22m  [2m ↳ [22mSetup scanner
-[2m[1922.00ms][22m  [2m ↳ [22mScan for candidates
-[2m[ 884.13ms][22m  [2m ↳ [22mRegister dependency messages
-[2m[ 433.64ms][22m  [2m ↳ [22mBuild utilities
-[2m[ 142.96ms][22m  [2m ↳ [22mOptimization
-[2m[  13.93ms][22m    [2m ↳ [22mAST -> CSS
-[2m[  91.83ms][22m    [2m ↳ [22mLightning CSS
-[2m[  37.13ms][22m    [2m ↳ [22mCSS -> PostCSS AST
-[2m[  20.87ms][22m  [2m ↳ [22mUpdate PostCSS AST
+[2m[ 105.21ms][22m  [2m ↳ [22mSetup compiler
+[2m[  18.27ms][22m    [2m ↳ [22mPostCSS AST -> Tailwind CSS AST
+[2m[  86.87ms][22m    [2m ↳ [22mCreate compiler
+[2m[  11.01ms][22m  [2m ↳ [22mRegister full rebuild paths
+[2m[   1.25ms][22m  [2m ↳ [22mSetup scanner
+[2m[2614.06ms][22m  [2m ↳ [22mScan for candidates
+[2m[ 795.31ms][22m  [2m ↳ [22mRegister dependency messages
+[2m[ 523.91ms][22m  [2m ↳ [22mBuild utilities
+[2m[ 142.48ms][22m  [2m ↳ [22mOptimization
+[2m[   3.47ms][22m    [2m ↳ [22mAST -> CSS
+[2m[ 110.51ms][22m    [2m ↳ [22mLightning CSS
+[2m[  28.46ms][22m    [2m ↳ [22mCSS -> PostCSS AST
+[2m[  19.32ms][22m  [2m ↳ [22mUpdate PostCSS AST
 
 
-[2m[0.03ms][22m [@tailwindcss/postcss] components/task-create-dialog-mobile-sources.css
-[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.15ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/@xyflow+react@12.12.0_@types+react-dom@19.2.3_@types+react@19.2.8__@types+react@19.2.8_immer@_mvccg52mat6ksax5p35z2h5wp4/node_modules/@xyflow/react/dist/style.css
-[2m[0.14ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] components/task/chat/composer-disclosure.css
+[2m[0.03ms][22m [@tailwindcss/postcss] components/task/chat/composer-disclosure.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] components/task/chat/phone-composer-context.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/anchorSelect/browser/anchorSelect.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/aria/aria.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/bracketMatching/browser/bracketMatching.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/codeEditor/editor.css
-[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/@xterm+xterm@6.0.0/node_modules/@xterm/xterm/css/xterm.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css
+[2m[0.02ms][22m [@tailwindcss/postcss] components/task-create-dialog-mobile-sources.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.06ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/@xyflow+react@12.12.0_@types+react-dom@19.2.3_@types+react@19.2.8__@types+react@19.2.8_immer@_mvccg52mat6ksax5p35z2h5wp4/node_modules/@xyflow/react/dist/style.css
+[2m[0.06ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] components/task/chat/phone-composer-context.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/hover/browser/hover.css
+[2m[0.04ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/codeEditor/editor.css
+[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.05ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/colorPicker/browser/colorPicker.css
+[2m[0.04ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.04ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/message/browser/messageController.css
 [2m[0.03ms][22m  [2m ↳ [22mQuick bail check
 
 
 [2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineProgress/browser/inlineProgressWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/codelens/browser/codelensWidget.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/dnd/browser/dnd.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inPlaceReplace/browser/inPlaceReplace.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/linkedEditing/browser/linkedEditing.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/folding.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/codeAction/browser/lightBulbWidget.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.09ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.css
-[2m[0.08ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/links/browser/links.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/inspectTokens/inspectTokens.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inPlaceReplace/browser/inPlaceReplace.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/placeholderText/browser/placeholderText.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/codelens/browser/codelensWidget.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/peekView/browser/media/peekViewWidget.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/glyphMargin/glyphMargin.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/floatingMenu/browser/floatingMenu.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.12ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/diffEditor/style.css
-[2m[0.12ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/message/browser/messageController.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/actionWidget/browser/actionWidget.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/gotoError/browser/media/gotoErrorWidget.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/find/browser/findOptionsWidget.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/indentGuides/indentGuides.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/margin/margin.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/selections/selections.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/overlayWidgets/overlayWidgets.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/viewCursors/viewCursors.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/bracketMatching/browser/bracketMatching.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
@@ -210,71 +109,155 @@ vite v8.0.16 building client environment for production...
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/marginDecorations/marginDecorations.css
+[2m[0.07ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/diffEditor/style.css
+[2m[0.07ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/rename/browser/renameWidget.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/hover/browser/hover.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/anchorSelect/browser/anchorSelect.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/scrollDecoration/scrollDecoration.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/lineNumbers/lineNumbers.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/selectBox/selectBox.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/standalone-tokens.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/middleScroll/browser/middleScroll.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/colorPicker/browser/colorPicker.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/decorations/decorations.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/parameterHints/browser/parameterHints.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/wordHighlighter/browser/highlightDecorations.css
+[2m[0.07ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/selectBox/selectBoxCustom.css
+[2m[0.06ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/diffEditor/components/accessibleDiffViewer.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/dropOrPasteInto/browser/postEditWidget.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/rulers/rulers.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/parameterHints/browser/parameterHints.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
 [2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/blockDecorations/blockDecorations.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/gpuMark/gpuMark.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/rename/browser/renameWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/dnd/browser/dnd.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/whitespace/whitespace.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/folding.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.36ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/linesDecorations/linesDecorations.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/symbolIcons/browser/symbolIcons.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/codeAction/browser/lightBulbWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/glyphMargin/glyphMargin.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/lineNumbers/lineNumbers.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/placeholderText/browser/placeholderText.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/gotoError/browser/media/gotoErrorWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/indentGuides/indentGuides.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/decorations/decorations.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.04ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/hover/hoverWidget.css
+[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/dropOrPasteInto/browser/postEditWidget.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/peekView/browser/media/peekViewWidget.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/find/browser/findOptionsWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/linkedEditing/browser/linkedEditing.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.05ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/find/browser/findWidget.css
+[2m[0.04ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/links/browser/links.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/floatingMenu/browser/floatingMenu.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/margin/margin.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/marginDecorations/marginDecorations.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/linesDecorations/linesDecorations.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.05ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/aria/aria.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/overlayWidgets/overlayWidgets.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
@@ -282,63 +265,23 @@ vite v8.0.16 building client environment for production...
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/find/browser/findWidget.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/rulers/rulers.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/symbolIcons/browser/symbolIcons.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/suggest/browser/media/suggest.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/controller/editContext/textArea/textAreaEditContext.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/zoneWidget/browser/zoneWidget.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+[2m[0.06ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/viewLines/viewLines.css
+[2m[0.05ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/viewLines/viewLines.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+[2m[0.10ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/scrollbar/media/scrollbars.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/gpu/css/media/decorationCssRuleExtractor.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/diffEditor/components/accessibleDiffViewer.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/unicodeHighlighter/browser/bannerController.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/controller/editContext/native/nativeEditContext.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/controller/editContext/textArea/textAreaEditContext.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/snippet/browser/snippetSession.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/selectBox/selectBox.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/actions/browser/menuEntryActionViewItem.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/mouseCursor/mouseCursor.css
-[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/hover/hoverWidget.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/scrollDecoration/scrollDecoration.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
@@ -346,83 +289,59 @@ vite v8.0.16 building client environment for production...
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/sash/sash.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/selections/selections.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/stickyScroll/browser/stickyScroll.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/actionWidget/browser/actionWidget.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/table/table.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/severityIcon/media/severityIcon.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/splitview/splitview.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/scrollbar/media/scrollbars.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/keybindingLabel/keybindingLabel.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.12ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.css
-[2m[0.11ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.04ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/splitview/splitview.css
-[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/inputbox/inputBox.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/findinput/findInput.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/table/table.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/contextview/contextview.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/whitespace/whitespace.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
 [2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/toolbar/toolbar.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/button/button.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/viewCursors/viewCursors.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.10ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/quickinput/browser/media/quickInput.css
-[2m[0.10ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/toggle/toggle.css
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/zoneWidget/browser/zoneWidget.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/list/list.css
-[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/quickInput/standaloneQuickInput.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/tree/media/tree.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/dnd/dnd.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/severityIcon/media/severityIcon.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/markdownRenderer/browser/renderedMarkdown.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/controller/editContext/native/nativeEditContext.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/gpu/css/media/decorationCssRuleExtractor.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/button/button.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/wordHighlighter/browser/highlightDecorations.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/snippet/browser/snippetSession.css
 [2m[0.00ms][22m  [2m ↳ [22mQuick bail check
 
 
@@ -430,42 +349,126 @@ vite v8.0.16 building client environment for production...
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/countBadge/countBadge.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/middleScroll/browser/middleScroll.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.00ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/countBadge/countBadge.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/tree/media/tree.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/progressbar/progressbar.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/hintsWidget/inlineCompletionsHintsWidget.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/selectBox/selectBoxCustom.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/unicodeHighlighter/browser/bannerController.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/view.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/mouseCursor/mouseCursor.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/toggle/toggle.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/stickyScroll/browser/stickyScroll.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/sash/sash.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/markdownRenderer/browser/renderedMarkdown.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/actions/browser/menuEntryActionViewItem.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.03ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/suggest/browser/media/suggest.css
 [2m[0.02ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/opener/browser/link.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
-
-
-[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/hover/browser/hover.css
-[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
 [2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/widget/multiDiffEditor/style.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/keybindingLabel/keybindingLabel.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/findinput/findInput.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/standalone-tokens.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/inputbox/inputBox.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/opener/browser/link.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/inspectTokens/inspectTokens.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/list/list.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/browser/viewParts/gpuMark/gpuMark.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
 [2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/dropdown/dropdown.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
 
-[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.css
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/iPadShowKeyboard/iPadShowKeyboard.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.02ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/hover/browser/hover.css
+[2m[0.02ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/view.css
 [2m[0.01ms][22m  [2m ↳ [22mQuick bail check
 
-✓ 17642 modules transformed.
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/editor/standalone/browser/quickInput/standaloneQuickInput.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/contextview/contextview.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.04ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/platform/quickinput/browser/media/quickInput.css
+[2m[0.03ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/progressbar/progressbar.css
+[2m[0.01ms][22m  [2m ↳ [22mQuick bail check
+
+
+[2m[0.01ms][22m [@tailwindcss/postcss] ../node_modules/.pnpm/monaco-editor@0.55.1/node_modules/monaco-editor/esm/vs/base/browser/ui/dnd/dnd.css
+[2m[0.00ms][22m  [2m ↳ [22mQuick bail check
+
+✓ 17643 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/assets/diff.worker-CVMPlBrw.js                                 1.59 kB
@@ -488,7 +491,7 @@ dist/assets/KaTeX_Script-Regular-D5yQViql.woff                     10.58 kB
 dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2                   11.31 kB
 dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2                      11.34 kB
 dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf                       11.50 kB
-dist/index.html                                                    11.64 kB │ gzip:     2.73 kB
+dist/index.html                                                    11.64 kB │ gzip:     2.72 kB
 dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2                  12.02 kB
 dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2                    12.21 kB
 dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf                       12.22 kB
@@ -546,7 +549,7 @@ dist/assets/editor-Br_kD0ds.css                                   145.98 kB │ 
 dist/assets/index-CSKnSjNA.css                                    550.20 kB │ gzip:    82.51 kB
 dist/assets/array-BifhSqXX.js                                       0.10 kB │ gzip:     0.11 kB
 dist/assets/channel-DUvg85hW.js                                     0.11 kB │ gzip:     0.12 kB
-dist/assets/dockview-theme-DdaGolN0.js                              0.11 kB │ gzip:     0.12 kB
+dist/assets/dockview-theme-Bc7kIGBA.js                              0.11 kB │ gzip:     0.12 kB
 dist/assets/pie-RZYD4A2V-CjMHeN_l.js                                0.12 kB │ gzip:     0.13 kB
 dist/assets/info-DKCQHKI2-_QY3CJxa.js                               0.12 kB │ gzip:     0.13 kB
 dist/assets/radar-I7S5WNFK-BLMbO1kY.js                              0.12 kB │ gzip:     0.13 kB
@@ -901,7 +904,7 @@ dist/assets/apache-U0d_L8uA.js                                     12.44 kB │ 
 dist/assets/vesper-D5bVUKB1.js                                     12.68 kB │ gzip:     1.98 kB
 dist/assets/bat-Bo4NYOV-.js                                        12.88 kB │ gzip:     3.22 kB
 dist/assets/fish-BJitypiv.js                                       13.03 kB │ gzip:     1.73 kB
-dist/assets/office-dockview-layout-Bw4VxFZp.js                     13.05 kB │ gzip:     5.00 kB
+dist/assets/office-dockview-layout-fEAKFl6G.js                     13.05 kB │ gzip:     5.00 kB
 dist/assets/v-DETTlOr0.js                                          13.20 kB │ gzip:     2.73 kB
 dist/assets/new-task-dialog-WYxn8r-M.js                            13.41 kB │ gzip:     4.28 kB
 dist/assets/vitesse-light-VbXTXTou.js                              13.61 kB │ gzip:     3.03 kB
@@ -965,12 +968,12 @@ dist/assets/powershell-DshXNtvi.js                                 20.14 kB │ 
 dist/assets/kanban-definition-27J2QSJJ-BNpNAkqG.js                 20.30 kB │ gzip:     7.16 kB
 dist/assets/viml-DvXPmvsu.js                                       20.35 kB │ gzip:     6.73 kB
 dist/assets/nushell-BRQfS1u5.js                                    20.39 kB │ gzip:     5.18 kB
-dist/assets/author-exclusion-warning-list-DdiQx8TB.js              20.64 kB │ gzip:     6.43 kB
+dist/assets/author-exclusion-warning-list-BkYUcA5e.js              20.64 kB │ gzip:     6.43 kB
 dist/assets/snazzy-light-4G7pJPwS.js                               20.77 kB │ gzip:     3.80 kB
 dist/assets/twig-D33xkVS0.js                                       20.90 kB │ gzip:     3.66 kB
 dist/assets/dracula-BHWKrbxM.js                                    21.06 kB │ gzip:     3.99 kB
 dist/assets/dracula-soft-5eyTD99u.js                               21.07 kB │ gzip:     4.02 kB
-dist/assets/coordinator-route-content-BbR8DQDf.js                  21.35 kB │ gzip:     6.85 kB
+dist/assets/coordinator-route-content-Zi1bGz4n.js                  21.35 kB │ gzip:     6.85 kB
 dist/assets/wit-DdvCle-K.js                                        21.46 kB │ gzip:     2.87 kB
 dist/assets/rose-pine-BthvhNj6.js                                  21.74 kB │ gzip:     3.86 kB
 dist/assets/rose-pine-moon-hon4tzzS.js                             21.75 kB │ gzip:     3.87 kB
@@ -987,7 +990,7 @@ dist/assets/gruvbox-dark-medium-BPjhmG05.js                        22.63 kB │ 
 dist/assets/gruvbox-light-medium-BAWPOn9u.js                       22.63 kB │ gzip:     4.16 kB
 dist/assets/sankeyDiagram-W5VNT64P-Bqhy_FCv.js                     22.84 kB │ gzip:     8.27 kB
 dist/assets/journeyDiagram-NVQOT4AX-DNUcGv3h.js                    23.23 kB │ gzip:     8.19 kB
-dist/assets/needs-you-page-client-BFPTqLyh.js                      23.37 kB │ gzip:     7.55 kB
+dist/assets/needs-you-page-client-B9ATC14T.js                      23.37 kB │ gzip:     7.55 kB
 dist/assets/sql-DVgP7kNR.js                                        23.47 kB │ gzip:     7.49 kB
 dist/assets/cadence-CQ2zXKGN.js                                    23.66 kB │ gzip:     3.65 kB
 dist/assets/mindmap-definition-FAOFIHXS-D9wKDdVn.js                23.73 kB │ gzip:     8.12 kB
@@ -1026,7 +1029,7 @@ dist/assets/pierre-light-DN22GkGi.js                               29.34 kB │ 
 dist/assets/crystal-CnoV_bOm.js                                    29.41 kB │ gzip:     4.44 kB
 dist/assets/mermaid-Bk4SNUv9.js                                    29.50 kB │ gzip:     3.64 kB
 dist/assets/applescript-CCn79oCD.js                                29.56 kB │ gzip:     5.94 kB
-dist/assets/queue-page-client-DQJFfNy9.js                          30.02 kB │ gzip:     8.77 kB
+dist/assets/queue-page-client-jLVIlWof.js                          30.02 kB │ gzip:     8.77 kB
 dist/assets/timeline-definition-Z64GVDOM-BMuR9wmO.js               30.46 kB │ gzip:     9.97 kB
 dist/assets/chunk-NSK5VX7P-ltBo8977.js                             30.93 kB │ gzip:     8.54 kB
 dist/assets/julia-CNItCTbb.js                                      30.99 kB │ gzip:     4.30 kB
@@ -1039,21 +1042,21 @@ dist/assets/one-dark-pro-CLwyXe_n.js                               33.78 kB │ 
 dist/assets/bsl-BkkzgIyY.js                                        33.86 kB │ gzip:     8.34 kB
 dist/assets/chunk-7Z6QIM7H-Cnss0LgO.js                             33.98 kB │ gzip:     7.27 kB
 dist/assets/persistent-motion-visibility-kybukS3E.js               34.86 kB │ gzip:    10.63 kB
-dist/assets/needs-you-inbox-page-client-M1kQSvFP.js                34.95 kB │ gzip:     8.94 kB
+dist/assets/needs-you-inbox-page-client-Dg8abePQ.js                34.95 kB │ gzip:     8.94 kB
 dist/assets/haxe-OTjmBuCE.js                                       35.15 kB │ gzip:     5.90 kB
 dist/assets/use-compatible-agent-profiles-D3z1YEXv.js              35.19 kB │ gzip:    11.08 kB
 dist/assets/nginx-Bhc82uuv.js                                      35.35 kB │ gzip:     4.45 kB
 dist/assets/houston-CsvMBhTu.js                                    35.41 kB │ gzip:     5.76 kB
 dist/assets/mermaid.core-BIdTxdeC.js                               35.60 kB │ gzip:    11.94 kB
 dist/assets/tokyo-night-oM2G3aXe.js                                35.66 kB │ gzip:     6.22 kB
-dist/assets/integrated-control-page-BzsTBflS.js                    35.81 kB │ gzip:     9.01 kB
+dist/assets/integrated-control-page-CrrynY6k.js                    35.81 kB │ gzip:     9.01 kB
 dist/assets/erlang-Cphh6RMH.js                                     37.47 kB │ gzip:     4.36 kB
 dist/assets/chunk-5RXB4S5H-CVKUmOL8.js                             37.79 kB │ gzip:    12.31 kB
 dist/assets/cobol-By99cTah.js                                      39.09 kB │ gzip:    10.89 kB
 dist/assets/xychartDiagram-ELKLHX3M-BZjSSa1M.js                    40.36 kB │ gzip:    11.23 kB
 dist/assets/asm-Cmm7eHzH.js                                        40.71 kB │ gzip:     8.16 kB
 dist/assets/vennDiagram-T6HMQDX7-DhPHG22f.js                       41.21 kB │ gzip:    15.11 kB
-dist/assets/vcs-dialogs-MUbp_vvD.js                                41.44 kB │ gzip:    12.80 kB
+dist/assets/vcs-dialogs-B8BtT6K7.js                                41.44 kB │ gzip:    12.80 kB
 dist/assets/haskell-D8IpX4py.js                                    41.48 kB │ gzip:     6.41 kB
 dist/assets/shellscript-DwcUjJBL.js                                41.54 kB │ gzip:     6.13 kB
 dist/assets/chunk-ZIRB5QZD-H-kepumB.js                             41.86 kB │ gzip:    14.23 kB
@@ -1061,7 +1064,7 @@ dist/assets/perl-BV7QKbRD.js                                       43.14 kB │ 
 dist/assets/d-qD-0Kul2.js                                          43.78 kB │ gzip:     8.43 kB
 dist/assets/api-HGAg2YTQ.js                                        44.04 kB │ gzip:    10.81 kB
 dist/assets/change-workflow-dialog-BGdHtY_1.js                     44.29 kB │ gzip:    12.64 kB
-dist/assets/dockview-desktop-layout-CvZFq3Um.js                    45.32 kB │ gzip:    14.46 kB
+dist/assets/dockview-desktop-layout-8NleXEhV.js                    45.32 kB │ gzip:    14.46 kB
 dist/assets/lsp-client-manager-Dj0UVbzj.js                         45.37 kB │ gzip:    12.92 kB
 dist/assets/button-group-DQajNLj7.js                               45.74 kB │ gzip:    13.62 kB
 dist/assets/ruby-Bnojdwxv.js                                       45.79 kB │ gzip:     5.56 kB
@@ -1099,13 +1102,13 @@ dist/assets/c-Wt1voDr2.js                                          72.17 kB │ 
 dist/assets/latex-BvIqy-ad.js                                      72.57 kB │ gzip:     6.65 kB
 dist/assets/blockDiagram-VBNYF7ZC-CPtYK0fh.js                      72.80 kB │ gzip:    20.60 kB
 dist/assets/vyper-CgoNMtux.js                                      74.64 kB │ gzip:    10.69 kB
-dist/assets/use-resync-git-status-on-tab-activate-pMnHsWm4.js      77.32 kB │ gzip:    22.38 kB
+dist/assets/use-resync-git-status-on-tab-activate-DN3qsBh6.js      77.32 kB │ gzip:    22.38 kB
 dist/assets/hack-WqWnv1tE.js                                       80.18 kB │ gzip:    26.27 kB
 dist/assets/cose-bilkent-JH36ORCC-BcP4lGyG.js                      81.48 kB │ gzip:    21.60 kB
 dist/assets/swift-C5OpMdXo.js                                      86.60 kB │ gzip:    14.66 kB
 dist/assets/fortran-free-form-CYNrtFtB.js                          88.96 kB │ gzip:    11.18 kB
 dist/assets/csharp-Ct8U2NOr.js                                     89.68 kB │ gzip:    10.64 kB
-dist/assets/threads-page-client-Co3Goy_U.js                        92.00 kB │ gzip:    25.40 kB
+dist/assets/threads-page-client-CxV5osgF.js                        92.00 kB │ gzip:    25.40 kB
 dist/assets/racket-DcIDlBhZ.js                                     92.38 kB │ gzip:    15.07 kB
 dist/assets/monaco-loader-Dp39ISrF.js                              97.14 kB │ gzip:    22.91 kB
 dist/assets/less-DVTAwKKz.js                                       97.62 kB │ gzip:    14.84 kB
@@ -1138,19 +1141,19 @@ dist/assets/task-create-dialog-selectors-DmQERijq.js              248.14 kB │ 
 dist/assets/katex-DgH3ZiWc.js                                     259.24 kB │ gzip:    77.48 kB
 dist/assets/wolfram-DLL8P-h_.js                                   262.38 kB │ gzip:    77.63 kB
 dist/assets/use-late-clarification-message-GXoI0EUO.js            263.17 kB │ gzip:    77.78 kB
-dist/assets/app-nav-sheet-D181-T0C.js                             276.86 kB │ gzip:    73.40 kB
+dist/assets/app-nav-sheet-Z7bHe7LK.js                             276.86 kB │ gzip:    73.40 kB
 dist/assets/table-resize-DVtLVZT9.js                              337.37 kB │ gzip:   106.02 kB
 dist/assets/pty-terminal-view-D5d73gz2.js                         357.14 kB │ gzip:    92.50 kB
 dist/assets/cytoscape.esm-h6BdjjI9.js                             435.41 kB │ gzip:   137.93 kB
 dist/assets/app-theme-Dcz9ghqz.js                                 442.39 kB │ gzip:   113.99 kB
-dist/assets/office-routes-Dkf2UA3J.js                             531.86 kB │ gzip:   132.11 kB
+dist/assets/office-routes-Cd_xf42g.js                             531.86 kB │ gzip:   132.11 kB
 dist/assets/wasm-BnjxR4X6.js                                      622.32 kB │ gzip:   232.09 kB
 dist/assets/cpp-CSisbjOA.js                                       626.13 kB │ gzip:    48.09 kB
 dist/assets/chunk-KEIR6QF5-DNzq6p3w.js                            662.65 kB │ gzip:   143.23 kB
 dist/assets/task-pending-input-BggjyJ0q.js                        678.28 kB │ gzip:   182.02 kB
 dist/assets/emacs-lisp-C9PiwqqW.js                                779.84 kB │ gzip:   197.53 kB
 dist/assets/i18n-_mlSZbkO.js                                    1,013.04 kB │ gzip:   281.31 kB
-dist/assets/route-panel-mouse-down-E4uIxvPL.js                  1,057.73 kB │ gzip:   292.63 kB
+dist/assets/route-panel-mouse-down-B5LcR-i5.js                  1,057.83 kB │ gzip:   292.66 kB
 dist/assets/use-pending-comments-BbuDSaS9.js                    1,406.99 kB │ gzip:   392.81 kB
 dist/assets/i18n-zh-cn-BWxie35Q.js                              1,453.08 kB │ gzip:   451.92 kB
 dist/assets/markdown-components-BwFUpPWO.js                     1,461.91 kB │ gzip:   497.02 kB
@@ -1162,28 +1165,28 @@ dist/assets/i18n-fr-D49Glu3v.js                                 1,723.59 kB │ 
 dist/assets/i18n-ja-DUnd5x2T.js                                 1,731.59 kB │ gzip:   476.22 kB
 dist/assets/i18n-pseudo-UVuxwnM6.js                             1,885.25 kB │ gzip:   479.93 kB
 dist/assets/editor.api2-C7skgoRB.js                             3,626.87 kB │ gzip:   926.78 kB
-dist/assets/settings-routes-LV84K_uv.js                         3,808.55 kB │ gzip:   668.65 kB
-dist/assets/index-Bx8cV9KN.js                                   4,473.84 kB │ gzip: 1,177.37 kB
+dist/assets/settings-routes-jiFWLOZf.js                         3,808.55 kB │ gzip:   669.93 kB
+dist/assets/index-DKjYdVL1.js                                   4,474.38 kB │ gzip: 1,177.52 kB
 
 [33m[INEFFECTIVE_DYNAMIC_IMPORT] [0mcomponents/task/mobile/session-task-switcher-sheet.tsx is dynamically imported by components/navigation/mobile-task-navigation-provider.tsx, components/navigation/use-task-view-navigation.tsx, components/task/mobile/responsive-task-picker.tsx but also statically imported by app/tasks/mobile-tasks-page-client.tsx, components/task/mobile/index.ts, dynamic import will not move module into another chunk.
 
-[plugin builtin:vite-reporter] 
+[plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
 [33m[INEFFECTIVE_DYNAMIC_IMPORT] [0mcomponents/integrations/change-request-detail.tsx is dynamically imported by lib/plugins/host-api.ts but also statically imported by components/github/pr-detail-panel.tsx, dynamic import will not move module into another chunk.
 
-✓ built in 14.24s
+✓ built in 15.48s
 [36m[e2e][0m building and packaging e2e fixture plugin
 
 Running 2 tests using 1 worker
 
-(node:2588218) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:3236264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-To file:///tmp/kandev-e2e-0-l0aVDj/repos/e2e-remote.git
+To file:///tmp/kandev-e2e-0-uGl1Nv/repos/e2e-remote.git
  * [new branch]      main -> main
-  ✓  1 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:5:5 › confirms restore and restarts without a WebSocket notification (4.6s)
-  ✓  2 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:9:5 › remote continuity restart recovers live and stopped sessions from the same database (19.4s)
+  ✓  1 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:5:5 › confirms restore and restarts without a WebSocket notification (2.8s)
+  ✓  2 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:9:5 › remote continuity restart recovers live and stopped sessions from the same database (14.4s)
 
-  2 passed (29.0s)
+  2 passed (20.0s)

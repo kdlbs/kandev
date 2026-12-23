@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -199,30 +200,148 @@ func (r *Repository) settledRemoteHistoricalCursorTx(
 	return projected == received && projected == request.StreamHighWater, nil
 }
 
+// FilterResolvedHistoricalAgentDeliverySubmissions removes older
+// interrupted_unknown rows that carry one exact explicit resume resolution
+// before the session's pinned settled prompt. Every other submission stays in
+// the active recovery set so unresolved, ambiguous, newer or unrelated
+// evidence continues to block attachment.
+func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
+	ctx context.Context,
+	sessionID string,
+	submissions []*models.AgentDeliverySubmission,
+) ([]*models.AgentDeliverySubmission, error) {
+	if sessionID == "" || len(submissions) == 0 {
+		return submissions, nil
+	}
+	tx, err := r.ro.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var metadata sql.NullString
+	err = tx.GetContext(ctx, &metadata, r.db.Rebind(`
+		SELECT metadata FROM task_sessions WHERE id = ?`), sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return submissions, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	decoded, err := decodeAgentDeliveryMetadata(metadata)
+	if err != nil {
+		return nil, err
+	}
+	recovery, exists, err := agentDeliveryRecoveryFromMetadata(decoded)
+	if err != nil {
+		return nil, err
+	}
+	if !exists || recovery.Phase != models.AgentDeliveryRecoverySettled ||
+		recovery.SessionID != sessionID || recovery.SubmissionID == "" {
+		return submissions, nil
+	}
+	var pinnedSessionID, pinnedIncarnationID string
+	var pinnedGeneration int64
+	var pinnedState models.DeliverySubmissionState
+	var pinnedCreatedAt time.Time
+	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT session_id, incarnation_id, harness_generation, state, created_at
+		FROM agent_delivery_submissions WHERE id = ?`), recovery.SubmissionID).Scan(
+		&pinnedSessionID, &pinnedIncarnationID, &pinnedGeneration, &pinnedState, &pinnedCreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return submissions, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if pinnedSessionID != recovery.SessionID || pinnedIncarnationID != recovery.IncarnationID ||
+		pinnedGeneration != recovery.HarnessGeneration || !isTerminalAgentDeliverySubmission(pinnedState) ||
+		pinnedCreatedAt.IsZero() {
+		return submissions, nil
+	}
+	filtered := make([]*models.AgentDeliverySubmission, 0, len(submissions))
+	for _, submission := range submissions {
+		if submission == nil || submission.State != models.DeliverySubmissionInterruptedUnknown ||
+			submission.CreatedAt.IsZero() || !submission.CreatedAt.Before(pinnedCreatedAt) {
+			filtered = append(filtered, submission)
+			continue
+		}
+		resolved, err := r.settledHistoricalInterruptedSubmissionResolvedTx(
+			ctx, tx,
+			models.RemoteSettledOwnerRequest{SessionID: submission.SessionID, IncarnationID: submission.IncarnationID},
+			settledHistoricalSubmissionRow{
+				ID: submission.ID, State: submission.State,
+				HarnessGeneration: submission.HarnessGeneration, CreatedAt: submission.CreatedAt,
+			},
+			pinnedCreatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if !resolved {
+			filtered = append(filtered, submission)
+		}
+	}
+	return filtered, nil
+}
+
+type settledHistoricalSubmissionRow struct {
+	ID                string                         `db:"id"`
+	State             models.DeliverySubmissionState `db:"state"`
+	HarnessGeneration int64                          `db:"harness_generation"`
+	CreatedAt         time.Time                      `db:"created_at"`
+}
+
+type settledHistoricalBlockRow struct {
+	State             string       `db:"state"`
+	AuthorizedAction  string       `db:"authorized_action"`
+	ConsumerReference string       `db:"consumer_reference"`
+	ResolvedAt        sql.NullTime `db:"resolved_at"`
+}
+
 func (r *Repository) settledRemoteHistoricalNoOtherWorkTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	request models.RemoteSettledOwnerRequest,
 ) (bool, error) {
-	var unresolved int
-	if err := tx.GetContext(ctx, &unresolved, r.db.Rebind(`
-		SELECT COUNT(*) FROM agent_delivery_submissions
+	var pinnedCreatedAt time.Time
+	if err := tx.GetContext(ctx, &pinnedCreatedAt, r.db.Rebind(`
+		SELECT created_at FROM agent_delivery_submissions
+		WHERE id = ? AND session_id = ? AND incarnation_id = ?`),
+		request.SubmissionID, request.SessionID, request.IncarnationID); err != nil {
+		return false, err
+	}
+	var submissions []settledHistoricalSubmissionRow
+	if err := tx.SelectContext(ctx, &submissions, r.db.Rebind(`
+		SELECT id, state, harness_generation, created_at
+		FROM agent_delivery_submissions
 		WHERE session_id = ? AND incarnation_id = ? AND harness_generation <= ?
-		  AND id <> ? AND state IN (?, ?, ?, ?)`),
+		  AND id <> ?`),
 		request.SessionID, request.IncarnationID, request.HarnessGeneration,
 		request.SubmissionID,
-		models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted,
-		models.DeliverySubmissionDispatching, models.DeliverySubmissionInterruptedUnknown,
 	); err != nil {
 		return false, err
 	}
-	if unresolved > 0 {
-		return false, nil
+	for _, submission := range submissions {
+		switch submission.State {
+		case models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted,
+			models.DeliverySubmissionDispatching:
+			return false, nil
+		case models.DeliverySubmissionInterruptedUnknown:
+			if !submission.CreatedAt.Before(pinnedCreatedAt) {
+				return false, nil
+			}
+			resolved, err := r.settledHistoricalInterruptedSubmissionResolvedTx(
+				ctx, tx, request, submission, pinnedCreatedAt,
+			)
+			if err != nil || !resolved {
+				return false, err
+			}
+		}
 	}
 	var blocks int
 	if err := tx.GetContext(ctx, &blocks, r.db.Rebind(`
 		SELECT COUNT(*) FROM session_recovery_blocks
-		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
+		WHERE session_id = ? AND incarnation_id = ? AND expected_generation <= ?
 		  AND state = ?`),
 		request.SessionID, request.IncarnationID, request.HarnessGeneration,
 		models.RecoveryBlockOpen,
@@ -230,6 +349,46 @@ func (r *Repository) settledRemoteHistoricalNoOtherWorkTx(
 		return false, err
 	}
 	return blocks == 0, nil
+}
+
+// settledHistoricalInterruptedSubmissionResolvedTx accepts one older
+// interrupted_unknown submission only when exactly one block binds its exact
+// session incarnation and generation to an explicit resume resolution that
+// happened after that submission and before the pinned completed prompt.
+func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	request models.RemoteSettledOwnerRequest,
+	submission settledHistoricalSubmissionRow,
+	pinnedCreatedAt time.Time,
+) (bool, error) {
+	var blocks []settledHistoricalBlockRow
+	if err := tx.SelectContext(ctx, &blocks, r.db.Rebind(`
+		SELECT state, authorized_action, consumer_reference, resolved_at
+		FROM session_recovery_blocks
+		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
+		  AND delivery_submission_id = ?`),
+		request.SessionID, request.IncarnationID, submission.HarnessGeneration,
+		submission.ID,
+	); err != nil {
+		return false, err
+	}
+	if len(blocks) != 1 {
+		return false, nil
+	}
+	block := blocks[0]
+	consumerAllowed := block.ConsumerReference == "" ||
+		block.ConsumerReference == "agent_delivery"
+	if block.State != models.RecoveryBlockResolved ||
+		block.AuthorizedAction != "resume" || !consumerAllowed ||
+		!block.ResolvedAt.Valid || block.ResolvedAt.Time.IsZero() {
+		return false, nil
+	}
+	resolvedAt := block.ResolvedAt.Time
+	if resolvedAt.Before(submission.CreatedAt) || !resolvedAt.Before(pinnedCreatedAt) {
+		return false, nil
+	}
+	return true, nil
 }
 
 func (r *Repository) settledRemoteHistoricalNoOpenTurnTx(

@@ -312,38 +312,40 @@ func (m *Manager) retryPendingRemoteRecoveries(ctx context.Context) {
 	}
 }
 
-func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecoveryRetry) {
+func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecoveryRetry) (ran bool) {
 	if entry == nil || entry.record == nil {
 		m.finishRemoteRecoveryAttempt(entry)
-		return
+		return false
 	}
-	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking)
 	if !m.beginRemoteRecovery(entry) {
-		return
+		return false
 	}
+	ran = true
 	defer m.finishRemoteRecoveryAttempt(entry)
+	m.beginRemoteRecoveryPollProgress(entry)
 	ctx, cancel := m.remoteAttemptContext(parent)
 	defer cancel()
 	if ctx.Err() != nil {
-		return
+		return true
 	}
 	current, ready := m.currentRemoteRecoveryOwner(ctx, entry)
 	if !ready {
 		m.recordRemoteRecoveryFailure(entry, remoteRecoveryStageOwnerCheck, nil)
-		return
+		return true
 	}
 	if m.retryPendingRemoteStop(ctx, entry) {
-		return
+		return true
 	}
 	release, err := m.executionPolicy.Admit(recordedExecutorType(entry.record))
 	if err != nil {
 		m.recordRemoteRecoveryFailure(entry, remoteRecoveryStageRuntimeAdmission, err)
-		return
+		return true
 	}
 	defer release()
 	if ctx.Err() == nil {
 		m.attachRemoteRecovery(parent, entry, current)
 	}
+	return true
 }
 
 func (m *Manager) currentRemoteRecoveryOwner(

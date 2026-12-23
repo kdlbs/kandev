@@ -152,6 +152,7 @@ async function verifyCheckingDraftAndWake(
   await expect(summary).toHaveAttribute("data-progress", "progress");
   await expect(summary).toHaveAttribute("data-stage", "checking");
   await expect(summary).toContainText("Checking saved messages");
+  await expect(summary).not.toHaveClass(/amber/);
   await assertActiveLunaScoped(ctx);
   await expect(summary.getByTestId("remote-continuity-details")).toBeVisible();
   await expect(summary.getByTestId("remote-continuity-check-again")).toHaveCount(0);
@@ -186,6 +187,7 @@ async function verifyCheckingDraftAndWake(
   evidence.wakeTransitions += 1;
   await expect(summary).toHaveAttribute("data-stage", "waking");
   await expect(summary).toContainText("Waking Sprite");
+  await expect(summary).not.toHaveClass(/amber/);
   await captureSurface(
     ctx,
     "waking",
@@ -201,6 +203,7 @@ async function verifyCheckingDraftAndWake(
   );
   await expect(summary).toHaveAttribute("data-progress", "slow");
   await expect(summary).toContainText("Still checking saved messages");
+  await expect(summary).not.toHaveClass(/amber/);
   await expect(
     summary.getByTestId("remote-continuity-warning").locator(".animate-spin"),
   ).toHaveCount(1);
@@ -257,6 +260,7 @@ async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise
   await expect(summary).toHaveAttribute("data-progress", "blocked");
   await expect(summary).toHaveAttribute("data-reason", "provider_timeout");
   await expect(summary).toHaveAttribute("data-send-blocked", "true");
+  await expect(summary).toHaveClass(/amber/);
   await expect(summary.getByTestId("remote-continuity-warning")).toContainText(
     "The provider timed out.",
   );

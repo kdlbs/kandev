@@ -42,7 +42,7 @@ type remoteWakeOperation struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	waiters map[*remoteWakeWaiter]struct{}
-	results map[string]RemoteRecoveryForegroundResult
+	results map[*remoteWakeWaiter]RemoteRecoveryForegroundResult
 }
 
 func (m *Manager) requestForegroundSpriteRecovery(
@@ -76,12 +76,27 @@ func (m *Manager) requestForegroundSpriteRecovery(
 	}
 }
 
+func (m *Manager) remoteRecoveryWakeEntryCurrent(entry *remoteRecoveryRetry) bool {
+	if entry == nil || entry.record == nil {
+		return false
+	}
+	m.remoteRecoveryMu.Lock()
+	defer m.remoteRecoveryMu.Unlock()
+	return m.remoteRecoveryPending[entry.record.SessionID] == entry && !entry.stopRequested
+}
+
 func (m *Manager) joinRemoteSpriteWake(
 	ctx context.Context,
 	entry *remoteRecoveryRetry,
 	probe foregroundRecoveryProbe,
 	result RemoteRecoveryForegroundResult,
 ) (RemoteRecoveryForegroundResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !m.remoteRecoveryWakeEntryCurrent(entry) {
+		return result, nil
+	}
 	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageWaking)
 	waiter := &remoteWakeWaiter{sessionID: entry.record.SessionID, executionID: entry.record.AgentExecutionID}
 	m.remoteWakeMu.Lock()
@@ -99,7 +114,7 @@ func (m *Manager) joinRemoteSpriteWake(
 		op = &remoteWakeOperation{
 			key: probe.Key, ctx: opCtx, cancel: cancel, done: make(chan struct{}),
 			waiters: make(map[*remoteWakeWaiter]struct{}),
-			results: make(map[string]RemoteRecoveryForegroundResult),
+			results: make(map[*remoteWakeWaiter]RemoteRecoveryForegroundResult),
 		}
 		m.remoteWakes[probe.Key] = op
 	}
@@ -108,17 +123,17 @@ func (m *Manager) joinRemoteSpriteWake(
 	if created {
 		go m.runRemoteSpriteWake(op, probe)
 	}
+	defer m.removeRemoteWakeWaiter(op, waiter)
 	select {
 	case <-op.done:
 		m.remoteWakeMu.Lock()
-		outcome := op.results[waiter.sessionID]
+		outcome, recorded := op.results[waiter]
 		m.remoteWakeMu.Unlock()
-		if outcome.Checked {
+		if recorded && outcome.Checked {
 			return outcome, nil
 		}
 		return result, nil
 	case <-ctx.Done():
-		m.removeRemoteWakeWaiter(op, waiter)
 		return result, ctx.Err()
 	}
 }
@@ -128,26 +143,42 @@ func (m *Manager) removeRemoteWakeWaiter(op *remoteWakeOperation, waiter *remote
 		return
 	}
 	m.remoteWakeMu.Lock()
-	if m.remoteWakes[op.key] == op {
-		delete(op.waiters, waiter)
-		if len(op.waiters) == 0 {
-			delete(m.remoteWakes, op.key)
-			op.cancel()
-		}
+	delete(op.waiters, waiter)
+	delete(op.results, waiter)
+	if m.remoteWakes[op.key] == op && len(op.waiters) == 0 {
+		delete(m.remoteWakes, op.key)
+		op.cancel()
 	}
 	m.remoteWakeMu.Unlock()
 }
 
-func (m *Manager) runRemoteSpriteWake(op *remoteWakeOperation, probe foregroundRecoveryProbe) {
-	defer func() {
-		op.cancel()
-		close(op.done)
-	}()
-	if op.ctx.Err() != nil {
+func (m *Manager) completeRemoteWakeOperation(op *remoteWakeOperation) {
+	if op == nil {
 		return
 	}
-	if err := probe.Wake(op.ctx); err != nil {
-		if op.ctx.Err() != nil {
+	op.cancel()
+	m.remoteWakeMu.Lock()
+	if m.remoteWakes[op.key] == op {
+		delete(m.remoteWakes, op.key)
+	}
+	m.remoteWakeMu.Unlock()
+	close(op.done)
+}
+
+func (m *Manager) runRemoteSpriteWake(op *remoteWakeOperation, probe foregroundRecoveryProbe) {
+	defer m.completeRemoteWakeOperation(op)
+	if err := op.ctx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			m.finishRemoteWakeWithReason(op, RemoteRecoveryReasonProviderTimeout)
+		}
+		return
+	}
+	err := probe.Wake(op.ctx)
+	if err != nil {
+		if contextErr := op.ctx.Err(); contextErr != nil {
+			if errors.Is(contextErr, context.DeadlineExceeded) {
+				m.finishRemoteWakeWithReason(op, RemoteRecoveryReasonProviderTimeout)
+			}
 			return
 		}
 		reason := classifyRemoteRecoveryReason(err, remoteRecoveryStageAttach)
@@ -157,7 +188,10 @@ func (m *Manager) runRemoteSpriteWake(op *remoteWakeOperation, probe foregroundR
 		m.finishRemoteWakeWithReason(op, reason)
 		return
 	}
-	if op.ctx.Err() != nil {
+	if err := op.ctx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			m.finishRemoteWakeWithReason(op, RemoteRecoveryReasonProviderTimeout)
+		}
 		return
 	}
 	entries := m.pendingRemoteRecoveryEntriesForKey(op.key)
@@ -170,7 +204,7 @@ func (m *Manager) runRemoteSpriteWake(op *remoteWakeOperation, probe foregroundR
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			m.retryRemoteRecovery(op.ctx, entry)
+			_ = m.joinAndRetryRemoteRecovery(op.ctx, entry)
 		}()
 	}
 	wg.Wait()
@@ -192,28 +226,38 @@ func (m *Manager) pendingRemoteRecoveryEntriesForKey(key string) []*remoteRecove
 	return entries
 }
 
-func (m *Manager) finishRemoteWakeWithReason(op *remoteWakeOperation, reason string) {
+func (m *Manager) remoteWakeWaiters(op *remoteWakeOperation) []*remoteWakeWaiter {
 	m.remoteWakeMu.Lock()
+	defer m.remoteWakeMu.Unlock()
 	waiters := make([]*remoteWakeWaiter, 0, len(op.waiters))
 	for waiter := range op.waiters {
 		waiters = append(waiters, waiter)
 	}
-	m.remoteWakeMu.Unlock()
+	return waiters
+}
+
+func (m *Manager) finishRemoteWakeWithReason(op *remoteWakeOperation, reason string) {
+	waiters := m.remoteWakeWaiters(op)
 	m.remoteRecoveryMu.Lock()
-	entries := make([]*remoteRecoveryRetry, 0, len(waiters))
+	entries := make(map[*remoteWakeWaiter]*remoteRecoveryRetry, len(waiters))
+	unique := make(map[*remoteRecoveryRetry]struct{}, len(waiters))
 	for _, waiter := range waiters {
 		entry := m.remoteRecoveryPending[waiter.sessionID]
 		if entry != nil && entry.record != nil && entry.record.AgentExecutionID == waiter.executionID {
-			entries = append(entries, entry)
+			entries[waiter] = entry
+			unique[entry] = struct{}{}
 		}
 	}
 	m.remoteRecoveryMu.Unlock()
-	for _, entry := range entries {
+	for entry := range unique {
 		m.recordRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking, reason)
 	}
 	m.remoteWakeMu.Lock()
 	for _, waiter := range waiters {
-		op.results[waiter.sessionID] = RemoteRecoveryForegroundResult{
+		if _, waiting := op.waiters[waiter]; !waiting {
+			continue
+		}
+		op.results[waiter] = RemoteRecoveryForegroundResult{
 			Checked: true, Attached: false, Reason: reason,
 		}
 	}
@@ -227,25 +271,28 @@ func (m *Manager) finishRemoteWakeResults(op *remoteWakeOperation, entries []*re
 			matched[entry.record.SessionID] = entry
 		}
 	}
-	m.remoteWakeMu.Lock()
-	waiters := make([]*remoteWakeWaiter, 0, len(op.waiters))
-	for waiter := range op.waiters {
-		waiters = append(waiters, waiter)
-	}
-	m.remoteWakeMu.Unlock()
+	waiters := m.remoteWakeWaiters(op)
+	outcomes := make(map[*remoteWakeWaiter]RemoteRecoveryForegroundResult, len(waiters))
 	for _, waiter := range waiters {
 		entry := matched[waiter.sessionID]
-		if entry == nil {
-			op.results[waiter.sessionID] = RemoteRecoveryForegroundResult{
+		if entry == nil || entry.record.AgentExecutionID != waiter.executionID {
+			outcomes[waiter] = RemoteRecoveryForegroundResult{
 				Checked: true, Attached: false, Reason: RemoteRecoveryReasonOwnerMismatch,
 			}
 			continue
 		}
 		attached, reason := m.foregroundResultAfterCheck(entry)
-		op.results[waiter.sessionID] = RemoteRecoveryForegroundResult{
+		outcomes[waiter] = RemoteRecoveryForegroundResult{
 			Checked: true, Attached: attached, Reason: reason,
 		}
 	}
+	m.remoteWakeMu.Lock()
+	for waiter, outcome := range outcomes {
+		if _, waiting := op.waiters[waiter]; waiting {
+			op.results[waiter] = outcome
+		}
+	}
+	m.remoteWakeMu.Unlock()
 }
 
 var errRemoteWakeUnavailable = errors.New("remote wake is unavailable")

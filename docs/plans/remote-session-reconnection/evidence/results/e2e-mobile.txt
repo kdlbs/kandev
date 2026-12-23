@@ -4,14 +4,14 @@
 
 [36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
 [36m[e2e][0m preparing PR asset directory
-[36m[e2e][0m previous captures preserved in /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web/.pr-assets-history/run.lkNGJIIL/assets
+[36m[e2e][0m previous captures preserved in /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web/.pr-assets-history/run.bxYVWP8E/assets
 
 Running 1 test using 1 worker
 
-(node:2594245) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:3242898) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-To file:///tmp/kandev-e2e-0-DK3f6c/repos/e2e-remote.git
+To file:///tmp/kandev-e2e-0-atqcIS/repos/e2e-remote.git
  * [new branch]      main -> main
-  ✓  1 [mobile-chrome] › e2e/tests/system/mobile-restore-reconnect.spec.ts:4:5 › remote continuity restart recovers live and stopped sessions from the same database (27.9s)
+  ✓  1 [mobile-chrome] › e2e/tests/system/mobile-restore-reconnect.spec.ts:4:5 › remote continuity restart recovers live and stopped sessions from the same database (27.8s)
 
-  1 passed (31.2s)
+  1 passed (30.1s)

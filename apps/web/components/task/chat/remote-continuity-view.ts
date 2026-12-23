@@ -325,14 +325,19 @@ function recoveryViewWarning(input: {
   shouldRender: boolean;
   staleSummary: boolean;
   activeFlowWarning: boolean;
-  activeRecovery: boolean;
+  isActiveConnection: boolean;
   summary: RecoverySummary | null;
   compact: boolean;
 }): boolean {
-  const { shouldRender, staleSummary, activeFlowWarning, activeRecovery, summary, compact } = input;
+  const { shouldRender, staleSummary, activeFlowWarning, isActiveConnection, summary, compact } =
+    input;
   if (!shouldRender) return false;
   if (!staleSummary && activeFlowWarning) return true;
-  if (activeRecovery && !hasPriorityRecoverySummary(summary)) return true;
+  if (isActiveConnection) {
+    // Unverified history is expected while verification is still pending.
+    // Active progress stays neutral until a real limitation or blocker exists.
+    return summary?.output_recovery === "limited";
+  }
   return !compact && hasRecoveryWarning(summary);
 }
 
@@ -346,22 +351,26 @@ function recoveryViewIndicator(input: {
 }): RecoveryIndicator | null {
   const { stale, activeRecovery, session, summary, shouldRender, staleSummary } = input;
   if (stale) return null;
-  if (activeRecovery) return "progress";
-  if (!summary) return null;
-  return recoveryIndicatorForSession(session, summary, { shouldRender, stale: staleSummary });
+  if (summary) {
+    const indicator = recoveryIndicatorForSession(session, summary, {
+      shouldRender,
+      stale: staleSummary,
+    });
+    if (indicator) return indicator;
+  }
+  if (activeRecovery && shouldRender && !hasPriorityRecoverySummary(summary)) return "progress";
+  return null;
 }
 
 function shouldOfferCheckAgain(input: {
   showRecoveryActions: boolean;
-  activeRecovery: boolean;
   summary: RecoverySummary | null;
   flow: RecoveryProgressFlowLike;
   showResume: boolean;
 }): boolean {
-  const { showRecoveryActions, activeRecovery, summary, flow, showResume } = input;
+  const { showRecoveryActions, summary, flow, showResume } = input;
   return (
     showRecoveryActions &&
-    !activeRecovery &&
     !showResume &&
     summary?.connection === "reconnecting" &&
     canRecheckRecoverySummary(summary) &&
@@ -436,7 +445,14 @@ function progressMessageOwned(ctx: RecoveryViewContext, progressKey: string | nu
 
 function showSpinnerFlag(ctx: RecoveryViewContext): boolean {
   if (!ctx.shouldRender || ctx.staleSummary) return false;
-  return ctx.flow.showSpinner || (ctx.activeRecovery && !hasPriorityRecoverySummary(ctx.summary));
+  if (ctx.flow.showSpinner) return true;
+  if (ctx.isActiveConnection) return false;
+  return (
+    ctx.activeRecovery &&
+    !hasPriorityRecoverySummary(ctx.summary) &&
+    ctx.flow.phase !== "blocked" &&
+    ctx.flow.phase !== "unavailable"
+  );
 }
 
 function sendBlockedFlag(ctx: RecoveryViewContext): boolean {
@@ -471,7 +487,7 @@ export function summarizeRecoveryView(
     shouldRender: ctx.shouldRender,
     staleSummary: ctx.staleSummary,
     activeFlowWarning: ctx.isActiveConnection && ctx.flow.warning,
-    activeRecovery: ctx.activeRecovery,
+    isActiveConnection: ctx.isActiveConnection,
     summary,
     compact: ctx.compact,
   });
@@ -479,7 +495,6 @@ export function summarizeRecoveryView(
     ctx.showRecoveryActions && shouldShowResume(ctx.attemptID, summary, session.state);
   const showCheckAgain = shouldOfferCheckAgain({
     showRecoveryActions: ctx.showRecoveryActions,
-    activeRecovery: ctx.activeRecovery,
     summary,
     flow: ctx.flow,
     showResume,

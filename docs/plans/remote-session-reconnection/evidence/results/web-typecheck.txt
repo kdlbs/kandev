@@ -2,7 +2,7 @@
 > @kandev/web@0.1.0 pretypecheck /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
 > node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
 
-[release-notes] version pluginsdk/v0.9.0 not in CHANGELOG.md — fell back to 0.110.0
+[release-notes] version pluginsdk/v0.10.0 not in CHANGELOG.md — fell back to 0.110.0
 [changelog] parsed 132 version entries
 
 > @kandev/web@0.1.0 typecheck /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
@@ -11,4 +11,3 @@
 
 > @kandev/web@0.1.0 rich-output:check /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
 > tsx scripts/generate-rich-output-catalog.ts --check
-

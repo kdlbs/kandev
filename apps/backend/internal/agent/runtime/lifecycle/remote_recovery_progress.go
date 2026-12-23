@@ -58,8 +58,9 @@ func (m *Manager) recordRemoteRecoveryProgress(
 	executionID := entry.record.AgentExecutionID
 	m.remoteRecoveryMu.Lock()
 	current := m.remoteRecoveryPending[sessionID]
+	stopRequested := current == entry && entry.stopRequested
 	m.remoteRecoveryMu.Unlock()
-	if current != entry || entry.stopRequested {
+	if current != entry || stopRequested {
 		return
 	}
 	now := time.Now().UTC()
@@ -98,9 +99,32 @@ func (m *Manager) recordRemoteRecoveryProgress(
 	}
 }
 
-// advanceRemoteRecoveryProgress records forward movement only while no
-// blocker is active. Repeated attempts against the same blocker keep the
-// original progress timestamp until genuine progress or recovery clears it.
+func remoteRecoveryReasonBlocksProgress(reason string) bool {
+	switch reason {
+	case RemoteRecoveryReasonProviderAuth, RemoteRecoveryReasonOwnerMismatch,
+		RemoteRecoveryReasonProviderMissing, RemoteRecoveryReasonMissingSubmission,
+		RemoteRecoveryReasonReplayGap, RemoteRecoveryReasonRecoveryBlocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// beginRemoteRecoveryPollProgress initializes progress for a passive attempt
+// without clearing an existing blocker, failing stage or anchor timestamp.
+func (m *Manager) beginRemoteRecoveryPollProgress(entry *remoteRecoveryRetry) {
+	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" {
+		return
+	}
+	if m.RemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID) != nil {
+		return
+	}
+	m.recordRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking, "")
+}
+
+// advanceRemoteRecoveryProgress records confirmed forward movement. Transient
+// transport or timeout reasons yield to a confirmed next stage, while real
+// owner, authorization, data and resource fences keep their blocker.
 func (m *Manager) advanceRemoteRecoveryProgress(entry *remoteRecoveryRetry, stage string) {
 	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" {
 		return
@@ -110,7 +134,10 @@ func (m *Manager) advanceRemoteRecoveryProgress(entry *remoteRecoveryRetry, stag
 		m.recordRemoteRecoveryProgress(entry, stage, "")
 		return
 	}
-	if current.Reason != "" || current.Stage == stage {
+	if remoteRecoveryReasonBlocksProgress(current.Reason) {
+		return
+	}
+	if current.Stage == stage && current.Reason == "" {
 		return
 	}
 	m.recordRemoteRecoveryProgress(entry, stage, "")
@@ -304,10 +331,16 @@ func (m *Manager) foregroundResultAfterCheck(entry *remoteRecoveryRetry) (bool, 
 }
 
 func (m *Manager) joinAndRetryRemoteRecovery(ctx context.Context, entry *remoteRecoveryRetry) error {
-	if ctx != nil && ctx.Err() != nil {
-		return ctx.Err()
+	if entry == nil || entry.record == nil {
+		return nil
 	}
-	for attempt := 0; attempt < 2; attempt++ {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if m.pendingRemoteRecoveryForSession(entry.record.SessionID) != entry {
 			return nil
 		}
@@ -316,19 +349,29 @@ func (m *Manager) joinAndRetryRemoteRecovery(ctx context.Context, entry *remoteR
 		done := entry.attemptDone
 		m.remoteRecoveryMu.Unlock()
 		if inProgress {
-			if done != nil {
-				select {
-				case <-done:
-				case <-ctx.Done():
-					return ctx.Err()
-				}
+			if done == nil {
+				continue
+			}
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return ctx.Err()
 			}
 			continue
 		}
-		m.retryRemoteRecovery(ctx, entry)
-		return nil
+		if m.retryRemoteRecovery(ctx, entry) {
+			return nil
+		}
+		if m.pendingRemoteRecoveryForSession(entry.record.SessionID) != entry {
+			return nil
+		}
+		m.remoteRecoveryMu.Lock()
+		stillInProgress := entry.inProgress
+		m.remoteRecoveryMu.Unlock()
+		if !stillInProgress {
+			return nil
+		}
 	}
-	return nil
 }
 
 func (m *Manager) probeSpritesForeground(

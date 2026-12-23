@@ -235,6 +235,46 @@ func (f *settledHistoricalFixture) attempt(t *testing.T, mgr *Manager) bool {
 	return tracked
 }
 
+func insertSettledHistorySubmission(
+	t *testing.T,
+	f *settledHistoricalFixture,
+	id string,
+	state models.DeliverySubmissionState,
+	createdAt time.Time,
+) {
+	t.Helper()
+	_, err := f.repo.PrepareAgentDeliverySubmission(context.Background(), &models.AgentDeliverySubmission{
+		ID: id, SessionID: f.sessionID, IncarnationID: f.incarnationID,
+		HarnessGeneration: 2, OwnerGeneration: 2, PayloadHash: "hash-" + id,
+		Payload: []byte(id), State: state, Outcome: "prompt_dispatch_failed", CreatedAt: createdAt,
+	})
+	require.NoError(t, err)
+}
+
+func insertSettledHistoryResolution(
+	t *testing.T,
+	f *settledHistoricalFixture,
+	id string,
+	submissionID string,
+	generation int64,
+	incarnationID string,
+	action string,
+	consumer string,
+	resolvedAt *time.Time,
+) {
+	t.Helper()
+	at := time.Now().UTC()
+	_, err := f.repo.DB().ExecContext(context.Background(), `
+		INSERT INTO session_recovery_blocks
+			(id, session_id, incarnation_id, expected_generation, reason, state,
+			 consumer_reference, delivery_submission_id, authorized_action,
+			 created_at, updated_at, resolved_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, f.sessionID, incarnationID, generation, "unknown_prompt_outcome", models.RecoveryBlockResolved,
+		consumer, submissionID, action, at, at, resolvedAt)
+	require.NoError(t, err)
+}
+
 func TestRemoteSettledReattach(t *testing.T) {
 	t.Run("live settled owner reattaches across two restarts without new dispatch", func(t *testing.T) {
 		fixture := newSettledHistoricalFixture(t)
@@ -265,6 +305,142 @@ func TestRemoteSettledReattach(t *testing.T) {
 			mutate func(*settledHistoricalFixture)
 		}{
 			{name: "valid historical omission", want: true},
+			{
+				name: "older resolved dispatch failures remain valid",
+				want: true,
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-1",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-4*time.Hour))
+					insertSettledHistorySubmission(t, f, "prior-2",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-3*time.Hour))
+					resolved1 := now.Add(-2 * time.Hour)
+					resolved2 := now.Add(-90 * time.Minute)
+					insertSettledHistoryResolution(t, f, "prior-1-resolution", "prior-1", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved1)
+					insertSettledHistoryResolution(t, f, "prior-2-resolution", "prior-2", 2,
+						f.incarnationID, "resume", "", &resolved2)
+				},
+			},
+			{
+				name: "older resolved dispatch failure with waiting state remains valid",
+				want: true,
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-waiting",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved := now.Add(-time.Hour)
+					insertSettledHistoryResolution(t, f, "prior-waiting-resolution", "prior-waiting", 2,
+						f.incarnationID, "resume", "", &resolved)
+					_, err := f.repo.DB().ExecContext(context.Background(),
+						`UPDATE task_sessions SET state = ? WHERE id = ?`,
+						models.TaskSessionStateWaitingForInput, f.sessionID)
+					require.NoError(t, err)
+					f.snapshot.SessionState = models.TaskSessionStateWaitingForInput
+				},
+			},
+			{
+				name: "unresolved interrupted submission remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					insertSettledHistorySubmission(t, f, "prior-unresolved",
+						models.DeliverySubmissionInterruptedUnknown, time.Now().UTC().Add(-2*time.Hour))
+				},
+			},
+			{
+				name: "interrupted submission with open block remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-open",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					_, err := f.repo.DB().ExecContext(context.Background(), `
+						INSERT INTO session_recovery_blocks
+							(id, session_id, incarnation_id, expected_generation, reason, state,
+							 consumer_reference, delivery_submission_id, authorized_action, created_at, updated_at)
+						VALUES ('prior-open-block', ?, ?, 2, 'unknown_prompt_outcome', ?, 'agent_delivery', 'prior-open', '', ?, ?)`,
+						f.sessionID, f.incarnationID, models.RecoveryBlockOpen, now, now)
+					require.NoError(t, err)
+				},
+			},
+			{
+				name: "ambiguous duplicate resolutions remain guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-duplicate",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved1 := now.Add(-time.Hour)
+					resolved2 := now.Add(-90 * time.Minute)
+					insertSettledHistoryResolution(t, f, "prior-duplicate-1", "prior-duplicate", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved1)
+					insertSettledHistoryResolution(t, f, "prior-duplicate-2", "prior-duplicate", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved2)
+				},
+			},
+			{
+				name: "conflicting resolved action remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-stop",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved := now.Add(-time.Hour)
+					insertSettledHistoryResolution(t, f, "prior-stop-resolution", "prior-stop", 2,
+						f.incarnationID, "stop", "agent_delivery", &resolved)
+				},
+			},
+			{
+				name: "unrelated consumer resolution remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-consumer",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved := now.Add(-time.Hour)
+					insertSettledHistoryResolution(t, f, "prior-consumer-resolution", "prior-consumer", 2,
+						f.incarnationID, "resume", "workspace_recovery", &resolved)
+				},
+			},
+			{
+				name: "mismatched generation resolution remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-generation",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved := now.Add(-time.Hour)
+					insertSettledHistoryResolution(t, f, "prior-generation-resolution", "prior-generation", 3,
+						f.incarnationID, "resume", "agent_delivery", &resolved)
+				},
+			},
+			{
+				name: "resolution newer than pinned prompt remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-newer-resolution",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-2*time.Hour))
+					resolved := now.Add(time.Minute)
+					insertSettledHistoryResolution(t, f, "prior-newer-resolution-block", "prior-newer-resolution", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved)
+				},
+			},
+			{
+				name: "resolution before prior submission remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-before-created",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(-5*time.Minute))
+					resolved := now.Add(-10 * time.Minute)
+					insertSettledHistoryResolution(t, f, "prior-before-created-block", "prior-before-created", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved)
+				},
+			},
+			{
+				name: "newer interrupted submission remains guarded",
+				mutate: func(f *settledHistoricalFixture) {
+					now := time.Now().UTC()
+					insertSettledHistorySubmission(t, f, "prior-newer-submission",
+						models.DeliverySubmissionInterruptedUnknown, now.Add(time.Minute))
+					resolved := now.Add(time.Minute)
+					insertSettledHistoryResolution(t, f, "prior-newer-submission-block", "prior-newer-submission", 2,
+						f.incarnationID, "resume", "agent_delivery", &resolved)
+				},
+			},
 			{
 				name: "pending phase remains guarded",
 				mutate: func(f *settledHistoricalFixture) {

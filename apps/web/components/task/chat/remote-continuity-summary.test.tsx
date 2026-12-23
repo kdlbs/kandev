@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
-import { summarizeRecoveryView } from "./remote-continuity-view";
+import { sessionRecoveryIndicator, summarizeRecoveryView } from "./remote-continuity-view";
 
 const mocks = vi.hoisted(() => ({
   handleRecover: vi.fn(),
@@ -751,6 +751,119 @@ describe("remote continuity progress timing", () => {
     expect(within(summary).getAllByRole("status")).toHaveLength(1);
     fireEvent.click(screen.getByTestId(CHECK_AGAIN_TEST_ID));
     expect(mocks.handleRecover).toHaveBeenCalledExactlyOnceWith("retry_connection");
+  });
+});
+
+describe("pending verification recovery alignment", () => {
+  it.each(["reconnecting", "uncertain"] as const)(
+    "shows one actionable stalled state for active %s metadata",
+    (phase) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+      const summary = activeSummary({
+        connection: "reconnecting",
+        history_integrity: "verified",
+        output_recovery: "journaled",
+        safe_action: "none",
+        stage: "checking",
+        recheck_allowed: true,
+        last_progress_at: new Date(START - 66_000).toISOString(),
+      });
+      const session = {
+        ...activeSession(summary),
+        metadata: { agent_delivery_recovery: { phase } },
+      } as TaskSession;
+
+      const view = summarizeRecoveryView(session, summary, true, { now: START });
+      expect(view.phase).toBe("blocked");
+      expect(view.warning).toBe(true);
+      expect(view.showSpinner).toBe(false);
+      expect(view.showCheckAgain).toBe(true);
+      expect(view.nextStepKey).toBe("task:recoveryNextStepCheckAgain");
+      expect(view.indicator).toBe("attention");
+      expect(sessionRecoveryIndicator(session)).toBe("attention");
+
+      render(<RemoteContinuitySummary session={session} />);
+      const container = screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID);
+      expect(container.getAttribute(PROGRESS_ATTR)).toBe("blocked");
+      const checkAgain = screen.getByTestId(CHECK_AGAIN_TEST_ID);
+      expect((checkAgain as HTMLButtonElement).disabled).toBe(false);
+      expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+        "Still checking saved messages after 60 seconds.",
+      );
+      expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+        "Select Check again to retry.",
+      );
+      expect(
+        screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).querySelector(".animate-spin"),
+      ).toBeNull();
+    },
+  );
+});
+
+describe("pending verification neutral progress and guards", () => {
+  it.each(["reconnecting", "uncertain"] as const)(
+    "keeps normal %s waking neutral while pending verification continues",
+    (phase) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+      const summary = activeSummary({
+        connection: "reconnecting",
+        history_integrity: "unverified",
+        output_recovery: "journaled",
+        safe_action: "none",
+        stage: "waking",
+        recheck_allowed: true,
+        last_progress_at: new Date(START).toISOString(),
+      });
+      const session = {
+        ...activeSession(summary),
+        metadata: { agent_delivery_recovery: { phase } },
+      } as TaskSession;
+
+      const view = summarizeRecoveryView(session, summary, true, { now: START });
+      expect(view.phase).toBe("progress");
+      expect(view.warning).toBe(false);
+      expect(view.showSpinner).toBe(true);
+      expect(view.showCheckAgain).toBe(false);
+      expect(view.indicator).toBe("progress");
+      expect(sessionRecoveryIndicator(session)).toBe("progress");
+
+      render(<RemoteContinuitySummary session={session} />);
+      const container = screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID);
+      expect(container.className).not.toContain("amber");
+      expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+        "Waking Sprite",
+      );
+      expect(
+        screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).querySelector(".animate-spin"),
+      ).not.toBeNull();
+      expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+    },
+  );
+
+  it("preserves guards when the stalled summary cannot be safely rechecked", () => {
+    const blocked = activeSummary({
+      connection: "reconnecting",
+      history_integrity: "verified",
+      output_recovery: "journaled",
+      safe_action: "none",
+      stage: "checking",
+      recheck_allowed: false,
+      last_progress_at: new Date(START - 66_000).toISOString(),
+    });
+    const session = {
+      ...activeSession(blocked),
+      metadata: { agent_delivery_recovery: { phase: "reconnecting" } },
+    } as TaskSession;
+    const view = summarizeRecoveryView(session, blocked, true, { now: START });
+    expect(view.phase).toBe("blocked");
+    expect(view.showSpinner).toBe(false);
+    expect(view.showCheckAgain).toBe(false);
+    expect(view.nextStepKey).toBe("task:recoveryNextStepWait");
+    expect(view.showResume).toBe(false);
+    expect(view.sendBlocked).toBe(true);
+    expect(view.canEditDraft).toBe(true);
   });
 });
 

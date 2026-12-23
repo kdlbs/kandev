@@ -53,7 +53,8 @@ func stoppedRemoteInspectableSessionState(state models.TaskSessionState) bool {
 
 func stoppedRemoteInspectableRecovery(recovery models.AgentDeliveryRecovery, row *models.ExecutorRunning) bool {
 	if recovery.Phase != models.AgentDeliveryRecoveryReconnecting &&
-		recovery.Phase != models.AgentDeliveryRecoveryUncertain {
+		recovery.Phase != models.AgentDeliveryRecoveryUncertain &&
+		recovery.Phase != models.AgentDeliveryRecoverySettled {
 		return false
 	}
 	return recovery.SessionID == row.SessionID && recovery.AgentExecutionID == row.AgentExecutionID &&

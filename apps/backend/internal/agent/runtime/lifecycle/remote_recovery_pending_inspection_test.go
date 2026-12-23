@@ -10,9 +10,10 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
-func seedStoppedRemoteInspectionFixture(t *testing.T) *Manager {
+func seedStoppedRemoteInspectionFixture(t *testing.T) (*Manager, *tasksqlite.Repository) {
 	t.Helper()
 	repo, _ := runOwnerTestRepository(t)
 	ctx := context.Background()
@@ -57,11 +58,11 @@ func seedStoppedRemoteInspectionFixture(t *testing.T) *Manager {
 	}))
 	mgr, _ := task08ManagerWithBackend(t, &MockExecutor{name: executor.NameSSH})
 	mgr.SetExecutorRunningWriter(repo)
-	return mgr
+	return mgr, repo
 }
 
 func TestStoppedRemoteOwnerInspectionRequiresIntactBindings(t *testing.T) {
-	mgr := seedStoppedRemoteInspectionFixture(t)
+	mgr, _ := seedStoppedRemoteInspectionFixture(t)
 	rows, err := mgr.ListLiveRemoteExecutorsRunning(context.Background())
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "a stopped row with pending recovery and intact bindings must be inspectable")
@@ -99,6 +100,37 @@ func TestStoppedRemoteOwnerInspectionRequiresIntactBindings(t *testing.T) {
 			mutate.edit(edited)
 			require.False(t, stoppedRemoteIntactBindings(edited, session, recovery),
 				"mutated binding must not be inspectable")
+		})
+	}
+}
+
+func TestStoppedRemoteOwnerInspectionAcceptsSettledPhase(t *testing.T) {
+	for _, state := range []models.TaskSessionState{
+		models.TaskSessionStateWaitingForInput,
+		models.TaskSessionStateRunning,
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			mgr, repo := seedStoppedRemoteInspectionFixture(t)
+			ctx := context.Background()
+			const (
+				sessionID     = "session-stopped-inspection"
+				executionID   = "execution-stopped-inspection"
+				incarnationID = "incarnation-stopped-inspection"
+				streamID      = "stream-stopped-inspection"
+				submissionID  = "submission-stopped-inspection"
+			)
+			require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID,
+				models.SessionMetaKeyAgentDeliveryRecovery, models.AgentDeliveryRecovery{
+					Phase: models.AgentDeliveryRecoverySettled, Revision: 3,
+					SessionID: sessionID, AgentExecutionID: executionID,
+					SubmissionID: submissionID, StreamID: streamID, IncarnationID: incarnationID,
+					HarnessGeneration: 2, PromptGeneration: 1,
+				}))
+			require.NoError(t, repo.UpdateTaskSessionState(ctx, sessionID, state, ""))
+			rows, err := mgr.ListLiveRemoteExecutorsRunning(ctx)
+			require.NoError(t, err)
+			require.Len(t, rows, 1,
+				"a stopped row with a settled retained owner and intact bindings must stay inspectable")
 		})
 	}
 }

@@ -30,4 +30,4 @@
 ✓ no inline English plurals — count-bearing messages use _one/_other.
 ✓ no module-scope t() — all copy resolves at render.
 ✓ no em dashes in public copy or locale values.
-✓ no non-JSX copy — 5205 guarded file(s) checked.
+✓ no non-JSX copy — 5206 guarded file(s) checked.
