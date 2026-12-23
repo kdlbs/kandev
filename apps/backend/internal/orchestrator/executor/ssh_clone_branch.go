@@ -58,8 +58,13 @@ func (e *Executor) seedSSHCloneBranch(ctx context.Context, s *models.TaskSession
 
 // RecoverSSHClone returns only a canonical readback of the original binding.
 func (e *Executor) RecoverSSHClone(ctx context.Context, s *models.TaskSession) *models.TaskSession {
+	current, _ := e.RecoverSSHCloneWithReason(ctx, s)
+	return current
+}
+
+func (e *Executor) RecoverSSHCloneWithReason(ctx context.Context, s *models.TaskSession) (*models.TaskSession, string) {
 	if e == nil || !e.sshCloneCandidate(ctx, s) {
-		return nil
+		return nil, models.SSHCloneRecoveryCodeUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -67,10 +72,36 @@ func (e *Executor) RecoverSSHClone(ctx context.Context, s *models.TaskSession) *
 	if err != nil && status != nil && status.ErrorCode == "repository_unavailable" {
 		status, err = getGitStatusWithDetails(ctx, e.agentManager, s.ID)
 	}
-	if err != nil || !e.seedSSHCloneBranch(ctx, s, status) {
-		return nil
+	if err != nil {
+		return nil, sshCloneRecoveryCode(status)
 	}
-	return e.readSSHClone(ctx, s)
+	if !validCloneStatus(status) {
+		return nil, sshCloneRecoveryCode(status)
+	}
+	if !e.seedSSHCloneBranch(ctx, s, status) {
+		return nil, models.SSHCloneRecoveryCodeChanged
+	}
+	current := e.readSSHClone(ctx, s)
+	if current == nil {
+		return nil, models.SSHCloneRecoveryCodeChanged
+	}
+	return current, ""
+}
+
+func sshCloneRecoveryCode(status *runtimeagent.GitStatusResult) string {
+	if status == nil || status.ErrorCode == "repository_unavailable" || status.ErrorCode == "timeout" {
+		return models.SSHCloneRecoveryCodeUnavailable
+	}
+	if status.ErrorCode == "detached_head" || status.ErrorCode == "detached" || status.Branch == "" {
+		return models.SSHCloneRecoveryCodeDetached
+	}
+	if !status.Success || status.IsSubmodule {
+		return models.SSHCloneRecoveryCodeUnavailable
+	}
+	if !securityutil.IsValidExpectedBranchName(status.Branch) {
+		return models.SSHCloneRecoveryCodeUnverified
+	}
+	return models.SSHCloneRecoveryCodeUnready
 }
 
 func (e *Executor) readSSHClone(ctx context.Context, s *models.TaskSession) *models.TaskSession {

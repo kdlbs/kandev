@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
@@ -46,6 +47,16 @@ type titleBranchWorktreeLister interface {
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
 }
 
+type titleBranchEnvironmentRepoCAS interface {
+	CompareAndSwapTaskEnvironmentRepoBranch(
+		ctx context.Context,
+		id string,
+		expectedBranch string,
+		expectedUpdatedAt time.Time,
+		branch string,
+	) (bool, error)
+}
+
 type titleBranchBinding struct {
 	sessionID       string
 	taskRepository  *models.TaskRepository
@@ -68,6 +79,13 @@ func (s *Service) RecoverSSHClone(ctx context.Context, session *models.TaskSessi
 		return nil
 	}
 	return s.executor.RecoverSSHClone(ctx, session)
+}
+
+func (s *Service) RecoverSSHCloneForAction(ctx context.Context, session *models.TaskSession) (*models.TaskSession, string) {
+	if session == nil || session.ExecutionRuntime != "ssh" || s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID) != nil {
+		return nil, models.SSHCloneRecoveryCodeUnavailable
+	}
+	return s.executor.RecoverSSHCloneWithReason(ctx, session)
 }
 
 // RenameGeneratedBranchesForTaskTitle updates Kandev-owned branches after the
@@ -394,16 +412,16 @@ func (s *Service) performTitleBranchRename(
 	}
 	repoPath := titleBranchAgentctlRepoPath(env, binding, multiRepo)
 	operation, err := s.renameTitleBranchRuntime(ctx, binding.sessionID, branch, newName, repoPath, primary)
+	if operation != nil && operation.Success {
+		return newName, nil
+	}
 	if err != nil {
 		return "", err
 	}
-	if operation == nil || !operation.Success {
-		if operation != nil && operation.Error != "" {
-			return "", fmt.Errorf("%s", operation.Error)
-		}
-		return "", fmt.Errorf("agentctl rejected branch rename")
+	if operation != nil && operation.Error != "" {
+		return "", fmt.Errorf("%s", operation.Error)
 	}
-	return newName, nil
+	return "", fmt.Errorf("agentctl rejected branch rename")
 }
 
 func (s *Service) renameTitleBranchRuntime(ctx context.Context, sessionID, expectedBranch, newName, repoPath string, primary bool) (*runtimeapi.GitOperationResult, error) {
@@ -478,13 +496,22 @@ func (s *Service) persistTitleBranchEnvironmentRepoSnapshot(ctx context.Context,
 	if binding.environmentRepo == nil {
 		return nil
 	}
-	binding.environmentRepo.WorktreeBranch = branch
-	store, ok := s.repo.(titleBranchStore)
+	store, ok := s.repo.(titleBranchEnvironmentRepoCAS)
 	if !ok {
-		return nil
+		return fmt.Errorf("title branch snapshot compare-and-swap is not configured")
 	}
-	if err := store.UpdateTaskEnvironmentRepo(ctx, binding.environmentRepo); err != nil {
+	updated, err := store.CompareAndSwapTaskEnvironmentRepoBranch(
+		ctx,
+		binding.environmentRepo.ID,
+		binding.environmentRepo.WorktreeBranch,
+		binding.environmentRepo.UpdatedAt,
+		branch,
+	)
+	if err != nil {
 		return fmt.Errorf("failed to persist environment repository branch: %w", err)
+	}
+	if !updated {
+		return fmt.Errorf("environment repository branch changed during title rename")
 	}
 	return nil
 }

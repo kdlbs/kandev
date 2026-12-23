@@ -39,7 +39,7 @@ func (r *Repository) SeedSSHCloneBranch(ctx context.Context, session *models.Tas
      JOIN task_repositories tr ON tr.task_id=s.task_id
      WHERE s.id=? AND s.task_id=? AND e.id=? AND tr.repository_id=?
        AND e.executor_type='ssh' AND e.status='ready' AND e.retired_at IS NULL
-       AND x.agent_execution_id=? AND x.runtime='ssh' AND x.status IN ('starting','running','ready')
+       AND x.agent_execution_id=? AND x.runtime='ssh' AND x.status IN ('starting','running','ready','prepared')
    )`), branch, time.Now().UTC(), row.ID, row.TaskEnvironmentID, row.RepositoryID, row.UpdatedAt,
 		row.TaskEnvironmentID, session.TaskID, session.ID, session.TaskID, row.TaskEnvironmentID, row.RepositoryID, session.AgentExecutionID)
 	if err != nil {

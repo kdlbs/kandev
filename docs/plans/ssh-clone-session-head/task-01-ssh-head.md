@@ -13,6 +13,8 @@ acceptance_criteria:
   - AC-EXECUTORS-REPOSITORY-BRANCH-003.1
   - AC-EXECUTORS-REPOSITORY-BRANCH-003.2
   - AC-EXECUTORS-REPOSITORY-BRANCH-003.3
+  - AC-EXECUTORS-REPOSITORY-BRANCH-003.4
+  - AC-EXECUTORS-REPOSITORY-BRANCH-003.5
 system_design:
   - ../../specs/executors/system-design/repository-branch-resolution.md
 ---
@@ -26,10 +28,11 @@ shared session head and verify both consumers without requiring a switch.
 
 ## In scope
 
-1. Reuse the SSH preparation branch selection to retain immutable generation
-   evidence only for a fresh generated checkout. Carry it on the execution
-   without serializing a new public field. Leave explicit and resumed selections
-   unverified for title ownership.
+1. Reuse the SSH preparation branch selection as a candidate, but retain
+   immutable generation evidence only when the Kandev postlude creates the
+   local branch during a fresh checkout. Carry it on the execution without
+   serializing a new public field. Leave explicit, reused and resumed
+   selections unverified for title ownership.
 2. Share a small executor helper between initial capture and authorized
    empty-head recovery. Capture identity before Git I/O, release the client
    on every exit and respect context cancellation. Keep Git I/O outside SQL.
@@ -40,8 +43,15 @@ shared session head and verify both consumers without requiring a switch.
 3. Wire the orchestrator callback after provideOrchestrator in backendapp.
    Invoke only on a matching empty clone slot. Re-read the same binding before
    action dispatch or title evaluation. Keep normal authorization, explicit
-   branch preservation and expected-old-name checks. A failed observation
-   leaves launch and base capture independent and permits later recovery.
+   branch preservation and expected-old-name checks. Restrict live executor
+   fallback to an exact single-repository pathless SSH slot and matching live
+   or resumable suspended execution. Return stable recovery reasons. A failed
+   observation leaves launch and base capture independent and permits later
+   recovery.
+4. Persist a successful title rename with a compare-and-swap on the exact
+   environment repository row, old branch and revision. Attempt environment
+   persistence if the runtime confirms the rename despite a post-operation
+   error.
 
 ## Out of scope
 
@@ -51,8 +61,11 @@ historical backfill, plugin SDK change, UI markup or provider network calls.
 ## Acceptance
 
 - A never-switched clone reaches the provider exactly once with its Git head.
-- Only a proven generated head reaches the rename operation.
+- Only a newly created generated branch with matching head proof reaches rename.
 - Duplicate or stale observations cannot alter a newer or unrelated slot.
+- A prepared execution can finish initial capture; constrained live fallback
+  and recovery errors do not guess across repositories or checkout paths.
+- Title snapshot compare-and-swap preserves a concurrent branch switch.
 
 ## Scenarios
 
@@ -61,12 +74,21 @@ historical backfill, plugin SDK change, UI markup or provider network calls.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/runtime/agentctl/git.go",
+    "apps/backend/internal/agent/runtime/lifecycle/default_scripts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/default_scripts_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/env_preparer.go",
     "apps/backend/internal/agent/runtime/lifecycle/env_preparer_docker.go",
     "apps/backend/internal/agent/runtime/lifecycle/env_preparer_ssh.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_workspace_branch.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_workspace_branch_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_scripts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_scripts_remote_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_windows_scripts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_windows_selected_checkout.go",
+    "apps/backend/internal/agent/runtime/lifecycle/selected_checkout.go",
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/backendapp/adapters.go",
     "apps/backend/internal/backendapp/branch_materializer_test.go",
@@ -91,7 +113,8 @@ historical backfill, plugin SDK change, UI markup or provider network calls.
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/ssh_clone_branch.go",
     "apps/backend/internal/task/repository/sqlite/ssh_clone_branch_test.go",
-    "apps/backend/internal/task/repository/sqlite/task_environment.go"
+    "apps/backend/internal/task/repository/sqlite/task_environment.go",
+    "apps/backend/internal/task/models/models.go"
   ],
   "scenarios": [
     {
@@ -114,7 +137,7 @@ historical backfill, plugin SDK change, UI markup or provider network calls.
         "AC-EXECUTORS-REPOSITORY-BRANCH-003.1"
       ],
       "owner": "01-ssh-head",
-      "setup": "Single SSH clone, no switch, successful agentctl status, both repository request shapes",
+      "setup": "Single SSH clone, no switch, successful agentctl status, both repository request shapes, ready and prepared execution states",
       "action": "Run launch capture, remove runtime and reopen store",
       "expected": "ListTaskSessions returns the observed branch with empty physical fields and unchanged base semantics",
       "check": "TestSSHCloneCapture in executor_base_capture_recovery_test.go",
@@ -123,26 +146,41 @@ historical backfill, plugin SDK change, UI markup or provider network calls.
     {
       "id": "title",
       "ac": [
-        "AC-EXECUTORS-REPOSITORY-BRANCH-003.2"
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.2",
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.5"
       ],
       "owner": "01-ssh-head",
-      "setup": "Fresh generated SSH head before and after capture, plus explicit, switched and unknown provenance controls",
+      "setup": "Fresh generated SSH branch created by the Kandev postlude, an existing local or origin branch with the same candidate name, plus explicit, switched and unknown provenance controls",
       "action": "Submit owner title and race a switch before Git rename",
-      "expected": "Only matching generated branch renames once. Read back new head and verify preserved controls",
-      "check": "TestSSHCloneTitle runtime arguments and SQL readback",
+      "expected": "Only a branch proven newly created and still matching the observed head renames once. Read back the environment snapshot with compare-and-swap and preserve concurrent switches and controls",
+      "check": "TestRenameGeneratedBranchesForTaskTitle runtime arguments and SQL readback, including CAS and partial runtime success; TestSSHExecutorRunPrepareScript marker capture and output redaction",
+      "surfaces": []
+    },
+    {
+      "id": "live-fallback",
+      "ac": [
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.3",
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.4"
+      ],
+      "owner": "01-ssh-head",
+      "setup": "A single pathless SSH slot with matching live executor identity, prepared or ready status, plus a resumable suspended status; include multi-repository and detached-head controls",
+      "action": "Recover the head after fresh Git recovery cannot return one",
+      "expected": "Use only a valid branch from the exact eligible executor row when fresh Git is unavailable; refuse ambiguous tasks and contradictory detached or changed observations, returning a stable actionable recovery reason",
+      "check": "TestSSHCloneActionUsesSingleRepositoryLiveBranchFallback and TestSSHCloneActionReturnsActionableRecoveryCode",
       "surfaces": []
     },
     {
       "id": "action",
       "ac": [
         "AC-EXECUTORS-REPOSITORY-BRANCH-003.1",
-        "AC-EXECUTORS-REPOSITORY-BRANCH-003.3"
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.3",
+        "AC-EXECUTORS-REPOSITORY-BRANCH-003.4"
       ],
       "owner": "01-ssh-head",
       "setup": "Real session inventory with capture complete and runtime gone, then existing live empty slot with capture delayed",
       "action": "POST change_requests.create through host action router. Repeat with unauthorized, detached, conflicting, cancelled and unavailable reads and retry after valid status",
       "expected": "Exactly one verified head per valid call, provider failure forwarded. No invalid dispatch or unauthorized lookup. Recovery survives reload",
-      "check": "TestSSHCloneAction HTTP and recording invoker plus TestSSHCloneWiring in backendapp with production resolver",
+      "check": "TestSSHCloneAction HTTP and recording invoker, TestSSHCloneActionDoesNotUseStoredBranchAfterContradictoryGitObservation, plus TestSSHCloneWiring in backendapp with production resolver",
       "surfaces": []
     }
   ]
@@ -213,6 +251,23 @@ Neither invocation exited successfully as a whole. No test assertion failed
 on these inputs. The SQL guard, race-enabled store conformance and diff
 check passed. PostgreSQL and a live SSH deployment were unavailable.
 The title and action tests simulate the external execution and provider.
+
+### Review fixup checks
+
+These focused checks passed at their respective fixup source revisions:
+
+- `go test -trimpath -tags fts5 ./internal/orchestrator -run '^TestRenameGeneratedBranchesForTaskTitle' -count=1`
+- `go test -trimpath -tags fts5 ./internal/plugins -run '^TestSSHCloneAction' -count=1`
+- `go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^Test(SSHExecutorRunPrepareScript|KandevBranchCheckoutPostlude_LandsOnFeatureBranch)$' -count=1`
+- `go test -trimpath -tags fts5 ./internal/orchestrator/executor -run '^TestSSHCloneCapture$' -count=1`
+- `go test -trimpath -tags fts5 ./internal/task/repository/sqlite -run '^TestSSHCloneBranchGuard$' -count=1`
+- `python3 scripts/list-docs.py validate`
+- `python3 scripts/lint-spec-files.py --all`
+- `git diff --check`
+
+The focused `internal/backendapp` wiring test was cancelled after nine minutes
+waiting on the shared Go compile lock and did not execute. PR CI remains the
+verification for backendapp wiring and broader backend coverage.
 
 Earlier logs in ~/.cache/kdev-control/runs/ssh6097 include the following.
 

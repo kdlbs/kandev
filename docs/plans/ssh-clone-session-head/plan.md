@@ -37,19 +37,25 @@ This is a source trace using reported inputs, without a live SSH deployment.
 
 Use the [SSH observation design](../../specs/executors/system-design/repository-branch-resolution.md#ssh-clone-head-observation).
 Reuse initial status and fill missing observations on demand. Share one guarded
-write. Keep generated ownership separate from the mutable branch. The runtime
-name alone may reflect preparation intent. Physical inventory repair requires
-a path and ID and remains unchanged.
+write. Allow a correctly bound `prepared` execution to complete initial
+capture. If fresh recovery cannot return a head, use a stored live executor
+branch only for a matching single-repository, single pathless slot and a live
+or resumable suspended execution. Keep generated ownership separate from the
+mutable branch: the runtime name alone may reflect preparation intent, so a
+fresh SSH execution owns it only after the Kandev checkout postlude confirms
+that it created the branch. Persist title renames with a row revision compare-
+and-swap so a concurrent user branch switch survives.
 
 | Executor and source | Behavior | Proof |
 | --- | --- | --- |
 | SSH agentctl, one clone | Persist confirmed head and recover early calls | Action and title tests |
-| SSH, multiple slots or unavailable Git | No primary fallback, preserve unresolved outcome | Guard tests |
+| SSH, one pathless slot and matching live execution | Recover from a validated executor branch and report actionable recovery errors | Action fallback and error tests |
+| SSH, multiple slots, physical checkout or unavailable Git | No primary fallback or guessed branch | Guard and negative action tests |
 | Local, other remotes and physical worktrees | Existing projection and routing | Environment tests |
 
 No offline reconstruction for ended sessions lacking any observation, schema
-migration, new error copy, provider changes, UI changes or changes to reuse.
-The existing preparation plans remain independent.
+migration, provider changes, UI changes or changes to workspace reuse. The
+existing preparation plans remain independent.
 
 ## Tests and end-to-end evidence
 
@@ -70,10 +76,14 @@ state changes.
 
 ## Verification results
 
-All four scenarios passed. The six backend packages passed across two runs on identical inputs after temporary storage and cache interruptions. SQL guard and race-enabled SQLite store conformance passed. See the work order for logs and limitations.
+The initial implementation's focused checks passed, but its combined backend
+package command did not finish in one successful invocation because of a
+temporary-storage exhaustion and shared Go-cache interruptions. See the work
+order for the exact prior evidence. Focused review-fixup checks are recorded in
+the work order.
 
 ## Risks
 
 A delayed read could overwrite a later switch. A matching pair of mutable
-snapshots could authorize renaming a user branch. Exercise both before
-accepting the successful dispatch path.
+snapshots could authorize renaming a user branch. A title snapshot could race
+a branch switch after the runtime rename. The work order covers each boundary.

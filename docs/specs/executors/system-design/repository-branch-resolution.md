@@ -261,17 +261,32 @@ persistence, reuse the successful Git read in `captureBaseCommit` independently
 of merge-base availability. Bind the read to the originating execution, task,
 session, environment and sole repository slot before observing Git. Accept a
 successful named local branch from the primary checkout, excluding submodules,
-detached HEAD, incomplete or mismatched responses. Never substitute a base,
-slot slug, requested name or running-executor metadata for observed Git state.
+detached HEAD, incomplete or mismatched responses. A fresh Git observation
+must come from Git; never substitute a base, slot slug, requested name or
+running-executor metadata for it.
 
 Expose the same operation through a narrow host callback for an empty branch
 after task, session and repository authorization in `verifyTaskSessionAction`
 and before title binding in `RenameGeneratedBranchesForTaskTitle`. On this
 path use a bounded, caller-cancellable `GetGitStatusFresh` on the same live
-execution. Re-read canonical data after recovery, including both title
-projections. Return the existing unresolved result on missing proof or failed
-persistence. Do not retry plugin calls or change launch readiness. Once saved,
-the ordinary session projection works without a runtime.
+execution. Initial capture may finish after the executor row enters `prepared`,
+so `prepared` is eligible only with the same exact task, session, environment,
+execution and sole repository slot checks as other live states. Re-read
+canonical data after recovery, including both title projections. Do not retry
+plugin calls or change launch readiness. Once saved, the ordinary session
+projection works without a runtime.
+
+When fresh Git recovery is unavailable, the create action may read the stored
+executor branch only when the task has one repository and the session has one
+pathless slot for it, and task, session, environment, runtime and execution
+identities all match. Accept a `starting`, `running`, `ready` or `prepared`
+row, or a suspended row that is resumable. Validate the stored branch before
+dispatch. A detached, unready, changed or unverified Git observation prevents
+this fallback because it may conflict with the stored value. Never use the
+fallback for a multi-repository task, multiple slots, a physical checkout, or
+a replaced execution. Return a stable recovery reason for detached,
+unavailable, unready, changed and unverified checkouts so callers can explain
+recovery and retry.
 
 Under the session environment availability guard, conditionally update only
 `worktree_branch` and the update timestamp. Recheck the execution and session
@@ -287,10 +302,18 @@ repair receipts and checkout admission. No schema change or offline backfill.
 ### Title ownership (.2)
 
 For a pathless SSH clone, `titleBranchGeneratedSnapshot` cannot prove ownership
-by comparing two views of the same mutable row. Retain the original generated
-name on the live execution when `nonWorktreeTaskBranch` takes its generation
-path during fresh SSH preparation. Existing or explicit selections supply no
-such proof. Compare that immutable value with the observed head before rename
-and keep the runtime expected-old-branch check. Missing provenance after
-reconnection, or a mismatch, preserves the branch. This does not restrict
-change requests on a verified user-selected head.
+by comparing two views of the same mutable row. Carry the generated branch
+candidate privately into fresh SSH preparation, and retain ownership on the
+live execution only when the Kandev postlude reports that its `git checkout -b`
+created the local branch. Reusing an existing local branch or checking out
+an origin branch supplies no such proof. Compare the immutable candidate with
+the observed head before rename and keep the runtime expected-old-branch check.
+Missing provenance after reconnection, or a mismatch, preserves the branch.
+This does not restrict change requests on a verified user-selected head.
+
+After the runtime rename succeeds, persist the environment repository snapshot
+with a compare-and-swap on row ID, expected branch and update timestamp under
+the environment availability guard. A concurrent user branch switch or row
+replacement must fail the write. If the runtime returns a successful operation
+with a post-operation error, still attempt the environment snapshot write so
+the durable views can converge.

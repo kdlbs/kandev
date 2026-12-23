@@ -960,7 +960,7 @@ func startAgentInfrastructure(
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
 	if services.Plugins != nil {
-		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHClone)
+		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHCloneForAction)
 		orchestratorSvc.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
 	}
 	// These queries distinguish successfully re-tracked executions from remote

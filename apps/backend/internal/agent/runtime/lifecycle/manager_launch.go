@@ -1606,7 +1606,7 @@ func (r *prepareProgressRecorder) recordStep(step PrepareStep, index int) {
 
 // launchBuildExecutorRequest resolves MCP servers, builds the ExecutorCreateRequest,
 // and creates the runtime instance.
-func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID string, reqWithWorktree *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo, mainRepoGitDir, worktreeID, worktreeBranch string, onProgress PrepareProgressCallback) (*ExecutorCreateRequest, *ExecutorInstance, ExecutorBackend, error) {
+func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID string, reqWithWorktree *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo, mainRepoGitDir, worktreeID, worktreeBranch string, onProgress PrepareProgressCallback, generatedSSHBranch ...bool) (*ExecutorCreateRequest, *ExecutorInstance, ExecutorBackend, error) {
 	ctx = m.launchSecretContext(ctx, reqWithWorktree)
 	if reqWithWorktree.LaunchActorUserID == "" {
 		reqWithWorktree.LaunchActorUserID, reqWithWorktree.LaunchActorSynthetic = launchActorIdentity(ctx)
@@ -1796,6 +1796,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspaceID:                      reqWithWorktree.WorkspaceID,
 		RepositoryIDs:                    repositoryIDsFromLaunch(reqWithWorktree),
 		WorkspaceReuseRequired:           reqWithWorktree.WorkspaceReuseRequired,
+		generatedSSHBranchCandidate:      len(generatedSSHBranch) != 0 && generatedSSHBranch[0],
 		ForceContextContinuation:         reqWithWorktree.ForceContextContinuation,
 		ReplacesNativeConversation:       reqWithWorktree.ReplaceNativeConversation,
 		AgentProfileID:                   executionProfileID(reqWithWorktree),
@@ -2920,7 +2921,8 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if shouldPrepareEnvironment(req) {
 		runtimeProgress = progressRecorder.Callback(progressRecorder.Len())
 	}
-	execReq, execInstance, rt, err := m.launchBuildExecutorRequest(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo, mainRepoGitDir, worktreeID, worktreeBranch, runtimeProgress)
+	generatedSSHBranch := prepResult != nil && prepResult.generatedSSH.name != ""
+	execReq, execInstance, rt, err := m.launchBuildExecutorRequest(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo, mainRepoGitDir, worktreeID, worktreeBranch, runtimeProgress, generatedSSHBranch)
 	if err != nil {
 		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
 		return nil, err
@@ -3385,7 +3387,7 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.setACPSessionID(req.ACPSessionID)
 	}
 	execution.PrepareResult = prepResult
-	if prepResult != nil && !req.resumesSession() {
+	if prepResult != nil && !req.resumesSession() && execInstance != nil && execInstance.generatedSSHBranchCreated {
 		execution.generatedSSH = prepResult.generatedSSH
 	}
 	if req.resumesSession() {

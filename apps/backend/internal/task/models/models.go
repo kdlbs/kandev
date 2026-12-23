@@ -84,6 +84,14 @@ const (
 )
 
 const (
+	SSHCloneRecoveryCodeDetached    = "ssh_checkout_detached"
+	SSHCloneRecoveryCodeUnavailable = "ssh_checkout_unavailable"
+	SSHCloneRecoveryCodeUnready     = "ssh_checkout_unready"
+	SSHCloneRecoveryCodeChanged     = "ssh_checkout_changed"
+	SSHCloneRecoveryCodeUnverified  = "ssh_checkout_unverified"
+)
+
+const (
 	ExecutorIdleSuspensionNone         = ""
 	ExecutorIdleSuspensionInProgress   = "suspending"
 	ExecutorIdleSuspensionAgentStopped = "agent_stopped"
