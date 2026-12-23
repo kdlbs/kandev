@@ -47,6 +47,6 @@ and phone. [Protocol evidence](protocol-evidence.md) lists the frame shapes.
 
 ## Risks
 
-- No OMP 19.8.11 traffic is recorded. A shape that differs from its source keeps
-  the ordinary tool path and shows no job.
+- OMP 19.8.11 frames are recorded only with a scripted model. A shape that
+  differs from its source keeps the ordinary tool path and shows no job.
 - The visible desktop and phone result for OMP is unverified until task 02.

@@ -13,7 +13,8 @@ them through the [Background Work design](background-work.md). The tracker runs
 only for `omp-acp` with the effective Background Work setting on.
 
 The design follows OMP 19.0.0 observations and the OMP 19.8.11 source.
-Recordings from 19.8.11 are pending.
+Frames recorded from 19.8.11 with a scripted model agree with it. A run with a
+real model is pending.
 [Protocol evidence](../../../plans/omp-background-work/protocol-evidence.md)
 
 ## Wire evidence

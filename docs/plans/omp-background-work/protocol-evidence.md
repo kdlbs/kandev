@@ -5,7 +5,8 @@ This page lists only the behavior that the job tracker relies on.
 | Source | Kind |
 | --- | --- |
 | OMP 19.0.0, `omp acp`, 2026-11-28 | Observed with a stdio JSON-RPC recorder. Bash jobs only. The recordings were not kept. |
-| OMP 19.0.0 and 19.8.11 | Read from the tagged source. No 19.8.11 traffic is recorded. |
+| OMP 19.0.0 and 19.8.11 | Read from the tagged source. |
+| OMP 19.8.11 through Kandev, 2026-12-23 | Recorded from the real OMP binary. A script replaced the model, so this does not show how a real model behaves. A run with a real model is pending. |
 
 Tests use synthetic frames with these shapes.
 
@@ -27,6 +28,30 @@ A bash job in one prompt:
 - After a cancel and a new prompt, the job reported under the new prompt with
   its original tool call ID: `in_progress` twice, then `completed`.
 - Job IDs restarted at `bg_1` in each process.
+
+## Recorded with OMP 19.8.11 and a scripted model
+
+The cases were a successful bash job, a failed bash job, an eval job, a task with
+one inline and one background child, and a bash job whose prompt was cancelled.
+
+- Bash and eval jobs reported `running` after about 60 seconds in the foreground.
+  Every call set `timeout: 300`, so this does not test the default for eval.
+- Most updates of a running bash job were `in_progress` with only a terminal
+  reference in `content`. They had no `rawOutput` and no `_meta`.
+- A bash job also sent one update with only `_meta.terminal_output` or
+  `_meta.terminal_exit`, and no status.
+- Task updates carried an empty `results` list until the inline child finished.
+  The call then returned `completed` with `async.state: running` and the inline
+  result. Later updates, including the final one, repeated that result.
+- After a cancel, no job report arrived until the next prompt. Updates there
+  carried `rawOutput.details.async` on the original call: `running`, then
+  `completed`.
+- Job IDs were `sh-1`, `kandev-omp`, and `Background`.
+- Output ended with OMP's own lines, such as `[exit code 3]`.
+
+No recorded case has a task call that fails after its background part finishes,
+or a job that finishes before its launch result. Those shapes come from the
+source.
 
 ## Read from source
 

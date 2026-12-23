@@ -164,7 +164,8 @@ None.
 
 ## Risks
 
-- Synthetic frames can differ from OMP 19.8.11 traffic. Task 02 records it.
+- Synthetic frames can differ from OMP 19.8.11 with a real model. Task 02
+  records that run.
 
 ## Results
 
@@ -181,27 +182,33 @@ commit.
 The web test ran in a scratch installation with the lockfile versions, because
 one dependency could not be downloaded for a full install.
 
+Frames recorded from OMP 19.8.11 with a scripted model were then replayed through
+the adapter. Every finished card stayed closed, and every completed call gave one
+workload with the recorded outcome. Two test cases were added for the recorded
+shapes, and only the adapter package was run again. No production code changed
+after the other checks.
+
 ```json
 [
   {
     "id": "tracker",
     "attempt": 1,
-    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
-    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "revision": "aa16ed07f7748396f533e82ccc5b4a291ade721b",
+    "digest": "f7bb54d66ddfd44ae58679586b2a7a4f483ba7808ce877f08194c6bb3059a0e3",
     "observed": "The complete ACP adapter package passed with the race detector.",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/omp-background-work/tracker.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/omp-background-work/tracker.txt": "012770fe70d7bf96647e7f77637b3c98d04bb898eba27b6bfd4835c0018f3be3"
+      "~/.cache/kdev-control/runs/omp-background-work/tracker.txt": "73499715598f551eea7303a007b50d4500408ec165f9f374b37c3ff5d6682ab9"
     }
   },
   {
     "id": "endings",
     "attempt": 1,
     "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
-    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "digest": "f7bb54d66ddfd44ae58679586b2a7a4f483ba7808ce877f08194c6bb3059a0e3",
     "observed": "Every ending test passed against the real task store, and the existing cancellation tests passed with the race detector.",
     "verdict": "pass",
     "evidence": [
@@ -215,7 +222,7 @@ one dependency could not be downloaded for a full install.
     "id": "late-results",
     "attempt": 1,
     "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
-    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "digest": "f7bb54d66ddfd44ae58679586b2a7a4f483ba7808ce877f08194c6bb3059a0e3",
     "observed": "The stored row kept its outcome and first turn. The stored card showed the failure and its text in all four cases.",
     "verdict": "pass",
     "evidence": [
@@ -229,7 +236,7 @@ one dependency could not be downloaded for a full install.
     "id": "reset-fence",
     "attempt": 1,
     "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
-    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "digest": "f7bb54d66ddfd44ae58679586b2a7a4f483ba7808ce877f08194c6bb3059a0e3",
     "observed": "The fence delivered unknown reports and final states, and dropped other events from the replaced session.",
     "verdict": "pass",
     "evidence": [
@@ -243,7 +250,7 @@ one dependency could not be downloaded for a full install.
     "id": "client-state",
     "attempt": 1,
     "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
-    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "digest": "f7bb54d66ddfd44ae58679586b2a7a4f483ba7808ce877f08194c6bb3059a0e3",
     "observed": "All 16 tests in the file passed, including unknown to running and unknown to completed.",
     "verdict": "pass",
     "evidence": [
