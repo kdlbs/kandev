@@ -1,6 +1,6 @@
 ---
 created: 2026-12-05
-status: in_progress
+status: done
 requirements:
   - REQ-TASKS-CROSS-WORKSPACE-TRANSFER-001
   - REQ-TASKS-CROSS-WORKSPACE-TRANSFER-005
@@ -87,8 +87,8 @@ no desktop geometry changes. Covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-005.2/.3.
 ## Work orders
 
 - [x] [01: Resolve and atomically remap repository bindings](task-01-repository-transfer-guard.md)
-- [ ] [02: Prove quiescence and fence stale source writers](task-02-repository-write-fence.md), after 01
-- [ ] [03: Explain safe transfer refusals](task-03-repository-rejection-ui.md), after 02
+- [x] [02: Prove quiescence and fence stale source writers](task-02-repository-write-fence.md), after 01
+- [x] [03: Explain safe transfer refusals](task-03-repository-rejection-ui.md), after 02
 
 Do not ship acceptance of repository-backed transfers before 01 and 02 are
 integrated. The repository-side atomic remap is not, alone, proof of safety.
@@ -126,7 +126,8 @@ with blank backing columns still need verified source-registration backing.
 
 ## Verification results
 
-The historical SQLite probe established the defect. Work order 01 is
-implemented and verified on SQLite and PostgreSQL. Repository-backed moves
-stay refused until 02 integrates its eligibility gate. Race coverage from 02
-and browser evidence from 03 are pending.
+The historical SQLite probe established the defect. All three work orders are
+implemented. Store and service behavior is verified on SQLite and PostgreSQL,
+and the form in desktop and phone browsers. Each work order records its commands,
+results and limits. The reviewed scope of 01 is unchanged, but 02 and 03 have not
+had an independent review.

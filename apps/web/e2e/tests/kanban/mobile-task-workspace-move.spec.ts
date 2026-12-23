@@ -1,4 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -6,6 +9,7 @@ import {
   divergeStepSettings,
   restoreStepSettings,
   seedWorkspaceMove,
+  startRepositoryTask,
 } from "../../helpers/workspace-move";
 import { WorkspaceMovePage } from "../../pages/workspace-move-page";
 
@@ -260,5 +264,42 @@ test.describe("Phone task workspace move", () => {
     await expect(form.desktopDialog).toBeVisible();
     await expect(form.phoneDrawer).toHaveCount(0);
     await assertNoDocumentHorizontalOverflow(testPage, "768px fine-pointer workspace move dialog");
+  });
+
+  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7, 001.9, 005.2
+  test("explains in the drawer that a repository is in use and leaves the task in place", async ({
+    testPage,
+    backend,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    const fixture = await seedWorkspaceMove(apiClient, seedData, "Phone repository in use");
+    await apiClient.createRepository(fixture.destination.id, seedData.repositoryPath);
+    const gate = join(backend.tmpDir, `workspace-move-${randomUUID()}.release`);
+    try {
+      const task = await startRepositoryTask(apiClient, seedData, fixture, gate, "phone");
+      await openSourceBoard(testPage, fixture.sourceWorkflow.id);
+      const form = await openMoveDrawer(testPage, task.id);
+      await form.choose(
+        fixture.destination.id,
+        fixture.destinationWorkflow.id,
+        fixture.destinationStep.id,
+      );
+      await form.submit();
+      await expect(testPage.getByTestId("workspace-move-rejection")).toHaveAttribute(
+        "data-code",
+        "repository_runtime_busy",
+      );
+      await expect(form.outcome).toContainText("Stop its sessions");
+      await expectPhoneGeometry(testPage, form);
+      await form.outcome.scrollIntoViewIfNeeded();
+      await testPage.screenshot({ path: testInfo.outputPath("ui-01-phone-repository-busy.png") });
+
+      await testPage.reload();
+      await expect(testPage.getByTestId(`task-card-${task.id}`)).toBeVisible();
+      expect((await apiClient.getTask(task.id)).workspace_id).toBe(seedData.workspaceId);
+    } finally {
+      await writeFile(gate, "release");
+    }
   });
 });

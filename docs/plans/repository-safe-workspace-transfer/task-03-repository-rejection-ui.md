@@ -1,7 +1,7 @@
 ---
 id: 03-repository-rejection-ui
 title: Explain safe repository transfer refusals
-status: pending
+status: done
 wave: 3
 depends_on:
   - 02-repository-write-fence
@@ -102,4 +102,24 @@ operation failed. Keep the existing desktop dialog and phone drawer semantics.
 
 ## Results
 
-Pending.
+Implemented on `feature/implement-repository-oax`, on upstream main `3c582b481a`.
+
+- The form names the next action for all three repository codes in every
+  supported locale. A retryable code on a result check keeps the same check and
+  key, and shows the reason below the check notice. The form notice now says
+  that a running task can move only without repositories.
+- Two existing running-task browser tests now use repository-free tasks, which
+  is the only running shape that can still move.
+- Transfer eligibility is updated in both public documents.
+
+Verification:
+
+- `i18n:check`, the i18n ratchet, web typecheck and Oxlint on the changed files
+  passed, as did `validate-public-docs` (62 pages). The operation unit test
+  passed 12 of 12.
+- Desktop Chromium passed 9 of 9 and `mobile-chrome` 6 of 6, without retries.
+  The busy alert, the mapping check and the unchanged drawer and dialog footers
+  were inspected in the captures.
+- An earlier phone run failed once in the unchanged catalog-retry test: a
+  destination selector did not open after a tap. It then passed 12 repeated runs
+  and the final run. The cause was not established.

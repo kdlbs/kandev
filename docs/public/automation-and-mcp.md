@@ -1276,7 +1276,7 @@ The task server runs inside agentctl's local runtime boundary. Its MCP routes do
 
 ### Transfer a task between workspaces
 
-`transfer_task_kandev` moves one existing task identity across workspaces without stopping its running session or recreating its task data. It is available to configuration and external human clients, plus a server-attested Office CEO session. Regular Kanban agents and automation coordinators do not receive it.
+`transfer_task_kandev` moves one existing task identity across workspaces without recreating its task data. A task without repositories keeps its running session; a task with repositories must have no active or pending work. It is available to configuration and external human clients, plus a server-attested Office CEO session. Regular Kanban agents and automation coordinators do not receive it.
 
 The request must bind the exact source workspace, workflow, lane, and current `updated_at` generation. It also supplies the destination workspace and workflow, either a stable destination lane ID or one unique exact lane name, a unique `idempotency_key`, and `preservation_policy: "preserve-task-identity-v1"`. Source and destination workspaces must have the same owner. The destination lane must have the same inherited workflow prompt, effective agent, events, participant slate, completion behavior, and capacity policy as the source lane; its name may differ, in the same or another workflow.
 
@@ -1285,6 +1285,8 @@ Kandev transfers the task UUID atomically and preserves its sessions and active 
 Every attempt writes a redacted audit row. A successful receipt includes the operation ID, source and destination placement, committed task generation, step-transition ID, session census, preservation counts and digest, idempotency key, and policy. It never contains prompts, message bodies, secrets, or repository credentials. An exact retry by the bound actor and session returns the stored receipt after current task and destination-workspace access is confirmed; it does not depend on mutable workflow or lane configuration. Reusing the key for a changed request or actor returns a conflict. Destination-bound Office authorization is replay-only and cannot create a fresh transfer.
 
 Configuration access is derived from the calling session's stored purpose. Office CEO authority requires an enabled, active profile. Lane equivalence also checks session start/end policy, session target, completion on entry, and the unclassified fallback veto. Step references inside step actions and session targets compare by the referenced step's name, so copies of the same workflow template match. An unmapped workspace-owned record blocks its task's transfer; empty tables and records for other tasks do not. After a denied or failed attempt, that caller must supply a fresh idempotency key.
+
+A transfer rebinds the task's repositories, sessions, worktrees, and pull-request associations to the matching repositories of the destination workspace, or changes nothing. It returns a conflict when a repository has no single match there, when repository work is active or unconfirmed, or when files and branches depend on the source workspace. See [the conditions for a task with repositories](tasks-and-workflows.md#move-a-task-to-another-workspace).
 
 A busy PostgreSQL transfer reservation returns a conflict and leaves the task
 unchanged. This can happen while another task's related rows are being written.

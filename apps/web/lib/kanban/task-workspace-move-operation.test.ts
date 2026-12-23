@@ -4,6 +4,7 @@ import type { TaskTransferReceipt, TaskTransferRequest } from "@/lib/types/http"
 import { settleWorkspaceMove, WorkspaceMoveOperations } from "./task-workspace-move-operation";
 
 const body = {} as TaskTransferRequest;
+const CHECK_UNAVAILABLE = "check-unavailable";
 
 function checking() {
   return { status: "submitting" as const, taskId: "task-1", body, attempt: "check" as const };
@@ -21,7 +22,7 @@ describe("settleWorkspaceMove check outcomes", () => {
   it("keeps a refused check unresolved and names the refusal code", () => {
     const settled = settleWorkspaceMove(checking(), { error: conflict("source_changed") });
     expect(settled).toEqual({
-      status: "check-unavailable",
+      status: CHECK_UNAVAILABLE,
       taskId: "task-1",
       body,
       code: "source_changed",
@@ -30,7 +31,7 @@ describe("settleWorkspaceMove check outcomes", () => {
 
   it("does not attach a code when the conflict is not a known refusal", () => {
     const settled = settleWorkspaceMove(checking(), { error: conflict("something_new") });
-    expect(settled).toEqual({ status: "check-unavailable", taskId: "task-1", body });
+    expect(settled).toEqual({ status: CHECK_UNAVAILABLE, taskId: "task-1", body });
   });
 
   it("keeps a busy relation lock on check uncertain, not a permissions failure", () => {
@@ -42,7 +43,7 @@ describe("settleWorkspaceMove check outcomes", () => {
     const settled = settleWorkspaceMove(checking(), {
       error: new ApiError("forbidden", 403, { code: "forbidden" }),
     });
-    expect(settled).toEqual({ status: "check-unavailable", taskId: "task-1", body });
+    expect(settled).toEqual({ status: CHECK_UNAVAILABLE, taskId: "task-1", body });
   });
 
   it("resolves only on an authoritative operation_rejected", () => {
@@ -59,6 +60,25 @@ describe("settleWorkspaceMove submit outcomes", () => {
       taskId: "task-1",
       body,
       code: "relations_busy",
+    });
+  });
+
+  it.each([
+    "repository_mapping_required",
+    "repository_runtime_busy",
+    "repository_context_unsupported",
+  ])("names the repository reason %s on submit and keeps a check unresolved", (code) => {
+    expect(settleWorkspaceMove(submitting(), { error: conflict(code) })).toEqual({
+      status: "rejected",
+      taskId: "task-1",
+      body,
+      code,
+    });
+    expect(settleWorkspaceMove(checking(), { error: conflict(code) })).toEqual({
+      status: CHECK_UNAVAILABLE,
+      taskId: "task-1",
+      body,
+      code,
     });
   });
 
