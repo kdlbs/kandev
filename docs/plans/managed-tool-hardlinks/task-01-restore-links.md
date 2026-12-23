@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -166,6 +166,39 @@ Reuse stubGithubTarballDownload and the partial-install test pattern.
     "observed": "The first failed refresh cleared the legacy marker and wrote no v2 marker. The retry restored the hard link and wrote v2; a third call reused the same install without another request.",
     "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt"],
     "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt": "8400e34ce48de6f4f858509ce6fd2b4b0d815c96b8a9947ca9b606495dc9c982"},
+    "verdict": "pass"
+  },
+  {
+    "id": "binding",
+    "attempt": 2,
+    "revision": "c068828ac64f5bd298170e46e5e96f7249f3e0ef",
+    "digest": "2f3fd18c176f7cc7186ad1ca4b9f4f310c320e445ef2127671d8b4d839dee1e1",
+    "observed": "Two extraction passes created the missing binding parent directories, returned the expected bytes and preserved source inode identity.",
+    "resolution": "Refreshed the receipt after adding the PR changelog to declared inputs and reran the extraction regression.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt": "e62483b592cb31d084acbff1ec905a4e5316dda030e2f4f307379c3882b4baa8"},
+    "verdict": "pass"
+  },
+  {
+    "id": "invalid",
+    "attempt": 2,
+    "revision": "c068828ac64f5bd298170e46e5e96f7249f3e0ef",
+    "digest": "2f3fd18c176f7cc7186ad1ca4b9f4f310c320e445ef2127671d8b4d839dee1e1",
+    "observed": "All ten invalid source and symlink-parent cases failed without an alias or v2 completion marker, preserved the outside sentinel, and succeeded on a valid retry.",
+    "resolution": "Refreshed the receipt after adding the PR changelog to declared inputs and reran all invalid-link and retry cases.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt": "e62483b592cb31d084acbff1ec905a4e5316dda030e2f4f307379c3882b4baa8"},
+    "verdict": "pass"
+  },
+  {
+    "id": "legacy",
+    "attempt": 2,
+    "revision": "c068828ac64f5bd298170e46e5e96f7249f3e0ef",
+    "digest": "2f3fd18c176f7cc7186ad1ca4b9f4f310c320e445ef2127671d8b4d839dee1e1",
+    "observed": "With PATH isolated, ResolveBinary propagated the failed refresh, then returned the repaired install path. The hard link and v2 marker were present, and offline reuse returned the same path without a third request.",
+    "resolution": "Updated the regression to use ResolveBinary with an isolated PATH and verified its returned path through offline reuse.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt": "e62483b592cb31d084acbff1ec905a4e5316dda030e2f4f307379c3882b4baa8"},
     "verdict": "pass"
   }
 ]
