@@ -49,6 +49,8 @@ const unknownBootstrapClassReasons = new Set([
   "sprite_controller_cleanup_failed",
   "sprite_controller_transport_failed",
   "sprite_controller_unknown",
+  "opencode_credential_inspection_failed",
+  "opencode_credential_store_unresolved",
   "unclassified",
 ]);
 

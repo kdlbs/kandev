@@ -408,6 +408,7 @@ export type FileBrowserContentAreaProps = {
   searchResults: string[] | null;
   repositoryDisplayLabels?: Record<string, string>;
   isSessionFailed: boolean;
+  sharedAgentctlReady?: boolean;
   sessionError?: string | null;
   loadState: string;
   isLoadingTree: boolean;

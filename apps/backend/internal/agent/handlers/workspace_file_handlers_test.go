@@ -3,21 +3,43 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/recoveryartifact"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
+
+type failingRecoveryArtifactProvider struct {
+	session *models.TaskSession
+}
+
+func (p failingRecoveryArtifactProvider) GetTaskSession(
+	context.Context,
+	string,
+) (*models.TaskSession, error) {
+	return p.session, nil
+}
+
+func (p failingRecoveryArtifactProvider) ListTaskEnvironmentRecoveryArtifacts(
+	context.Context,
+	string,
+) ([]recoveryartifact.Registered, error) {
+	return nil, errors.New("recovery artifact registry unavailable")
+}
 
 type countingWorkspaceExecutionLookup struct {
 	calls int
@@ -127,6 +149,45 @@ func TestWorkspaceFileHandlersSuccessContracts(t *testing.T) {
 				t.Fatalf("response = (%s, %v)", response.Payload, err)
 			}
 		})
+	}
+}
+
+func TestWorkspaceFileHandlersPreserveExclusionsWhenArtifactRegistryUnavailable(t *testing.T) {
+	var exclusionsCalled atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/workspace/recovery-exclusions":
+			exclusionsCalled.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+		case "/api/v1/workspace/root-files":
+			_, _ = w.Write([]byte(`{"supported":true,"files":[],"truncated":false}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	u, _ := url.Parse(server.URL)
+	port, _ := strconv.Atoi(u.Port())
+	client := agentctl.NewClient(u.Hostname(), port, newTestLogger())
+	execution := &lifecycle.AgentExecution{SessionID: "s"}
+	execution.SetAgentCtlClientForTesting(client)
+	lookup := &mockExecutionLookup{
+		executions: map[string]*lifecycle.AgentExecution{"s": execution},
+	}
+	handler := NewWorkspaceFileHandlers(
+		lookup,
+		newTestLogger(),
+		failingRecoveryArtifactProvider{session: &models.TaskSession{
+			ID: "s", TaskEnvironmentID: "env-1",
+		}},
+	)
+	msg, _ := ws.NewRequest("id", ws.ActionWorkspaceRootFilesList, map[string]any{"session_id": "s"})
+	response, err := handler.wsListWorkspaceRootFiles(context.Background(), msg)
+	if err != nil || response == nil || response.Type == ws.MessageTypeError {
+		t.Fatalf("root files response = (%#v, %v)", response, err)
+	}
+	if exclusionsCalled.Load() {
+		t.Fatal("unknown artifact registry cleared live workspace exclusions")
 	}
 }
 

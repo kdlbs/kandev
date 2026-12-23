@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -51,17 +52,19 @@ type BootstrapFailure struct {
 // name the failing boundary and never carry error text, so durable records can
 // tell unclassified failures apart without widening the cause-code contract.
 const (
-	BootstrapClassAgentctlStartRejected           = models.AgentErrorCauseReasonAgentctlStartRejected
-	BootstrapClassAgentctlUnreachable             = models.AgentErrorCauseReasonAgentctlUnreachable
-	BootstrapClassPassthroughCLIUnavailable       = models.AgentErrorCauseReasonPassthroughCLIUnavailable
-	BootstrapClassRemoteInitialPromptUncertain    = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
-	BootstrapClassUnclassified                    = models.AgentErrorCauseReasonUnclassified
-	BootstrapClassSpriteControllerSizeMismatch    = models.AgentErrorCauseReasonSpriteControllerSizeMismatch
-	BootstrapClassSpriteControllerDigestMismatch  = models.AgentErrorCauseReasonSpriteControllerDigestMismatch
-	BootstrapClassSpriteControllerProbeFailed     = models.AgentErrorCauseReasonSpriteControllerProbeFailed
-	BootstrapClassSpriteControllerCleanupFailed   = models.AgentErrorCauseReasonSpriteControllerCleanupFailed
-	BootstrapClassSpriteControllerTransportFailed = models.AgentErrorCauseReasonSpriteControllerTransportFailed
-	BootstrapClassSpriteControllerUnknown         = models.AgentErrorCauseReasonSpriteControllerUnknown
+	BootstrapClassAgentctlStartRejected              = models.AgentErrorCauseReasonAgentctlStartRejected
+	BootstrapClassAgentctlUnreachable                = models.AgentErrorCauseReasonAgentctlUnreachable
+	BootstrapClassPassthroughCLIUnavailable          = models.AgentErrorCauseReasonPassthroughCLIUnavailable
+	BootstrapClassRemoteInitialPromptUncertain       = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
+	BootstrapClassUnclassified                       = models.AgentErrorCauseReasonUnclassified
+	BootstrapClassSpriteControllerSizeMismatch       = models.AgentErrorCauseReasonSpriteControllerSizeMismatch
+	BootstrapClassSpriteControllerDigestMismatch     = models.AgentErrorCauseReasonSpriteControllerDigestMismatch
+	BootstrapClassSpriteControllerProbeFailed        = models.AgentErrorCauseReasonSpriteControllerProbeFailed
+	BootstrapClassSpriteControllerCleanupFailed      = models.AgentErrorCauseReasonSpriteControllerCleanupFailed
+	BootstrapClassSpriteControllerTransportFailed    = models.AgentErrorCauseReasonSpriteControllerTransportFailed
+	BootstrapClassSpriteControllerUnknown            = models.AgentErrorCauseReasonSpriteControllerUnknown
+	BootstrapClassOpenCodeCredentialInspectionFailed = models.AgentErrorCauseReasonOpenCodeCredentialInspectionFailed
+	BootstrapClassOpenCodeCredentialStoreUnresolved  = models.AgentErrorCauseReasonOpenCodeCredentialStoreUnresolved
 )
 
 // SafeClass returns the bounded class for an unknown cause code and an empty
@@ -82,7 +85,9 @@ func (e *BootstrapFailure) SafeClass() string {
 		BootstrapClassSpriteControllerProbeFailed,
 		BootstrapClassSpriteControllerCleanupFailed,
 		BootstrapClassSpriteControllerTransportFailed,
-		BootstrapClassSpriteControllerUnknown:
+		BootstrapClassSpriteControllerUnknown,
+		BootstrapClassOpenCodeCredentialInspectionFailed,
+		BootstrapClassOpenCodeCredentialStoreUnresolved:
 		return e.Class
 	default:
 		return BootstrapClassUnclassified
@@ -92,6 +97,12 @@ func (e *BootstrapFailure) SafeClass() string {
 // ClassifyUnknownBootstrapError maps an error without an allowlisted cause
 // code to a bounded class from its typed boundary.
 func ClassifyUnknownBootstrapError(err error) string {
+	if code, ok := opencode.CredentialErrorCodeOf(err); ok {
+		if code == opencode.CredentialErrorCodeStorePathUnresolved {
+			return BootstrapClassOpenCodeCredentialStoreUnresolved
+		}
+		return BootstrapClassOpenCodeCredentialInspectionFailed
+	}
 	if errors.Is(err, agentctl.ErrPassthroughCLIUnavailable) {
 		return BootstrapClassPassthroughCLIUnavailable
 	}
@@ -111,6 +122,12 @@ func ClassifyUnknownBootstrapError(err error) string {
 
 // unknownBootstrapDetail saves only bounded facts from a start rejection.
 func unknownBootstrapDetail(err error) string {
+	if code, ok := opencode.CredentialErrorCodeOf(err); ok {
+		if code == opencode.CredentialErrorCodeStorePathUnresolved {
+			return "The OpenCode credential store path could not be resolved on the remote sandbox. Check the destination HOME and XDG environment, then retry setup."
+		}
+		return "OpenCode credentials could not be inspected on the remote sandbox. Verify the destination OpenCode installation, then retry setup."
+	}
 	var rejected *agentctl.StartRejectedError
 	if errors.As(err, &rejected) && rejected != nil {
 		detail := fmt.Sprintf("agentctl rejected the start request (HTTP %d).", rejected.StatusCode)

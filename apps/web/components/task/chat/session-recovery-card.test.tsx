@@ -20,6 +20,7 @@ const RUNTIME_RETRY_BUTTON = "managed-runtime-npm-retry-button";
 const MISE_SUMMARY = "mise did not trust this workspace's configuration.";
 const EXIT_CODE_ONE = "Exit code: 1";
 const PREREQUISITE = "session-recovery-prerequisite";
+const REMEDIATION_URL = "https://opencode.ai/workspace/demo/go";
 const resume = vi.fn();
 const relocate = vi.fn().mockResolvedValue(true);
 const actions = {
@@ -83,18 +84,14 @@ function renderCase(kind?: string) {
   );
 }
 describe("composer recovery ownership", () => {
-  it("renders one active owner and history without duplicate controls", () => {
+  it("renders only the active owner card without a duplicate transcript history row", () => {
     renderCase();
     expect(screen.getAllByTestId(RESUME_BUTTON)).toHaveLength(1);
-    expect(
-      screen
-        .getByTestId("session-recovery-history")
-        .querySelector(`[data-testid="${RESUME_BUTTON}"]`),
-    ).toBeNull();
+    expect(screen.queryByTestId("session-recovery-history")).toBeNull();
+    expect(screen.getAllByTestId(RECOVERY_CARD)).toHaveLength(1);
     expect(screen.getByTestId(FRESH_BUTTON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
-    expect(screen.getByTestId("session-recovery-history").textContent).toContain(CONNECTION_LOST);
-    expect(screen.getByTestId("session-recovery-history-details")).toBeTruthy();
+    expect(screen.getByTestId(RECOVERY_CARD).textContent).toContain(CONNECTION_LOST);
     fireEvent.click(screen.getByTestId(RESUME_BUTTON));
     expect(resume).toHaveBeenCalledWith("resume");
     expect(document.body.textContent).not.toContain("hidden-fixture-value");
@@ -285,24 +282,30 @@ it.each([false, true])("honors explicit quota action metadata (resume: %s)", (al
   expect(screen.queryByTestId(FRESH_BUTTON)).toBeNull();
 });
 
-it("preserves the provider remediation link in the active card", () => {
-  render(
+it("preserves the provider remediation link from metadata or the error fallback", () => {
+  const card = (model: ActiveSessionRecovery) => (
     <StateProvider>
-      <SessionRecoveryCard
-        model={{
-          sessionId: "session",
-          kind: "provider_quota_limited",
-          metadata: { remediation_url: "https://opencode.ai/workspace/demo/go" },
-        }}
-        actions={actions}
-        onNewSession={vi.fn()}
-      />
-    </StateProvider>,
+      <SessionRecoveryCard model={model} actions={actions} onNewSession={vi.fn()} />
+    </StateProvider>
   );
-  expect(screen.getByTestId("remediation-link").getAttribute("href")).toBe(
-    "https://opencode.ai/workspace/demo/go",
+  const { rerender } = render(
+    card({
+      sessionId: "session",
+      kind: "provider_quota_limited",
+      metadata: { remediation_url: REMEDIATION_URL },
+    }),
   );
+  expect(screen.getByTestId("remediation-link").getAttribute("href")).toBe(REMEDIATION_URL);
+  rerender(
+    card({
+      sessionId: "session",
+      kind: "generic",
+      error: { message: "quota exceeded", remediationUrl: REMEDIATION_URL },
+    }),
+  );
+  expect(screen.getByTestId("remediation-link").getAttribute("href")).toBe(REMEDIATION_URL);
 });
+
 it("preserves the backend's fresh-first recommendation and resume warning", () => {
   const metadata = {
     actions: ["fresh_start", "resume"].map((action) => ({
@@ -370,7 +373,7 @@ it("keeps remediation available when a healthy session has no recovery owner", (
     metadata: {},
   };
   const row = message("provider_quota_limited");
-  row.metadata = { ...row.metadata, remediation_url: "https://opencode.ai/workspace/demo/go" };
+  row.metadata = { ...row.metadata, remediation_url: REMEDIATION_URL };
   render(
     <StateProvider
       initialState={

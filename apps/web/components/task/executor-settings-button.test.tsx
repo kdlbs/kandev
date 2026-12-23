@@ -6,6 +6,7 @@ import type { SessionPrepareState } from "@/lib/state/slices/session-runtime/typ
 // hoisting-related TDZ pitfalls.
 const SESSION_ID = "session-1";
 const TASK_ID = "task-1";
+const CLOUD_ICON_TEST_ID = "executor-status-cloud-icon";
 const STEP_CREATE_SANDBOX = "Creating cloud sandbox";
 const PREPARE_STATUS_TESTID = "executor-prepare-status";
 const SETTINGS_BUTTON_TESTID = "executor-settings-button";
@@ -48,8 +49,14 @@ let mockKubernetesSession = {
   failure_reason: undefined as string | undefined,
 };
 
-const renderButton = () => {
-  render(<ExecutorSettingsButton taskId={TASK_ID} sessionId={SESSION_ID} />);
+const renderButton = (remoteExecutorType?: string) => {
+  render(
+    <ExecutorSettingsButton
+      taskId={TASK_ID}
+      sessionId={SESSION_ID}
+      remoteExecutorType={remoteExecutorType}
+    />,
+  );
 };
 
 const hoverSettingsButton = () =>
@@ -141,7 +148,7 @@ describe("ExecutorSettingsButton icon states", () => {
     await flushTicks();
     await flushTicks();
 
-    expect(await screen.findByTestId("executor-status-cloud-icon")).toBeTruthy();
+    expect(await screen.findByTestId(CLOUD_ICON_TEST_ID)).toBeTruthy();
   });
 
   it("shows the container icon for both docker variants", async () => {
@@ -151,6 +158,17 @@ describe("ExecutorSettingsButton icon states", () => {
     await flushTicks();
 
     expect(await screen.findByTestId("executor-status-container-icon")).toBeTruthy();
+  });
+
+  it("keeps the cloud icon while the session environment query is loading", async () => {
+    mockEnv = null;
+
+    renderButton("sprites");
+    await flushTicks();
+    await flushTicks();
+
+    expect(screen.getByTestId(CLOUD_ICON_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId("executor-status-box-icon")).toBeNull();
   });
 
   it("swaps to a spinner while the prepare progress is preparing", async () => {
@@ -164,7 +182,7 @@ describe("ExecutorSettingsButton icon states", () => {
     renderButton();
 
     expect(screen.getByTestId("executor-settings-button-spinner")).toBeTruthy();
-    expect(screen.queryByTestId("executor-status-cloud-icon")).toBeNull();
+    expect(screen.queryByTestId(CLOUD_ICON_TEST_ID)).toBeNull();
   });
 });
 
@@ -298,7 +316,7 @@ describe("ExecutorSettingsButton reset tooltip", () => {
 
     // Wait for env to load (cloud icon only renders once executor_type resolves)
     // and for HoverCardContent to open (reset button lives inside the popover).
-    await screen.findByTestId("executor-status-cloud-icon");
+    await screen.findByTestId(CLOUD_ICON_TEST_ID);
     await screen.findByTestId(RESET_ENV_TESTID);
 
     expect(screen.queryByText(BRANCH_PUSH_HINT)).toBeNull();

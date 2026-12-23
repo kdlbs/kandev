@@ -49,6 +49,7 @@ import {
 } from "@/lib/session-state";
 import { mergeStepOrderRevisions } from "@/lib/kanban/workflow-step-order";
 import { mergeTaskSession } from "@/lib/state/slices/session/session-merge";
+import { syncPrepareProgress } from "@/lib/state/slices/session/session-environment-sync";
 import { deepMerge, mergeSessionMap, mergeLoadingState } from "./merge-strategies";
 import {
   acceptAgentOrdersFromSnapshot,
@@ -687,6 +688,10 @@ function hydrateTaskSessions(
   deepMerge(draft.taskSessions, { ...snapshot, items });
   applyHydratedRuntimeStorage(draft, previousStorage, incomingStorage);
   applyHydratedRecoverySummary(draft, previousSummary, incomingSummary);
+  for (const sessionId of acceptance.accepted) {
+    const session = draft.taskSessions.items[sessionId];
+    if (session) syncPrepareProgress(draft, session);
+  }
 
   for (const [sessionId, previousCursor] of previousCursors) {
     if (draft.taskSessions.items[sessionId]?.last_read_message_id !== previousCursor) {

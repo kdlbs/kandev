@@ -108,6 +108,22 @@ function renderWorkflowStepper({
   );
 }
 
+function renderExecutorSettingsButton(
+  show: boolean,
+  taskId: string | null | undefined,
+  activeSessionId: string | null | undefined,
+  remoteExecutorType: string | null | undefined,
+) {
+  if (!show) return undefined;
+  return (
+    <ExecutorSettingsButton
+      taskId={taskId}
+      sessionId={activeSessionId ?? null}
+      remoteExecutorType={remoteExecutorType}
+    />
+  );
+}
+
 const TaskTopBar = memo(function TaskTopBar({
   taskId,
   activeSessionId,
@@ -170,11 +186,12 @@ const TaskTopBar = memo(function TaskTopBar({
       // phone-only home crumb and status trigger have no surface here.
       homeAffordance="none"
       showStatusTrigger={false}
-      leftActions={
-        showExecutorSettings ? (
-          <ExecutorSettingsButton taskId={taskId} sessionId={activeSessionId ?? null} />
-        ) : undefined
-      }
+      leftActions={renderExecutorSettingsButton(
+        showExecutorSettings,
+        taskId,
+        activeSessionId,
+        remoteExecutorType,
+      )}
       center={renderWorkflowStepper({
         isAgentProjectTask,
         workflowSteps,

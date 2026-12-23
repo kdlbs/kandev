@@ -430,11 +430,11 @@ func (m *Manager) workspaceExecutionStatusReusable(execution *AgentExecution) bo
 	if execution == nil {
 		return false
 	}
-	reusable := true
+	reusable := false
 	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
 		switch current.Status {
-		case v1.AgentStatusFailed, v1.AgentStatusStopped, v1.AgentStatusCompleted:
-			reusable = false
+		case v1.AgentStatusPending, v1.AgentStatusStarting, v1.AgentStatusRunning, v1.AgentStatusReady:
+			reusable = true
 		}
 	}); err != nil {
 		return false

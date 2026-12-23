@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 func TestHTTPPublishWorkspacePreviewAuthorizesReadySessionAndForwardsBuffer(t *testing.T) {
@@ -48,7 +49,7 @@ func TestHTTPPublishWorkspacePreviewAuthorizesReadySessionAndForwardsBuffer(t *t
 		registry.NewRegistry(log), nil, nil, nil, nil, nil,
 		lifecycle.ExecutorFallbackWarn, "", log,
 	)
-	execution := &lifecycle.AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1"}
+	execution := &lifecycle.AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1", Status: v1.AgentStatusReady}
 	parsedClient := newAgentctlClient(t, agentctlServer.URL, log)
 	execution.SetAgentCtlClientForTesting(parsedClient)
 	if err := lifecycleMgr.ExecutionStoreForTesting().Add(execution); err != nil {
@@ -190,7 +191,7 @@ func newWorkspacePreviewHandlers(t *testing.T, previewHandler http.HandlerFunc, 
 
 	log := newTestLogger(t)
 	lifecycleMgr := newLifecycleManager(t, log)
-	execution := &lifecycle.AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1"}
+	execution := &lifecycle.AgentExecution{ID: "exec-1", TaskID: "task-1", SessionID: "session-1", Status: v1.AgentStatusReady}
 	if attachClient {
 		execution.SetAgentCtlClientForTesting(newAgentctlClient(t, agentctlServer.URL, log))
 	}

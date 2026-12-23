@@ -13,6 +13,25 @@ type RecoveryChoiceKindsOptions = {
   allowFreshStart: boolean;
 };
 
+export function isFreshPreAttachmentBootstrapFailure(model: ActiveSessionRecovery): boolean {
+  if (model.error?.phase !== "bootstrap") return false;
+  const metadata = model.metadata;
+  if (!metadata || metadata.has_resume_token === true) return false;
+  if (metadata.workspace_restorable !== false) return false;
+  const causes = model.error.causes;
+  if (
+    causes?.some((cause) => cause.operation === "resume" || cause.operation === "restore_workspace")
+  ) {
+    return false;
+  }
+  if (model.error.executionId || model.error.agentExecutionId) {
+    // An execution id can be assigned during the initial start bootstrap
+    // failure even though no prompt or provider conversation attached.
+    return causes?.some((cause) => cause.operation === "start") === true;
+  }
+  return true;
+}
+
 export function recoveryChoiceKinds({
   model,
   supplied,

@@ -459,6 +459,76 @@ describe("buildRecoveryCardModel request-local failures", () => {
   });
 });
 
+it("explains OpenCode credential failures without unknown cause labels", () => {
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_store_unresolved",
+        detail: "private raw output /home/user/opencode.db",
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialStoreUnresolved");
+  expect(model.primaryCause?.reason).toBe("opencode_credential_store_unresolved");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).not.toContain("task:sessionErrorDetailCause");
+  expect(values).not.toContain("opencode_credential_store_unresolved");
+  expect(values).not.toContain("private raw output");
+  expect(values).toContain("task:sessionOpenCodeCredentialStoreUnresolved");
+});
+
+it("translates stage-specific OpenCode inspection detail", () => {
+  const detail =
+    "OpenCode credentials could not be imported on the remote sandbox. Verify the destination OpenCode installation, then retry setup.";
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_inspection_failed",
+        detail,
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialImportFailed");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).toContain("task:sessionOpenCodeCredentialImportFailed");
+  expect(values).not.toContain(detail);
+});
+
+it("localizes unknown OpenCode inspection detail to the generic copy", () => {
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_inspection_failed",
+        detail: "private raw output /home/user/opencode.db",
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialInspectionFailed");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).toContain("task:sessionOpenCodeCredentialInspectionFailed");
+  expect(values).not.toContain("private raw output");
+});
+
 it("preserves thinking failure evidence without permission labels", () => {
   const model = buildRecoveryCardModel({
     error: error([
