@@ -12,21 +12,22 @@ import (
 )
 
 type projection struct {
-	messages            map[messageKey][]wire.ContentBlock
-	tools               map[string]wire.ToolCallUpdate
-	toolPayloads        map[string]*streams.NormalizedPayload
-	toolFileOrders      map[string][]string
-	toolInputConflicts  map[string]bool
-	toolFileEvidence    map[string]*streams.ModifyFilePayload
-	terminals           map[string]terminalState
-	children            map[wire.SessionID]childReference
-	subagents           map[wire.SessionID]subagentProjection
-	backgroundWork      map[backgroundWorkKey]backgroundWorkRecord
-	providerRunning     bool
-	providerBackground  bool
-	compactions         map[string]*streams.NormalizedPayload
-	unsolicitedRunning  bool
-	unsolicitedActivity bool
+	messages                 map[messageKey][]wire.ContentBlock
+	tools                    map[string]wire.ToolCallUpdate
+	toolPayloads             map[string]*streams.NormalizedPayload
+	toolFileOrders           map[string][]string
+	toolInputConflicts       map[string]bool
+	toolFileEvidence         map[string]*streams.ModifyFilePayload
+	terminals                map[string]terminalState
+	children                 map[wire.SessionID]childReference
+	subagents                map[wire.SessionID]subagentProjection
+	backgroundWork           map[backgroundWorkKey]backgroundWorkRecord
+	providerRunning          bool
+	providerBackground       bool
+	compactions              map[string]*streams.NormalizedPayload
+	unsolicitedRunning       bool
+	unsolicitedActivity      bool
+	unsolicitedOtherActivity bool
 }
 
 type promptIdentity struct {
@@ -160,15 +161,41 @@ func (a *Adapter) noteUnsolicitedForegroundActivity(
 	projected, allowSynthetic bool,
 ) {
 	if !allowSynthetic || !projected || notification.SessionID != a.session ||
-		a.turn != nil || len(batch.events) <= before ||
-		!a.isUnsolicitedForegroundUpdate(notification) {
+		a.turn != nil || len(batch.events) <= before {
 		return
 	}
 	primary := batch.events[before]
+	if compactionUpdateArmsUnsolicitedActivity(notification, &primary) {
+		a.state.unsolicitedActivity = true
+		return
+	}
+	if !a.isUnsolicitedForegroundUpdate(notification) {
+		return
+	}
 	if primary.NormalizedPayload != nil && primary.NormalizedPayload.BackgroundWork() != nil {
 		return
 	}
 	a.state.unsolicitedActivity = true
+	a.state.unsolicitedOtherActivity = true
+}
+
+// compactionUpdateArmsUnsolicitedActivity accepts a live root compaction's
+// first projection or any update that reports it still in progress. A known
+// compaction's terminal update cannot manufacture an idle completion.
+func compactionUpdateArmsUnsolicitedActivity(
+	notification wire.UpdateSessionNotification, event *streams.AgentEvent,
+) bool {
+	if _, ok := notification.Update.Value.(*wire.CompactionUpdate); !ok || event == nil {
+		return false
+	}
+	if event.Type == streams.EventTypeToolCall {
+		return true
+	}
+	if event.NormalizedPayload == nil {
+		return false
+	}
+	compaction := event.NormalizedPayload.ContextCompaction()
+	return compaction != nil && compaction.Status == v2CompactionStatusInProgress
 }
 
 func (a *Adapter) isUnsolicitedForegroundUpdate(
@@ -235,16 +262,22 @@ func (a *Adapter) settleUnsolicitedNotification(
 	if !ok || (reason != wire.StopReasonError && !syntheticNotificationStopReason(reason)) {
 		return
 	}
+	maintenanceOnly := !a.state.unsolicitedOtherActivity
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
+	a.state.unsolicitedOtherActivity = false
+	data := map[string]any{
+		"stop_reason":                         string(reason),
+		streams.AgentEventDataSynthetic:       true,
+		streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+	}
+	if maintenanceOnly {
+		data[streams.AgentEventDataMaintenanceOnly] = true
+	}
 	event := streams.AgentEvent{
 		Type:      streams.EventTypeComplete,
 		SessionID: string(a.session),
-		Data: map[string]any{
-			"stop_reason":                         string(reason),
-			streams.AgentEventDataSynthetic:       true,
-			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
-		},
+		Data:      data,
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError

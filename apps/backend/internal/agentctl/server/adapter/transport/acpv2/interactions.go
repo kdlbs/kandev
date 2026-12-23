@@ -65,6 +65,7 @@ func (a *Adapter) requestPermission(ctx context.Context, request wire.RequestPer
 	// can lazily start a Kandev turn while persisting the request.
 	if owner.scope != nil {
 		a.state.unsolicitedActivity = true
+		a.state.unsolicitedOtherActivity = true
 		owner.scope.interaction = true
 	}
 	a.mu.Unlock()
@@ -251,6 +252,7 @@ func (a *Adapter) createElicitation(ctx context.Context, req wire.CreateElicitat
 	// foreground activity; invalid projections stay side-effect free.
 	if owner.scope != nil {
 		a.state.unsolicitedActivity = true
+		a.state.unsolicitedOtherActivity = true
 		owner.scope.interaction = true
 	}
 	a.mu.Unlock()

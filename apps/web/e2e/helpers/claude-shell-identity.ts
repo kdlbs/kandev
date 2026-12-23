@@ -6,7 +6,8 @@ import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { DatabaseSync } from "./node-sqlite";
 import { pollUntil } from "./poll-until";
-import { firstSessionId } from "./session";
+import { firstSessionId, waitForSessionState } from "./session";
+import { readMockACPTrace } from "./transient-turn-runtime-continuity";
 import type { PrAssetCapture } from "./pr-asset-capture";
 import { SessionPage } from "../pages/session-page";
 
@@ -14,10 +15,15 @@ type ShellFixture = {
   taskId: string;
   sessionId: string;
   profileId: string;
+  tracePath: string;
   dispose: () => Promise<void>;
 };
 
-async function createClaudeV2Profile(apiClient: ApiClient, signalFile: string): Promise<string> {
+async function createClaudeV2Profile(
+  apiClient: ApiClient,
+  signalFile: string,
+  tracePath: string,
+): Promise<string> {
   const { agents } = await apiClient.listAgents();
   const agent = agents.find((candidate) => candidate.name === "claude-acp");
   if (!agent) throw new Error("claude-acp mock provider was not registered");
@@ -29,6 +35,7 @@ async function createClaudeV2Profile(apiClient: ApiClient, signalFile: string): 
       auto_fallback: false,
       env_vars: [
         { key: "E2E_MOCK_AGENT_ACP_V2", value: "true" },
+        { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
         { key: "E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE", value: signalFile },
       ],
     },
@@ -44,12 +51,15 @@ export async function createClaudeShellIdentityFixture(
 ): Promise<ShellFixture> {
   let profileId = "";
   let taskId = "";
+  const tracePath = `${signalFile}.trace.jsonl`;
+  fs.rmSync(tracePath, { force: true });
   const dispose = async () => {
     try {
       if (taskId) await apiClient.deleteTask(taskId).catch(() => {});
       if (profileId) await apiClient.deleteAgentProfile(profileId, true).catch(() => {});
     } finally {
       fs.rmSync(signalFile, { force: true });
+      fs.rmSync(tracePath, { force: true });
       await backend.restart();
     }
   };
@@ -58,7 +68,7 @@ export async function createClaudeShellIdentityFixture(
       KANDEV_MOCK_PROVIDERS: "claude-acp",
       E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE: signalFile,
     });
-    profileId = await createClaudeV2Profile(apiClient, signalFile);
+    profileId = await createClaudeV2Profile(apiClient, signalFile, tracePath);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Claude shell identity",
@@ -72,7 +82,7 @@ export async function createClaudeShellIdentityFixture(
     );
     taskId = task.id;
     const sessionId = task.session_id ?? (await firstSessionId(apiClient, task.id));
-    return { taskId, sessionId, profileId, dispose };
+    return { taskId, sessionId, profileId, tracePath, dispose };
   } catch (error) {
     await dispose();
     throw error;
@@ -177,6 +187,7 @@ export async function seedLegacyClaudeShellPair(
 export type ShellWorkload = {
   work_id: string;
   title: string;
+  command?: string;
   state: string;
   exit_code?: number | null;
   source_call_id?: string;
@@ -222,13 +233,48 @@ type ShellJourney = ClaudeShellIdentityFlowOptions & {
   surface: string;
 };
 
-async function expectRunningShellJob({
-  testPage,
-  apiClient,
-  fixture,
-  surface,
-  prCapture,
-}: ShellJourney): Promise<ShellWorkload> {
+const SHELL_DESCRIPTION = "Run detached identity check";
+const SHELL_COMMAND = "go test ./...";
+
+async function ensureShellSummaryOpen({ testPage, surface }: ShellJourney, running: ShellWorkload) {
+  const summaryTitle = testPage.getByTestId(`background-work-summary-title-${running.work_id}`);
+  if (!(await summaryTitle.isVisible().catch(() => false))) {
+    const chip = testPage.getByTestId("background-work-chip");
+    await expect(chip).toContainText("1 Background Job");
+    if (surface === "phone") await chip.tap();
+    else await chip.click();
+    await expect(summaryTitle).toBeVisible();
+  }
+  return summaryTitle;
+}
+
+async function expectShellDetailOpen(journey: ShellJourney, running: ShellWorkload) {
+  const { testPage, surface } = journey;
+  const detail =
+    surface === "phone"
+      ? testPage.getByTestId("background-work-drawer-detail")
+      : testPage.getByTestId(`background-work-detail-${running.work_id}`);
+  if (!(await detail.isVisible().catch(() => false))) {
+    await ensureShellSummaryOpen(journey, running);
+    const openButton = testPage.getByTestId(`background-work-open-button-${running.work_id}`);
+    await expect(openButton).toBeVisible();
+    if (surface === "phone") await openButton.tap();
+    else await openButton.click();
+  }
+  await expect(detail).toBeVisible();
+  await expect(detail.getByTestId("stop-workload-button")).toBeVisible();
+  if (surface === "phone") {
+    await expect(detail.getByTestId("background-work-detail-command")).toHaveText(SHELL_COMMAND);
+  } else {
+    await expect(detail.getByTestId("background-work-detail-command-preview")).toHaveText(
+      SHELL_COMMAND,
+    );
+  }
+  return detail;
+}
+
+async function expectRunningShellJob(journey: ShellJourney): Promise<ShellWorkload> {
+  const { apiClient, fixture, surface, prCapture } = journey;
   await pollUntil(
     () => listShellWorkloads(apiClient, fixture.sessionId),
     (workloads) => workloads.length === 1 && workloads[0]?.state === "running",
@@ -236,27 +282,92 @@ async function expectRunningShellJob({
     "waiting for one running Claude shell identity job",
   );
   const running = (await listShellWorkloads(apiClient, fixture.sessionId))[0]!;
+  expect(running.title).toBe(SHELL_DESCRIPTION);
+  expect(running.command).toBe(SHELL_COMMAND);
   expect(running.source_call_id).toBe(running.work_id);
   expect(running.work_id).toContain(":shell-launch");
-  const chip = testPage.getByTestId("background-work-chip");
-  await expect(chip).toContainText("1 Background Job");
+  await waitForSessionState(apiClient, {
+    taskId: fixture.taskId,
+    sessionId: fixture.sessionId,
+    expectedState: "WAITING_FOR_INPUT",
+    message: "waiting for the self-started shell launch turn to settle",
+    timeout: 60_000,
+  });
+  const summaryTitle = await ensureShellSummaryOpen(journey, running);
+  await expect(summaryTitle).toHaveText(SHELL_DESCRIPTION);
   await prCapture?.screenshot(`${surface}-live`, {
-    caption: "One Claude detached shell is tracked before its terminal frame arrives.",
+    caption: "One named Claude detached shell is tracked before its terminal frame arrives.",
+  });
+  await expectShellDetailOpen(journey, running);
+  await prCapture?.screenshot(`${surface}-detail`, {
+    caption: "The named Claude shell detail offers Stop and keeps the full command.",
   });
   return running;
 }
 
-async function expectTerminalShellJob(
-  { testPage, apiClient, session, fixture, signalFile }: ShellJourney,
+async function reloadWithChatVisible(journey: ShellJourney): Promise<void> {
+  const { testPage, session, surface } = journey;
+  await testPage.reload();
+  if (surface !== "phone") {
+    await session.waitForDockviewReady();
+    await session.clickSessionChatTab();
+  }
+  await session.waitForLoad();
+}
+
+async function expectTargetedStop(
+  journey: ShellJourney,
+  running: ShellWorkload,
+  detail: Awaited<ReturnType<typeof expectShellDetailOpen>>,
+): Promise<void> {
+  const { apiClient, fixture, surface, prCapture } = journey;
+  const stopButton = detail.getByTestId("stop-workload-button");
+  if (surface === "phone") await stopButton.tap();
+  else await stopButton.click();
+  const cancellations = await pollUntil(
+    () =>
+      readMockACPTrace(fixture.tracePath).filter((record) => record.event === "terminal_cancel"),
+    (records) => records.length === 1,
+    30_000,
+    "waiting for the targeted terminal cancel request",
+  );
+  expect(cancellations[0]?.terminal_id).toBe("shell-launch");
+  expect(
+    readMockACPTrace(fixture.tracePath).filter((record) => record.event === "session_cancel"),
+  ).toHaveLength(0);
+  const afterStop = await listShellWorkloads(apiClient, fixture.sessionId);
+  expect(afterStop).toHaveLength(1);
+  expect(afterStop[0]?.state).toBe("running");
+  expect(afterStop[0]?.work_id).toBe(running.work_id);
+  expect(afterStop[0]?.title).toBe(SHELL_DESCRIPTION);
+  await prCapture?.screenshot(`${surface}-stopped`, {
+    caption: "Stop acknowledges the targeted cancellation while the job remains running.",
+  });
+}
+
+async function expectStopFailureVisible(
+  journey: ShellJourney,
+  detail: Awaited<ReturnType<typeof expectShellDetailOpen>>,
+): Promise<void> {
+  const { surface, prCapture } = journey;
+  const stopButton = detail.getByTestId("stop-workload-button");
+  if (surface === "phone") await stopButton.tap();
+  else await stopButton.click();
+  const errorLine = detail.getByTestId("background-work-detail-error");
+  await expect(errorLine).toBeVisible();
+  await expect(errorLine).toHaveText("Action failed");
+  await expect(stopButton).toBeEnabled();
+  await prCapture?.screenshot(`${surface}-stop-error`, {
+    caption: "A failed Stop is visible while the Stop control stays usable.",
+  });
+}
+
+async function expectEndedShellWorkload(
+  journey: ShellJourney,
   running: ShellWorkload,
 ): Promise<void> {
-  await testPage.reload();
-  await session.waitForLoad();
-  const afterReconnect = await listShellWorkloads(apiClient, fixture.sessionId);
-  expect(afterReconnect).toHaveLength(1);
-  expect(afterReconnect[0]?.state).toBe("running");
-
-  fs.writeFileSync(signalFile, "release-terminal-frames");
+  const { apiClient, fixture } = journey;
+  fs.writeFileSync(journey.signalFile, "release-terminal-frames");
   const ended = await pollUntil(
     () => listShellWorkloads(apiClient, fixture.sessionId),
     (workloads) => workloads.length === 1 && workloads[0]?.state === "ended",
@@ -267,30 +378,56 @@ async function expectTerminalShellJob(
   const workload = ended[0]!;
   expect(workload.work_id).toBe(running.work_id);
   expect(workload.source_call_id).toBe(running.work_id);
+  expect(workload.title).toBe(SHELL_DESCRIPTION);
+  expect(workload.command).toBe(SHELL_COMMAND);
   expect(workload.exit_code ?? null).toBeNull();
   expect(workload.origin_turn_id ?? "").not.toBe("");
   expect(workload.output ?? "").toContain("Mock shell identity output");
   expect(workload.output ?? "").toContain("finished");
 }
 
-async function expectReloadedShellHistory(
-  { testPage, apiClient, session, fixture, surface, prCapture }: ShellJourney,
+async function expectTerminalShellJob(
+  journey: ShellJourney,
   running: ShellWorkload,
 ): Promise<void> {
-  await testPage.reload();
-  await session.waitForLoad();
+  const { apiClient, fixture } = journey;
+  await reloadWithChatVisible(journey);
+  const afterReconnect = await listShellWorkloads(apiClient, fixture.sessionId);
+  expect(afterReconnect).toHaveLength(1);
+  expect(afterReconnect[0]?.state).toBe("running");
+  expect(afterReconnect[0]?.work_id).toBe(running.work_id);
+  expect(afterReconnect[0]?.title).toBe(SHELL_DESCRIPTION);
+  expect(afterReconnect[0]?.command).toBe(SHELL_COMMAND);
+
+  const detail = await expectShellDetailOpen(journey, running);
+  await expectTargetedStop(journey, running, detail);
+  await expectStopFailureVisible(journey, detail);
+  await expectEndedShellWorkload(journey, running);
+}
+
+async function expectReloadedShellHistory(
+  journey: ShellJourney,
+  running: ShellWorkload,
+): Promise<void> {
+  const { testPage, apiClient, fixture, surface, prCapture } = journey;
+  await reloadWithChatVisible(journey);
   const reloaded = await listShellWorkloads(apiClient, fixture.sessionId);
   expect(reloaded).toHaveLength(1);
   expect(reloaded[0]?.work_id).toBe(running.work_id);
+  expect(reloaded[0]?.title).toBe(SHELL_DESCRIPTION);
+  expect(reloaded[0]?.command).toBe(SHELL_COMMAND);
   expect(reloaded[0]?.state).toBe("ended");
   expect(reloaded[0]?.exit_code ?? null).toBeNull();
+  await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
   await openBackgroundWorkHistory(testPage);
-  await expect(testPage.getByTestId(`background-workload-card-${running.work_id}`)).toBeVisible();
-  await expect(testPage.getByTestId(`background-work-state-${running.work_id}`)).toHaveText(
-    "Ended",
+  const card = testPage.getByTestId(`background-workload-card-${running.work_id}`);
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId(`background-workload-title-${running.work_id}`)).toHaveText(
+    SHELL_DESCRIPTION,
   );
+  await expect(card.getByTestId(`background-work-state-${running.work_id}`)).toHaveText("Ended");
   await prCapture?.screenshot(`${surface}-reloaded`, {
-    caption: "Reloaded history keeps one ended Claude shell entry with unknown exit code.",
+    caption: "Reloaded history keeps one named ended Claude shell entry with unknown exit code.",
   });
 }
 
@@ -329,8 +466,11 @@ async function expectLegacyShellPairConvergence({
   await openBackgroundWorkHistory(testPage);
   await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (0)");
   await expect(testPage.getByTestId("background-work-tab-history")).toHaveText("History (1)");
-  await expect(testPage.getByTestId(`background-workload-card-${legacy.callID}`)).toBeVisible();
-  await expect(testPage.getByTestId(`background-work-state-${legacy.callID}`)).toHaveText("Ended");
+  const legacyCard = testPage.getByTestId(`background-workload-card-${legacy.callID}`);
+  await expect(legacyCard).toBeVisible();
+  await expect(legacyCard.getByTestId(`background-work-state-${legacy.callID}`)).toHaveText(
+    "Ended",
+  );
 }
 
 export async function expectClaudeShellIdentityFlow({

@@ -314,6 +314,100 @@ async function expectQueuedNotificationRecovery(
   }
 }
 
+export async function expectClaudeIdleCompactionRecovery(
+  testPage: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  releaseFile: string,
+  prCapture?: PrAssetCapture,
+): Promise<void> {
+  testPage.setDefaultTimeout(30_000);
+  const surface = (testPage.viewportSize()?.width ?? 0) < 768 ? "phone" : "desktop";
+  const fixture = await createClaudeNotificationFixture(
+    apiClient,
+    seedData,
+    releaseFile,
+    "/e2e:claude-idle-compaction",
+    `Claude idle compaction ${Date.now()}`,
+  );
+  try {
+    const session = new SessionPage(testPage);
+    await testPage.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await session.expectChatResponseVisible("Idle compaction fixture ready.");
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the mock compaction prompt turn to settle",
+      timeout: 60_000,
+    });
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "RUNNING",
+      message: "waiting for the idle compaction cycle to start",
+      timeout: 30_000,
+    });
+    const identity = await apiClient.getQueueSessionIdentity(fixture.taskId, fixture.sessionId);
+    await apiClient.setQueueAutoRun(identity, false);
+    await apiClient.queueMessage(identity, SIMPLE_PROMPT);
+    await expect.poll(async () => (await apiClient.getQueueStatus(identity)).count).toBe(1);
+    const started = await apiClient.setQueueAutoRun(identity, true);
+    expect(started.auto_run).toBe(true);
+    expect(started.dispatched).toBe(false);
+    expect(promptCount(fixture, SIMPLE_PROMPT)).toBe(0);
+
+    fs.writeFileSync(releaseFile, "release-compaction");
+
+    await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the idle compaction cycle to settle",
+      timeout: 60_000,
+    });
+    await expect.poll(async () => (await apiClient.getQueueStatus(identity)).count).toBe(0);
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT)).toBe(1);
+    expect(promptCount(fixture, "/e2e:claude-idle-compaction")).toBe(1);
+    await expect(session.activeChat().getByText(SIMPLE_RESPONSE).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    const { messages } = await apiClient.listSessionMessages(fixture.sessionId);
+    expect(
+      messages.filter(
+        (message) => message.author_type === "user" && message.content === SIMPLE_PROMPT,
+      ),
+    ).toHaveLength(1);
+    await prCapture?.screenshot(`${surface}-compaction`, {
+      caption: "An idle compaction settles and answers the queued follow-up once.",
+    });
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForDirectInput(30_000);
+    await expect(session.activeChat().getByText(SIMPLE_RESPONSE).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT)).toBe(1);
+    expect((await apiClient.getQueueStatus(identity)).count).toBe(0);
+
+    await session.sendMessageViaButton(SIMPLE_PROMPT);
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT), { timeout: 30_000 }).toBe(2);
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the post-reload composer prompt to settle",
+      timeout: 60_000,
+    });
+    await session.expectChatResponseVisible(SIMPLE_RESPONSE, 1, { timeout: 30_000 });
+  } finally {
+    await fixture.dispose();
+  }
+}
+
 export async function expectClaudeNotificationRecovery(
   testPage: Page,
   apiClient: ApiClient,

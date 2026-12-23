@@ -152,6 +152,25 @@ describe("BackgroundWorkPanel detail actions", () => {
     render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
     expect(screen.getByPlaceholderText("Input...")).toBeTruthy();
   });
+
+  it("shows a failed stop and keeps the control usable", async () => {
+    executeActionMock
+      .mockResolvedValueOnce({ success: false, work_id: WORK_ID, action: "stop" })
+      .mockResolvedValueOnce({ success: true, work_id: WORK_ID, action: "stop" });
+    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+
+    const stopButton = screen.getByTestId(STOP_BUTTON_TEST_ID);
+    fireEvent.click(stopButton);
+    await waitFor(() =>
+      expect(screen.getByTestId("background-work-detail-error").textContent).toBe("Action failed"),
+    );
+    expect(stopButton.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(stopButton);
+    await waitFor(() => expect(screen.queryByTestId("background-work-detail-error")).toBeNull());
+    expect(executeActionMock).toHaveBeenCalledTimes(2);
+    executeActionMock.mockResolvedValue({ success: true });
+  });
 });
 
 describe("BackgroundWorkPanel capabilities and status", () => {

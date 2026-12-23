@@ -347,6 +347,33 @@ function WorkloadInputForm({
   );
 }
 
+type WorkloadDetailAction = {
+  action: "stop" | "interrupt" | "write_input";
+  work_id?: string;
+  data?: string;
+};
+
+async function runWorkloadDetailAction(
+  onAction: (req: WorkloadDetailAction) => Promise<unknown>,
+  req: WorkloadDetailAction,
+  fallback: string,
+): Promise<string | null> {
+  try {
+    const res = await onAction(req);
+    if (
+      res &&
+      typeof res === "object" &&
+      "success" in res &&
+      !(res as { success: boolean }).success
+    ) {
+      return (res as { error?: string }).error || fallback;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : fallback;
+  }
+}
+
 function WorkloadDetailView({
   sessionId,
   workload,
@@ -384,28 +411,26 @@ function WorkloadDetailView({
     }
   }, [displayOutput, autoScroll]);
 
+  const runDetailAction = async (req: WorkloadDetailAction) => {
+    setActionError(null);
+    const error = await runWorkloadDetailAction(onAction, req, t("task:actionFailed"));
+    if (error) {
+      setActionError(req.action === "write_input" ? error : t("task:actionFailed"));
+    }
+    return error === null;
+  };
+
   const handleSendInput = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || isSending) return;
     setIsSending(true);
-    setActionError(null);
-    try {
-      const res = await onAction({ work_id: workload.work_id, action: "write_input", data: input });
-      if (
-        res &&
-        typeof res === "object" &&
-        "success" in res &&
-        !(res as { success: boolean }).success
-      ) {
-        setActionError((res as { error?: string }).error || t("task:actionFailed"));
-      } else {
-        setInput("");
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : t("task:actionFailed"));
-    } finally {
-      setIsSending(false);
-    }
+    const succeeded = await runDetailAction({
+      work_id: workload.work_id,
+      action: "write_input",
+      data: input,
+    });
+    if (succeeded) setInput("");
+    setIsSending(false);
   };
 
   return (
@@ -419,8 +444,8 @@ function WorkloadDetailView({
         autoScroll={autoScroll}
         onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
         onClear={clear}
-        onInterrupt={() => onAction({ work_id: workload.work_id, action: "interrupt" })}
-        onStop={() => onAction({ work_id: workload.work_id, action: "stop" })}
+        onInterrupt={() => void runDetailAction({ work_id: workload.work_id, action: "interrupt" })}
+        onStop={() => void runDetailAction({ work_id: workload.work_id, action: "stop" })}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkloadOutputViewer
@@ -430,7 +455,10 @@ function WorkloadDetailView({
         />
 
         {actionError && (
-          <div className="bg-destructive/10 px-3 py-1 text-[11px] text-destructive">
+          <div
+            className="bg-destructive/10 px-3 py-1 text-[11px] text-destructive"
+            data-testid="background-work-detail-error"
+          >
             {actionError}
           </div>
         )}

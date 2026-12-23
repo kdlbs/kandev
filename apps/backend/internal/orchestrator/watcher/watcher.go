@@ -55,6 +55,7 @@ type AgentEventData struct {
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
+	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`
 	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
 	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
 	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`

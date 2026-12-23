@@ -1075,6 +1075,7 @@ type terminalState struct {
 	exit                               acp.Optional[wire.TerminalExitStatus]
 	truncated                          bool
 	observed                           bool
+	cancelCapable                      bool
 	origin                             promptIdentity
 	originFrozen                       bool
 }
@@ -1120,6 +1121,15 @@ func (p *projection) projectTerminal(
 		old.truncated = true
 	}
 	applyPatch(&old.exit, update.ExitStatus)
+	if update.Capabilities.IsSet() {
+		if update.Capabilities.IsNull() {
+			old.cancelCapable = false
+		} else if capabilities, ok := update.Capabilities.Get(); ok {
+			old.cancelCapable = capabilities.Cancel != nil
+		} else {
+			old.cancelCapable = false
+		}
+	}
 	if p.terminals == nil {
 		p.terminals = make(map[string]terminalState)
 	}

@@ -150,6 +150,7 @@ const (
 	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
 	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
 	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	AgentEventDataMaintenanceOnly              = "maintenance_only"
 	AgentEventDataScheduledTurn                = "scheduled_turn"
 	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
 	AgentEventDataScheduledTurnReason          = "scheduled_turn_reason"
@@ -178,6 +179,17 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsMaintenanceOnlyCompletion reports whether event data marks a synthetic
+// completion for a turn that contained only provider maintenance.
+func IsMaintenanceOnlyCompletion(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	maintenance, _ := values[AgentEventDataMaintenanceOnly].(bool)
+	return maintenance
 }
 
 // IsOpencodeScheduledTurnData reports whether event data belongs to an

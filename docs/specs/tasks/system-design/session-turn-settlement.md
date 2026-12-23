@@ -143,6 +143,32 @@ owns its own completion; reconnect clears pending activity and preserves settled
 history; and terminal or background shell updates alone never prove foreground
 completion.
 
+### Compaction-only turns (002.11)
+
+The Claude bridge compacts an idle session shortly before its prompt cache
+expires. It reports `running`, compaction updates and `idle` without a prompt.
+The first compaction update is projected as a `tool_call`, so `recordActivity`
+starts a turn. The v2 adapter must arm activity from the same evidence.
+
+In `acpv2/updates.go`, a live root compaction update arms activity when it
+projects a `tool_call` or reports an in-progress status. A terminal update for a
+known compaction does not arm it. Replayed and child compactions never arm it.
+Explicit idle then settles through `settleUnsolicitedNotification`.
+
+The adapter tracks whether the cycle had any other qualifying activity,
+including a dispatched permission or form. If not, it adds a `maintenance_only`
+marker to the synthetic completion data. The lifecycle ready payload carries the
+marker. `handleAgentReady` closes the turn, drains the queue and makes the
+session ready through the existing completion follow-up branch, which skips
+`on_turn_complete`. Mixed cycles and a missing marker keep current behavior.
+The turn ownership checks are unchanged.
+
+An already open turn has no later idle event to settle it. Stop is its recovery:
+the adapter has no prompt or scope to interrupt, and the orchestrator closes the
+turn. Stop keeps its existing workflow rules. Startup reconciliation already
+closes the turn when the agent did not survive the restart. Do not add a timer or
+an automatic sweep, because elapsed time cannot prove that a turn ended.
+
 ### Backend turn start
 
 The lifecycle manager's `recordActivity` (`manager_events.go`) flips a Ready
@@ -216,3 +242,4 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
 - [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).
+- [Compaction-only turn settlement](../../../plans/claude-background-job-identity/plan.md).

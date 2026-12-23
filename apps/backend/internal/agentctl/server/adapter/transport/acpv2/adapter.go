@@ -377,6 +377,7 @@ func (a *Adapter) project(update func(*eventBatch)) {
 		a.turn = nil
 		a.state.unsolicitedRunning = false
 		a.state.unsolicitedActivity = false
+		a.state.unsolicitedOtherActivity = false
 		close(settled.done)
 		a.mu.Unlock()
 	}

@@ -221,13 +221,32 @@ func backgroundWorkloadSourceProvenance(
 	return models.BackgroundWorkProvenanceObserved
 }
 
+func isVerifiedClaudeShellObservation(obs streams.WorkloadRunObservation) bool {
+	return obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+		obs.Kind == streams.WorkloadKindShell
+}
+
 func claudeShellMergesCapabilities(
 	obs streams.WorkloadRunObservation,
 	existing *models.BackgroundWorkload,
 ) bool {
 	return existing != nil && existing.Capabilities != "" &&
-		obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
-		obs.Kind == streams.WorkloadKindShell
+		isVerifiedClaudeShellObservation(obs)
+}
+
+// preserveClaudeShellDescription keeps a stored Claude description when a
+// launch replay or terminal update only repeats the command as its title.
+func preserveClaudeShellDescription(
+	work, existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) {
+	if existing == nil || existing.Title == "" || existing.Title == existing.Command ||
+		!isVerifiedClaudeShellObservation(obs) {
+		return
+	}
+	if work.Title == "" || work.Title == existing.Command || work.Title == work.Command {
+		work.Title = existing.Title
+	}
 }
 
 // preserveTerminalShellObservation keeps accepted terminal metadata when a
@@ -316,6 +335,7 @@ func (s *Service) buildBackgroundWorkloadModel(
 				work.Title = existing.Title
 			}
 		}
+		preserveClaudeShellDescription(work, existing, obs)
 		if work.SourceCallID == "" ||
 			(existing.SourceCallID != "" &&
 				(obs.LaunchOnly || (obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&

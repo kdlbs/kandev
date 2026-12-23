@@ -399,6 +399,38 @@ describe("BackgroundWorkChip phone actions", () => {
     }
   });
 
+  it("shows a failed stop in phone details and keeps stop usable", async () => {
+    const previousWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    executeActionMock
+      .mockResolvedValueOnce({ success: false, work_id: WORK_ID, action: "stop" })
+      .mockResolvedValueOnce({ success: true, work_id: WORK_ID, action: "stop" });
+    try {
+      mockWorkloads = [workload({ work_id: WORK_ID, state: "running" })];
+      render(<BackgroundWorkChip sessionId={SESSION_ID} />);
+
+      fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+      fireEvent.click(await screen.findByTestId(SUMMARY_OPEN_BUTTON_TEST_ID));
+      expect(await screen.findByTestId(DRAWER_DETAIL_TEST_ID)).toBeTruthy();
+      const stopButton = screen.getByTestId(STOP_BUTTON_TEST_ID);
+      fireEvent.click(stopButton);
+      await waitFor(() =>
+        expect(screen.getByTestId("background-work-detail-error").textContent).toBe(
+          "Action failed",
+        ),
+      );
+      expect(stopButton.hasAttribute("disabled")).toBe(false);
+
+      fireEvent.click(stopButton);
+      await waitFor(() => expect(screen.queryByTestId("background-work-detail-error")).toBeNull());
+      expect(executeActionMock).toHaveBeenCalledTimes(2);
+    } finally {
+      cleanup();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+      executeActionMock.mockResolvedValue({ success: true });
+    }
+  });
+
   it("copies the full wrapped phone command with a touch-sized action", async () => {
     const previousWidth = window.innerWidth;
     const command = '  printf "first line"\n  echo "last line"  ';

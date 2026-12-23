@@ -89,6 +89,9 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
+	// contained only provider maintenance and must not evaluate workflow actions.
+	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
 	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
 	// settle the conversation without evaluating workflow placement.
 	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`

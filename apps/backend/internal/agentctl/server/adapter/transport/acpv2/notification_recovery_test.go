@@ -445,3 +445,146 @@ func TestWireWakeSettlement(t *testing.T) {
 		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
 	})
 }
+
+func compactionUpdate(fixture *wireFixture, id, status string) {
+	fixture.t.Helper()
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": id, "status": status,
+	})
+}
+
+func expectMaintenanceOnlyComplete(t *testing.T, fixture *wireFixture, want bool) streams.AgentEvent {
+	t.Helper()
+	complete := requireSyntheticNotificationComplete(t, fixture)
+	maintenance, _ := complete.Data["maintenance_only"].(bool)
+	require.Equal(t, want, maintenance)
+	return complete
+}
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.11
+func TestWireCompactionOnlyTurnSettles(t *testing.T) {
+	for _, status := range []string{"completed", "failed", "cancelled"} {
+		t.Run(status, func(t *testing.T) {
+			fixture := newWireFixture(t)
+			fixture.initialize()
+			fixture.newSession(fixtureSession)
+			fixture.state("running", "")
+			compactionUpdate(fixture, "compact-"+status, "in_progress")
+			fixture.event(streams.EventTypeToolCall)
+			compactionUpdate(fixture, "compact-"+status, status)
+			fixture.event(streams.EventTypeToolUpdate)
+			fixture.state("idle", "end_turn")
+			expectMaintenanceOnlyComplete(t, fixture, true)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+		})
+	}
+
+	t.Run("mixed message cycle keeps normal completion", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-mixed", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		fixture.chunk(fixtureSession, "notification-message", "Working")
+		fixture.event(streams.EventTypeMessageChunk)
+		compactionUpdate(fixture, "compact-mixed", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+
+	t.Run("permission dispatch clears maintenance marker", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		invocations := make(chan *types.PermissionRequest, 1)
+		fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+			invocations <- req
+			return &types.PermissionResponse{OptionID: "reject"}, nil
+		})
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-permission", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		fixture.send(permissionFrame("compaction-permission", fixtureSession, "read", "tool-1"))
+		awaitPermissionInvocation(t, invocations, "read")
+		reply := readRequestReply(t, fixture, "compaction-permission")
+		require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+		compactionUpdate(fixture, "compact-permission", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+
+	t.Run("terminal update for a known compaction does not arm", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-known", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		compactionUpdate(fixture, "compact-known", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, true)
+
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-known", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("child compaction does not arm root", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		addBackgroundChild(fixture, "child", "child-launch")
+		fixture.update("child", map[string]any{
+			"sessionUpdate": "compaction_update", "compactionId": "shared", "status": "in_progress",
+		})
+		child := fixture.event(streams.EventTypeToolCall)
+		require.Equal(t, fixtureSession, child.SessionID)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("replayed compaction does not arm", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		compactionUpdate(fixture, "replay-compact", "in_progress")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("prompt during compaction owns completion", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-prompt", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		done, promptRequest := fixture.prompt()
+		fixture.reply(promptRequest, map[string]any{"messageId": "user-message"})
+		fixture.state("running", "")
+		fixture.chunk(fixtureSession, "answer", "prompt answer")
+		require.Equal(t, "prompt answer", fixture.event(streams.EventTypeMessageChunk).Text)
+		fixture.state("idle", "end_turn")
+		complete := fixture.event(streams.EventTypeComplete)
+		require.EqualValues(t, 27, complete.PromptGeneration)
+		require.NoError(t, fixture.wait(done))
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+}

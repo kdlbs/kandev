@@ -38,8 +38,11 @@ func claudeShellPairEvidence(
 	if !claudeShellPairSourceMatches(launch, provider, allowMissingProviderSource) {
 		return false
 	}
-	return claudeShellRowsShareNativeSession(launch, provider) &&
-		claudeShellPairOptionalFieldsMatch(launch, provider)
+	if !claudeShellRowsShareNativeSession(launch, provider) ||
+		!claudeShellPairOptionalFieldsMatch(launch, provider) {
+		return false
+	}
+	return claudeShellPairOriginMatches(launch, provider)
 }
 
 func claudeShellPairBaseEvidence(
@@ -76,15 +79,42 @@ func claudeShellPairSourceMatches(
 func claudeShellPairOptionalFieldsMatch(
 	launch, provider *models.BackgroundWorkload,
 ) bool {
-	if launch.OriginTurnID == "" || launch.OriginTurnID != provider.OriginTurnID {
-		return false
-	}
 	if launch.SourceMessageID != "" && provider.SourceMessageID != "" &&
 		launch.SourceMessageID != provider.SourceMessageID {
 		return false
 	}
 	return launch.ParentWorkID == nil || provider.ParentWorkID == nil ||
 		*launch.ParentWorkID == *provider.ParentWorkID
+}
+
+func claudeShellPairOriginMatches(launch, provider *models.BackgroundWorkload) bool {
+	if claudeShellPairExactVerified(launch, provider) {
+		return true
+	}
+	return launch.OriginTurnID != "" && launch.OriginTurnID == provider.OriginTurnID
+}
+
+// claudeShellPairExactVerified identifies the exact Claude shell pair written
+// after the terminal binding was proven. Its launch owns the origin turn even
+// when a retained terminal row has an empty or different origin.
+func claudeShellPairExactVerified(launch, provider *models.BackgroundWorkload) bool {
+	if launch == nil || provider == nil ||
+		launch.SourceProvenance != models.BackgroundWorkProvenanceClaudeVerified ||
+		provider.SourceProvenance != models.BackgroundWorkProvenanceClaudeVerified {
+		return false
+	}
+	if launch.ID == "" || launch.ID != launch.SourceCallID || provider.SourceCallID != launch.ID {
+		return false
+	}
+	if launch.SessionID != "" && provider.SessionID != "" &&
+		launch.SessionID != provider.SessionID {
+		return false
+	}
+	if launch.TaskID != "" && provider.TaskID != "" && launch.TaskID != provider.TaskID {
+		return false
+	}
+	return claudeShellTerminalMatchesCall(launch.ID, provider.ID) &&
+		claudeShellRowsShareNativeSession(launch, provider)
 }
 
 func claudeShellRowsShareNativeSession(launch, provider *models.BackgroundWorkload) bool {
@@ -174,14 +204,18 @@ func claudeShellTerminalMatchesLaunchCall(launch, provider *models.BackgroundWor
 	if launch == nil || provider == nil {
 		return false
 	}
-	launchNative, launchEntity, launchOK := backgroundWorkEntityIdentity(launch.ID)
-	providerNative, providerEntity, providerOK := backgroundWorkEntityIdentity(provider.ID)
-	if !launchOK || !providerOK || launchNative == "" || launchNative != providerNative ||
-		launchEntity == "" || strings.HasPrefix(launchEntity, "shell:") {
+	return claudeShellTerminalMatchesCall(launch.ID, provider.ID)
+}
+
+func claudeShellTerminalMatchesCall(callID, workID string) bool {
+	callNative, callEntity, callOK := backgroundWorkEntityIdentity(callID)
+	workNative, workEntity, workOK := backgroundWorkEntityIdentity(workID)
+	if !callOK || !workOK || callNative == "" || callNative != workNative ||
+		callEntity == "" || strings.HasPrefix(callEntity, "shell:") {
 		return false
 	}
-	terminal, ok := strings.CutPrefix(providerEntity, "shell:")
-	return ok && terminal == launchEntity
+	terminal, ok := strings.CutPrefix(workEntity, "shell:")
+	return ok && terminal == callEntity
 }
 
 func mergeClaudeShellWorkloadModels(
@@ -260,7 +294,7 @@ func mergeClaudeShellCapabilities(launchEncoded, providerEncoded string) string 
 	merged.Parentage = merged.Parentage || providerCaps.Parentage
 	merged.ReasoningSummary = merged.ReasoningSummary || providerCaps.ReasoningSummary
 	merged.AttributableUsage = merged.AttributableUsage || providerCaps.AttributableUsage
-	if len(merged.Actions) == 0 && len(providerCaps.Actions) > 0 {
+	if len(providerCaps.Actions) > 0 {
 		merged.Actions = providerCaps.Actions
 	}
 	return streams.EncodeWorkloadCapabilities(merged)
@@ -437,12 +471,22 @@ func claudeShellAliasCandidates(
 	}
 	candidates := make(map[string]*models.BackgroundWorkload, len(grouped))
 	for launchID, group := range grouped {
-		if len(group) != 1 || !claudeShellLegacyRepairable(byID[launchID], group[0]) {
+		if len(group) != 1 {
 			continue
 		}
-		candidates[launchID] = group[0]
+		launch := byID[launchID]
+		provider := group[0]
+		if claudeShellLegacyRepairable(launch, provider) ||
+			claudeShellVerifiedPairRepairable(launch, provider) {
+			candidates[launchID] = provider
+		}
 	}
 	return candidates
+}
+
+func claudeShellVerifiedPairRepairable(launch, provider *models.BackgroundWorkload) bool {
+	return claudeShellPairExactVerified(launch, provider) &&
+		claudeShellPairEvidence(launch, provider, false)
 }
 
 func mergeBackgroundWorkObservations(
