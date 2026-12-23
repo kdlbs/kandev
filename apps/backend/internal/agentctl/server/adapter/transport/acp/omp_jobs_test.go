@@ -15,8 +15,8 @@ import (
 
 // Every OMP frame in this file is synthetic. The shapes follow
 // docs/plans/omp-background-work/protocol-evidence.md: OMP 19.0.0 observations
-// (bg_1 job IDs) and the OMP 19.8.11 source (job IDs named after the command).
-// No recorded OMP 19.8.11 traffic exists yet.
+// (bg_1 job IDs), the OMP 19.8.11 source (job IDs named after the command), and
+// OMP 19.8.11 frames recorded with a scripted model.
 
 const (
 	ompTestSession = "omp-session"
@@ -688,6 +688,48 @@ func TestOMPPromotedBashWithDisplayUpdates(t *testing.T) {
 	settled := feedOMP(a, 2,
 		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "ok", nil))
 	requireOMPStates(t, settled.jobs, streams.RunStateCompleted)
+}
+
+// OMP 19.8.11 repeats a terminal reference while a bash job runs, without
+// rawOutput or _meta.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPTerminalReferenceUpdatesLeaveAFinishedCardAlone(t *testing.T) {
+	inProgress := acp.ToolCallStatusInProgress
+	reference := acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
+		ToolCallId: ompTestCall, Status: &inProgress,
+		Content: []acp.ToolCallContent{acp.ToolTerminalRef("t1")},
+	}}
+	a := newOMPJobsAdapter(t)
+	require.Empty(t, feedOMP(a, 1, ompBashLaunch(ompTestCall), reference).jobs)
+	requireOMPStates(t, feedOMP(a, 1, ompBashRunning(ompTestCall, "sh-1")).jobs, streams.RunStateRunning)
+	a.handleACPUpdate(makeNotification(ompTestSession, reference), 1)
+	require.Empty(t, drainEvents(a))
+	settled := feedOMP(a, 1, ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "sh-1", "completed", "ok", nil))
+	requireOMPStates(t, settled.jobs, streams.RunStateCompleted)
+	require.Empty(t, settled.card)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPEmptyInlineResultsAreNotAFailure(t *testing.T) {
+	none := map[string]any{"results": []any{}}
+	a := newOMPJobsAdapter(t)
+	progress := feedOMP(a, 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Background", "running", "Running inline", none),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Background", "running", "Running inline", none))
+	requireOMPStates(t, progress.jobs, streams.RunStateRunning)
+	for _, event := range progress.card {
+		require.NotEqual(t, toolStatusError, event.ToolStatus)
+	}
+	returned := feedOMP(a, 1,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Background", "running", "inline", ompInlineResult("inline")))
+	require.Len(t, returned.card, 1)
+	require.Equal(t, toolStatusComplete, returned.card[0].ToolStatus)
+	done := feedOMP(a, 1,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Background", "running", "Working", ompInlineResult("inline")),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Background", "completed", "Done", ompInlineResult("inline")))
+	require.Empty(t, done.card)
+	requireOMPStates(t, done.jobs, streams.RunStateCompleted)
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4
