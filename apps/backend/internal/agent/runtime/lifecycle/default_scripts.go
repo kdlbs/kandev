@@ -105,8 +105,6 @@ const currentKubernetesRepositoryOriginComparison = `    expected_origin=$(norma
 // The snippet is wrapped in a subshell + `|| true` so any failure (e.g. the
 // user's script never produced /workspace, or the branch is the same as the
 // base) is benign and doesn't block agentctl from starting.
-//
-//nolint:dupword // two `fi` tokens close two distinct shell blocks.
 const generatedSSHBranchCreationMarkerToken = "__KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__"
 const generatedSSHBranchCreatedMarker = "KANDEV_SSH_GENERATED_BRANCH_CREATED"
 
@@ -122,6 +120,7 @@ func branchCheckoutPostlude(createdBranchCommand string) string {
 	return strings.Replace(branchCheckoutPostludeTemplate, generatedSSHBranchCreationMarkerToken, createdBranchCommand, 1)
 }
 
+//nolint:dupword // two `fi` tokens close two distinct shell blocks.
 const branchCheckoutPostludeTemplate = `
 
 # ---- kandev-managed: ensure session feature branch is checked out ----

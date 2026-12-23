@@ -25,6 +25,7 @@ import (
 const (
 	actionErrorField              = "error"
 	authenticationRequiredMessage = "authentication required"
+	sshRuntimeName                = "ssh"
 )
 
 type actionHTTPEnvelope struct {
@@ -345,43 +346,76 @@ func (c *Controller) recoverSessionBranch(
 	session *taskmodels.TaskSession,
 	repositoryID string,
 ) (string, string) {
-	if task == nil || session == nil || session.ExecutionRuntime != "ssh" || len(task.Repositories) != 1 ||
-		task.Repositories[0] == nil || task.Repositories[0].RepositoryID != repositoryID || len(session.Worktrees) != 1 {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || !validSSHCloneBranchSlot(session, repositoryID) {
 		return "", ""
 	}
-	slot := session.Worktrees[0]
-	if slot == nil || slot.RepositoryID != repositoryID || slot.TaskEnvironmentID == "" ||
-		slot.TaskEnvironmentID != session.TaskEnvironmentID || slot.WorktreeID != "" || slot.WorktreePath != "" {
-		return "", ""
-	}
-	recoveryCode := ""
-	if c.svc.recoverSSHClone != nil {
-		current, code := c.svc.recoverSSHClone(ctx, session)
-		if current != nil && current.ID == session.ID && current.TaskID == task.ID {
-			branch := sessionRepositoryBranch(current, repositoryID)
-			if branch != "" && securityutil.IsValidExpectedBranchName(branch) {
-				return branch, ""
-			}
-		}
-		recoveryCode = code
+	branch, recoveryCode := c.recoverLiveSSHCloneBranch(ctx, task, session, repositoryID)
+	if branch != "" {
+		return branch, ""
 	}
 	if recoveryCode != "" && recoveryCode != taskmodels.SSHCloneRecoveryCodeUnavailable {
 		return "", recoveryCode
 	}
+	return c.recoverRunningSSHCloneBranch(ctx, task, session, repositoryID, recoveryCode)
+}
+
+func eligibleSSHCloneBranchSession(task *taskmodels.Task, session *taskmodels.TaskSession, repositoryID string) bool {
+	return task != nil && session != nil && session.ExecutionRuntime == sshRuntimeName &&
+		len(task.Repositories) == 1 && task.Repositories[0] != nil &&
+		task.Repositories[0].RepositoryID == repositoryID
+}
+
+func validSSHCloneBranchSlot(session *taskmodels.TaskSession, repositoryID string) bool {
+	if session == nil || len(session.Worktrees) != 1 {
+		return false
+	}
+	slot := session.Worktrees[0]
+	return slot != nil && slot.RepositoryID == repositoryID && slot.TaskEnvironmentID != "" &&
+		slot.TaskEnvironmentID == session.TaskEnvironmentID && slot.WorktreeID == "" && slot.WorktreePath == ""
+}
+
+func (c *Controller) recoverLiveSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+) (string, string) {
+	if c.svc.recoverSSHClone == nil {
+		return "", ""
+	}
+	current, code := c.svc.recoverSSHClone(ctx, session)
+	if current == nil || current.ID != session.ID || current.TaskID != task.ID {
+		return "", code
+	}
+	branch := sessionRepositoryBranch(current, repositoryID)
+	if branch == "" || !securityutil.IsValidExpectedBranchName(branch) {
+		return "", code
+	}
+	return branch, ""
+}
+
+func (c *Controller) recoverRunningSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+	recoveryCode string,
+) (string, string) {
 	running, err := c.svc.taskData.GetExecutorRunningBySessionID(ctx, session.ID)
-	if err == nil && validSSHCloneBranchFallback(task, session, repositoryID, running) {
-		branch := strings.TrimSpace(running.WorktreeBranch)
-		if branch != "" {
-			if securityutil.IsValidExpectedBranchName(branch) {
-				return branch, ""
-			}
-			return "", taskmodels.SSHCloneRecoveryCodeUnverified
-		}
+	if err != nil || !validSSHCloneBranchFallback(task, session, repositoryID, running) {
+		return "", recoveryCode
+	}
+	branch := strings.TrimSpace(running.WorktreeBranch)
+	if branch == "" {
 		if recoveryCode == "" {
 			recoveryCode = taskmodels.SSHCloneRecoveryCodeUnavailable
 		}
+		return "", recoveryCode
 	}
-	return "", recoveryCode
+	if !securityutil.IsValidExpectedBranchName(branch) {
+		return "", taskmodels.SSHCloneRecoveryCodeUnverified
+	}
+	return branch, ""
 }
 
 func validSSHCloneBranchFallback(
@@ -390,21 +424,16 @@ func validSSHCloneBranchFallback(
 	repositoryID string,
 	running *taskmodels.ExecutorRunning,
 ) bool {
-	if task == nil || session == nil || running == nil || len(task.Repositories) != 1 ||
-		task.Repositories[0] == nil || task.Repositories[0].RepositoryID != repositoryID ||
-		session.ExecutionRuntime != "ssh" || session.AgentExecutionID == "" ||
-		running.SessionID != session.ID || running.TaskID != task.ID || string(running.Runtime) != "ssh" ||
-		running.AgentExecutionID != session.AgentExecutionID {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || running == nil ||
+		session.AgentExecutionID == "" || running.SessionID != session.ID || running.TaskID != task.ID ||
+		string(running.Runtime) != sshRuntimeName || running.AgentExecutionID != session.AgentExecutionID ||
+		!validSSHCloneBranchSlot(session, repositoryID) {
 		return false
 	}
-	if len(session.Worktrees) != 1 {
-		return false
-	}
-	slot := session.Worktrees[0]
-	if slot == nil || slot.RepositoryID != repositoryID || slot.TaskEnvironmentID == "" ||
-		slot.TaskEnvironmentID != session.TaskEnvironmentID || slot.WorktreeID != "" || slot.WorktreePath != "" {
-		return false
-	}
+	return validSSHCloneBranchRunningState(running)
+}
+
+func validSSHCloneBranchRunningState(running *taskmodels.ExecutorRunning) bool {
 	switch running.Status {
 	case taskmodels.ExecutorRunningStatusStarting,
 		taskmodels.ExecutorRunningStatusRunning,

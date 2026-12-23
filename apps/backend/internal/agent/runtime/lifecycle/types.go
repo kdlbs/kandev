@@ -1910,7 +1910,8 @@ type LaunchRequest struct {
 	// sessions remain task-owned while a scheduler run initiates their launch.
 	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only environment preparation.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool
