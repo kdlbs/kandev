@@ -105,9 +105,29 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
+- **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
 A bounded probe or reconnect can also leave a job unknown. Unknown activity is neither a successful completion nor a verified running job, and retained history stays reachable after the active count reaches zero.
+
+#### Oh My Pi background jobs
+
+Oh My Pi keeps its turn open while a background job runs, then continues in the same turn when the job finishes. Kandev shows the job in **Active** until then:
+
+- A `bash` job shows its full command.
+- An `eval` job shows its cell title, or its language and first line of code when it has no title.
+- A `task` call shows one subagent entry, even when it starts several agents.
+
+A finished job moves to **History** as completed, failed, or interrupted. `bash` and `eval` jobs then show the output that Oh My Pi reported, and long output keeps only its end. The results of a `task` call appear in the agent's reply.
+
+A message that you send while a job runs waits in the queue until the turn ends.
+
+Limits:
+
+- You cannot stop a job or send it input from Background Work, and its output appears only after it finishes.
+- If you cancel the turn, the job can keep running, but Oh My Pi reports on jobs only during a turn. Soon after the cancellation, the job becomes **Unknown** until Oh My Pi reports on it again.
+- A crash or lost connection can leave a job **Unknown** or **Ended**, even if it finished.
+- Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
 #### Pause OpenCode wakeups
 
