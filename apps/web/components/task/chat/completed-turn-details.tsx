@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import { formatPromptDuration } from "@/lib/turn-duration";
 import { TranscriptInspectionContext } from "./chat-motion";
@@ -7,16 +7,22 @@ import type { CompletedSpan } from "./completed-turns";
 
 export function CompletedTurnDetails({
   span,
-  children,
-  initiallyOpen,
+  disclosureKey,
+  open,
+  rowIds,
+  onOpenChange,
 }: {
   span: CompletedSpan;
-  children: ReactNode;
-  initiallyOpen: boolean;
+  disclosureKey: string;
+  open: boolean;
+  rowIds: string[];
+  onOpenChange: (key: string, open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const inspect = useContext(TranscriptInspectionContext);
-  const [open, setOpen] = useState(initiallyOpen);
+  useLayoutEffect(() => {
+    onOpenChange(disclosureKey, open);
+  }, [disclosureKey, onOpenChange, open]);
   const duration =
     span.seconds === null
       ? null
@@ -26,24 +32,24 @@ export function CompletedTurnDetails({
           h: t("task:durationUnitHours"),
         });
   return (
-    <details
-      className="group/turn"
-      data-completed-turn={span.id}
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary
+    <div className="group/turn" data-completed-turn={span.id}>
+      <button
+        type="button"
         data-testid="completed-turn-toggle"
-        onClick={(event) => inspect?.({ anchor: event.currentTarget })}
-        className="mb-2 flex w-full cursor-pointer list-none items-center gap-1 rounded py-1 text-muted-foreground hover:text-foreground focus-visible:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden"
+        aria-expanded={open}
+        aria-controls={rowIds.join(" ") || undefined}
+        onClick={(event) => {
+          inspect?.({ anchor: event.currentTarget });
+          onOpenChange(disclosureKey, !open);
+        }}
+        className="mb-2 flex w-full cursor-pointer items-center gap-1 rounded border-0 bg-transparent py-1 text-left text-muted-foreground hover:text-foreground focus-visible:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
       >
         {duration ? t("chat:workedFor", { duration }) : t("chat:viewActivity")}
         <IconChevronRight
           aria-hidden
-          className="size-4 group-open/turn:rotate-90 motion-safe:transition-transform"
+          className={`size-4 motion-safe:transition-transform${open ? " rotate-90" : ""}`}
         />
-      </summary>
-      {children}
-    </details>
+      </button>
+    </div>
   );
 }

@@ -70,6 +70,8 @@ Both layouts keep one transcript scroll area and the composer in place. On phone
     "apps/web/e2e/tests/chat/completed-turn-helpers.ts",
     "apps/web/components/task/chat/completed-turns.ts",
     "apps/web/components/task/chat/completed-turns.test.ts",
+    "apps/web/components/task/chat/types.ts",
+    "apps/web/components/task/chat/types.test.ts",
     "apps/web/components/task/chat/completed-turn-details.tsx",
     "apps/web/components/task/chat/message-list-footer.tsx",
     "apps/web/components/task/chat/messages/agent-status.tsx",
@@ -136,19 +138,13 @@ Both layouts keep one transcript scroll area and the composer in place. On phone
 
 ## Verification
 
-Run the mapped component regressions first. Use the supported locale generators after translating source catalogs. Capture the scenarios above at 1280px and 390px, including 320px overflow checks. Record frame measurements and review status visibility, clipping and focus. Order 02 owns the integrated browser batch before completion of both orders. Refresh input lists and evidence for shared changes.
+Run the mapped component and scroll regressions first. Capture the scenarios above at 1280px and 390px, including 320px overflow checks. Record frame measurements and review status visibility, clipping and focus. Order 02 owns the integrated browser batch before completion of both orders. Refresh input lists and evidence for shared changes.
 
 ```bash
-(cd apps && pnpm install --frozen-lockfile)
 cd apps/web
-pnpm exec vitest run components/task/chat/message-list-native.test.tsx components/task/chat/message-list-shared.test.tsx components/task/chat/message-list-native-scroll.test.ts hooks/use-processed-messages.test.ts
-pnpm run i18n:zh-hant
-pnpm run i18n:pseudo
-pnpm run i18n:check
-pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/message-list-native.tsx components/task/chat/message-list-native.test.tsx components/task/chat/message-list-shared.tsx components/task/chat/message-list-shared.test.tsx components/task/chat/messages/activity-disclosure.tsx components/task/chat/message-list-native-scroll.ts components/task/chat/message-list-native-scroll.test.ts hooks/use-processed-messages.ts hooks/use-processed-messages.test.ts lib/turn-duration.ts e2e/tests/chat/compact-activity-helpers.ts e2e/tests/chat/quick-chat-compact-activity-helpers.ts e2e/tests/chat/compact-activity.spec.ts e2e/tests/chat/mobile-compact-activity.spec.ts
+pnpm exec vitest run components/task/chat/message-list-native.test.tsx components/task/chat/completed-turns.test.ts components/task/chat/types.test.ts components/task/chat/message-list-native-scroll.test.ts
 pnpm run typecheck
-pnpm e2e:run --host --shards 1 --project chromium tests/chat/compact-activity.spec.ts
-pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-compact-activity.spec.ts
+pnpm run lint
 ```
 
 ## Files likely touched
@@ -271,6 +267,108 @@ The mock agent and seeded transcript cases ran on Chromium and emulated mobile C
         "visual": "The inspected command remains expanded under the duration, with the answer available below it."
       }
     }
+  },
+  {
+    "id": "fold",
+    "attempt": 2,
+    "revision": "f87c9372bd plus local PR fixup changes",
+    "digest": "bb13f44ab10cf6b81db32459b1efabd6fa778176b31e798ab56337ff2b651ca3",
+    "observed": "Only completed assistant text without rendered rich metadata folds. Agent messages with images, diffs, or todos stay visible; the duration, final reply, order and nested state remain correct.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt": "bf2c37031320715f217aacd8101578de37d26758501b8d92fef88859dbb871af",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt": "8cf9a9aa9ca7e7557f7e986694e096ab8c3eeb980a4e59ba57c20be60ee720e7",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt": "e4eaf24c8aa4c5ccc63c40fac31c23bb5047bbedc6035e943fcc7aa13c193a91",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt": "2a928e540d23885917412fca20444068fbfe375b22877cea43c27adbcc3f702f",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt": "758934ccae98cc91f09b9a067d1b323d97cd60c9b8aa752b0570382bebf7d112",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt": "532b7b4f380ee8bcfa22d7d7643e0cfc5f3db622e29c1f001d2e65cc87044edd",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt": "d5b9aa73e4e6c1fbf72bb94c90593581fc097b514ad93fdd50ab95d7dca000ca",
+      "/root/.cache/kdev-control/runs/activity-58920/desktop-fold.png": "745254cfceaf9319a36b05159959bcd4c8e199284ba252d24f2a6dcb66539afb",
+      "/root/.cache/kdev-control/runs/activity-58920/phone-fold.png": "c65d74c5d65a562be0f135f0819ea8d50e0fcb2c63d4beeb12d7fd2e3161a86d"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/desktop-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Keyboard and pointer use the same disclosure row.",
+        "visual_verdict": "pass",
+        "visual": "The quiet duration sits above the reply and the composer stays in place."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/phone-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Touch uses the full row and a visible disclosure cue.",
+        "visual_verdict": "pass",
+        "visual": "The quiet duration sits above the reply and the composer stays in place."
+      }
+    },
+    "resolution": "Added the shared visible-rich-content predicate and kept completed-turn rows as keyed siblings. Added unit coverage for rendered rich metadata, row identity, retained expanded state and stable initial disclosure state."
+  },
+  {
+    "id": "preserve",
+    "attempt": 2,
+    "revision": "f87c9372bd plus local PR fixup changes",
+    "digest": "bb13f44ab10cf6b81db32459b1efabd6fa778176b31e798ab56337ff2b651ca3",
+    "observed": "The same keyed read/tool row keeps its expanded output and focus through live completion. Closing the summary hides rows without unmounting them; reopening preserves nested state, and navigation opens the correct completed turn.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt": "bf2c37031320715f217aacd8101578de37d26758501b8d92fef88859dbb871af",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt": "8cf9a9aa9ca7e7557f7e986694e096ab8c3eeb980a4e59ba57c20be60ee720e7",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt": "e4eaf24c8aa4c5ccc63c40fac31c23bb5047bbedc6035e943fcc7aa13c193a91",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt": "2a928e540d23885917412fca20444068fbfe375b22877cea43c27adbcc3f702f",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt": "758934ccae98cc91f09b9a067d1b323d97cd60c9b8aa752b0570382bebf7d112",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt": "532b7b4f380ee8bcfa22d7d7643e0cfc5f3db622e29c1f001d2e65cc87044edd",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt": "d5b9aa73e4e6c1fbf72bb94c90593581fc097b514ad93fdd50ab95d7dca000ca",
+      "/root/.cache/kdev-control/runs/activity-58920/desktop-preserve.png": "fafef4b7e7fe6c1ca5704668cd2f5fa763f2ee83f28fc3e22c89d335c0ef8601",
+      "/root/.cache/kdev-control/runs/activity-58920/phone-preserve.png": "abf5b2991b2a75b16b05950f86b66824fa1f86e694e9261e9d4df5e18d88d00c"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/desktop-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Keyboard and pointer use the same disclosure row.",
+        "visual_verdict": "pass",
+        "visual": "The inspected command remains expanded under the duration, with the answer available below it."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/phone-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Touch uses the full row and a visible disclosure cue.",
+        "visual_verdict": "pass",
+        "visual": "The inspected command remains expanded under the duration, with the answer available below it."
+      }
+    },
+    "resolution": "Kept each transcript row in the same keyed sibling list and drove the summary and row visibility from one-time disclosure state. Updated scroll-to-message to activate the matching completed-turn button."
   }
 ]
 ```

@@ -11,6 +11,8 @@ import {
   memo,
   forwardRef,
   useImperativeHandle,
+  useState,
+  cloneElement,
 } from "react";
 import { cancelChatScrollMotion, listenForScrollIntent } from "./chat-scroll-motion";
 import { useChatMotion } from "@/hooks/use-chat-motion";
@@ -1027,6 +1029,23 @@ type TranscriptMessageItemsProps = Pick<
   | "canHoldReadingPosition"
 > & { spans: Map<number, CompletedSpan> };
 
+type CompletedTurnRowElement = React.ReactElement<
+  React.HTMLAttributes<HTMLDivElement> & { "data-completed-turn-row"?: string }
+>;
+
+function useCompletedTurnDisclosureState() {
+  const [openByKey, setOpenByKey] = useState<Map<string, boolean>>(() => new Map());
+  const onOpenChange = useCallback((key: string, open: boolean) => {
+    setOpenByKey((current) => {
+      if (current.get(key) === open) return current;
+      const next = new Map(current);
+      next.set(key, open);
+      return next;
+    });
+  }, []);
+  return { openByKey, onOpenChange };
+}
+
 function TranscriptMessageItems({
   spans,
   canHoldReadingPosition,
@@ -1047,6 +1066,7 @@ function TranscriptMessageItems({
   onScrollToMessage,
   dividerBeforeItemKey,
 }: TranscriptMessageItemsProps) {
+  const completedTurnDisclosure = useCompletedTurnDisclosureState();
   const fallbackByItem = new Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>();
   if (sessionId) {
     turnChangeSummaries.forEach((summary) => {
@@ -1114,11 +1134,13 @@ function TranscriptMessageItems({
     dividerBeforeItemKey,
     inspected,
     canHoldReadingPosition,
+    openByKey: completedTurnDisclosure.openByKey,
+    onOpenChange: completedTurnDisclosure.onOpenChange,
   });
 }
 
-function wrapCompletedRows(
-  rows: React.ReactElement[],
+export function wrapCompletedRows(
+  rows: CompletedTurnRowElement[],
   items: RenderItem[],
   spans: Map<number, CompletedSpan>,
   {
@@ -1126,13 +1148,19 @@ function wrapCompletedRows(
     dividerBeforeItemKey,
     inspected,
     canHoldReadingPosition,
+    openByKey,
+    onOpenChange,
   }: Pick<
     TranscriptMessageItemsProps,
     "sessionId" | "dividerBeforeItemKey" | "canHoldReadingPosition"
-  > & { inspected: (id: string) => boolean },
+  > & {
+    inspected: (id: string) => boolean;
+    openByKey: Map<string, boolean>;
+    onOpenChange: (key: string, open: boolean) => void;
+  },
 ) {
   if (!spans.size) return rows;
-  const result = [];
+  const result: React.ReactElement[] = [];
   for (let i = 0; i < items.length; i++) {
     const span = spans.get(i);
     if (!span) {
@@ -1147,15 +1175,31 @@ function wrapCompletedRows(
           ? item.messages.some((m) => inspected(m.id))
           : inspected(getItemKey(item))),
     );
+    const disclosureKey = `${sessionId ?? "session"}:${span.id}`;
+    const open = openByKey.get(disclosureKey) ?? (keepOpen || canHoldReadingPosition());
+    const turnRowIds = rows.slice(i, span.end).map((_, rowIndex) => {
+      const itemKey = getItemKey(items[i + rowIndex]);
+      return `completed-turn-${encodeURIComponent(disclosureKey)}-${encodeURIComponent(itemKey)}`;
+    });
     result.push(
       <CompletedTurnDetails
-        key={sessionId + ":" + span.id}
+        key={`completed-turn:${disclosureKey}`}
         span={span}
-        initiallyOpen={keepOpen || canHoldReadingPosition()}
-      >
-        {rows.slice(i, span.end)}
-      </CompletedTurnDetails>,
+        disclosureKey={disclosureKey}
+        open={open}
+        rowIds={turnRowIds}
+        onOpenChange={onOpenChange}
+      />,
     );
+    rows.slice(i, span.end).forEach((row, rowIndex) => {
+      result.push(
+        cloneElement(row, {
+          id: turnRowIds[rowIndex],
+          hidden: !open,
+          "data-completed-turn-row": disclosureKey,
+        }),
+      );
+    });
     i = span.end - 1;
   }
   return result;

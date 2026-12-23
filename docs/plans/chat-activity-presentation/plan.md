@@ -86,7 +86,7 @@ Run compact-activity.spec.ts on chromium and mobile-compact-activity.spec.ts on 
 
 ## Verification results
 
-Passed 355 focused tests, 12 desktop Chromium cases and 8 emulated mobile Chrome cases. Web type checking, changed-file lint, locale checks and specification validation passed. The managed runner rebuilt the browser fixtures. The final browser batch used those binaries and a fresh web build. The tests used mock agents and seeded transcripts.
+The initial implementation batch passed 355 focused tests, 12 desktop Chromium cases and 8 emulated mobile Chrome cases. After PR review fixes, 238 focused chat and scroll tests passed, followed by web type checking and full Oxlint. The rebuilt final browser batch passed seven desktop and mobile cases covering fold, inspection retention, tool completion and scroll independence. The tests used mock agents and seeded transcripts.
 
 ## Risks
 

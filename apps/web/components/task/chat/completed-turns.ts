@@ -6,6 +6,7 @@ import type { TurnChangeSetSummary } from "@/lib/types/turn-changes";
 import { messageTurnDurationSeconds } from "@/lib/turn-duration";
 import { readReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import { isStoredUserPrompt } from "@/lib/session-last-prompt";
+import { hasVisibleRichContent } from "./types";
 
 export type CompletedSpan = { id: string; end: number; seconds: number | null };
 
@@ -30,6 +31,7 @@ function ordinary(message: Message) {
     !message.metadata?.actions &&
     !message.metadata?.attachments &&
     !message.metadata?.rich_output &&
+    !hasVisibleRichContent(message.metadata) &&
     (message.type === "message" || message.type === "content")
   );
 }

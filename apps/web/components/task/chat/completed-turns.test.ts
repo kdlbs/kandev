@@ -70,6 +70,16 @@ it("keeps interrupted work and permission requests outside summaries", () => {
   const guarded = [prompt, { ...group, messages: [tool] }, reply];
   expect(completedTurns(guarded, [turn], null, [], new Set(["request"])).size).toBe(0);
 });
+it.each([
+  ["images", { content_blocks: [{ type: "image", data: "image-data" }] }],
+  ["diffs", { diff: { hunks: ["@@ -1 +1 @@"] } }],
+  ["todos", { todos: ["Review the change"] }],
+])("keeps agent messages with %s outside completed summaries", (_name, metadata) => {
+  const rich = row("rich");
+  if (rich.type !== "message") throw new Error("Missing message row");
+  const richMessage = { ...rich, message: { ...rich.message, metadata } };
+  expect(completedTurns([prompt, richMessage, group, reply], [turn], null).size).toBe(0);
+});
 it("can disclose work without inventing a missing duration", () => {
   if (prompt.type !== "message") throw new Error("Missing prompt");
   const untimed = { ...prompt, message: { ...prompt.message, created_at: "" } };
