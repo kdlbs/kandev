@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/spritelogin"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
@@ -2455,6 +2456,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, nil); err != nil {
 		return nil, err
 	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, req.Config, req.EnvVars); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2542,6 +2546,16 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		}
 	}
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, profile.Config); err != nil {
+		return nil, err
+	}
+	config, env := req.Config, req.EnvVars
+	if config == nil {
+		config = profile.Config
+	}
+	if env == nil {
+		env = profile.EnvVars
+	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, config, env); err != nil {
 		return nil, err
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {
@@ -2825,4 +2839,15 @@ func (s *Service) DeleteEnvironment(ctx context.Context, id string) error {
 
 func (s *Service) ListEnvironments(ctx context.Context) ([]*models.Environment, error) {
 	return s.environments.ListEnvironments(ctx)
+}
+
+func validateSpriteHostSelection(ctx context.Context, t models.ExecutorType, config map[string]string, env []models.ProfileEnvVar) error {
+	if config[spritelogin.Key] == "" {
+		return nil
+	}
+	id, ok := authn.IdentityFromContext(ctx)
+	if !ok || !id.Synthetic || !id.IsAdmin() || !spritelogin.ValidSpriteLogin(t, config, env) {
+		return fmt.Errorf("%w: choose a single GitHub account on a single-user Sprite profile without another token", ErrInvalidExecutorConfig)
+	}
+	return nil
 }

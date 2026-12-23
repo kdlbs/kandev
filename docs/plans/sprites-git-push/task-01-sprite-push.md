@@ -1,0 +1,294 @@
+---
+id: "01-sprite-push"
+specification_version: 1
+title: "Prepare Sprite Git push"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-004
+system_design:
+  - ../../specs/executors/system-design/repository-branch-resolution.md
+acceptance_criteria:
+  - AC-EXECUTORS-REPOSITORY-BRANCH-004.1
+  - AC-EXECUTORS-REPOSITORY-BRANCH-004.2
+  - AC-EXECUTORS-REPOSITORY-BRANCH-004.3
+---
+
+# Task 01: Prepare Sprite Git push
+
+## Summary
+
+Make a plain push work from a generated Sprite task branch, including after
+resume from a saved base-only clone with no Git credential helper.
+
+## In scope
+
+Reproduce the two failures, configure local tracking and supply the selected
+agent credential to Git on launch. Document first push and recovery.
+
+## Out of scope
+
+Production credentials, live writes, automatic publishing, user-selected
+branches, other executors and UI changes.
+
+## Acceptance
+
+- Plain pushes establish a usable upstream and update only the expected branch.
+- Repeated setup preserves dirty state, existing choices and non-task checkouts.
+- Only a currently authorized child gets host authentication for github.com.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/default_scripts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_controller.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_git.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_git_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_github_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/executors/spritelogin/login.go",
+    "apps/backend/internal/github/gh_accounts.go",
+    "apps/backend/internal/githubauth/environment.go",
+    "apps/backend/internal/orchestrator/executor/executor.go",
+    "apps/backend/internal/orchestrator/executor/executor_credentials.go",
+    "apps/backend/internal/orchestrator/executor/executor_credentials_test.go",
+    "apps/backend/internal/orchestrator/executor/sprite_login.go",
+    "apps/backend/internal/task/handlers/executor_profile_handlers_test.go",
+    "apps/backend/internal/task/service/service_resources.go",
+    "apps/web/components/settings/profile-edit/build-create-profile-config.ts",
+    "apps/web/components/settings/profile-edit/executor-profile-baselines.ts",
+    "apps/web/components/settings/profile-edit/remote-credentials-card.tsx",
+    "apps/web/components/settings/profile-edit/serialize-executor-config.test.ts",
+    "apps/web/components/settings/profile-edit/serialize-executor-config.ts",
+    "apps/web/components/settings/profile-edit/sprite-host-login.tsx",
+    "apps/web/e2e/tests/settings/mobile-sprite-login.spec.ts",
+    "apps/web/e2e/tests/settings/sprite-login-flow.ts",
+    "apps/web/e2e/tests/settings/sprite-login.spec.ts",
+    "apps/web/src/locales/en/executors.json",
+    "apps/web/src/locales/fr/executors.json",
+    "apps/web/src/locales/ja/executors.json",
+    "apps/web/src/locales/ko/executors.json",
+    "apps/web/src/locales/pseudo/executors.json",
+    "apps/web/src/locales/pt-pt/executors.json",
+    "apps/web/src/locales/zh-cn/executors.json",
+    "apps/web/src/locales/zh-hk/executors.json",
+    "apps/web/src/locales/zh-tw/executors.json",
+    "docs/decisions/2026-12-23-sprites-host-login.md",
+    "docs/plans/sprites-github-cli/plan.md",
+    "docs/plans/sprites-github-cli/task-01-sprite-login.md",
+    "docs/public/executors.md",
+    "docs/specs/executors/requirements/sprites-github-cli.md",
+    "docs/specs/executors/system-design/sprites-github-cli.md"
+  ],
+  "scenarios": [
+    {
+      "id": "fresh",
+      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.1"],
+      "owner": "01-sprite-push",
+      "setup": "Bare file origin, fresh default and saved depth-one main clone, nested task branch",
+      "action": "Prepare, check remote refs, push twice with no arguments across two commits and fetch",
+      "expected": "No initial publication, matching upstream, correct task tip and unchanged main",
+      "check": "TestSpriteGitPushFresh inspects real Git refs and upstream",
+      "surfaces": []
+    },
+    {
+      "id": "resume",
+      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.2"],
+      "owner": "01-sprite-push",
+      "setup": "Base-only fetch config, existing remote task ref, dirty files and staged work",
+      "action": "Resume twice, push, then repeat setup with detached, switched, custom, wildcard, opt-out and contribution controls",
+      "expected": "One effective branch mapping, working upstream, unchanged index and files, no custom routing changes",
+      "check": "TestSpriteGitPushResume compares refs, status, file bytes and config before and after repair and retry",
+      "surfaces": []
+    },
+    {
+      "id": "auth",
+      "ac": ["AC-EXECUTORS-REPOSITORY-BRANCH-004.3"],
+      "owner": "01-sprite-push",
+      "setup": "Isolated child with HTTPS origin, no saved helper and synthetic rotating account",
+      "action": "Use noninteractive Git credential fill on fresh and retained launches, rotate, disable and try an unrelated host. Inject push rejection",
+      "expected": "Only the authorized github.com request gets the current value, no durable secret or fallback, rejection visible",
+      "check": "TestSpriteGitPushAuth checks agent environment behavior, sanitized logs, config and controller isolation",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Start with TestSpriteGitPushAuth. The highest risk is a retained controller
+serving stale credentials. Record redacted pass or deny outcomes per host and
+launch, never credential output. Confirm the pre-fix tracking failure in
+TestSpriteGitPushFresh. Retain the local origin and upstream assertions in
+test output. Run the focused suite after wiring both launch paths.
+
+```bash
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestSpriteGitPush|TestSpriteGitHubLaunch' -count=1 -v)
+git diff --check
+```
+
+## Files likely touched
+
+See Scenarios inputs for lifecycle, test and documentation paths.
+
+## Dependencies
+
+The existing named login implementation is present in this checkout. Its
+uncommitted files are included in the verification inputs for the combined
+change. The push fix changes only Sprite lifecycle code and executor docs.
+
+## Risks
+
+Preserve explicit overrides. Test literal branch names and retry after
+configuration write failure. Never use live GitHub credentials in fixtures.
+
+## Parallelism
+
+Sequential.
+
+## Inputs
+
+[Branch requirements](../../specs/executors/requirements/repository-branch-resolution.md)
+and [launch design](../../specs/executors/system-design/repository-branch-resolution.md#sprite-task-branch-push).
+
+## Results
+
+```json
+[
+  {
+    "id": "fresh",
+    "attempt": 1,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "e770682e89e569d88c189dd6307c78df1e348a85534c8cfc68e8967a7d0356fa",
+    "observed": "Both default and saved clones initially rejected plain push. Through a simulated Sprite v2 endpoint, real Git pushed two successive commits to a temporary bare origin, resolved the upstream, preserved main and rejected a non-fast-forward push.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "resume",
+    "attempt": 1,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "e770682e89e569d88c189dd6307c78df1e348a85534c8cfc68e8967a7d0356fa",
+    "observed": "Repeated repair preserved staged and unstaged bytes and the existing remote branch. A locked config failed and recovered on retry. Switched, detached, excluded, custom routing and explicit opt-out checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "auth",
+    "attempt": 1,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "e770682e89e569d88c189dd6307c78df1e348a85534c8cfc68e8967a7d0356fa",
+    "observed": "Git credential fill initially exited 128. A fresh agent request and its replacement supplied the respective synthetic token only to GitHub. Disabled and unrelated host lookups failed. The controller and indexed config contained no token.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "fresh",
+    "attempt": 2,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "caadd9b055228e11e482faa7b2832f474d7eb738ab2b4dd2224617b464d96752",
+    "observed": "Both default and saved clones initially rejected plain push. Through a simulated Sprite v2 endpoint, real Git pushed two successive commits to a temporary bare origin, resolved the upstream, preserved main and rejected a non-fast-forward push.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after updating the login work order receipts. Combined Go regression checks passed and real Git pushed to a temporary repository in a disposable Sprite."
+  },
+  {
+    "id": "resume",
+    "attempt": 2,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "caadd9b055228e11e482faa7b2832f474d7eb738ab2b4dd2224617b464d96752",
+    "observed": "Repeated repair preserved staged and unstaged bytes and the existing remote branch. A locked config failed and recovered on retry. Switched, detached, excluded, custom routing and explicit opt-out checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after updating the login work order receipts. Combined Go regression checks passed and real Git pushed to a temporary repository in a disposable Sprite."
+  },
+  {
+    "id": "auth",
+    "attempt": 2,
+    "revision": "472190ae320a33c4dcbeba884ae8aedf833df4d3+dirty",
+    "digest": "caadd9b055228e11e482faa7b2832f474d7eb738ab2b4dd2224617b464d96752",
+    "observed": "Git credential fill initially exited 128. A fresh agent request and its replacement supplied the respective synthetic token only to GitHub. Disabled and unrelated host lookups failed. The controller and indexed config contained no token.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/red.txt": "c9a536df0b74e05eff1874f3d98f83e5ea4eaf6d7da3721e1bd8c7df47a35528",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/suite.txt": "e35f937d84843ca71601efa45a5f32deaeed1eccedd8348210713aa6126ba59a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/push/related.txt": "03f2e0984bfa592194ad72c01c02675a0dd351a28cd39bfd7459d1de45339a86",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/go.txt": "53735a3549dd61f635c1ba1c2a6f3aa3cdedfa7bf9b2da5b71ef9079d3e21654",
+      "/root/.cache/kdev-control/runs/81dd-sprite/pr/web.txt": "d62423ee455fba141f370f4d05a0bf7e8dc219db0de950e7e0d07ec063f23b4b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after updating the login work order receipts. Combined Go regression checks passed and real Git pushed to a temporary repository in a disposable Sprite."
+  }
+]
+```

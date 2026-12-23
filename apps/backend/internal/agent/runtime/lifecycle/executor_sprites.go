@@ -546,6 +546,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	report func(spritesStepKey, PrepareStep),
 	helperContexts ...context.Context,
 ) error {
+	if err := r.prepareSpriteGitHub(ctx, sprite, req, backend, token); err != nil {
+		return err
+	}
 	if reconnect {
 		return nil
 	}
@@ -710,7 +713,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 		if infoErr == nil && info.Port > 0 {
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
+			case shouldRefreshSpriteCredentials(ctx, req):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {
@@ -725,6 +728,11 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				reusingExisting = true
 			default:
+				if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
+					completeStepError(&step, err.Error())
+					report(spriteStepAgentInstance, step)
+					return nil, false, err
+				}
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				r.logger.Info("existing instance found but agent subprocess not running",
 					zap.String("instance_id", instanceID),
@@ -790,6 +798,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 		helperID = response.ID
 	}
 	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
+		MetadataKeySpriteHostLoginUsed:  spriteHostLogin(req),
 		MetadataKeySpriteName:           spriteName,
 		MetadataKeySpriteBackend:        string(backend),
 		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),

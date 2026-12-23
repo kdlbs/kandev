@@ -388,6 +388,11 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 	}
 
 	installScripts := r.collectAgentInstallScripts(req)
+	injector := injectGitHubTokenIntoCloneURL
+	if spriteHostLogin(req) {
+		injector = spriteCloneURL
+		script = strings.ReplaceAll(script, "{{kandev.agentctl.start}}", "unset GH_TOKEN GITHUB_TOKEN\n{{kandev.agentctl.start}}")
+	}
 
 	resolver := scriptengine.NewResolver().
 		WithStatic(map[string]string{"repository.clone_url": "''"}).
@@ -411,7 +416,7 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			req.Metadata,
 			req.Env,
 			getGitRemoteURL,
-			injectGitHubTokenIntoCloneURL,
+			injector,
 		))
 
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
@@ -495,6 +500,12 @@ func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateIn
 	if err != nil {
 		return agentctl.CreateInstanceRequest{}, err
 	}
+	if spriteHostLogin(req) && !selectedCheckoutIsPullRequest(req.Metadata) {
+		instanceReq.Env, err = spriteGitLoginEnv(instanceReq.Env)
+		if err != nil {
+			return agentctl.CreateInstanceRequest{}, fmt.Errorf("compose Sprite Git configuration: %w", err)
+		}
+	}
 	instanceReq.DurableJournalPath = journalPath
 	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
 	return instanceReq, nil
@@ -509,6 +520,9 @@ func (r *SpritesExecutor) createAgentInstance(
 ) (*agentctl.CreateInstanceResponse, error) {
 	instanceReq, err := spritesAgentctlCreateRequest(req)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
 		return nil, err
 	}
 	reqJSON, err := json.Marshal(instanceReq)

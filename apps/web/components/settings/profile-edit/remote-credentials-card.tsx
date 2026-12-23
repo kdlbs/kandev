@@ -14,7 +14,8 @@ import {
   type LLMProxyCredentialsConfig,
 } from "./llm-proxy-credentials-context";
 import { llmProxyBindingsEqual } from "./llm-proxy-binding-draft";
-import type { AgentAuthMode } from "./executor-profile-baselines";
+import { splitSpriteLogin, type AgentAuthMode } from "./executor-profile-baselines";
+import { SpriteHostLogin } from "./sprite-host-login";
 import { RemoteCredentialsCardBody } from "./remote-credentials-card-body";
 export type { GitIdentityMode, GitIdentityState } from "./git-identity-fields";
 export type { AgentAuthMode } from "./executor-profile-baselines";
@@ -118,6 +119,13 @@ function RemoteCredentialsCardView({
     <SettingsCard isDirty={dirty}>
       <RemoteCredentialsHeader />
       <CardContent className="space-y-4">
+        {executorType === "sprites" && (
+          <SpriteHostLogin
+            ids={selectedIds}
+            onChange={onChange}
+            hasSecret={!!agentEnvVars.gh_cli_env}
+          />
+        )}
         <RemoteCredentialsCardBody
           isRemote={isRemote}
           executorType={executorType}
@@ -147,7 +155,13 @@ function RemoteCredentialsCardView({
           onGitUserNameChange={onGitUserNameChange}
           onGitUserEmailChange={onGitUserEmailChange}
           localGitIdentity={localGitIdentity}
-          authSpecs={authSpecs}
+          authSpecs={
+            executorType === "sprites" &&
+            splitSpriteLogin(selectedIds).login &&
+            !agentEnvVars.gh_cli_env
+              ? authSpecs.filter((spec) => spec.id !== "gh_cli")
+              : authSpecs
+          }
           configBundles={configBundles}
           loading={loading}
           llmProxy={llmProxy}
