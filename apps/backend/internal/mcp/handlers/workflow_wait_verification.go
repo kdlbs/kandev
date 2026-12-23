@@ -222,12 +222,15 @@ func (h *Handlers) retryPendingRegisteredVerificationWait(
 		return nil
 	}
 	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, waitID, time.Now().UTC(), true)
-	if err != nil || !acquired {
+	if err != nil {
 		return nil
 	}
 	if exhausted {
 		return settleRegisteredWorkflowWait(ctx, store, waitID, claimed.Version,
 			models.WorkflowWaitStateReady, "verification:observation_budget_exhausted", claimed)
+	}
+	if !acquired {
+		return nil
 	}
 	gate, err := h.workflowCompletionGateReader.GetTaskCompletionGate(ctx, taskID)
 	if err != nil {

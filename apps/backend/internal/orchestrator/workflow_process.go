@@ -113,6 +113,7 @@ func (s *Service) reconcileMatchingWorkflowProcessWaits(
 	waits []*models.WorkflowWait,
 	status workflowProcessStatusEvent,
 ) {
+	now := time.Now().UTC()
 	for _, wait := range waits {
 		if wait == nil || wait.Kind != workflowWaitKindProcess || wait.CandidateRef != status.ProcessID ||
 			status.InstanceID == "" || wait.SourceGeneration != status.InstanceID {
@@ -122,10 +123,77 @@ func (s *Service) reconcileMatchingWorkflowProcessWaits(
 		if workflowProcessStatusIsTerminal(status.Status) {
 			mode = workflowWaitClaimEvent
 		}
+		if mode == workflowWaitClaimEvent && !wait.LeaseExpiresAt.After(now) {
+			coalesced, resultRef, direct := s.precheckWorkflowProcessTerminalEvent(ctx, wait)
+			if coalesced {
+				steptelemetry.RecordWorkflowDuplicateRequest("provider", "coalesced")
+				continue
+			}
+			if direct {
+				if settled := s.reconcilePrecheckedWorkflowProcessEvent(ctx, store, wait, resultRef); settled != nil {
+					s.relayWorkflowWait(ctx, store, settled)
+				}
+				continue
+			}
+		}
 		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, mode); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
+}
+
+func (s *Service) precheckWorkflowProcessTerminalEvent(
+	ctx context.Context,
+	wait *models.WorkflowWait,
+) (coalesced bool, resultRef string, direct bool) {
+	if s.workflowProcessObserver == nil {
+		return false, "process:unsupported", true
+	}
+	observation, err := s.workflowProcessObserver.GetWorkflowProcess(ctx, wait.SessionID, wait.CandidateRef)
+	if err != nil {
+		if errors.Is(err, models.ErrWorkflowProcessUnsupported) {
+			return false, "process:unsupported", true
+		}
+		if errors.Is(err, models.ErrWorkflowProcessLost) {
+			return false, "process:lost", true
+		}
+		return false, "", false
+	}
+	if observation.ProcessID != wait.CandidateRef || observation.SessionID != wait.SessionID ||
+		observation.InstanceID != wait.SourceGeneration {
+		return false, "process:lost", true
+	}
+	if !observation.Terminal() {
+		return true, "", false
+	}
+	resultRef = observation.ResultRef
+	if resultRef == "" {
+		resultRef = models.WorkflowProcessResultRef(observation)
+	}
+	return false, resultRef, true
+}
+
+func (s *Service) reconcilePrecheckedWorkflowProcessEvent(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+	resultRef string,
+) *models.WorkflowWait {
+	now := time.Now().UTC()
+	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, workflowWaitClaimEvent)
+	if err != nil {
+		return nil
+	}
+	if exhausted {
+		return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, "process:observation_budget_exhausted")
+	}
+	if !acquired {
+		return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
+			func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+				return s.reconcileWorkflowProcessWait(ctx, store, current, workflowWaitClaimEvent)
+			})
+	}
+	return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, resultRef)
 }
 
 func (s *Service) reconcileWorkflowProcessWait(

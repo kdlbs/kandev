@@ -120,6 +120,8 @@ func TestWorkflowVerificationWait(t *testing.T) {
 
 	t.Run("verification-1/unchanged_event_replay_preserves_terminal_slot", testWorkflowVerificationUnchangedEventReplay)
 
+	t.Run("verification-1/versioned_duplicate_burst_coalesces_before_capacity", testWorkflowVerificationVersionedDuplicateBurst)
+
 	t.Run("verification-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowVerificationStartupWithRegistrationCapacity)
 
 	t.Run("verification-1/registration_lease_release_rechecks_pending_verification", testWorkflowVerificationRegistrationLeasePending)

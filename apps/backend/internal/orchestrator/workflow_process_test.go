@@ -267,6 +267,8 @@ func TestWorkflowProcess(t *testing.T) {
 
 	t.Run("process-1/pending_terminal_hint_survives_competing_lease_release", testWorkflowProcessPendingHintAfterLeaseRelease)
 
+	t.Run("process-1/registration_charged_replay_burst_and_real_exit_yield_actual_result", testWorkflowProcessReplayWithRegistrationAndRestart)
+
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {
 		ctx := context.Background()
 		observer := &fakeWorkflowProcessObserver{}

@@ -340,6 +340,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order09-revision.log": "f8e923e8f9c559fd010168deccbcd0e734ae7e866932a8c34ce2fcad7fd7fc32"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 9,
+    "revision": "4a2cda1bc44c + PR #6088 round-6 review correction worktree; digest binds declared order inputs",
+    "digest": "e87e654ade0f3f23379440aced5dfacb03c718c51da17e3314f86a908ebce7b7",
+    "command": "PostgreSQL-enabled review revision/ABA race selectors, move guard and public message tool selector from Verification",
+    "observed": "TestWorkflowRevision, SQLite/PostgreSQL review generation ABA, move guard/fail-closed and public message tool selectors passed under race with the current shared wait schema/model, criterion cursor publisher and handler inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Coalesced stale and duplicate verification/process observations before terminal budget spend, retained authoritative revalidation and bounded capacity, settled pending retries consistently, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order09-revision.log": "3c80cda750729a930494ce93001fe706d36ef8c09ab6c45417077b49f52475bd"
+    }
   }
 ]
 ```

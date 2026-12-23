@@ -71,6 +71,26 @@ func WorkflowVerificationWaitCursor(
 	return "verifycur:" + hex.EncodeToString(digest[:])
 }
 
+// WorkflowVerificationCursors maps each criterion to its durable source
+// revision cursor for one completion gate snapshot.
+func WorkflowVerificationCursors(snapshot *TaskCompletionGateSnapshot) map[string]string {
+	if snapshot == nil {
+		return nil
+	}
+	cursors := make(map[string]string, len(snapshot.Criteria))
+	for _, criterion := range snapshot.Criteria {
+		criterion.ID = strings.TrimSpace(criterion.ID)
+		criterion.Description = strings.TrimSpace(criterion.Description)
+		criterion.EvidenceSubject.Kind = strings.TrimSpace(criterion.EvidenceSubject.Kind)
+		criterion.EvidenceSubject.ID = strings.TrimSpace(criterion.EvidenceSubject.ID)
+		if criterion.ID == "" {
+			continue
+		}
+		cursors[criterion.ID] = WorkflowVerificationWaitCursor(snapshot.Revision, criterion)
+	}
+	return cursors
+}
+
 // WorkflowVerificationSourceLabel returns a bounded public label for one
 // trusted verification criterion.
 func WorkflowVerificationSourceLabel(criterion TaskCompletionCriterion) string {

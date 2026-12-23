@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+const workflowVerificationSourceChanged = "verification:source_changed"
 
 type workflowWaitVerificationReader interface {
 	GetTaskCompletionGate(context.Context, string) (*models.TaskCompletionGateSnapshot, error)
@@ -46,11 +49,95 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 		if wait == nil || wait.TaskID != data["task_id"] || wait.Kind != models.WorkflowWaitKindVerification {
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
-			s.relayWorkflowWait(ctx, store, settled)
-		}
+		s.reconcileWorkflowVerificationHint(ctx, store, wait, data)
 	}
 	return nil
+}
+
+func (s *Service) reconcileWorkflowVerificationHint(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+	data map[string]string,
+) {
+	if cursor, ok := workflowVerificationHintCursor(data, wait.CandidateRef); ok && cursor == wait.SourceCursor {
+		return
+	}
+	coalesced, resultRef, direct := s.precheckWorkflowVerificationEvent(ctx, wait)
+	if coalesced {
+		return
+	}
+	if direct {
+		if settled := s.reconcilePrecheckedWorkflowVerificationEvent(ctx, store, wait, resultRef); settled != nil {
+			s.relayWorkflowWait(ctx, store, settled)
+		}
+		return
+	}
+	if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
+		s.relayWorkflowWait(ctx, store, settled)
+	}
+}
+
+func workflowVerificationHintCursor(data map[string]string, candidateRef string) (string, bool) {
+	raw := strings.TrimSpace(data["criterion_cursors"])
+	if raw == "" {
+		return "", false
+	}
+	var cursors map[string]string
+	if err := json.Unmarshal([]byte(raw), &cursors); err != nil {
+		return "", false
+	}
+	cursor, ok := cursors[candidateRef]
+	return cursor, ok && strings.TrimSpace(cursor) != ""
+}
+
+func (s *Service) precheckWorkflowVerificationEvent(
+	ctx context.Context,
+	wait *models.WorkflowWait,
+) (coalesced bool, resultRef string, direct bool) {
+	reader, ok := s.repo.(workflowWaitVerificationReader)
+	if !ok {
+		return false, "", false
+	}
+	gate, err := reader.GetTaskCompletionGate(ctx, wait.TaskID)
+	if err != nil {
+		return false, "", false
+	}
+	criterion, found := findWorkflowVerificationGateCriterion(gate, wait.CandidateRef)
+	if !found || models.WorkflowVerificationSourceGeneration(wait.TaskID, criterion) != wait.SourceGeneration {
+		return false, workflowVerificationSourceChanged, true
+	}
+	if models.WorkflowCompletionCriterionVerified(&criterion) {
+		return false, models.WorkflowVerificationResultRef(criterion.ID), true
+	}
+	currentCursor := models.WorkflowVerificationWaitCursor(gate.Revision, criterion)
+	if currentCursor == wait.SourceCursor {
+		return true, "", false
+	}
+	return false, workflowVerificationSourceChanged, true
+}
+
+func (s *Service) reconcilePrecheckedWorkflowVerificationEvent(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+	resultRef string,
+) *models.WorkflowWait {
+	now := time.Now().UTC()
+	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, workflowWaitClaimEvent)
+	if err != nil {
+		return nil
+	}
+	if exhausted {
+		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:observation_budget_exhausted")
+	}
+	if !acquired {
+		return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
+			func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+				return s.reconcileWorkflowVerificationWait(ctx, store, current, workflowWaitClaimEvent)
+			})
+	}
+	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, resultRef)
 }
 
 func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, store workflowWaitRecoveryStore) {
@@ -141,7 +228,7 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	}
 	criterion, found := findWorkflowVerificationGateCriterion(gate, claimed.CandidateRef)
 	if !found || models.WorkflowVerificationSourceGeneration(claimed.TaskID, criterion) != claimed.SourceGeneration {
-		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:source_changed")
+		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, workflowVerificationSourceChanged)
 	}
 	if models.WorkflowCompletionCriterionVerified(&criterion) {
 		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version,
@@ -152,7 +239,7 @@ func (s *Service) reconcileWorkflowVerificationWait(
 		releaseWorkflowWaitEvaluation(ctx, store, wait.WaitID, claimed.Version, consumedEvent)
 		return s.retryPendingWorkflowVerificationWait(ctx, store, claimed)
 	}
-	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:source_changed")
+	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, workflowVerificationSourceChanged)
 }
 
 func (s *Service) retryPendingWorkflowVerificationWait(

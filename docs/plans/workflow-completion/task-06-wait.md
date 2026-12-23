@@ -140,7 +140,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^(TestWorkflowWait(Budget)?|TestWorkflowVerificationWait)$')
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowWaitFairness|TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestWorkflowWait(Process|Verification)RegistrationRetriesPendingTerminalHint|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowWaitFairness|TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestWorkflowWait((Process|Verification)RegistrationRetriesPendingTerminalHint|PendingRetriesSettleExhaustedBudget)|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-wait-verification')
 ```
 
@@ -390,6 +390,24 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order06-wait.log": "d3bd4a4dd113ef6746c0d152299dc6bd13630fc04587dcf675dbef7d931ff86e"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 10,
+    "revision": "4a2cda1bc44c + PR #6088 round-6 review correction worktree; digest binds declared order inputs",
+    "digest": "30705fb54dc4111b1b68d428e6a410be55c21c0f0e53b0d7f8caafb126334591",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness, MCP retry settlement and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness, reviewer reply, MCP pending-retry budget-exhaustion settlement and public verification tool selectors passed under race. Verification and process event hints now authoritatively precheck durable source revision/identity before claiming terminal capacity: unchanged verification replays and stale process terminal hints coalesce without spending evaluations or waking, while genuine verified/exit changes still claim the terminal evaluation and dispatch once with the actual result; continuous and restarted duplicate bursts with registration charged deliver verified once; pending retries check exhaustion before acquired and settle observation_budget_exhausted consistently; versioned criterion cursor bursts coalesce before reads; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Coalesced stale and duplicate verification/process observations before terminal budget spend, retained authoritative revalidation and bounded capacity, settled pending retries consistently, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order06-wait.log": "3079d70da2bdc12de7a0772b7df2348f61a81e3567698a711a360b34ac71ba33"
     }
   }
 ]

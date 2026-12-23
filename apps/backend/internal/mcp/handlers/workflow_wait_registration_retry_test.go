@@ -250,3 +250,120 @@ func workflowWaitIDForSession(t *testing.T, repo *sqliterepo.Repository, session
 	require.NoError(t, err)
 	return waitID
 }
+
+type mcpStaticProcessObserver struct {
+	observation models.WorkflowProcessObservation
+}
+
+func (o *mcpStaticProcessObserver) ListWorkflowProcesses(context.Context, string) ([]models.WorkflowProcessObservation, error) {
+	return []models.WorkflowProcessObservation{o.observation}, nil
+}
+
+func (o *mcpStaticProcessObserver) GetWorkflowProcess(context.Context, string, string) (models.WorkflowProcessObservation, error) {
+	return o.observation, nil
+}
+
+func TestWorkflowWaitPendingRetriesSettleExhaustedBudget(t *testing.T) {
+	t.Run("process", func(t *testing.T) {
+		svc, repo, _ := newTestTaskServiceWithEventBus(t)
+		storeCtx := context.Background()
+		ctx := sendOperationTestContext("task-wait-process-exhausted", "session-wait-process-exhausted")
+		seedStepCompleteTarget(t, repo, "task-wait-process-exhausted", "session-wait-process-exhausted", "step-wait", models.TaskSessionStateRunning)
+		createStepCompleteRecoveryTurn(t, repo, "turn-wait-process-exhausted", "task-wait-process-exhausted", "session-wait-process-exhausted")
+		task, err := repo.GetTask(storeCtx, "task-wait-process-exhausted")
+		require.NoError(t, err)
+		session, err := repo.GetTaskSession(storeCtx, "session-wait-process-exhausted")
+		require.NoError(t, err)
+		now := time.Now().UTC()
+		source, err := repo.UpsertWorkflowWaitSource(storeCtx, &models.WorkflowWaitSource{
+			TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
+			SessionIncarnationID: session.QueueIncarnationID, Kind: workflowWaitKindProcess,
+			CandidateRef: "proc-1", SourceGeneration: "instance-a", Label: "Managed process harmless-test",
+			Cursor: "running", ExpiresAt: now.Add(time.Hour),
+		}, now)
+		require.NoError(t, err)
+		observation := runningMCPProcessObservation()
+		observation.SessionID = session.ID
+		observer := &mcpStaticProcessObserver{observation: observation}
+		h := newStepCompleteHandler(t, svc, repo, &mcpRecordingEventBus{})
+		h.SetWorkflowProcessObserver(observer)
+		register := makeWSMessage(t, ws.ActionMCPWaitForEvent, map[string]interface{}{
+			"task_id": task.ID, "session_id": session.ID,
+			"workflow_invocation_id": "turn-wait-process-exhausted",
+			"operation":              "register", "operation_id": uuid.NewString(), "kind": "process",
+			"source_ref": source.SourceRef, "cursor": source.Cursor,
+			"deadline": now.Add(2 * time.Minute).Format(time.RFC3339Nano),
+		})
+		response, err := h.handleWorkflowWait(ctx, register)
+		require.NoError(t, err)
+		require.Equal(t, ws.MessageTypeResponse, response.Type, "response: %s", response.Payload)
+		waitID := workflowWaitIDForSession(t, repo, session.ID)
+		_, err = repo.DB().ExecContext(storeCtx,
+			`UPDATE workflow_waits SET evaluations = 3, next_attempt_at = ? WHERE wait_id = ?`,
+			now.Add(-time.Second), waitID)
+		require.NoError(t, err)
+		settled := h.retryPendingRegisteredProcessWait(ctx, task.ID, session.ID, waitID, repo)
+		require.NotNil(t, settled)
+		stored, err := repo.GetWorkflowWait(storeCtx, task.ID, waitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateReady, stored.State)
+		require.Equal(t, "process:observation_budget_exhausted", stored.ResultRef)
+	})
+
+	t.Run("verification", func(t *testing.T) {
+		svc, repo, _ := newTestTaskServiceWithEventBus(t)
+		storeCtx := context.Background()
+		ctx := sendOperationTestContext("task-wait-verify-exhausted", "session-wait-verify-exhausted")
+		seedStepCompleteTarget(t, repo, "task-wait-verify-exhausted", "session-wait-verify-exhausted", "step-wait", models.TaskSessionStateRunning)
+		createStepCompleteRecoveryTurn(t, repo, "turn-wait-verify-exhausted", "task-wait-verify-exhausted", "session-wait-verify-exhausted")
+		snapshot, err := repo.SetTaskCompletionCriteria(storeCtx, models.TaskCompletionCriteriaChange{
+			TaskID: "task-wait-verify-exhausted", WorkspaceID: "ws-step-complete", ExpectedRevision: 0,
+			ActorKind: "system", ActorID: "system",
+			Criteria: []models.TaskCompletionCriterion{{
+				ID:              "criterion-exhausted",
+				Description:     "Signed artifact verified",
+				EvidenceSubject: models.TaskCompletionEvidenceSubject{Kind: models.TaskCompletionEvidenceArtifact, ID: "artifact-1"},
+			}},
+		})
+		require.NoError(t, err)
+		task, err := repo.GetTask(storeCtx, "task-wait-verify-exhausted")
+		require.NoError(t, err)
+		session, err := repo.GetTaskSession(storeCtx, "session-wait-verify-exhausted")
+		require.NoError(t, err)
+		criterion := snapshot.Criteria[0]
+		now := time.Now().UTC()
+		source, err := repo.UpsertWorkflowWaitSource(storeCtx, &models.WorkflowWaitSource{
+			TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
+			SessionIncarnationID: session.QueueIncarnationID, Kind: models.WorkflowWaitKindVerification,
+			CandidateRef:     criterion.ID,
+			SourceGeneration: models.WorkflowVerificationSourceGeneration(task.ID, criterion),
+			Label:            models.WorkflowVerificationSourceLabel(criterion),
+			Cursor:           models.WorkflowVerificationWaitCursor(snapshot.Revision, criterion),
+			ExpiresAt:        now.Add(time.Hour),
+		}, now)
+		require.NoError(t, err)
+		h := newStepCompleteHandler(t, svc, repo, &mcpRecordingEventBus{})
+		h.SetWorkflowCompletionGateReader(repo)
+		register := makeWSMessage(t, ws.ActionMCPWaitForEvent, map[string]interface{}{
+			"task_id": task.ID, "session_id": session.ID,
+			"workflow_invocation_id": "turn-wait-verify-exhausted",
+			"operation":              "register", "operation_id": uuid.NewString(), "kind": "verification",
+			"source_ref": source.SourceRef, "cursor": source.Cursor,
+			"deadline": now.Add(2 * time.Minute).Format(time.RFC3339Nano),
+		})
+		response, err := h.handleWorkflowWait(ctx, register)
+		require.NoError(t, err)
+		require.Equal(t, ws.MessageTypeResponse, response.Type, "response: %s", response.Payload)
+		waitID := workflowWaitIDForSession(t, repo, session.ID)
+		_, err = repo.DB().ExecContext(storeCtx,
+			`UPDATE workflow_waits SET evaluations = 3, next_attempt_at = ? WHERE wait_id = ?`,
+			now.Add(-time.Second), waitID)
+		require.NoError(t, err)
+		settled := h.retryPendingRegisteredVerificationWait(ctx, task.ID, waitID, repo)
+		require.NotNil(t, settled)
+		stored, err := repo.GetWorkflowWait(storeCtx, task.ID, waitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateReady, stored.State)
+		require.Equal(t, "verification:observation_budget_exhausted", stored.ResultRef)
+	})
+}

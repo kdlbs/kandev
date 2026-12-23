@@ -153,7 +153,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_proc
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/agentctl/server/api ./internal/task/handlers ./internal/mcp/handlers -run '^(TestWorkflowProcess|TestWorkflowWaitProcessRegistrationRetriesPendingTerminalHint)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/agentctl/server/api ./internal/task/handlers ./internal/mcp/handlers -run '^(TestWorkflowProcess|TestWorkflowWait(ProcessRegistrationRetriesPendingTerminalHint|PendingRetriesSettleExhaustedBudget))$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-process')
 ```
 
@@ -340,6 +340,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order07-process.log": "9c9b4376105993569055442a1b9f19096861c68df620fb5377c1b34ebd9f0b1b"
+    }
+  },
+  {
+    "id": "process-1",
+    "attempt": 9,
+    "revision": "4a2cda1bc44c + PR #6088 round-6 review correction worktree; digest binds declared order inputs",
+    "digest": "021af5f9c71e10457066d8690f2129025f8f64b6dd86108b3ecaa4f048af791f",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration/retry settlement and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API, task handlers and MCP handlers, including stale-instance filtering, running/replayed process hints preserving terminal capacity, repeated startup coalescing with registration charged, process running plus replayed stale terminal hints plus real exit delivering actual exit once continuous and restarted, pending hints surviving competing lease release, and exhausted pending retries settling consistently; public discover/register/reconnect/exit/unsupported flows passed; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Coalesced stale and duplicate verification/process observations before terminal budget spend, retained authoritative revalidation and bounded capacity, settled pending retries consistently, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order07-process.log": "d16acbc30141112ad7e3eb9e12d07851377f0299f2836a7ed155491538d31226"
     }
   }
 ]

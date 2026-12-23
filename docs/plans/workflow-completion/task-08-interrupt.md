@@ -299,6 +299,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order08-10.log": "de3572888f8881f6a0d6dac97cfd4671cbeeffd1611826ee5a51d68a2109008d"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 9,
+    "revision": "4a2cda1bc44c + PR #6088 round-6 review correction worktree; digest binds declared order inputs",
+    "digest": "0b0a4771ae1a259884c9cb8a263df33abffb7f02667d141a0d13537a36db4d83",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race covering correction/untyped supersession, pending questions, cancellation and late callbacks with the current wait scheduling, event-precheck and shared handler inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order08-10.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Coalesced stale and duplicate verification/process observations before terminal budget spend, retained authoritative revalidation and bounded capacity, settled pending retries consistently, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order08-10.log": "16cc613ea90a8056c2d9f10225a961b56e4b8088df48c62435994540550ed409"
+    }
   }
 ]
 ```

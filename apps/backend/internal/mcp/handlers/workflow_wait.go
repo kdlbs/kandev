@@ -363,12 +363,15 @@ func (h *Handlers) retryPendingRegisteredProcessWait(
 		return nil
 	}
 	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, waitID, time.Now().UTC(), true)
-	if err != nil || !acquired {
+	if err != nil {
 		return nil
 	}
 	if exhausted {
 		return settleRegisteredWorkflowWait(ctx, store, waitID, claimed.Version,
 			models.WorkflowWaitStateReady, "process:observation_budget_exhausted", claimed)
+	}
+	if !acquired {
+		return nil
 	}
 	return h.reconcileClaimedProcessWorkflowWait(ctx, sessionID, current, claimed, store, true)
 }
