@@ -329,6 +329,80 @@ func TestOMPMixedTaskKeepsInlineResult(t *testing.T) {
 	})
 }
 
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPOnlyTheCallsOwnFailureReachesAClosedCard(t *testing.T) {
+	failed := acp.ToolCallStatusFailed
+	closeCard := func(t *testing.T, state string) *Adapter {
+		t.Helper()
+		a := newOMPJobsAdapter(t)
+		status := acp.ToolCallStatusCompleted
+		if state != "completed" {
+			status = failed
+		}
+		feedOMP(a, 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
+			ompJobFrame(ompTestCall, status, "task", "Detached", state, "Background task done", nil))
+		return a
+	}
+	callError := func(state string) acp.SessionUpdate {
+		update := ompJobFrame(ompTestCall, failed, "task", "Detached", state, "isolation setup failed", nil)
+		update.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+		return update
+	}
+
+	for _, state := range []string{"completed", "failed", "running"} {
+		t.Run("call error with job "+state, func(t *testing.T) {
+			a := closeCard(t, "completed")
+			returned := feedOMP(a, 1, callError(state))
+			require.Len(t, returned.card, 1)
+			require.Equal(t, toolStatusError, returned.card[0].ToolStatus)
+			require.Equal(t, "isolation setup failed", returned.card[0].NormalizedPayload.SubagentTask().ResultText)
+			require.Empty(t, returned.jobs, "the job keeps its own outcome")
+
+			require.Empty(t, feedOMP(a, 1, callError(state),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Woken", "running", "Resumed", ompInlineResult("x")),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Woken", "completed", "Done", ompInlineResult("x")),
+			).card, "later job reports leave the failed card alone")
+		})
+	}
+	t.Run("failure without details", func(t *testing.T) {
+		a := closeCard(t, "completed")
+		returned := feedOMP(a, 1,
+			acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &failed}})
+		require.Len(t, returned.card, 1)
+		require.Equal(t, toolStatusError, returned.card[0].ToolStatus)
+		require.Empty(t, returned.jobs)
+	})
+	t.Run("repeated job failure", func(t *testing.T) {
+		a := closeCard(t, "failed")
+		require.Empty(t, feedOMP(a, 1,
+			ompJobFrame(ompTestCall, failed, "task", "Detached", "failed", "Background task done", ompInlineResult("x"))).card)
+	})
+	t.Run("woken child with inline results", func(t *testing.T) {
+		a := closeCard(t, "completed")
+		require.Empty(t, feedOMP(a, 1,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Woken", "running", "Resumed", ompInlineResult("x"))).card)
+	})
+	t.Run("inline child fails first", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		first := feedOMP(a, 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil), callError("running"))
+		card := first.card[len(first.card)-1]
+		require.Equal(t, toolStatusError, card.ToolStatus)
+		require.Equal(t, "isolation setup failed", card.NormalizedPayload.SubagentTask().ResultText)
+		done := feedOMP(a, 1, ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Done", nil))
+		require.Empty(t, done.card)
+		requireOMPStates(t, done.jobs, streams.RunStateCompleted)
+	})
+	t.Run("reused call with a repeated job name", func(t *testing.T) {
+		a := closeCard(t, "completed")
+		returned := feedOMP(a, 2, ompTaskLaunch(ompTestCall, "detached", "blocking"), callError("completed"))
+		require.Len(t, returned.card, 2)
+		require.Equal(t, toolStatusError, returned.card[1].ToolStatus)
+		require.Empty(t, returned.jobs)
+	})
+}
+
 // @covers AC-AGENTS-BACKGROUND-WORK-012.1
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4
 func TestOMPReusedCallIDIsAmbiguous(t *testing.T) {

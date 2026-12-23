@@ -93,11 +93,13 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			zap.String("attempt_id", payload.AttemptID))
 		return
 	}
-	if !s.cancellationOwnsStreamEvent(
-		payload.SessionID,
-		eventExecutionID,
-		payload.Data.PromptGeneration,
-	) {
+	fencedGeneration := payload.Data.PromptGeneration
+	if eventType == streams.EventTypeBackgroundWorkUpdated {
+		// Background work keeps the generation of the prompt that launched it,
+		// which can be older than the prompt being cancelled.
+		fencedGeneration = 0
+	}
+	if !s.cancellationOwnsStreamEvent(payload.SessionID, eventExecutionID, fencedGeneration) {
 		if eventType != streams.EventTypeMCPStartupWarning && eventType != streams.EventTypeBackgroundWorkUpdated {
 			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
 		}

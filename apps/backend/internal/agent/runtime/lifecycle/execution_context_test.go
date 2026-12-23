@@ -123,6 +123,30 @@ func TestContextResetAcceptsRetiredWatchProjectionForCommittedSession(t *testing
 	execution.finishContextReset("new-session")
 }
 
+// A job can finish just before its conversation is replaced. Its provider does
+// not report the outcome again.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestContextResetKeepsAFinalJobStateFromTheReplacedSession(t *testing.T) {
+	execution := &AgentExecution{}
+	require.NoError(t, execution.beginContextReset())
+	report := func(state streams.RunState) agentctl.AgentEvent {
+		event := agentctl.AgentEvent{
+			Type: streams.EventTypeBackgroundWorkUpdated, SessionID: "old-session",
+			BackgroundWork: &streams.WorkloadRunObservation{
+				Kind: streams.WorkloadKindShell, WorkID: "job", RunID: "job", State: state, SourceCallID: "launch",
+			},
+		}
+		require.True(t, execution.bufferOrDropContextResetEvent(event))
+		return event
+	}
+	report(streams.RunStateRunning)
+	drained := report(streams.RunStateCompleted)
+	require.Equal(t, []agentctl.AgentEvent{drained}, execution.drainContextResetEvents("new-session"))
+	finished := report(streams.RunStateFailed)
+	require.Equal(t, []agentctl.AgentEvent{finished}, execution.finishContextReset("new-session"))
+}
+
 func TestContextResetRetainsWatchRetirementsBeyondSetupBufferLimit(t *testing.T) {
 	execution := &AgentExecution{}
 	require.NoError(t, execution.beginContextReset())

@@ -45,6 +45,7 @@ type ompJobReport struct {
 	output        string
 	truncated     bool
 	inlineResults bool
+	callFailed    bool
 }
 
 type ompJobOutcome struct {
@@ -68,8 +69,11 @@ type ompCall struct {
 	priorJobIDs []string
 
 	// background is set once the current launch has reported a job.
-	background   bool
-	inlineShown  bool
+	background bool
+	// returned is set once the call's own result has reached the tool card.
+	// closedCard keeps the card's content when the job closed it before that.
+	returned     bool
+	closedCard   *streams.NormalizedPayload
 	earlyOutcome *ompJobOutcome
 	job          *streams.WorkloadRunObservation
 }
@@ -115,7 +119,7 @@ func (a *Adapter) recordOMPLaunch(sessionID string, launch *acp.SessionUpdateToo
 		call.reused = true
 		call.priorJobIDs = append(call.priorJobIDs, call.jobIDs...)
 		call.jobIDs, call.earlyOutcome = nil, nil
-		call.background, call.inlineShown = false, false
+		call.background, call.returned, call.closedCard = false, false, nil
 		return
 	}
 	input, _ := launch.RawInput.(map[string]any)
@@ -141,12 +145,8 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 	if call == nil {
 		return nil, false
 	}
-	_, cardOpen := a.activeToolCalls[callID]
-	if !reported {
-		return nil, call.background && !cardOpen
-	}
-	jobOnly := call.route(report, update.Status, cardOpen)
-	if call.reused {
+	jobOnly := a.routeOMPCardLocked(callID, call, update, report, reported)
+	if !reported || call.reused {
 		return nil, jobOnly
 	}
 	observation := call.observe(callID, sessionID, report, time.Now().UTC())
@@ -159,28 +159,91 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 	return call.event(sessionID, observation), jobOnly
 }
 
-// route reports whether an update belongs to the job alone. The tool card takes
-// every update until it closes, and afterwards only the call's inline results,
-// which can arrive after its background part has closed the card.
-func (c *ompCall) route(report ompJobReport, status *acp.ToolCallStatus, cardOpen bool) bool {
-	if cardOpen && report.state.IsTerminal() && slices.Contains(c.priorJobIDs, report.jobID) {
+// routeOMPCardLocked reports whether an update belongs to the job alone. The
+// tool card takes every update until it closes. A job can close it before the
+// call returns, so a closed card still takes the call's own result once.
+func (a *Adapter) routeOMPCardLocked(
+	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, reported bool,
+) bool {
+	card, cardOpen := a.activeToolCalls[callID]
+	returned, failed := ompCallResult(update.Status, report, reported)
+	if reported && !call.noteJob(report, cardOpen && !failed) {
 		return true
+	}
+	if cardOpen {
+		call.returned = call.returned || returned
+		if !call.returned && report.state.IsTerminal() {
+			call.closedCard = card
+		}
+		if failed {
+			setOMPFailureText(card, update.RawOutput)
+		}
+		return false
+	}
+	return a.routeClosedOMPCardLocked(callID, call, update, report, failed)
+}
+
+func (a *Adapter) routeClosedOMPCardLocked(
+	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, failed bool,
+) bool {
+	if !call.background {
+		return false
+	}
+	inline := report.inlineResults && update.Status != nil && *update.Status == acp.ToolCallStatusCompleted
+	if call.returned || (!failed && !inline) {
+		return true
+	}
+	if failed && call.closedCard != nil {
+		card := call.closedCard.Snapshot()
+		setOMPFailureText(card, update.RawOutput)
+		a.activeToolCalls[callID] = card
+	}
+	call.returned, call.closedCard = true, nil
+	return false
+}
+
+// ompCallResult reports whether an update is certainly the call's own result,
+// and whether that result is a failure. A job report repeats the job's state in
+// the tool status, so a status that contradicts it belongs to the call.
+func ompCallResult(status *acp.ToolCallStatus, report ompJobReport, reported bool) (returned, failed bool) {
+	if status == nil {
+		return false, false
+	}
+	switch *status {
+	case acp.ToolCallStatusCompleted:
+		return !reported || !report.state.IsTerminal(), false
+	case acp.ToolCallStatusFailed:
+		jobFailed := report.state == streams.RunStateFailed || report.state == streams.RunStateInterrupted
+		failed = report.callFailed || !jobFailed
+		return failed, failed
+	default:
+		return false, false
+	}
+}
+
+// noteJob links a job to the current launch. With rejectPrior it refuses the
+// final state of a job that an earlier launch with this call ID started.
+func (c *ompCall) noteJob(report ompJobReport, rejectPrior bool) bool {
+	if rejectPrior && report.state.IsTerminal() && slices.Contains(c.priorJobIDs, report.jobID) {
+		return false
 	}
 	c.background = true
 	if !slices.Contains(c.jobIDs, report.jobID) {
 		c.jobIDs = append(c.jobIDs, report.jobID)
 	}
-	returned := status != nil && (*status == acp.ToolCallStatusCompleted || *status == acp.ToolCallStatusFailed)
-	if cardOpen {
-		// A finished call with a running job is the call's own return.
-		c.inlineShown = c.inlineShown || (returned && report.inlineResults && !report.state.IsTerminal())
-		return false
+	return true
+}
+
+// setOMPFailureText puts a failed call's error on a subagent card, whose
+// content is not taken from the raw output.
+func setOMPFailureText(card *streams.NormalizedPayload, rawOutput any) {
+	if card.SubagentTask() == nil {
+		return
 	}
-	if !returned || !report.inlineResults || c.inlineShown {
-		return true
+	output, _ := rawOutput.(map[string]any)
+	if text, _ := ompJobOutput(output, nil); text != "" {
+		card.SubagentTask().ResultText = text
 	}
-	c.inlineShown = true
-	return false
 }
 
 // observe applies a report and returns the job to publish, if it changed. Only a
@@ -369,6 +432,7 @@ func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
 	}
 	results, _ := details["results"].([]any)
 	report.inlineResults = len(results) > 0
+	report.callFailed = output["isError"] == true
 	if state.IsTerminal() && report.kind != ompJobTask {
 		report.output, report.truncated = ompJobOutput(output, details)
 		if report.kind == ompJobBash {
