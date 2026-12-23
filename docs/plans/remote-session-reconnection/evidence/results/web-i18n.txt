@@ -25,9 +25,9 @@
   agents:runtimeAvailableTitle
   agents:runtimeFailedTitle
   … and 912 more
-✓ i18n keys OK — 11847 key(s) referenced, 16128 en entr(ies), 932 orphan(s), pseudo in sync. fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete.
+✓ i18n keys OK — 11848 key(s) referenced, 16131 en entr(ies), 932 orphan(s), pseudo in sync. fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete.
 ✓ <Trans> indices OK — 112 element(s) checked.
 ✓ no inline English plurals — count-bearing messages use _one/_other.
 ✓ no module-scope t() — all copy resolves at render.
 ✓ no em dashes in public copy or locale values.
-✓ no non-JSX copy — 5206 guarded file(s) checked.
+✓ no non-JSX copy — 5208 guarded file(s) checked.

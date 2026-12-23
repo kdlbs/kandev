@@ -165,7 +165,7 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
     "id": "reclaim",
     "attempt": 1,
     "revision": "5292bb9219da-dirty",
-    "digest": "98789dc41ad4863df3b228eee63e0ec4c2ff2da53b900a34299f83c6f4fce254",
+    "digest": "6b351b3aac6544bc76b840043fbb11394069e2b6aa6a533cf8fe03fc7b346379",
     "observed": "TestRemotePendingReclaim, TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures, TestExplicitStopBetweenRemoteDialAndTrackFencesCandidate, TestStoppedRemoteOwnerInspectionRequiresIntactBindings and TestStoppedRemoteOwnerInspectionAcceptsSettledPhase passed. Pending remote owners were excluded from idle cleanup and row repair while explicit Stop and local reclaim remained effective; stopped WAITING_FOR_INPUT and RUNNING owners with settled phase and intact bindings stayed inspectable.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt",
@@ -183,9 +183,9 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_stopped_inspection.go": "289b3059924b75f07ebe6ad99c32406a0e407d12c3184874e6b3fa312f09f513",
       "apps/backend/internal/orchestrator/reclaim_lifecycle_test.go": "0d80e1fdcbd32298c429d7066a281fcd72231ab8e46a33fd93575f7acdfcba09",
       "apps/backend/internal/orchestrator/reconcile_liveness.go": "60093a7bea352af604b450264bb13677aca5c6f517d5672b1c7469653c1492dc",
-      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "8f579f60b400c270deef76f3b6f31939972bf3e24516785e4d7960e8df20c405",
-      "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt": "3987ed48716d2e103b3585a52d065661a7038748a0ea2c3440d155e1b22829bc",
-      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "a2a47eecc6746f33b59752fdcbf3db99973263525a72e562a4b025eeaca31e3e"
+      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
+      "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt": "9f08e41e8b68b06fdbe4b3c8fdedbef6ffbda2db940b9965d40579342e8a6962",
+      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "52b23949465db2a39f9a0c70a0c7593bdbee76ddc4c53aabfd59048e610e2f62"
     },
     "verdict": "pass"
   },
@@ -193,7 +193,7 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
     "id": "settled",
     "attempt": 1,
     "revision": "5292bb9219da-dirty",
-    "digest": "98789dc41ad4863df3b228eee63e0ec4c2ff2da53b900a34299f83c6f4fce254",
+    "digest": "6b351b3aac6544bc76b840043fbb11394069e2b6aa6a533cf8fe03fc7b346379",
     "observed": "TestRemoteSettledReattach passed the live settled owner across two restarts without new dispatch and all 24 historical and guarded variants. Older interrupted_unknown dispatch failures with one exact earlier resume resolution remain valid for waiting and running sessions; unresolved, open-block, ambiguous, conflicting-action, newer, pre-submission, unrelated-consumer, mismatched-generation, pending-phase, revision, proof, cursor, turn and owner variants stayed guarded. Filtered historical resolved submissions also matched the focused repository/backendapp checks.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt",
@@ -215,9 +215,9 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
       "apps/backend/internal/task/models/session_continuity.go": "553f3051d569cf80ec4e32cde1ad56508c9ffb88bf22b2cd24af226660a9ed50",
       "apps/backend/internal/task/repository/sqlite/remote_recovery_settled_history.go": "258dd61670855a7560b3ed884559602c6e8fd822aef878aec0766155aaa59271",
       "apps/backend/internal/task/service/remote_recovery_snapshot.go": "5c51b5f668b87b76a5f557b773dada8fd12a219f284772ade0256dff969840e9",
-      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "8f579f60b400c270deef76f3b6f31939972bf3e24516785e4d7960e8df20c405",
-      "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt": "3987ed48716d2e103b3585a52d065661a7038748a0ea2c3440d155e1b22829bc",
-      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "a2a47eecc6746f33b59752fdcbf3db99973263525a72e562a4b025eeaca31e3e"
+      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
+      "docs/plans/remote-session-reconnection/evidence/results/task01-backend-focused.txt": "9f08e41e8b68b06fdbe4b3c8fdedbef6ffbda2db940b9965d40579342e8a6962",
+      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "52b23949465db2a39f9a0c70a0c7593bdbee76ddc4c53aabfd59048e610e2f62"
     },
     "verdict": "pass"
   }

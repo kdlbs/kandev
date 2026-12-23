@@ -21,27 +21,27 @@
 === RUN   TestSpritesForegroundWakeStopAndReplacementRace
 --- PASS: TestSpritesForegroundWakeStopAndReplacementRace (0.00s)
 === RUN   TestSpritesProviderBoundaryRecoveryRetryAndProgress
---- PASS: TestSpritesProviderBoundaryRecoveryRetryAndProgress (0.01s)
+--- PASS: TestSpritesProviderBoundaryRecoveryRetryAndProgress (0.00s)
 === RUN   TestSpritesProviderBoundaryRecoveryOverlapAndProgress
---- PASS: TestSpritesProviderBoundaryRecoveryOverlapAndProgress (0.01s)
+--- PASS: TestSpritesProviderBoundaryRecoveryOverlapAndProgress (0.00s)
 === RUN   TestSpritesRecoverySupportsDetailedUnknownClassification
 --- PASS: TestSpritesRecoverySupportsDetailedUnknownClassification (0.00s)
 === RUN   TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning
 === RUN   TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/running
 === RUN   TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/warm
---- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning (0.04s)
-    --- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/running (0.01s)
-    --- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/warm (0.03s)
+--- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning (0.01s)
+    --- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/running (0.00s)
+    --- PASS: TestSpritesRecoveryAttachesSavedSpriteWithoutProvisioning/warm (0.00s)
 === RUN   TestSpritesRecoveryClassifiesMissingSavedSprite
 --- PASS: TestSpritesRecoveryClassifiesMissingSavedSprite (0.00s)
 === RUN   TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures
---- PASS: TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures (0.35s)
+--- PASS: TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures (0.17s)
 === RUN   TestStoppedRemoteOwnerInspectionRequiresIntactBindings
 === RUN   TestStoppedRemoteOwnerInspectionRequiresIntactBindings/missing_environment_binding
 === RUN   TestStoppedRemoteOwnerInspectionRequiresIntactBindings/changed_stream_binding
 === RUN   TestStoppedRemoteOwnerInspectionRequiresIntactBindings/changed_incarnation_binding
 === RUN   TestStoppedRemoteOwnerInspectionRequiresIntactBindings/changed_generation_binding
---- PASS: TestStoppedRemoteOwnerInspectionRequiresIntactBindings (0.24s)
+--- PASS: TestStoppedRemoteOwnerInspectionRequiresIntactBindings (0.19s)
     --- PASS: TestStoppedRemoteOwnerInspectionRequiresIntactBindings/missing_environment_binding (0.00s)
     --- PASS: TestStoppedRemoteOwnerInspectionRequiresIntactBindings/changed_stream_binding (0.00s)
     --- PASS: TestStoppedRemoteOwnerInspectionRequiresIntactBindings/changed_incarnation_binding (0.00s)
@@ -49,9 +49,9 @@
 === RUN   TestStoppedRemoteOwnerInspectionAcceptsSettledPhase
 === RUN   TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/WAITING_FOR_INPUT
 === RUN   TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/RUNNING
---- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase (0.45s)
-    --- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/WAITING_FOR_INPUT (0.22s)
-    --- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/RUNNING (0.23s)
+--- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase (0.33s)
+    --- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/WAITING_FOR_INPUT (0.17s)
+    --- PASS: TestStoppedRemoteOwnerInspectionAcceptsSettledPhase/RUNNING (0.16s)
 === RUN   TestRemoteSettledReattach
 === RUN   TestRemoteSettledReattach/live_settled_owner_reattaches_across_two_restarts_without_new_dispatch
 === RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded
@@ -79,38 +79,38 @@
 === RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_harness_generation_remains_guarded
 === RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_session_owner_remains_guarded
 === RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_task_owner_remains_guarded
---- PASS: TestRemoteSettledReattach (5.70s)
-    --- PASS: TestRemoteSettledReattach/live_settled_owner_reattaches_across_two_restarts_without_new_dispatch (0.20s)
-    --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded (5.51s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/valid_historical_omission (0.20s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/older_resolved_dispatch_failures_remain_valid (0.21s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/older_resolved_dispatch_failure_with_waiting_state_remains_valid (0.22s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/unresolved_interrupted_submission_remains_guarded (0.20s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/interrupted_submission_with_open_block_remains_guarded (0.22s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/ambiguous_duplicate_resolutions_remain_guarded (0.25s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/conflicting_resolved_action_remains_guarded (0.24s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/unrelated_consumer_resolution_remains_guarded (0.23s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/mismatched_generation_resolution_remains_guarded (0.22s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/resolution_newer_than_pinned_prompt_remains_guarded (0.21s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/resolution_before_prior_submission_remains_guarded (0.27s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_interrupted_submission_remains_guarded (0.28s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/pending_phase_remains_guarded (0.19s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_revision_remains_guarded (0.24s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_terminal_submission_remains_guarded (0.25s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/null_payload_retirement_timestamp_is_not_used_as_proof (0.27s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_cursor_remains_guarded (0.27s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/incomplete_projected_coverage_remains_guarded (0.22s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_turn_remains_guarded (0.19s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_recovery_block_remains_guarded (0.19s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_uncertain_submission_remains_guarded (0.25s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_harness_generation_remains_guarded (0.24s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_session_owner_remains_guarded (0.21s)
-        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_task_owner_remains_guarded (0.23s)
+--- PASS: TestRemoteSettledReattach (4.02s)
+    --- PASS: TestRemoteSettledReattach/live_settled_owner_reattaches_across_two_restarts_without_new_dispatch (0.17s)
+    --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded (3.85s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/valid_historical_omission (0.18s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/older_resolved_dispatch_failures_remain_valid (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/older_resolved_dispatch_failure_with_waiting_state_remains_valid (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/unresolved_interrupted_submission_remains_guarded (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/interrupted_submission_with_open_block_remains_guarded (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/ambiguous_duplicate_resolutions_remain_guarded (0.20s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/conflicting_resolved_action_remains_guarded (0.16s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/unrelated_consumer_resolution_remains_guarded (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/mismatched_generation_resolution_remains_guarded (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/resolution_newer_than_pinned_prompt_remains_guarded (0.16s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/resolution_before_prior_submission_remains_guarded (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_interrupted_submission_remains_guarded (0.16s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/pending_phase_remains_guarded (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_revision_remains_guarded (0.18s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_terminal_submission_remains_guarded (0.15s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/null_payload_retirement_timestamp_is_not_used_as_proof (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_cursor_remains_guarded (0.15s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/incomplete_projected_coverage_remains_guarded (0.15s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_turn_remains_guarded (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_recovery_block_remains_guarded (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_uncertain_submission_remains_guarded (0.17s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_harness_generation_remains_guarded (0.15s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_session_owner_remains_guarded (0.14s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_task_owner_remains_guarded (0.14s)
 PASS
-ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	7.008s
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	4.881s
 === RUN   TestRemoteRecoveryProgress
---- PASS: TestRemoteRecoveryProgress (0.30s)
+--- PASS: TestRemoteRecoveryProgress (0.24s)
 === RUN   TestRemoteRecoveryProgressPendingOwnershipBeatsStaleStoppedRow
 --- PASS: TestRemoteRecoveryProgressPendingOwnershipBeatsStaleStoppedRow (0.03s)
 PASS
-ok  	github.com/kandev/kandev/internal/orchestrator	0.400s
+ok  	github.com/kandev/kandev/internal/orchestrator	0.303s

@@ -165,7 +165,7 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
     "id": "wake",
     "attempt": 1,
     "revision": "5292bb9219da-dirty",
-    "digest": "31f169c4bb4e2f593c6e3a49464f06a2d76236759e7a380a479941f4ddc0ddc8",
+    "digest": "b1c7b4931ed5be35e6c85d78d363a5519bac118857686e8e2d828eb827d0e479",
     "observed": "TestSpritesForegroundWake, TestSpritesForegroundWakeRetriesAfterCompletedFailure, TestSpritesForegroundWakeTimeoutAndViewerCancellationSeparate, TestSpritesForegroundWakeStopAndReplacementRace, TestSpritesProviderBoundaryRecoveryRetryAndProgress and TestSpritesProviderBoundaryRecoveryOverlapAndProgress passed with the guarded-resume, stopped-owner and backend targeted checks. Only eligible cold foreground demand shared one wake before separate checks; completed failed operations clean up for retry, manager deadlines publish provider_timeout with safe recheck separately from viewer cancellation, and post-wake probes run after overlapping pre-wake sweeps.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt",
@@ -191,9 +191,9 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
       "apps/backend/internal/orchestrator/remote_recovery_foreground.go": "7954decaf54c2f6084943e842e4e02593e939b886507dac6feae51555ce0b77c",
       "apps/backend/internal/orchestrator/session_delivery_recovery.go": "afe64091385739523dab00a6f8eb63864cd1645d815426c80707453a392b37a6",
       "apps/backend/internal/orchestrator/session_launch.go": "9e98c17cefdf361791f1e7d826e8b8b03693e1870b634052499f6ac6d35d1c3b",
-      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "8f579f60b400c270deef76f3b6f31939972bf3e24516785e4d7960e8df20c405",
-      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "a2a47eecc6746f33b59752fdcbf3db99973263525a72e562a4b025eeaca31e3e",
-      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "88491849b2bec1df90de5c10f3a33a0d20a3d6481d857f90f4bfbec729319269"
+      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
+      "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "52b23949465db2a39f9a0c70a0c7593bdbee76ddc4c53aabfd59048e610e2f62",
+      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "5a2ccfba3e6104a8ad89b0c87d6f1849975761abf93f4d0d02d793c8beb9ca07"
     },
     "verdict": "pass"
   },
@@ -201,7 +201,7 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
     "id": "report",
     "attempt": 1,
     "revision": "5292bb9219da-dirty",
-    "digest": "31f169c4bb4e2f593c6e3a49464f06a2d76236759e7a380a479941f4ddc0ddc8",
+    "digest": "b1c7b4931ed5be35e6c85d78d363a5519bac118857686e8e2d828eb827d0e479",
     "observed": "TestRemoteRecoveryProgress, TestRemoteRecoveryProgressPendingOwnershipBeatsStoppedRow and the provider-boundary retry/overlap cases passed with stepped-owner and focused backend checks. Confirmed progress clears transient transport or timeout blockers while owner, auth, missing-resource, data and replay safety fences remain; repeated polls retain timestamps and emit no repeated warnings, and stop/replacement races are clean under the race detector.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt",
@@ -217,15 +217,15 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
     ],
     "sha256": {
       "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go": "bc25cab0c5e0676c1ff4dc195f75e5f2c34cf38a0c8af7df6d5ec15fcf5deef4",
-      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go": "e719f3d079b1249fb3ddf6f39db4e274fb6ce899a0b40cd80c2c91a78de7c710",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go": "83406932ea7c50b88c57753709ec5c40ac429bfc6d58116d55b17547415e53ab",
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go": "0c9078a584a25cfe29d5a6f4078091ed1f245fd312a94054d259a3dd4fa7ad2a",
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_progress.go": "35e1841033f6f7d60968abc77d6bacbcbbdb04c13e5852def18faf6fe5ad05c0",
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go": "ee5465e39378bc2f50b9a1b04b655d6209fc1d4b9c39d4a8bfeb6658cafe0bc6",
       "apps/backend/internal/orchestrator/remote_continuity_projection.go": "555d19a058eb97187c4f8387ce579c18c0e803b39223ea82e5b77576c2a3a1da",
       "apps/backend/internal/orchestrator/remote_continuity_projection_test.go": "738bd4716f468a421a5ba734c02f08009d0e20a3fe0d52bffd8733580780e963",
       "apps/backend/internal/task/dto/remote_continuity.go": "23db364a3a76990ae554f071f51303ee3e62280858eb5085f6efdd748e2ece53",
-      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "8f579f60b400c270deef76f3b6f31939972bf3e24516785e4d7960e8df20c405",
-      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "88491849b2bec1df90de5c10f3a33a0d20a3d6481d857f90f4bfbec729319269"
+      "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
+      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "5a2ccfba3e6104a8ad89b0c87d6f1849975761abf93f4d0d02d793c8beb9ca07"
     },
     "verdict": "pass"
   }

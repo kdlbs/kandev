@@ -230,7 +230,7 @@ export async function verifyCloudFacts(
   await expect(ctx.page.getByTestId("remote-continuity-selected-session")).toContainText(
     sessionName,
   );
-  await expect(surface.getByText("ready", { exact: true }).first()).toBeVisible();
+  await expect(surface.getByText("Sprites sandbox", { exact: true })).toBeVisible();
   await captureSurface(
     ctx,
     "cloud",
