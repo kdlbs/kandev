@@ -328,9 +328,6 @@ func requestOriginMatches(origin, canonical string) bool {
 
 func ssoCallbackQuery(r *http.Request) (state, code, denial string, ok bool) {
 	query := r.URL.Query()
-	if len(query) != 2 {
-		return "", "", "", false
-	}
 	state, ok = ssoCallbackState(query)
 	if !ok {
 		return "", "", "", false
@@ -338,11 +335,10 @@ func ssoCallbackQuery(r *http.Request) (state, code, denial string, ok bool) {
 	if code, ok = ssoCallbackCode(query); ok {
 		return state, code, "", true
 	}
-	denial, ok = ssoCallbackDenial(query)
-	if !ok {
-		return "", "", "", false
+	if denial, ok = ssoCallbackDenial(query); ok {
+		return state, "", denial, true
 	}
-	return state, "", denial, true
+	return "", "", "", false
 }
 
 func ssoCallbackState(query url.Values) (string, bool) {
@@ -365,12 +361,24 @@ func ssoCallbackCode(query url.Values) (string, bool) {
 }
 
 func ssoCallbackDenial(query url.Values) (string, bool) {
-	if _, exists := query["code"]; exists || len(query) != 2 {
+	if _, exists := query["code"]; exists {
 		return "", false
+	}
+	for key := range query {
+		switch key {
+		case "state", "error", "error_description", "error_uri":
+		default:
+			return "", false
+		}
 	}
 	errorsValues, exists := query["error"]
 	if !exists || len(errorsValues) != 1 || errorsValues[0] == "" || len(errorsValues[0]) > 256 {
 		return "", false
+	}
+	for _, optional := range []string{"error_description", "error_uri"} {
+		if values, exists := query[optional]; exists && (len(values) != 1 || len(values[0]) > 4096) {
+			return "", false
+		}
 	}
 	if !validCallbackDenial(errorsValues[0]) {
 		return "", false

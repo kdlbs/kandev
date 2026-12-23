@@ -46,10 +46,10 @@ export function useSsoAccountStatus() {
   }, [reload]);
 
   const cancel = useCallback(async () => {
-    if (!status.cancel_path) return false;
+    if (!status.cancel_path || !status.cancel_attempt_id) return false;
     setBusy(true);
     try {
-      const result = await cancelSsoConnection(status.cancel_path);
+      const result = await cancelSsoConnection(status.cancel_path, status.cancel_attempt_id);
       await reload();
       return result.cancelled;
     } catch {
@@ -58,7 +58,7 @@ export function useSsoAccountStatus() {
     } finally {
       setBusy(false);
     }
-  }, [reload, status.cancel_path]);
+  }, [reload, status.cancel_path, status.cancel_attempt_id]);
 
   return useMemo(
     () => ({ status, loading, busy, reload, cancel }),

@@ -335,7 +335,7 @@ func (s *Service) syncRuleTargetsInTransaction(
 		if err := orgunit.DeleteRuleTargetsForBindingInTransaction(ctx, tx, binding.ID); err != nil {
 			return nil, err
 		}
-		return []string{}, nil
+		return orgunit.DeleteStaleBindingGrantsInTransaction(ctx, tx, binding.ID, targets)
 	}
 	if err := orgunit.ReplaceRuleTargetsInTransaction(ctx, tx, binding.ID, targets); err != nil {
 		return nil, ErrSSOPolicyInvalid

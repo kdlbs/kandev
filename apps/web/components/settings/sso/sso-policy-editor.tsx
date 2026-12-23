@@ -131,6 +131,11 @@ function SsoPolicyFooter({
     <>
       {editor.needsCoverage && (
         <SsoCoveragePanel
+          key={JSON.stringify([
+            editor.viewBinding.id,
+            editor.viewBinding.revision,
+            editor.viewBinding.required_groups_sha256,
+          ])}
           binding={editor.viewBinding}
           busy={busy}
           onApprove={editor.approveCoverage}

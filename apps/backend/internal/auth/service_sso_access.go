@@ -238,7 +238,11 @@ func (s *Service) CheckSSORecovery(
 		if err := s.validateSSOBindingForControl(ctx, tx, binding, actor); err != nil {
 			return err
 		}
-		if err := validateSSOBindingRuleTargetsInTransaction(ctx, tx, binding); err != nil {
+		if binding.Enabled {
+			if err := validateSSOBindingRuleTargetsInTransaction(ctx, tx, binding); err != nil {
+				return ErrSSODenied
+			}
+		} else if err := validateDraftRuleTargetsInTransaction(ctx, tx, binding); err != nil {
 			return ErrSSODenied
 		}
 		if err := s.requireBindingRecoveryAuthority(ctx, tx, binding); err != nil {
@@ -256,15 +260,16 @@ func (s *Service) CheckSSORecovery(
 // SSOAccountStatus is the member's own connection state. It never exposes
 // other accounts, provider secrets or private callback parameters.
 type SSOAccountStatus struct {
-	Available   bool   `json:"available"`
-	Eligible    bool   `json:"eligible"`
-	Connected   bool   `json:"connected"`
-	Cancellable bool   `json:"cancellable"`
-	BindingID   string `json:"binding_id,omitempty"`
-	ProviderID  string `json:"provider_id,omitempty"`
-	ConnectPath string `json:"connect_path,omitempty"`
-	CancelPath  string `json:"cancel_path,omitempty"`
-	Status      string `json:"status"`
+	Available       bool   `json:"available"`
+	Eligible        bool   `json:"eligible"`
+	Connected       bool   `json:"connected"`
+	Cancellable     bool   `json:"cancellable"`
+	BindingID       string `json:"binding_id,omitempty"`
+	ProviderID      string `json:"provider_id,omitempty"`
+	ConnectPath     string `json:"connect_path,omitempty"`
+	CancelPath      string `json:"cancel_path,omitempty"`
+	CancelAttemptID string `json:"cancel_attempt_id,omitempty"`
+	Status          string `json:"status"`
 }
 
 // SSOAccountStatusFor computes the signed-in member's own connection status.
@@ -301,6 +306,7 @@ func (s *Service) SSOAccountStatusFor(
 }
 
 type ssoAccountContext struct {
+	identity         authn.Identity
 	eligibleIdentity bool
 	hasPassword      bool
 	linkedAny        bool
@@ -314,6 +320,7 @@ func (s *Service) ssoAccountContext(ctx context.Context, actor authn.Identity) (
 		return ssoAccountContext{}, err
 	}
 	return ssoAccountContext{
+		identity:         actor,
 		eligibleIdentity: s.ssoConnectIdentityAllowed(actor),
 		hasPassword:      localErr == nil && localIdentity.PasswordHash != "",
 		linkedAny:        linkedAny,
@@ -346,7 +353,7 @@ func (s *Service) ssoAccountCandidate(
 	if connected {
 		status.Status = "connected"
 	}
-	if err := s.ssoAccountPending(ctx, binding.ID, browserSecret, account.now, &status); err != nil {
+	if err := s.ssoAccountPending(ctx, binding.ID, browserSecret, account, &status); err != nil {
 		return SSOAccountStatus{}, false, err
 	}
 	return status, true, nil
@@ -375,27 +382,29 @@ func ssoAccountEligible(account ssoAccountContext, user *usermodels.User, connec
 }
 
 func (s *Service) ssoAccountPending(
-	ctx context.Context, bindingID, browserSecret string, now time.Time, status *SSOAccountStatus,
+	ctx context.Context, bindingID, browserSecret string, account ssoAccountContext, status *SSOAccountStatus,
 ) error {
 	if browserSecret == "" || !validSSOBrowserSecret(browserSecret) {
 		return nil
 	}
-	pending, err := s.store.HasPendingSSOAttemptForBrowser(
-		ctx, bindingID, HashToken(browserSecret), now)
+	attempt, err := s.store.PendingSSOAttemptForBrowser(ctx, bindingID, HashToken(browserSecret), account.now)
 	if err != nil {
 		return err
 	}
-	status.Cancellable = pending
+	if attempt.Intent == store.SSOAttemptConnect && s.predecessorMatches(attempt, account.identity) {
+		status.Cancellable = true
+		status.CancelAttemptID = attempt.ID
+	}
 	return nil
 }
 
 // CancelSSOV2 consumes the browser's current owned attempt after binding it
 // to the current session. A stale or foreign check never consumes a newer one.
 func (s *Service) CancelSSOV2(
-	ctx context.Context, bindingID, browserSecret string, current authn.Identity,
+	ctx context.Context, bindingID, browserSecret, attemptID string, current authn.Identity,
 ) (store.SSOAttemptIntent, bool, error) {
 	if s.SSOMode() != store.SSOModeActive || s.Mode() != ModeEnabled ||
-		!validSSOBrowserSecret(browserSecret) {
+		!validSSOBrowserSecret(browserSecret) || !validSSOOpaque(attemptID, 128) {
 		return "", false, ErrSSOAttemptInvalid
 	}
 	binding, err := s.ssoBinding(ctx, bindingID)
@@ -411,10 +420,10 @@ func (s *Service) CancelSSOV2(
 		if err != nil || !found {
 			return err
 		}
-		intent = attempt.Intent
-		if !s.predecessorMatches(attempt, current) {
+		if attempt.ID != attemptID || attempt.Intent != store.SSOAttemptConnect || !s.predecessorMatches(attempt, current) {
 			return nil
 		}
+		intent = attempt.Intent
 		canceled, err = store.CancelSSOAttemptInTransaction(ctx, tx, attempt.ID, now)
 		return err
 	})

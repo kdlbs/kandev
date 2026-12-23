@@ -70,6 +70,7 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 		"sso_upgrade_control_test.go", "sso_upgrade_harness_test.go", "sso_upgrade_legacy_test.go",
 		"sso_upgrade_order02_test.go", "sso_upgrade_order03_fullstartup_test.go", "sso_upgrade_order03_test.go",
 		"sso_upgrade_order04_runner_test.go", "sso_upgrade_order04_test.go", "sso_upgrade_precommit_test.go",
+		"sso_upgrade_order05_runner_test.go", "sso_upgrade_order05_test.go",
 		"sso_upgrade_prior_runner_test.go", "sso_upgrade_seed_test.go", "sso_upgrade_snapshot_test.go",
 	}
 	replace := make(map[string]string, len(testFiles))
@@ -125,6 +126,10 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			compare = compareSSOOrder04HistoricalToControl
 			comparison = "strict rows and schema after matching historical and control startup counts; the order 04 control baseline adds no schema"
 		}
+		if h.order == "05" {
+			compare = compareSSOOrder05HistoricalToControl
+			comparison = "strict rows and schema after matching historical and control startup counts; the order 05 control baseline adds no schema"
+		}
 		require.NoError(t, compare(
 			historicalAtBoot, control, h.prior.Revision, h.control.Revision,
 		))
@@ -138,7 +143,7 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			"comparison":       comparison,
 			"matched_startups": fmt.Sprint(count),
 		}
-		if h.order != "03" && h.order != "04" {
+		if h.order != "03" && h.order != "04" && h.order != "05" {
 			details["empty_added_tables"] = strings.Join(sortedSSOKeys(ssoMainlineAddedTables), ",")
 		}
 		h.recordCheckpoint(t, report, checkpoint, h.control, controlTarget, control, nil, true, details)

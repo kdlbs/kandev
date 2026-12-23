@@ -157,7 +157,14 @@ func (h *Handlers) ssoCancel(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid SSO attempt"})
 		return
 	}
-	intent, canceled, err := h.svc.CancelSSOV2(c.Request.Context(), c.Param("binding"), browserSecret, identity)
+	var request struct {
+		AttemptID string `json:"attempt_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid SSO attempt"})
+		return
+	}
+	intent, canceled, err := h.svc.CancelSSOV2(c.Request.Context(), c.Param("binding"), browserSecret, request.AttemptID, identity)
 	if err != nil {
 		h.writeSSOError(c, err)
 		return

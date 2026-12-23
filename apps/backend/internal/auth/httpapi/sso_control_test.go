@@ -327,6 +327,7 @@ func TestSSOControlOperatorBindingRecoveryAndReapprovalRoutes(t *testing.T) {
 	}
 	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{
 		"revision": 2, "password": "adminpass123", "coverage_confirmed": true,
+		"coverage_sha256": readBinding().RequiredGroupsSHA256,
 	}, sameSSOControlOrigin); rec.Code != http.StatusOK {
 		t.Fatalf("reapprove = %d body=%s, want 200", rec.Code, rec.Body.String())
 	}

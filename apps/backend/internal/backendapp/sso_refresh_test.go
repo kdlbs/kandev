@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ type refreshFixture struct {
 	auth              *auth.Service
 	adapter           *refreshSSOAdapter
 	now               time.Time
+	clockMu           sync.Mutex
 	liveClock         bool
 	liveDigest        string
 	liveSlot          string
@@ -273,9 +275,29 @@ func (f *refreshFixture) exec(query string, args ...any) {
 }
 
 func (f *refreshFixture) clockNow() time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
 	if f.liveClock {
 		return time.Now().UTC()
 	}
+	return f.now
+}
+
+func (f *refreshFixture) setLiveClock() {
+	f.clockMu.Lock()
+	f.liveClock = true
+	f.now = time.Now().UTC()
+	f.clockMu.Unlock()
+}
+
+func (f *refreshFixture) advanceClock(delta time.Duration) time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
+	if f.liveClock {
+		f.liveClock = false
+		f.now = time.Now().UTC()
+	}
+	f.now = f.now.Add(delta)
 	return f.now
 }
 

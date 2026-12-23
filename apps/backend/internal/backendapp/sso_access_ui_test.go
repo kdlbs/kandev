@@ -107,6 +107,42 @@ func testAccessPolicyDraftReadback(t *testing.T, engine string) {
 	if _, ok, err := f.auth.ResolveSessionToken(f.ctx, f.adminToken, "127.0.0.1"); err != nil || !ok {
 		t.Fatalf("draft save disturbed existing session: ok=%v err=%v", ok, err)
 	}
+
+	scoped := newAccessFixture(t, engine, true)
+	draft, err := scoped.auth.CreateSSODraft(scoped.ctx, scoped.adminIdentity, "adminpass123",
+		accessDraftInput(scoped, "organization", scoped.orgA.ID))
+	if err != nil {
+		t.Fatalf("create organization draft: %v", err)
+	}
+	rule := authstore.SSORoleRule{ID: "rule-draft-recovery", Group: "team", Role: "collaborator", UnitID: scoped.shared.ID}
+	savedDraft, err := scoped.auth.UpdateSSOPolicy(scoped.ctx, scoped.adminIdentity, "adminpass123",
+		draft.ID, draft.Revision, auth.SSOPolicyUpdate{
+			AdmissionDomains: []string{"example.com"}, AdmissionGroups: []string{}, Enabled: false,
+			RoleRules: []authstore.SSORoleRule{rule},
+		})
+	if err != nil {
+		t.Fatalf("save draft unit rule: %v", err)
+	}
+	if refs := scoped.countRows(`SELECT COUNT(*) FROM sso_unit_rule_targets WHERE binding_id = ?`, draft.ID); refs != 0 {
+		t.Fatalf("pending draft registered %d live rule references", refs)
+	}
+	recovery, err := scoped.auth.CheckSSORecovery(scoped.ctx, scoped.adminIdentity, "adminpass123", draft.ID)
+	if err != nil || !recovery.Ready {
+		t.Fatalf("disabled draft recovery = %+v err=%v, want ready", recovery, err)
+	}
+	scoped.liveDigest = "draft-config-completed"
+	scoped.liveSlot = "draft-slot-completed"
+	coverage := authstore.SSOCoverageSHA256(savedDraft.AdmissionGroups, savedDraft.RoleRules)
+	approved, err := scoped.auth.ReapproveSSOBindingConfirmed(scoped.ctx, scoped.adminIdentity, "adminpass123",
+		draft.ID, savedDraft.Revision, auth.SSOCoverageConfirmation{CoverageSHA256: coverage, CoverageConfirmed: true})
+	if err != nil {
+		t.Fatalf("approve draft after adapter settings completion: %v", err)
+	}
+	approvedStored, err := scoped.authStore.GetSSOProviderBinding(scoped.ctx, draft.ID)
+	if err != nil || approved.ConfigSHA256 != scoped.liveDigest || approvedStored.SlotRevision != scoped.liveSlot ||
+		approved.Enabled || !approved.CoverageApproved || approved.Status != "inactive" {
+		t.Fatalf("approved draft readback = %+v stored=%+v err=%v", approved, approvedStored, err)
+	}
 }
 
 func testAccessPolicyAuthority(t *testing.T, engine string) {
@@ -371,6 +407,63 @@ func testAccessReapproval(t *testing.T, engine string) {
 	freshIdentity, ok, err := f.auth.ResolveSessionToken(f.ctx, fresh.SessionToken, "127.0.0.1")
 	if err != nil || !ok || !freshIdentity.MappedOrgAdmin || !f.workspaceReadable(freshIdentity, "ws-shared") {
 		t.Fatalf("fresh sign-in after approval = %+v ok=%v err=%v", freshIdentity, ok, err)
+	}
+
+	fenced, fencedRule := seedCoverageFixture(t, engine)
+	fencedFences, err := fenced.auth.SuspendSSOBindingsForPluginWrite(
+		authn.WithIdentity(fenced.ctx, fenced.adminIdentity), "plugin-refresh", "write-config-05")
+	if err != nil || len(fencedFences) != 1 {
+		t.Fatalf("suspend before config change = %+v err=%v", fencedFences, err)
+	}
+	fenced.liveDigest = "config-after-write"
+	if err := fenced.auth.CompleteSSOBindingPluginWrite(fenced.ctx, fencedFences); err != nil {
+		t.Fatalf("complete fenced config change: %v", err)
+	}
+	fencedCurrent, err := fenced.authStore.GetSSOProviderBinding(fenced.ctx, fenced.binding.ID)
+	if err != nil || !fencedCurrent.Suspended || fencedCurrent.ConfigSHA256 != "config-after-write" {
+		t.Fatalf("post-write suspension readback = %+v err=%v", fencedCurrent, err)
+	}
+	fencedCoverage := authstore.SSOCoverageSHA256(fencedCurrent.AdmissionGroups, fencedCurrent.RoleRules)
+	fenced.liveDigest = "unexpected-drift"
+	if _, err := fenced.auth.ReapproveSSOBindingConfirmed(fenced.ctx, fenced.adminIdentity, "adminpass123",
+		fenced.binding.ID, fencedCurrent.Revision,
+		auth.SSOCoverageConfirmation{CoverageSHA256: fencedCoverage, CoverageConfirmed: true}); !errors.Is(err, auth.ErrSSODenied) {
+		t.Fatalf("post-completion drift reapproval = %v, want denial", err)
+	}
+	fenced.liveDigest = "config-after-write"
+	reapproved, err := fenced.auth.ReapproveSSOBindingConfirmed(fenced.ctx, fenced.adminIdentity, "adminpass123",
+		fenced.binding.ID, fencedCurrent.Revision,
+		auth.SSOCoverageConfirmation{CoverageSHA256: fencedCoverage, CoverageConfirmed: true})
+	if err != nil || reapproved.Suspended || reapproved.ConfigSHA256 != "config-after-write" ||
+		!reapproved.CoverageApproved || reapproved.Enabled != true || len(fencedRule.ID) == 0 {
+		t.Fatalf("reapproval after fenced config change = %+v err=%v", reapproved, err)
+	}
+
+	recovered, _ := seedCoverageFixture(t, engine)
+	recoveredFences, err := recovered.auth.SuspendSSOBindingsForPluginWrite(
+		authn.WithIdentity(recovered.ctx, recovered.adminIdentity), "plugin-refresh", "write-config-recover-05")
+	if err != nil || len(recoveredFences) != 1 {
+		t.Fatalf("suspend before recovered config change = %+v err=%v", recoveredFences, err)
+	}
+	recovered.liveDigest = "config-after-recovery"
+	recoveredBinding, err := recovered.authStore.GetSSOProviderBinding(recovered.ctx, recovered.binding.ID)
+	if err != nil {
+		t.Fatalf("reload suspended binding: %v", err)
+	}
+	if _, err := recovered.auth.RecoverSSOBindingWrite(recovered.ctx, recovered.adminIdentity, "adminpass123",
+		recovered.binding.ID, recoveredBinding.Revision); err != nil {
+		t.Fatalf("recover fenced config change: %v", err)
+	}
+	recoveredCurrent, err := recovered.authStore.GetSSOProviderBinding(recovered.ctx, recovered.binding.ID)
+	if err != nil || recoveredCurrent.PendingWriteID != "" || recoveredCurrent.ConfigSHA256 != "config-after-recovery" {
+		t.Fatalf("recovered binding readback = %+v err=%v", recoveredCurrent, err)
+	}
+	recoveredCoverage := authstore.SSOCoverageSHA256(recoveredCurrent.AdmissionGroups, recoveredCurrent.RoleRules)
+	recoveredApproved, err := recovered.auth.ReapproveSSOBindingConfirmed(recovered.ctx, recovered.adminIdentity,
+		"adminpass123", recovered.binding.ID, recoveredCurrent.Revision,
+		auth.SSOCoverageConfirmation{CoverageSHA256: recoveredCoverage, CoverageConfirmed: true})
+	if err != nil || recoveredApproved.Suspended || recoveredApproved.ConfigSHA256 != "config-after-recovery" {
+		t.Fatalf("reapproval after recovered config change = %+v err=%v", recoveredApproved, err)
 	}
 }
 
@@ -689,15 +782,19 @@ func testAccessConnectionCancelled(t *testing.T, engine string) {
 		t.Fatalf("start cancel connect: %v", err)
 	}
 	state := f.adapter.state
+	pending, err := f.auth.SSOAccountStatusFor(f.ctx, identity, started.BrowserSecret)
+	if err != nil || !pending.Cancellable || pending.CancelAttemptID == "" {
+		t.Fatalf("connection status did not identify the pending attempt: %+v err=%v", pending, err)
+	}
 	foreign := identity
 	foreign.UserID = "someone-else"
-	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, foreign); err != nil || canceled {
+	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, pending.CancelAttemptID, foreign); err != nil || canceled {
 		t.Fatalf("foreign cancel = canceled=%v err=%v, want no-op", canceled, err)
 	}
-	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, identity); err != nil || !canceled {
+	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, pending.CancelAttemptID, identity); err != nil || !canceled {
 		t.Fatalf("owned cancel = canceled=%v err=%v, want true", canceled, err)
 	}
-	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, identity); err != nil || canceled {
+	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, started.BrowserSecret, pending.CancelAttemptID, identity); err != nil || canceled {
 		t.Fatalf("second cancel = canceled=%v err=%v, want false", canceled, err)
 	}
 	if _, err := f.auth.FinishSSOV2(f.ctx, f.binding.ID, state, "cancel-code", started.BrowserSecret,
@@ -710,6 +807,9 @@ func testAccessConnectionCancelled(t *testing.T, engine string) {
 		t.Fatalf("start denial connect: %v", err)
 	}
 	deniedState := f.adapter.state
+	if _, canceled, err := f.auth.CancelSSOV2(f.ctx, f.binding.ID, second.BrowserSecret, pending.CancelAttemptID, identity); err != nil || canceled {
+		t.Fatalf("cancel of superseded attempt = canceled=%v err=%v, want no-op", canceled, err)
+	}
 	intent, canceled, err := f.auth.CancelSSOV2ByProviderDenial(f.ctx, f.binding.ID, deniedState,
 		second.BrowserSecret, identity)
 	if err != nil || !canceled || intent != authstore.SSOAttemptConnect {

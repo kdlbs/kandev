@@ -75,6 +75,7 @@ export type SsoAccountStatus = {
   provider_id?: string;
   connect_path?: string;
   cancel_path?: string;
+  cancel_attempt_id?: string;
   status: "unavailable" | "ineligible" | "eligible" | "connected" | string;
 };
 
@@ -484,10 +485,15 @@ export function fetchSsoAccountStatus(options?: ApiRequestOptions): Promise<SsoA
 
 export async function cancelSsoConnection(
   path: string,
+  attemptId: string,
   options?: ApiRequestOptions,
 ): Promise<{ cancelled: boolean; intent?: string }> {
   return fetchJson<{ cancelled: boolean; intent?: string }>(path, {
     ...options,
-    init: { method: "POST", body: "{}", ...(options?.init ?? {}) },
+    init: {
+      method: "POST",
+      body: JSON.stringify({ attempt_id: attemptId }),
+      ...(options?.init ?? {}),
+    },
   });
 }

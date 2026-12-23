@@ -211,7 +211,8 @@ func SuspendSSOBindingInTransaction(
 // for the exact write identity and revision that committed suspension. The
 // binding stays suspended until a separate fresh local reapproval.
 func CompleteSSOBindingPluginWriteInTransaction(
-	ctx context.Context, tx *sqlx.Tx, bindingID string, revision int64, writeID string, now time.Time,
+	ctx context.Context, tx *sqlx.Tx, bindingID string, revision int64, writeID,
+	configSHA256, packageDigest, slotRevision string, now time.Time,
 ) error {
 	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_bindings
 		SET pending_write_id = '', updated_at = ?
@@ -227,13 +228,18 @@ func CompleteSSOBindingPluginWriteInTransaction(
 	if rows != 1 {
 		return ErrSSOProviderBindingChanged
 	}
-	return nil
+	if configSHA256 == "" || packageDigest == "" || slotRevision == "" {
+		return nil
+	}
+	return updateSuspendedSSOBindingLiveInputsInTransaction(ctx, tx, bindingID, revision,
+		configSHA256, packageDigest, slotRevision, now)
 }
 
 // RecoverSSOBindingWriteInTransaction clears an abandoned pending write only
 // under verified exclusive recovery, still leaving the binding suspended.
 func RecoverSSOBindingWriteInTransaction(
-	ctx context.Context, tx *sqlx.Tx, bindingID string, expectedRevision int64, now time.Time,
+	ctx context.Context, tx *sqlx.Tx, bindingID string, expectedRevision int64,
+	configSHA256, packageDigest, slotRevision string, now time.Time,
 ) (SSOProviderBinding, error) {
 	current, err := GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
 	if err != nil {
@@ -242,12 +248,62 @@ func RecoverSSOBindingWriteInTransaction(
 	if !current.Suspended || current.Revision != expectedRevision {
 		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
 	}
-	if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_bindings
-		SET pending_write_id = '', pending_write_revision = 0, updated_at = ? WHERE id = ?`),
-		now.UTC(), bindingID); err != nil {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_bindings
+		SET pending_write_id = '', pending_write_revision = 0, updated_at = ?
+		WHERE id = ? AND revision = ? AND suspended = TRUE`),
+		now.UTC(), bindingID, expectedRevision)
+	if err != nil {
 		return SSOProviderBinding{}, err
 	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return SSOProviderBinding{}, err
+	}
+	if rows != 1 {
+		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
+	}
+	if configSHA256 != "" && packageDigest != "" && slotRevision != "" {
+		if err := updateSuspendedSSOBindingLiveInputsInTransaction(ctx, tx, bindingID, expectedRevision,
+			configSHA256, packageDigest, slotRevision, now); err != nil {
+			return SSOProviderBinding{}, err
+		}
+	}
 	return GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
+}
+
+func updateSuspendedSSOBindingLiveInputsInTransaction(
+	ctx context.Context, tx *sqlx.Tx, bindingID string, revision int64,
+	configSHA256, packageDigest, slotRevision string, now time.Time,
+) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_bindings
+		SET package_digest = ?, updated_at = ?
+		WHERE id = ? AND revision = ? AND suspended = TRUE`),
+		packageDigest, now.UTC(), bindingID, revision)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil || rows != 1 {
+		if err != nil {
+			return err
+		}
+		return ErrSSOProviderBindingChanged
+	}
+	result, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_binding_revisions
+		SET config_sha256 = ?, approved_digest = ?, slot_revision = ?
+		WHERE binding_id = ? AND revision = ?`),
+		configSHA256, packageDigest, slotRevision, bindingID, revision)
+	if err != nil {
+		return err
+	}
+	rows, err = result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrSSOProviderBindingChanged
+	}
+	return nil
 }
 
 // ReapproveSSOBindingInTransaction records fresh live approval after durable

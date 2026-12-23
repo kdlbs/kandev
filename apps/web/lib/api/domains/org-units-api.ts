@@ -42,8 +42,9 @@ export type UnitMemberAccess = {
   effective_source: "manual" | "managed" | "none" | string;
 };
 
-export async function listUnits(options?: ApiRequestOptions) {
-  return fetchJson<{ units: OrgUnit[] | null; total: number }>("/api/v1/units", options);
+export async function listUnits(orgId?: string, options?: ApiRequestOptions) {
+  const query = orgId ? `?org_id=${encodeURIComponent(orgId)}` : "";
+  return fetchJson<{ units: OrgUnit[] | null; total: number }>(`/api/v1/units${query}`, options);
 }
 
 export async function listUnitMembers(unitId: string, options?: ApiRequestOptions) {

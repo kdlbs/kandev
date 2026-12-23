@@ -1495,7 +1495,7 @@ def verify_order05_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
                 })
             if checkpoint == "auth-interrupt-before-commit":
                 expected_details.update({
-                    "failure": "SSO schema version constraint", "auth_sso_schema_version": "0",
+                    "failure": "SSO schema version constraint", "auth_sso_schema_version": "2",
                     "outer_version": prior,
                 })
             if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:

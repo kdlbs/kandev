@@ -33,13 +33,18 @@ test.describe.serial("mobile team SSO access", () => {
 
   test("@sso05-policy phone rule editor has one scroll owner and restores focus", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await loginOperator(page, fixture);
     await page.goto(`${fixture.baseUrl}/settings/sso`);
     await expect(page.getByTestId("sso-policy-status")).toBeVisible({ timeout: 15_000 });
     await page.getByTestId("sso-rule-add").click();
     await expect(page.getByTestId("sso-rule-editor")).toBeVisible();
     await expect(page.getByTestId("sso-rule-group")).toBeFocused();
+    await page.screenshot({
+      path: testInfo.outputPath("phone-rule-editor.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
     await page.getByTestId("sso-rule-cancel").click();
     await expect(page.getByTestId("sso-rule-add")).toBeFocused();
 
@@ -52,13 +57,19 @@ test.describe.serial("mobile team SSO access", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId("sso-coverage-review")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("phone-coverage-review.png"),
+      animations: "disabled",
+    });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test("@sso05-managed phone member detail shows manual and managed roles", async ({ page }) => {
+  test("@sso05-managed phone member detail shows manual and managed roles", async ({
+    page,
+  }, testInfo) => {
     await loginOperator(page, fixture);
     await page.goto(`${fixture.baseUrl}/settings/units`);
     await expect(page.getByTestId("units-page")).toBeVisible({ timeout: 15_000 });
@@ -73,13 +84,60 @@ test.describe.serial("mobile team SSO access", () => {
     await expect(row.getByTestId("unit-member-manual")).toBeVisible();
     await expect(row.getByTestId("unit-member-managed")).toBeVisible();
     await expect(row.getByTestId("unit-member-effective")).toContainText(/Maintainer/i);
+    await page.screenshot({
+      path: testInfo.outputPath("phone-mixed-sources.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+
+    await fixture.advanceClock(8 * 60 * 60 + 60);
+    await page.reload();
+    await expect(page.getByTestId("units-page")).toBeVisible({ timeout: 15_000 });
+    await page
+      .getByTestId("unit-row")
+      .filter({ hasText: "Shared" })
+      .first()
+      .getByTestId("unit-members")
+      .click();
+    await expect(page.getByTestId("unit-members-dialog")).toBeVisible();
+    const expiredRow = page.getByTestId("unit-member-row").filter({ hasText: "linked-member" });
+    await expect(expiredRow.getByTestId("unit-member-managed")).toContainText(/Expired/i);
+    await expect(expiredRow.getByTestId("unit-member-effective")).toContainText(/Viewer/i);
+    await page.screenshot({
+      path: testInfo.outputPath("phone-expired-members.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+
+    await page.goto(`${fixture.baseUrl}/settings/sso`);
+    await expect(page.getByTestId("sso-linked-accounts")).toBeVisible({ timeout: 15_000 });
+    const revoke = page.getByTestId("sso-link-revoke").first();
+    await revoke.scrollIntoViewIfNeeded();
+    await revoke.tap();
+    const confirmDialog = page.getByTestId("sso-confirm-dialog");
+    await expect(confirmDialog).toBeVisible();
+    await expect(confirmDialog.getByTestId("sso-confirm-password")).toBeVisible();
+    await expect(confirmDialog).toContainText("Revoke managed access for linked-member?");
+    await expect(confirmDialog).not.toContainText("{{account}}");
+    await page.screenshot({
+      path: testInfo.outputPath("phone-revoke-confirmation.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(confirmDialog).toBeHidden();
+    await expect(revoke).toBeFocused();
   });
 
-  test("@sso05-connection phone connect form remains usable", async ({ page }) => {
+  test("@sso05-connection phone connect form remains usable", async ({
+    page,
+    context,
+  }, testInfo) => {
     await loginLocal(page, fixture.baseUrl, "member@example.com", "member-password");
     await page.goto(`${fixture.baseUrl}/settings/account/security`);
     await expect(page.getByTestId("account-sso-status")).toBeVisible({ timeout: 15_000 });
@@ -96,12 +154,37 @@ test.describe.serial("mobile team SSO access", () => {
     await expect(page.getByTestId("account-sso-outcome")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("account-sso-outcome")).toContainText(/cancelled/i);
     expect(new URL(page.url()).searchParams.get("sso")).toBeNull();
+    await page.screenshot({
+      path: testInfo.outputPath("phone-connect-cancelled.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+
+    const logout = () =>
+      context.request.post(`${fixture.baseUrl}/api/v1/auth/logout`, {
+        headers: { Origin: fixture.baseUrl, "Sec-Fetch-Site": "same-origin" },
+      });
+    expect((await logout()).ok()).toBeTruthy();
+    await fixture.setIdpMode({ mode: "outage" });
+    await page.goto(`${fixture.baseUrl}/login`);
+    await page.getByTestId("login-sso-provider-browser").click();
+    await expect(page.getByTestId("login-sso-status")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("login-sso-retry")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("phone-password-recovery.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page.getByTestId("login-email").fill("member@example.com");
+    await page.getByTestId("login-password").fill("member-password");
+    await page.getByTestId("login-submit").click();
+    await page.waitForURL((url) => url.pathname === "/");
   });
 
   test("@sso05-accessible phone long copy wraps without horizontal overflow", async ({
     page,
     context,
-  }) => {
+  }, testInfo) => {
     await loginOperator(page, fixture);
     await context.addCookies([{ name: "kandev_locale", value: "pseudo", url: fixture.baseUrl }]);
     await page.goto(`${fixture.baseUrl}/settings/sso`);
@@ -110,27 +193,107 @@ test.describe.serial("mobile team SSO access", () => {
     await page.getByTestId("sso-rule-add").click();
     await expect(page.getByTestId("sso-rule-editor")).toBeVisible();
     await expect(page.getByTestId("sso-rule-unit")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("phone-long-copy.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
     await page.getByTestId("sso-rule-cancel").click();
     await expect(page.getByTestId("sso-rule-add")).toBeFocused();
-    const overflow = await page.evaluate(
+    let overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
     const box = await page.getByTestId("sso-policy-save").boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.getByTestId("sso-rule-add").click();
+    const editor = page.getByTestId("sso-rule-editor");
+    await expect(editor).toBeVisible();
+    const scrollRegion = editor.locator(".overflow-y-auto");
+    await expect(scrollRegion).toBeVisible();
+    await scrollRegion.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const unitSelect = page.getByTestId("sso-rule-unit");
+    await unitSelect.scrollIntoViewIfNeeded();
+    const inView = await unitSelect.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    });
+    expect(inView).toBe(true);
+    const unitOptions = unitSelect.locator("option");
+    expect(await unitOptions.count()).toBeGreaterThan(10);
+    const lastUnitValue = await unitOptions.last().getAttribute("value");
+    expect(lastUnitValue).toBeTruthy();
+    await unitSelect.selectOption(lastUnitValue!);
+    await expect(unitSelect).toHaveValue(lastUnitValue!);
+    const unitBox = await unitSelect.boundingBox();
+    expect(unitBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: testInfo.outputPath("phone-short-landscape.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+    await page.getByTestId("sso-rule-cancel").click();
+    await expect(page.getByTestId("sso-rule-add")).toBeFocused();
   });
 
-  test("@sso05-upgrade phone unactivated login keeps password path", async ({ page }) => {
-    await page.goto(`${fixture.baseUrl}/login`);
-    await expect(page.getByTestId("login-email")).toBeVisible();
-    await expect(page.getByTestId("login-password")).toBeVisible();
-    await expect(page.getByTestId("login-submit")).toBeVisible();
-    await page.getByTestId("login-email").fill("member@example.com");
-    await page.getByTestId("login-password").fill("member-password");
-    await page.getByTestId("login-submit").click();
-    await page.waitForURL((url) => url.pathname === "/");
-    await page.goto(`${fixture.baseUrl}/settings/account/security`);
-    await page.reload();
-    await expect(page.getByTestId("account-sso-card")).toBeVisible({ timeout: 15_000 });
+  test("@sso05-upgrade phone unactivated login keeps password path", async ({ page }, testInfo) => {
+    const upgrade = await startTeamSsoFixture("upgrade");
+    try {
+      await page.goto(`${upgrade.baseUrl}/login`);
+      const legacyEntry = page.getByTestId("login-sso-legacy-oidc");
+      await expect(legacyEntry).toBeVisible({ timeout: 15_000 });
+      await expect(legacyEntry).toContainText("Continue with Legacy OIDC");
+      await expect(legacyEntry).toHaveAttribute(
+        "href",
+        "/api/plugins/legacy-sso-plugin/webhooks/initiate",
+      );
+      await expect(page.getByTestId("login-sso-provider-browser")).toHaveCount(0);
+      const boot = await page.evaluate(async () => {
+        const response = await fetch("/api/v1/app-state?path=/login");
+        return response.json();
+      });
+      expect(boot.initialState.auth.ssoProviders).toEqual([
+        {
+          id: "legacy-oidc",
+          displayName: "Legacy OIDC",
+          initiateUrl: "/api/plugins/legacy-sso-plugin/webhooks/initiate",
+        },
+      ]);
+      await page.screenshot({
+        path: testInfo.outputPath("phone-unactivated-login.png"),
+        fullPage: true,
+        animations: "disabled",
+      });
+      await expect(page.getByTestId("login-email")).toBeVisible();
+      await expect(page.getByTestId("login-password")).toBeVisible();
+      await expect(page.getByTestId("login-submit")).toBeVisible();
+      await page.getByTestId("login-email").fill("member@example.test");
+      await page.getByTestId("login-password").fill("correct-horse-battery");
+      await page.getByTestId("login-submit").click();
+      await page.waitForURL((url) => url.pathname === "/");
+      await page.goto(`${upgrade.baseUrl}/settings/account/security`);
+      await page.reload();
+      await expect(page.getByTestId("account-security-password-card")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId("account-sso-card")).toHaveCount(0);
+      const me = await page.evaluate(async () => {
+        const response = await fetch("/api/v1/auth/me");
+        return response.json();
+      });
+      expect(me.authenticated).toBe(true);
+      expect(me.user.email).toBe("member@example.test");
+      expect(me.sso?.mode).toBe("legacy");
+    } finally {
+      await upgrade.stop();
+    }
   });
 });

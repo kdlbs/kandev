@@ -3,6 +3,7 @@ package orgunit
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -44,7 +45,16 @@ func (c *Controller) RegisterRoutes(router *gin.Engine) {
 
 func (c *Controller) list(ctx *gin.Context) {
 	subject := authz.SubjectFromGin(ctx)
-	units, err := c.service.Store().ListByOrg(ctx.Request.Context(), subject.OrgID)
+	targetOrgID := subject.OrgID
+	if requested := strings.TrimSpace(ctx.Query("org_id")); requested != "" {
+		identity, _ := authn.FromGin(ctx)
+		if !subject.Unscoped && !identity.Instance && requested != subject.OrgID {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
+			return
+		}
+		targetOrgID = requested
+	}
+	units, err := c.service.Store().ListByOrg(ctx.Request.Context(), targetOrgID)
 	if err != nil {
 		c.fail(ctx, err)
 		return
@@ -62,6 +72,10 @@ func (c *Controller) listMembers(ctx *gin.Context) {
 	members, err := c.service.Store().ListMembers(ctx.Request.Context(), id)
 	if err != nil {
 		c.fail(ctx, err)
+		return
+	}
+	if !authz.SubjectOrgScopes(authz.SubjectFromGin(ctx)).Has(authz.ScopeUnitManage) {
+		ctx.JSON(http.StatusOK, gin.H{"members": members, "total": len(members)})
 		return
 	}
 	memberAccess, err := c.service.Store().ListUnitMemberAccess(ctx.Request.Context(), id)

@@ -426,7 +426,14 @@ export function PolicyConfirmDialog({
     ? t("settings:ssoConfirmPolicySuspend")
     : t("settings:ssoConfirmPolicySameSet");
   return (
-    <DialogShell open={open} title={t("settings:ssoConfirmPolicyTitle")} description={description}>
+    <DialogShell
+      open={open}
+      title={t("settings:ssoConfirmPolicyTitle")}
+      description={description}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onCancel();
+      }}
+    >
       {hasGroupChanges && (
         <div className="flex flex-col gap-1 text-sm">
           {changes.added.length > 0 && (
@@ -458,15 +465,17 @@ function DialogShell({
   open,
   title,
   description,
+  onOpenChange,
   children,
 }: {
   open: boolean;
   title: string;
   description: string;
+  onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
   return (
-    <Dialog open={open}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="sso-policy-confirm-dialog">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

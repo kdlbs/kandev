@@ -251,7 +251,7 @@ function confirmCopy(
     };
   }
   return {
-    title: t("settings:ssoRevokeConfirmTitle"),
+    title: t("settings:ssoRevokeConfirmTitle", { account }),
     description: t("settings:ssoRevokeConfirmDescription", { account }),
     action: t("settings:ssoRevokeManagedAccess"),
   };

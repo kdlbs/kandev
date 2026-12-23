@@ -59,9 +59,15 @@ function useDraftState(binding: SsoBinding) {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SsoBinding | null>(null);
+  const appliedRef = useRef({ id: binding.id, revision: binding.revision });
+  const preserveDraftRef = useRef(false);
+  const setPreserveDraft = useCallback((value: boolean) => {
+    preserveDraftRef.current = value;
+  }, []);
   const applyBinding = useCallback((next: SsoBinding, updateDraft: boolean) => {
     setServerBinding(next);
     setBaseRevision(next.revision);
+    appliedRef.current = { id: next.id, revision: next.revision };
     if (updateDraft) {
       setEnabled(next.enabled);
       setDraft(draftFromBinding(next));
@@ -69,7 +75,12 @@ function useDraftState(binding: SsoBinding) {
     setConflict(null);
   }, []);
   useEffect(() => {
-    applyBinding(binding, true);
+    const applied = appliedRef.current;
+    const sameRevision = applied.id === binding.id && applied.revision === binding.revision;
+    const preserveUpgrade =
+      preserveDraftRef.current && applied.id === binding.id && binding.revision > applied.revision;
+    preserveDraftRef.current = false;
+    applyBinding(binding, !(sameRevision || preserveUpgrade));
   }, [binding, applyBinding]);
   return {
     serverBinding,
@@ -91,6 +102,7 @@ function useDraftState(binding: SsoBinding) {
     conflict,
     setConflict,
     applyBinding,
+    setPreserveDraft,
   };
 }
 
@@ -248,6 +260,7 @@ function usePolicyActions({
     async (approvalPassword: string) => {
       state.setError(null);
       state.setStatus(null);
+      state.setPreserveDraft(true);
       const result = await onReapprove(binding.id, {
         revision: state.baseRevision,
         password: approvalPassword,
@@ -256,8 +269,10 @@ function usePolicyActions({
       });
       if (result.ok) {
         state.applyBinding(result.binding, false);
+        state.setPreserveDraft(false);
         return { ok: true };
       }
+      state.setPreserveDraft(false);
       if (errorStatus(result.error) === 409) {
         state.setConflict(await onReloadBinding(binding.id));
         state.setError(t("settings:ssoConflictDescription"));

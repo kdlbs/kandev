@@ -52,21 +52,6 @@ function useSsoPageData() {
   const [unitsError, setUnitsError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    listUnits()
-      .then((response) => {
-        if (!cancelled) {
-          setUnits((response.units ?? []).filter((unit) => unit.kind === "standard"));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setUnitsError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const selected = useMemo(() => {
     if (sso.bindings.length === 0) return null;
     return sso.bindings.find((binding) => binding.id === selectedId) ?? sso.bindings[0]!;
@@ -76,6 +61,33 @@ function useSsoPageData() {
       setSelectedId(sso.bindings[0]!.id);
     }
   }, [selectedId, sso.bindings]);
+  const selectedBindingId = selected?.id ?? "";
+  const selectedOrgId = selected?.org_id ?? "";
+  useEffect(() => {
+    let cancelled = false;
+    setUnitsError(false);
+    if (!selectedBindingId) {
+      setUnits([]);
+      return () => {
+        cancelled = true;
+      };
+    }
+    listUnits(selectedOrgId || undefined)
+      .then((response) => {
+        if (!cancelled) {
+          setUnits((response.units ?? []).filter((unit) => unit.kind === "standard"));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUnitsError(true);
+          setUnits([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBindingId, selectedOrgId]);
   const scopedUnits = useMemo(() => {
     if (!selected?.org_id) return units;
     return units.filter((unit) => unit.org_id === selected.org_id);

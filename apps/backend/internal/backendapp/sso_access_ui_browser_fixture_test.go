@@ -154,6 +154,7 @@ func (b *browserSSOFixture) seedBinding() error {
 }
 
 func (b *browserSSOFixture) reset() error {
+	b.f.setLiveClock()
 	if _, err := b.f.db.ExecContext(b.f.ctx, `DELETE FROM sso_unit_grants`); err != nil {
 		return err
 	}
@@ -311,7 +312,10 @@ func (b *browserSSOFixture) bootPayload(req *http.Request, route webapp.RouteCla
 func newBrowserSSOFixture(t *testing.T) *browserSSOFixture {
 	t.Helper()
 	f := newRefreshFixture(t, "sqlite", true)
-	f.liveClock = true
+	f.setLiveClock()
+	for index := 1; index <= 12; index++ {
+		f.createUnit(f.orgA.ID, f.root.ID, orgunit.KindStandard, "", fmt.Sprintf("Team %02d", index))
+	}
 	operator := f.createUser("operator", f.orgA.ID, usermodels.RoleAdmin, usermodels.StatusActive)
 	f.createLocalIdentity(operator, "operator-password")
 	f.exec(`UPDATE users SET is_operator = 1 WHERE id = ?`, operator.ID)
@@ -345,6 +349,17 @@ func (b *browserSSOFixture) router() (*gin.Engine, error) {
 		c.Status(http.StatusNoContent)
 	})
 	router.POST("/__fixture/idp-mode", b.applyMode)
+	router.POST("/__fixture/clock", func(c *gin.Context) {
+		var request struct {
+			AdvanceSeconds int64 `json:"advance_seconds"`
+		}
+		if err := c.ShouldBindJSON(&request); err != nil || request.AdvanceSeconds < 0 {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
+		now := b.f.advanceClock(time.Duration(request.AdvanceSeconds) * time.Second)
+		c.JSON(http.StatusOK, gin.H{"now": now.Format(time.RFC3339Nano)})
+	})
 	router.GET("/__idp/authorize", b.idpAuthorize)
 
 	router.Use(authhttpmw.Middleware(b.f.auth))
@@ -441,6 +456,187 @@ func mountBrowserFixtureDataRoutes(router *gin.Engine, f *refreshFixture) {
 	})
 }
 
+type upgradeBrowserFixture struct {
+	target *ssoUpgradeTarget
+	cell   ssoUpgradeCell
+}
+
+func findUpgradeFixturePackageDir(t *testing.T) string {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("read fixture working directory: %v", err)
+	}
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		for _, candidate := range []string{
+			dir,
+			filepath.Join(dir, "apps", "backend", "internal", "backendapp"),
+			filepath.Join(dir, "internal", "backendapp"),
+		} {
+			if _, err := os.Stat(filepath.Join(candidate, ssoUpgradeSQLiteFixture)); err == nil {
+				return candidate
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+	}
+	t.Fatalf("upgrade fixture SQL not found from %s", cwd)
+	return ""
+}
+
+func newUpgradeBrowserFixture(t *testing.T, root string) (*upgradeBrowserFixture, *ssoUpgradeRuntime) {
+	t.Helper()
+	packageDir := findUpgradeFixturePackageDir(t)
+	if err := os.Chdir(packageDir); err != nil {
+		t.Fatalf("switch to fixture package directory: %v", err)
+	}
+	for _, entry := range os.Environ() {
+		if key, _, _ := strings.Cut(entry, "="); strings.HasPrefix(key, "KANDEV_FEATURES_") {
+			if err := os.Unsetenv(key); err != nil {
+				t.Fatalf("clear fixture feature environment %s: %v", key, err)
+			}
+		}
+	}
+	home := filepath.Join(root, "home")
+	if err := os.MkdirAll(filepath.Join(home, "data"), 0o700); err != nil {
+		t.Fatalf("prepare upgrade browser home: %v", err)
+	}
+	target := &ssoUpgradeTarget{engine: "sqlite", root: root, home: home}
+	target.cfg = &config.Config{HomeDir: home}
+	target.cfg.Database.Driver = "sqlite"
+	target.cfg.Database.Path = filepath.Join(home, "data", "kandev.db")
+	target.applyPriorSchema(t)
+	cell := ssoUpgradeCell{
+		Name: "sqlite/local/tenancy-on", Engine: "sqlite",
+		Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, LegacyPlugin: true, UsageHistory: true},
+	}
+	target.seed(t, cell)
+	harness := &ssoUpgradeHarness{
+		order:     "05",
+		candidate: ssoUpgradeBuild{Name: "candidate", Revision: ssoCurrentRevision(t)},
+	}
+	runtime, err := harness.boot(t.Context(), harness.candidate, target, cell)
+	if err != nil {
+		t.Fatalf("boot upgraded browser fixture: %v", err)
+	}
+	return &upgradeBrowserFixture{target: target, cell: cell}, runtime
+}
+
+func (u *upgradeBrowserFixture) router(runtime *ssoUpgradeRuntime) (*gin.Engine, error) {
+	assets, _, ok := webAssetsFS()
+	if !ok {
+		return nil, errors.New("web dist assets unavailable: set KANDEV_WEB_DIST_DIR")
+	}
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.POST("/__fixture/reset", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	router.Use(authhttpmw.Middleware(runtime.authSvc))
+	log := newTestLogger()
+	authhttpapi.RegisterRoutes(router, runtime.authSvc, nil, log)
+	router.GET("/api/v1/users/directory", func(c *gin.Context) {
+		identity, ok := authn.FromGin(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+			return
+		}
+		users, err := runtime.repos.UserAccounts.ListUsers(c.Request.Context())
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "directory unavailable"})
+			return
+		}
+		out := make([]gin.H, 0, len(users))
+		for _, user := range users {
+			if user == nil || user.Status != usermodels.StatusActive {
+				continue
+			}
+			if identity.OrgID != "" && user.OrgID != identity.OrgID {
+				continue
+			}
+			out = append(out, gin.H{"id": user.ID, "display_name": user.DisplayName})
+		}
+		c.JSON(http.StatusOK, gin.H{"users": out, "total": len(out)})
+	})
+	router.GET("/api/v1/workspaces", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"workspaces": []any{}, "total": 0})
+	})
+	router.GET("/api/v1/workspaces/running-task-counts", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"counts": map[string]int{}})
+	})
+	router.GET("/api/v1/executors", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"executors": []any{}, "total": 0})
+	})
+	router.GET("/api/v1/agents", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"agents": []any{}, "total": 0})
+	})
+	router.GET("/api/v1/agents/discovery", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"agents": []any{}, "total": 0})
+	})
+	router.GET("/api/v1/agents/available", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"agents": []any{}, "tools": []any{}, "total": 0})
+	})
+	router.GET("/api/v1/features", func(c *gin.Context) {
+		c.JSON(http.StatusOK, config.FeaturesConfig{Auth: true, MultiTenancy: true, UsageHistory: true})
+	})
+	router.GET("/api/v1/user", func(c *gin.Context) {
+		identity, ok := authn.FromGin(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+			return
+		}
+		user, err := runtime.repos.UserAccounts.GetUser(c.Request.Context(), identity.UserID)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "user unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"user": user})
+	})
+	router.GET("/api/v1/user/settings", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"settings": gin.H{}})
+	})
+	webHandler := webapp.NewHandler(assets,
+		webapp.WithRuntimeConfig(webapp.RuntimeConfig{
+			APIPrefix: "/api/v1", WebSocketPath: "/ws", NonProduction: true, Locale: "en",
+		}),
+		webapp.WithPayloadBuilder(func(req *http.Request, route webapp.RouteClassification, _ webapp.BootPayloadOptions) webapp.BootPayload {
+			return ssoUpgradeBrowserBootPayload(req, runtime, route)
+		}),
+	)
+	router.GET("/api/v1/app-state", func(c *gin.Context) {
+		routePath := c.Query("path")
+		if routePath == "" {
+			routePath = "/"
+		}
+		c.Header("Cache-Control", "no-store, no-transform")
+		c.JSON(http.StatusOK, ssoUpgradeBrowserBootPayload(c.Request, runtime, webapp.ClassifyRoute(routePath)))
+	})
+	router.NoRoute(func(c *gin.Context) {
+		webHandler.ServeHTTP(c.Writer, c.Request)
+	})
+	return router, nil
+}
+
+func ssoUpgradeBrowserBootPayload(req *http.Request, runtime *ssoUpgradeRuntime, route webapp.RouteClassification) webapp.BootPayload {
+	features := config.FeaturesConfig{Auth: true, MultiTenancy: true, UsageHistory: true}
+	encoded, _ := json.Marshal(features)
+	var featureMap map[string]any
+	_ = json.Unmarshal(encoded, &featureMap)
+	initial := map[string]any{"features": featureMap}
+	var identity *authn.Identity
+	if current, ok := authn.IdentityFromContext(req.Context()); ok {
+		identity = &current
+	}
+	authState := runtime.authSvc.StateFor(req.Context(), identity)
+	authState.SSOProviders = ssoProvidersForBoot(req.Context(), routeParams{
+		authSvc: runtime.authSvc, services: &Services{Plugins: runtime.pluginSv},
+	})
+	initial["auth"] = authState
+	return webapp.NewBootPayload(route, webapp.RuntimeConfig{
+		APIPrefix: "/api/v1", WebSocketPath: "/ws", NonProduction: true, Locale: "en",
+	}, initial)
+}
+
 // TestSSOAccessUIBrowserFixture is compiled into bin/e2e-sso-fixture for the
 // seeded team SSO browser journeys. Ordinary package runs skip it because the
 // production binary never seeds an active binding or synthetic IdP.
@@ -453,6 +649,20 @@ func TestSSOAccessUIBrowserFixture(t *testing.T) {
 		t.Fatalf("refusing non-disposable SSO browser fixture root %q", root)
 	}
 	gin.SetMode(gin.ReleaseMode)
+	if strings.TrimSpace(os.Getenv("KANDEV_E2E_SSO_FIXTURE_VARIANT")) == "upgrade" {
+		upgrade, runtime := newUpgradeBrowserFixture(t, root)
+		router, err := upgrade.router(runtime)
+		if err != nil {
+			t.Fatalf("upgrade browser fixture router: %v", err)
+		}
+		server := httptest.NewUnstartedServer(router)
+		server.StartTLS()
+		defer server.Close()
+		if _, err := fmt.Fprintf(os.Stdout, "KANDEV_E2E_SSO_FIXTURE_URL=%s\n", server.URL); err != nil {
+			t.Fatalf("print upgrade browser fixture URL: %v", err)
+		}
+		select {}
+	}
 	fixture := newBrowserSSOFixture(t)
 	router, err := fixture.router()
 	if err != nil {

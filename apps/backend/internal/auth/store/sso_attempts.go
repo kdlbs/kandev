@@ -368,35 +368,37 @@ func CancelSSOAttemptByStateInTransaction(
 	return CancelSSOAttemptInTransaction(ctx, tx, attempt.ID, now)
 }
 
-// HasPendingSSOAttemptForBrowser reports whether the browser still owns a
-// usable pending or reserved attempt for a binding.
-func (s *Store) HasPendingSSOAttemptForBrowser(
+// PendingSSOAttemptForBrowser returns the browser's current usable attempt.
+func (s *Store) PendingSSOAttemptForBrowser(
 	ctx context.Context, bindingID, browserSHA256 string, now time.Time,
-) (bool, error) {
+) (SSOAttempt, error) {
 	if bindingID == "" || browserSHA256 == "" {
-		return false, nil
+		return SSOAttempt{}, nil
 	}
 	var row ssoAttemptRow
 	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`SELECT * FROM auth_sso_attempts
 		WHERE binding_id = ? AND browser_sha256 = ? AND status IN ('pending', 'reserved')
 		ORDER BY start_sequence DESC, id DESC LIMIT 1`), bindingID, browserSHA256)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return SSOAttempt{}, nil
 	}
 	if err != nil {
-		return false, err
+		return SSOAttempt{}, err
 	}
 	if !row.ExpiresAt.After(now) {
-		return false, nil
+		return SSOAttempt{}, nil
 	}
 	var generation int64
 	if err := s.ro.GetContext(ctx, &generation, s.ro.Rebind(`SELECT generation FROM auth_sso_browser_generations WHERE browser_id = ?`), browserSHA256); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
+			return SSOAttempt{}, nil
 		}
-		return false, err
+		return SSOAttempt{}, err
 	}
-	return generation == row.BrowserGeneration, nil
+	if generation != row.BrowserGeneration {
+		return SSOAttempt{}, nil
+	}
+	return attemptFromRow(row), nil
 }
 
 // ExpireSSOAttempt retires a failed adapter exchange without changing any

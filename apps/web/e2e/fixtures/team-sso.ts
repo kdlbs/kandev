@@ -24,8 +24,10 @@ export type TeamSsoFixture = {
   baseUrl: string;
   idpOrigin: string;
   root: string;
+  variant: "active" | "upgrade";
   reset: () => Promise<void>;
   setIdpMode: (request: SsoIdpModeRequest) => Promise<void>;
+  advanceClock: (seconds: number) => Promise<void>;
   stop: () => Promise<void>;
 };
 
@@ -38,6 +40,14 @@ function postFixture(
   pathname: string,
   body: Record<string, unknown>,
 ): Promise<void> {
+  return postFixtureResponse(baseUrl, pathname, body).then(() => undefined);
+}
+
+function postFixtureResponse(
+  baseUrl: string,
+  pathname: string,
+  body: Record<string, unknown>,
+): Promise<string> {
   const target = new URL(pathname, baseUrl);
   const payload = JSON.stringify(body);
   return new Promise((resolve, reject) => {
@@ -54,9 +64,15 @@ function postFixture(
         },
       },
       (response) => {
-        response.resume();
-        if (response.statusCode === 204 || response.statusCode === 200) resolve();
-        else reject(new Error(`SSO fixture control ${pathname} returned ${response.statusCode}`));
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        response.on("end", () => {
+          if (response.statusCode === 204 || response.statusCode === 200) resolve(text);
+          else reject(new Error(`SSO fixture control ${pathname} returned ${response.statusCode}`));
+        });
       },
     );
     request.on("error", reject);
@@ -83,7 +99,9 @@ function waitForExit(child: ChildProcess): Promise<void> {
  * disposable KANDEV_E2E_SSO_FIXTURE_ROOT root so production data can never be
  * bound to a synthetic identity provider.
  */
-export async function startTeamSsoFixture(): Promise<TeamSsoFixture> {
+export async function startTeamSsoFixture(
+  variant: "active" | "upgrade" = "active",
+): Promise<TeamSsoFixture> {
   const root = disposableRoot();
   if (!fs.existsSync(FIXTURE_BIN)) {
     fs.rmSync(root, { recursive: true, force: true });
@@ -93,6 +111,7 @@ export async function startTeamSsoFixture(): Promise<TeamSsoFixture> {
     ...process.env,
     KANDEV_E2E_SSO_FIXTURE_ROOT: root,
     KANDEV_E2E_SSO_FIXTURE_MODE: "start",
+    KANDEV_E2E_SSO_FIXTURE_VARIANT: variant,
     KANDEV_WEB_DIST_DIR: WEB_DIST_DIR,
     KANDEV_LOG_LEVEL: "error",
   };
@@ -140,8 +159,13 @@ export async function startTeamSsoFixture(): Promise<TeamSsoFixture> {
     baseUrl,
     idpOrigin: `${baseUrl}/__idp`,
     root,
+    variant,
     reset: () => postFixture(baseUrl, "/__fixture/reset", {}),
     setIdpMode: (request) => postFixture(baseUrl, "/__fixture/idp-mode", request),
+    advanceClock: (seconds) =>
+      postFixtureResponse(baseUrl, "/__fixture/clock", { advance_seconds: seconds }).then(
+        () => undefined,
+      ),
     stop: async () => {
       child.kill("SIGTERM");
       await waitForExit(child);

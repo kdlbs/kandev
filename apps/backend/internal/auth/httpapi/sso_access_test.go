@@ -65,6 +65,16 @@ func TestSSOOperatorDraftCoverageAndRecoveryRoutes(t *testing.T) {
 		t.Fatalf("approval without coverage confirmation = %d, want 403", rec.Code)
 	}
 	coverage := authstore.SSOCoverageSHA256([]string{"team", "release"}, nil)
+	for _, partial := range []map[string]any{
+		{"coverage_confirmed": true},
+		{"coverage_sha256": coverage},
+	} {
+		partial["revision"] = 2
+		partial["password"] = "adminpass123"
+		if rec := admin.do(http.MethodPost, reapprovePath, partial, sameSSOControlOrigin); rec.Code != http.StatusForbidden {
+			t.Fatalf("approval with partial coverage confirmation = %d, want 403", rec.Code)
+		}
+	}
 	approved := admin.do(http.MethodPost, reapprovePath, map[string]any{
 		"revision": 2, "password": "adminpass123", "coverage_sha256": coverage, "coverage_confirmed": true,
 	}, sameSSOControlOrigin)

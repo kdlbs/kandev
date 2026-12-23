@@ -180,9 +180,11 @@ func (s *Service) RecoverSSOBindingWrite(
 	}
 	var updated store.SSOProviderBinding
 	err = s.withSSOBindingConfigFence(ctx, current.PluginID, func() error {
+		configDigest, slotRevision, packageDigest := s.currentSSOBindingWriteInputs(ctx, bindingID)
 		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
 			var err error
-			updated, err = store.RecoverSSOBindingWriteInTransaction(ctx, tx, bindingID, expectedRevision, s.nowTime())
+			updated, err = store.RecoverSSOBindingWriteInTransaction(ctx, tx, bindingID, expectedRevision,
+				configDigest, packageDigest, slotRevision, s.nowTime())
 			if errors.Is(err, store.ErrSSOProviderBindingChanged) {
 				return ErrSSOControlConflict
 			}
@@ -315,18 +317,23 @@ func (s *Service) reapprovalLiveInputs(
 func (s *Service) reapprovalLiveMatches(
 	live store.SSOProviderBinding, configDigest, slotRevision, packageDigest string,
 ) bool {
-	return packageDigest != "" && configDigest != "" && slotRevision != "" &&
-		packageDigest == live.PackageDigest && configDigest == live.ConfigSHA256
+	if packageDigest == "" || configDigest == "" || slotRevision == "" ||
+		packageDigest != live.PackageDigest {
+		return false
+	}
+	// Disabled drafts and inactive bindings have no live authority. Completing
+	// their adapter settings may update the live config before first approval.
+	return !live.Enabled || configDigest == live.ConfigSHA256
 }
 
 func validateCoverageConfirmation(confirmation *SSOCoverageConfirmation, coverage string) error {
 	if confirmation == nil {
 		return nil
 	}
-	if !confirmation.CoverageConfirmed && confirmation.CoverageSHA256 == "" {
+	if !confirmation.CoverageConfirmed || confirmation.CoverageSHA256 == "" {
 		return ErrSSODenied
 	}
-	if confirmation.CoverageSHA256 != "" && confirmation.CoverageSHA256 != coverage {
+	if confirmation.CoverageSHA256 != coverage {
 		return ErrSSOControlConflict
 	}
 	return nil
@@ -493,15 +500,38 @@ func (s *Service) CompleteSSOBindingPluginWrite(ctx context.Context, fences []SS
 	if len(fences) == 0 {
 		return nil
 	}
+	inputs := make(map[string][3]string, len(fences))
+	for _, fence := range fences {
+		if configDigest, slotRevision, packageDigest := s.currentSSOBindingWriteInputs(ctx, fence.BindingID); configDigest != "" {
+			inputs[fence.BindingID] = [3]string{configDigest, packageDigest, slotRevision}
+		}
+	}
 	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
 		for _, fence := range fences {
+			live := inputs[fence.BindingID]
 			if err := store.CompleteSSOBindingPluginWriteInTransaction(ctx, tx,
-				fence.BindingID, fence.Revision, fence.WriteID, s.nowTime()); err != nil {
+				fence.BindingID, fence.Revision, fence.WriteID,
+				live[0], live[1], live[2], s.nowTime()); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (s *Service) currentSSOBindingWriteInputs(ctx context.Context, bindingID string) (string, string, string) {
+	if s.ssoLiveConfig == nil {
+		return "", "", ""
+	}
+	binding, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+	if err != nil {
+		return "", "", ""
+	}
+	configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, binding)
+	if err != nil || configDigest == "" || slotRevision == "" || packageDigest == "" {
+		return "", "", ""
+	}
+	return configDigest, slotRevision, packageDigest
 }
 
 // SuspendSSOBindingsForPluginSecretWrite fences only bindings whose approved

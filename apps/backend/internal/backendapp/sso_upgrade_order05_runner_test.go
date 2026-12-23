@@ -1,6 +1,7 @@
 package backendapp
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -130,16 +131,15 @@ func (h *ssoUpgradeHarness) runSSOOrder05AuthFaults(
 	installAuthOrder05VersionFailure(t, interrupted)
 	raw := interrupted.rawDB(t)
 	_, err := authstore.New(raw, raw)
-	require.Error(t, err, "auth schema version check must fail after v3 DDL is staged")
-	require.NoError(t, compareSSOUpgradeSnapshots(baselineSnapshot, interrupted.snapshot(t),
-		h.prior.Revision, h.prior.Revision, nil, nil, nil))
+	require.ErrorContains(t, err, "injected SSO v3 version failure")
+	assertSSOOrder05AuthRolledBack(t, interrupted, baselineSnapshot)
 	h.recordCheckpoint(t, report, "auth-interrupt-before-commit", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, false,
 		map[string]string{
-			"failure": "SSO schema version constraint", "auth_sso_schema_version": "0",
+			"failure": "SSO schema version constraint", "auth_sso_schema_version": "2",
 			"outer_version": h.prior.Revision, "retry": "pending",
 		})
-	restoreAuthOrder05VersionTable(t, interrupted, 2)
+	removeAuthOrder05VersionFailure(t, interrupted)
 	first, err := authstore.New(raw, raw)
 	require.NoError(t, err)
 	require.NotNil(t, first)
@@ -189,25 +189,84 @@ func (h *ssoUpgradeHarness) runSSOOrder05PostCommitRetries(
 func installAuthOrder05VersionFailure(t *testing.T, target *ssoUpgradeTarget) {
 	t.Helper()
 	raw := target.rawDB(t)
-	_, err := raw.Exec(`DROP TABLE IF EXISTS auth_sso_schema_version`)
+	if target.engine == "sqlite" {
+		_, err := raw.Exec(`CREATE TRIGGER auth_sso_v3_version_failure
+			BEFORE UPDATE ON auth_sso_schema_version
+			WHEN NEW.version = 3
+			BEGIN SELECT RAISE(ABORT, 'injected SSO v3 version failure'); END`)
+		require.NoError(t, err)
+		return
+	}
+	_, err := raw.Exec(`CREATE OR REPLACE FUNCTION auth_sso_v3_version_failure() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.version = 3 THEN RAISE EXCEPTION 'injected SSO v3 version failure'; END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql`)
 	require.NoError(t, err)
-	_, err = raw.Exec(`CREATE TABLE auth_sso_schema_version (
-		id INTEGER PRIMARY KEY CHECK (id = 1),
-		version INTEGER NOT NULL CHECK (version = 2))`)
-	require.NoError(t, err)
-	_, err = raw.Exec(`INSERT INTO auth_sso_schema_version (id, version) VALUES (1, 2)`)
+	_, err = raw.Exec(`CREATE TRIGGER auth_sso_v3_version_failure
+		BEFORE UPDATE ON auth_sso_schema_version
+		FOR EACH ROW EXECUTE FUNCTION auth_sso_v3_version_failure()`)
 	require.NoError(t, err)
 }
 
-func restoreAuthOrder05VersionTable(t *testing.T, target *ssoUpgradeTarget, version int) {
+func removeAuthOrder05VersionFailure(t *testing.T, target *ssoUpgradeTarget) {
 	t.Helper()
 	raw := target.rawDB(t)
-	_, err := raw.Exec(`DROP TABLE IF EXISTS auth_sso_schema_version`)
+	if target.engine == "sqlite" {
+		_, err := raw.Exec(`DROP TRIGGER auth_sso_v3_version_failure`)
+		require.NoError(t, err)
+		return
+	}
+	_, err := raw.Exec(`DROP TRIGGER auth_sso_v3_version_failure ON auth_sso_schema_version`)
 	require.NoError(t, err)
-	_, err = raw.Exec(`CREATE TABLE auth_sso_schema_version (
-		id INTEGER PRIMARY KEY CHECK (id = 1),
-		version INTEGER NOT NULL)`)
+	_, err = raw.Exec(`DROP FUNCTION auth_sso_v3_version_failure()`)
 	require.NoError(t, err)
-	_, err = raw.Exec(raw.Rebind(`INSERT INTO auth_sso_schema_version (id, version) VALUES (1, ?)`), version)
-	require.NoError(t, err)
+}
+
+func assertSSOOrder05AuthRolledBack(t *testing.T, target *ssoUpgradeTarget, baseline *ssoSnapshot) {
+	t.Helper()
+	current := target.snapshot(t)
+	require.NoError(t, compareSSOOrder05RollbackTables(baseline, current))
+	require.NoError(t, validateSSOOrder04Marker(current, "auth_sso_schema_version", 2))
+	require.NoError(t, validateSSOOrder04Marker(current, "sso_unit_grant_schema_version", 2))
+	require.NotContains(t, current.Tables["auth_sso_binding_revisions"].Columns, "coverage_sha256")
+	require.Equal(t, baseline.Files, current.Files)
+	var version int
+	raw := target.rawDB(t)
+	require.NoError(t, raw.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`))
+	require.Equal(t, 2, version)
+	if target.engine == "sqlite" {
+		var count int
+		require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM pragma_table_info('auth_sso_binding_revisions')
+			WHERE name = 'coverage_sha256'`))
+		require.Zero(t, count)
+	} else {
+		var count int
+		require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM information_schema.columns
+			WHERE table_name = 'auth_sso_binding_revisions' AND column_name = 'coverage_sha256'`))
+		require.Zero(t, count)
+	}
+}
+
+func compareSSOOrder05RollbackTables(baseline, current *ssoSnapshot) error {
+	for name, original := range baseline.Tables {
+		if name == "auth_sso_schema_version" {
+			continue
+		}
+		actual, ok := current.Tables[name]
+		if !ok {
+			return fmt.Errorf("v3 pre-commit rollback removed table %s", name)
+		}
+		if err := compareSSOTableWithAdditions(name, original, actual, nil); err != nil {
+			return fmt.Errorf("v3 pre-commit rollback changed %s: %w", name, err)
+		}
+		if err := compareSSOIndexSet(name, original.Indexes, actual.Indexes, nil); err != nil {
+			return fmt.Errorf("v3 pre-commit rollback changed indexes on %s: %w", name, err)
+		}
+		if err := compareSSOForeignKeySet(name, original.ForeignKeys, actual.ForeignKeys, nil); err != nil {
+			return fmt.Errorf("v3 pre-commit rollback changed foreign keys on %s: %w", name, err)
+		}
+	}
+	return nil
 }

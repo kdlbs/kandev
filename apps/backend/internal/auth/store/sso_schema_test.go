@@ -266,3 +266,57 @@ func TestSSOSchemaV3AddsEmptyCoverageWithoutBackfill(t *testing.T) {
 		t.Fatalf("migrated coverage = %q err=%v, want empty default without backfill", coverage, err)
 	}
 }
+
+func TestSSOSchemaV3RollbackKeepsVersionTwoAfterDDL(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.db.Exec(`DROP TABLE auth_sso_binding_revisions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE TABLE auth_sso_binding_revisions (
+		binding_id TEXT NOT NULL REFERENCES auth_sso_bindings(id) ON DELETE CASCADE,
+		revision BIGINT NOT NULL CHECK (revision > 0),
+		config_sha256 TEXT NOT NULL,
+		approved_digest TEXT NOT NULL,
+		slot_revision TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL,
+		PRIMARY KEY (binding_id, revision))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE UNIQUE INDEX idx_auth_sso_binding_revisions_pair
+		ON auth_sso_binding_revisions(binding_id, revision)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE auth_sso_schema_version SET version = 2 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE TRIGGER auth_sso_v3_version_failure
+		BEFORE UPDATE ON auth_sso_schema_version
+		WHEN NEW.version = 3
+		BEGIN SELECT RAISE(ABORT, 'injected SSO v3 version failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err == nil {
+		t.Fatal("v3 migration succeeded despite injected post-DDL failure")
+	}
+	var version, coverageColumns int
+	if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil || version != 2 {
+		t.Fatalf("schema version after rollback = %d err=%v, want 2", version, err)
+	}
+	if err := s.db.Get(&coverageColumns, `SELECT COUNT(*) FROM pragma_table_info('auth_sso_binding_revisions')
+		WHERE name = 'coverage_sha256'`); err != nil || coverageColumns != 0 {
+		t.Fatalf("coverage column count after rollback = %d err=%v, want 0", coverageColumns, err)
+	}
+	if _, err := s.db.Exec(`DROP TRIGGER auth_sso_v3_version_failure`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err != nil {
+		t.Fatalf("retry v3 migration: %v", err)
+	}
+	if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil || version != 3 {
+		t.Fatalf("schema version after retry = %d err=%v, want 3", version, err)
+	}
+	if err := s.db.Get(&coverageColumns, `SELECT COUNT(*) FROM pragma_table_info('auth_sso_binding_revisions')
+		WHERE name = 'coverage_sha256'`); err != nil || coverageColumns != 1 {
+		t.Fatalf("coverage column count after retry = %d err=%v, want 1", coverageColumns, err)
+	}
+}
