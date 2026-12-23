@@ -23,6 +23,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Skeleton } from "@kandev/ui/skeleton";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { mergeSubsetOrder } from "@/lib/kanban/workflow-selection";
 import { useWorkflowBoardDemand } from "@/hooks/domains/kanban/use-workflow-board-demand";
@@ -126,6 +127,8 @@ type WorkflowItemProps = {
   matchesPluginTaskFilters?: (taskId: string) => boolean;
   ViewComponent: ComponentType<ViewContentProps>;
   hideHeader: boolean;
+  /** With two or more selected lanes, an unloaded lane shows a skeleton body. */
+  loadingSkeleton?: boolean;
   isSortable: boolean;
   isCollapsed: boolean;
   toggleCollapse: (workflowId: string) => void;
@@ -205,6 +208,7 @@ const WorkflowItemContent = memo(function WorkflowItemContent({
   matchesPluginTaskFilters,
   ViewComponent,
   hideHeader,
+  loadingSkeleton,
   isCollapsed,
   onToggleCollapse,
   dragHandleProps,
@@ -236,19 +240,24 @@ const WorkflowItemContent = memo(function WorkflowItemContent({
     () => moveTargetSteps.filter((step) => !autoHiddenSet.has(step.id)),
     [moveTargetSteps, autoHiddenSet],
   );
-  const content =
-    snapshot || viewProps.mobileWorkflowNavigation ? (
-      <ViewComponent
-        workflowId={wf.id}
-        steps={steps}
-        moveTargetSteps={moveTargetSteps}
-        tasks={tasks}
-        fillHeight={fillHeight}
-        {...viewProps}
-      />
-    ) : (
-      <div className="min-h-56" />
-    );
+  const showView = Boolean(snapshot) || Boolean(viewProps.mobileWorkflowNavigation);
+  const placeholder = loadingSkeleton ? (
+    <Skeleton className="min-h-56 w-full" data-testid={`swimlane-loading-${wf.id}`} />
+  ) : (
+    <div className="min-h-56" />
+  );
+  const content = showView ? (
+    <ViewComponent
+      workflowId={wf.id}
+      steps={steps}
+      moveTargetSteps={moveTargetSteps}
+      tasks={tasks}
+      fillHeight={fillHeight}
+      {...viewProps}
+    />
+  ) : (
+    placeholder
+  );
 
   if (hideHeader) {
     return <div className={fillHeight ? "h-full min-h-0" : undefined}>{content}</div>;
@@ -410,6 +419,7 @@ function WorkflowItems({
         matchesPluginTaskFilters={matchesPluginTaskFilters}
         ViewComponent={ViewComponent}
         hideHeader={hideHeaders}
+        loadingSkeleton={containerProps.workflowFilterIds.length >= 2}
         fillHeight={fillHeight && !collapsed}
         compactHeight={compactHeight}
         isSortable={canSortWorkflows && !isMobileKanban}

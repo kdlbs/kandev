@@ -255,6 +255,26 @@ function useSwimlaneDisplayPrefs() {
   return { hiddenWorkflowStepIds, workflowIdsWithAutoHideEmptySteps, priorityFilterTokens };
 }
 
+function useRepoFilter(
+  repositoriesByWorkspace: Record<string, Repository[]>,
+  selectedRepositoryIds: string[],
+  activeWorkspaceId: string | null,
+) {
+  const repositories = useMemo(
+    () => Object.values(repositoriesByWorkspace).flat() as Repository[],
+    [repositoriesByWorkspace],
+  );
+  const loaded = useAppStore((state) =>
+    activeWorkspaceId
+      ? (state.repositories.loadedByWorkspaceId[activeWorkspaceId] ?? false)
+      : false,
+  );
+  return useMemo(
+    () => mapSelectedRepositoryIds(repositories, selectedRepositoryIds, loaded),
+    [repositories, selectedRepositoryIds, loaded],
+  );
+}
+
 export function useSwimlaneRenderData(
   workflowFilterIds: readonly string[],
   selectedRepositoryIds: string[],
@@ -271,13 +291,10 @@ export function useSwimlaneRenderData(
   const { hiddenWorkflowStepIds, workflowIdsWithAutoHideEmptySteps, priorityFilterTokens } =
     useSwimlaneDisplayPrefs();
 
-  const repositories = useMemo(
-    () => Object.values(repositoriesByWorkspace).flat() as Repository[],
-    [repositoriesByWorkspace],
-  );
-  const repoFilter = useMemo(
-    () => mapSelectedRepositoryIds(repositories, selectedRepositoryIds),
-    [repositories, selectedRepositoryIds],
+  const repoFilter = useRepoFilter(
+    repositoriesByWorkspace,
+    selectedRepositoryIds,
+    activeWorkspaceId,
   );
   const workspaceWorkflows = useWorkspaceWorkflows(workflows, activeWorkspaceId);
   const boardCandidates = useBoardCandidates({

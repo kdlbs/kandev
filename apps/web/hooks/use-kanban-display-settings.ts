@@ -5,6 +5,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
 import { useTaskListingView } from "@/hooks/use-task-listing-view";
 import type { TaskListingView } from "@/lib/task-listing/view-preference";
+import { appWrittenWorkflowUrlState } from "@/lib/kanban/workflow-selection-url";
 import { listingHistoryHref } from "@/lib/task-listing/view-navigation";
 import type { WorkflowsState } from "@/lib/state/slices";
 import { toggleId } from "@/lib/kanban/workflow-selection";
@@ -67,7 +68,7 @@ function useViewModeChange() {
  */
 function replaceTaskOverviewHistory(workspaceId?: string, workflowId?: string) {
   const href = listingHistoryHref(window.location.pathname, { workspaceId, workflowId });
-  window.history.pushState({}, "", href);
+  window.history.pushState(appWrittenWorkflowUrlState(), "", href);
 }
 
 type WorkspaceWorkflowHandlersInput = {
