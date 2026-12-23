@@ -86,7 +86,7 @@ var errInjectedRouteActivation = errors.New("injected route activation failure")
 // completes "starting" -> "active", so a test can observe how a caller reacts
 // when the durable activation cannot be written.
 type failingRouteActivationRepo struct {
-	*sqliterepo.Repository
+	Repository     *sqliterepo.Repository
 	failActivation bool
 }
 
@@ -117,7 +117,7 @@ func TestActivateResumedDynamicRouteReportsFailedActivation(t *testing.T) {
 	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
 	persistence := &failingRouteActivationRepo{Repository: repo}
-	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(persistence))
+	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(newRepoDouble(persistence)))
 	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, true))
 	decision := seedClaimedDynamicRoute(t, ctx, repo, engine, sessionID, executionID)
 	session, err := repo.GetTaskSession(ctx, sessionID)
@@ -288,7 +288,7 @@ func TestResumeAdmissionCompletesRecoverableStartingRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	persistence := &failingRouteActivationRepo{Repository: repo}
-	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(persistence))
+	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(newRepoDouble(persistence)))
 	agentMgr := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunningFn: func(context.Context, string) bool { return true }}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, true))

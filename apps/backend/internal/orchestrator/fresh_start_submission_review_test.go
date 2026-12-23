@@ -13,7 +13,7 @@ import (
 )
 
 type initialSubmissionPersistConflictRepo struct {
-	*sqliterepo.Repository
+	Repository    *sqliterepo.Repository
 	getSessionErr error
 }
 
@@ -152,7 +152,7 @@ func TestPersistLegacyInitialSubmissionReturnsConcurrentWinner(t *testing.T) {
 			conflictRepo := &initialSubmissionPersistConflictRepo{
 				Repository: repo, getSessionErr: test.readErr,
 			}
-			svc := &Service{repo: conflictRepo, logger: testLogger()}
+			svc := &Service{repo: newRepoDouble(conflictRepo), logger: testLogger()}
 			got, err := svc.persistLegacyInitialSubmission(ctx, sessionID, source)
 			if test.wantPending {
 				require.NoError(t, err)

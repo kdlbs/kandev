@@ -407,10 +407,10 @@ func TestFreshStartWorkflowContext(t *testing.T) {
 			workflowPrompt: workflowConstraint,
 			stepPrompt:     stepPrefix + " {{task_prompt}}",
 		})
-		fixture.svc.repo = &freshStartWorkflowProviderReadErrorRepo{
+		fixture.svc.repo = newRepoDouble(&freshStartWorkflowProviderReadErrorRepo{
 			Repository: fixture.repo,
 			err:        errors.New("provider identity unavailable"),
-		}
+		})
 
 		observation := fixture.recover(t, "fresh_start")
 
@@ -474,7 +474,7 @@ func TestFreshStartWorkflowContext(t *testing.T) {
 				entered:    make(chan struct{}),
 				release:    make(chan struct{}),
 			}
-			fixture.svc.repo = barrier
+			fixture.svc.repo = newRepoDouble(barrier)
 
 			done := make(chan error, 1)
 			go func() {

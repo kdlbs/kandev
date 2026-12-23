@@ -256,7 +256,7 @@ func TestStartTask_CurrentStepPromptRetainsDirectPromptWhenStoredStepLookupFails
 	failingRepo := &currentStepPromptLookupFailureRepository{
 		Repository: repo, failOnRead: currentStepRead, err: lookupErr,
 	}
-	service.repo = failingRepo
+	service.repo = newRepoDouble(failingRepo)
 
 	_, err := service.startTask(ctx, "task1", "caller-profile", "", "", "", currentTaskPromptTestInput, "", false, false, nil, startTaskOptions{})
 
@@ -402,7 +402,7 @@ func currentStepPromptTestStep(id, prompt, profileID string, configure bool, pla
 }
 
 type currentStepPromptLookupFailureRepository struct {
-	*sqliterepo.Repository
+	Repository   *sqliterepo.Repository
 	taskReads    int
 	failOnRead   int
 	failedAtRead int

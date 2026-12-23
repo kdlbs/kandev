@@ -354,54 +354,85 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn(".github/actions/cache-go/**", detect)
         self.assertIn(".github/scripts/go-cache-identity.*", detect)
 
-    def test_windows_vet_checks_all_packages_in_bounded_batches(self) -> None:
+    def test_windows_vet_checks_the_whole_module_in_one_invocation(self) -> None:
         step = step_block(self.workflow, "Vet")
         self.assertIn("if: matrix.suite == 'compile'", step)
         self.assertIn("shell: bash", step)
         self.assertIn("GOTMPDIR: ${{ runner.temp }}", step)
+        self.assertIn('GOGC: "50"', step)
+        self.assertIn("ci-windows-vet-sample.ps1", step)
+        self.assertIn("ci-go-action-timings.py", step)
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
-        packages = [f"example.org/pkg{i:02}" for i in range(53)]
+        packages = "".join(f"example.org/pkg{i:02}\r\n" for i in range(53))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            fake_go = root / "go"
-            fake_go.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
-                "args = sys.argv[1:]\n"
-                "if args == ['list', './...']:\n"
-                "    if os.environ['VET_MODE'] == 'list-error':\n"
-                "        sys.exit(7)\n"
-                "    sys.stdout.write(os.environ['VET_PACKAGES'])\n"
-                "else:\n"
-                "    print(json.dumps(args))\n"
-                "    if os.environ['VET_MODE'] == 'vet-error':\n"
-                "        sys.exit(9)\n"
+            fakes = {
+                "go": (
+                    "#!/usr/bin/env python3\n"
+                    "import json, os, sys\n"
+                    "args = sys.argv[1:]\n"
+                    "if args == ['list', './...']:\n"
+                    "    if os.environ['VET_MODE'] == 'list-error':\n"
+                    "        sys.exit(7)\n"
+                    "    sys.stdout.write(os.environ['VET_PACKAGES'])\n"
+                    "else:\n"
+                    "    print(json.dumps(args))\n"
+                    "    sys.exit(int(os.environ['VET_STATUS']))\n"
+                ),
+                # A healthy sampler runs until the step stops it.
+                "pwsh": (
+                    "#!/usr/bin/env bash\n"
+                    '[[ "$DIAGNOSTICS_STATUS" == 0 ]] || exit "$DIAGNOSTICS_STATUS"\n'
+                    "exec sleep 60\n"
+                ),
+                "python": '#!/usr/bin/env bash\nexit "$DIAGNOSTICS_STATUS"\n',
+            }
+            for name, body in fakes.items():
+                (root / name).write_text(body)
+                (root / name).chmod(0o755)
+            cases = (
+                ("success", 0, 0, 0),
+                ("success", 0, 3, 0),
+                ("vet-error", 9, 0, 9),
+                ("vet-error", 9, 3, 9),
+                ("list-error", 0, 0, 7),
+                ("empty", 0, 0, 1),
             )
-            fake_go.chmod(0o755)
-            for mode, expected in (("normal", 0), ("empty", 1), ("list-error", 7), ("vet-error", 9)):
-                with self.subTest(mode=mode):
+            for mode, vet_status, diagnostics_status, expected in cases:
+                with self.subTest(mode=mode, diagnostics_status=diagnostics_status):
                     result = subprocess.run(
                         ["bash", "-c", script],
                         env={
                             **os.environ,
                             "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "GITHUB_WORKSPACE": str(REPO_ROOT),
+                            "RUNNER_TEMP": str(root),
                             "VET_MODE": mode,
-                            "VET_PACKAGES": "" if mode == "empty" else "\r\n".join(packages) + "\r\n",
+                            "VET_STATUS": str(vet_status),
+                            "VET_PACKAGES": "" if mode == "empty" else packages,
+                            "DIAGNOSTICS_STATUS": str(diagnostics_status),
                         },
                         capture_output=True, text=True, timeout=10,
                     )
                     self.assertEqual(expected, result.returncode, result.stderr)
-                    output = result.stdout.splitlines()
-                    if mode == "empty":
-                        self.assertIn("No Go packages found", result.stdout)
+                    calls = [
+                        json.loads(line)
+                        for line in result.stdout.splitlines()
+                        if line.startswith("[")
+                    ]
+                    if mode in ("empty", "list-error"):
+                        self.assertEqual([], calls)
                         continue
-                    batches = [json.loads(line) for line in output]
-                    expected_batches = [packages[i:i+24] for i in range(0, len(packages), 24)]
-                    if mode == "list-error":
-                        expected_batches = []
-                    if mode == "vet-error":
-                        expected_batches = expected_batches[:1]
-                    self.assertEqual([["vet", "-p=2", *batch] for batch in expected_batches], batches)
+                    self.assertEqual(
+                        [[
+                            "vet",
+                            "-p=2",
+                            "-gcflags=github.com/kandev/kandev/...=-N -l -dwarf=false",
+                            f"-debug-actiongraph={root}/vet-actions.json",
+                            "./...",
+                        ]],
+                        calls,
+                    )
 
     def test_windows_build_cache_refreshes_by_suite_without_cohort_duplication(self) -> None:
         discover = step_block(self.workflow, "Resolve Windows Go build cache")

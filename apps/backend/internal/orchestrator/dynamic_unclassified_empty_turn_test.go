@@ -173,7 +173,7 @@ func TestEmptyTurnCompletionPreconditions(t *testing.T) {
 		"candidate policy absent": {data: endTurnData(), prepare: func(f unclassifiedWorkflowFenceFixture) {
 			f.svc.SetProfileExecutionResolver(newWorkflowDynamicProfileResolverWithCandidates(t, f.profile.ID,
 				[]workflowDynamicCandidate{{executionProfileID: "candidate-a", enabled: true}, {executionProfileID: "candidate-b", enabled: true}},
-				dynamic.WithPersistence(f.barrier), dynamic.WithStateLoader(f.barrier)))
+				dynamic.WithPersistence(newRepoDouble(f.barrier)), dynamic.WithStateLoader(newRepoDouble(f.barrier))))
 		}},
 		"dynamic routing unavailable": {data: endTurnData(), prepare: func(f unclassifiedWorkflowFenceFixture) {
 			f.resolver.SetEnabled(false)

@@ -104,7 +104,7 @@ func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 		fixture := newRecoveryProjectionFixture(t, "created-prepare-lookup-failure")
 		seedCreatedRemotePreparation(t, fixture, true, nil)
 		service := &Service{
-			repo:   recoveryRunningLookupFailure{Repository: fixture.repo},
+			repo:   newRepoDouble(recoveryRunningLookupFailure{Repository: fixture.repo}),
 			logger: testLogger(),
 		}
 
@@ -172,7 +172,7 @@ func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 		fixture := newRecoveryProjectionFixture(t, "preparing-lookup-failure")
 		prepareProjectionStart(t, fixture, true)
 		service := &Service{
-			repo:   recoveryRunningLookupFailure{Repository: fixture.repo},
+			repo:   newRepoDouble(recoveryRunningLookupFailure{Repository: fixture.repo}),
 			logger: testLogger(),
 		}
 
@@ -269,7 +269,7 @@ func prepareProjectionStart(t *testing.T, fixture *recoveryProjectionFixture, re
 }
 
 type recoveryRunningLookupFailure struct {
-	*tasksqlite.Repository
+	Repository *tasksqlite.Repository
 }
 
 func (recoveryRunningLookupFailure) GetExecutorRunningBySessionID(

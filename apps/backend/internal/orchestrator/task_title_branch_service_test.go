@@ -27,8 +27,8 @@ type titleBranchRuntimeCall struct {
 }
 
 type failingTitleBranchSnapshotStore struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (s *failingTitleBranchSnapshotStore) UpdateTaskSessionWorktreeBranchByWorktree(context.Context, string, string, string) error {
@@ -365,7 +365,7 @@ func TestRenameGeneratedBranchesForTaskTitleReportsSnapshotFailure(t *testing.T)
 		err:        errors.New("branch snapshot persistence failed"),
 	}
 	service := &Service{
-		repo:               store,
+		repo:               newRepoDouble(store),
 		titleBranchRuntime: &titleBranchRuntimeStub{},
 	}
 	result := TitleBranchRenameResult{}

@@ -59,13 +59,13 @@ func TestCeilingSweepClearsCreatedPinWhenRouteChangesDuringReplay(t *testing.T) 
 
 	// Commit the successor after the sweep has validated the old route and
 	// before the concrete start reads the session state.
-	svc.repo = &pinnedReplaySessionReader{
+	svc.repo = newRepoDouble(&pinnedReplaySessionReader{
 		Repository: repo,
 		beforeStartRead: func(ctx context.Context) {
 			require.NoError(t, repo.SetTaskMetadataKey(ctx, pinnedReplayTaskID, models.MetaKeyWorkflowSessionRoute, route))
 			require.NoError(t, repo.UpdateTaskSessionState(ctx, pinnedReplaySessionID, models.TaskSessionStateWaitingForInput, ""))
 		},
-	}
+	})
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
 
@@ -123,7 +123,7 @@ func newPinnedReplayFixture(t *testing.T) (*Service, *tasksqlite.Repository) {
 }
 
 type pinnedReplaySessionReader struct {
-	*tasksqlite.Repository
+	Repository      *tasksqlite.Repository
 	beforeStartRead func(context.Context)
 	once            sync.Once
 }

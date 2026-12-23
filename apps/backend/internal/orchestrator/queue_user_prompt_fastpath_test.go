@@ -16,8 +16,8 @@ import (
 )
 
 type fastPathTaskReadRetryRepo struct {
-	*sqliterepo.Repository
-	failNext atomic.Bool
+	Repository *sqliterepo.Repository
+	failNext   atomic.Bool
 }
 
 func newFastPathDispatchService(t *testing.T, repo *sqliterepo.Repository) *Service {
@@ -142,7 +142,7 @@ func TestQueueUserPrompt_T2RetriesTaskAdmissionReadAfterPromotion(t *testing.T) 
 	svc := newFastPathDispatchService(t, repo)
 	retryRepo := &fastPathTaskReadRetryRepo{Repository: repo}
 	retryRepo.failNext.Store(true)
-	svc.repo = retryRepo
+	svc.repo = newRepoDouble(retryRepo)
 
 	if err := svc.QueueUserPrompt(ctx, "t1", "s1", "after-promotion", "", false, nil, map[string]interface{}{}, true); err != nil {
 		t.Fatalf("QueueUserPrompt: %v", err)

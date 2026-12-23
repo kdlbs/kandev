@@ -67,7 +67,7 @@ func TestPrepareWorkflowTurnStartSessionState(t *testing.T) {
 }
 
 type turnStartCASRaceRepository struct {
-	*sqlite.Repository
+	Repository *sqlite.Repository
 }
 
 func (r *turnStartCASRaceRepository) UpdateTaskSessionStateIfCurrent(
@@ -77,7 +77,7 @@ func (r *turnStartCASRaceRepository) UpdateTaskSessionStateIfCurrent(
 	errorMessage string,
 ) (bool, time.Time, error) {
 	if expected == models.TaskSessionStateCreated && next == models.TaskSessionStateWaitingForInput {
-		if err := r.UpdateTaskSessionState(ctx, sessionID, models.TaskSessionStateStarting, "resume claimed startup"); err != nil {
+		if err := r.Repository.UpdateTaskSessionState(ctx, sessionID, models.TaskSessionStateStarting, "resume claimed startup"); err != nil {
 			return false, time.Time{}, err
 		}
 	}
@@ -95,7 +95,7 @@ func TestPrepareWorkflowTurnStartSessionStatePreservesLostWrite(t *testing.T) {
 	taskRepo := newMockTaskRepo()
 	seedMockTaskState(taskRepo, "turn-start-task", v1.TaskStateInProgress)
 	svc := createTestService(repo, newMockStepGetter(), taskRepo)
-	svc.repo = &turnStartCASRaceRepository{Repository: repo}
+	svc.repo = newRepoDouble(&turnStartCASRaceRepository{Repository: repo})
 
 	if err := svc.prepareWorkflowTurnStartSessionState(ctx, "turn-start-task", "turn-start-session"); err != nil {
 		t.Fatalf("prepare turn-start state after losing conditional write: %v", err)
@@ -119,8 +119,8 @@ func TestPrepareWorkflowTurnStartSessionStatePreservesLostWrite(t *testing.T) {
 }
 
 type turnStartReadFailureRepository struct {
-	*sqlite.Repository
-	err error
+	Repository *sqlite.Repository
+	err        error
 }
 
 func (r *turnStartReadFailureRepository) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
@@ -151,7 +151,7 @@ func TestPrepareWorkflowTurnStartSessionStateRejectsForeignOrUnreadableRecipient
 		repo := setupTestRepo(t)
 		seedSession(t, repo, "turn-start-task", "turn-start-session", "step1")
 		svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-		svc.repo = &turnStartReadFailureRepository{Repository: repo, err: errors.New("session read failed")}
+		svc.repo = newRepoDouble(&turnStartReadFailureRepository{Repository: repo, err: errors.New("session read failed")})
 
 		if err := svc.prepareWorkflowTurnStartSessionState(ctx, "turn-start-task", "turn-start-session"); err == nil {
 			t.Fatal("prepare turn-start state succeeded after a session read failure")

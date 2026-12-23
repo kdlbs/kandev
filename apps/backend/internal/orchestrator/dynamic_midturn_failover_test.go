@@ -94,9 +94,9 @@ func (s *midTurnProfileStore) GetDynamicAgentProfile(
 // a later action_required write rewrites the durable row, so the test reads
 // the handoff package from the write itself.
 type recordingContinuations struct {
-	*sqliterepo.Repository
-	mu      sync.Mutex
-	records []dynamicruntime.ContinuationRecord
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	records    []dynamicruntime.ContinuationRecord
 }
 
 func (r *recordingContinuations) SaveRouteContinuation(ctx context.Context, record dynamicruntime.ContinuationRecord) error {
@@ -153,7 +153,7 @@ func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture 
 	taskRepo.tasks[f.taskID] = &v1.Task{ID: f.taskID, State: v1.TaskStateInProgress, Description: midTurnTaskDescription}
 	f.svc = createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
 	f.saved = &recordingContinuations{Repository: repo}
-	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(f.saved))
+	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(newRepoDouble(f.saved)))
 	f.svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(f.profile, f.engine, true))
 	f.svc.SetRouteActionHandler(f.handleRouteAction)
 	f.claimActiveGeneration("", 0, "execution-"+name+"-1")

@@ -500,9 +500,9 @@ func (g *runtimeConfigWriteGate) releaseAll() {
 }
 
 type orderedRuntimeConfigRepo struct {
-	*sqliterepo.Repository
-	role string
-	gate *runtimeConfigWriteGate
+	Repository *sqliterepo.Repository
+	role       string
+	gate       *runtimeConfigWriteGate
 }
 
 func (r *orderedRuntimeConfigRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
@@ -575,11 +575,11 @@ func TestWorkflowAndChatRuntimeWritesOverlapInBothCommitOrders(t *testing.T) {
 				start: make(chan struct{}), firstDone: make(chan struct{}),
 			}
 			workflowSvc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
-			workflowSvc.repo = &orderedRuntimeConfigRepo{Repository: repo, role: "workflow", gate: gate}
+			workflowSvc.repo = newRepoDouble(&orderedRuntimeConfigRepo{Repository: repo, role: "workflow", gate: gate})
 			messages := &mockMessageCreator{}
 			workflowSvc.messageCreator = messages
 			chatSvc := taskservice.NewService(
-				taskservice.Repos{Sessions: &orderedRuntimeConfigRepo{Repository: repo, role: "chat", gate: gate}},
+				taskservice.Repos{Sessions: newRepoDouble(&orderedRuntimeConfigRepo{Repository: repo, role: "chat", gate: gate})},
 				nil, testLogger(), taskservice.RepositoryDiscoveryConfig{},
 			)
 			var wg sync.WaitGroup

@@ -639,8 +639,8 @@ func (m *continuationAdmissionAgentManager) CleanupStaleExecutionBySessionIDIfCu
 }
 
 type continuationGenerationCASFailureRepository struct {
-	*sqliterepo.Repository
-	commitErr error
+	Repository *sqliterepo.Repository
+	commitErr  error
 }
 
 func (r *continuationGenerationCASFailureRepository) CommitHarnessSessionGenerationForExecution(
@@ -746,8 +746,8 @@ func TestRecoverSession_ContextContinuationCommitsBeforePromptAdmission(t *testi
 		return &executor.PromptResult{}, nil
 	}
 	svc := createTestServiceWithAgent(baseRepo, newMockStepGetter(), newMockTaskRepo(), manager)
-	svc.repo = repo
-	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+	svc.repo = newRepoDouble(repo)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, newRepoDouble(repo), testLogger(), executor.ExecutorConfig{}))
 
 	_, err = svc.RecoverSession(ctx, taskID, sessionID, sessionRecoveryActionContinueFromHistory)
 	if !errors.Is(err, commitErr) {
