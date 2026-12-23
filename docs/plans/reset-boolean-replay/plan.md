@@ -48,12 +48,20 @@ Apply the same type guard there without changing caller policies.
 | ACP select | Literal on/off | Original token | Mixed catalog |
 | Any | Unknown, duplicate or stale type | No inferred conversion, existing filtering and errors | Negative controls |
 
+Keep catalog filtering separate from type conversion. An incomplete or
+display-only catalog can remove captured model/mode categories but cannot
+remove an omitted ID or authorize boolean conversion. A complete non-display
+catalog, including a settled empty snapshot, can establish that an omitted
+saved ID is no longer available.
+
 ## Tests
 
 For .12 extend TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig
 and TestManager_ResetAgentContext_FallbackReusesCapturedRuntimeConfig in
-manager_interaction_runtime_config_reset_test.go. Retain the failure controls
-in that file and startup regression in session_runtime_layers_test.go.
+manager_interaction_runtime_config_reset_test.go. Cover partial and
+display-only omissions, complete-catalog removal, and type-evidence separation
+in manager_interaction_runtime_config_catalog_reset_test.go. Retain failure
+controls and startup regression in their existing test files.
 
 ## E2E tests
 
@@ -68,8 +76,10 @@ covers the failing boundary without a live Claude account or browser.
 ## Verification results
 
 The focused lifecycle checks passed for reset, restart fallback, typed option
-conversion, stale and ambiguous evidence, startup boolean replay, and
-fail-closed restoration. `gofmt -l` and `git diff --check` passed.
+conversion, model-less current-session catalogs, partial and display-only
+catalog omissions, settled empty and partial snapshots, stale and ambiguous
+evidence, startup boolean replay, and fail-closed restoration. `gofmt -l` and
+`git diff --check` passed.
 
 ## Risks
 

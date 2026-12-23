@@ -147,10 +147,22 @@ covers the provider transition in both directions.
 
 Follow the [context reset decision](../../../decisions/2026-08-18-context-reset-preserves-runtime-configuration.md).
 In `restoreSessionRuntimeConfigWithClient`, filter captured options and resolve
-their types from the same replacement catalog after restoring model and mode.
-Use the active model's report, including newer matching agentctl evidence
-if execution events are still buffered. Never infer type from an old session,
-a previous model, the option name or a provider default.
+their types after restoring model and mode. Keep filtering evidence separate
+from type evidence: a partial or display-only catalog may still filter known
+`model` and `mode` categories, but an omitted ID is removable only when a
+complete non-display catalog, including a settled empty snapshot, proves it
+absent. Use the active model's report,
+including newer matching agentctl evidence if execution events are still
+buffered. Never infer type from an old session, a previous model, the option
+name or a provider default.
+
+When a provider has no model selector, accept explicit config-option evidence
+tagged to the replacement session even when its model ID is empty. That
+session-scoped report takes precedence over cached option state from a prior
+model. A display-only catalog can provide filtering categories but cannot
+authorize type conversion; require matching verified config-option evidence
+for types. Without explicit current-session option evidence, keep conversion
+disabled.
 
 Share the unique ID lookup and boolean conversion with startup. Convert only
 outgoing values for unambiguous booleans. Keep ordinary validation for other

@@ -199,11 +199,16 @@ func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string
 	return requested
 }
 
+type runtimeConfigRestoreCatalog struct {
+	filter       *CachedModelState
+	typeEvidence *CachedModelState
+}
+
 func restoreSessionRuntimeConfigCatalog(
 	execution *AgentExecution,
 	client *agentctl.Client,
 	sessionID, expectedModel string,
-) *CachedModelState {
+) runtimeConfigRestoreCatalog {
 	var state *CachedModelState
 	if execution != nil {
 		state = execution.GetModelState()
@@ -219,39 +224,45 @@ func restoreSessionRuntimeConfigCatalogFromEvidence(
 	state *CachedModelState,
 	latest, verified *streams.SessionModelState,
 	sessionID, expectedModel string,
-) *CachedModelState {
+) runtimeConfigRestoreCatalog {
 	effectiveModel := expectedModel
 	if effectiveModel == "" {
 		effectiveModel = runtimeConfigRestoreModel(state, latest, sessionID)
 	}
-	if effectiveModel == "" {
-		return nil
-	}
 	if latest != nil && latest.SessionID == sessionID {
 		if latest.CurrentModelID != effectiveModel {
-			return nil
+			return runtimeConfigRestoreCatalog{}
 		}
 		if latest.ConfigOptionsDisplayOnly {
+			catalog := runtimeConfigRestoreCatalog{filter: cachedModelStateFromStream(latest)}
 			if verified == nil || verified.SessionID != sessionID ||
 				verified.CurrentModelID != effectiveModel || !verified.HasConfigOptionEvidence() ||
 				verified.SessionSettingsGeneration > latest.SessionSettingsGeneration {
-				return nil
+				return catalog
 			}
-			return startupCatalogFromReport(verified)
+			catalog.typeEvidence = startupCatalogFromReport(verified)
+			return catalog
 		}
 		if latest.HasConfigOptionEvidence() {
-			return startupCatalogFromReport(latest)
+			catalog := startupCatalogFromReport(latest)
+			return runtimeConfigRestoreCatalog{filter: catalog, typeEvidence: catalog}
+		}
+		if effectiveModel == "" {
+			return runtimeConfigRestoreCatalog{}
 		}
 		if state == nil || state.CurrentModelID != effectiveModel ||
 			state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
-			return nil
+			return runtimeConfigRestoreCatalog{}
 		}
-		return state
+		return runtimeConfigRestoreCatalog{filter: state, typeEvidence: state}
+	}
+	if effectiveModel == "" {
+		return runtimeConfigRestoreCatalog{}
 	}
 	if state != nil && state.CurrentModelID == effectiveModel {
-		return state
+		return runtimeConfigRestoreCatalog{filter: state, typeEvidence: state}
 	}
-	return nil
+	return runtimeConfigRestoreCatalog{}
 }
 
 func runtimeConfigRestoreModel(
@@ -259,7 +270,7 @@ func runtimeConfigRestoreModel(
 	latest *streams.SessionModelState,
 	sessionID string,
 ) string {
-	if latest != nil && latest.SessionID == sessionID && latest.CurrentModelID != "" {
+	if latest != nil && latest.SessionID == sessionID {
 		return latest.CurrentModelID
 	}
 	if state != nil {

@@ -256,18 +256,24 @@ func TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence(t 
 		ConfigOptions:  []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
 	}
 	tests := []struct {
-		name     string
-		state    *CachedModelState
-		latest   *streams.SessionModelState
-		verified *streams.SessionModelState
-		want     *streams.ConfigOption
+		name                string
+		state               *CachedModelState
+		latest              *streams.SessionModelState
+		verified            *streams.SessionModelState
+		wantFilter          []streams.ConfigOption
+		wantTypeEvidence    []streams.ConfigOption
+		wantFilterPresent   bool
+		wantEvidencePresent bool
 	}{
 		{
-			name:     "newer matching evidence wins over buffered execution state",
-			state:    state,
-			latest:   current,
-			verified: current,
-			want:     &streams.ConfigOption{ID: "ultracode", Type: "boolean"},
+			name:                "newer matching evidence wins over buffered execution state",
+			state:               state,
+			latest:              current,
+			verified:            current,
+			wantFilter:          current.ConfigOptions,
+			wantTypeEvidence:    current.ConfigOptions,
+			wantFilterPresent:   true,
+			wantEvidencePresent: true,
 		},
 		{
 			name:   "stale session evidence is ignored",
@@ -292,7 +298,21 @@ func TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence(t 
 			latest: &streams.SessionModelState{
 				SessionID: "new-session", CurrentModelID: "model-b", ConfigOptionsDisplayOnly: true,
 			},
-			verified: stale,
+			verified:          stale,
+			wantFilterPresent: true,
+		},
+		{
+			name: "display-only evidence uses a matching verified report for types",
+			latest: &streams.SessionModelState{
+				SessionID: "new-session", CurrentModelID: "model-b", SessionSettingsGeneration: 4,
+				ConfigOptionsDisplayOnly: true,
+				ConfigOptions:            []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
+			},
+			verified:            current,
+			wantFilter:          []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
+			wantTypeEvidence:    current.ConfigOptions,
+			wantFilterPresent:   true,
+			wantEvidencePresent: true,
 		},
 	}
 
@@ -301,14 +321,37 @@ func TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence(t 
 			catalog := restoreSessionRuntimeConfigCatalogFromEvidence(
 				test.state, test.latest, test.verified, "new-session", "model-b",
 			)
-			if test.want == nil {
-				require.Nil(t, catalog)
-				return
+			require.Equal(t, test.wantFilterPresent, catalog.filter != nil)
+			require.Equal(t, test.wantEvidencePresent, catalog.typeEvidence != nil)
+			if catalog.filter != nil {
+				require.Equal(t, test.wantFilter, catalog.filter.ConfigOptions)
 			}
-			require.NotNil(t, catalog)
-			require.Equal(t, []streams.ConfigOption{*test.want}, catalog.ConfigOptions)
+			if catalog.typeEvidence != nil {
+				require.Equal(t, test.wantTypeEvidence, catalog.typeEvidence.ConfigOptions)
+			}
 		})
 	}
+
+	t.Run("current session catalog without model selector", func(t *testing.T) {
+		catalog := restoreSessionRuntimeConfigCatalogFromEvidence(
+			&CachedModelState{
+				CurrentModelID: "previous-model",
+				ConfigOptions:  []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
+			},
+			&streams.SessionModelState{
+				SessionID:             "new-session",
+				ConfigOptionsComplete: true,
+				ConfigOptions:         []streams.ConfigOption{{ID: "ultracode", Type: "boolean"}},
+			},
+			nil,
+			"new-session",
+			"",
+		)
+		require.NotNil(t, catalog.filter)
+		require.Equal(t, []streams.ConfigOption{{ID: "ultracode", Type: "boolean"}}, catalog.filter.ConfigOptions)
+		require.NotNil(t, catalog.typeEvidence)
+		require.Equal(t, []streams.ConfigOption{{ID: "ultracode", Type: "boolean"}}, catalog.typeEvidence.ConfigOptions)
+	})
 }
 
 func TestApplySessionModeAfterResetDoesNotCacheUnconfirmedRequest(t *testing.T) {

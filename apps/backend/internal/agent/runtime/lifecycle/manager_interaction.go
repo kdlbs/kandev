@@ -1169,6 +1169,9 @@ func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *C
 		return nil
 	}
 	catalog, catalogKnown := capturedRuntimeConfigOptionCatalog(state)
+	catalogComplete := state != nil && !state.ConfigOptionsDisplayOnly &&
+		(state.ConfigOptionsComplete || state.ConfigOptionsSettled &&
+			len(state.ConfigOptions) == 0 && len(state.VerifiedConfigOptionIDs) == 0)
 	cleaned := make(map[string]string, len(options))
 	for id, value := range options {
 		trimmedID := strings.TrimSpace(id)
@@ -1176,7 +1179,7 @@ func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *C
 		if catalogKnown {
 			var ok bool
 			category, ok = catalog[trimmedID]
-			if !ok {
+			if !ok && catalogComplete {
 				continue
 			}
 		}
@@ -1248,15 +1251,15 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if err := m.applySessionModeAfterResetWithClient(ctx, execution, client, sessionID, config.Mode); err != nil {
 		return fmt.Errorf("restore session runtime mode: %w", err)
 	}
-	modelState := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
-	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, modelState)
+	catalog := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
+	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, catalog.filter)
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {
 		optionIDs = append(optionIDs, id)
 	}
 	sort.Strings(optionIDs)
 	for _, id := range optionIDs {
-		value := restoreRuntimeConfigOptionValue(modelState, id, options[id])
+		value := restoreRuntimeConfigOptionValue(catalog.typeEvidence, id, options[id])
 		err := client.SetConfigOption(ctx, id, value)
 		if err != nil {
 			return fmt.Errorf("restore session runtime option %q: %w", id, err)
