@@ -283,25 +283,14 @@ func (e *Executor) configureScratchCLI(ctx context.Context, req *LaunchAgentRequ
 		return nil
 	}
 	cli := githubCredentialScope{ScratchCLI: true, TaskID: req.TaskID, SessionID: req.SessionID, Host: host, Protocol: httpsScheme}
-	if (policy.WorkspaceMethod == "gh_cli" || policy.WorkspaceMethod == "pat") && e.gitCredentialIssuer != nil &&
-		validateGitHubCredentialBrokerURL(e.gitCredentialBrokerURL, req.ExecutorType) == nil {
-		session, err := e.repo.GetTaskSession(ctx, req.SessionID)
+	scope, eligible, err := e.scratchCLICredentialScope(ctx, req, policy, host)
+	if err != nil {
+		return err
+	}
+	if eligible {
+		cli.Lease, cli.ReissueCapability, err = e.issueScratchCLILease(ctx, req.SessionID, scope)
 		if err != nil {
-			return fmt.Errorf("load scratch credential session: %w", err)
-		}
-		if session == nil || session.TaskID != req.TaskID {
-			return gitcredentials.ErrScopeDenied
-		}
-		lease, capability, err := e.issueGitCredentialLease(ctx, gitcredentials.Scope{
-			ScratchCLI: true, ProviderID: gitHubProviderID, WorkspaceID: req.WorkspaceID, TaskID: req.TaskID, SessionID: req.SessionID,
-			Host: host, Scheme: httpsScheme, ExecutorID: session.ExecutorID, ActorID: session.ExecutorActorUserID, Generation: policy.Generation,
-		})
-		if err == nil {
-			cli.Lease, cli.ReissueCapability = lease.Token, capability.Token
-		} else if ctx.Err() != nil {
-			return ctx.Err()
-		} else {
-			e.logger.Warn("workspace GitHub CLI unavailable for scratch session", zap.String("session_id", req.SessionID))
+			return err
 		}
 	}
 	if cli.Lease == "" {
@@ -309,6 +298,68 @@ func (e *Executor) configureScratchCLI(ctx context.Context, req *LaunchAgentRequ
 		return nil
 	}
 	return e.configureGitCredentialEnvironment(req, []githubCredentialScope{cli}, nil)
+}
+
+func (e *Executor) scratchCLICredentialScope(
+	ctx context.Context,
+	req *LaunchAgentRequest,
+	policy TaskGitCredentialPolicy,
+	host string,
+) (gitcredentials.Scope, bool, error) {
+	if (policy.WorkspaceMethod != "gh_cli" && policy.WorkspaceMethod != "pat") ||
+		e.gitCredentialIssuer == nil ||
+		validateGitHubCredentialBrokerURL(e.gitCredentialBrokerURL, req.ExecutorType) != nil {
+		return gitcredentials.Scope{}, false, nil
+	}
+	session, err := e.repo.GetTaskSession(ctx, req.SessionID)
+	if err != nil {
+		return gitcredentials.Scope{}, false, fmt.Errorf("load scratch credential session: %w", err)
+	}
+	if session == nil || session.TaskID != req.TaskID {
+		return gitcredentials.Scope{}, false, gitcredentials.ErrScopeDenied
+	}
+	if err := e.persistScratchCLIExecutorAssignment(ctx, session, req.scratchCLIExecutorID); err != nil {
+		return gitcredentials.Scope{}, false, err
+	}
+	return gitcredentials.Scope{
+		ScratchCLI: true, ProviderID: gitHubProviderID, WorkspaceID: req.WorkspaceID, TaskID: req.TaskID, SessionID: req.SessionID,
+		Host: host, Scheme: httpsScheme, ExecutorID: session.ExecutorID, ActorID: session.ExecutorActorUserID, Generation: policy.Generation,
+	}, true, nil
+}
+
+func (e *Executor) issueScratchCLILease(
+	ctx context.Context,
+	sessionID string,
+	scope gitcredentials.Scope,
+) (string, string, error) {
+	lease, capability, err := e.issueGitCredentialLease(ctx, scope)
+	if err == nil {
+		return lease.Token, capability.Token, nil
+	}
+	if ctx.Err() != nil {
+		return "", "", ctx.Err()
+	}
+	e.logger.Warn("workspace GitHub CLI unavailable for scratch session", zap.String("session_id", sessionID))
+	return "", "", nil
+}
+
+func (e *Executor) persistScratchCLIExecutorAssignment(
+	ctx context.Context,
+	session *models.TaskSession,
+	executorID string,
+) error {
+	if executorID == "" || session.ExecutorID == executorID {
+		return nil
+	}
+	if isStopTerminalSessionState(session.State) {
+		return gitcredentials.ErrScopeDenied
+	}
+	expectedState := session.State
+	session.ExecutorID = executorID
+	if err := e.persistSessionFullRowIfCurrentState(ctx, session, expectedState); err != nil {
+		return fmt.Errorf("persist selected executor for scratch GitHub credential: %w", err)
+	}
+	return nil
 }
 
 func (e *Executor) resolveTaskGitCredentialPolicy(ctx context.Context, workspaceID string) (TaskGitCredentialPolicy, error) {

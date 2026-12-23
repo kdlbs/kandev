@@ -2496,6 +2496,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if execCfg.ExecutorID != "" {
 			session.ExecutorID = execCfg.ExecutorID
 		}
+		req.scratchCLIExecutorID = session.ExecutorID
 		req.OfficeAgentProfileID = opts.OfficeAgentProfileID
 		req.TurnID = opts.TurnID
 		req.InitialDeliverySubmissionID = opts.DeliverySubmissionID

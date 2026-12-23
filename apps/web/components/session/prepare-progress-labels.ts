@@ -22,6 +22,7 @@ export function getHeaderLabel(
     (step) => step.status === "running" || step.status === "failed",
   );
   if (stage?.kind?.startsWith("repository_") && status === "failed") {
+    if (stage.failureCode === "unsupported_filter") return t("task:repositoryOnDemandUnsupported");
     return stage.failureCode === "authentication"
       ? t("task:repositoryAuthFailed")
       : t("task:repositoryTransferFailed");

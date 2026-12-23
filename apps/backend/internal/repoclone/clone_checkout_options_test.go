@@ -48,7 +48,8 @@ func TestSessionPreparationProgressUnsupportedFilter(t *testing.T) {
 			t.Fatalf("unexpected checkout cache after rejection: %v", err)
 		}
 	}
-	if len(terminal) != 1 || !terminal[0].Failed || terminal[0].AuthFailed {
+	if len(terminal) != 1 || !terminal[0].Failed || terminal[0].AuthFailed ||
+		terminal[0].FailureCode != FailureCodeUnsupportedFilter {
 		t.Fatalf("expected one failed transfer, got %+v", terminal)
 	}
 	request.CheckoutOptions = nil

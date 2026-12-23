@@ -358,6 +358,10 @@ type CreateRequest struct {
 	// OnSyncProgress receives progress updates for pre-worktree branch sync.
 	OnSyncProgress SyncProgressCallback
 
+	// OnWorktreeCreationStarted fires after refresh and reuse checks, immediately
+	// before materializing a new worktree.
+	OnWorktreeCreationStarted func()
+
 	// OnWorktreeCreated, when set, is invoked once the worktree directory has
 	// been created and persisted (git worktree add succeeded) but BEFORE the
 	// per-repo setup script runs. The env preparer uses it to complete the

@@ -21,13 +21,51 @@ describe("prepareResultToSessionState", () => {
       steps: [{ kind: "repository_clone", status: "running" }],
     });
   });
+
+  it("restores the current named agent startup step instead of an older result", () => {
+    const result = prepareResultToSessionState("s1", {
+      prepare_attempt: {
+        preparation_id: "new",
+        preparation_started_at: "2026-12-23T12:00:00Z",
+        stage: "upload_agentctl",
+        step_name: "Uploading agent controller",
+        step_index: 3,
+        sequence: 7,
+      },
+      prepare_result: {
+        preparation_id: "old",
+        preparation_started_at: "2026-12-23T11:00:00Z",
+        status: "completed",
+        steps: [{ name: "Old stage", status: "completed" }],
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "preparing",
+      preparationId: "new",
+      steps: [
+        { name: "", status: "pending" },
+        { name: "", status: "pending" },
+        { name: "", status: "pending" },
+        {
+          name: "Uploading agent controller",
+          kind: "upload_agentctl",
+          status: "running",
+          sequence: 7,
+        },
+      ],
+    });
+  });
+
   it("returns null when metadata is missing or has no prepare_result", () => {
     expect(prepareResultToSessionState("s1", null)).toBeNull();
     expect(prepareResultToSessionState("s1", undefined)).toBeNull();
     expect(prepareResultToSessionState("s1", {})).toBeNull();
     expect(prepareResultToSessionState("s1", { other: 1 })).toBeNull();
   });
+});
 
+describe("prepareResultToSessionState result mapping", () => {
   it("maps snake_case prepare_result into camelCase SessionPrepareState", () => {
     const result = prepareResultToSessionState("s1", {
       prepare_result: {

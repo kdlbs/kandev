@@ -745,6 +745,7 @@
   "worktreeCreateStage": "作業ツリーを作成中",
   "repositoryAuthFailed": "Git 認証に失敗しました。リポジトリへのアクセス権を確認して再試行してください。",
   "repositoryTransferFailed": "リポジトリの転送に失敗しました。接続を確認して再試行してください。",
+  "repositoryOnDemandUnsupported": "この Git サーバーはオンデマンドダウンロードに対応していません。このリポジトリのダウンロードモードを標準に設定して、再試行してください。",
   "environmentPreparedOnFreshSandbox": "新しい sandbox で環境準備完了",
   "environmentPreparedWithWarnings": "警告ありで環境準備完了",
   "environmentReset": "環境リセット完了",

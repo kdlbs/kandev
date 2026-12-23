@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deriveStatus } from "./prepare-progress";
 
 describe("prepare progress status", () => {
-  it("does not infer completion from agentctl readiness before an attempt snapshot completes", () => {
+  it("keeps a starting session in preparation while the controller reports ready", () => {
     expect(
       deriveStatus({
         prepareStatus: "preparing",
@@ -11,7 +11,6 @@ describe("prepare progress status", () => {
         hasFailedStep: false,
         hasWarnings: false,
         hasRunningStep: false,
-        hasPreparationAttempt: true,
       }),
     ).toBe("preparing");
   });
@@ -25,7 +24,6 @@ describe("prepare progress status", () => {
         hasFailedStep: false,
         hasWarnings: true,
         hasRunningStep: false,
-        hasPreparationAttempt: true,
       }),
     ).toBe("completed_with_warnings");
   });
@@ -39,7 +37,6 @@ describe("prepare progress status", () => {
         hasFailedStep: true,
         hasWarnings: true,
         hasRunningStep: false,
-        hasPreparationAttempt: true,
       }),
     ).toBe("completed_with_error");
   });
@@ -53,7 +50,6 @@ describe("prepare progress status", () => {
         hasFailedStep: false,
         hasWarnings: true,
         hasRunningStep: false,
-        hasPreparationAttempt: true,
       }),
     ).toBe("failed");
   });

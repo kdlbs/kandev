@@ -774,6 +774,7 @@
   "worktreeCreateStage": "Ćŕēàţĩńĝ ŵōŕķţŕēē",
   "repositoryAuthFailed": "Ĝĩţ àũţĥēńţĩćàţĩōń ƒàĩĺēď. Ćĥēćķ ŕēƥōśĩţōŕŷ àććēśś àńď ŕēţŕŷ.",
   "repositoryTransferFailed": "Ŕēƥōśĩţōŕŷ ţŕàńśƒēŕ ƒàĩĺēď. Ćĥēćķ ţĥē ćōńńēćţĩōń àńď ŕēţŕŷ.",
+  "repositoryOnDemandUnsupported": "Ţĥĩś Ĝĩţ śēŕvēŕ ďōēś ńōţ śũƥƥōŕţ ōń-ďēḿàńď ďōŵńĺōàďś. Śēţ ţĥĩś ŕēƥōśĩţōŕŷ ţō Śţàńďàŕď àńď ŕēţŕŷ.",
   "environmentPreparedOnFreshSandbox": "Ēńvĩŕōńḿēńţ ƥŕēƥàŕēď ōń à ƒŕēśĥ śàńďƀōx",
   "environmentPreparedWithWarnings": "Ēńvĩŕōńḿēńţ ƥŕēƥàŕēď ŵĩţĥ ŵàŕńĩńĝś",
   "environmentReset": "Ēńvĩŕōńḿēńţ ŕēśēţ",

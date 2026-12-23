@@ -170,7 +170,6 @@ type DeriveStatusInput = {
   hasFailedStep: boolean;
   hasWarnings: boolean;
   hasRunningStep: boolean;
-  hasPreparationAttempt?: boolean;
 };
 
 export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
@@ -181,7 +180,6 @@ export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
     hasFailedStep,
     hasWarnings,
     hasRunningStep,
-    hasPreparationAttempt,
   } = input;
   if (prepareStatus === "failed") return "failed";
   if (prepareStatus === "completed") {
@@ -189,19 +187,17 @@ export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
     if (hasWarnings) return "completed_with_warnings";
     return "completed";
   }
-  // A step is still running — stay in preparing regardless of agentctl status.
-  if (hasRunningStep) return "preparing";
-  // prepareStatus === "preparing" from here on.
-  // Agentctl ready implies preparation succeeded — treat as completed even if
-  // the completed event hasn't arrived yet.
-  if (!hasPreparationAttempt && agentctlStatus === "ready" && !hasFailedStep && !hasWarnings) {
+  if (sessionState === "FAILED" || sessionState === "CANCELLED") return "failed";
+  if (sessionState === "COMPLETED") return "completed";
+  const sessionHasStarted =
+    sessionState !== undefined && sessionState !== "CREATED" && sessionState !== "STARTING";
+  if (agentctlStatus === "ready" && sessionHasStarted) {
+    if (hasFailedStep) return "completed_with_error";
+    if (hasWarnings) return "completed_with_warnings";
     return "completed";
   }
-  // If the session reached a terminal state but prepare is still "preparing",
-  // treat it as failed — the completed event may have been lost.
-  const isSessionTerminal =
-    sessionState === "FAILED" || sessionState === "COMPLETED" || sessionState === "CANCELLED";
-  return isSessionTerminal ? "failed" : "preparing";
+  if (hasRunningStep) return "preparing";
+  return "preparing";
 }
 
 function usePrepareStatus(sessionId: string) {
@@ -241,7 +237,6 @@ function usePrepareStatus(sessionId: string) {
     ),
     hasWarnings: prepareState.steps.some((s) => Boolean(s.warning) || isAgentMcpAuthWarning(s)),
     hasRunningStep: prepareState.steps.some((s) => s.status === "running"),
-    hasPreparationAttempt: Boolean(prepareState.preparationId || prepareState.preparationStartedAt),
   });
   return { status, prepareState };
 }
@@ -342,6 +337,22 @@ function useSetupScriptSteps(sessionId: string): PrepareStepInfo[] {
   return messages.filter(isSetupScriptMessage).map((m) => setupScriptMessageToStep(t, m));
 }
 
+function displaySettledPrepareState(
+  prepareState: SessionPrepareState,
+  status: EffectiveStatus,
+): SessionPrepareState {
+  if (status === "preparing") return prepareState;
+  const steps = prepareState.steps.filter((step) => step.status !== "running");
+  return steps.length === prepareState.steps.length ? prepareState : { ...prepareState, steps };
+}
+
+function hasActiveCheckout(prepareState: SessionPrepareState, status: EffectiveStatus): boolean {
+  return (
+    status === "preparing" &&
+    prepareState.steps.some((step) => isCheckoutStep(step) && step.status === "running")
+  );
+}
+
 type PrepareSnapshot = {
   status: string;
   autoExpand: boolean;
@@ -404,9 +415,7 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
   const { status, prepareState } = usePrepareStatus(sessionId);
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
   const setupScriptSteps = useSetupScriptSteps(sessionId);
-  const checkoutOnly = prepareState?.steps.some(
-    (step) => isCheckoutStep(step) && step.status === "running",
-  );
+  const checkoutOnly = prepareState ? hasActiveCheckout(prepareState, status) : false;
   const autoExpand =
     (status === "preparing" && !checkoutOnly) || status === "completed_with_warnings";
   const [expanded, setExpanded] = useExpandedFlag(sessionId, autoExpand);
@@ -423,7 +432,8 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
   });
 
   if (!prepareState) return null;
-  const visibleSteps = [...prepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
+  const displayPrepareState = displaySettledPrepareState(prepareState, status);
+  const visibleSteps = [...displayPrepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
   const environmentLabel = formatEnvironmentLabel(
     session?.executor_name,
     session?.executor_profile_name,
@@ -433,7 +443,7 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
       sessionId={sessionId}
       taskId={session?.task_id}
       status={status}
-      prepareState={prepareState}
+      prepareState={displayPrepareState}
       visibleSteps={visibleSteps}
       environmentLabel={environmentLabel}
       hasSessionInfo={Boolean(session?.worktree_path || session?.worktree_branch)}

@@ -609,6 +609,7 @@ type LaunchAgentRequest struct {
 	SessionSettingsPolicy ResumeSettingsPolicy
 	WorkspaceID           string // Kandev workspace ID — used to build scratch dir for repo-less tasks
 	SessionID             string
+	scratchCLIExecutorID  string
 	TaskEnvironmentID     string // Env owning this session (shared across sessions in the same task)
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// launch. It is lifecycle metadata, not runtime ownership identity.

@@ -29,8 +29,17 @@ absence means existing repository semantics. Never accept this scope for
 Git helpers, plugins or clone. Reuse broker expiry, secure transport and
 revocation. Check active execution, authorized workspace credential use,
 policy, empty persisted inventory and generation around resolution. Invalidate
-on attachment, teardown or change. Resolve only the selected named login or
-PAT via `internal/github`; never synthesize a repository or use ambient auth.
+on attachment, teardown or change. Retain the workspace generation in
+`github_workspace_connection_versions` after disconnect and allocate a strictly
+higher generation on reconnect. Serialize PAT secret and metadata changes
+against resolution; the resolver re-reads the connection under the shared
+workspace lock before resolving its token. Old leases and reissue capabilities
+must not bind to a replacement generation. Resolve only the selected named
+login or PAT via `internal/github`; never synthesize a repository or use ambient auth.
+When launch or resume resolves a different executor than the persisted
+session, persist the server-selected executor with the launch-state guard
+before issuing the scratch lease. Keep the existing persisted-session executor
+check at issuance and redemption; do not relax it to accept stale assignments.
 
 Activate the existing `gh` shim for this purpose without installing a Git
 helper. Preserve isolated CLI config and inject the resolved token only into
@@ -307,6 +316,13 @@ One row per configured workspace automation identity. Existing fields remain, wi
 
 For an App connection, `installation_id`, verified account login/type, and
 `app_registration_id` must all be present. PAT/CLI/legacy rows must have no registration ID.
+
+### `github_workspace_connection_versions`
+
+One row per workspace retains the maximum workspace credential generation independently of the
+active connection row. Disconnect records the active generation before deleting that row; reconnect
+must use a strictly greater value. Workspace deletion cascades this metadata. The table stores no
+credential material.
 
 ### `github_workspace_settings`
 

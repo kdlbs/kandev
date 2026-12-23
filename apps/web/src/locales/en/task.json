@@ -774,6 +774,7 @@
   "worktreeCreateStage": "Creating worktree",
   "repositoryAuthFailed": "Git authentication failed. Check repository access and retry.",
   "repositoryTransferFailed": "Repository transfer failed. Check the connection and retry.",
+  "repositoryOnDemandUnsupported": "This Git server does not support on-demand downloads. Set this repository to Standard and retry.",
   "environmentPreparedOnFreshSandbox": "Environment prepared on a fresh sandbox",
   "environmentPreparedWithWarnings": "Environment prepared with warnings",
   "environmentReset": "Environment reset",

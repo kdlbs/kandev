@@ -81,16 +81,17 @@ type credentialCacheEntry struct {
 // Its cache is keyed by workspace and generation so replacement or revocation
 // cannot reuse a client created for another principal.
 type CredentialResolver struct {
-	connections     workspaceConnectionReader
-	secrets         authSecretReader
-	app             installationCredentialProvider
-	users           userCredentialProvider
-	automation      automationCredentialProvider
-	legacy          legacyCredentialFactory
-	legacyGit       legacyTransportCredentialFactory
-	ghToken         ghAccountTokenResolver
-	now             func() time.Time
-	rateCoordinator *RateCoordinator
+	connections          workspaceConnectionReader
+	secrets              authSecretReader
+	app                  installationCredentialProvider
+	users                userCredentialProvider
+	automation           automationCredentialProvider
+	legacy               legacyCredentialFactory
+	legacyGit            legacyTransportCredentialFactory
+	ghToken              ghAccountTokenResolver
+	workspacePATReadLock func(workspaceID string) func()
+	now                  func() time.Time
+	rateCoordinator      *RateCoordinator
 
 	mu              sync.Mutex
 	cache           map[credentialCacheKey]credentialCacheEntry
@@ -131,6 +132,12 @@ func (r *CredentialResolver) SetLegacyTransportFactory(factory legacyTransportCr
 func (r *CredentialResolver) SetRateCoordinator(coordinator *RateCoordinator) {
 	if coordinator != nil {
 		r.rateCoordinator = coordinator
+	}
+}
+
+func (r *CredentialResolver) SetWorkspacePATReadLock(lock func(workspaceID string) func()) {
+	if r != nil {
+		r.workspacePATReadLock = lock
 	}
 }
 
@@ -265,6 +272,31 @@ func (r *CredentialResolver) resolveAutomation(
 	connection *WorkspaceConnection,
 	epoch credentialCacheEpoch,
 ) (*ResolvedCredential, error) {
+	var releaseReadLock func()
+	defer func() {
+		if releaseReadLock != nil {
+			releaseReadLock()
+		}
+	}()
+	if connection.Source == ConnectionSourcePAT && r.workspacePATReadLock != nil {
+		releaseReadLock = r.workspacePATReadLock(req.WorkspaceID)
+		current, err := r.connections.GetWorkspaceConnection(ctx, req.WorkspaceID)
+		if err != nil {
+			return nil, fmt.Errorf("load GitHub workspace connection: %w", err)
+		}
+		if current == nil {
+			return nil, ErrGitHubNotConfigured
+		}
+		connection = current
+		if connection.Source != ConnectionSourcePAT {
+			releaseReadLock()
+			releaseReadLock = nil
+		}
+		if req.ScratchGeneration != 0 && (req.ScratchGeneration != connection.CredentialGeneration ||
+			(connection.Source != ConnectionSourcePAT && connection.Source != ConnectionSourceGHCLI)) {
+			return nil, ErrCredentialLeaseRevoked
+		}
+	}
 	if connection.Status != ConnectionStatusActive {
 		return nil, ErrGitHubConnectionInvalid
 	}

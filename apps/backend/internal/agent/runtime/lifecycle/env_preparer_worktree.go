@@ -17,6 +17,11 @@ import (
 	"github.com/kandev/kandev/internal/worktree"
 )
 
+const (
+	prepareStepKindRepositoryFetch = "repository_fetch"
+	prepareStepKindWorktreeCreate  = "worktree_create"
+)
+
 // isGitRepoPath reports whether path has a ".git" entry that is either a
 // directory (regular repo) or a regular file (worktree gitdir pointer).
 // Mirrors worktree.Manager.isGitRepo in internal/worktree/manager_git.go;
@@ -270,7 +275,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	syncStepIndex := -1
 	if req.PullBeforeWorktree {
 		s := beginStep("Sync base branch")
-		s.Kind = "repository_fetch"
+		s.Kind = prepareStepKindRepositoryFetch
 		if req.BaseBranch != "" {
 			s.Command = fmt.Sprintf("git fetch origin %s && git pull origin %s", req.BaseBranch, req.BaseBranch)
 		} else {
@@ -282,12 +287,19 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 		stepIdx++
 	}
 
-	step := beginStep("Create worktree")
-	step.Kind = "worktree_create"
-	step.Command = "git worktree add"
-	reportProgress(onProgress, step, stepIdx, totalSteps)
+	var step PrepareStep
+	creationStarted := false
+	startCreation := func() {
+		if creationStarted {
+			return
+		}
+		step = beginCreateWorktreeStep()
+		creationStarted = true
+		reportProgress(onProgress, step, stepIdx, totalSteps)
+	}
 
 	createReq := buildWorktreeCreateRequest(req)
+	createReq.OnWorktreeCreationStarted = startCreation
 	if syncStep != nil {
 		createReq.OnSyncProgress = func(event worktree.SyncProgressEvent) {
 			applySyncProgressEvent(syncStep, event)
@@ -299,6 +311,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	// streams its own step, so this keeps the two from overlapping in the UI.
 	var createdWorktree *worktree.Worktree
 	createReq.OnWorktreeCreated = func(wt *worktree.Worktree) {
+		startCreation()
 		createdWorktree = wt
 		completeCreateWorktreeStep(&step, wt, stepIdx, totalSteps, onProgress)
 	}
@@ -310,18 +323,21 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 		// but a later phase like the setup script failed), leave it green — the
 		// failing phase owns its own step. Only attribute the error to "Create
 		// worktree" when it never completed (the creation itself failed).
-		if createdWorktree == nil {
+		if createdWorktree == nil && creationStarted {
 			completeStepError(&step, err.Error())
 			reportProgress(onProgress, step, stepIdx, totalSteps)
 		}
-		steps = append(steps, step)
+		if creationStarted || createdWorktree != nil {
+			steps = append(steps, step)
+		}
 		p.logger.Error("worktree creation failed", zap.String("task_id", req.TaskID), zap.Error(err))
 		return createdWorktree, createdWorktree != nil, steps, stepIdx, err
 	}
 
 	// Reuse of an existing worktree skips OnWorktreeCreated, so complete the
-	// step here when the callback did not fire.
+	// step here without claiming that a new worktree was being created.
 	if createdWorktree == nil {
+		step = beginCreateWorktreeStep()
 		completeCreateWorktreeStep(&step, wt, stepIdx, totalSteps, onProgress)
 	}
 	// A failed repository setup script is non-fatal: worktree.Manager.Create
@@ -347,6 +363,13 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	// two warnings always co-occur and FetchWarning is never silently dropped.
 	steps = append(steps, step)
 	return wt, createdWorktree != nil, steps, stepIdx + 1, nil
+}
+
+func beginCreateWorktreeStep() PrepareStep {
+	step := beginStep("Create worktree")
+	step.Kind = prepareStepKindWorktreeCreate
+	step.Command = "git worktree add"
+	return step
 }
 
 // buildWorktreeCreateRequest maps an EnvPrepareRequest onto the worktree

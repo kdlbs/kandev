@@ -725,6 +725,7 @@
   "worktreeCreateStage": "작업 트리 생성 중",
   "repositoryAuthFailed": "Git 인증에 실패했습니다. 저장소 접근 권한을 확인하고 다시 시도하세요.",
   "repositoryTransferFailed": "저장소 전송에 실패했습니다. 연결을 확인하고 다시 시도하세요.",
+  "repositoryOnDemandUnsupported": "이 Git 서버는 주문형 다운로드를 지원하지 않습니다. 이 저장소의 다운로드 모드를 표준으로 설정하고 다시 시도하세요.",
   "environmentPreparedOnFreshSandbox": "새 샌드박스에서 환경 준비됨",
   "environmentPreparedWithWarnings": "경고와 함께 환경 준비됨",
   "environmentReset": "환경 재설정됨",

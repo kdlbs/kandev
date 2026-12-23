@@ -27,6 +27,7 @@ func (s *Service) subscribePrepareEvents() {
 
 type preparationAttemptMarker struct {
 	Stage                string `json:"stage,omitempty"`
+	StepName             string `json:"step_name,omitempty"`
 	StepIndex            int    `json:"step_index,omitempty"`
 	Sequence             uint64 `json:"sequence,omitempty"`
 	Finished             bool   `json:"finished,omitempty"`
@@ -70,10 +71,10 @@ func (s *Service) handlePrepareProgress(_ context.Context, event *bus.Event) err
 	if current.PreparationID == payload.PreparationID && (current.Finished || (payload.Sequence != 0 && current.Sequence >= payload.Sequence)) {
 		return nil
 	}
-	if payload.Status == "running" {
-		switch payload.StepKind {
-		case "repository_clone", "repository_fetch", "worktree_create":
+	if payload.Status == statusRunning {
+		if name, ok := persistedPreparationStageName(payload.StepKind); ok {
 			marker.Stage = payload.StepKind
+			marker.StepName = name
 			marker.StepIndex = payload.StepIndex
 		}
 	}
@@ -125,16 +126,17 @@ func (s *Service) handlePrepareCompleted(_ context.Context, event *bus.Event) er
 		PreparationID:        payload.PreparationID,
 		PreparationStartedAt: payload.PreparationStartedAt,
 	}
+	// Persist the outcome first so a finished marker cannot outlive its result.
+	if err := s.repo.SetSessionMetadataKey(ctx, payload.SessionID, "prepare_result", pr); err != nil {
+		s.logger.Warn("failed to persist prepare_result",
+			zap.String("session_id", payload.SessionID), zap.Error(err))
+		return nil
+	}
 	if payload.PreparationID != "" && payload.PreparationStartedAt != "" && current != marker {
 		if err := s.repo.SetSessionMetadataKey(ctx, payload.SessionID, "prepare_attempt", marker); err != nil {
 			s.logger.Warn("failed to persist preparation attempt marker",
 				zap.String("session_id", payload.SessionID), zap.Error(err))
-			return nil
 		}
-	}
-	if err := s.repo.SetSessionMetadataKey(ctx, payload.SessionID, "prepare_result", pr); err != nil {
-		s.logger.Warn("failed to persist prepare_result",
-			zap.String("session_id", payload.SessionID), zap.Error(err))
 	}
 
 	s.logger.Info("environment preparation completed",
@@ -154,6 +156,17 @@ func (s *Service) currentPreparationAttempt(ctx context.Context, sessionID strin
 		return marker, nil
 	}
 	return preparationMarkerFromValue(session.Metadata["prepare_result"]), nil
+}
+
+func persistedPreparationStageName(stepKind string) (string, bool) {
+	switch stepKind {
+	case "repository_clone", "repository_fetch", "worktree_create":
+		return "", true
+	case "upload_agentctl":
+		return "Uploading agent controller", true
+	default:
+		return "", false
+	}
 }
 
 func preparationMarkerFromValue(value interface{}) preparationAttemptMarker {

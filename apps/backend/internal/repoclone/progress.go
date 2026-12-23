@@ -1,6 +1,7 @@
 package repoclone
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"regexp"
@@ -15,14 +16,20 @@ type Transfer struct {
 }
 
 type Progress struct {
-	Kind       string
-	Transfer   *Transfer
-	Done       bool
-	Failed     bool
-	AuthFailed bool
+	Kind        string
+	Transfer    *Transfer
+	Done        bool
+	Failed      bool
+	AuthFailed  bool
+	FailureCode string
 }
 
 type progressKey struct{}
+
+const (
+	FailureCodeAuthentication    = "authentication"
+	FailureCodeUnsupportedFilter = "unsupported_filter"
+)
 
 func WithProgress(ctx context.Context, report func(Progress)) context.Context {
 	return context.WithValue(ctx, progressKey{}, report)
@@ -39,6 +46,7 @@ type transferWriter struct {
 	overflow          bool
 	last              time.Time
 	pending           *Transfer
+	diagnostic        []byte
 	report            func(Progress)
 	authFailed        bool
 	filterUnsupported bool
@@ -68,11 +76,12 @@ func (w *transferWriter) record() {
 	if strings.Contains(strings.ToLower(line), filterUnsupportedWarning) {
 		w.filterUnsupported = true
 	}
-	if strings.Contains(line, "Authentication failed") || strings.Contains(line, "could not read Username") || strings.Contains(line, "Permission denied (publickey)") {
+	if isGitAuthenticationFailure([]byte(line)) {
 		w.authFailed = true
 	}
 	m := receiving.FindStringSubmatch(line)
 	if m == nil {
+		w.appendDiagnosticTail(line)
 		return
 	}
 	percent, _ := strconv.Atoi(m[1])
@@ -92,6 +101,34 @@ func (w *transferWriter) record() {
 	if time.Since(w.last) >= 250*time.Millisecond {
 		w.flush()
 	}
+}
+
+func isGitAuthenticationFailure(output []byte) bool {
+	lower := strings.ToLower(string(output))
+	return strings.Contains(lower, "authentication failed") ||
+		strings.Contains(lower, "could not read username") ||
+		strings.Contains(lower, "permission denied (publickey)")
+}
+
+func (w *transferWriter) appendDiagnosticTail(line string) {
+	if line == "" {
+		return
+	}
+	entry := append([]byte(line), '\n')
+	if len(entry) >= maxGitDiagnosticBytes {
+		w.diagnostic = append(w.diagnostic[:0], entry[len(entry)-maxGitDiagnosticBytes:]...)
+		return
+	}
+	if overflow := len(w.diagnostic) + len(entry) - maxGitDiagnosticBytes; overflow > 0 {
+		start := overflow
+		if newline := bytes.IndexByte(w.diagnostic[start:], '\n'); newline >= 0 {
+			start += newline + 1
+		} else {
+			start = len(w.diagnostic)
+		}
+		w.diagnostic = append(w.diagnostic[:0], w.diagnostic[start:]...)
+	}
+	w.diagnostic = append(w.diagnostic, entry...)
 }
 
 func (w *transferWriter) flush() {

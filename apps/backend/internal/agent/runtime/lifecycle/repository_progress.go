@@ -10,11 +10,12 @@ import (
 type repositoryPreparationKey struct{}
 
 type repositoryPreparation struct {
-	mu       sync.Mutex
-	recorder *prepareProgressRecorder
-	step     PrepareStep
-	index    int
-	closed   bool
+	mu        sync.Mutex
+	recorder  *prepareProgressRecorder
+	step      PrepareStep
+	index     int
+	handedOff bool
+	closed    bool
 }
 
 // BeginRepositoryPreparation shares a recorder across repository resolution and
@@ -23,35 +24,48 @@ func (m *Manager) BeginRepositoryPreparation(ctx context.Context, taskID, sessio
 	p := &repositoryPreparation{recorder: m.newPreparationAttemptRecorder(taskID, sessionID)}
 	ctx = context.WithValue(ctx, repositoryPreparationKey{}, p)
 	return repoclone.WithProgress(ctx, p.report), func(err error) {
-		r := p.take()
-		if r == nil {
-			return
-		}
-		steps := r.Steps()
-		if err != nil {
-			last := &steps[len(steps)-1]
-			if last.Status == PrepareStepSkipped {
-				completeStepError(last, "Repository transfer failed")
-			}
-		}
-		m.eventPublisher.PublishPrepareCompleted(sessionID, &PrepareCompletedEventPayload{
-			SessionID: sessionID, TaskID: taskID, PreparationID: r.preparationID,
-			PreparationStartedAt: preparationStartedAtString(r.preparationStartedAt), Success: err == nil, Steps: steps,
-		})
+		p.finish(m, taskID, sessionID, err)
 	}
 }
 
-func (p *repositoryPreparation) take() *prepareProgressRecorder {
+func (p *repositoryPreparation) handoff() *prepareProgressRecorder {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
 		return nil
 	}
-	p.closed = true
-	if p.recorder.Len() == 0 {
-		return nil
-	}
+	p.handedOff = true
 	return p.recorder
+}
+
+func (p *repositoryPreparation) finish(m *Manager, taskID, sessionID string, err error) {
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return
+	}
+	p.closed = true
+	handedOff := p.handedOff
+	recorder := p.recorder
+	p.mu.Unlock()
+
+	if handedOff || recorder.Len() == 0 {
+		return
+	}
+	steps := recorder.Steps()
+	if len(steps) == 0 {
+		return
+	}
+	if err != nil {
+		last := &steps[len(steps)-1]
+		if last.Status == PrepareStepSkipped {
+			completeStepError(last, "Repository transfer failed")
+		}
+	}
+	m.eventPublisher.PublishPrepareCompleted(sessionID, &PrepareCompletedEventPayload{
+		SessionID: sessionID, TaskID: taskID, PreparationID: recorder.preparationID,
+		PreparationStartedAt: preparationStartedAtString(recorder.preparationStartedAt), Success: err == nil, Steps: steps,
+	})
 }
 
 func (p *repositoryPreparation) report(event repoclone.Progress) {
@@ -71,10 +85,13 @@ func (p *repositoryPreparation) report(event repoclone.Progress) {
 		return
 	}
 	p.step.Transfer = event.Transfer
+	if event.FailureCode != "" {
+		p.step.FailureCode = event.FailureCode
+	}
 	if event.Done {
 		switch {
 		case event.AuthFailed:
-			p.step.FailureCode = "authentication"
+			p.step.FailureCode = repoclone.FailureCodeAuthentication
 			completeStepError(&p.step, "Git authentication failed")
 		case event.Failed && event.Kind == "repository_fetch":
 			// A refresh may retry or fall back to the existing checkout.
@@ -90,7 +107,7 @@ func (p *repositoryPreparation) report(event repoclone.Progress) {
 
 func (m *Manager) launchPreparationRecorder(ctx context.Context, req *LaunchRequest) *prepareProgressRecorder {
 	if p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation); ok {
-		if r := p.take(); r != nil {
+		if r := p.handoff(); r != nil {
 			return r
 		}
 	}

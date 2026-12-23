@@ -36,6 +36,7 @@ type RawPrepareResult = {
 
 type RawPreparationAttempt = RawPrepareResult & {
   stage?: string;
+  step_name?: string;
   step_index?: number;
   sequence?: number;
   finished?: boolean;
@@ -68,7 +69,12 @@ function restoredPreparationSteps(attempt: RawPreparationAttempt): SessionPrepar
   if (Number.isSafeInteger(index) && index >= 0 && index < 4096) {
     while (steps.length < index) steps.push({ name: "", status: "pending" });
   }
-  steps.push({ name: "", kind: attempt.stage, status: "running", sequence: attempt.sequence });
+  steps.push({
+    name: attempt.step_name ?? "",
+    kind: attempt.stage,
+    status: "running",
+    sequence: attempt.sequence,
+  });
   return steps;
 }
 

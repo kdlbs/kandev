@@ -5,6 +5,7 @@ test("shows checkout progress before chat and recovers on retry", async ({
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }, info) => {
-  await checkPreparation(testPage, apiClient, seedData, info);
+  await checkPreparation(testPage, apiClient, seedData, info, prCapture);
 });

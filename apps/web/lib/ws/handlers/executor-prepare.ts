@@ -116,7 +116,9 @@ function resolveExistingSteps(
   isNewer: boolean,
 ): PrepareStepInfo[] {
   const steps = current?.steps ?? [];
-  return isNewer ? steps.filter((step) => !isMcpStep(step)) : steps;
+  return isNewer
+    ? steps.filter((step) => !isMcpStep(step)).map((step) => ({ ...step, sequence: undefined }))
+    : steps;
 }
 
 function nextProgressSteps(
@@ -125,7 +127,9 @@ function nextProgressSteps(
   isNewer: boolean,
 ): PrepareStepInfo[] | null {
   const resetsCheckout =
-    isNewer && payload.step_index === 0 && payload.step_kind?.startsWith("repository_");
+    isNewer &&
+    payload.step_index === 0 &&
+    (payload.step_kind?.startsWith("repository_") || payload.step_kind === "worktree_create");
   const existingSteps = resetsCheckout ? [] : resolveExistingSteps(current, isNewer);
   const previous = existingSteps[payload.step_index];
   if (!isNewer && payload.sequence && previous?.sequence && previous.sequence >= payload.sequence) {

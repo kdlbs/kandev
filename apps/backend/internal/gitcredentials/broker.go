@@ -20,6 +20,7 @@ const (
 	defaultLeaseTTL       = 12 * time.Hour
 	leaseTokenBytes       = 32
 	maxLeasesPerWorkspace = 10_000
+	providerGitHub        = "github"
 )
 
 var (
@@ -551,7 +552,7 @@ func normalizeScope(scope Scope) (Scope, error) {
 	scope.ParentProviderID = strings.TrimSpace(scope.ParentProviderID)
 	scope.CredentialBinding = strings.TrimSpace(scope.CredentialBinding)
 	if scope.ScratchCLI {
-		if scope.ProviderID != "github" || scope.Scheme != "https" || scope.RepositoryID != "" || scope.Path != "" ||
+		if scope.ProviderID != providerGitHub || scope.Scheme != "https" || scope.RepositoryID != "" || scope.Path != "" ||
 			scope.IdentityProviderID != "" || scope.ParentProviderID != "" || scope.CredentialBinding != "" ||
 			scope.WorkspaceID == "" || scope.TaskID == "" || scope.SessionID == "" || scope.ExecutorID == "" ||
 			scope.Generation <= 0 || scope.Host == "" || strings.ContainsAny(scope.Host, "/@?#") {

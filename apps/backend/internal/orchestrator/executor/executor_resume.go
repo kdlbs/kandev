@@ -2602,6 +2602,9 @@ func (e *Executor) configureResumeGitHubCredentialsWithProfileEnvAndBridge(
 			return err
 		}
 	}
+	if req != nil && session != nil {
+		req.scratchCLIExecutorID = session.ExecutorID
+	}
 	if err := e.configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge(
 		ctx, req, repositories, profileEnvVars, hostBridgeProfileResolved,
 	); err != nil {

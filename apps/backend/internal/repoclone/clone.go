@@ -1048,18 +1048,42 @@ func (c *Cloner) runClone(ctx context.Context, args []string, auth *cloneAuth, r
 	if report != nil {
 		writer.record()
 		writer.flush()
-		if err != nil && writer.authFailed {
-			out = []byte("Git authentication failed")
-		}
+		out = cloneFailureOutput(out, writer, err)
 	}
 	// Git can exit successfully after ignoring a required filter.
 	if err == nil && requireFilter && (writer.filterUnsupported || strings.Contains(strings.ToLower(string(out)), filterUnsupportedWarning)) {
 		err = errFilterUnsupported
 	}
 	if report != nil {
-		report(Progress{Kind: "repository_clone", Done: true, Failed: err != nil, AuthFailed: err != nil && writer.authFailed})
+		report(Progress{
+			Kind: "repository_clone", Done: true, Failed: err != nil,
+			AuthFailed: err != nil && writer.authFailed, FailureCode: cloneFailureCode(err),
+		})
 	}
 	return out, err
+}
+
+func cloneFailureOutput(output []byte, writer *transferWriter, err error) []byte {
+	if err == nil {
+		return output
+	}
+	if writer.authFailed {
+		return []byte("Git authentication failed")
+	}
+	if len(writer.diagnostic) == 0 {
+		return output
+	}
+	if len(output) > 0 && output[len(output)-1] != '\n' {
+		output = append(output, '\n')
+	}
+	return append(output, writer.diagnostic...)
+}
+
+func cloneFailureCode(err error) string {
+	if errors.Is(err, errFilterUnsupported) {
+		return FailureCodeUnsupportedFilter
+	}
+	return ""
 }
 
 func (c *Cloner) runConfiguredGitCombined(
@@ -1068,12 +1092,17 @@ func (c *Cloner) runConfiguredGitCombined(
 	args []string,
 	configure func(*exec.Cmd) (func(), error),
 ) ([]byte, error) {
+	report, _ := ctx.Value(progressKey{}).(func(Progress))
+	fetch := report != nil && len(args) > 2 && args[0] == "-C" && args[2] == "fetch"
 	template := subproc.NewGitCommand(ctx, args...)
 	cleanup, err := configure(template)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
+	if fetch {
+		template.Env = append(template.Env, "LC_ALL=C")
+	}
 
 	build := func(execCtx context.Context) *exec.Cmd {
 		cmd := subproc.NewGitCommand(execCtx, args...)
@@ -1087,8 +1116,6 @@ func (c *Cloner) runConfiguredGitCombined(
 		runErr, ctxErr := subproc.RunGitAfterAcquire(ctx, subproc.GitLifecycle, execTimeout, build)
 		return nil, errors.Join(runErr, ctxErr)
 	}
-	report, _ := ctx.Value(progressKey{}).(func(Progress))
-	fetch := report != nil && len(args) > 2 && args[0] == "-C" && args[2] == "fetch"
 	if fetch {
 		report(Progress{Kind: "repository_fetch"})
 	}
@@ -1097,7 +1124,15 @@ func (c *Cloner) runConfiguredGitCombined(
 		runErr = execCtxErr
 	}
 	if fetch {
-		report(Progress{Kind: "repository_fetch", Done: true, Failed: runErr != nil})
+		authFailed := runErr != nil && isGitAuthenticationFailure(output)
+		failureCode := ""
+		if authFailed {
+			failureCode = FailureCodeAuthentication
+		}
+		report(Progress{
+			Kind: "repository_fetch", Done: true, Failed: runErr != nil,
+			AuthFailed: authFailed, FailureCode: failureCode,
+		})
 	}
 	return output, runErr
 }

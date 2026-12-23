@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: implemented
+status: active
 requirements:
   - REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001
 system_design:
@@ -30,7 +30,11 @@ is deferred to the assigned PR step, independent of progress work.
 ## Technical approach
 
 Extend the existing broker and shim with one explicit CLI purpose, not an
-empty repository wildcard. No schema change.
+empty repository wildcard. Before issuance, persist a server-resolved executor
+change with the launch-state guard; keep strict persisted-session authorization.
+Retain a monotonic workspace connection generation across disconnect and
+reconnect, and serialize PAT secret changes with resolver reads. The dedicated
+generation high-water table stores no credentials.
 
 | Selection | Routing | Proof |
 |---|---|---|
@@ -42,7 +46,10 @@ empty repository wildcard. No schema change.
 ## Tests
 
 Criteria 001.24-26: `TestScratchGitHubCLI` cases in `executor_credentials_test.go`,
-`broker_test.go` and `github_cli_shim_test.go`. Exercise expiry and rotation before integration.
+`executor_credentials_scratch_test.go`,
+`broker_test.go`, `github_cli_shim_test.go`, and
+`service_connection_generation_test.go`. Exercise expiry, disconnect/reconnect
+and PAT rotation before integration.
 
 ## E2E tests
 
@@ -51,14 +58,22 @@ task PATH, not a browser or a live account. No rendered change.
 
 ## Work orders
 
-- [x] [Task 01: Route scratch commands](task-01-scratch-cli.md)
+- [ ] [Task 01: Route scratch commands](task-01-scratch-cli.md)
 
 ## Verification results
 
 Passed local broker, provider, executor, CLI process and configuration scenarios.
 See the work order for commands and evidence. No real GitHub writes.
+The review correction persists a resolved executor change before lease
+issuance, preserving the existing strict session-bound authorization check.
+The fixup retains a generation high-water mark across disconnect and
+serializes PAT updates with resolution; race tests, SQL guard and required-store
+conformance pass.
+The combined PR implementation handoff remains blocked because session-
+preparation changes are outside this package's declared inputs.
 
 ## Risks
 
 Shared workspaces must authorize credential use independently of task access.
-An old executor must not silently bypass the shim.
+An old executor must not silently bypass the shim. Keep the executor scope
+strict by persisting the effective launch assignment before issuing a lease.
