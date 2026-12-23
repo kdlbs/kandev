@@ -41,6 +41,13 @@ func (a *promptFailureUsageAgent) Prompt(ctx context.Context, _ sdk.PromptReques
 		if err := a.conn.SessionUpdate(ctx, notification); err != nil {
 			return sdk.PromptResponse{}, err
 		}
+		if a.stderrDiagnostic || a.disconnect {
+			// These failures bypass the SDK's response barrier. Wait for the
+			// context window event to prove the adapter recorded the sample.
+			if err := a.waitForUsageUpdate(ctx); err != nil {
+				return sdk.PromptResponse{}, err
+			}
+		}
 	}
 	if a.stderrDiagnostic {
 		turn := a.adapter.currentPromptTurn()
@@ -62,6 +69,22 @@ func (a *promptFailureUsageAgent) Prompt(ctx context.Context, _ sdk.PromptReques
 		return sdk.PromptResponse{}, errors.New("provider disconnected after usage update")
 	}
 	return sdk.PromptResponse{}, a.failure
+}
+
+func (a *promptFailureUsageAgent) waitForUsageUpdate(ctx context.Context) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case event, ok := <-a.adapter.Updates():
+			if !ok {
+				return io.EOF
+			}
+			if event.Type == streams.EventTypeContextWindow && event.SessionID == failedUsageSessionID {
+				return nil
+			}
+		}
+	}
 }
 
 func newPromptFailureUsageFixture(t *testing.T, fake *promptFailureUsageAgent) *Adapter {
@@ -125,6 +148,12 @@ func TestPromptFailureCarriesUsage(t *testing.T) {
 			defer cancel()
 
 			err := a.Prompt(ctx, "prompt", nil, 31)
+			if test.stderrDiagnostic {
+				var diagnostic *providerPromptError
+				if !errors.As(err, &diagnostic) || diagnostic.ProviderError.Source != streams.ProviderErrorSourceOpenCodeStderr {
+					t.Fatalf("prompt error = %v, want correlated OpenCode stderr diagnostic", err)
+				}
+			}
 			var usage *streams.PromptUsage
 			if err != nil {
 				var carrier interface{ PromptUsage() *streams.PromptUsage }
