@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -135,10 +136,11 @@ func TestExtractTarGz_HardLink(t *testing.T) {
 
 func TestGithubTarballStrategyInstallRejectsInvalidHardLink(t *testing.T) {
 	type invalidFixture struct {
-		name       string
-		source     string
-		entries    []hardLinkTarEntry
-		seedSource bool
+		name               string
+		source             string
+		entries            []hardLinkTarEntry
+		seedSource         bool
+		expectedErrorParts []string
 	}
 	for _, fixture := range []invalidFixture{
 		{name: "absolute source", source: "absolute"},
@@ -147,9 +149,26 @@ func TestGithubTarballStrategyInstallRejectsInvalidHardLink(t *testing.T) {
 		{name: "missing source", source: "release/lib/missing"},
 		{name: "stale source", source: "release/lib/stale", seedSource: true},
 		{name: "directory source", source: "release/lib/source", entries: []hardLinkTarEntry{{name: "release/lib/source", typeflag: tar.TypeDir}}},
-		{name: "symlink source", source: "release/lib/source", entries: []hardLinkTarEntry{{name: "release/lib/source", typeflag: tar.TypeSymlink, linkname: "release/bin/tool"}}},
+		{
+			name:   "symlink source",
+			source: "release/lib/source",
+			entries: []hardLinkTarEntry{
+				{name: "release/lib", typeflag: tar.TypeDir},
+				{name: "release/lib/source", typeflag: tar.TypeSymlink, linkname: "release/bin/tool"},
+			},
+			expectedErrorParts: []string{"hard link", "hard link source was not an earlier regular archive entry"},
+		},
 		{name: "replaced regular source", source: "release/lib/source", entries: []hardLinkTarEntry{{name: "release/lib/source", content: "regular"}, {name: "release/lib/source", typeflag: tar.TypeSymlink, linkname: "release/bin/tool"}}},
-		{name: "source under symlinked parent", source: "release/lib/alias-dir/source", entries: []hardLinkTarEntry{{name: "release/lib/alias-dir", typeflag: tar.TypeSymlink, linkname: "."}, {name: "release/lib/alias-dir/source", content: "regular"}}},
+		{
+			name:   "source under symlinked parent",
+			source: "release/lib/alias-dir/source",
+			entries: []hardLinkTarEntry{
+				{name: "release/lib", typeflag: tar.TypeDir},
+				{name: "release/lib/alias-dir", typeflag: tar.TypeSymlink, linkname: "."},
+				{name: "release/lib/alias-dir/source", content: "regular"},
+			},
+			expectedErrorParts: []string{"invalid hard link source", "symlinked parent directory: release/lib/alias-dir"},
+		},
 		{name: "destination under symlinked parent", source: "release/lib/source", entries: []hardLinkTarEntry{{name: "release/lib/source", content: "regular"}, {name: "release/lib/binding", typeflag: tar.TypeSymlink, linkname: "."}}},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
@@ -188,6 +207,12 @@ func TestGithubTarballStrategyInstallRejectsInvalidHardLink(t *testing.T) {
 
 			if _, err := strategy.Install(t.Context()); err == nil {
 				t.Fatal("Install() accepted an invalid hard link")
+			} else {
+				for _, expected := range fixture.expectedErrorParts {
+					if !strings.Contains(err.Error(), expected) {
+						t.Fatalf("Install() error %q does not contain %q", err, expected)
+					}
+				}
 			}
 			if requests() != 1 {
 				t.Fatalf("request count after invalid link = %d, want 1", requests())

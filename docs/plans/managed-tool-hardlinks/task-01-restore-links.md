@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
