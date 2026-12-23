@@ -40,7 +40,7 @@ func newBusyResumeService(t *testing.T, state models.TaskSessionState) (*Service
 	return svc, repo, manager
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
 func TestRepeatedResumeOfAWorkingSessionSucceeds(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, manager := newBusyResumeService(t, models.TaskSessionStateRunning)
@@ -71,7 +71,7 @@ func TestRepeatedResumeOfAWorkingSessionSucceeds(t *testing.T) {
 	}
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
 func TestResumeTaskSessionSucceedsWhileQueuedTurnIsRunning(t *testing.T) {
 	for _, timing := range []string{"before first poll", "during idle probe"} {
 		t.Run(timing, func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestResumeTaskSessionSucceedsWhileQueuedTurnIsRunning(t *testing.T) {
 	}
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14
 func TestResumeWithContinuationStillWaitsForAnIdleAgent(t *testing.T) {
 	svc, _, _ := newBusyResumeService(t, models.TaskSessionStateRunning)
 	continued := false
@@ -132,7 +132,7 @@ func TestResumeWithContinuationStillWaitsForAnIdleAgent(t *testing.T) {
 	require.False(t, continued)
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14
 func TestResumeStartedGuards(t *testing.T) {
 	for _, tc := range []struct {
 		state   models.TaskSessionState
@@ -161,7 +161,7 @@ func TestResumeStartedGuards(t *testing.T) {
 	}
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14
 func TestResumedIdlePromptReadinessKeepsItsOwnTimeout(t *testing.T) {
 	oldLaunchTimeout := constants.AgentLaunchTimeout
 	oldPromptTimeout := agentPromptReadyTimeout
@@ -189,7 +189,7 @@ func TestResumedIdlePromptReadinessKeepsItsOwnTimeout(t *testing.T) {
 	})
 }
 
-// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
 func TestResumedSessionReloadsStateAfterLivenessProbe(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		repo := setupTestRepo(t)

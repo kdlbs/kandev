@@ -49,11 +49,13 @@ wait could admit concurrent prompts.
 ## Tests
 
 In `apps/backend/internal/orchestrator/resume_started_wait_test.go`, cover
-AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12 with
-`TestRepeatedResumeOfAWorkingSessionSucceeds` and
-`TestResumeTaskSessionSucceedsWhileQueuedTurnIsRunning`. Cover
 AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13 with
-`TestResumeStartedGuards` and `TestResumeWithContinuationStillWaitsForAnIdleAgent`.
+`TestRepeatedResumeOfAWorkingSessionSucceeds` and
+`TestResumeTaskSessionSucceedsWhileQueuedTurnIsRunning`, plus
+`TestResumedSessionReloadsStateAfterLivenessProbe`. Cover
+AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14 with
+`TestResumeStartedGuards`, `TestResumedIdlePromptReadinessKeepsItsOwnTimeout`
+and `TestResumeWithContinuationStillWaitsForAnIdleAgent`.
 Exercise the service through the executor to persisted state and failure
 events. No rendered surface changes. The test controls boot ordering inside
 the backend, independent of browser timing.
@@ -65,11 +67,12 @@ the backend, independent of browser timing.
 ## Verification results
 
 The duplicate regression first failed with `context deadline exceeded`.
-After the change both commands in Task 01 passed, including all 11 focused tests.
-The following six tests also passed with race detection.
+After integrating current main, all 16 focused orchestrator tests passed both
+normally and with race detection, including queued-turn orderings, fresh-state
+reload, independent prompt timeout, and three active-startup status tests.
 
 ```bash
-(cd apps/backend && go test -trimpath -race -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumeWithContinuationStillWaitsForAnIdleAgent|WaitForSessionReady_.*)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
 ```
 
 Specification catalog validation, specification lint, formatting and

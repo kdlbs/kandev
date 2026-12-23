@@ -1622,7 +1622,7 @@ Choose **Add MCP server** for one of these setup modes:
 - **Managed npm package** pins an exact package name and version. Kandev materializes it in a task executor's managed cache when an agent first uses it.
 - **Existing executable** runs a command that must already exist in the task executor. Kandev does not install it.
 
-Add non-secret settings and bind required values to workspace secrets. Saving a definition validates and stores it, but does not download, connect to, or start the server. MCP headers and environment values can reach the agent process, so use short-lived, narrowly scoped credentials.
+Add non-secret settings and bind required values to workspace secrets. A header or environment value can embed a bound secret value as `${INPUT_NAME}` (for example `Authorization: Bearer ${ACCESS_TOKEN}`); use a binding input name that differs from the header or environment variable name referencing it. Referenced bindings are interpolated inline and are not injected as extra headers or environment variables. Unreferenced bindings remain delivered directly under their input name. Saving a definition validates and stores it, but does not download, connect to, or start the server. MCP headers and environment values can reach the agent process, so use short-lived, narrowly scoped credentials.
 
 The **Marketplace** view combines Kandev-curated templates with cached public Registry discovery. Registry metadata is publisher supplied and is not a Kandev security review. Review the publisher, transport, endpoint or exact package version, requested settings, and secret bindings before selecting **Add MCP server**. A marketplace action stores the reviewed workspace definition only; it does not install or start the server.
 

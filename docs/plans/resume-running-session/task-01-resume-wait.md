@@ -10,8 +10,8 @@ plan: "plan.md"
 requirements:
   - REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001
 acceptance_criteria:
-  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12
   - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14
 system_design:
   - ../../specs/agents/system-design/agent-resume-runtime-recovery.md
 ---
@@ -87,7 +87,7 @@ The service tests cover the common backend path used by recovery clients.
     {
       "id": "duplicate",
       "owner": "01-resume-wait",
-      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12"],
+      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13"],
       "risk": "high", "cadence": "early",
       "setup": "Seed an in-progress task and live busy execution with no prompt readiness.",
       "action": "Call ResumeTaskSessionWithOptions again while keeping the turn busy beyond the budget.",
@@ -98,7 +98,7 @@ The service tests cover the common backend path used by recovery clients.
     {
       "id": "queued-turn",
       "owner": "01-resume-wait",
-      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12"],
+      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13"],
       "setup": "Use synchronous startup and a controlled manager that starts one queued turn before the first poll or after the first idle probe.",
       "action": "Resume through the executor and hold the turn open.",
       "expected": "Resume returns RUNNING. Reload the same active turn and execution with one launch and no reap or duplicate dispatch.",
@@ -108,7 +108,7 @@ The service tests cover the common backend path used by recovery clients.
     {
       "id": "guards",
       "owner": "01-resume-wait",
-      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12", "AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13"],
+      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13", "AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14"],
       "setup": "Control liveness, persisted state changes, terminal state, cancellation and idle readiness independently.",
       "action": "Resume stale RUNNING and terminal sessions through the wait helper. Change state during liveness probing and keep an idle agent unready past the launch budget. Exercise a busy continuation and existing idle, replacement and cancellation paths.",
       "expected": "A positive liveness probe returns only a freshly loaded RUNNING row. Prompt readiness retains its independent timeout and returns ErrAgentNotReadyForPrompt. Stale state expires with a marked wait error, terminal states fail promptly and cancellation wins. No busy continuation runs. Idle readiness succeeds and only persistent idle unavailability permits the existing reap and retry.",
@@ -128,8 +128,8 @@ stale execution or killing a turn that began during the idle check.
 
 ```bash
 (cd apps/backend && go test -trimpath -count=1 -run '^TestRepeatedResumeOfAWorkingSessionSucceeds$' ./internal/orchestrator)
-(cd apps/backend && go test -trimpath -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership)$' ./internal/orchestrator)
-(cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
 git diff --check
 ```
 
@@ -262,6 +262,57 @@ already-running and predecessor-turn fixtures listed above.
       "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt": "878dcf2e3d3ea663bda12ab0203456d99f66f018318e6c9d9fe39f2ed81d2ea4"
     },
     "resolution": "Added both review regressions and reran the focused guard selection on the fixup checkout.",
+    "verdict": "pass"
+  },
+  {
+    "id": "duplicate",
+    "attempt": 3,
+    "revision": "3c582b481a72c84502e2ed7492572f2dbe52df18 + workspace changes",
+    "digest": "87f4719f5d5d2811138c12ccea4cd0ab88366e8d80a3bb9069e3de2aae119ae3",
+    "observed": "The repeated resume returned the existing live RUNNING session after the current-main integration.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt": "043dcb2d8f38e216ae8a86f200dd259b8715541822aab57fbe3fd22822e078fa",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt": "fa1a309c2b80cbd128c7267476584eae22864bc7f4a2a37f5b8e8bb4d1c3f449"
+    },
+    "resolution": "Reran the focused selection on the integrated branch; normal and race-enabled runs passed.",
+    "verdict": "pass"
+  },
+  {
+    "id": "queued-turn",
+    "attempt": 3,
+    "revision": "3c582b481a72c84502e2ed7492572f2dbe52df18 + workspace changes",
+    "digest": "87f4719f5d5d2811138c12ccea4cd0ab88366e8d80a3bb9069e3de2aae119ae3",
+    "observed": "Both queued-turn orderings passed with one launch and no interruption or duplicate dispatch after integrating current main.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt": "043dcb2d8f38e216ae8a86f200dd259b8715541822aab57fbe3fd22822e078fa",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt": "fa1a309c2b80cbd128c7267476584eae22864bc7f4a2a37f5b8e8bb4d1c3f449"
+    },
+    "resolution": "Reran both queued-turn orderings on the integrated branch; normal and race-enabled runs passed.",
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 3,
+    "revision": "3c582b481a72c84502e2ed7492572f2dbe52df18 + workspace changes",
+    "digest": "87f4719f5d5d2811138c12ccea4cd0ab88366e8d80a3bb9069e3de2aae119ae3",
+    "observed": "Fresh-state reload, independent prompt timeout, cancellation and terminal guards passed; the three active-startup status tests also passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postmerge-normal.txt": "043dcb2d8f38e216ae8a86f200dd259b8715541822aab57fbe3fd22822e078fa",
+      "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt": "fa1a309c2b80cbd128c7267476584eae22864bc7f4a2a37f5b8e8bb4d1c3f449"
+    },
+    "resolution": "Reran the focused guards after integrating current main; normal and race-enabled runs passed.",
     "verdict": "pass"
   }
 ]
