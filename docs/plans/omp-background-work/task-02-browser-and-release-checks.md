@@ -167,6 +167,9 @@ change.
 Attempt 3 repeats the browser tests after the tracker stopped recording calls
 that cannot start a job. The captures did not change.
 
+Attempt 4 repeats the browser tests after the reset fence changed. The captures
+did not change.
+
 ```json
 [
   {
@@ -358,6 +361,70 @@ that cannot start a job. The captures did not change.
         "visual": "Titles, kinds, and states align and do not overlap"
       }
     }
+  },
+  {
+    "id": "viewer",
+    "attempt": 4,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "6addcc574182fe2b0391785e8b66db01a703ddd52ac8398372ba0ffaaea0db34",
+    "observed": "Desktop and phone showed one row for the bash job, running and then completed, with its exact two-line command and its output and no controls. The agent received the queued message only after it sent the wake. On desktop, a failed bash job and an eval job kept their rows, outcomes, and output after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-phone.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-running.png",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/mobile-omp-background-work--omp-job-running.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-desktop.txt": "bc3956541d6f20bd337c2f71377d47352443f5fe1be6a658811dc9e0b858d58e",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-phone.txt": "1a024ee89eb25df562de90e89d8838c1bcbc9246389092e658fc7e36e684e7bc",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-running.png": "2bd013f4d1fc6ec349825f63cac4485b2f42d641c3344c6835c2de0c00744ea8",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/mobile-omp-background-work--omp-job-running.png": "51f39c304b3a179e2f317a3dc994e36ed90755298e905ee443e26bebc4477687",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-finished.png": "b3fb193d1b0d2a00a8dda17be48ab7b78e227d544eb4a39d3d508f3c81cce3d9",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/mobile-omp-background-work--omp-job-finished.png": "b16341b99c5b44a28ba97664479a1bde03bf6ce1b006d4b19b274c780a73cbfc"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 3 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing detail view, with the command and result in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable without clipping"
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/mobile-omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows the job with one tap from the chip or the list",
+        "visual_verdict": "pass",
+        "visual": "The title, command, and output fit the width without horizontal scrolling"
+      }
+    }
+  },
+  {
+    "id": "task-batch",
+    "attempt": 4,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "6addcc574182fe2b0391785e8b66db01a703ddd52ac8398372ba0ffaaea0db34",
+    "observed": "A batch of two agents showed one Subagent row, running and then completed. The row and outcome stayed after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-desktop.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/browser-omp-desktop.txt": "bc3956541d6f20bd337c2f71377d47352443f5fe1be6a658811dc9e0b858d58e",
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-kinds.png": "3cf07d5aa3b68c395604467521e040b03788710f1b370ef73d1ac7462ac3c4ef"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 3 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/shots/omp-background-work--omp-job-kinds.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One row represents the whole call beside the other jobs",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align and do not overlap"
+      }
+    }
   }
 ]
 ```
@@ -368,7 +435,7 @@ that cannot start a job. The captures did not change.
 {
   "progress": "The fixture, the browser tests, the public documentation, and a recording with a scripted model are done. The viewer and task-batch scenarios passed on the combined branch.",
   "files": "The mock agent fixture and identity, the OMP browser specs, and docs/public/agents-and-profiles.md",
-  "evidence": "Attempts viewer 3 and task-batch 3 in Results",
+  "evidence": "Attempts viewer 4 and task-batch 4 in Results",
   "remaining": "The real-omp scenario. It needs a provider key from the user, so it has not run.",
   "next": "Run OMP 19.8.11 with a real model in the prepared disposable instance, compare the frames with protocol-evidence.md, and record the attempt"
 }

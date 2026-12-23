@@ -201,6 +201,11 @@ checks passed again as attempt 3.
 After an automated review, the tracker stopped recording calls that cannot start
 a job. All five checks passed again as attempt 4.
 
+The reset fence then changed to keep only the newest final state of each job. The
+new test failed on the earlier code. All five checks passed again as attempt 5.
+In the full lifecycle packages, the same eight tests failed as on `472190ae32`,
+and no others.
+
 ```json
 [
   {
@@ -497,6 +502,81 @@ a job. All five checks passed again as attempt 4.
       "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/client-state.txt": "193a161049ffef18d153a6d22d31c059537dd702fb32196316de7d736b7ff295"
     },
     "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 5,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "f2c3c8b893fce48db548d2e93173f212eb901cfd7cc44afd0cc1e3f22f02cf83",
+    "observed": "The complete ACP adapter package passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/tracker.txt": "145fb3465906041f7cf81c6d05874d00170cfece7e190bebdd10672b4a537836"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 5,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "f2c3c8b893fce48db548d2e93173f212eb901cfd7cc44afd0cc1e3f22f02cf83",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/orchestrator-focused.txt": "bfbccf422553bc4de422ade4a8864c0c3b6377f54d1d22149aee90decbf1e997"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 5,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "f2c3c8b893fce48db548d2e93173f212eb901cfd7cc44afd0cc1e3f22f02cf83",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/orchestrator-focused.txt": "bfbccf422553bc4de422ade4a8864c0c3b6377f54d1d22149aee90decbf1e997"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 5,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "f2c3c8b893fce48db548d2e93173f212eb901cfd7cc44afd0cc1e3f22f02cf83",
+    "observed": "The fence delivered unknown reports and the newest final state of each job, with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/reset-fence.txt": "c7ae04fd0fe89709c5bfd8a67244dba8f9b9581b96ca2ad187c1d7996f489c3b"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 5,
+    "revision": "32b9e625e52966f04f1c48f46c4004779f0c0d9d",
+    "digest": "f2c3c8b893fce48db548d2e93173f212eb901cfd7cc44afd0cc1e3f22f02cf83",
+    "observed": "All 16 tests in the file passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-c/client-state.txt": "3e023242921da1b866d27ed38e0f4cd3e363926991fac5b559dfbfbc0c5b9b0c"
+    },
+    "resolution": "Repeated after the reset fence was changed to keep one final state per job. Attempt 4 had passed."
   }
 ]
 ```
