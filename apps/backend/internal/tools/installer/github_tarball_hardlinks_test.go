@@ -226,8 +226,10 @@ func validHardLinkArchive(t *testing.T, binaryName, aliasName string) []byte {
 }
 
 func TestGithubTarballStrategyInstallRepairsLegacyMarker(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	installDir := t.TempDir()
 	strategy, binaryName := hardLinkTestStrategy(installDir)
+	resolverName := filepath.Base(binaryName)
 	binaryPath := filepath.Join(installDir, binaryName)
 	if err := os.MkdirAll(filepath.Dir(binaryPath), 0o755); err != nil {
 		t.Fatal(err)
@@ -246,25 +248,33 @@ func TestGithubTarballStrategyInstallRepairsLegacyMarker(t *testing.T) {
 		tarballResponse{status: http.StatusOK, archive: archive},
 	)
 
-	if _, err := strategy.Install(t.Context()); err == nil {
-		t.Fatal("Install() reused the legacy completion marker")
+	if _, err := ResolveBinary(t.Context(), resolverName, nil, strategy, testLogger()); err == nil {
+		t.Fatal("ResolveBinary() reused the legacy completion marker")
 	}
 	for _, path := range []string{legacyMarker, binaryPath + ".install-complete-v2"} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("failed refresh left marker %s present, lstat error = %v", path, err)
 		}
 	}
-	if _, err := strategy.Install(t.Context()); err != nil {
-		t.Fatalf("Install() repair retry: %v", err)
+	resolvedPath, err := ResolveBinary(t.Context(), resolverName, nil, strategy, testLogger())
+	if err != nil {
+		t.Fatalf("ResolveBinary() repair retry: %v", err)
+	}
+	if resolvedPath != binaryPath {
+		t.Fatalf("ResolveBinary() returned %q, want %q", resolvedPath, binaryPath)
 	}
 	assertHardLink(t, filepath.Join(installDir, "release/lib/valid-source"), filepath.Join(installDir, aliasName), "valid binding")
 	if _, err := os.Stat(binaryPath + ".install-complete-v2"); err != nil {
 		t.Fatalf("current completion marker missing after repair: %v", err)
 	}
-	if _, err := strategy.Install(t.Context()); err != nil {
-		t.Fatalf("Install() cached retry: %v", err)
+	reusedPath, err := ResolveBinary(t.Context(), resolverName, nil, strategy, testLogger())
+	if err != nil {
+		t.Fatalf("ResolveBinary() offline reuse: %v", err)
+	}
+	if reusedPath != resolvedPath {
+		t.Fatalf("ResolveBinary() offline reuse returned %q, want %q", reusedPath, resolvedPath)
 	}
 	if requests() != 2 {
-		t.Fatalf("download requests = %d, want 2 after repair and cache reuse", requests())
+		t.Fatalf("download requests = %d, want 2 after repair and offline reuse", requests())
 	}
 }

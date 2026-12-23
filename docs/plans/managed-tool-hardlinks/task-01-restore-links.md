@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -48,6 +48,7 @@ Release upgrades, new platforms, forward links, agentctl and browser changes.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6150.json",
     "apps/backend/internal/tools/installer/github_tarball_strategy.go",
     "apps/backend/internal/tools/installer/github_tarball_strategy_test.go",
     "apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go",
