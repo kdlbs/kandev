@@ -18,6 +18,13 @@ repos:
         language: system
         files: ^\.github/workflows/[^/]+\.ya?ml$
 
+      - id: plan-artifacts
+        name: Keep plan packages text-only and at most 1 MiB per file
+        entry: python3 scripts/lint-plan-artifacts.py --staged
+        language: system
+        files: ^docs/plans/
+        pass_filenames: false
+
       - id: harness-lint
         name: Harness file lint
         entry: python3 .github/scripts/lint-harness-files.py

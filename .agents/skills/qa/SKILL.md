@@ -66,6 +66,9 @@ enough for the user.
 6. **Report** — Summarize findings with verdict
 
 Keep one concise verdict with evidence pointers and any open limitations.
+Keep captures in private runs, not plan folders. Follow the
+[plan artifact guide](../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts)
+for sanitized PR attachments.
 
 ---
 
