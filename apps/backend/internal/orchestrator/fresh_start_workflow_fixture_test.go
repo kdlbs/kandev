@@ -335,10 +335,10 @@ func (f *freshStartWorkflowFixture) recover(t *testing.T, action string) freshSt
 }
 
 type freshStartWorkflowResetBarrierRepo struct {
-	*sqliterepo.Repository
-	entered chan struct{}
-	release chan struct{}
-	once    sync.Once
+	Repository *sqliterepo.Repository
+	entered    chan struct{}
+	release    chan struct{}
+	once       sync.Once
 }
 
 func (r *freshStartWorkflowResetBarrierRepo) UpdateResumeToken(
@@ -352,9 +352,9 @@ func (r *freshStartWorkflowResetBarrierRepo) UpdateResumeToken(
 }
 
 type freshStartWorkflowProviderReadErrorRepo struct {
-	*sqliterepo.Repository
-	err   error
-	calls atomic.Int32
+	Repository *sqliterepo.Repository
+	err        error
+	calls      atomic.Int32
 }
 
 func (r *freshStartWorkflowProviderReadErrorRepo) GetExecutorRunningBySessionID(

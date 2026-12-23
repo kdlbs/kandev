@@ -5,13 +5,14 @@ import { SecretOptionsStatus } from "@/components/settings/secret-options-status
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
-import { useRouter } from "@/lib/routing/client-router";
+import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Separator } from "@kandev/ui/separator";
 import { useAppStoreApi } from "@/components/state-provider";
+import { fetchExecutor } from "@/lib/api/domains/executor-api";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import {
   createExecutorProfile,
@@ -267,7 +268,7 @@ function useCreateProfileFormState(executorType: ExecutorType) {
   };
 }
 
-function useCreateProfileSave(executorId: string) {
+function useCreateProfileSave(executorId: string, executorType: ExecutorType) {
   const { t } = useTranslation();
   const router = useRouter();
   const store = useAppStoreApi();
@@ -279,6 +280,10 @@ function useCreateProfileSave(executorId: string) {
       setSaving(true);
       setError(null);
       try {
+        if (executorType === "sprites") {
+          const owner = await fetchExecutor(executorId);
+          if (owner.type !== "sprites") throw new Error(t("executors:unknownExecutorType"));
+        }
         const profile = await createExecutorProfile(executorId, payload);
         const current = store.getState().executors.items;
         const owner = current.find((executor) => executor.id === executorId);
@@ -295,7 +300,7 @@ function useCreateProfileSave(executorId: string) {
         setSaving(false);
       }
     },
-    [executorId, store, router, t],
+    [executorId, executorType, store, router, t],
   );
 
   return { saving, error, handleSave };
@@ -487,13 +492,16 @@ function CreateProfileForm({
     failed: secretsFailed,
   } = useSecrets("global", undefined, undefined, true);
   const form = useCreateProfileFormState(executorType);
-  const { saving, error, handleSave } = useCreateProfileSave(typeInfo.executorId);
+  const requestedExecutorId = useSearchParams().get("executorId");
+  const executorId =
+    executorType === "sprites" && requestedExecutorId ? requestedExecutorId : typeInfo.executorId;
+  const { saving, error, handleSave } = useCreateProfileSave(executorId, executorType);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
   const disabledReasonKey = getCreateDisabledReasonKey(form, spritesTokenMissing, saving);
   const savePayload = buildCreateProfilePayload(form);
   const saveRevision = serializeSettingsRevision(savePayload);
   useSettingsSaveContributor({
-    id: `executor-profile:new:${typeInfo.executorId}`,
+    id: `executor-profile:new:${executorId}`,
     revision: saveRevision,
     isDirty: true,
     canSave: !disabledReasonKey,

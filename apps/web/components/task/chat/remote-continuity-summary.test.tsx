@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- continuity cases share one recovery-summary fixture. */
 import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +22,7 @@ const REMOTE_CONTINUITY_WARNING_TEST_ID = "remote-continuity-warning";
 const REMOTE_CONTINUITY_RESUME_TEST_ID = "remote-continuity-resume";
 const TASK_ID = "task-1";
 const SESSION_ID = "session-1";
+const EXECUTION_ID = "execution-1";
 const SPRITE_UPLOAD_FAILURE_MESSAGE = "The agent controller could not be uploaded to Sprites.";
 const SPRITE_DIGEST_FAILURE_DETAIL = "The agent controller checksum did not match after upload.";
 const SPRITE_START_FAILURE_MESSAGE = "The agent could not start.";
@@ -342,6 +344,156 @@ describe("mixed remote evidence beside Sprite setup failure", () => {
       expect(screen.queryByTestId("remote-continuity-start-fresh")).toBeNull();
     },
   );
+});
+
+describe("fresh pre-attachment failure continuity", () => {
+  it("hides unverified history advice and Resume for a fresh failed setup", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      agent_execution_id: "",
+      error_message: "prepare script failed: exit status 137",
+      metadata: {
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          phase: "bootstrap",
+          causes: [{ operation: "start", code: "unknown", reason: "unclassified" }],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
+  it("hides the banner for a fresh prepare failure without a bootstrap error record", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      error_message: "Environment preparation failed",
+      metadata: {
+        prepare_result: { status: "failed", success: false },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+
+  it("hides the banner for an initial start bootstrap failure after execution assignment", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      agent_execution_id: EXECUTION_ID,
+      error_message: SPRITE_START_FAILURE_MESSAGE,
+      metadata: {
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          phase: "bootstrap",
+          execution_id: EXECUTION_ID,
+          causes: [{ operation: "start", code: "unknown", reason: "unclassified" }],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+  });
+});
+
+describe("post-start failure continuity keeps recovery", () => {
+  it("keeps recovery for a post-start resume failure with an execution id", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      agent_execution_id: EXECUTION_ID,
+      error_message: "The agent could not resume.",
+      metadata: {
+        last_agent_error: {
+          message: "The agent could not resume.",
+          phase: "bootstrap",
+          execution_id: EXECUTION_ID,
+          causes: [{ operation: "resume", code: "unknown", reason: "unclassified" }],
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+
+  it("keeps recovery when a provider session token exists on a failed session", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      agent_execution_id: EXECUTION_ID,
+      error_message: SPRITE_START_FAILURE_MESSAGE,
+      metadata: {
+        acp: { session_id: "acp-session-1" },
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          phase: "bootstrap",
+          execution_id: EXECUTION_ID,
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+
+  it("keeps recovery when a downstream session identity exists on a failed session", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      downstream_acp_session_id: "downstream-session-1",
+      agent_execution_id: EXECUTION_ID,
+      error_message: SPRITE_START_FAILURE_MESSAGE,
+      metadata: {
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          phase: "bootstrap",
+          execution_id: EXECUTION_ID,
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+
+  it("keeps recovery when delivered evidence exists on a failed session", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      metadata: {
+        agent_delivery_recovery: {
+          phase: "uncertain",
+          revision: 1,
+          session_id: SESSION_ID,
+          agent_execution_id: EXECUTION_ID,
+          submission_id: "submission-1",
+          stream_id: "stream-1",
+          incarnation_id: "incarnation-1",
+          harness_generation: 1,
+          prompt_generation: 1,
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
 });
 
 describe("Sprite controller setup failure after attachment", () => {

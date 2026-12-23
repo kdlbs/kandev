@@ -106,7 +106,7 @@ func TestStartDynamicPolicyRecovery_EnabledFlagArmsTimer(t *testing.T) {
 // invoked, so it observes the orchestrator's own gate independently of
 // ResumePendingRoute's separate, later refusal.
 type recordingRouteStateLoader struct {
-	*sqliterepo.Repository
+	Repository          *sqliterepo.Repository
 	loadRouteStateCalls int
 }
 
@@ -127,7 +127,7 @@ func TestRunDynamicPolicyRecovery_FlagFlippedOffAfterArmSkipsLaunch(t *testing.T
 	resolver := agentruntime.NewProfileExecutionResolver(&fakeSettingsRepo{}, engine, true)
 	repo := &recordingRouteStateLoader{Repository: baseRepo}
 	svc := &Service{
-		logger: testLogger(), repo: repo, profileExecutionResolver: resolver,
+		logger: testLogger(), repo: newRepoDouble(repo), profileExecutionResolver: resolver,
 		dynamicRecoveryTimers: make(map[string]*dynamicRecoveryTimer),
 	}
 	// Stands in for a recovery context installed by an earlier

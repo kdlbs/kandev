@@ -193,6 +193,10 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 		return nil, err
 	}
 
+	if info.ExecutorType == string(agentruntime.RuntimeSprites) {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	}
+
 	// Share the sessionID-keyed bucket so we deduplicate against any concurrent
 	// GetOrEnsureExecution(sessionID) / EnsureWorkspaceExecutionForSession for
 	// the same session.
@@ -372,6 +376,9 @@ func (m *Manager) cachedWorkspaceExecutionForEnvironment(ctx context.Context, ta
 	}); err != nil || sessionID == "" {
 		return nil, nil
 	}
+	if candidate.RuntimeName == agentruntime.RuntimeSprites {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
+	}
 	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
 		return m.cachedWorkspaceExecution(sharedCtx, sessionID, taskEnvironmentID)
 	})
@@ -406,7 +413,21 @@ func (m *Manager) cachedWorkspaceExecution(ctx context.Context, sessionID, taskE
 	if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
 		return nil, err
 	}
+	if err := m.checkPassiveSpriteExecution(ctx, execution); err != nil {
+		return nil, err
+	}
 	return execution, nil
+}
+
+func (m *Manager) checkPassiveSpriteExecution(ctx context.Context, execution *AgentExecution) error {
+	if execution.RuntimeName != agentruntime.RuntimeSprites || !agentruntime.IsPassiveSandboxAccess(ctx) {
+		return nil
+	}
+	status, ok := m.readCurrentSpriteStatus(ctx, m.remoteStatusInstance(ctx, execution))
+	if !ok || status.State != spriteStateRunning || status.ErrorMessage != "" {
+		return ErrSandboxPaused
+	}
+	return nil
 }
 
 // validateWorkspaceExecutionEnvironment rejects missing or mismatched registered runtimes.
@@ -430,11 +451,11 @@ func (m *Manager) workspaceExecutionStatusReusable(execution *AgentExecution) bo
 	if execution == nil {
 		return false
 	}
-	reusable := true
+	reusable := false
 	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
 		switch current.Status {
-		case v1.AgentStatusFailed, v1.AgentStatusStopped, v1.AgentStatusCompleted:
-			reusable = false
+		case v1.AgentStatusPending, v1.AgentStatusStarting, v1.AgentStatusRunning, v1.AgentStatusReady:
+			reusable = true
 		}
 	}); err != nil {
 		return false

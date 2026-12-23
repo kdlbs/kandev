@@ -113,3 +113,36 @@ Use manual dispatch for full verification of a specific ref. To disable the
 pilot globally set the Actions variable `KANDEV_CI_FORCE_FULL=true` before
 a new run. This preserves existing irrelevant-path and independent Go test
 exemptions. No burst setting changes are required.
+
+## Playwright source coverage evidence
+
+Playwright source coverage is an optional observation layer for maintainers.
+It never selects tests, changes assertions or gates, or feeds timing, retry or
+selection readers. Full `main` pushes still build and verify the private source
+lookup. Runtime profiling is paused across CI because it slowed E2E journeys.
+Both shard cohorts skip collection and compaction. The report skips index
+generation and upload even when the lookup is valid and all checks pass.
+
+For local profiling, build with `KANDEV_E2E_SOURCE_MAPS=1 make build-web-e2e`
+and run with `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>`. Omit the runtime
+flag or set it to `0` to compare the same build without collecting observations.
+
+Local reproduction and index interpretation are documented in
+[apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
+Use `source-index.ts --local <sample>` for untrusted local readback; it reports
+per-project and per-journey loaded/post-load overlap after removing common
+startup, with `null` for zero denominators. Built-in Playwright pages, extra
+contexts and closed contexts are observed before navigation and flushed before
+close; API-only tests stay browser-free and impossible zero-page execution
+records are rejected. Compare collection disabled and enabled on the same
+build bytes. Hosted transfer cost, wall time and
+whole-catalog completeness remain unmeasured locally. If profiling resumes, only a
+successful full `main` run with collection enabled can publish the attempt-qualified candidate artifact
+`e2e-source-coverage-index-{run_id}-{attempt}` for seven days; PR, dispatch,
+merge-group, selected and local runs never publish. The optional publish step
+uses the seconds-form report start with a hard internal deadline and step
+timeout, removes stale output, and gates its non-fatal upload on a fresh
+successful artifact. Consumers must independently confirm exact workflow, run,
+attempt, revision, build digest and complete state before use, and reject
+expired, partial, mismatched or unknown indexes. Partial reruns retain
+identities for diagnostics only.

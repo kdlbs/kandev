@@ -199,6 +199,59 @@ class ManagedRuntimePinWorkflowContractTest(unittest.TestCase):
             self.assertTrue(summary["runId"])
             self.assertEqual(summary["cases"][0]["outcome"], "passed")
 
+    def test_qualification_preflight_uses_owned_scratch(self) -> None:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as temporary:
+            root = Path(temporary).resolve()
+            unshare = root / "unshare"
+            unshare.write_text(
+                "#!/bin/sh\n"
+                'test -d "$7" || exit 72\n'
+                'printf "%s\\n" "$7" > "$KANDEV_QUALIFY_SCRATCH/probe-source"\n'
+                "echo 'mount: fixture namespace denied' >&2\n"
+                "exit 71\n",
+                encoding="utf-8",
+            )
+            unshare.chmod(0o755)
+            go = root / "go"
+            go.write_text(
+                '#!/bin/sh\ntouch "$KANDEV_QUALIFY_SCRATCH/go-started"\nexit 1\n',
+                encoding="utf-8",
+            )
+            go.chmod(0o755)
+            cmd = [
+                "node", "scripts/qualify-proxy-agents.mjs", "--case", "harness",
+                "--evidence-dir", str(root / "evidence"),
+            ]
+            env = dict(os.environ)
+            env.update(
+                PATH=f"{root}{os.pathsep}{env.get('PATH', '')}",
+                KANDEV_PROXY_QUALIFY="1",
+                KANDEV_QUALIFY_SCRATCH=str(root),
+            )
+            result = subprocess.run(
+                cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue((root / "probe-source").is_file(), result.stderr)
+            source = Path((root / "probe-source").read_text(encoding="utf-8").strip())
+            self.assertTrue(source.is_relative_to(root))
+            self.assertNotEqual(source, root)
+            self.assertFalse(source.exists(), "private isolation probe directory was not removed")
+            self.assertIn("mount: fixture namespace denied", result.stderr)
+            self.assertFalse((root / "go-started").exists())
+
+            with tempfile.TemporaryDirectory(dir="/tmp") as hidden:
+                link = root / "hidden-scratch"
+                link.symlink_to(hidden, target_is_directory=True)
+                env["KANDEV_QUALIFY_SCRATCH"] = str(link)
+                result = subprocess.run(
+                    cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("would hide the qualification scratch directory", result.stderr)
+                self.assertFalse((Path(hidden) / "probe-source").exists())
+                self.assertFalse((Path(hidden) / "go-started").exists())
+
     def test_qualification_runner_rejects_unisolated_vendor_turns(self) -> None:
         env = dict(os.environ)
         env["KANDEV_PROXY_QUALIFY"] = "1"

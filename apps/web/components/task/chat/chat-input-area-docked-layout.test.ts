@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getDockedChatInputAllocation } from "./chat-input-area-docked-layout";
+import {
+  getDockedChatInputAllocation,
+  resolveDockedChatInputLayout,
+} from "./chat-input-area-docked-layout";
 
 describe("getDockedChatInputAllocation", () => {
   it("keeps the preferred transcript space when the keyboard leaves room", () => {
@@ -48,4 +51,17 @@ describe("getDockedChatInputAllocation", () => {
       topReservation: 56,
     });
   });
+});
+
+it("uses the dock allocation only as a ceiling", () => {
+  const layout = resolveDockedChatInputLayout({
+    dockStyle: { position: "fixed", bottom: 386 },
+    taskId: "task",
+    maxHeight: 320,
+    bottomReservation: 386,
+    areaHeight: 154,
+  });
+  expect(layout.style?.maxHeight).toBe(320);
+  expect(layout.style?.height).toBeUndefined();
+  expect(layout.spacerHeight).toBe(540);
 });

@@ -222,7 +222,9 @@ observed so the first terminal frame remains a tool-call announcement.
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
 
-Keep the projection read-only. Use root snapshots for the displayed inventory
+Keep the projection read-only except for
+[targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).
+Use root snapshots for the displayed inventory
 and the existing replay boundary for live observations. Do not publish
 pre-marker background snapshots as current membership; reconcile the first
 live post-marker list even when it matches the last replayed list. Reconcile

@@ -56,6 +56,15 @@ func (r *serviceAppConnectionStore) replaceWorkspaceConnection(ctx context.Conte
 	if !matchesWorkspaceConnectionExpectation(existing, expected) || connection.CredentialGeneration != expected.CredentialGeneration+1 {
 		return ErrOAuthFlowStale
 	}
+	if expected.AuthFlowStateHash != "" {
+		flow, err := r.service.store.GetAuthFlow(ctx, expected.AuthFlowStateHash)
+		if err != nil {
+			return err
+		}
+		if flow == nil {
+			return ErrOAuthFlowStale
+		}
+	}
 	return r.upsertWorkspaceConnectionLocked(ctx, existing, connection)
 }
 

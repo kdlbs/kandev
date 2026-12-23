@@ -229,7 +229,8 @@ func (s *Service) loadSilentRestoreContinuity(
 		return nil, nil, false, errors.New("session continuity store is unavailable")
 	}
 	generation, err := continuity.GetCurrentHarnessSessionGeneration(ctx, session.ID, recovery.IncarnationID)
-	if err != nil || generation == nil || generation.Generation != recovery.HarnessGeneration ||
+	if err != nil || generation == nil || generation.SessionID != session.ID ||
+		generation.IncarnationID != recovery.IncarnationID || generation.Generation != recovery.HarnessGeneration ||
 		generation.NativeSessionID == "" {
 		return nil, nil, false, err
 	}
@@ -258,7 +259,9 @@ func silentRestoreRecoveryPhase(phase string) bool {
 }
 
 func silentRestoreBlockMatches(block *models.SessionRecoveryBlock, recovery models.AgentDeliveryRecovery) bool {
-	return block != nil && block.State == models.RecoveryBlockOpen &&
+	return block != nil && block.ID != "" && block.SessionID == recovery.SessionID &&
+		recovery.SubmissionID != "" && recovery.StreamID != "" &&
+		block.State == models.RecoveryBlockOpen &&
 		block.ConsumerReference == agentDeliveryConsumer &&
 		block.IncarnationID == recovery.IncarnationID &&
 		block.ExpectedGeneration == recovery.HarnessGeneration &&

@@ -84,6 +84,22 @@ function overflowTaskActions(): ReactElement | undefined {
   ) as ReactElement | undefined;
 }
 
+it("keeps the mobile cloud drawer trigger mounted with a fallback remote type", () => {
+  render(
+    <SessionMobileTopBar
+      taskId="task-1"
+      sessionId="session-1"
+      taskTitle="Remote task"
+      isRemoteExecutor
+      remoteExecutorType="sprites"
+      onTaskPickerClick={vi.fn()}
+      taskPickerOpen={false}
+    />,
+  );
+  expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+  expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
+});
+
 describe("phone task navigation controls", () => {
   it.each(["local_docker", "remote_docker", "sprites", "ssh", "k8s", "plugin_remote"])(
     "uses the environment drawer for %s",

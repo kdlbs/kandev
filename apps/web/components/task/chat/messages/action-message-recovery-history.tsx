@@ -46,8 +46,8 @@ export function resolveRecoveryHistoryState(
   const cleanupFailure = normalizeAgentErrorCauses(metadata.causes).some(
     (cause) => cause.operation === "resume" && cause.code === "runtime_cleanup_failed",
   );
+  if (activeOwner) return null;
   if (
-    activeOwner ||
     isRecoveryMessageDismissed(comment, metadata, sessionMetadata) ||
     isHistorical ||
     cleanupFailure

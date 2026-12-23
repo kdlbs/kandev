@@ -50,11 +50,14 @@ type behaviorConfigState struct {
 // Host owns the private loopback listener, launch lease, behavior
 // configuration, and bounded receipt evidence for one agent process.
 type Host struct {
-	options  Options
-	lease    Lease
-	registry *Registry
-	enabled  map[string]int
-	logger   *zap.Logger
+	controlGate     chan struct{}
+	controlWaiter   chan string
+	controlRevision uint64
+	options         Options
+	lease           Lease
+	registry        *Registry
+	enabled         map[string]int
+	logger          *zap.Logger
 
 	listener      net.Listener
 	server        *http.Server
@@ -114,6 +117,7 @@ func NewHost(options Options) (*Host, error) {
 		enabled[ref.ID] = ref.Version
 	}
 	return &Host{
+		controlGate:          make(chan struct{}, 1),
 		options:              options,
 		registry:             registry,
 		enabled:              enabled,
@@ -712,6 +716,18 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 		h.logger.Debug("opencode plugin observation rejected",
 			zap.String("behavior", event.BehaviorID), zap.Error(err))
 		return "invalid_observation", false
+	}
+	// Control replies are lease-local acknowledgements, never workload updates.
+	if payload := admission.Control; payload != nil {
+		if payload.Kind != "control.blocked" && h.controlWaiter != nil && payload.Revision == h.controlRevision {
+			select {
+			case h.controlWaiter <- payload.Result:
+			default:
+			}
+		}
+		h.recordReceiptLocked(event.EventID, eventHash)
+		h.fence.Unlock()
+		return "", false
 	}
 	epoch := h.admissionEpoch.Load()
 	admission.Check = func() bool { return h.admissionEpoch.Load() == epoch }

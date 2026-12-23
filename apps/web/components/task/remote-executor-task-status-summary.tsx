@@ -10,6 +10,7 @@ import {
 } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { spriteState, spriteLabels } from "@/hooks/domains/session/sprite-status";
 import type { RemoteExecutorStatusData } from "@/hooks/domains/session/remote-executor-status-resource";
 import { getExecutorLabel, getExecutorStatusIcon } from "@/lib/executor-icons";
 import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
@@ -167,9 +168,21 @@ export function RemoteExecutorTaskStatusSummary({
   loading: boolean;
 }) {
   const { t } = useTranslation();
-  const icon = getExecutorStatusIcon(executorType, Boolean(status?.remote_status_error));
+  const sprite = executorType === "sprites" ? spriteState(status) : null;
+  const icon = getExecutorStatusIcon(executorType, !sprite && Boolean(status?.remote_status_error));
   const Icon = icon.Icon;
   const rows = statusRows(status, loading, t);
+  if (sprite && (!loading || status)) {
+    const state = rows.find((row) => row.testId === "remote-executor-status-state");
+    if (state) {
+      state.value = t(spriteLabels[sprite]);
+      if (sprite !== "running") {
+        const sleeping = sprite === "standby" || sprite === "sleeping";
+        state.Icon = sleeping ? IconClockHour4 : IconCircleDashed;
+        state.tone = sleeping ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground";
+      }
+    }
+  }
   return (
     <section data-testid="remote-executor-status-summary" className="w-full">
       <div className="flex items-start gap-2">

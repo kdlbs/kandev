@@ -111,6 +111,7 @@ func (r *Registry) LoadDefaults(codexAppServerEnabled ...bool) {
 		agents.NewFreeHandACP(),
 		agents.NewZCodeACP(),
 		agents.NewAntigravityACP(),
+		agents.NewMistralVibeACP(),
 		agents.NewMockAgent(),
 	}
 

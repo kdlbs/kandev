@@ -1,10 +1,12 @@
 import { spawn as spawnProcess, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { killProcessGroup } from "../fixtures/process-group";
 import type { Shard, ShardManifest } from "./plan-shards";
 import { partitionShard } from "./planned-subshards";
+import { atomicWriteJson, compactCoverageDirectory } from "./source-index";
 
 export function writeShardMetadata(
   manifest: ShardManifest,
@@ -68,17 +70,51 @@ type ExecutionOptions = {
   extraArgs?: string[];
 };
 
+type CoverageSpawnOptions = {
+  scratch?: string;
+  disableCoverage?: boolean;
+};
+
+function partitionCoverageEnv(
+  coverage: CoverageSpawnOptions,
+  parentShard: Shard,
+  part: Shard,
+  cohort: string,
+): Record<string, string> {
+  if (!coverage.scratch) {
+    return coverage.disableCoverage ? { E2E_SOURCE_COVERAGE: "0" } : {};
+  }
+  try {
+    const scratch = path.join(coverage.scratch, String(part.index));
+    fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
+    return {
+      E2E_SOURCE_COHORT: cohort,
+      E2E_SOURCE_SHARD: String(parentShard.index),
+      E2E_SOURCE_PARTITION: String(part.index),
+      E2E_SOURCE_SCRATCH: scratch,
+      E2E_SOURCE_ATTEMPT: process.env.KANDEV_E2E_SHARD_PRODUCER_ATTEMPT ?? "1",
+    };
+  } catch {
+    // Coverage scratch allocation is optional observation infrastructure.
+    return { E2E_SOURCE_COVERAGE: "0" };
+  }
+}
+
 function startPartition(
   manifest: ShardManifest,
   parent: Shard,
   part: Shard,
-  options: Required<ExecutionOptions> & { cacheRoot: string },
+  options: Required<ExecutionOptions> & {
+    cacheRoot: string;
+    coverage: CoverageSpawnOptions;
+  },
   children: ChildProcess[],
 ): Promise<number> {
-  const { spawn, outputDir, extraArgs } = options;
+  const { spawn, outputDir, extraArgs, coverage } = options;
   return new Promise((resolve) => {
     const name = `${manifest.cohort}-${parent.index}-${part.index}`;
     try {
+      const coverageEnv = partitionCoverageEnv(coverage, parent, part, manifest.cohort);
       const child = spawn(
         "pnpm",
         [
@@ -97,6 +133,7 @@ function startPartition(
             PLAYWRIGHT_BLOB_OUTPUT_FILE: undefined,
             PLAYWRIGHT_BLOB_OUTPUT_DIR: path.join(outputDir, ".parts", String(part.index)),
             PLAYWRIGHT_BLOB_OUTPUT_NAME: `report-${name}.zip`,
+            ...coverageEnv,
           },
         },
       );
@@ -145,6 +182,74 @@ function collectReports(
   return complete;
 }
 
+function partitionZipDigest(
+  manifest: ShardManifest,
+  parent: Shard,
+  part: Shard,
+  outputDir: string,
+): string | null {
+  const zipPath = path.join(
+    outputDir,
+    `report-${manifest.cohort}-${parent.index}-${part.index}-0.zip`,
+  );
+  try {
+    return createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function writeCoverageSidecar(context: {
+  manifest: ShardManifest;
+  shard: Shard;
+  parts: Shard[];
+  coverageScratch: string;
+  outputDir: string;
+  collectionMs: number;
+}): void {
+  const { manifest, shard, parts, coverageScratch, outputDir, collectionMs } = context;
+  try {
+    const { json } = compactCoverageDirectory({
+      cohort: manifest.cohort,
+      shard: shard.index,
+      shardCount: manifest.shardCount,
+      partitions: parts.map((part) => ({
+        partition: part.index,
+        directory: path.join(coverageScratch, String(part.index)),
+        blobDigest: partitionZipDigest(manifest, shard, part, outputDir),
+      })),
+      attempt: Number(process.env.KANDEV_E2E_SHARD_PRODUCER_ATTEMPT ?? "1") || 1,
+      build: {
+        repository: process.env.GITHUB_REPOSITORY || "kdlbs/kandev",
+        revision: process.env.KANDEV_E2E_SOURCE_REVISION || "local",
+        digest: process.env.KANDEV_E2E_SOURCE_LOOKUP_DIGEST || null,
+        lookupBytes: process.env.KANDEV_E2E_SOURCE_LOOKUP_BYTES
+          ? Number(process.env.KANDEV_E2E_SOURCE_LOOKUP_BYTES)
+          : null,
+      },
+      collectionMs,
+    });
+    atomicWriteJson(
+      path.join(outputDir, `coverage-${manifest.cohort}-${shard.index}-metadata.json`),
+      json,
+      0o644,
+    );
+  } catch {
+    // Optional coverage reporting must never alter shard outcomes.
+  }
+}
+
+function prepareCoverageSpawn(): { coverageScratch?: string; coverage: CoverageSpawnOptions } {
+  const requested = process.env.E2E_SOURCE_COVERAGE === "1";
+  if (!requested) return { coverage: {} };
+  try {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-source-coverage-"));
+    return { coverageScratch: scratch, coverage: { scratch } };
+  } catch {
+    return { coverage: { disableCoverage: true } };
+  }
+}
+
 export async function executeSubshards(
   manifest: ShardManifest,
   shard: Shard,
@@ -163,6 +268,8 @@ export async function executeSubshards(
   fs.mkdirSync(outputDir, { recursive: true });
   // Playwright's transform cache permits only one runner invocation per directory.
   const cacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-e2e-transform-"));
+  const { coverageScratch, coverage } = prepareCoverageSpawn();
+  const coverageStartedAt = Date.now();
   const children: ChildProcess[] = [];
   const cleanup: Promise<void>[] = [];
   let interrupted = 0;
@@ -183,13 +290,23 @@ export async function executeSubshards(
       exits.push(
         ...(await Promise.all(
           batch.map((part) =>
-            startPartition(manifest, shard, part, { ...execution, cacheRoot }, children),
+            startPartition(manifest, shard, part, { ...execution, cacheRoot, coverage }, children),
           ),
         )),
       );
     }
     const complete = collectReports(manifest, shard, parts, outputDir);
     const exitCode = interrupted || exits.find((code) => code !== 0) || (complete ? 0 : 1);
+    if (coverageScratch) {
+      writeCoverageSidecar({
+        manifest,
+        shard,
+        parts,
+        coverageScratch,
+        outputDir,
+        collectionMs: Date.now() - coverageStartedAt,
+      });
+    }
     writeShardMetadata(manifest, shard, startedAt, exitCode, {
       outputDir,
       processCount: Math.min(count, parts.length),
@@ -200,5 +317,12 @@ export async function executeSubshards(
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", interrupt);
     fs.rmSync(cacheRoot, { recursive: true, force: true });
+    if (coverageScratch) {
+      try {
+        fs.rmSync(coverageScratch, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup must not change the shard outcome.
+      }
+    }
   }
 }

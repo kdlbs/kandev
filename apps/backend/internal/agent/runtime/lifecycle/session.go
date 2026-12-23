@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/acp-go-sdk"
@@ -1079,7 +1080,13 @@ func (sm *SessionManager) applyProfileSessionLayers(
 	}
 	sanitizedOptions := verifiedStartupOptions(profileConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value := sanitizedOptions[configID]
+		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
+		if matched {
+			profileConfigOptionsApplied[configID] = value
+			continue
+		}
+		// The initial value cannot confirm a runtime override after a profile write.
+		setConfigOptionValue(optionCatalog.ConfigOptions, configID, "")
 		if err := setStartupSessionConfigOption(ctx, execution, client, configID, value); err != nil {
 			sm.logger.Warn("failed to set profile config option via ACP",
 				zap.String("execution_id", execution.ID), zap.String("config_id", configID),
@@ -1109,7 +1116,10 @@ func (sm *SessionManager) applyRuntimeSessionLayers(
 	}
 	sanitizedOptions := verifiedStartupOptions(runtimeConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value := sanitizedOptions[configID]
+		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
+		if matched {
+			continue
+		}
 		if err := setStartupSessionConfigOption(ctx, execution, client, configID, value); err != nil {
 			failed = append(failed, configID)
 			sm.logger.Warn("failed to set runtime config option via ACP",
@@ -2251,6 +2261,12 @@ func (sm *SessionManager) sendPrompt(
 		return nil, err
 	}
 
+	releaseInitialDispatch, err := execution.acquireInitialPromptDispatch(callbacks.initialPromptReservation)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseInitialDispatch()
+
 	// Signal when this prompt completes so CancelAgent can wait for it.
 	// In dispatch-only mode there is no in-flight wait to coordinate with, so the
 	// barrier is unused — skip it to avoid closing the channel before the agent's
@@ -2362,6 +2378,7 @@ func (sm *SessionManager) sendPrompt(
 	// The generation is now accepted by agentctl and in flight, so a concurrent
 	// steer may reuse it. (The steer path never marks — it reuses, not owns.)
 	sm.markPromptDispatched(execution, promptGeneration)
+	releaseInitialDispatch()
 	result, err := sm.finishAcceptedPrompt(
 		preparedCtx,
 		execution,
@@ -2373,6 +2390,21 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 	}
 	return result, err
+}
+
+func (e *AgentExecution) acquireInitialPromptDispatch(reservation uint64) (func(), error) {
+	if reservation == 0 {
+		return func() {}, nil
+	}
+	e.initialDispatchMu.Lock()
+	e.promptLifecycleMu.Lock()
+	current := e.initialPromptPending && e.initialPromptReservation == reservation
+	e.promptLifecycleMu.Unlock()
+	if !current {
+		e.initialDispatchMu.Unlock()
+		return nil, errors.New("initial prompt was superseded")
+	}
+	return sync.OnceFunc(e.initialDispatchMu.Unlock), nil
 }
 
 func (sm *SessionManager) reportPromptFailure(

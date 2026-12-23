@@ -492,3 +492,113 @@ func TestNativeAsyncStepCompletionRespectsBarriers(t *testing.T) {
 		require.Equal(t, "step-a", task.WorkflowStepID)
 	})
 }
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.11
+func TestMaintenanceOnlyCompletion(t *testing.T) {
+	t.Run("marked completion drains the queue without advancing workflow", func(t *testing.T) {
+		fixture := newNativeAsyncStepCompletionFixture(t, false)
+		fixture.agentMgr.isAgentRunning = true
+		fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
+		fixture.agentMgr.promptDone = make(chan struct{})
+		fixture.svc.messageCreator = &mockMessageCreator{}
+		_, err := fixture.svc.messageQueue.QueueMessage(
+			t.Context(), fixture.current.ID, "t1", "queued follow-up", "",
+			messagequeue.QueuedByUser, false, nil,
+		)
+		require.NoError(t, err)
+		require.NoError(t, fixture.svc.messageQueue.SetAutoRun(t.Context(), fixture.current.ID, true))
+
+		terminal := fixture.terminal
+		terminal.MaintenanceOnlyCompletion = true
+		dispatchNativeAsyncTerminal(t, fixture, terminal)
+		select {
+		case <-fixture.agentMgr.promptDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("maintenance completion did not dispatch the queued auto-run prompt")
+		}
+
+		status := fixture.svc.messageQueue.GetStatus(t.Context(), fixture.current.ID)
+		require.Zero(t, status.Count)
+		fixture.agentMgr.mu.Lock()
+		prompts := append([]string(nil), fixture.agentMgr.capturedPrompts...)
+		fixture.agentMgr.mu.Unlock()
+		require.Equal(t, []string{"queued follow-up"}, prompts)
+
+		stored, err := fixture.repo.GetTurn(t.Context(), fixture.turnID)
+		require.NoError(t, err)
+		require.NotNil(t, stored.CompletedAt)
+		task, err := fixture.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-a", task.WorkflowStepID)
+		session, err := fixture.repo.GetTaskSession(t.Context(), fixture.current.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateRunning, session.State,
+			"the queued follow-up starts the next turn")
+	})
+
+	t.Run("marked completion without queue becomes ready", func(t *testing.T) {
+		fixture := newNativeAsyncStepCompletionFixture(t, false)
+		fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
+		fixture.agentMgr.promptDone = make(chan struct{})
+		fixture.svc.messageCreator = &mockMessageCreator{}
+
+		terminal := fixture.terminal
+		terminal.MaintenanceOnlyCompletion = true
+		dispatchNativeAsyncTerminal(t, fixture, terminal)
+
+		stored, err := fixture.repo.GetTurn(t.Context(), fixture.turnID)
+		require.NoError(t, err)
+		require.NotNil(t, stored.CompletedAt)
+		task, err := fixture.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-a", task.WorkflowStepID)
+		session, err := fixture.repo.GetTaskSession(t.Context(), fixture.current.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+		fixture.agentMgr.mu.Lock()
+		require.Empty(t, fixture.agentMgr.capturedPrompts)
+		fixture.agentMgr.mu.Unlock()
+	})
+
+	t.Run("unmarked completion still advances workflow", func(t *testing.T) {
+		fixture := newNativeAsyncStepCompletionFixture(t, false)
+		dispatchNativeAsyncTerminal(t, fixture, fixture.terminal)
+
+		task, err := fixture.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-b", task.WorkflowStepID)
+	})
+
+	t.Run("stop releases an open compaction turn and delivers the next message", func(t *testing.T) {
+		fixture := newNativeAsyncBaseFixture(t, false)
+		fixture.agentMgr.isAgentRunning = true
+		fixture.agentMgr.isAgentReadyFn = func(context.Context, string) bool { return true }
+		fixture.agentMgr.promptDone = make(chan struct{})
+		fixture.svc.messageCreator = &mockMessageCreator{}
+		turn, err := fixture.svc.turnService.StartTurn(t.Context(), fixture.current.ID)
+		require.NoError(t, err)
+
+		require.NoError(t, fixture.svc.CancelAgent(t.Context(), fixture.current.ID))
+		require.Equal(t, int32(1), fixture.agentMgr.cancelAgentCalls.Load())
+		stored, err := fixture.repo.GetTurn(t.Context(), turn.ID)
+		require.NoError(t, err)
+		require.NotNil(t, stored.CompletedAt, "Stop must close the open compaction turn")
+		session, err := fixture.repo.GetTaskSession(t.Context(), fixture.current.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+
+		_, err = fixture.svc.PromptTask(
+			t.Context(), "t1", fixture.current.ID, "next message", "", false, nil, false,
+		)
+		require.NoError(t, err)
+		select {
+		case <-fixture.agentMgr.promptDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("message after Stop was not delivered")
+		}
+		fixture.agentMgr.mu.Lock()
+		prompts := append([]string(nil), fixture.agentMgr.capturedPrompts...)
+		fixture.agentMgr.mu.Unlock()
+		require.Equal(t, []string{"next message"}, prompts)
+	})
+}

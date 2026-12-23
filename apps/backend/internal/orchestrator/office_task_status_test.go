@@ -264,8 +264,8 @@ func TestMarkOfficeTaskCompleted_StaleStep_SkipsSeam(t *testing.T) {
 }
 
 type staleOfficeTaskReloadRepo struct {
-	*sqliterepo.Repository
-	loads int
+	Repository *sqliterepo.Repository
+	loads      int
 }
 
 func (r *staleOfficeTaskReloadRepo) GetTask(ctx context.Context, taskID string) (*models.Task, error) {
@@ -293,7 +293,7 @@ func TestMarkOfficeTaskCompleted_RechecksStepAfterPerTaskLock(t *testing.T) {
 	})
 
 	repo := &staleOfficeTaskReloadRepo{Repository: baseRepo}
-	svc := &Service{logger: testLogger(), repo: repo}
+	svc := &Service{logger: testLogger(), repo: newRepoDouble(repo)}
 	updater := &recordingOfficeStatusUpdater{repo: baseRepo}
 	svc.SetOfficeTaskStatusUpdater(updater)
 

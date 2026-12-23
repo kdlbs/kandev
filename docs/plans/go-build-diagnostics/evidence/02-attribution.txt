@@ -1,0 +1,10 @@
+$ python3 scripts/go-build-diagnostics.test.py -v
+test_intervals (__main__.DiagnosticsTest.test_intervals) ... ok
+test_isolation (__main__.DiagnosticsTest.test_isolation) ... ok
+test_matrix (__main__.DiagnosticsTest.test_matrix) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.962s
+
+OK
+exit=0

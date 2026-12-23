@@ -38,6 +38,7 @@ import (
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/clarification"
@@ -1180,6 +1181,7 @@ type routeParams struct {
 	msgCreator                    *messageCreatorAdapter
 	secretsSvc                    *secrets.Service
 	secretStore                   secrets.SecretStore
+	secretRevisionReader          secrets.ValueRevisionReader
 	mcpConfigSvc                  *mcpconfig.Service
 	authSvc                       *auth.Service
 	agentRuntimeAvailability      *client.Availability
@@ -1204,6 +1206,41 @@ type routeParams struct {
 }
 
 // registerRoutes sets up all HTTP and WebSocket routes on the given router.
+type ssoLiveConfigPluginSource interface {
+	SSOConfigDigest(string) (string, error)
+	SSOV2PackageDigest(string) (string, error)
+}
+
+func buildSSOBindingLiveConfig(
+	plugins ssoLiveConfigPluginSource, revisions secrets.ValueRevisionReader,
+) func(context.Context, authstore.SSOProviderBinding) (string, string, string, error) {
+	return func(ctx context.Context, binding authstore.SSOProviderBinding) (string, string, string, error) {
+		digest, err := plugins.SSOConfigDigest(binding.PluginID)
+		if err != nil {
+			return "", "", "", err
+		}
+		packageDigest, err := plugins.SSOV2PackageDigest(binding.PluginID)
+		if err != nil {
+			return "", "", "", err
+		}
+		slotRevision := secrets.MissingValueRevision
+		if binding.ClientSecretRef != "" {
+			if revisions == nil {
+				return "", "", "", errors.New("SSO binding secret revision metadata unavailable")
+			}
+			values, err := revisions.ValueRevisions(ctx, []string{binding.ClientSecretRef})
+			if err != nil {
+				return "", "", "", err
+			}
+			slotRevision = values[binding.ClientSecretRef]
+			if slotRevision == "" || slotRevision == secrets.MissingValueRevision {
+				return "", "", "", errors.New("SSO binding secret slot revision unavailable")
+			}
+		}
+		return digest, slotRevision, packageDigest, nil
+	}
+}
+
 func registerRoutes(p routeParams) {
 	workflowCtrl := workflowcontroller.NewController(p.services.Workflow)
 	var planService *taskservice.PlanService
@@ -2364,6 +2401,20 @@ func registerSecondaryRoutes(
 			p.services.Plugins.SetSSOV2BindingCheck(func(ctx context.Context, binding plugins.SSOV2Binding) bool {
 				return p.authSvc.SSOV2BindingCurrent(ctx, authBindingFromPlugin(binding))
 			})
+			p.services.Plugins.SetSSOBindingWriteFence(
+				p.authSvc.SuspendSSOBindingsForPluginWrite,
+				p.authSvc.CompleteSSOBindingPluginWrite,
+			)
+			p.services.Plugins.SetSSOBindingSecretWriteFence(p.authSvc.SuspendSSOBindingsForPluginSecretWrite)
+			p.authSvc.SetSSOBindingConfigFence(p.services.Plugins.WithSSOBindingConfigFence)
+			p.authSvc.SetSSOBindingLiveConfig(buildSSOBindingLiveConfig(p.services.Plugins, p.secretRevisionReader))
+			if p.services.OrgUnits != nil {
+				p.services.OrgUnits.SetBindingApprovalChecker(func(ctx context.Context, approval orgunit.ManagedBindingApproval) bool {
+					return p.authSvc.SSOBindingLiveApproved(ctx, approval.BindingID, approval.PluginID,
+						approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
+						approval.SlotRevision, approval.BindingRevision)
+				})
+			}
 		}
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)
 		if p.services.Task != nil {

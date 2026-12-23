@@ -32,6 +32,19 @@ export function cacheableMarkdownComponents(components: Components): Components 
 
 cacheableMarkdownComponents(markdownComponents);
 
+// Keep the same React tree when motion starts or ends so completed blocks
+// retain their state. Both paths rely on react-markdown's synchronous,
+// hook-free export. Re-check that contract when upgrading the dependency.
+function renderMarkdown(content: string, components: Components, plugins = rehypePlugins) {
+  return ReactMarkdown({
+    children: content,
+    remarkPlugins,
+    rehypePlugins: plugins,
+    components,
+    urlTransform: markdownUrlTransform,
+  });
+}
+
 /** Cache only the synchronous library renderer's context-free element tree.
  * Task/file-link providers and animated renderers remain per mount. */
 function renderStaticMarkdown(
@@ -46,15 +59,7 @@ function renderStaticMarkdown(
     renderedMarkdown.set(key, cached);
     return cached;
   }
-  // This cache requires react-markdown's synchronous, hook-free export.
-  // Re-check that contract when upgrading the dependency.
-  const result = ReactMarkdown({
-    children: content,
-    remarkPlugins,
-    rehypePlugins,
-    components,
-    urlTransform: markdownUrlTransform,
-  });
+  const result = renderMarkdown(content, components);
   if (key.length > MAX_RENDER_CHARACTERS) return result;
   while (
     renderedMarkdown.size >= MAX_RENDER_ENTRIES ||
@@ -146,18 +151,9 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
   return (
     <MarkdownTaskContext.Provider value={taskId}>
       <MarkdownFileLinkContext.Provider value={fileLinkContext}>
-        {componentSetId !== undefined && motionPlugins.length === 0 ? (
-          renderStaticMarkdown(normalized, staticComponents, componentSetId)
-        ) : (
-          <ReactMarkdown
-            remarkPlugins={remarkPlugins}
-            rehypePlugins={[...rehypePlugins, ...motionPlugins]}
-            components={resolvedComponents}
-            urlTransform={markdownUrlTransform}
-          >
-            {normalized}
-          </ReactMarkdown>
-        )}
+        {componentSetId !== undefined && motionPlugins.length === 0
+          ? renderStaticMarkdown(normalized, staticComponents, componentSetId)
+          : renderMarkdown(normalized, resolvedComponents, [...rehypePlugins, ...motionPlugins])}
       </MarkdownFileLinkContext.Provider>
     </MarkdownTaskContext.Provider>
   );

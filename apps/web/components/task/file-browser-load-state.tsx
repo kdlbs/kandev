@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 
 type RenderSessionOrLoadStateInput = {
   isSessionFailed: boolean;
+  sharedAgentctlReady?: boolean;
   sessionId?: string;
   sessionError: string | null | undefined;
   loadState: string;
@@ -23,6 +24,7 @@ type RenderSessionOrLoadStateInput = {
 
 export function renderSessionOrLoadState({
   isSessionFailed,
+  sharedAgentctlReady = false,
   sessionId,
   sessionError,
   loadState,
@@ -43,15 +45,18 @@ export function renderSessionOrLoadState({
       />
     );
   }
-  if (isSessionFailed) {
+  if (tree) return null;
+  if (isSessionFailed && !sharedAgentctlReady) {
     return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
   }
-  if (tree) return null;
-  if ((loadState === "loading" || isLoadingTree) && !tree) {
+  if (loadState === "loading" || isLoadingTree) {
     return <PanelLoadingState label={t("task:loadingFiles")} />;
   }
   if (loadState === "waiting") {
     return <PanelLoadingState testId="file-tree-waiting" label={t("task:preparingWorkspace")} />;
+  }
+  if (isSessionFailed) {
+    return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
   }
   if (loadState === "manual") {
     return (

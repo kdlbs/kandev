@@ -524,7 +524,7 @@ install-backend:
 .PHONY: install-web
 install-web:
 	@printf "$(CYAN)Installing web dependencies...$(RESET)\n"
-	@(cd $(APPS_DIR) && $(PNPM) install --silent 2>/dev/null) || (cd $(APPS_DIR) && $(PNPM) install)
+	@(cd $(APPS_DIR) && $(PNPM) install)
 	@printf "$(CYAN)Installing Playwright browsers...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web exec playwright install chromium
 

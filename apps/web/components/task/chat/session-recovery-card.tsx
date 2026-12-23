@@ -14,7 +14,7 @@ import { RecoveryActions } from "../recovery-actions";
 import { SessionErrorDetails } from "../session-error-details";
 import { useSessionProfileExists } from "./session-stopped-banner";
 import { ActionButtons } from "./messages/action-message-actions";
-import { ActionMessageDetails } from "./messages/action-message-details";
+import { ActionMessageDetails, type ActionMeta } from "./messages/action-message-details";
 import { useTaskLaunchErrorContext } from "../task-launch-error-context";
 import { useRecoveryChoices, useRecoveryPresentation } from "./session-recovery-model";
 import { sessionRecoveryAction } from "./messages/action-message-recovery";
@@ -203,6 +203,7 @@ export function SessionRecoveryCard({
           required={authentication.required}
           methods={authentication.methods}
           metadata={model.metadata}
+          error={model.error}
           sessionId={model.sessionId}
           environmentLabel={environmentLabel}
         />
@@ -224,7 +225,7 @@ export function SessionRecoveryCard({
         <div className="mt-3 min-w-0 border-t border-border pt-1 [&_pre]:bg-muted">
           <SessionErrorDetails structuredFields={detailFields}>{details}</SessionErrorDetails>
         </div>
-        <RecoveryTranscriptDetails required={authentication.required} metadata={model.metadata} />
+        <RecoveryTranscriptDetails required={authentication.required} model={model} />
       </div>
       <ManagedCloneRelocationConfirmation
         open={relocationConfirmationOpen}
@@ -241,12 +242,14 @@ function RecoveryAuthenticationGuidance({
   required,
   methods,
   metadata,
+  error,
   sessionId,
   environmentLabel,
 }: {
   required: boolean;
   methods: RecoveryAuthMethod[];
   metadata: ActiveSessionRecovery["metadata"];
+  error: ActiveSessionRecovery["error"];
   sessionId: string;
   environmentLabel: string;
 }) {
@@ -270,7 +273,7 @@ function RecoveryAuthenticationGuidance({
         metadata={{
           is_auth_error: true,
           auth_methods: methods,
-          remediation_url: metadata?.remediation_url,
+          remediation_url: metadata?.remediation_url ?? error?.remediationUrl,
           provider_error: metadata?.provider_error,
         }}
         allowGenericTerminal={false}
@@ -296,17 +299,24 @@ function RecoveryAuthenticationGuidance({
 
 function RecoveryTranscriptDetails({
   required,
-  metadata,
+  model,
 }: {
   required: boolean;
-  metadata: ActiveSessionRecovery["metadata"];
+  model: ActiveSessionRecovery;
 }) {
   if (required) return null;
-  return (
-    <ActionMessageDetails
-      metadata={metadata ? { ...metadata, error_output: undefined } : undefined}
-    />
-  );
+  const { metadata, error } = model;
+  let effectiveMetadata: ActionMeta | undefined = metadata
+    ? {
+        ...metadata,
+        error_output: undefined,
+        remediation_url: metadata.remediation_url ?? error?.remediationUrl,
+      }
+    : undefined;
+  if (!effectiveMetadata && error?.remediationUrl) {
+    effectiveMetadata = { remediation_url: error.remediationUrl };
+  }
+  return <ActionMessageDetails metadata={effectiveMetadata} />;
 }
 function recoveryCardWorkspaceState(
   model: ActiveSessionRecovery,

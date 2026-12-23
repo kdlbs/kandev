@@ -112,6 +112,8 @@ export class ScheduledTurnsBehavior implements Behavior {
   private readonly seenEventIds = new Set<string>();
   private readonly seenEventOrder: string[] = [];
   private readonly deliveryRuns = new Map<string, RunDeliveryState>();
+  private guardedStart: PendingAutomation | undefined;
+  constructor(private readonly paused?: (sessionId: string) => boolean) {}
   private awaitingExecution = false;
   private activeRun: ActiveRun | undefined;
 
@@ -279,6 +281,7 @@ export class ScheduledTurnsBehavior implements Behavior {
     this.heldAfterTerminal.length = 0;
     this.awaitingExecution = false;
     this.activeRun = undefined;
+    this.guardedStart = undefined;
     this.buffered.length = 0;
   }
 
@@ -293,6 +296,18 @@ export class ScheduledTurnsBehavior implements Behavior {
     if (eventId) {
       if (this.seenEventIds.has(eventId)) return;
       this.rememberEventId(eventId);
+    }
+    // A paused inbox item may still create a native execution. Defer its
+    // projection until the first output or terminal identifies the outcome.
+    if (this.guardedStart && !event.type.startsWith("session.inbox.")) {
+      const pending = this.guardedStart;
+      this.guardedStart = undefined;
+      if (
+        event.type === "session.execution.failed" &&
+        nativeErrorMessage(data.error) === "kandev-wakeup-paused"
+      )
+        return;
+      this.startRun(pending);
     }
     switch (event.type) {
       case "session.inbox.enqueued":
@@ -376,7 +391,8 @@ export class ScheduledTurnsBehavior implements Behavior {
       });
       return;
     }
-    this.startRun(pending);
+    if (this.binding && this.paused?.(this.binding.nativeSessionId)) this.guardedStart = pending;
+    else this.startRun(pending);
   }
 
   private onInboxCancelled(data: Record<string, unknown>): void {

@@ -35,7 +35,7 @@ In apps/web/hooks/use-processed-messages.ts extend groupActivityMessages for the
 | normalized.kind subagent_task | Keep top level and chronological. Reuse isSubagentEffectivelyActive, childrenByParentToolCallId and existing result, metrics and lifecycle presentation. Child tools stay nested. |
 | No explicit async marker or parent | Do not infer identity or completion from elapsed time, simultaneous requests or titles. Keep unassociated visible calls accessible. |
 
-In TurnGroupMessage select the last still-running call by transcript order. Between calls apply the live header rules below. After the run closes use reliable counts by action and elapsed time if known, else a pluralized tool count. Keep failure or cancellation visible alongside subsequent activity. Never restart a settled spinner on replay. A stale nonterminal ordinary call after interruption gets a neutral stopped or unavailable status. Preserve [subagent observability](../requirements/subagent-observability.md) including the collapsed result line. Observe the [background lifecycle limitation](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md).
+In TurnGroupMessage select the last still-running call by transcript order. Between calls apply the live header rules below. After the run closes use reliable counts by action and elapsed time if known, else a pluralized tool count. Keep cancellations visible in the header and prior failures inspectable in the expanded group. Never restart a settled spinner on replay. A stale nonterminal ordinary call after interruption gets a neutral stopped or unavailable status. Preserve [subagent observability](../requirements/subagent-observability.md) including the collapsed result line. Observe the [background lifecycle limitation](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md).
 
 ## Execution identity
 
@@ -63,9 +63,9 @@ Keep ContextCompactionMessage outside tool groups. In CompactionHeaderContent an
 
 ## Outcomes
 
-Extend describeActivity to return distinct failure and cancellation counts. Share activityStatus across summary and children. Place the pluralized outcome next to the count, separated from the latest action. CommandEntry must render a fixed error icon, localized accessible failure and available exit code outside the truncating title. Surface failed read, search and edit operations too. Split failed or cancelled members out of repeat summaries so a single expansion exposes them. Preserve successful edit checks and keep ordinary successes quiet. Never fetch output to decide status.
+Keep the operation count and cancellation status in the header. Render failures only in the expanded operation rows, using shared activity status to preserve their outcomes. CommandEntry must render a fixed error icon, localized accessible failure and available exit code outside the truncating title. Surface failed read, search and edit operations too. Split failed or cancelled members out of repeat summaries so a single expansion exposes them. Preserve successful edit checks and keep ordinary successes quiet. Never fetch output to decide status.
 
-Use the existing phone disclosure and single transcript scroll owner. Keep a 44px touch target and reserve status space before truncating detail. At constrained widths use a compact icon and number with the full localized accessible name. Use all supported i18next locales, stable button names, accessible descriptions and a single status announcement on meaningful changes. Use static status cues under reduced motion. Apply the inspection and recovery rules below to paired entries and label changes.
+Use the existing phone disclosure and single transcript scroll owner. Keep a 44px touch target and reserve cancellation space before truncating detail. Use all supported i18next locales, stable button names, accessible descriptions and a single status announcement on meaningful changes. Use static status cues under reduced motion. Apply the inspection and recovery rules below to paired entries and label changes.
 
 ## Inspection
 

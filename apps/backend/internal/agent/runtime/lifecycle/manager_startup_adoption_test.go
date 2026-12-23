@@ -14,7 +14,9 @@ func TestReuseExistingAdoptsWithoutInitialize(t *testing.T) {
 	status := durableAdoptionStatus()
 	status.Stream.HighWater = 2
 	status.Stream.FirstRetained = 1
-	initialSubmissionID := initialPromptSubmissionID("session-1", 2)
+	previous := &AgentExecution{ID: "execution-1", SessionID: "session-1", DeliveryMode: DurableDeliveryV1,
+		DeliveryHarnessGeneration: 2, CausingRunID: "office-run", promptTurnID: "office-turn"}
+	initialSubmissionID := initialPromptDeliverySubmissionID(previous)
 	status.Submissions = []journal.SubmissionSummary{{
 		ID: initialSubmissionID, SessionID: "session-1", IncarnationID: "incarnation-1",
 		HarnessGeneration: 2, State: journal.SubmissionDispatching,

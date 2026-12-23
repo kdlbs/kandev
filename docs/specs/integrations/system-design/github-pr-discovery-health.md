@@ -7,7 +7,7 @@ requirements:
   - REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-001
   - REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-HEALTH-001
 created: 2026-09-11
-updated: 2026-11-16
+updated: 2026-12-22
 owners:
   - kandev
 ---
@@ -21,6 +21,35 @@ below. `REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-HEALTH-001` maps to failure state,
 admission, projection, and recovery. Integration services own both outcomes.
 Existing workspace authentication and frontend synchronization coordination
 remain authoritative for credential selection and consumer leases.
+
+## Resolve checkout identity before discovery
+
+For discovery ACs .1 and .4, the orchestrator resolves a named git event
+against the originating session's active worktrees before interpreting the
+tag as a repository name. Match the directory basename exactly and use the
+unique repository ID still attached to that task. Read provider coordinates
+from that repository. The event supplies the live branch independently of
+the directory suffix, which can survive a branch switch.
+
+Use the same resolution for push, branch switch and status reconciliation.
+An ambiguous mapping, failed inventory read or detached match cannot select
+a sibling. Keep primary routing for an empty tag. For legacy events without
+a matching checkout, preserve exact repository names and unambiguous branch
+directory matches. Never infer a named event's identity from checkout count.
+When a temporary inventory or task-repository read fails, keep push detection
+retryable so the next status observation can resolve it after recovery. An
+ambiguous or detached identity remains a non-retryable no-route result. Keep
+watch admission and task ownership rules downstream of resolution.
+
+## Active checkout watch ownership
+
+When one repository has active checkouts on multiple branches, retain the
+searching watch for each branch still used by an active checkout. Branch-switch
+handling updates the emitting checkout's snapshot before deciding whether its
+previous watch can be reused. A stale searching watch may move only after no
+active checkout owns its current branch. Apply that change with the store's
+atomic searching-state update; if discovery has promoted the watch meanwhile,
+keep it on its existing branch and ensure a separate watch for the new branch.
 
 ## Query validation and association
 

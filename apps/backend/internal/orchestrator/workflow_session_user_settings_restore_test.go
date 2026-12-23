@@ -485,8 +485,8 @@ func TestWorkflowRestoreWarnsForStalePendingCaptureMarker(t *testing.T) {
 }
 
 type taskLookupErrorRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r taskLookupErrorRepo) GetTask(context.Context, string) (*models.Task, error) {
@@ -506,7 +506,7 @@ func TestSessionSettingsCapturePropagatesTaskLookupFailure(t *testing.T) {
 		t.Fatalf("UpdateTaskSession: %v", err)
 	}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
-	svc.repo = taskLookupErrorRepo{Repository: repo, err: errors.New("task lookup unavailable")}
+	svc.repo = newRepoDouble(taskLookupErrorRepo{Repository: repo, err: errors.New("task lookup unavailable")})
 	snapshot, err := svc.captureStartingSessionConfiguration(ctx, &lifecycle.AgentStreamEventPayload{
 		TaskID: "task-capture-lookup", SessionID: session.ID,
 		Data: &lifecycle.AgentStreamEventData{

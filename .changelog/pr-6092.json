@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can connect an existing GitHub App installation to independent workspaces through verified OAuth without reinstalling it or changing repository access."
+}

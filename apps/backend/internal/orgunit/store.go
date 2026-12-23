@@ -17,15 +17,38 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
+// ManagedBindingApproval identifies the live binding fields needed to confirm
+// that persisted managed grants still match the current approved host state.
+type ManagedBindingApproval struct {
+	BindingID       string
+	PluginID        string
+	PackageDigest   string
+	ConfigSHA256    string
+	ApprovedDigest  string
+	SlotRevision    string
+	BindingRevision int64
+}
+
+type ManagedBindingApprovalChecker func(context.Context, ManagedBindingApproval) bool
+
 // Store persists the unit tree and its memberships.
 type Store struct {
 	db *sqlx.DB
 	ro *sqlx.DB
 
-	mu             sync.RWMutex
-	authEnabled    bool
-	tenancyEnabled bool
-	now            func() time.Time
+	mu              sync.RWMutex
+	authEnabled     bool
+	tenancyEnabled  bool
+	now             func() time.Time
+	bindingApproval ManagedBindingApprovalChecker
+}
+
+// SetBindingApprovalChecker installs the live binding approval decision used
+// by managed grant and reader projections.
+func (s *Store) SetBindingApprovalChecker(check ManagedBindingApprovalChecker) {
+	s.mu.Lock()
+	s.bindingApproval = check
+	s.mu.Unlock()
 }
 
 func (s *Store) SetAuthEnabled(enabled bool) {

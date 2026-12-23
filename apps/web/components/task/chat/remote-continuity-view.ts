@@ -1,10 +1,20 @@
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
 import { hasRecoveryWarning, isCompactConnectedSummary } from "@/lib/session-recovery-summary";
 import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
+import {
+  readAgentDeliveryHistoryGaps,
+  readAgentDeliveryRecovery,
+} from "@/lib/session-agent-delivery-recovery";
 import { isFreshSpriteControllerStartupFailure } from "@/lib/sprite-controller-recovery";
+import { isEnvironmentSetupError } from "./messages/agent-error-label";
 
 type SessionRecoveryContext = Pick<TaskSession, "state" | "metadata" | "error_message"> &
-  Partial<Pick<TaskSession, "session_recovery_blocks" | "agent_execution_id">>;
+  Partial<
+    Pick<
+      TaskSession,
+      "session_recovery_blocks" | "agent_execution_id" | "downstream_acp_session_id"
+    >
+  >;
 
 export type RemoteContinuityView = {
   shouldRender: boolean;
@@ -60,6 +70,88 @@ function hasActiveRecoveryEvidence(session: SessionRecoveryContext): boolean {
 function hasConfirmedFreshSpriteControllerFailure(session: SessionRecoveryContext): boolean {
   const causes = readLastAgentErrorIncludingDismissed(session.metadata)?.causes ?? [];
   return isFreshSpriteControllerStartupFailure(session, causes);
+}
+
+function hasPersistedDeliveryEvidence(
+  metadata: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!metadata) return false;
+  if (metadata.agent_delivery_recovery != null || readAgentDeliveryRecovery(metadata)) return true;
+  if (readAgentDeliveryHistoryGaps(metadata).length > 0) return true;
+  const gaps = metadata.agent_delivery_history_gaps;
+  return Boolean(
+    gaps &&
+    typeof gaps === "object" &&
+    !Array.isArray(gaps) &&
+    Object.keys(gaps as Record<string, unknown>).length > 0,
+  );
+}
+
+function hasNonFreshRecoveryOperation(
+  causes: readonly { operation?: string }[] | null | undefined,
+): boolean {
+  return Boolean(
+    causes?.some(
+      (cause) => cause.operation === "resume" || cause.operation === "restore_workspace",
+    ),
+  );
+}
+
+function hasFreshSetupFailureEvidence(session: SessionRecoveryContext): boolean {
+  const lastError = readLastAgentErrorIncludingDismissed(session.metadata);
+  if (lastError) {
+    if (hasNonFreshRecoveryOperation(lastError.causes)) return false;
+    if (lastError.phase === "bootstrap") return true;
+    if (lastError.causes?.some((cause) => cause.operation === "start")) return true;
+  }
+  const prepareResult = session.metadata?.prepare_result;
+  if (prepareResult && typeof prepareResult === "object" && !Array.isArray(prepareResult)) {
+    const record = prepareResult as Record<string, unknown>;
+    if (record.success === false || record.status === "failed") return true;
+  }
+  return (
+    typeof session.error_message === "string" && isEnvironmentSetupError(session.error_message)
+  );
+}
+
+function hasNonEmptyString(value: unknown): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function hasProviderSessionToken(
+  metadata: Record<string, unknown> | null | undefined,
+  downstreamAcpSessionID?: string | null,
+): boolean {
+  if (hasNonEmptyString(downstreamAcpSessionID)) return true;
+  if (!metadata) return false;
+  if (
+    hasNonEmptyString(metadata.acp_session_id) ||
+    hasNonEmptyString(metadata.downstream_acp_session_id)
+  ) {
+    return true;
+  }
+  const acp = metadata.acp;
+  if (!acp || typeof acp !== "object" || Array.isArray(acp)) return false;
+  return hasNonEmptyString((acp as Record<string, unknown>).session_id);
+}
+
+function isFreshFailedWithoutAttachment(session: SessionRecoveryContext): boolean {
+  if (session.state !== "FAILED") return false;
+  if (hasPersistedDeliveryEvidence(session.metadata)) return false;
+  if (hasProviderSessionToken(session.metadata, session.downstream_acp_session_id)) return false;
+  return hasFreshSetupFailureEvidence(session);
+}
+
+function isSetupFailedBeforeAttachment(
+  session: SessionRecoveryContext,
+  summary: RecoverySummary | null,
+): boolean {
+  if (hasConfirmedFreshSpriteControllerFailure(session)) return true;
+  return (
+    isFreshFailedWithoutAttachment(session) &&
+    !hasActiveRecoveryEvidence(session) &&
+    !hasPriorityRecoverySummary(summary)
+  );
 }
 
 function hasPriorityRecoverySummary(summary: RecoverySummary | null): boolean {
@@ -191,7 +283,7 @@ export function summarizeRecoveryView(
   taskCloudAvailable: boolean,
 ): RemoteContinuityView {
   const compact = isCompactConnectedSummary(summary);
-  const setupFailedBeforeAttachment = hasConfirmedFreshSpriteControllerFailure(session);
+  const setupFailedBeforeAttachment = isSetupFailedBeforeAttachment(session, summary);
   const attemptID = activeLaunchAttemptId(session);
   const latestAttemptID = latestLaunchAttemptId(session);
   const explicitRecovery = hasExplicitRecovery(session, summary, latestAttemptID);

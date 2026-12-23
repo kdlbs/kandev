@@ -132,6 +132,25 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	}
 	configureModelCatalogResponses(mock, setupModel, evidence)
 
+	_, failures := runStartupReplay(t, mock, agentID, runtimeModel,
+		map[string]string{"fast": "false"},
+		map[string]string{"fast": "false", "reasoning_effort": "high"})
+	_, called := seen.Load("fast")
+	require.False(t, called, "stale fast option reached agentctl")
+	value, called := seen.Load("reasoning_effort")
+	require.Equal(t, applySupported, called)
+	if called {
+		require.Equal(t, "high", value)
+	}
+	if reject == "" {
+		require.Empty(t, failures)
+	} else {
+		require.Equal(t, []string{reject}, failures)
+	}
+}
+
+func runStartupReplay(t *testing.T, mock *mockAgentServer, agentID, runtimeModel string, profile, runtime map[string]string) (map[string]string, []string) {
+	t.Helper()
 	log := newSessionTestLogger()
 	events := &MockEventBusWithTracking{}
 	sm := NewSessionManager(log, newTestStopCh(t))
@@ -161,25 +180,24 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 	defer cancel()
 	err := sm.InitializeAndPromptWithLayers(
 		ctx, execution, config, "", nil, nil, func(string) error { ready = true; return nil },
-		"", "", map[string]string{"fast": "false"},
-		runtimeModel, "", map[string]string{"fast": "false", "reasoning_effort": "high"},
+		"", "", profile,
+		runtimeModel, "", runtime,
 		StartModelPolicy{},
 	)
 	require.NoError(t, err)
 	require.True(t, ready)
 	require.Equal(t, modelOptionsTestNativeID, execution.ACPSessionID())
 	require.Contains(t, mock.getActionLog(), "agent.session.load")
-	_, called := seen.Load("fast")
-	require.False(t, called, "stale fast option reached agentctl")
-	value, called := seen.Load("reasoning_effort")
-	require.Equal(t, applySupported, called)
-	if called {
-		require.Equal(t, "high", value)
-	}
+	require.NoError(t, client.Prompt(ctx, "continue", nil, 1))
+	require.Contains(t, mock.getActionLog(), "agent.prompt")
+	original := make(map[string]string)
 	var failures []string
 	for _, event := range events.getStreamEvents() {
 		if event.Data == nil {
 			continue
+		}
+		for _, option := range event.Data.OriginalConfigCandidate {
+			original[option.ID] = option.CurrentValue
 		}
 		if data, ok := event.Data.Data.(map[string]any); ok {
 			if failed, ok := data["workflow_session_config_failures"].([]string); ok {
@@ -187,11 +205,7 @@ func testModelStartupReplay(t *testing.T, agentID, evidence, reject string, appl
 			}
 		}
 	}
-	if reject == "" {
-		require.Empty(t, failures)
-	} else {
-		require.Equal(t, []string{reject}, failures)
-	}
+	return original, failures
 }
 
 func configureModelCatalogResponses(mock *mockAgentServer, setupModel, evidence string) {
@@ -258,4 +272,45 @@ func configureModelCatalogResponses(mock *mockAgentServer, setupModel, evidence 
 			}}
 		}
 	}
+}
+
+func TestStartupOptionValueCodexSpeed(t *testing.T) {
+	speed := codexSpeedOption("off")
+	other := speed
+	other.ID = "other"
+	mode := speed
+	mode.Category = "mode"
+	choices := func(values ...string) streams.ConfigOption {
+		opt := speed
+		opt.Options = nil
+		for _, v := range values {
+			opt.Options = append(opt.Options, streams.ConfigOptionValue{Value: v})
+		}
+		return opt
+	}
+	const codex = "codex-acp"
+	for _, tc := range []struct {
+		name, agent, saved string
+		option             streams.ConfigOption
+	}{
+		{"other agent", "generic-acp", "false", speed},
+		{"other boolean", "generic-acp", "fast", streams.ConfigOption{ID: "fast-mode", Type: "boolean", CurrentValue: "true"}},
+		{"other setting", codex, "false", other},
+		{"category", codex, "false", mode},
+		{"missing", codex, "false", choices("off")},
+		{"repeated", codex, "false", choices("off", "off")},
+		{"extra", codex, "false", choices("off", "fast", "auto")},
+		{"unknown", codex, "auto", codexSpeedOption("auto")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := &CachedModelState{ConfigOptions: []streams.ConfigOption{tc.option}}
+			got, matched := startupOptionValue(catalog, tc.agent, tc.option.ID, tc.saved)
+			require.Equal(t, tc.saved, got)
+			require.False(t, matched)
+		})
+	}
+	catalog := &CachedModelState{ConfigOptions: []streams.ConfigOption{speed, speed}}
+	got, matched := startupOptionValue(catalog, codex, speed.ID, "false")
+	require.Equal(t, "false", got)
+	require.False(t, matched)
 }

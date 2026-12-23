@@ -94,6 +94,7 @@ func TestKandevBranchCheckoutPostlude_LandsOnFeatureBranch(t *testing.T) {
 		featureName string // branch name passed to the postlude
 		baseName    string // base branch name (must match repository.branch)
 		want        string // expected current branch after running
+		wantCreated bool
 	}{
 		{
 			name:        "remote tip exists",
@@ -108,6 +109,7 @@ func TestKandevBranchCheckoutPostlude_LandsOnFeatureBranch(t *testing.T) {
 			featureName: "feature/from-scratch",
 			baseName:    "main",
 			want:        "feature/from-scratch",
+			wantCreated: true,
 		},
 		{
 			name:        "local already checked out",
@@ -132,7 +134,7 @@ func TestKandevBranchCheckoutPostlude_LandsOnFeatureBranch(t *testing.T) {
 				"{{workspace.path}}", workspace,
 				"{{worktree.branch}}", tc.featureName,
 				"{{repository.branch}}", tc.baseName,
-			).Replace(KandevBranchCheckoutPostlude())
+			).Replace(generatedSSHBranchCheckoutPostlude())
 
 			cmd := exec.Command("bash", "-e", "-c", script)
 			out, err := cmd.CombinedOutput()
@@ -143,6 +145,9 @@ func TestKandevBranchCheckoutPostlude_LandsOnFeatureBranch(t *testing.T) {
 			gotBranch := strings.TrimSpace(string(runIn(t, workspace, "git", "branch", "--show-current")))
 			if gotBranch != tc.want {
 				t.Fatalf("after postlude branch = %q, want %q\nscript output:\n%s", gotBranch, tc.want, out)
+			}
+			if gotCreated := strings.Contains(string(out), generatedSSHBranchCreatedMarker); gotCreated != tc.wantCreated {
+				t.Fatalf("generated branch marker present = %t, want %t\nscript output:\n%s", gotCreated, tc.wantCreated, out)
 			}
 		})
 	}

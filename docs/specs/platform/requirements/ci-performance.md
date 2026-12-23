@@ -176,6 +176,8 @@ The existing external-runner contract retains ownership of fleet selection and t
 - **AC-PLATFORM-CI-PERFORMANCE-013.3:** A verified narrow selection shall use fewer partitions when work fits, retain each selected case once per intended project and preserve platform, device, isolation and manual burst policies. Estimates shall never decide relevance.
 - **AC-PLATFORM-CI-PERFORMANCE-013.4:** Reuse shall apply only to compatible successful work with verified origin and unchanged inputs. A base change, missing proof or incompatible environment shall invalidate affected reuse. Contributors shall distinguish fresh results from reuse.
 - **AC-PLATFORM-CI-PERFORMANCE-013.5:** Every required gate shall reject missing, duplicate, stale, failed or cancelled mandatory evidence. Only reviewed independent exclusions may reduce PR coverage beyond the existing test-only rule. Full rollback shall preserve gate names and integration coverage.
+- **AC-PLATFORM-CI-PERFORMANCE-013.6:** E2E jobs that install pnpm shall use a job-local installation directory so concurrent runner slots on the same host can initialize independently.
+- **AC-PLATFORM-CI-PERFORMANCE-013.7:** For frontend unit tests, maintainers shall see related and changed tests against full discovery and both live partitions, including unknowns, missed failures and retry recoveries. Maintainers shall see how often ambiguity forces full coverage and whether any useful reduction remains. Evaluation shall preserve full execution and separate measured analysis cost from projected job savings. Incomplete evidence shall remain inconclusive until a complete replay.
 
 ## Out of scope
 
@@ -196,3 +198,4 @@ The existing external-runner contract retains ownership of fleet selection and t
 - [Native web verification](../../../plans/native-web-verification/plan.md) owns requirements 009–011 and their paired [design](../system-design/web-native-verification.md).
 - [Verification efficiency](../../../plans/verification-efficiency/plan.md) covers requirement 012 and its [design](../system-design/verification-efficiency.md).
 - [Change-aware CI](../../../plans/change-aware-ci/plan.md) covers requirement 013 and its [design](../system-design/change-aware-ci.md).
+- [Frontend Vitest evaluation](../../../plans/affected-vitest/plan.md) covers the observation in criterion 013.7.

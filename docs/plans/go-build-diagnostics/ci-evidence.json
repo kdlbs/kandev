@@ -1,0 +1,806 @@
+{
+  "attempts": [
+    {
+      "cache": {
+        "build": {
+          "exact": false,
+          "fallback": false,
+          "key": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "state": "miss"
+        },
+        "cache_sizes": [
+          {
+            "unit": "MB",
+            "value": 532.0
+          }
+        ],
+        "exact_hits_line": null,
+        "family": "static",
+        "identity": {
+          "buildKey": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "buildPrefix": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-",
+          "lintKey": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "lintPrefix": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-",
+          "moduleKey": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+        },
+        "key_components": {
+          "exact_key": "buildKey/lintKey include the day; buildPrefix/lintPrefix are restore fallback prefixes",
+          "toolchain_recipe_configuration": "embedded in hashed key components; individual inputs are not printed in the log"
+        },
+        "lint": {
+          "exact": false,
+          "fallback": false,
+          "key": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "state": "miss"
+        },
+        "log_sha256": "86cf4aa68548ca50eecb74d6aa6b34c873cf26901790daf63c10ac2f1fa2fb24",
+        "modules": {
+          "exact": true,
+          "fallback": false,
+          "key": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4",
+          "state": "hit_exact"
+        },
+        "not_found_keys": [
+          "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-",
+          "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-"
+        ],
+        "restored_keys": [
+          "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+        ],
+        "saved_keys": []
+      },
+      "ci_efficiency_ready_delay_seconds": 359.0,
+      "conclusion": "failure",
+      "delay": {
+        "attempt_local_ready_delay_seconds": 359.0,
+        "job_completed_at": "2026-12-21T17:38:26Z",
+        "job_created_at": "2026-12-21T17:02:58Z",
+        "job_creation_to_runner_start_seconds": 359.0,
+        "job_execution_seconds": 1769.0,
+        "job_started_at": "2026-12-21T17:08:57Z",
+        "prerequisite_completed_at": "2026-12-21T17:02:58Z",
+        "prerequisite_reused_before_attempt": false,
+        "ready_delay_from_prerequisite_seconds": 359.0,
+        "run_created_at": "2026-12-21T17:02:29Z",
+        "run_started_at": "2026-12-21T17:02:29Z"
+      },
+      "head_sha": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+      "job_id": 156955097278,
+      "log_reason": null,
+      "log_status": "available",
+      "name": "Backend Static Checks",
+      "raw_evidence_sha256": {
+        "job-156955097278.json": "1ce95ddbc1b48904bb7bfa0ca038945436c46198b2d5bc0ab0bb6ddcbaa052e5",
+        "job-156955097278.log": "86cf4aa68548ca50eecb74d6aa6b34c873cf26901790daf63c10ac2f1fa2fb24",
+        "jobs-50853026771-attempt-1.json": "f981bee6dc0ba0bfcceec5e5e3376eee9d6e8c452ea890d06297614b99a4b835",
+        "run-50853026771-attempt-1.json": "23522395aa8fa6feabed645296f8468dbac6431c3e44ad6e4e1eb323355e90b9"
+      },
+      "run_attempt": 1,
+      "run_id": 50853026771,
+      "save_mode_expression": "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'all' || 'none' }}",
+      "source_url": "https://github.com/kdlbs/kandev/actions/runs/50853026771/job/156955097278",
+      "step_durations_seconds": {
+        "Build": 187.0,
+        "Cache Go modules and compilation": 15.0,
+        "Post Cache Go modules and compilation": 0.0,
+        "Run golangci-lint": 1297.0
+      },
+      "steps": [
+        {
+          "completed_at": "2026-12-21T17:08:59Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T17:08:58Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:09:30Z",
+          "conclusion": "success",
+          "name": "Initialize containers",
+          "number": 2,
+          "seconds": 31.0,
+          "started_at": "2026-12-21T17:08:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:09:59Z",
+          "conclusion": "success",
+          "name": "Checkout code",
+          "number": 3,
+          "seconds": 29.0,
+          "started_at": "2026-12-21T17:09:30Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:09:59Z",
+          "conclusion": "success",
+          "name": "Mark workspace safe for git",
+          "number": 4,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:09:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:10:14Z",
+          "conclusion": "success",
+          "name": "Cache Go modules and compilation",
+          "number": 5,
+          "seconds": 15.0,
+          "started_at": "2026-12-21T17:09:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:21Z",
+          "conclusion": "success",
+          "name": "Build",
+          "number": 6,
+          "seconds": 187.0,
+          "started_at": "2026-12-21T17:10:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:30Z",
+          "conclusion": "success",
+          "name": "Check external OpenAPI bindings",
+          "number": 7,
+          "seconds": 9.0,
+          "started_at": "2026-12-21T17:13:21Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:33Z",
+          "conclusion": "success",
+          "name": "Guard agentctl dependency graph",
+          "number": 8,
+          "seconds": 3.0,
+          "started_at": "2026-12-21T17:13:30Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:34Z",
+          "conclusion": "success",
+          "name": "Verify settings catalog contract",
+          "number": 9,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T17:13:33Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:39Z",
+          "conclusion": "success",
+          "name": "Check required-store SQL portability",
+          "number": 10,
+          "seconds": 5.0,
+          "started_at": "2026-12-21T17:13:34Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:42Z",
+          "conclusion": "success",
+          "name": "Check Makefile shell dispatch",
+          "number": 11,
+          "seconds": 3.0,
+          "started_at": "2026-12-21T17:13:39Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:42Z",
+          "conclusion": "success",
+          "name": "Check backend lint workflow contract",
+          "number": 12,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:13:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:13:42Z",
+          "conclusion": "success",
+          "name": "Resolve base SHA",
+          "number": 13,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:13:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:15:26Z",
+          "conclusion": "success",
+          "name": "Check SDK artifacts and clean consumers",
+          "number": 14,
+          "seconds": 104.0,
+          "started_at": "2026-12-21T17:13:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:16:37Z",
+          "conclusion": "success",
+          "name": "Test standalone plugin SDK",
+          "number": 15,
+          "seconds": 71.0,
+          "started_at": "2026-12-21T17:15:26Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:16:37Z",
+          "conclusion": "success",
+          "name": "Check gofmt",
+          "number": 16,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:16:37Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:38:14Z",
+          "conclusion": "failure",
+          "name": "Run golangci-lint",
+          "number": 17,
+          "seconds": 1297.0,
+          "started_at": "2026-12-21T17:16:37Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:38:14Z",
+          "conclusion": "success",
+          "name": "Post Cache Go modules and compilation",
+          "number": 32,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:38:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:38:15Z",
+          "conclusion": "success",
+          "name": "Post Checkout code",
+          "number": 33,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T17:38:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:38:25Z",
+          "conclusion": "success",
+          "name": "Stop containers",
+          "number": 34,
+          "seconds": 10.0,
+          "started_at": "2026-12-21T17:38:15Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T17:38:25Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 35,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T17:38:25Z",
+          "status": "completed"
+        }
+      ],
+      "workflow": {
+        "created_at": "2026-12-21T17:02:29Z",
+        "event": "pull_request",
+        "head_sha": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+        "id": 50853026771,
+        "path": ".github/workflows/backend-tests.yml",
+        "run_attempt": 1,
+        "run_started_at": "2026-12-21T17:02:29Z",
+        "workflow_id": 222461243
+      },
+      "workflow_needs_verified": true,
+      "workflow_revision": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+      "writer_eligible": false,
+      "writer_reason": "static saves are limited to main pushes"
+    },
+    {
+      "cache": {
+        "build": {
+          "exact": false,
+          "fallback": false,
+          "key": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "state": "miss"
+        },
+        "cache_sizes": [
+          {
+            "unit": "MB",
+            "value": 532.0
+          }
+        ],
+        "exact_hits_line": null,
+        "family": "static",
+        "identity": {
+          "buildKey": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "buildPrefix": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-",
+          "lintKey": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "lintPrefix": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-",
+          "moduleKey": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+        },
+        "key_components": {
+          "exact_key": "buildKey/lintKey include the day; buildPrefix/lintPrefix are restore fallback prefixes",
+          "toolchain_recipe_configuration": "embedded in hashed key components; individual inputs are not printed in the log"
+        },
+        "lint": {
+          "exact": false,
+          "fallback": false,
+          "key": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "state": "miss"
+        },
+        "log_sha256": "94f08d71e7bf0203196570766a8cbfef949b539871a9de88e5e9df94b7a89859",
+        "modules": {
+          "exact": true,
+          "fallback": false,
+          "key": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4",
+          "state": "hit_exact"
+        },
+        "not_found_keys": [
+          "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-",
+          "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-"
+        ],
+        "restored_keys": [
+          "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+        ],
+        "saved_keys": []
+      },
+      "ci_efficiency_ready_delay_seconds": null,
+      "conclusion": "success",
+      "delay": {
+        "attempt_local_ready_delay_seconds": 82.0,
+        "job_completed_at": "2026-12-21T18:33:18Z",
+        "job_created_at": "2026-12-21T18:04:57Z",
+        "job_creation_to_runner_start_seconds": 79.0,
+        "job_execution_seconds": 1622.0,
+        "job_started_at": "2026-12-21T18:06:16Z",
+        "prerequisite_completed_at": "2026-12-21T17:02:58Z",
+        "prerequisite_reused_before_attempt": true,
+        "ready_delay_from_prerequisite_seconds": 3798.0,
+        "run_created_at": "2026-12-21T18:04:56Z",
+        "run_started_at": "2026-12-21T18:04:54Z"
+      },
+      "head_sha": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+      "job_id": 156996693546,
+      "log_reason": null,
+      "log_status": "available",
+      "name": "Backend Static Checks",
+      "raw_evidence_sha256": {
+        "job-156955097278.json": "1ce95ddbc1b48904bb7bfa0ca038945436c46198b2d5bc0ab0bb6ddcbaa052e5",
+        "job-156955097278.log": "86cf4aa68548ca50eecb74d6aa6b34c873cf26901790daf63c10ac2f1fa2fb24",
+        "job-156996693546.json": "be77d013345b31059629f99852c54b4bd1d0e482abbad8599f6fe84f10300e25",
+        "job-156996693546.log": "94f08d71e7bf0203196570766a8cbfef949b539871a9de88e5e9df94b7a89859",
+        "jobs-50853026771-attempt-1.json": "f981bee6dc0ba0bfcceec5e5e3376eee9d6e8c452ea890d06297614b99a4b835",
+        "jobs-50853026771-attempt-2.json": "26fd36cfb055b09d6eb6996a798c938d58855a39648850003eff0aff3f9af39b",
+        "run-50853026771-attempt-1.json": "23522395aa8fa6feabed645296f8468dbac6431c3e44ad6e4e1eb323355e90b9",
+        "run-50853026771-attempt-2.json": "c2f4aeae64fdb0bb41b8b82ba147f89a8fc4bbb3387f467a8e61297468615997"
+      },
+      "run_attempt": 2,
+      "run_id": 50853026771,
+      "save_mode_expression": "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'all' || 'none' }}",
+      "source_url": "https://github.com/kdlbs/kandev/actions/runs/50853026771/job/156996693546",
+      "step_durations_seconds": {
+        "Build": 166.0,
+        "Cache Go modules and compilation": 15.0,
+        "Post Cache Go modules and compilation": 0.0,
+        "Run golangci-lint": 1175.0
+      },
+      "steps": [
+        {
+          "completed_at": "2026-12-21T18:06:17Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T18:06:16Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:07:06Z",
+          "conclusion": "success",
+          "name": "Initialize containers",
+          "number": 2,
+          "seconds": 49.0,
+          "started_at": "2026-12-21T18:06:17Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:07:35Z",
+          "conclusion": "success",
+          "name": "Checkout code",
+          "number": 3,
+          "seconds": 29.0,
+          "started_at": "2026-12-21T18:07:06Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:07:35Z",
+          "conclusion": "success",
+          "name": "Mark workspace safe for git",
+          "number": 4,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:07:35Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:07:50Z",
+          "conclusion": "success",
+          "name": "Cache Go modules and compilation",
+          "number": 5,
+          "seconds": 15.0,
+          "started_at": "2026-12-21T18:07:35Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:36Z",
+          "conclusion": "success",
+          "name": "Build",
+          "number": 6,
+          "seconds": 166.0,
+          "started_at": "2026-12-21T18:07:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:43Z",
+          "conclusion": "success",
+          "name": "Check external OpenAPI bindings",
+          "number": 7,
+          "seconds": 7.0,
+          "started_at": "2026-12-21T18:10:36Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:46Z",
+          "conclusion": "success",
+          "name": "Guard agentctl dependency graph",
+          "number": 8,
+          "seconds": 3.0,
+          "started_at": "2026-12-21T18:10:43Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:47Z",
+          "conclusion": "success",
+          "name": "Verify settings catalog contract",
+          "number": 9,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T18:10:46Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:51Z",
+          "conclusion": "success",
+          "name": "Check required-store SQL portability",
+          "number": 10,
+          "seconds": 4.0,
+          "started_at": "2026-12-21T18:10:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:54Z",
+          "conclusion": "success",
+          "name": "Check Makefile shell dispatch",
+          "number": 11,
+          "seconds": 3.0,
+          "started_at": "2026-12-21T18:10:51Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:54Z",
+          "conclusion": "success",
+          "name": "Check backend lint workflow contract",
+          "number": 12,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:10:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:10:54Z",
+          "conclusion": "success",
+          "name": "Resolve base SHA",
+          "number": 13,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:10:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:12:25Z",
+          "conclusion": "success",
+          "name": "Check SDK artifacts and clean consumers",
+          "number": 14,
+          "seconds": 91.0,
+          "started_at": "2026-12-21T18:10:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:13:26Z",
+          "conclusion": "success",
+          "name": "Test standalone plugin SDK",
+          "number": 15,
+          "seconds": 61.0,
+          "started_at": "2026-12-21T18:12:25Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:13:26Z",
+          "conclusion": "success",
+          "name": "Check gofmt",
+          "number": 16,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:13:26Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:33:01Z",
+          "conclusion": "success",
+          "name": "Run golangci-lint",
+          "number": 17,
+          "seconds": 1175.0,
+          "started_at": "2026-12-21T18:13:26Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:33:01Z",
+          "conclusion": "success",
+          "name": "Post Cache Go modules and compilation",
+          "number": 32,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:33:01Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:33:02Z",
+          "conclusion": "success",
+          "name": "Post Checkout code",
+          "number": 33,
+          "seconds": 1.0,
+          "started_at": "2026-12-21T18:33:01Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:33:16Z",
+          "conclusion": "success",
+          "name": "Stop containers",
+          "number": 34,
+          "seconds": 14.0,
+          "started_at": "2026-12-21T18:33:02Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-21T18:33:16Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 35,
+          "seconds": 0.0,
+          "started_at": "2026-12-21T18:33:16Z",
+          "status": "completed"
+        }
+      ],
+      "workflow": {
+        "created_at": "2026-12-21T18:04:56Z",
+        "event": "pull_request",
+        "head_sha": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+        "id": 50853026771,
+        "path": ".github/workflows/backend-tests.yml",
+        "run_attempt": 2,
+        "run_started_at": "2026-12-21T18:04:54Z",
+        "workflow_id": 222461243
+      },
+      "workflow_needs_verified": true,
+      "workflow_revision": "bd67c5934dd2fdd5a6a38b57d6edea25ef1e3a0b",
+      "writer_eligible": false,
+      "writer_reason": "static saves are limited to main pushes"
+    }
+  ],
+  "gaps": [
+    "job 156996693546 ci-efficiency ready delay unavailable; direct formula used",
+    "ci-efficiency attempt semantics unavailable for job 156996693546: job starts before its declared dependencies complete; direct formula used"
+  ],
+  "producer_checks": [
+    {
+      "compatible_prefix_observed": true,
+      "conclusion": "same-prefix build/lint save observed only after the attempts; not an eligible preceding writer",
+      "created_at": "2026-12-21T18:44:41Z",
+      "eligible_preceding_save_observed": false,
+      "head_sha": "4429fea0301812c0c68285e5ac6d5633dafdff23",
+      "identity": {
+        "buildKey": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+        "buildPrefix": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-",
+        "lintKey": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+        "lintPrefix": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-",
+        "moduleKey": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+      },
+      "job_id": 157022915174,
+      "key_relationships": [
+        {
+          "category": "lint",
+          "key": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "matches_attempt_prefix": true,
+          "relationship": "saved_after_attempts",
+          "saved_at": "2026-12-21T19:09:12.5064004Z",
+          "saved_before_attempts": false
+        },
+        {
+          "category": "build",
+          "key": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "matches_attempt_prefix": true,
+          "relationship": "saved_after_attempts",
+          "saved_at": "2026-12-21T19:12:19.1126185Z",
+          "saved_before_attempts": false
+        }
+      ],
+      "restored_keys": [
+        "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+      ],
+      "saved_keys": [
+        {
+          "key": "go-lint-v2-a4eb0fa3d4b80b57124f0b415aebbc94bb93db623b38c46ed976050520980275-2026-12-21",
+          "saved_at": "2026-12-21T19:09:12.5064004Z"
+        },
+        {
+          "key": "go-build-v2-static-8ae75eee36eaca8fe33ff283bc69a66d2e556dd613b6cb40b14ecd3d4ed70cb2-2026-12-21",
+          "saved_at": "2026-12-21T19:12:19.1126185Z"
+        }
+      ],
+      "started_at": "2026-12-21T18:47:43Z",
+      "status": "available"
+    },
+    {
+      "compatible_prefix_observed": false,
+      "conclusion": "saved build/lint keys use an incompatible prefix; not an eligible writer for these attempts",
+      "created_at": "2026-12-20T18:03:34Z",
+      "eligible_preceding_save_observed": false,
+      "head_sha": "094fe7eb06a286b64d2766059f86cd2fa2dbb707",
+      "identity": {
+        "buildKey": "go-build-v2-static-89f35f5d400000cab13669b0ead17940aa2653df2c3862087fc6383e669df1a3-2026-12-20",
+        "buildPrefix": "go-build-v2-static-89f35f5d400000cab13669b0ead17940aa2653df2c3862087fc6383e669df1a3-",
+        "lintKey": "go-lint-v2-d2e0806185b721a405c310af53100ccdb5a8a4e2c53b1d7e65ea5f2db411be53-2026-12-20",
+        "lintPrefix": "go-lint-v2-d2e0806185b721a405c310af53100ccdb5a8a4e2c53b1d7e65ea5f2db411be53-",
+        "moduleKey": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4"
+      },
+      "job_id": 156322117327,
+      "key_relationships": [
+        {
+          "category": "other",
+          "key": "go-build-v2-static-89f35f5d400000cab13669b0ead17940aa2653df2c3862087fc6383e669df1a3-2026-12-20",
+          "matches_attempt_prefix": false,
+          "relationship": "incompatible_prefix",
+          "saved_at": "2026-12-20T18:27:54.0370892Z",
+          "saved_before_attempts": true
+        },
+        {
+          "category": "module",
+          "key": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4",
+          "matches_attempt_prefix": false,
+          "relationship": "saved_before_attempts",
+          "saved_at": "2026-12-20T18:28:25.6202945Z",
+          "saved_before_attempts": true
+        }
+      ],
+      "restored_keys": [
+        "go-lint-v2-d2e0806185b721a405c310af53100ccdb5a8a4e2c53b1d7e65ea5f2db411be53-2026-12-20"
+      ],
+      "saved_keys": [
+        {
+          "key": "go-build-v2-static-89f35f5d400000cab13669b0ead17940aa2653df2c3862087fc6383e669df1a3-2026-12-20",
+          "saved_at": "2026-12-20T18:27:54.0370892Z"
+        },
+        {
+          "key": "go-mod-v2-2108b99764982af4d1cf552425971114e9243644eaae48ec8a455be3ecbb84b4",
+          "saved_at": "2026-12-20T18:28:25.6202945Z"
+        }
+      ],
+      "started_at": "2026-12-20T18:05:47Z",
+      "status": "available"
+    }
+  ],
+  "raw_evidence_sha256": {
+    "job-156322117327.log": "f87ca8876a4c005a13b4be346c24cce19bc9e50c72d73c2a1a5fd4b3adada01c",
+    "job-156955097278.json": "1ce95ddbc1b48904bb7bfa0ca038945436c46198b2d5bc0ab0bb6ddcbaa052e5",
+    "job-156955097278.log": "86cf4aa68548ca50eecb74d6aa6b34c873cf26901790daf63c10ac2f1fa2fb24",
+    "job-156996693546.json": "be77d013345b31059629f99852c54b4bd1d0e482abbad8599f6fe84f10300e25",
+    "job-156996693546.log": "94f08d71e7bf0203196570766a8cbfef949b539871a9de88e5e9df94b7a89859",
+    "job-157022915174.log": "c9996112ddad73027bc2240cd3d75070da2fc6d9f448c6ed09182b6bfd3fb7a9",
+    "jobs-50853026771-attempt-1.json": "f981bee6dc0ba0bfcceec5e5e3376eee9d6e8c452ea890d06297614b99a4b835",
+    "jobs-50853026771-attempt-2.json": "26fd36cfb055b09d6eb6996a798c938d58855a39648850003eff0aff3f9af39b",
+    "main-job-156322117327.json": "23f10db26e3c2033fc28ab2140da0077d1b9b03116c045f97f2bc5ffe0be09ac",
+    "main-job-157022915174.json": "524f2dffa4bfab5e9dba6218ed08c9c7f3254671428f8c2f4403d0c1d6af37bc",
+    "run-50853026771-attempt-1.json": "23522395aa8fa6feabed645296f8468dbac6431c3e44ad6e4e1eb323355e90b9",
+    "run-50853026771-attempt-2.json": "c2f4aeae64fdb0bb41b8b82ba147f89a8fc4bbb3387f467a8e61297468615997"
+  },
+  "retry": {
+    "attempts": [
+      {
+        "attempt": 1,
+        "build": "miss",
+        "job_id": 156955097278,
+        "lint": "miss",
+        "modules": "hit_exact",
+        "writer_eligible": false,
+        "writer_reason": "static saves are limited to main pushes"
+      },
+      {
+        "attempt": 2,
+        "build": "miss",
+        "job_id": 156996693546,
+        "lint": "miss",
+        "modules": "hit_exact",
+        "writer_eligible": false,
+        "writer_reason": "static saves are limited to main pushes"
+      }
+    ],
+    "established": false,
+    "reason": "retries missed compilation and lint keys; a retry cannot establish a cache benefit"
+  },
+  "shard_timings": [
+    {
+      "conclusion": "success",
+      "execution_seconds": 1238.0,
+      "job_id": 156955097226,
+      "name": "Backend Tests (4/4)",
+      "run_attempt": 1
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 1070.0,
+      "job_id": 156955097231,
+      "name": "Backend Tests (3/4)",
+      "run_attempt": 1
+    },
+    {
+      "conclusion": "failure",
+      "execution_seconds": 1769.0,
+      "job_id": 156955097278,
+      "name": "Backend Static Checks",
+      "run_attempt": 1
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 797.0,
+      "job_id": 156955097355,
+      "name": "Backend Tests (1/4)",
+      "run_attempt": 1
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 935.0,
+      "job_id": 156955097546,
+      "name": "Backend Tests (2/4)",
+      "run_attempt": 1
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 1622.0,
+      "job_id": 156996693546,
+      "name": "Backend Static Checks",
+      "run_attempt": 2
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 797.0,
+      "job_id": 156996695912,
+      "name": "Backend Tests (1/4)",
+      "run_attempt": 2
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 935.0,
+      "job_id": 156996697130,
+      "name": "Backend Tests (2/4)",
+      "run_attempt": 2
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 1238.0,
+      "job_id": 156996697436,
+      "name": "Backend Tests (4/4)",
+      "run_attempt": 2
+    },
+    {
+      "conclusion": "success",
+      "execution_seconds": 1070.0,
+      "job_id": 156996808017,
+      "name": "Backend Tests (3/4)",
+      "run_attempt": 2
+    }
+  ]
+}

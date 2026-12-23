@@ -1,0 +1,55 @@
+✔ seeded-misses preserves repeated failures, collection failures, recoveries and incomplete joins (11.017669ms)
+✖ replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing (2.485873ms)
+✖ broad-fallback audits unchanged host importer, five single-file edits and proof boundaries (254.879523ms)
+✔ broad-fallback retains both move paths, deletion reasons and raw matches after injected identity failures (102.844161ms)
+✔ broad-fallback rejects unverifiable or dirty checkouts and isolates the native worker environment (71.676628ms)
+✔ broad-fallback clears inherited Git environment overrides (81.658161ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 595.330395
+
+✖ failing tests:
+
+test at .github/scripts/affected-vitest.test.mjs:881:1
+✖ replay-cost joins real report shapes and projects one/two jobs, negative savings and missing timing (2.485873ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1058:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at .github/scripts/affected-vitest.test.mjs:1357:1
+✖ broad-fallback audits unchanged host importer, five single-file edits and proof boundaries (254.879523ms)
+  AssertionError [ERR_ASSERTION]: destructured parameter shadow
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1513:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'proven-disjoint',
+    expected: 'proven-disjoint',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

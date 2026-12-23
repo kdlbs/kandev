@@ -6,23 +6,20 @@ import type { SessionErrorDetailsField } from "@/lib/session-error-details";
 import { normalizeAgentErrorCauses } from "@/lib/session-last-agent-error";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import {
-  appendProcessExitDetail,
   isProcessExitCause,
   processExitPrerequisite,
   processExitSummary,
   processExitTitleKey,
 } from "./session-process-exit-recovery";
-import { causeLabel, operationLabel } from "./session-bootstrap-cause-labels";
+import { causeLabel } from "./session-bootstrap-cause-labels";
 import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
+import { spriteControllerReasonKey } from "./session-bootstrap-sprite-recovery";
 import {
-  spriteControllerDetailMessage,
-  spriteControllerReasonKey,
-} from "./session-bootstrap-sprite-recovery";
-import {
-  appendDetailField,
-  appendSelectorDetail,
-  appendThinkingDetails,
-} from "./session-bootstrap-detail-fields";
+  openCodeCredentialDetailMessage,
+  openCodeCredentialReasonKey,
+} from "./session-bootstrap-opencode-recovery";
+import { appendDetailField } from "./session-bootstrap-detail-fields";
+import { appendCauseDetailFields } from "./session-bootstrap-cause-detail-fields";
 import type {
   AgentErrorCause,
   TaskStatusSummaryActiveError,
@@ -159,6 +156,11 @@ export type RecoveryCardModel = {
   summary: string;
 };
 
+type RecoveryCopyOptions = {
+  workspaceRestorable?: boolean;
+  freshPreAttachmentBootstrap?: boolean;
+};
+
 type RecoveryTranslationOptions = {
   agent?: string;
   model?: string;
@@ -288,31 +290,55 @@ function selectorSummaryOptions(
   };
 }
 
+function missingCauseSummary(copyOptions: RecoveryCopyOptions, translate: TFunction): string {
+  if (copyOptions.freshPreAttachmentBootstrap) {
+    return translate("task:sessionBootstrapFreshSetupFailedSummary");
+  }
+  if (copyOptions.workspaceRestorable === false) {
+    return translate("task:sessionBootstrapRecoverySummaryWithoutRestore");
+  }
+  return translate("task:sessionBootstrapRecoverySummary");
+}
+
+function pluginFailureSummary(cause: AgentErrorCause, translate: TFunction): string {
+  const reason = translate(
+    pluginFailureReasonKeys[cause.reason ?? ""] ?? "task:sessionBootstrapPluginReasonUnknown",
+  );
+  if (cause.runtime_version) {
+    return translate("task:sessionBootstrapPluginFailureSummaryWithRuntime", {
+      reason,
+      runtime: cause.runtime_version,
+    });
+  }
+  return translate("task:sessionBootstrapPluginFailureSummary", { reason });
+}
+
+function openCodeFailureSummary(cause: AgentErrorCause, translate: TFunction): string {
+  const key = openCodeCredentialReasonKey(cause.reason);
+  if (!key) return "";
+  return openCodeCredentialDetailMessage(cause.reason, cause.detail, translate) ?? translate(key);
+}
+
 function causeSummary(
   cause: AgentErrorCause | null,
   agentDisplayName: string | undefined,
   translate: TFunction,
+  copyOptions: RecoveryCopyOptions,
 ): string {
-  if (!cause) return translate("task:sessionBootstrapRecoverySummary");
-  if (isProcessExitCause(cause)) {
-    return processExitSummary(cause, translate);
-  }
+  if (!cause) return missingCauseSummary(copyOptions, translate);
+  if (isProcessExitCause(cause)) return processExitSummary(cause, translate);
   if (cause.code === "plugin_preparation_failed") {
-    const reason = translate(
-      pluginFailureReasonKeys[cause.reason ?? ""] ?? "task:sessionBootstrapPluginReasonUnknown",
-    );
-    if (cause.runtime_version) {
-      return translate("task:sessionBootstrapPluginFailureSummaryWithRuntime", {
-        reason,
-        runtime: cause.runtime_version,
-      });
-    }
-    return translate("task:sessionBootstrapPluginFailureSummary", { reason });
+    return pluginFailureSummary(cause, translate);
   }
   const spriteReasonKey = spriteControllerReasonKey(cause.reason);
   if (spriteReasonKey) return translate(spriteReasonKey);
+  const openCodeSummary = openCodeFailureSummary(cause, translate);
+  if (openCodeSummary) return openCodeSummary;
   const key = isStartupSelectionCause(cause) ? selectionSummaryKey(cause) : null;
   if (key) return translate(key, selectorSummaryOptions(cause, agentDisplayName, translate));
+  if (copyOptions.freshPreAttachmentBootstrap && cause.code === "unknown") {
+    return translate("task:sessionBootstrapFreshSetupFailedSummary");
+  }
   return causeLabel(cause.code, translate);
 }
 
@@ -345,70 +371,7 @@ function recoveryDetailFields(
     appendDetailField(fields, translate("task:sessionErrorDetailPhase"), error.phase);
   }
   for (const cause of causes) {
-    appendDetailField(
-      fields,
-      translate("task:sessionErrorDetailOperation"),
-      operationLabel(cause.operation, translate),
-    );
-    if (cause.code === "plugin_preparation_failed") {
-      appendSelectorDetail(
-        fields,
-        "task:sessionErrorDetailRuntime",
-        cause.runtime_version,
-        translate,
-      );
-      continue;
-    }
-    const spriteReasonKey = spriteControllerReasonKey(cause.reason);
-    if (cause.code)
-      appendDetailField(fields, translate("task:sessionErrorDetailCause"), cause.code);
-    if (cause.reason && !spriteReasonKey)
-      appendDetailField(fields, translate("task:sessionErrorDetailReason"), cause.reason);
-    appendProcessExitDetail(fields, cause, translate);
-    appendThinkingDetails(fields, cause, translate);
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailRequestedModel",
-      cause.requested_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailAttemptedModel",
-      cause.attempted_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailEffectiveModel",
-      cause.effective_model,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailRequestedMode",
-      cause.requested_mode,
-      translate,
-    );
-    appendSelectorDetail(
-      fields,
-      "task:sessionErrorDetailEffectiveMode",
-      cause.effective_mode,
-      translate,
-    );
-    if (typeof cause.prompt_not_sent === "boolean") {
-      appendDetailField(
-        fields,
-        translate("task:sessionErrorDetailPromptSent"),
-        translate(
-          cause.prompt_not_sent ? "task:sessionErrorPromptNotSent" : "task:sessionErrorPromptSent",
-        ),
-      );
-    }
-    const message = spriteControllerDetailMessage(cause.reason, cause.detail, translate);
-    if (message) {
-      appendDetailField(fields, translate("task:sessionErrorDetailMessage"), message);
-    }
+    appendCauseDetailFields(fields, cause, translate);
   }
   if (error.occurred_at && !Number.isNaN(Date.parse(error.occurred_at))) {
     appendDetailField(fields, translate("task:sessionErrorDetailOccurred"), error.occurred_at);
@@ -529,6 +492,8 @@ export function buildRecoveryCardModel({
   recoveryNoticeKind,
   translate,
   agentDisplayName,
+  workspaceRestorable,
+  freshPreAttachmentBootstrap,
 }: {
   error: TaskStatusSummaryActiveError;
   automaticRecovery?: SessionRecoveryOwner | null;
@@ -538,6 +503,8 @@ export function buildRecoveryCardModel({
   recoveryNoticeKind?: SessionRecoveryNoticeKind | null;
   translate: TFunction;
   agentDisplayName?: string;
+  workspaceRestorable?: boolean;
+  freshPreAttachmentBootstrap?: boolean;
 }): RecoveryCardModel {
   const causes = [
     ...normalizeAgentErrorCauses(error.causes),
@@ -584,7 +551,10 @@ export function buildRecoveryCardModel({
     hasTypedProcessCause,
     prerequisite: processExitPrerequisite(primaryCause, translate),
     titleKey,
-    summary: causeSummary(primaryCause, agentDisplayName, translate),
+    summary: causeSummary(primaryCause, agentDisplayName, translate, {
+      workspaceRestorable,
+      freshPreAttachmentBootstrap,
+    }),
   };
 }
 

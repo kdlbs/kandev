@@ -14,6 +14,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { exerciseWakeupChip } from "./opencode-wakeup-fixture";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
@@ -442,5 +443,25 @@ test.describe("OpenCode background inspection", () => {
     } finally {
       fs.rmSync(signalFile, { force: true });
     }
+  });
+  test("manual stop offers wakeup help and confirmed changes with simulated plugin replies", async ({
+    apiClient,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(100000);
+    const profile = await createOpenCodeProfile(apiClient);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Wakeup controls",
+      profile,
+      {
+        description: "/slow 60s",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    await exerciseWakeupChip(testPage, task.id, false);
   });
 });

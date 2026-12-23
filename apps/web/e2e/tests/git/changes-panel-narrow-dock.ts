@@ -43,7 +43,7 @@ async function expectControlOwnsHitPoint(control: Locator) {
   expect(ownsHitPoint).toBe(true);
 }
 
-async function resizeChangesDockToWidth(page: Page, panel: Locator, targetWidth: number) {
+export async function resizeChangesDockToWidth(page: Page, panel: Locator, targetWidth: number) {
   const scrollOwner = panel.getByTestId("changes-panel-scroll-owner");
   const scrollWidth = await scrollOwner.evaluate((element) => element.clientWidth);
   if (scrollWidth === targetWidth) return;

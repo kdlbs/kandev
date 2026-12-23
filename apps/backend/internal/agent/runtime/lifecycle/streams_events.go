@@ -86,6 +86,9 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	if event.ShellOutput != nil && event.Type != streams.EventTypeShellOutputUpdate {
 		return preparedAgentEvent{}, ErrDeliveryRecoveryBlocked
 	}
+	if delivery != nil && execution != nil && focusedEventType(event.Type) {
+		event = markSettledToolUpdate(ctx, delivery, execution, event)
+	}
 	if !durable || delivery == nil {
 		return preparedLegacyAgentEvent(execution, event), nil
 	}
@@ -104,7 +107,7 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	if err != nil {
 		return preparedAgentEvent{}, fmt.Errorf("durable agent event ownership check for %q: %w", event.Type, err)
 	}
-	if event.DeliverySubmissionID != "" && !staleSubmission && !isCodexMCPStartupToolCall(execution, event) {
+	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !staleSubmission && !isCodexMCPStartupToolCall(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	if !process {
@@ -123,8 +126,12 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	}, nil
 }
 
+func focusedEventType(eventType string) bool {
+	return eventType == streams.EventTypeToolUpdate || eventType == streams.EventTypeShellOutputUpdate
+}
+
 func preparedLegacyAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) preparedAgentEvent {
-	if event.DeliverySubmissionID != "" && !isCodexMCPStartupToolCall(execution, event) {
+	if event.DeliverySubmissionID != "" && !event.SettledToolUpdate && !isCodexMCPStartupToolCall(execution, event) {
 		execution.setDeliverySubmissionID(event.DeliverySubmissionID)
 	}
 	return preparedAgentEvent{event: event}
@@ -215,6 +222,9 @@ func (sm *StreamManager) projectCanonicalAgentEvent(
 	scheduleAcknowledgement bool,
 ) (agentctl.AgentEvent, bool, bool, error) {
 	if delivery == nil || !canonicalAgentDeliveryEvent(event) {
+		if delivery != nil && event.Type == streams.EventTypeToolUpdate {
+			event = markSettledToolUpdate(ctx, delivery, execution, event)
+		}
 		return event, false, true, nil
 	}
 	if event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
@@ -262,6 +272,8 @@ func (sm *StreamManager) projectCanonicalAgentEvent(
 		}
 		if event.Type == streams.EventTypeToolCall {
 			event.CanonicalMessageAppend = projectionResult.Appended
+		} else if eventTargetsCurrentPrompt(execution, event) {
+			event.SettledToolUpdate = false
 		}
 	} else {
 		event.CanonicalMessageBaseID = canonicalAgentMessageID(execution, event)

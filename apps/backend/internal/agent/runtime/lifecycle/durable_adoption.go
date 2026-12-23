@@ -43,12 +43,18 @@ func initialPromptDeliverySubmissionID(execution *AgentExecution) string {
 	if execution == nil || execution.SessionID == "" || execution.DeliveryMode != DurableDeliveryV1 {
 		return ""
 	}
-	if submissionID := models.StringFromAny(execution.MetadataSnapshot()[initialDeliverySubmissionIDMetadataKey]); submissionID != "" {
+	execution.promptLifecycleMu.Lock()
+	defer execution.promptLifecycleMu.Unlock()
+	if submissionID := execution.metadataString(initialDeliverySubmissionIDMetadataKey); submissionID != "" {
 		return submissionID
 	}
 	id := initialPromptSubmissionID(execution.SessionID, execution.DeliveryHarnessGeneration)
 	if execution.ID != "" {
 		id += ":" + execution.ID
+	}
+	// A retained execution can serve multiple Office wakes in one harness generation.
+	if execution.CausingRunID != "" {
+		id += ":" + execution.CausingRunID + ":" + execution.promptTurnID
 	}
 	return id
 }

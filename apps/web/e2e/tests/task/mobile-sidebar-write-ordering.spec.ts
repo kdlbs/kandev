@@ -187,8 +187,12 @@ test("a rejected dispatched drag cannot return through a queued rename", async (
       y: target.y + target.height / 2,
     });
     await barrier.arrived;
-    await tasks.getByTestId("sidebar-filter-gear").tap();
+    const gear = tasks.getByTestId("sidebar-filter-gear");
     const editor = testPage.getByTestId("sidebar-filter-popover");
+    await expect(async () => {
+      if (!(await editor.isVisible())) await gear.tap();
+      await expect(editor).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 5_000 });
     await editor.getByTestId("view-rename-button").tap();
     await editor.getByTestId("view-rename-input").fill("Independent");
     await editor.getByTestId("view-rename-confirm").tap();

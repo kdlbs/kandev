@@ -82,7 +82,7 @@ func testRuntimeOptionWriteRetry(t *testing.T, agentID string) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, svc, _ := newRuntimeOptionsFixture(t, "sonnet")
-			svc.repo = &runtimeOptionsFailingRepo{Repository: repo}
+			svc.repo = newRepoDouble(&runtimeOptionsFailingRepo{Repository: repo})
 			report := modelOptionReport(t, agentID, 1, tc.complete, false, "reasoning_effort")
 			svc.handleSessionModelsEvent(t.Context(), report)
 			require.Equal(t, "low", readRuntimeOptions(t, repo).ConfigOptions["reasoning_effort"])
@@ -172,8 +172,8 @@ func readRuntimeOptions(t *testing.T, repo *sqliterepo.Repository) models.Sessio
 }
 
 type runtimeOptionsFailingRepo struct {
-	*sqliterepo.Repository
-	failed bool
+	Repository *sqliterepo.Repository
+	failed     bool
 }
 
 func (r *runtimeOptionsFailingRepo) SetSessionMetadataKeyIfJSONValue(ctx context.Context, sessionID, key string, expected, value any) (bool, error) {

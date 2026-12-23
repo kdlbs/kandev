@@ -52,7 +52,7 @@ export function resolveDockedChatInputLayout({
     style: dockStyle
       ? {
           ...dockStyle,
-          ...(taskChatDocked ? { height: maxHeight, maxHeight, minHeight: 0 } : {}),
+          ...(taskChatDocked ? { maxHeight, minHeight: 0 } : {}),
         }
       : undefined,
     spacerHeight: areaHeight + (taskChatDocked ? (bottomReservation ?? 0) : 0),

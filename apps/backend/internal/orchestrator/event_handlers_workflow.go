@@ -6307,7 +6307,7 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionI
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
-	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) || s.openCodeWakeupsHoldQueue(ctx, sessionID) {
 		return queueDrainPaused
 	}
 

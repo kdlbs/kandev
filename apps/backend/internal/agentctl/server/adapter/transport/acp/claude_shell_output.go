@@ -18,14 +18,43 @@ import (
 )
 
 const (
-	claudeShellOutputPrefix     = "Output is being written to: "
-	claudeShellOutputPollPeriod = 2 * time.Second
-	claudeShellOutputIdleLimit  = 30 * time.Minute
-	claudeShellOutputMaxJobs    = 20
-	claudeShellOutputMaxBytes   = 200 * 1024
+	claudeShellOutputPrefix      = "Output is being written to: "
+	claudeShellOutputPollPeriod  = 2 * time.Second
+	claudeShellOutputIdleLimit   = 30 * time.Minute
+	claudeShellOutputQuietPeriod = time.Minute
+	claudeShellOutputMaxJobs     = 20
+	claudeShellOutputMaxBytes    = 200 * 1024
 )
 
 var claudeShellOutputPathPattern = regexp.MustCompile(`(^|[/\\])tasks[/\\][^/\\]+\.output`)
+
+// A terminal frame can precede the completed launch. Only the bridge's
+// launch sentence on this tool's own terminal can supply its file.
+func claudeTerminalLaunchPath(meta map[string]any, toolID, sessionID string) string {
+	fields, ok := meta["terminal_output"].(map[string]any)
+	if !ok || toolID == "" || fields["terminal_id"] != toolID {
+		return ""
+	}
+	data, _ := fields["data"].(string)
+	data = strings.TrimSpace(data)
+	if !strings.HasPrefix(data, "Command running in background with ID: ") &&
+		!strings.HasPrefix(data, "Command did not complete within its ") {
+		return ""
+	}
+	if strings.Count(data, claudeShellOutputPrefix) != 1 {
+		return ""
+	}
+	path, ok := claudeShellOutputPath(data, sessionID)
+	if !ok {
+		return ""
+	}
+	taskID := strings.TrimSuffix(filepath.Base(path), ".output")
+	if !strings.HasPrefix(data, "Command running in background with ID: "+taskID+". "+claudeShellOutputPrefix) &&
+		!strings.Contains(data, "was moved to the background (ID: "+taskID+"). "+claudeShellOutputPrefix) {
+		return ""
+	}
+	return path
+}
 
 func claudeShellOutputPath(stdout, nativeSessionID string) (string, bool) {
 	if nativeSessionID == "" {
@@ -96,8 +125,9 @@ type claudeShellOutputJob struct {
 	outputOffset     int64
 	lastObservedSize int64
 	lastGrowth       time.Time
+	nextPoll         time.Time
 	ready            bool
-	existed          bool
+	fileInfo         os.FileInfo
 }
 
 type claudeShellOutputFollower struct {
@@ -291,7 +321,7 @@ func (f *claudeShellOutputFollower) readAndSend(job *claudeShellOutputJob, final
 }
 
 func (f *claudeShellOutputFollower) readJobLocked(job *claudeShellOutputJob, final bool) *AgentEvent {
-	if !final && !job.active.Load() {
+	if !final && (!job.active.Load() || f.now().Before(job.nextPoll)) {
 		return nil
 	}
 	file, size, ok := f.openOutputFile(job)
@@ -314,7 +344,9 @@ func (f *claudeShellOutputFollower) readJobLocked(job *claudeShellOutputJob, fin
 func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*os.File, int64, bool) {
 	info, err := os.Lstat(job.path)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) || job.existed || f.now().Sub(job.lastGrowth) >= claudeShellOutputIdleLimit {
+		if errors.Is(err, os.ErrNotExist) && job.fileInfo == nil {
+			f.observeIdle(job)
+		} else {
 			f.remove(job)
 		}
 		return nil, 0, false
@@ -329,12 +361,18 @@ func (f *claudeShellOutputFollower) openOutputFile(job *claudeShellOutputJob) (*
 		return nil, 0, false
 	}
 	opened, err := file.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+	if err != nil || !matchesClaudeShellOutputFile(info, opened, job.fileInfo) {
 		_ = file.Close()
 		f.remove(job)
 		return nil, 0, false
 	}
+	job.fileInfo = opened
 	return file, opened.Size(), true
+}
+
+func matchesClaudeShellOutputFile(path, opened, previous os.FileInfo) bool {
+	return opened.Mode().IsRegular() && os.SameFile(path, opened) &&
+		(previous == nil || os.SameFile(previous, opened))
 }
 
 func (f *claudeShellOutputFollower) observeOutputSize(job *claudeShellOutputJob, size int64, final bool) bool {
@@ -345,12 +383,24 @@ func (f *claudeShellOutputFollower) observeOutputSize(job *claudeShellOutputJob,
 	if size > job.lastObservedSize {
 		job.lastObservedSize = size
 		job.lastGrowth = f.now()
-		job.existed = true
-	} else if !final && f.now().Sub(job.lastGrowth) >= claudeShellOutputIdleLimit {
-		f.remove(job)
-		return false
+		job.nextPoll = time.Time{}
+	} else if !final {
+		f.observeIdle(job)
 	}
 	return true
+}
+
+func (f *claudeShellOutputFollower) observeIdle(job *claudeShellOutputJob) {
+	now := f.now()
+	if now.Sub(job.lastGrowth) < claudeShellOutputIdleLimit {
+		return
+	}
+	if !job.ready {
+		f.remove(job)
+		return
+	}
+	// A quiet command can still produce output up to its terminal exit.
+	job.nextPoll = now.Add(claudeShellOutputQuietPeriod)
 }
 
 func (f *claudeShellOutputFollower) emitAvailableOutput(

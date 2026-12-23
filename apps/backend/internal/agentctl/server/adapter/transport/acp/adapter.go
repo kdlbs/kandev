@@ -130,6 +130,7 @@ type AgentInfo struct {
 // The subprocess is managed externally (by process.Manager) and stdin/stdout
 // are connected via the Connect method after the process starts.
 type Adapter struct {
+	shared.AutomaticControl
 	cfg    *shared.Config
 	logger *logger.Logger
 
@@ -193,6 +194,10 @@ type Adapter struct {
 	acpClient *acpclient.Client
 	acpConn   *acp.ClientSideConnection
 	sessionID string
+	// builtinMCPServersBySession records host-injected package names supplied
+	// for each ACP session. Provider-reported wrapper fields cannot establish
+	// that provenance by themselves.
+	builtinMCPServersBySession map[string]map[string]struct{}
 	// A handed-off or abandoned RPC can still emit unowned assistant text.
 	quotaNoticeAmbiguousSessionID string
 	// An unacknowledged native cancellation fences only its ACP session and connection.
@@ -313,6 +318,11 @@ type Adapter struct {
 	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
+	// retiredToolCalls records calls removed from active tracking under the
+	// exact native session generation that retired them. Only a match here can
+	// classify a later untracked update as retired output; unrelated or reused
+	// IDs stay live unless explicitly retired again in the current binding.
+	retiredToolCalls map[retiredToolCallKey]struct{}
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -704,6 +714,8 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		builtinMCPServersBySession:        make(map[string]map[string]struct{}),
+		retiredToolCalls:                  make(map[retiredToolCallKey]struct{}),
 		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
@@ -1100,6 +1112,9 @@ func (a *Adapter) emitUpdateLocked(event AgentEvent) {
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {
 		a.activateClaudeShellOutputForEvent(event)
+		if event.Type == streams.EventTypeToolUpdate && event.NormalizedPayload != nil && event.NormalizedPayload.IsActiveMonitor() {
+			a.startClaudeMonitorCompletionReader(event.SessionID, nil)
+		}
 	}
 }
 
@@ -1174,6 +1189,8 @@ func (a *Adapter) Close() error {
 		return nil
 	}
 	a.closed = true
+	clear(a.builtinMCPServersBySession)
+	clear(a.retiredToolCalls)
 	clear(a.cursorShellWatches)
 	clear(a.cursorChildren)
 	clear(a.cursorChildLaunches)

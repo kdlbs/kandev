@@ -1,0 +1,19 @@
+revision ad22510c55c55d7c58a6aa2c24413c23e3853c0e
+$ go test -trimpath -count=1 -v -run TestRepoDouble ./internal/orchestrator
+=== RUN   TestRepoDoubleIsTheOnlyRepositoryEmbedding
+--- PASS: TestRepoDoubleIsTheOnlyRepositoryEmbedding (0.88s)
+=== RUN   TestRepoDoubleGuardNamesEmbeddingTypes
+--- PASS: TestRepoDoubleGuardNamesEmbeddingTypes (0.00s)
+=== RUN   TestRepoDoubleForwardsOverrides
+--- PASS: TestRepoDoubleForwardsOverrides (0.00s)
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/not_forwarded
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/misspelled
+=== RUN   TestRepoDoubleRejectsMethodsItWouldNotInject/wrong_signature
+--- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/not_forwarded (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/misspelled (0.00s)
+    --- PASS: TestRepoDoubleRejectsMethodsItWouldNotInject/wrong_signature (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	0.967s
+(run on the tree committed as ad22510c55c5)

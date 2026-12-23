@@ -31,7 +31,7 @@ func TestPrimaryRecoveryStopUsesDurableRouteWhenProjectionIsStale(t *testing.T) 
 }
 
 type primaryBlockBeforeWriteRepo struct {
-	*sqliterepo.Repository
+	Repository      *sqliterepo.Repository
 	targetSessionID string
 	blockOpened     bool
 }
@@ -41,11 +41,11 @@ func (r *primaryBlockBeforeWriteRepo) SetSessionPrimaryIfAutomaticCandidate(
 	activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
 ) (bool, error) {
 	if sessionID == r.targetSessionID && !r.blockOpened {
-		session, err := r.GetTaskSession(ctx, sessionID)
+		session, err := r.Repository.GetTaskSession(ctx, sessionID)
 		if err != nil {
 			return false, err
 		}
-		err = r.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
+		err = r.Repository.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
 			ID: "recovery-block-opened-before-primary-write", SessionID: sessionID,
 			IncarnationID: session.QueueIncarnationID, Reason: "unknown_prompt_outcome",
 			State: models.RecoveryBlockOpen,
@@ -66,7 +66,7 @@ func TestPrimaryRecoveryStopRechecksEligibilityAtPrimaryWrite(t *testing.T) {
 		ID: candidateID, State: models.TaskSessionStateRunning,
 	})
 	writeRepo := &primaryBlockBeforeWriteRepo{Repository: repo, targetSessionID: candidateID}
-	svc.repo = writeRepo
+	svc.repo = newRepoDouble(writeRepo)
 
 	stopPrimary(t, svc, repo)
 
@@ -82,7 +82,7 @@ func TestPrimaryRemovalReranksWhenRecoveryBlockOpensBeforePrimaryWrite(t *testin
 		&models.TaskSession{ID: "session-primary-removal-healthy", State: models.TaskSessionStateStarting},
 	)
 	writeRepo := &primaryBlockBeforeWriteRepo{Repository: repo, targetSessionID: candidateID}
-	svc.repo = writeRepo
+	svc.repo = newRepoDouble(writeRepo)
 
 	svc.promoteNextPrimaryAfterRemoval(context.Background(), primaryTaskID, primaryStoppedID)
 
@@ -97,7 +97,7 @@ func TestPrimaryRemovalKeepsNewlyBlockedCandidateAsFallback(t *testing.T) {
 		&models.TaskSession{ID: candidateID, State: models.TaskSessionStateRunning},
 	)
 	writeRepo := &primaryBlockBeforeWriteRepo{Repository: repo, targetSessionID: candidateID}
-	svc.repo = writeRepo
+	svc.repo = newRepoDouble(writeRepo)
 
 	svc.promoteNextPrimaryAfterRemoval(context.Background(), primaryTaskID, primaryStoppedID)
 

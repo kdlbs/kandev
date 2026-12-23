@@ -60,8 +60,16 @@ func (r *SpritesExecutor) readSpriteBackend(ctx context.Context, token, name str
 }
 
 func readSpriteBackend(ctx context.Context, token, name, baseURL string) (spriteBackend, error) {
+	details, err := readSpriteDetails(ctx, token, name, baseURL)
+	if err != nil {
+		return "", err
+	}
+	return spriteBackendFromDetails(name, *details)
+}
+
+func readSpriteDetails(ctx context.Context, token, name, baseURL string) (*spriteBackendDetails, error) {
 	if strings.TrimSpace(token) == "" || strings.TrimSpace(name) == "" {
-		return "", fmt.Errorf("sprite identity is incomplete")
+		return nil, fmt.Errorf("sprite identity is incomplete")
 	}
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
@@ -70,7 +78,7 @@ func readSpriteBackend(ctx context.Context, token, name, baseURL string) (sprite
 	endpoint := strings.TrimRight(baseURL, "/") + "/v1/sprites/" + url.PathEscape(name)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", fmt.Errorf("create Sprite details request: %w", err)
+		return nil, fmt.Errorf("create Sprite details request: %w", err)
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Sprites-Api-Version", spritesAPIVersion)
@@ -78,39 +86,43 @@ func readSpriteBackend(ctx context.Context, token, name, baseURL string) (sprite
 	client := &http.Client{Timeout: 15 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("read Sprite details: %w", err)
+		return nil, fmt.Errorf("read Sprite details: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("%w: Sprite %s", spritesutil.ErrSpriteNotFound, name)
+		return nil, fmt.Errorf("%w: Sprite %s", spritesutil.ErrSpriteNotFound, name)
 	}
 	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("read Sprite details failed with HTTP %d", response.StatusCode)
+		return nil, fmt.Errorf("read Sprite details failed with HTTP %d", response.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, spritesMetadataLimit+1))
 	if err != nil {
-		return "", fmt.Errorf("read Sprite details response: %w", err)
+		return nil, fmt.Errorf("read Sprite details response: %w", err)
 	}
 	if len(body) > spritesMetadataLimit {
-		return "", fmt.Errorf("sprite details response exceeds %d bytes", spritesMetadataLimit)
+		return nil, fmt.Errorf("sprite details response exceeds %d bytes", spritesMetadataLimit)
 	}
 	var details spriteBackendDetails
 	if err := json.Unmarshal(body, &details); err != nil {
-		return "", fmt.Errorf("parse Sprite details: %w", err)
+		return nil, fmt.Errorf("parse Sprite details: %w", err)
 	}
-	return spriteBackendFromDetails(name, details)
+	return &details, nil
 }
 
 type spriteBackendDetails struct {
-	Name    string                 `json:"name"`
-	Backend *string                `json:"backend"`
-	Data    *spriteBackendResource `json:"data"`
+	Status    string                 `json:"status"`
+	CreatedAt time.Time              `json:"created_at"`
+	Name      string                 `json:"name"`
+	Backend   *string                `json:"backend"`
+	Data      *spriteBackendResource `json:"data"`
 }
 
 type spriteBackendResource struct {
-	Name    string  `json:"name"`
-	Backend *string `json:"backend"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	Name      string    `json:"name"`
+	Backend   *string   `json:"backend"`
 }
 
 func spriteBackendFromDetails(name string, details spriteBackendDetails) (spriteBackend, error) {

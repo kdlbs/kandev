@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_INPUT_HEIGHT } from "@/hooks/use-resizable-input";
 import { cn } from "@/lib/utils";
 import type { CSSProperties } from "react";
 
@@ -51,7 +52,7 @@ export function getChatInputEditorShellStyle(args: {
   compact: boolean;
   keyboardDocked: boolean;
 }): CSSProperties {
-  if (args.keyboardDocked) return { minHeight: 0, flex: "1 1 0%" };
+  if (args.keyboardDocked) return { minHeight: DEFAULT_CHAT_INPUT_HEIGHT };
   if (args.compact) return { minHeight: args.height };
   return { height: args.height };
 }

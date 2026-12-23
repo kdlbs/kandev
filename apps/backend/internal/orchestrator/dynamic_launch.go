@@ -889,6 +889,7 @@ func (s *Service) routeDynamicAgentFailure(
 }
 
 type dynamicFailureRouteResult struct {
+	midTurnHandoff <-chan bool
 	handled        bool
 	manualRecovery bool
 }
@@ -962,7 +963,7 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	generation := session.RouteGeneration
 	// Registered before the action_required guard so it runs after it and
 	// sees the route's final recovery state.
-	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, classified)
+	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, data.TurnID, classified)
 	handled := false
 	defer func() {
 		if !handled {
@@ -978,7 +979,7 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 		if !unclassified {
 			// The decline stands; an opted-in dynamic profile only queues one
 			// automatic Try next for after this turn settles.
-			s.scheduleMidTurnProviderFailover(ctx, data, session, classified)
+			return dynamicFailureRouteResult{midTurnHandoff: s.scheduleMidTurnProviderFailover(ctx, data, session, classified)}
 		}
 		return dynamicFailureRouteResult{}
 	}
@@ -1408,7 +1409,7 @@ func (s *Service) settleDetachedUnclassifiedWorkflowRejection(
 	data.ErrorMessage = errMsg
 	// A workflow-context rejection is a user-owned recovery boundary, so do
 	// not run the returned workflow trigger after settling the failed turn.
-	_, _ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
+	_, notify, _ := s.settleRecoverableFailureLocked(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
 	state, err = s.repo.GetTaskSession(failureCtx, data.SessionID)
 	if err != nil || state == nil || state.RouteGeneration != claim.decision.Generation {
 		return
@@ -1429,6 +1430,9 @@ func (s *Service) settleDetachedUnclassifiedWorkflowRejection(
 	s.publishTaskSessionStateChanged(
 		failureCtx, state.TaskID, state.ID, oldState, state.State, state.ErrorMessage, &state.UpdatedAt, state,
 	)
+	if notify != nil {
+		notify(failureCtx)
+	}
 }
 
 func (s *Service) settleDetachedDynamicSuccessorFailure(

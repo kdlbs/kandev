@@ -42,11 +42,16 @@ func ssoOrder03FullStartupAdditions(
 	columns := map[string]map[string]ssoColumnExpectation{}
 	for name, additions := range ssoOrder03FullStartupColumns {
 		table, present := current.Tables[name]
-		if _, existed := expected.Tables[name]; !existed || !present {
+		expectedTable, existed := expected.Tables[name]
+		if !existed || !present {
 			continue
 		}
 		have := ssoColumnSchemaByName(table.ColumnSchema)
+		expectedHave := ssoColumnSchemaByName(expectedTable.ColumnSchema)
 		for column := range additions {
+			if _, ok := expectedHave[column]; ok {
+				continue
+			}
 			if _, ok := have[column]; ok {
 				columns[name] = additions
 				break

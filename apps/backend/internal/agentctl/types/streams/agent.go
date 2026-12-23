@@ -150,6 +150,7 @@ const (
 	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
 	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
 	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	AgentEventDataMaintenanceOnly              = "maintenance_only"
 	AgentEventDataScheduledTurn                = "scheduled_turn"
 	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
 	AgentEventDataScheduledTurnReason          = "scheduled_turn_reason"
@@ -178,6 +179,17 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsMaintenanceOnlyCompletion reports whether event data marks a synthetic
+// completion for a turn that contained only provider maintenance.
+func IsMaintenanceOnlyCompletion(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	maintenance, _ := values[AgentEventDataMaintenanceOnly].(bool)
+	return maintenance
 }
 
 // IsOpencodeScheduledTurnData reports whether event data belongs to an
@@ -419,6 +431,16 @@ type AgentEvent struct {
 	// CanonicalMessageAppend tells lifecycle/UI consumers whether the stable
 	// canonical message already existed when this event was projected.
 	CanonicalMessageAppend bool `json:"canonical_message_append,omitempty"`
+
+	// SettledToolUpdate marks a tool update positively attributed to a
+	// completed turn. Consumers may persist its output, but it must not wake an
+	// idle execution, refresh or complete a successor, or clean up active
+	// successor work. It is local lifecycle provenance and never serialized.
+	SettledToolUpdate bool `json:"-"`
+
+	// ToolOriginResolved records that lifecycle or adapter ownership checks
+	// already classified this event's turn origin. It is local provenance.
+	ToolOriginResolved bool `json:"-"`
 
 	// --- Message fields (for "message_chunk" type) ---
 

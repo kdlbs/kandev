@@ -75,7 +75,7 @@ func (r *SSHExecutor) resolvePrepareScript(req *ExecutorCreateRequest, workspace
 	if script == "" {
 		return "", nil
 	}
-	script = withBranchCheckout(req, script)
+	script = withBranchCheckout(req, script, req.generatedSSHBranchCandidate)
 	if binding, ok := req.RemoteContributions[""]; ok {
 		targetURL := getMetadataString(req.Metadata, "repository_clone_url")
 		if targetURL == "" {
@@ -177,6 +177,11 @@ func addMethodAgentIDs(ids map[string]bool, metadata map[string]interface{}, key
 }
 
 func (r *SSHExecutor) runPrepareScript(ctx context.Context, client *ssh.Client, taskDir string, req *ExecutorCreateRequest, platform SSHRemotePlatform, agentctlBin string) error {
+	_, err := r.runPrepareScriptWithResult(ctx, client, taskDir, req, platform, agentctlBin)
+	return err
+}
+
+func (r *SSHExecutor) runPrepareScriptWithResult(ctx context.Context, client *ssh.Client, taskDir string, req *ExecutorCreateRequest, platform SSHRemotePlatform, agentctlBin string) (bool, error) {
 	shell := sshShellForRemote(req.Metadata, platform)
 	var script string
 	var err error
@@ -186,27 +191,30 @@ func (r *SSHExecutor) runPrepareScript(ctx context.Context, client *ssh.Client, 
 		script, err = r.resolvePrepareScript(req, taskDir, agentctlBin)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if script == "" {
-		return nil
+		return false, nil
 	}
 	env := sshRemoteContributionEnv(req, agentctlBin)
 	command, envPayload, err := sshScriptCommand(shell, env, script)
 	if err != nil {
-		return fmt.Errorf("ssh: prepare script environment: %w", err)
+		return false, fmt.Errorf("ssh: prepare script environment: %w", err)
 	}
 	r.report(req.OnProgress, "Running prepare script", PrepareStepRunning, "")
 	stepCtx, cancel := context.WithTimeout(preparationContext(ctx), constants.SetupScriptTimeout)
 	defer cancel()
 	stdout, stderr, runErr := runSSHCommandStdin(stepCtx, client, command, strings.NewReader(envPayload))
-	output := redactSSHScriptOutput(stdout+"\n"+stderr, env)
+	combinedOutput := stdout + "\n" + stderr
+	branchCreated := strings.Contains(combinedOutput, generatedSSHBranchCreatedMarker)
+	combinedOutput = strings.ReplaceAll(combinedOutput, generatedSSHBranchCreatedMarker, "")
+	output := redactSSHScriptOutput(combinedOutput, env)
 	if runErr != nil {
 		r.report(req.OnProgress, "Running prepare script", PrepareStepFailed, output)
-		return fmt.Errorf("ssh: prepare script failed")
+		return false, fmt.Errorf("ssh: prepare script failed")
 	}
 	r.report(req.OnProgress, "Running prepare script", PrepareStepCompleted, output)
-	return nil
+	return branchCreated, nil
 }
 
 // sshStdinEnvImport imports the `KEY='value'` lines Kandev writes to the remote

@@ -45,7 +45,7 @@ func TestCeilingReplayBootReadyAndCancellationProgress(t *testing.T) {
 }
 
 type ceilingReplayReadBarrier struct {
-	*sqliterepo.Repository
+	Repository       *sqliterepo.Repository
 	taskID           string
 	entered, release chan struct{}
 	once             sync.Once
@@ -53,7 +53,7 @@ type ceilingReplayReadBarrier struct {
 
 func (r *ceilingReplayReadBarrier) GetTask(ctx context.Context, id string) (*models.Task, error) {
 	if id == r.taskID && ceilingEntryAdmissionLockHeld(ctx, id) {
-		record, _, err := r.GetTaskDeferredLaunch(ctx, id)
+		record, _, err := r.Repository.GetTaskDeferredLaunch(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +109,7 @@ func runCeilingReplayProgress(t *testing.T, async bool) {
 	f.svc.messageCreator = stream
 	replay := &ceilingReplayReadBarrier{Repository: f.repo, taskID: f.task.ID,
 		entered: make(chan struct{}), release: make(chan struct{})}
-	f.svc.repo = replay
+	f.svc.repo = newRepoDouble(replay)
 	streamDone, bootDone := make(chan struct{}), make(chan struct{})
 	w := watcher.NewWatcher(eventBus, watcher.EventHandlers{
 		OnAgentBootReady: func(ctx context.Context, data watcher.AgentEventData) {

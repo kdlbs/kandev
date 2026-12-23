@@ -65,16 +65,17 @@ export type BackgroundWorkSnapshot = {
 export type BackgroundWorkActionRequest = {
   work_id: string;
   run_id?: string;
-  action: WorkloadActionKind;
+  action: WorkloadActionKind | "wakeups";
   data?: string;
   operation_id?: string;
 };
 
 export type BackgroundWorkActionResponse = {
+  wakeups?: "none" | "available" | "paused";
   success: boolean;
   work_id: string;
   run_id?: string;
-  action: WorkloadActionKind;
+  action: WorkloadActionKind | "wakeups";
   error?: string;
   uncertain?: boolean;
 };

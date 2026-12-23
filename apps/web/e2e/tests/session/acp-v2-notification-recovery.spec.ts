@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "../../fixtures/test-base";
-import { expectClaudeNotificationRecovery } from "../../helpers/claude-notification-recovery";
+import {
+  expectClaudeIdleCompactionRecovery,
+  expectClaudeNotificationRecovery,
+} from "../../helpers/claude-notification-recovery";
 import { expectClaudeWakeRequests } from "../../helpers/claude-wake-requests";
 
 test.describe("ACP v2 notification turn recovery (desktop)", () => {
@@ -42,5 +45,15 @@ test.describe("ACP v2 notification turn recovery (desktop)", () => {
   }) => {
     test.setTimeout(360_000);
     await expectClaudeWakeRequests(testPage, apiClient, seedData, releaseFile, prCapture);
+  });
+
+  test("v2 idle compaction settles the turn and delivers a queued follow-up", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(180000);
+    await expectClaudeIdleCompactionRecovery(testPage, apiClient, seedData, releaseFile, prCapture);
   });
 });

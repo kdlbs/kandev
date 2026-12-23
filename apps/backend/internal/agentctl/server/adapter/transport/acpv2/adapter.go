@@ -21,6 +21,7 @@ type AgentInfo struct{ Name, Version string }
 
 // Adapter holds the protocol state of one ACP v2 subprocess.
 type Adapter struct {
+	shared.AutomaticControl
 	cfg *shared.Config
 	log *logger.Logger
 
@@ -376,6 +377,7 @@ func (a *Adapter) project(update func(*eventBatch)) {
 		a.turn = nil
 		a.state.unsolicitedRunning = false
 		a.state.unsolicitedActivity = false
+		a.state.unsolicitedOtherActivity = false
 		close(settled.done)
 		a.mu.Unlock()
 	}

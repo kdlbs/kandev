@@ -37,6 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
+	// Immutable after registration. Recovered executions have no generation proof.
+	generatedSSH   generatedSSHBranch
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
@@ -490,7 +492,9 @@ type AgentExecution struct {
 	// promptMu keeps exactly one SendPrompt completion waiter and one set of
 	// response buffers active for an execution. Agentctl accepts prompt requests
 	// asynchronously, so its transport-level gate alone cannot provide this.
-	promptMu                   sync.Mutex
+	promptMu sync.Mutex
+	// initialDispatchMu fences Office wake binding against initial prompt admission and send.
+	initialDispatchMu          sync.Mutex
 	dispatchedPromptPending    atomic.Bool
 	idleSuspensionMu           sync.Mutex
 	idleSuspensionInProgress   atomic.Bool
@@ -1326,9 +1330,23 @@ func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string 
 		}
 	}
 	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" || e.dispatchedPromptPending.Load() {
+		if toolOutputDoesNotInheritPromptTurn(event) {
+			return ""
+		}
 		return e.promptTurnID
 	}
 	return ""
+}
+
+// toolOutputDoesNotInheritPromptTurn keeps unnumbered tool output from
+// borrowing a pending prompt's turn. Current-prompt updates carry their prompt
+// generation; generation-zero output can be late cancelled-command history and
+// must keep its original canonical ownership.
+func toolOutputDoesNotInheritPromptTurn(event agentctl.AgentEvent) bool {
+	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+		return false
+	}
+	return event.Type == streams.EventTypeToolUpdate || event.Type == streams.EventTypeShellOutputUpdate
 }
 
 func (e *AgentExecution) promptTurnIDForGeneration(generation uint64) string {
@@ -1894,7 +1912,8 @@ type LaunchRequest struct {
 	// sessions remain task-owned while a scheduler run initiates their launch.
 	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only environment preparation.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool

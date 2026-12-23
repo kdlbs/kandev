@@ -58,6 +58,17 @@ func (s RunState) IsTerminal() bool {
 // WorkloadActionKind identifies an action that can be executed on a workload.
 type WorkloadActionKind string
 
+const SessionActionWakeups WorkloadActionKind = "wakeups"
+
+// Wakeup control commands and states are shared by the task API and agentctl.
+const (
+	WakeupInspect   = "inspect"
+	WakeupEnabled   = "enabled"
+	WakeupPaused    = "paused"
+	WakeupAvailable = "available"
+	WakeupNone      = "none"
+)
+
 const (
 	WorkloadActionStop       WorkloadActionKind = "stop"
 	WorkloadActionInterrupt  WorkloadActionKind = "interrupt"
@@ -205,6 +216,7 @@ type BackgroundWorkActionRequest struct {
 
 // BackgroundWorkActionResponse is the result of performing an action on a workload.
 type BackgroundWorkActionResponse struct {
+	Wakeups   string             `json:"wakeups,omitempty"`
 	Success   bool               `json:"success"`
 	WorkID    string             `json:"work_id"`
 	RunID     string             `json:"run_id,omitempty"`

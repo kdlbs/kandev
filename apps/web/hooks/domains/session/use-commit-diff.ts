@@ -6,6 +6,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
 import { requestCommitDiff } from "@/components/task/commit-diff-request";
 import type { FileInfo } from "@/lib/state/store";
+import { useEnvironmentAgentctlReady } from "./use-session-agentctl";
 
 type UseCommitDiffResult = {
   files: Record<string, FileInfo> | null;
@@ -24,11 +25,7 @@ export function useCommitDiff(commitSha: string, repo?: string): UseCommitDiffRe
   const sessionTaskId = useAppStore((state) =>
     activeSessionId ? state.taskSessions.items[activeSessionId]?.task_id : undefined,
   );
-  const agentctlReady = useAppStore((state) =>
-    activeSessionId
-      ? state.sessionAgentctl.itemsBySessionId[activeSessionId]?.status === "ready"
-      : false,
-  );
+  const agentctlReady = useEnvironmentAgentctlReady(activeSessionId);
   const { toast } = useToast();
   const { t } = useTranslation("task");
 

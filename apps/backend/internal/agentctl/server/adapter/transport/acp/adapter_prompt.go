@@ -110,6 +110,11 @@ func (a *Adapter) sendPrompt(
 		return err
 	}
 	defer a.finishPromptTurn(turn)
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && humanPrompt {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			return err
+		}
+	}
 
 	a.mu.Lock()
 	conn := a.acpConn
@@ -782,6 +787,15 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Cancel cancels the current operation.
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
+		if a.OpenCodePluginScheduledTurnActive() {
+			if handled, err := a.InterruptAutomatic(ctx, b); handled {
+				return err
+			}
+		} else if handled, err := a.cancelUnpromptedOpenCode(ctx, b); handled {
+			return err
+		}
+	}
 	a.mu.RLock()
 	conn := a.acpConn
 	sessionID := a.sessionID
@@ -914,10 +928,18 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
+			a.retireToolCallLocked(sessionID, tcID)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}
 	}
 	a.activeToolCalls = preserved
+	var idleReader *claudeMonitorCompletionReader
+	if state := a.claudeMonitorReaders[sessionID]; state != nil && len(toCancel) > 0 {
+		for toolCallID := range toCancel {
+			delete(state.launches, toolCallID)
+		}
+		idleReader = a.releaseIdleClaudeMonitorReaderLocked(sessionID, state)
+	}
 	for key := range a.antigravityPermissionToolNames {
 		if key.sessionID != sessionID {
 			continue
@@ -927,6 +949,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		}
 	}
 	a.mu.Unlock()
+	if idleReader != nil {
+		_ = idleReader.Close()
+	}
 
 	for toolCallID, cancelled := range toCancel {
 		a.logger.Debug("cancelling active tool call",

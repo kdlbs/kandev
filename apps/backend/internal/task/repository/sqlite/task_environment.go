@@ -1469,6 +1469,49 @@ func (r *Repository) UpdateTaskEnvironmentRepo(ctx context.Context, repo *models
 	return tx.Commit()
 }
 
+// CompareAndSwapTaskEnvironmentRepoBranch records a branch rename only while
+// the observed branch snapshot still owns the repository row.
+func (r *Repository) CompareAndSwapTaskEnvironmentRepoBranch(
+	ctx context.Context,
+	id string,
+	expectedBranch string,
+	expectedUpdatedAt time.Time,
+	branch string,
+) (bool, error) {
+	if id == "" || expectedUpdatedAt.IsZero() || branch == "" {
+		return false, nil
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var environmentID string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT task_environment_id FROM task_environment_repos WHERE id = ?`), id).Scan(&environmentID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_environment_repos
+		SET worktree_branch = ?, updated_at = ?
+		WHERE id = ? AND task_environment_id = ? AND COALESCE(worktree_branch, '') = ?
+		  AND updated_at = ? AND status = 'active' AND deleted_at IS NULL
+	`), branch, time.Now().UTC(), id, environmentID, expectedBranch, expectedUpdatedAt)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil || rows != 1 {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
 // DeleteTaskEnvironmentRepo removes a single per-repo row.
 func (r *Repository) DeleteTaskEnvironmentRepo(ctx context.Context, id string) error {
 	tx, err := r.db.BeginTxx(ctx, nil)

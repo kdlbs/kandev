@@ -20,7 +20,10 @@ import {
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/i18n/formats";
-import { resolvePluginExecutorRetention } from "./executor-environment-status";
+import {
+  type ExecutorEnvironmentStatus,
+  resolvePluginExecutorRetention,
+} from "./executor-environment-status";
 import { EnvironmentInfo } from "./executor-environment-info";
 import { RemoteContinuityFacts } from "./remote-continuity-facts";
 import type { RecoverySummary } from "@/lib/types/http";
@@ -30,6 +33,7 @@ const EXECUTOR_SETTINGS_REFRESH_TEST_ID = "executor-settings-refresh";
 const EXECUTOR_SETTINGS_LINK_TEST_ID = "executor-settings-link";
 
 type ExecutorEnvironmentDisclosureProps = {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   taskId?: string | null;
   sessionId?: string | null;
   recoverySummary?: RecoverySummary | null;
@@ -50,6 +54,7 @@ type ExecutorEnvironmentDisclosureProps = {
 };
 
 export function ExecutorEnvironmentDisclosure({
+  spriteStatus,
   taskId,
   sessionId,
   recoverySummary,
@@ -71,6 +76,7 @@ export function ExecutorEnvironmentDisclosure({
   return (
     <>
       <EnvironmentInfo
+        spriteStatus={spriteStatus}
         env={env}
         container={container}
         ssh={ssh}

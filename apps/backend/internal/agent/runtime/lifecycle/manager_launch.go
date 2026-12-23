@@ -1831,6 +1831,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspaceID:                      reqWithWorktree.WorkspaceID,
 		RepositoryIDs:                    repositoryIDsFromLaunch(reqWithWorktree),
 		WorkspaceReuseRequired:           reqWithWorktree.WorkspaceReuseRequired,
+		generatedSSHBranchCandidate:      reqWithWorktree.generatedSSHBranchCandidate,
 		ForceContextContinuation:         reqWithWorktree.ForceContextContinuation,
 		ReplacesNativeConversation:       reqWithWorktree.ReplaceNativeConversation,
 		AgentProfileID:                   executionProfileID(reqWithWorktree),
@@ -2468,6 +2469,24 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
+		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
+		if err != nil {
+			return nil, err
+		}
+		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
+		if err != nil {
+			return nil, err
+		}
+		if !agentConfig.Enabled() {
+			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
+		}
+		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+		if err := m.validateMistralVibeLoginAdmission(sharedCtx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
+
 		promotedEnv, err := m.managedGitEnvironmentForPromotion(sharedCtx, execution, req.Env)
 		if err != nil {
 			return nil, err
@@ -2490,22 +2509,8 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if execution.AgentCommand != "" {
 			return nil, nil
 		}
-		agentTypeName, profileInfo, err := m.resolveAgentProfile(sharedCtx, req)
-		if err != nil {
-			return nil, err
-		}
 		releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
 		defer releaseOpenCodeAdmission()
-		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
-		if err != nil {
-			return nil, err
-		}
-		if !agentConfig.Enabled() {
-			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
-		}
-		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
-			return nil, err
-		}
 		if req.LocalRuntimeSelection == nil {
 			req.LocalRuntimeSelection = execution.LocalRuntimeSelection
 		}
@@ -2580,7 +2585,10 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.setMetadataValue("attachments", append([]MessageAttachment(nil), req.Attachments...))
 		execution.setMetadataValue("session_id", req.SessionID)
 		execution.setMetadataValue("prompt_turn_id", req.TurnID)
-		execution.setPromptTurnID(req.TurnID)
+		execution.promptLifecycleMu.Lock()
+		execution.promptTurnID = req.TurnID
+		execution.setOfficeRunIDsLocked(req.CausingRunID, req.CausingRunID)
+		execution.promptLifecycleMu.Unlock()
 		// Project MCP resolves from execution.AgentProfileID, so the selected
 		// profile must be in place before materialization. It is persisted only
 		// after the final agent-launch admission succeeds.
@@ -2781,6 +2789,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// execution created by EnsureWorkspaceExecutionForSession /
 	// GetOrEnsureExecution has no AgentCommand — return it so the outer Launch
 	// can promote it instead of erroring as if a real agent were running.
+	admissionChecked := false
 	if req.SessionID != "" {
 		if existingExecution, exists := m.executionStore.GetBySessionID(req.SessionID); exists {
 			switch {
@@ -2799,6 +2808,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			case existingExecution.AgentCommand == "":
 				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
 				if freshInputs {
+					if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+						return nil, err
+					}
+					admissionChecked = true
 					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
 						return nil, err
 					}
@@ -2807,6 +2820,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 					}
 				}
 				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
+					if !admissionChecked {
+						if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+							return nil, err
+						}
+						admissionChecked = true
+					}
 					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
@@ -2816,6 +2835,14 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			default:
 				return nil, fmt.Errorf("%w: session %q (execution: %s)", ErrAgentAlreadyRunning, req.SessionID, existingExecution.ID)
 			}
+		}
+	}
+	// Admission runs only after the retained-session path has returned, so a
+	// live process is not re-evaluated. Check the effective host-local API key
+	// before workspace preparation or provider updates begin.
+	if !admissionChecked {
+		if err := m.validateMistralVibeLoginAdmission(ctx, agentTypeName, req.ExecutorType, req, agentConfig, profileInfo); err != nil {
+			return nil, err
 		}
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, req); err != nil {
@@ -2933,6 +2960,8 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if shouldPrepareEnvironment(req) {
 		runtimeProgress = progressRecorder.Callback(progressRecorder.Len())
 	}
+	generatedSSHBranch := prepResult != nil && prepResult.generatedSSH.name != ""
+	reqWithWorktree.generatedSSHBranchCandidate = generatedSSHBranch
 	execReq, execInstance, rt, err := m.launchBuildExecutorRequest(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo, mainRepoGitDir, worktreeID, worktreeBranch, runtimeProgress)
 	if err != nil {
 		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
@@ -3402,6 +3431,9 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.setACPSessionID(req.ACPSessionID)
 	}
 	execution.PrepareResult = prepResult
+	if prepResult != nil && !req.resumesSession() && execInstance != nil && execInstance.generatedSSHBranchCreated {
+		execution.generatedSSH = prepResult.generatedSSH
+	}
 	if req.resumesSession() {
 		execution.isResumedSession = true
 	}
@@ -3873,6 +3905,47 @@ func (m *Manager) SetExecutionDescription(_ context.Context, executionID string,
 	}
 	execution.setMetadataValue("task_description", description)
 	return nil
+}
+
+// BindOfficeWake replaces the previous launch's prompt only after the session start claim.
+func (m *Manager) BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error {
+	if runID == "" || turnID == "" {
+		return errors.New("office wake requires a run and turn")
+	}
+	execution, ok := m.executionStore.Get(executionID)
+	if !ok {
+		return ErrExecutionNotFound
+	}
+	if !execution.initialDispatchMu.TryLock() {
+		return errors.New("initial prompt dispatch is in progress")
+	}
+	defer execution.initialDispatchMu.Unlock()
+	bound := false
+	err := m.executionStore.WithPromptLifecycleLock(executionID, func(e *AgentExecution) {
+		if e != execution {
+			return
+		}
+		bound = true
+		e.initialPromptReservation++
+		e.initialPromptPending = false
+		e.setOfficeRunIDsLocked(runID, runID)
+		e.promptTurnID = turnID
+		e.setMetadataValue("prompt_turn_id", turnID)
+		e.setMetadataValue("task_description", prompt)
+		e.deleteMetadataValues(initialDeliverySubmissionIDMetadataKey)
+		if e.isResumedSession && prompt != "" {
+			e.officeWakePrompt.Store(&prompt)
+		} else {
+			e.officeWakePrompt.Store(nil)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !bound {
+		return ErrExecutionNotFound
+	}
+	return m.persistExecutorRunningResult(ctx, execution)
 }
 
 // SetPromptTurnID binds the next prompt completion to a durable Kandev turn.

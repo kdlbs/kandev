@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { getChatInputHeight, setChatInputHeight } from "@/lib/local-storage";
 
 const MIN_HEIGHT = 110;
-const DEFAULT_HEIGHT = 110;
+export const DEFAULT_CHAT_INPUT_HEIGHT = 110;
 const MAX_ABSOLUTE = 400;
 
 function clampHeight(value: number): number {
@@ -39,7 +39,7 @@ function useRestoreInputHeightOnSessionChange(
     previousSessionRef.current = sessionId;
     /* eslint-disable react-hooks/set-state-in-effect -- syncing from localStorage on session switch */
     const saved = sessionId ? getChatInputHeight(sessionId) : null;
-    setHeight(saved ? clampHeight(saved) : DEFAULT_HEIGHT);
+    setHeight(saved ? clampHeight(saved) : DEFAULT_CHAT_INPUT_HEIGHT);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [sessionId, setHeight]);
 }
@@ -51,9 +51,9 @@ export function useResizableInput(
 ) {
   const { preserveTranscriptPosition = false, autoExpandEnabled = true } = options;
   const [height, setHeight] = useState(() => {
-    if (typeof window === "undefined" || !sessionId) return DEFAULT_HEIGHT;
+    if (typeof window === "undefined" || !sessionId) return DEFAULT_CHAT_INPUT_HEIGHT;
     const saved = getChatInputHeight(sessionId);
-    return saved ? clampHeight(saved) : DEFAULT_HEIGHT;
+    return saved ? clampHeight(saved) : DEFAULT_CHAT_INPUT_HEIGHT;
   });
   const containerRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
@@ -91,8 +91,8 @@ export function useResizableInput(
   );
 
   const resetHeight = useCallback(() => {
-    setHeight(DEFAULT_HEIGHT);
-    persistHeight(DEFAULT_HEIGHT);
+    setHeight(DEFAULT_CHAT_INPUT_HEIGHT);
+    persistHeight(DEFAULT_CHAT_INPUT_HEIGHT);
   }, [persistHeight]);
 
   useEffect(() => {
@@ -127,9 +127,9 @@ export function useResizableInput(
     const content = getContentElement?.();
     if (!container || !content || isDragging.current || !autoExpandEnabledRef.current) return;
     const raw = measureContentHeight(container, content);
-    // Never shrink below DEFAULT_HEIGHT during auto-expand;
+    // Never shrink below DEFAULT_CHAT_INPUT_HEIGHT during auto-expand;
     // MIN_HEIGHT is only for manual drag-resize.
-    const needed = Math.max(raw, DEFAULT_HEIGHT);
+    const needed = Math.max(raw, DEFAULT_CHAT_INPUT_HEIGHT);
     if (needed !== height) {
       if (!preserveTranscriptPositionRef.current) compensateChatScroll(needed - height);
       setHeight(needed);

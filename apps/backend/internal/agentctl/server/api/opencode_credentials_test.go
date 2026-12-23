@@ -225,6 +225,67 @@ func TestOpenCodeCredentialDestinationEnvironment(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-OPENCODE-AUTH-001.1, AC-EXECUTORS-OPENCODE-AUTH-001.7, AC-EXECUTORS-OPENCODE-AUTH-001.10
+func TestOpenCodeCredentialStatusToleratesBenignNPMPreambleWithSessionEnv(t *testing.T) {
+	server := newTestServer(t)
+	t.Cleanup(func() { _ = server.procMgr.StopForTeardown(context.Background()) })
+	home := t.TempDir()
+	store := filepath.Join(t.TempDir(), "session.db")
+	args := []string{os.Args[0], "-test.run=^TestOpenCodeCredentialImportHelper$", "--", "npx", "acp"}
+	env := map[string]string{
+		"HOME": home, "XDG_DATA_HOME": filepath.Join(home, "data"), "OPENCODE_DB": store,
+		"KANDEV_TEST_CREDENTIAL_IMPORT": "1", "KANDEV_TEST_NPM_PREAMBLE": "1",
+		"KANDEV_TEST_DESTINATION_HOME": home,
+	}
+	if err := configureCredentialFixture(server, args, env); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCredentialFixtureAccounts(home, store, []byte(`[{"id":"cred_test"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	server.router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/agent/opencode/credentials", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"state":"present"`) {
+		t.Fatalf("status with npm preamble: %d %s", response.Code, response.Body.String())
+	}
+	if _, err := os.Stat(store + ".kandev-bootstrap-v1.pending"); !os.IsNotExist(err) {
+		t.Fatal("credential status used the wrong destination store path")
+	}
+}
+
+func TestOpenCodeCredentialStatusReturnsAllowlistedStorePathError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		flag string
+	}{
+		{name: "corrupt path output", flag: "KANDEV_TEST_STORE_PATH_CORRUPT"},
+		{name: "ambiguous path output", flag: "KANDEV_TEST_STORE_PATH_MULTI"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestServer(t)
+			t.Cleanup(func() { _ = server.procMgr.StopForTeardown(context.Background()) })
+			args := []string{os.Args[0], "-test.run=^TestOpenCodeCredentialImportHelper$", "--", "npx", "acp"}
+			env := map[string]string{"HOME": t.TempDir(), "KANDEV_TEST_CREDENTIAL_IMPORT": "1", tc.flag: "1"}
+			if err := configureCredentialFixture(server, args, env); err != nil {
+				t.Fatal(err)
+			}
+			response := httptest.NewRecorder()
+			server.router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/agent/opencode/credentials", nil))
+			var payload struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != http.StatusInternalServerError ||
+				payload.Error != opencode.CredentialErrorCodeStorePathUnresolved ||
+				strings.Contains(response.Body.String(), "synthetic-secret") {
+				t.Fatalf("unsafe store path failure: %d %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestOpenCodeCredentialImportHelper(t *testing.T) {
 	if os.Getenv("KANDEV_TEST_CREDENTIAL_IMPORT") != "1" {
 		return
@@ -234,6 +295,19 @@ func TestOpenCodeCredentialImportHelper(t *testing.T) {
 		os.Exit(8)
 	}
 	if slices.Equal(os.Args[len(os.Args)-3:], []string{"debug", "paths", "db"}) {
+		if os.Getenv("KANDEV_TEST_STORE_PATH_CORRUPT") == "1" {
+			fmt.Println("synthetic-secret-corrupt-store")
+			os.Exit(0)
+		}
+		if os.Getenv("KANDEV_TEST_STORE_PATH_MULTI") == "1" {
+			fmt.Println("/tmp/first-store.db")
+			fmt.Println("/tmp/second-store.db")
+			os.Exit(0)
+		}
+		if os.Getenv("KANDEV_TEST_NPM_PREAMBLE") == "1" {
+			fmt.Println("npm notice New major version of npm available")
+			fmt.Println("npm warn deprecated legacy transport")
+		}
 		path := os.Getenv("OPENCODE_DB")
 		if path == "" {
 			path = filepath.Join(os.Getenv("HOME"), "opencode.db")
@@ -245,6 +319,9 @@ func TestOpenCodeCredentialImportHelper(t *testing.T) {
 		if os.Getenv("KANDEV_TEST_EXPORT_FAIL") == "1" {
 			fmt.Print("synthetic-secret")
 			os.Exit(6)
+		}
+		if os.Getenv("KANDEV_TEST_NPM_PREAMBLE") == "1" {
+			fmt.Println("npm notice New major version of npm available")
 		}
 		data, err := os.ReadFile(credentialFixtureAccountsPath(os.Getenv("HOME"), os.Getenv("OPENCODE_DB")))
 		if os.IsNotExist(err) {
@@ -496,8 +573,16 @@ func TestOpenCodeCredentialImportFailureDoesNotExposeOutput(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	server.router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/v1/agent/opencode/credentials", strings.NewReader(`[{"secret":"synthetic-secret"}]`)))
-	if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "synthetic-secret") {
-		t.Fatalf("failed credential command exposed output or succeeded: status %d", response.Code)
+	var payload struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusInternalServerError ||
+		payload.Error != opencode.CredentialErrorCodeImportFailed ||
+		strings.Contains(response.Body.String(), "synthetic-secret") {
+		t.Fatalf("failed credential command exposed output or wrong code: status %d body %s", response.Code, response.Body.String())
 	}
 }
 

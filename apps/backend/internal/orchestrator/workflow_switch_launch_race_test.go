@@ -173,7 +173,7 @@ func TestTransitionTaskSessionState_StaleLaunchFailureCannotFailReplacementAttem
 // until released, modelling a launch whose workspace is already materialized
 // while its session row is not yet persisted (the incident window).
 type gatedSessionPersistRepo struct {
-	*sqliterepo.Repository
+	Repository  *sqliterepo.Repository
 	sessionID   atomic.Value
 	calls       atomic.Int32
 	once        sync.Once
@@ -275,7 +275,7 @@ func TestLaunchSession_RealWorkflowMoveDuringLaunchCompletes(t *testing.T) {
 		},
 	}
 	svc := createTestServiceWithScheduler(repo, stepGetter, taskRepo, agentMgr)
-	exec := withTestExecutorActor(executor.NewExecutor(agentMgr, gated, testLogger(), executor.ExecutorConfig{}))
+	exec := withTestExecutorActor(executor.NewExecutor(agentMgr, newRepoDouble(gated), testLogger(), executor.ExecutorConfig{}))
 	svc.executor = exec
 	svc.scheduler = scheduler.NewScheduler(queue.NewTaskQueue(100), exec, taskRepo, testLogger(), scheduler.SchedulerConfig{})
 

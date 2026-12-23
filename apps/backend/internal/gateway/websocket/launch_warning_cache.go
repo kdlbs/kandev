@@ -46,5 +46,6 @@ func (h *Hub) replaySessionLaunchWarning(client *Client, sessionID string) {
 	if len(data) == 0 {
 		return
 	}
-	client.sendNotificationFrame(newOutboundNotification(data, ws.ActionSessionLaunchWarning))
+	client.sendNotificationFrame(newOutboundNotification(data, ws.ActionSessionLaunchWarning).
+		withAuthorizer(h.sessionAuthorizer(sessionID)))
 }

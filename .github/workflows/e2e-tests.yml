@@ -33,6 +33,8 @@ permissions:
   packages: read
 
 env:
+  # Keep the main build lookup available without profiling browser journeys.
+  E2E_SOURCE_COVERAGE: "0"
   # Container jobs may override HOME. Keep Corepack pointed at the pnpm cache
   # prepared in the CI image so setup does not require an npm registry request.
   COREPACK_HOME: /root/.cache/node/corepack
@@ -217,8 +219,13 @@ jobs:
       count: ${{ steps.e2e_catalog.outputs.count }}
       containers: ${{ steps.e2e_catalog.outputs.containers }}
       catalog_attempt: ${{ steps.e2e_catalog.outputs.attempt }}
+      build_attempt: ${{ steps.e2e_catalog.outputs.attempt }}
+      source_map_valid: ${{ steps.source_map.outputs.valid }}
+      source_map_digest: ${{ steps.source_map.outputs.digest }}
+      source_map_bytes: ${{ steps.source_map.outputs.bytes }}
     env:
       COREPACK_HOME: /tmp/kandev-corepack
+      KANDEV_E2E_SOURCE_MAPS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
     defaults:
       run:
         shell: bash
@@ -233,6 +240,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: 9.15.9
           run_install: false
 
@@ -520,9 +528,22 @@ jobs:
             apps/backend/.build/e2e-plugin-identity.json
           retention-days: 1
 
+      # Verify the private lookup against the final dist bytes before packing.
+      # Invalid instrumentation disables observation without failing the build.
+      - name: Verify E2E source map lookup
+        id: source_map
+        working-directory: apps/web
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode build
+
       # Tar the Vite dist directory so shards can reuse the same static web build.
       - name: Package web build
-        run: tar -cf apps/web/web-dist.tar -C apps/web dist
+        run: |
+          if [[ "${{ steps.source_map.outputs.valid }}" == "true" && -f apps/web/source-map-lookup.json ]]; then
+            tar -cf apps/web/web-dist.tar -C apps/web dist source-map-lookup.json
+          else
+            rm -f apps/web/source-map-lookup.json
+            tar -cf apps/web/web-dist.tar -C apps/web dist
+          fi
 
       - name: Upload web build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -566,6 +587,10 @@ jobs:
       KANDEV_E2E_CATALOG_PRODUCER_ATTEMPT: ${{ needs.build.outputs.catalog_attempt }}
       KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
       KANDEV_E2E_COUNT: ${{ needs.build.outputs.count }}
+      KANDEV_E2E_SHARD_PRODUCER_ATTEMPT: ${{ github.run_attempt }}
+      KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}
+      KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}
+      KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}
@@ -634,6 +659,12 @@ jobs:
 
       - name: Extract web build
         run: tar -xf e2e-web-build/web-dist.tar -C apps/web && rm e2e-web-build/web-dist.tar
+      - name: Verify extracted E2E source map lookup
+        if: needs.build.outputs.source_map_valid == 'true' && needs.build.outputs.source_map_digest != ''
+        working-directory: apps/web
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode shard
+
+
 
       - name: Download E2E shard manifests
         uses: ./.github/actions/download-artifact-retry
@@ -760,6 +791,10 @@ jobs:
       KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
       KANDEV_E2E_COUNT: ${{ needs.build.outputs.containers }}
       CONTAINER_SHARD: ${{ matrix.shard }}
+      KANDEV_E2E_SHARD_PRODUCER_ATTEMPT: ${{ github.run_attempt }}
+      KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}
+      KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}
+      KANDEV_E2E_SOURCE_REVISION: ${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -796,6 +831,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: "9.15.9"
 
       - name: Set up Node.js
@@ -1027,6 +1063,12 @@ jobs:
 
       - name: Extract web build
         run: tar -xf e2e-web-build/web-dist.tar -C apps/web && rm e2e-web-build/web-dist.tar
+      - name: Verify extracted E2E source map lookup
+        if: needs.build.outputs.source_map_valid == 'true' && needs.build.outputs.source_map_digest != ''
+        working-directory: apps/web
+        run: node "$GITHUB_WORKSPACE/.github/scripts/verify-source-map-lookup.mjs" --mode shard
+
+
 
       - name: Download E2E shard manifests
         uses: ./.github/actions/download-artifact-retry
@@ -1178,6 +1220,7 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: "9.15.9"
 
       - name: Set up Node.js
@@ -1404,6 +1447,9 @@ jobs:
       COREPACK_HOME: /tmp/kandev-corepack
       KANDEV_E2E_CATALOG_PRODUCER_ATTEMPT: ${{ needs.build.outputs.catalog_attempt }}
       KANDEV_E2E_SELECTION: ${{ needs.build.outputs.selection }}
+      KANDEV_E2E_BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}
+      KANDEV_E2E_SOURCE_LOOKUP_DIGEST: ${{ needs.build.outputs.source_map_digest }}
+      KANDEV_E2E_SOURCE_LOOKUP_BYTES: ${{ needs.build.outputs.source_map_bytes }}
     defaults:
       run:
         shell: bash
@@ -1415,10 +1461,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Record report start time
+        if: needs.changes.outputs.run == 'true'
+        run: echo "KANDEV_E2E_REPORT_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Set up pnpm
         if: needs.changes.outputs.run == 'true'
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
+          dest: ${{ runner.temp }}/kandev-e2e-pnpm
           version: 9.15.9
           run_install: false
 
@@ -1742,6 +1793,7 @@ jobs:
           retention-days: 14
 
       - name: Verify required jobs and evidence
+        id: required_evidence
         if: always()
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -1803,10 +1855,50 @@ jobs:
           done
 
       - name: Compare proposed selection with full results
+        id: compare
         if: always() && needs.changes.outputs.run == 'true'
         env:
           ALL_SUCCESS: ${{ job.status == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
         run: python3 .github/scripts/ci-shadow.py report
+
+      # Optional observation only: failures and missing permission never alter
+      # the required gate above. Runs after evidence and comparison checks.
+      - name: Publish source coverage candidate
+        id: source_coverage
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        timeout-minutes: 2
+        continue-on-error: true
+        working-directory: apps/web
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          HELPER_COMPILE_RESULT: ${{ needs.helper_compile.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PLAYWRIGHT_IMAGE_RESULT: ${{ needs.playwright_image.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          E2E_CONTAINERS_RESULT: ${{ needs['e2e-containers'].result }}
+          E2E_KUBERNETES_COMPATIBILITY_RESULT: ${{ needs['e2e-kubernetes-compatibility'].result }}
+          DESKTOP_E2E_RESULT: ${{ needs['desktop-e2e'].result }}
+          REQUIRED_EVIDENCE_OUTCOME: ${{ steps.required_evidence.outcome }}
+          COMPARE_OUTCOME: ${{ steps.compare.outcome }}
+        run: |
+          rm -f e2e/source-index.json
+          pnpm exec tsx e2e/scripts/source-index.ts \
+            --input e2e/blob-reports \
+            --manifest-dir "$GITHUB_WORKSPACE/e2e-manifests" \
+            --catalog "$GITHUB_WORKSPACE/e2e-manifests/native-catalog.json" \
+            --output e2e/source-index.json \
+            --build-digest "${KANDEV_E2E_SOURCE_LOOKUP_DIGEST:-}" \
+            --lookup-bytes "${KANDEV_E2E_SOURCE_LOOKUP_BYTES:-}"
+
+      - name: Upload source coverage candidate
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-source-coverage-index-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/web/e2e/source-index.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload timing diagnostics bundle
         if: always() && needs.changes.outputs.run == 'true'

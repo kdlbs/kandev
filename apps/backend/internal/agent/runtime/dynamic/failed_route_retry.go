@@ -24,10 +24,11 @@ import (
 var ErrFailedRouteRetryDeclined = errors.New("automatic failed-route retry declined")
 
 // FailedRouteFailure identifies the classified failure that left a route in
-// recovery: the candidate that failed and its code.
+// recovery, including the turn to alert if automatic recovery stops.
 type FailedRouteFailure struct {
 	ExecutionProfileID string          `json:"execution_profile_id"`
 	Code               routingerr.Code `json:"code"`
+	TurnID             string          `json:"turn_id,omitempty"`
 }
 
 // PendingFailedRouteRetry is one scheduled automatic retry. It belongs to the
@@ -44,22 +45,24 @@ type PendingFailedRouteRetry struct {
 // cap and the repeated-failure stop survive the retry's own new claim and a
 // backend restart.
 type FailedRouteRetryChain struct {
-	Attempts int                      `json:"attempts"`
-	Failures []FailedRouteFailure     `json:"failures,omitempty"`
-	Pending  *PendingFailedRouteRetry `json:"pending,omitempty"`
-	Stopped  bool                     `json:"stopped,omitempty"`
+	Attempts         int                      `json:"attempts"`
+	Failures         []FailedRouteFailure     `json:"failures,omitempty"`
+	Pending          *PendingFailedRouteRetry `json:"pending,omitempty"`
+	LastFailedTurnID string                   `json:"last_failed_turn_id,omitempty"`
+	Stopped          bool                     `json:"stopped,omitempty"`
 }
 
 func (c *FailedRouteRetryChain) empty() bool {
-	return c == nil || (c.Attempts == 0 && len(c.Failures) == 0 && c.Pending == nil && !c.Stopped)
+	return c == nil || (c.Attempts == 0 && len(c.Failures) == 0 && c.Pending == nil && c.LastFailedTurnID == "" && !c.Stopped)
 }
 
 // stopFailedRouteRetry cancels the schedule and rejects re-delivered failure
-// observations for this generation. The next claim carries only attempt history.
+// observations for this generation. The next claim carries the attempt history
+// and the current failed-turn identity.
 func (p *PolicyState) stopFailedRouteRetry() {
 	chain := FailedRouteRetryChain{Stopped: true}
 	if old := p.FailedRouteRetry; old != nil {
-		chain.Attempts, chain.Failures = old.Attempts, old.Failures
+		chain.Attempts, chain.Failures, chain.LastFailedTurnID = old.Attempts, old.Failures, old.LastFailedTurnID
 	}
 	p.FailedRouteRetry = &chain
 }
@@ -84,18 +87,63 @@ func FailedRouteRetryPending(state RouteState) (PendingFailedRouteRetry, bool) {
 	return *chain.Pending, true
 }
 
+// FailedRouteRetryNotificationTurnID returns the failed turn that still needs
+// an alert after an automatic retry stopped. Provider delivery deduplicates by
+// turn ID, so startup reconciliation may publish it again after a crash.
+func FailedRouteRetryNotificationTurnID(state RouteState) string {
+	if !failedRouteRetryStatus(state.Status) {
+		return ""
+	}
+	chain := decodePolicyState(state.PolicyStateJSON).FailedRouteRetry
+	if chain == nil || chain.Pending != nil || !chain.Stopped {
+		return ""
+	}
+	return chain.LastFailedTurnID
+}
+
+// StopFailedRouteRetry records that the automatic retry left the route in
+// manual recovery. The turn identity remains durable for startup replay.
+func (e *Engine) StopFailedRouteRetry(ctx context.Context, sessionID string, expectedGeneration int64) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	state, exists, err := e.loadStateLocked(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrRouteStateNotFound
+	}
+	if state.Generation != expectedGeneration {
+		return ErrStaleGeneration
+	}
+	if !failedRouteRetryStatus(state.Status) {
+		return ErrFailedRouteRetryDeclined
+	}
+	policyState := decodePolicyState(state.PolicyStateJSON)
+	if policyState.FailedRouteRetry == nil || policyState.FailedRouteRetry.Pending != nil {
+		return ErrFailedRouteRetryDeclined
+	}
+	chain := *policyState.FailedRouteRetry
+	if chain.Stopped {
+		return nil
+	}
+	chain.Stopped = true
+	return e.persistConsumedFailedRouteRetryLocked(ctx, state, policyState, chain)
+}
+
 // carryFailedRouteRetry copies the chain's attempts and failures from the
 // previous route state onto the policy state of a newly claimed generation. A
 // pending schedule belongs to the old generation and is dropped.
 func carryFailedRouteRetry(previousRaw, nextRaw string) string {
 	previous := decodePolicyState(previousRaw).FailedRouteRetry
-	if previous == nil || (previous.Attempts == 0 && len(previous.Failures) == 0) {
+	if previous == nil || (previous.Attempts == 0 && len(previous.Failures) == 0 && previous.LastFailedTurnID == "") {
 		return nextRaw
 	}
 	next := decodePolicyState(nextRaw)
 	next.FailedRouteRetry = &FailedRouteRetryChain{
-		Attempts: previous.Attempts,
-		Failures: slices.Clone(previous.Failures),
+		Attempts:         previous.Attempts,
+		Failures:         slices.Clone(previous.Failures),
+		LastFailedTurnID: previous.LastFailedTurnID,
 	}
 	return string(mustJSON(next))
 }
@@ -255,7 +303,8 @@ func (e *Engine) ClaimFailedRouteRetry(
 	chain := *policyState.FailedRouteRetry
 	due, recoverable := e.failedRouteRetryDueLocked(profile, state, pending.Due)
 	if chain.Attempts >= maxAttempts || !recoverable {
-		return PendingFailedRouteRetry{}, e.declineFailedRouteRetryLocked(ctx, state, policyState, chain)
+		chain.LastFailedTurnID = pending.Failure.TurnID
+		return pending, e.declineFailedRouteRetryLocked(ctx, state, policyState, chain)
 	}
 	pending.Due = due
 	if e.now().Before(due) {
@@ -263,6 +312,7 @@ func (e *Engine) ClaimFailedRouteRetry(
 	}
 	chain.Attempts++
 	chain.Failures = append(slices.Clone(chain.Failures), pending.Failure)
+	chain.LastFailedTurnID = pending.Failure.TurnID
 	return pending, e.persistConsumedFailedRouteRetryLocked(ctx, state, policyState, chain)
 }
 

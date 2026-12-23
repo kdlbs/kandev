@@ -246,7 +246,7 @@ Test save-request cancellation before commit and after commit separately.
 ## Provider admission and catalog compatibility
 
 Recheck each provider after initialization.
-The provider version check allows Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
+Qualified Codex app-server versions are 0.166.0, 0.169.0, 0.172.0, 0.174.0, and 0.179.0.
 ACP must accept a named restore with all selected servers over HTTP or a verified project delivery.
 Exclude agents with disabled recovery and project readers without a supported delivery path.
 
@@ -382,5 +382,6 @@ Explicit Retry resolves the latest saved task choices under current workspace po
 `TestProviderReplacementManagedCodexConformance` uses an isolated home, managed binary and local model with one call.
 The same thread gains Configuration and loses Diagnostics. The PTY, preview and editor connection survive.
 The 0.169.0 case also tests the `/i/<instance>` prefix. Set `KANDEV_CODEX_MCP_CONFORMANCE_BIN` to run it.
+The managed pin must qualify for provider replacement.
 
 Retry records the authorized requester on the application row without changing task-preference attribution. Each application stage rechecks that requester. Equivalent saves can accept the same verified package selection under the same policy; the immutable binding retains its attempt revision as provenance. Failed preparation restores live tool admission, or returns closed admission to the prior failed operation. Read failures retain same-owner saved status and mark provider tools unavailable.

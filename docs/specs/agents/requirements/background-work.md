@@ -10,27 +10,20 @@ owners:
 
 ## Purpose and ownership
 
-Users inspect and control agent-owned background commands, jobs, and child agents
-through one experience across protocols. The agents system owns provider
-capabilities and workload identity. Task storage, runtime transport, and UI are
-consumers of that contract. Codex app-server is the first native implementation;
-ACP adapters expose only verified observations and operations. Future Claude
-native support must use the same contract without a parallel UI or message model.
+Agents owns workload identity and provider capabilities. Storage, runtime and UI
+share one model for Codex, ACP and future native Claude support. ACP exposes
+only verified facts and operations.
 
-This replaces the unimplemented Codex-only draft's REQ-AGENTS-CODEX-BG-001,
-REQ-AGENTS-CODEX-BG-002, and REQ-AGENTS-CODEX-BG-003. Those identifiers are retired,
-not reused. Existing native-Codex, subagent-history, usage, prompt-admission, and
-background-liveness requirements remain authoritative in their own scope.
+Retired Codex draft IDs: REQ-AGENTS-CODEX-BG-001, REQ-AGENTS-CODEX-BG-002,
+REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 
 ## Terms
 
-- **Workload:** an observed shell command, subagent, or monitor owned by an agent
-  session. It is not a Kandev task, workflow step, or independently launched session.
-- **Run:** one execution of a workload. A child thread can have successive runs.
-- **Capability:** a verified operation or observable data shape supported for
-  the connected provider and workload, subject to current state and permissions.
-- **Unknown:** prior activity whose current liveness cannot be established.
-  Unknown is neither successful completion nor a currently verified running count.
+- **Workload:** session-owned shell, subagent or monitor, distinct from a task,
+  workflow step or independent session.
+- **Run:** one workload execution. A child can run repeatedly.
+- **Capability:** verified provider data or operation for this workload, state and permissions.
+- **Unknown:** unverified liveness. Counts as neither live nor successful.
 
 ## Requirements
 
@@ -115,11 +108,15 @@ background-liveness requirements remain authoritative in their own scope.
 
 **Intent:** Deliver job and scheduled follow-ups.
 
-- **AC-AGENTS-BACKGROUND-WORK-008.1:** When a supported OpenCode connection resumes the agent after a job result, the response shall appear once in the original conversation.
+- **AC-AGENTS-BACKGROUND-WORK-008.1:** When automatic follow-ups are enabled and a supported OpenCode connection resumes the agent after a job result, the response shall appear once in the original conversation.
 - **AC-AGENTS-BACKGROUND-WORK-008.2:** When an automatic response starts or ends, its activity and completion shall belong to that response and preserve foreground prompt ownership.
 - **AC-AGENTS-BACKGROUND-WORK-008.3:** When a user message races an automatic response, the system shall serialize delivery without losing, duplicating, or moving either message to another conversation.
 - **AC-AGENTS-BACKGROUND-WORK-008.4:** When a connection loses events or changes ownership, the system shall preserve history and disclose uncertain activity until fresh provider evidence resolves it.
 - **AC-AGENTS-BACKGROUND-WORK-008.5:** When an older OpenCode version lacks continuous delivery, existing prompting shall remain available and automatic follow-up delivery shall be reported as unavailable.
+- **AC-AGENTS-BACKGROUND-WORK-008.6:** Repeated Stop on an automatic response shall interrupt it once. Desktop and phone shall confirm only verified termination and allow retry on uncertainty.
+- **AC-AGENTS-BACKGROUND-WORK-008.7:** Only after manual Stop with live jobs or known pending wakes, offer Pause wakeups. Once selected, block automatic model and tool calls across reconnects and restarts. Preserve jobs and results.
+- **AC-AGENTS-BACKGROUND-WORK-008.8:** Resume wakeups or a new message restores future wakes. Hide on send or verified exhaustion. Preserve queue order, deduplication and session isolation.
+- **AC-AGENTS-BACKGROUND-WORK-008.9:** Explain both actions and job continuity on hover, focus and touch. Indicate only confirmed state and allow retry.
 
 ### REQ-AGENTS-BACKGROUND-WORK-009: OpenCode background-work experience
 
@@ -147,13 +144,10 @@ background-liveness requirements remain authoritative in their own scope.
 - **AC-AGENTS-BACKGROUND-WORK-010.9:** When a terminal workload observation matches a Monitor transcript tool call by session and source-call ID, that card shall stop showing a watching state. Each sibling card shall reflect only its own matching workload, including after reload.
 - **AC-AGENTS-BACKGROUND-WORK-010.10:** When a verified Claude bridge's detached-shell launch result names that job's output file in the current session, users shall see its output live and after it ends in the shared bounded viewer. Without a valid file, output shall stay unavailable. Controls, transcript, turns, and settlement shall not change.
 
-The [OpenCode continuity design](../system-design/background-work-opencode.md)
-owns full provider continuity. The
-[Kandev plugin design](../system-design/opencode-kandev-plugin.md) owns the
-bounded v2 compatibility path for criteria 007.6 through 007.9. The shared
-criteria retain their existing meanings. A working-in-background display does
-not change workflow placement, authorize concurrent prompts, or declare the
-user's goal complete.
+[OpenCode continuity](../system-design/background-work-opencode.md) includes
+the [v2 plugin](../system-design/opencode-kandev-plugin.md) for 007.6 through
+007.9. Background activity never authorizes concurrent prompts, workflow moves
+or goal completion.
 
 ## Exclusions and related contracts
 
@@ -164,6 +158,7 @@ Input is part of the shared contract, but Codex background stdin is unsupported
 unless independently proven for thread-owned commands in the pinned version.
 
 - [Design](../system-design/background-work.md)
+- [Claude jobs](claude-background-jobs.md)
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md)
 - [Native Codex requirements](codex-app-server.md)
 - [Subagent invocation history](subagent-context-persistence.md)

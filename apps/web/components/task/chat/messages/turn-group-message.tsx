@@ -2,7 +2,7 @@
 
 import { memo, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronDown, IconChevronRight, IconTerminal } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconTerminal2 } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn, transformPathsInText } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
@@ -46,7 +46,6 @@ type TurnGroupHeaderProps = {
   isExpanded: boolean;
   count: number;
   background: boolean;
-  failedCount: number;
   cancelled: boolean;
   description: string;
   showIndicator: boolean;
@@ -57,14 +56,12 @@ function TurnGroupHeader({
   isExpanded,
   count,
   background,
-  failedCount,
   cancelled,
   description,
   showIndicator,
   onToggle,
 }: TurnGroupHeaderProps) {
   const { t } = useTranslation();
-  const outcome = failedCount > 0 ? t("task:activityFailureCount", { count: failedCount }) : "";
   return (
     <button
       type="button"
@@ -81,7 +78,9 @@ function TurnGroupHeader({
       ) : (
         <IconChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0" />
       )}
-      {background && <IconTerminal aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+      {background && (
+        <IconTerminal2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      )}
       {!background && (
         <span
           data-testid="activity-operation-count"
@@ -104,22 +103,11 @@ function TurnGroupHeader({
       >
         {description}
       </span>
-      <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-        {outcome && (
-          <span
-            className="shrink-0 text-xs text-destructive"
-            aria-label={outcome}
-            data-testid="activity-failure-count"
-          >
-            {outcome}
-          </span>
-        )}
-        {cancelled && (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {t("task:statusCancelled")}
-          </span>
-        )}
-      </span>
+      {cancelled && (
+        <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+          {t("task:statusCancelled")}
+        </span>
+      )}
     </button>
   );
 }
@@ -138,10 +126,6 @@ export type TurnGroupContentProps = {
 };
 
 const MIN_REPEAT_TOOL_RUN = 4;
-
-function countFailedOperations(operations: ActivityOperation[]) {
-  return operations.filter((operation) => activityOperationStatus(operation) === "error").length;
-}
 
 function latestOperationIndex(messages: Message[], operations: ActivityOperation[]) {
   return messages.findLastIndex((message) =>
@@ -351,8 +335,8 @@ function CommandEntry({
           onClick={toggle}
           data-testid="activity-command"
         >
-          <Chevron className="size-3.5 shrink-0" />
-          <IconTerminal className="size-4 shrink-0" />
+          <Chevron aria-hidden className="size-3.5 shrink-0" />
+          <IconTerminal2 aria-hidden className="size-4 shrink-0" />
           <span className="truncate">{title.split("\n")[0]}</span>
         </button>
       )}
@@ -465,7 +449,6 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   const { t } = useTranslation();
   const activity = describeActivity(group.messages);
   const { count, latest, running, cancelled } = activity;
-  const failedCount = countFailedOperations(activity.operations);
   const latestThinkingIndex = group.messages.findLastIndex(
     (message) => message.type === "thinking",
   );
@@ -492,7 +475,6 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
         isExpanded={isExpanded}
         count={count}
         background={background}
-        failedCount={failedCount}
         cancelled={cancelled}
         description={transformPathsInText(description, worktreePath)}
         showIndicator={isGroupRunning}

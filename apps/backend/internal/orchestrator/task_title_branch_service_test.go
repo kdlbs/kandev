@@ -8,15 +8,18 @@ import (
 	"time"
 
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
 
 type titleBranchRuntimeStub struct {
-	calls        []titleBranchRuntimeCall
-	primaryCalls []bool
-	err          error
+	onRename       func()
+	calls          []titleBranchRuntimeCall
+	primaryCalls   []bool
+	err            error
+	successWithErr bool
 }
 
 type titleBranchRuntimeCall struct {
@@ -27,22 +30,24 @@ type titleBranchRuntimeCall struct {
 }
 
 type failingTitleBranchSnapshotStore struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
-func (s *failingTitleBranchSnapshotStore) UpdateTaskSessionWorktreeBranchByWorktree(context.Context, string, string, string) error {
-	return s.err
-}
-
-func (s *failingTitleBranchSnapshotStore) UpdateTaskEnvironmentRepo(context.Context, *models.TaskEnvironmentRepo) error {
-	return s.err
+func (s *failingTitleBranchSnapshotStore) CompareAndSwapTaskEnvironmentRepoBranch(context.Context, string, string, time.Time, string) (bool, error) {
+	return false, s.err
 }
 
 func (s *titleBranchRuntimeStub) RenameGeneratedBranchForSession(_ context.Context, sessionID, expectedBranch, newName, repo string, primary bool) (*agentctlclient.GitOperationResult, error) {
 	s.calls = append(s.calls, titleBranchRuntimeCall{sessionID: sessionID, expectedBranch: expectedBranch, newName: newName, repo: repo})
 	s.primaryCalls = append(s.primaryCalls, primary)
+	if s.onRename != nil {
+		s.onRename()
+	}
 	if s.err != nil {
+		if s.successWithErr {
+			return &agentctlclient.GitOperationResult{Success: true, Operation: "rename_branch"}, s.err
+		}
 		return nil, s.err
 	}
 	return &agentctlclient.GitOperationResult{Success: true, Operation: "rename_branch"}, nil
@@ -78,7 +83,7 @@ func TestRenameGeneratedBranchesForTaskTitleUsesFinalTitleAndPersistsSnapshots(t
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
 
 	service := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-	runtime := &titleBranchRuntimeStub{}
+	runtime := &titleBranchRuntimeStub{err: errors.New("running branch snapshot failed"), successWithErr: true}
 	service.SetTitleBranchRuntime(runtime)
 
 	result, err := service.RenameGeneratedBranchesForTaskTitle(ctx, "task-title-branch", "session-title-branch", "Final title")
@@ -98,6 +103,55 @@ func TestRenameGeneratedBranchesForTaskTitleUsesFinalTitleAndPersistsSnapshots(t
 	env, err := repo.GetTaskEnvironment(ctx, "env-title-branch")
 	require.NoError(t, err)
 	require.Equal(t, "feature/final-title", env.Repos[0].WorktreeBranch)
+}
+
+func TestRenameGeneratedBranchesForTaskTitleDoesNotOverwriteConcurrentBranchSwitch(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-title-branch-cas", "session-title-branch-cas", "step1")
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateRepository(ctx, &models.Repository{
+		ID: "repo-title-branch-cas", WorkspaceID: "ws1", Name: "backend", DefaultBranch: "main",
+		WorktreeBranchTemplate: "feature/{title}", CreatedAt: now, UpdatedAt: now,
+	}))
+	require.NoError(t, repo.CreateTaskRepository(ctx, &models.TaskRepository{
+		ID: "task-repo-title-branch-cas", TaskID: "task-title-branch-cas", RepositoryID: "repo-title-branch-cas",
+		BaseBranch: "main", Position: 0,
+	}))
+	require.NoError(t, repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-title-branch-cas", TaskID: "task-title-branch-cas",
+		ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: t.TempDir(), Status: models.TaskEnvironmentStatusReady,
+		Repos: []*models.TaskEnvironmentRepo{{
+			ID: "env-repo-title-branch-cas", RepositoryID: "repo-title-branch-cas", BranchSlug: "main",
+			WorktreeID: "wt-title-branch-cas", WorktreePath: filepath.Join(t.TempDir(), "backend"),
+			WorktreeBranch: "feature/provisional", Position: 0,
+		}},
+	}))
+	session, err := repo.GetTaskSession(ctx, "session-title-branch-cas")
+	require.NoError(t, err)
+	session.TaskEnvironmentID = "env-title-branch-cas"
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+	runtime := &titleBranchRuntimeStub{}
+	runtime.onRename = func() {
+		rows, err := repo.ListTaskEnvironmentRepos(ctx, "env-title-branch-cas")
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		rows[0].WorktreeBranch = "feature/user-switched"
+		require.NoError(t, repo.UpdateTaskEnvironmentRepo(ctx, rows[0]))
+	}
+	service := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	service.SetTitleBranchRuntime(runtime)
+
+	result, err := service.RenameGeneratedBranchesForTaskTitle(ctx, "task-title-branch-cas", "session-title-branch-cas", "Final title")
+	require.NoError(t, err)
+	require.Equal(t, TitleBranchStatusFailed, result.Status)
+	require.Empty(t, result.Renamed)
+	require.Len(t, result.Failed, 1)
+	require.Contains(t, result.Failed[0].Message, "changed during title rename")
+	rows, err := repo.ListTaskEnvironmentRepos(ctx, "env-title-branch-cas")
+	require.NoError(t, err)
+	require.Equal(t, "feature/user-switched", rows[0].WorktreeBranch)
 }
 
 func TestRenameGeneratedBranchesForTaskTitleUsesStableWorktreeSuffix(t *testing.T) {
@@ -365,7 +419,7 @@ func TestRenameGeneratedBranchesForTaskTitleReportsSnapshotFailure(t *testing.T)
 		err:        errors.New("branch snapshot persistence failed"),
 	}
 	service := &Service{
-		repo:               store,
+		repo:               newRepoDouble(store),
 		titleBranchRuntime: &titleBranchRuntimeStub{},
 	}
 	result := TitleBranchRenameResult{}
@@ -390,4 +444,95 @@ func TestRenameGeneratedBranchesForTaskTitleReportsSnapshotFailure(t *testing.T)
 	require.Equal(t, "repo-snapshot-failure", result.Failed[0].RepositoryID)
 	require.Equal(t, "feature/final-title", result.Failed[0].Branch)
 	require.Contains(t, result.Failed[0].Message, "branch snapshot persistence failed")
+}
+
+type sshTitleRuntime struct {
+	titleBranchRuntimeStub
+	generated string
+}
+
+func (r *sshTitleRuntime) GeneratedSSHBranch(sessionID, environmentID, repositoryID string) string {
+	if sessionID == "session" && environmentID == "env" && repositoryID == "repo" {
+		return r.generated
+	}
+	return ""
+}
+
+// @covers AC-EXECUTORS-REPOSITORY-BRANCH-003.2
+func TestSSHCloneTitle(t *testing.T) {
+	for _, tc := range []struct{ name, initial, generated, checkout, want string }{
+		{"before capture", "", "feature/start", "", "feature/final"},
+		{"after capture", "feature/start", "feature/start", "", "feature/final"},
+		{"unknown", "feature/start", "", "", "feature/start"},
+		{"switched", "manual", "feature/start", "", "manual"},
+		{"explicit", "manual", "manual", "manual", "manual"},
+		{"switch during rename", "feature/start", "feature/start", "", "manual"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "task", "session", "step1")
+			require.NoError(t, repo.CreateRepository(ctx, &models.Repository{
+				ID:                     "repo",
+				WorkspaceID:            "ws1",
+				Name:                   "repo",
+				DefaultBranch:          "main",
+				WorktreeBranchTemplate: "feature/{title}",
+			}))
+			require.NoError(t, repo.CreateTaskRepository(ctx, &models.TaskRepository{
+				TaskID:         "task",
+				RepositoryID:   "repo",
+				BaseBranch:     "main",
+				CheckoutBranch: tc.checkout,
+			}))
+			require.NoError(t, repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+				ID:           "env",
+				TaskID:       "task",
+				ExecutorType: "ssh",
+				Status:       models.TaskEnvironmentStatusReady,
+				Repos: []*models.TaskEnvironmentRepo{{ID: "slot",
+					RepositoryID:   "repo",
+					BranchSlug:     "main",
+					WorktreeBranch: tc.initial}},
+			}))
+			session, err := repo.GetTaskSession(ctx, "session")
+			require.NoError(t, err)
+			session.TaskEnvironmentID = "env"
+			require.NoError(t, repo.UpdateTaskSession(ctx, session))
+			require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+				TaskID:           "task",
+				SessionID:        "session",
+				Runtime:          "ssh",
+				AgentExecutionID: "exec",
+				Status:           "ready",
+			}))
+			mgr := &mockAgentManager{getGitStatusFreshFunc: func(context.Context, string) (*agentctlclient.GitStatusResult, error) {
+				return &agentctlclient.GitStatusResult{Success: true, Branch: "feature/start", HeadCommit: "head"}, nil
+			}}
+			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), mgr)
+			svc.executor = executor.NewExecutor(mgr, repo, testLogger(), executor.ExecutorConfig{})
+			runtime := &sshTitleRuntime{generated: tc.generated}
+			if tc.name == "switch during rename" {
+				runtime.onRename = func() { require.NoError(t, repo.UpdateTaskSessionWorktreeBranch(ctx, "session", "manual")) }
+				runtime.err = errors.New("expected branch changed")
+			}
+			svc.SetTitleBranchRuntime(runtime)
+			result, err := svc.RenameGeneratedBranchesForTaskTitle(ctx, "task", "session", "Final")
+			require.NoError(t, err)
+			switch {
+			case tc.want == "feature/final":
+				require.Equal(t, TitleBranchStatusRenamed, result.Status)
+				require.Len(t, runtime.calls, 1)
+				require.Equal(t, "feature/start", runtime.calls[0].expectedBranch)
+			case runtime.err != nil:
+				require.Equal(t, TitleBranchStatusFailed, result.Status)
+			default:
+				require.Empty(t, runtime.calls)
+				require.Equal(t, TitleBranchStatusPreserved, result.Status)
+			}
+			rows, err := repo.ListTaskSessionWorktrees(ctx, "session")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, rows[0].WorktreeBranch)
+		})
+	}
 }

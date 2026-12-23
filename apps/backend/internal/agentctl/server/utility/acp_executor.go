@@ -1668,6 +1668,7 @@ var allowedProbeCommands = map[string]string{
 	openCodeCommand:      openCodeCommand,
 	"qodercli":           "qodercli",
 	"traecli":            "traecli",
+	"vibe-acp":           "vibe-acp",
 }
 
 // resolveProbeCommand validates and returns a hard-coded executable name for

@@ -397,3 +397,96 @@ func TestRemoteContinuitySpritesController(t *testing.T) {
 	require.Equal(t, journalBefore, journalAfter,
 		"controller recovery must preserve the retained journal bytes")
 }
+
+func TestSpriteFocusRecovery(t *testing.T) {
+	for _, backend := range []string{"sprites_1", "sprites_2"} {
+		for _, state := range []string{"warm", "cold", "running"} {
+			t.Run(backend+"/"+state, func(t *testing.T) {
+				api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method != "GET" || r.URL.Path != "/v1/sprites/fixture" || r.Header.Get("Sprites-Api-Version") != spritesAPIVersion {
+						http.Error(w, "unexpected probe", 400)
+						return
+					}
+					body := `{"name":"fixture","backend":"` + backend + `","status":"` + state + `"}`
+					if backend == "sprites_2" {
+						body = `{"data":` + body + `}`
+					}
+					_, _ = w.Write([]byte(body))
+				}))
+				defer api.Close()
+				rt := newTestSpritesExecutor(nil)
+				rt.spriteAPIBaseURL = api.URL
+				rt.tokens["old"] = "fixture"
+				instance := &ExecutorInstance{InstanceID: "old", Metadata: map[string]interface{}{MetadataKeySpriteName: "fixture", MetadataKeySpriteBackend: backend}}
+				status, err := rt.GetRemoteStatus(t.Context(), instance)
+				require.NoError(t, err)
+				require.Equal(t, state, status.State)
+				instance.Metadata[MetadataKeySpriteBackend] = "foreign"
+				_, err = rt.GetRemoteStatus(t.Context(), instance)
+				require.Error(t, err)
+			})
+		}
+	}
+}
+
+func TestSpriteFocusRollback(t *testing.T) {
+	req := &ExecutorCreateRequest{SessionID: "session", PreviousExecutionID: "retained"}
+	err := spriteRecoveryError(req, true, errReconnectOwnerBlocked)
+	require.ErrorIs(t, err, errReconnectOwnerBlocked)
+	require.True(t, agentruntime.IsRetryableSessionRecoveryGuardError(err))
+	require.False(t, agentruntime.IsRetryableSessionRecoveryGuardError(spriteRecoveryError(req, false, errReconnectOwnerBlocked)))
+}
+
+func TestSpriteFocusPassiveAccess(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		code  int
+		state string
+		want  error
+	}{
+		{"standby", 200, "warm", ErrSandboxPaused},
+		{"sleep", 200, "cold", ErrSandboxPaused},
+		{"unknown", 200, "", ErrSandboxPaused},
+		{"denied", 403, "", ErrSandboxPaused},
+		{"missing", 404, "", ErrSandboxPaused},
+		{"protected owner", 200, "running", ErrSessionRecoveryRequired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/v1/sprites/fixture" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(tc.code)
+				_, _ = w.Write([]byte(`{"name":"fixture","backend":"sprites_2","status":"` + tc.state + `"}`))
+			}))
+			defer api.Close()
+			rt := newTestSpritesExecutor(nil)
+			rt.spriteAPIBaseURL = api.URL
+			req := &ExecutorCreateRequest{
+				PreviousExecutionID: "retained", InstanceID: "reader", WorkspaceReuseRequired: true,
+				Env:                      map[string]string{"SPRITES_API_TOKEN": "fixture"},
+				Metadata:                 map[string]interface{}{MetadataKeySpriteName: "fixture"},
+				DurableJournalInitialize: new(bool),
+			}
+			instance, err := rt.CreateInstance(agentruntime.WithPassiveSandboxAccess(t.Context()), req)
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, instance)
+			require.Empty(t, rt.tokens)
+		})
+	}
+}
+
+func TestSpriteFocusCachedWorkspaceRejectsColdSprite(t *testing.T) {
+	provider := &statusProviderExecutor{
+		MockExecutor: MockExecutor{name: executor.NameSprites},
+		status:       &RemoteStatus{State: "cold"},
+	}
+	mgr := newRemoteStatusManager(t, provider)
+	require.NoError(t, mgr.executionStore.Add(&AgentExecution{
+		ID: "exec-1", SessionID: "session-1", RuntimeName: agentruntime.RuntimeSprites,
+	}))
+	execution, err := mgr.GetOrEnsureExecution(t.Context(), "session-1")
+	require.Nil(t, execution)
+	require.ErrorIs(t, err, ErrSandboxPaused)
+	require.Len(t, provider.observed, 1)
+}

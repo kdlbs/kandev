@@ -5,13 +5,16 @@ import "strings"
 // withWindowsBranchCheckout is the PowerShell form of withBranchCheckout. An
 // explicit selection is materialized strictly before repository setup; a task
 // without one keeps the best-effort generated-branch postlude.
-func withWindowsBranchCheckout(req *ExecutorCreateRequest, script string) string {
+func withWindowsBranchCheckout(req *ExecutorCreateRequest, script string, generatedSSHBranch ...bool) string {
 	if _, ok := req.RemoteContributions[""]; ok {
 		return script
 	}
 	branch := getMetadataString(req.Metadata, metadataCheckoutBranch)
 	if branch == "" {
-		return script + "\n" + windowsBranchCheckoutPostlude
+		if len(generatedSSHBranch) != 0 && generatedSSHBranch[0] {
+			return script + "\n" + generatedWindowsSSHBranchCheckoutPostlude()
+		}
+		return script + "\n" + windowsBranchCheckoutPostlude()
 	}
 	// Capture reuse before the prepare template initializes a new repository.
 	prefix := "$__kExistingCheckout = ''\n"

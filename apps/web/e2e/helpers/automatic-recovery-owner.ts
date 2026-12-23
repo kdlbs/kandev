@@ -26,6 +26,7 @@ export function automaticRecoveryOwnerScenario() {
     if (!task.session_id) throw new Error("fixture session missing");
     const sessionId = task.session_id;
     await waitForSessionDone(apiClient, task.id, sessionId, "automatic recovery fixture settled");
+    await apiClient.stopSession({ session_id: sessionId, force: true });
     await apiClient.seedTaskSession(task.id, {
       sessionId,
       state: "FAILED",

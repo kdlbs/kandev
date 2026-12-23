@@ -13,7 +13,9 @@ import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { RunningWorkSummary } from "./background-work-summary";
 import { WorkloadCommandCopy } from "./workload-command-copy";
+import { runWorkloadAction } from "./workload-action";
 import {
+  workloadDisplayLabel,
   workloadExitStatusKey,
   workloadKindLabelKey,
   workloadOutputUnavailableKey,
@@ -204,14 +206,18 @@ export function BackgroundWorkMobileSurface({
 
 function MobileWorkloadActions({
   workload,
-  onAction,
+  actionsEnabled,
+  onInterrupt,
+  onStop,
 }: {
   workload: WorkloadRunObservation;
-  onAction?: (req: { action: "stop" | "interrupt"; work_id?: string }) => Promise<unknown>;
+  actionsEnabled: boolean;
+  onInterrupt: () => void;
+  onStop: () => void;
 }) {
   const { t } = useTranslation();
-  const canStop = Boolean(onAction) && canRunWorkloadAction(workload, "stop");
-  const canInterrupt = Boolean(onAction) && canRunWorkloadAction(workload, "interrupt");
+  const canStop = actionsEnabled && canRunWorkloadAction(workload, "stop");
+  const canInterrupt = actionsEnabled && canRunWorkloadAction(workload, "interrupt");
   return (
     <>
       {canInterrupt && (
@@ -219,7 +225,7 @@ function MobileWorkloadActions({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => void onAction?.({ work_id: workload.work_id, action: "interrupt" })}
+          onClick={onInterrupt}
           className="min-h-11 shrink-0 cursor-pointer px-2 text-[11px]"
           data-testid="interrupt-workload-button"
         >
@@ -232,7 +238,7 @@ function MobileWorkloadActions({
           type="button"
           variant="destructive"
           size="sm"
-          onClick={() => void onAction?.({ work_id: workload.work_id, action: "stop" })}
+          onClick={onStop}
           className="min-h-11 shrink-0 cursor-pointer px-2 text-[11px]"
           data-testid="stop-workload-button"
         >
@@ -241,6 +247,84 @@ function MobileWorkloadActions({
         </Button>
       )}
     </>
+  );
+}
+
+type MobileWorkloadAction = "stop" | "interrupt";
+
+function MobileWorkloadDetailHeader({
+  workload,
+  actionsEnabled,
+  onBack,
+  onClose,
+  onInterrupt,
+  onStop,
+}: {
+  workload: WorkloadRunObservation;
+  actionsEnabled: boolean;
+  onBack: () => void;
+  onClose: () => void;
+  onInterrupt: () => void;
+  onStop: () => void;
+}) {
+  const { t } = useTranslation();
+  const exitKey = workloadExitStatusKey(workload);
+  const label = workloadDisplayLabel(workload.title, workload.kind);
+  const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
+  return (
+    <div className="shrink-0 border-b border-border px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="min-h-11 min-w-11 shrink-0 cursor-pointer px-2 text-xs"
+          data-testid="background-work-drawer-back"
+        >
+          {t("task:back")}
+        </Button>
+        <span
+          title={title}
+          data-testid="background-work-drawer-title"
+          className="min-w-0 flex-1 truncate text-xs font-semibold"
+        >
+          {title}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onClose}
+          aria-label={t("task:backgroundWorkClose")}
+          className="min-h-11 min-w-11 shrink-0 cursor-pointer"
+          data-testid="background-work-drawer-close"
+        >
+          <IconX aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+        <WorkloadStateBadge workload={workload} />
+        {exitKey && (
+          <Badge
+            variant="outline"
+            className="text-[10px] font-mono"
+            data-testid="background-work-drawer-exit"
+          >
+            {t(exitKey, { code: workload.exit_code })}
+          </Badge>
+        )}
+        <span className="min-w-0 truncate text-[10px] text-muted-foreground">
+          {t(workloadKindLabelKey(workload.kind))}
+        </span>
+        <MobileWorkloadActions
+          workload={workload}
+          actionsEnabled={actionsEnabled}
+          onInterrupt={onInterrupt}
+          onStop={onStop}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -256,58 +340,41 @@ function MobileWorkloadDetail({
   onAction?: (req: { action: "stop" | "interrupt"; work_id?: string }) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const exitKey = workloadExitStatusKey(workload);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const runAction = async (action: MobileWorkloadAction) => {
+    setActionError(null);
+    const failure = await runWorkloadAction(
+      onAction,
+      { work_id: workload.work_id, action },
+      t("task:actionFailed"),
+    );
+    if (failure) {
+      setActionError(
+        failure.uncertain ? t("task:backgroundWorkActionUncertain") : t("task:actionFailed"),
+      );
+    }
+  };
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
       data-testid="background-work-drawer-detail"
     >
-      <div className="shrink-0 border-b border-border px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="min-h-11 min-w-11 shrink-0 cursor-pointer px-2 text-xs"
-            data-testid="background-work-drawer-back"
-          >
-            {t("task:back")}
-          </Button>
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-            {isActiveWorkload(workload)
-              ? t("task:backgroundWorkDetailsTitle")
-              : t("task:backgroundWorkHistoryTitle")}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            aria-label={t("task:backgroundWorkClose")}
-            className="min-h-11 min-w-11 shrink-0 cursor-pointer"
-            data-testid="background-work-drawer-close"
-          >
-            <IconX aria-hidden="true" />
-          </Button>
+      <MobileWorkloadDetailHeader
+        workload={workload}
+        actionsEnabled={Boolean(onAction)}
+        onBack={onBack}
+        onClose={onClose}
+        onInterrupt={() => void runAction("interrupt")}
+        onStop={() => void runAction("stop")}
+      />
+      {actionError && (
+        <div
+          className="shrink-0 bg-destructive/10 px-3 py-1 text-[11px] text-destructive"
+          data-testid="background-work-detail-error"
+        >
+          {actionError}
         </div>
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-          <WorkloadStateBadge workload={workload} />
-          {exitKey && (
-            <Badge
-              variant="outline"
-              className="text-[10px] font-mono"
-              data-testid="background-work-drawer-exit"
-            >
-              {t(exitKey, { code: workload.exit_code })}
-            </Badge>
-          )}
-          <span className="min-w-0 truncate text-[10px] text-muted-foreground">
-            {t(workloadKindLabelKey(workload.kind))}
-          </span>
-          <MobileWorkloadActions workload={workload} onAction={onAction} />
-        </div>
-      </div>
+      )}
       <div
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="background-work-detail-scroll"

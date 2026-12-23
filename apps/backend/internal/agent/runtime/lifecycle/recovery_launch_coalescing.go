@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	"github.com/kandev/kandev/internal/agentruntime"
 )
 
 func (m *Manager) coalesceSessionLaunch(ctx context.Context, req *LaunchRequest) (interface{}, error) {
@@ -19,6 +20,12 @@ func (m *Manager) coalesceSessionLaunch(ctx context.Context, req *LaunchRequest)
 		defer activityLease.Release()
 		activityLease.SetKind(activity.KindExecutionPreparing)
 		return m.launchInternal(sharedCtx, req)
+	}
+	// Workspace inspection cannot supply the authorized journal owner or
+	// managed controller command. Wait for the session slot, then recheck
+	// the current runtime under the original resume attempt.
+	if req.ExecutorType == string(agentruntime.RuntimeSprites) && req.StartAgent && ResumeAttemptIDFromContext(ctx) != "" {
+		return m.doSerializedExecution(ctx, req.SessionID, operation)
 	}
 	recoveryLaunch := req.RecoveryAction != "" || req.CandidateExecutionID != ""
 	recoveryAdmissionAttempts := 0

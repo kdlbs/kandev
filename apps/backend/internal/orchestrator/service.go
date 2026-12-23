@@ -3355,7 +3355,7 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 	if turn == nil || turn.ID != turnID {
 		return
 	}
-	if err := s.turnService.CompleteTurn(ctx, turnID); err != nil {
+	if err := s.completeExpectedTurnOutcome(ctx, turnID, nil, streams.ReplyDispositionExcluded); err != nil {
 		s.logger.Warn("failed to complete lifecycle turn after message persistence failure",
 			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
 		return

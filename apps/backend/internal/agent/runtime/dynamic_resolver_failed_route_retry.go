@@ -64,3 +64,16 @@ func (r *ProfileExecutionResolver) ClearFailedRouteRetry(
 	}
 	return r.engine.ClearFailedRouteRetry(ctx, sessionID, expectedGeneration)
 }
+
+// StopFailedRouteRetry records that the automatic retry left manual recovery
+// as the current route owner.
+func (r *ProfileExecutionResolver) StopFailedRouteRetry(
+	ctx context.Context,
+	sessionID string,
+	expectedGeneration int64,
+) error {
+	if r == nil || r.engine == nil {
+		return errFailedRouteRetryNotConfigured
+	}
+	return r.engine.StopFailedRouteRetry(ctx, sessionID, expectedGeneration)
+}

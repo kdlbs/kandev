@@ -1,0 +1,18 @@
+PR validation handoff corrected via GitHub REST PATCH for PR #6095 while head was 6238743083bd429ce98b561704b6697fc9ac5469.
+Preserved user edits and markers: all walkthrough, cubic and preview markers remain; text outside Validation and Possible Improvements is byte-identical to the prior live body (apart from a trailing newline normalized by GitHub).
+  preserved: <!-- kandev-pr-walkthrough-start -->
+  preserved: <!-- kandev-pr-walkthrough-end -->
+  preserved: <!-- This is an auto-generated description by cubic. -->
+  preserved: <!-- End of auto-generated description by cubic. -->
+  preserved: <!-- kandev-preview-start -->
+  preserved: <!-- kandev-preview-end -->
+Removed stale claims: "3 tests passed" and the prior passing full-matrix/20-package-condition claim are absent.
+Added explicit handoff details:
+  current head 6238743083bd429ce98b561704b6697fc9ac5469 (6238743)
+  ten passing tests and isolation pass
+  historical timing limitations and that the historical table cannot validate the corrected protocol
+  corrected full-matrix baseline unresolved/blocked; runs 175841, 180609, 180925 stopped before cold-test with scratch cleaned; disk adequate, load/locks blocked admission
+  reproducible private-output command: python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12
+  explicit guarded publication path --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output after verification
+  implementation handoff remains blocked; no completion claim
+Live PR body was re-fetched from GitHub after PATCH and verified against these checks.

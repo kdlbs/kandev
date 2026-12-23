@@ -1029,6 +1029,8 @@ type ResumeOptions struct {
 	// workspace idle policy. It protects focus recovery from reviving a manual
 	// stop, cancellation, archive, or workflow-owned session.
 	RequireIdleSuspensionProvenance bool
+	// FocusedSpriteExecutionID pins automatic recovery to the observed retained runtime.
+	FocusedSpriteExecutionID string
 	// RequireExecutorActor fails the resume closed when executor admission
 	// does not establish an identity to launch as. Internal callers that act
 	// for the session's durable actor set it so a missing actor never becomes
@@ -1442,6 +1444,9 @@ func (e *Executor) resumeSession(
 	launchCtx := ctx
 	if recoveryAdmission != nil {
 		launchCtx = worktree.WithRecoveryAdmission(ctx, recoveryAdmission)
+	}
+	if options.FocusedSpriteExecutionID != "" {
+		launchCtx = lifecycle.WithSpriteFocusExecution(launchCtx, options.FocusedSpriteExecutionID)
 	}
 	cleanupCtx := resumeOwnedCleanupContext(launchCtx)
 	defer func() { _ = releaseSelectedWorktreeRecovery(cleanupCtx, &recoveryAdmission) }()
@@ -2414,7 +2419,7 @@ func (e *Executor) prepareResumeRepositorySettings(
 	if session.TaskEnvironmentID != "" {
 		req.TaskEnvironmentID = session.TaskEnvironmentID
 	}
-	req.WorkspaceReuseRequired = workspaceReuseAllowed(
+	req.WorkspaceReuseRequired = options.FocusedSpriteExecutionID != "" || workspaceReuseAllowed(
 		existingEnv,
 		req.ExecutorType,
 		existingEnv != nil && existingEnv.MaterializationSessionID != session.ID,
