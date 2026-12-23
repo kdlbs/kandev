@@ -107,6 +107,8 @@ const (
 // Event types for task sessions
 const (
 	TaskSessionStateChanged = "task_session.state_changed"
+	// TaskSessionTurnFailed identifies a resumable error after automatic recovery stopped.
+	TaskSessionTurnFailed = "task_session.turn_failed"
 	// SessionPendingActionChanged carries the compact, workspace-scoped
 	// pending-action projection for one session. It contains no transcript
 	// content and lets inactive session selectors stay current.

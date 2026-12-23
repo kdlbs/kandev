@@ -73,6 +73,26 @@ func subscribeSessionAttentionNotifications(
 	if err != nil {
 		log.Error("Failed to subscribe to session failure notifications", zap.Error(err))
 	}
+	_, err = eventBus.Subscribe(events.TaskSessionTurnFailed, func(ctx context.Context, event *bus.Event) error {
+		var payload struct {
+			TaskID    string `json:"task_id"`
+			SessionID string `json:"session_id"`
+			TurnID    string `json:"turn_id"`
+		}
+		if !decodeEventData(event.Data, &payload) || payload.TaskID == "" || payload.SessionID == "" {
+			return nil
+		}
+		if payload.TurnID == "" {
+			payload.TurnID = event.ID
+		}
+		if payload.TurnID != "" {
+			svc.HandleTurnFailed(ctx, payload.TaskID, payload.SessionID, payload.TurnID)
+		}
+		return nil
+	})
+	if err != nil {
+		log.Error("Failed to subscribe to turn failure notifications", zap.Error(err))
+	}
 }
 
 // permissionNotificationOccurrence extracts a notifiable permission request.

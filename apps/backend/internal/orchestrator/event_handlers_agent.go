@@ -3711,8 +3711,9 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 		return s.settleContinuationFailureLocked(ctx, data, entry)
 	}
 	s.retireInitialCreatePromptPassthroughForEvent(ctx, data)
+	var routeResult dynamicFailureRouteResult
 	if data.SessionID != "" {
-		routeResult := s.routeDynamicAgentFailureWithEvidence(
+		routeResult = s.routeDynamicAgentFailureWithEvidence(
 			ctx, data, s.classifyKanbanFailure(data), nil, true,
 		)
 		if routeResult.handled && !routeResult.manualRecovery {
@@ -3739,7 +3740,7 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 
 	// Make all agent CLI failures recoverable — let the user choose to resume or start fresh.
 	if data.SessionID != "" {
-		return s.handleRecoverableFailureLockedState(ctx, data, lifecycle.StopReasonRecoverableAgentFailure)
+		return s.recoverableFailureAfterRoute(ctx, data, lifecycle.StopReasonRecoverableAgentFailure, routeResult.midTurnHandoff)
 	}
 
 	// No session — fall back to scheduler retry + task to REVIEW unless another
@@ -4183,6 +4184,40 @@ func (s *Service) handleRecoverableFailureLockedState(
 	data watcher.AgentEventData,
 	stopReason string,
 ) (func(context.Context), bool) {
+	return s.recoverableFailureAfterRoute(ctx, data, stopReason, nil)
+}
+
+func (s *Service) recoverableFailureAfterRoute(ctx context.Context, data watcher.AgentEventData, stopReason string, handoff <-chan bool) (func(context.Context), bool) {
+	cleanup, notify, settled := s.settleRecoverableFailureLocked(ctx, data, stopReason)
+	if notify == nil {
+		return cleanup, settled
+	}
+	return func(workerCtx context.Context) {
+		cleanup(workerCtx)
+		// A mid-turn switch needs the session to settle before it can claim a successor.
+		if handoff != nil {
+			select {
+			case accepted := <-handoff:
+				if accepted {
+					return
+				}
+			case <-workerCtx.Done():
+				return
+			}
+		}
+		if state, _, ok := s.failedRouteAutoRetryTarget(workerCtx, data.SessionID); ok {
+			if _, pending := dynamicruntime.FailedRouteRetryPending(*state); pending {
+				return
+			}
+		}
+		if !s.turnFailureSessionNeedsInput(workerCtx, data.SessionID) {
+			return
+		}
+		notify(workerCtx)
+	}, settled
+}
+
+func (s *Service) settleRecoverableFailureLocked(ctx context.Context, data watcher.AgentEventData, stopReason string) (cleanup, notify func(context.Context), settled bool) {
 	completionFollowUp := false
 	if session, err := s.repo.GetTaskSession(ctx, data.SessionID); err == nil && session != nil {
 		completionFollowUp = models.IsCompletionFollowUpSession(session.Metadata)
@@ -4203,10 +4238,18 @@ func (s *Service) handleRecoverableFailureLockedState(
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
 	}
 	s.completeTurnForSession(ctx, data.SessionID)
-	settled := turnSettled && s.persistRecoverableFailureOutcome(ctx, data, failedTurnID)
+	settled = turnSettled && s.persistRecoverableFailureOutcome(ctx, data, failedTurnID)
 	nextState := s.recoverableFailureNextState(ctx, data.SessionID)
-	settled = s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp) && settled
-	return s.recoverableFailureCleanup(data, stopReason, completionFollowUp), settled
+	stateSettled, _ := s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp)
+	settled = settled && stateSettled
+	cleanup = s.recoverableFailureCleanup(data, stopReason, completionFollowUp)
+	if !settled || nextState != models.TaskSessionStateWaitingForInput || data.RecoveryDisposition == stopReasonCancelled {
+		return cleanup, nil, settled
+	}
+	if failedTurnID == "" {
+		failedTurnID = data.TurnID
+	}
+	return cleanup, s.turnFailureNotification(data.TaskID, data.SessionID, failedTurnID), settled
 }
 
 func (s *Service) settleRecoverableFailedTurn(
@@ -4278,12 +4321,12 @@ func (s *Service) settleRecoverableFailureSessionState(
 	data watcher.AgentEventData,
 	nextState models.TaskSessionState,
 	completionFollowUp bool,
-) bool {
-	updated, _ := s.updateTaskSessionStateWithHook(
+) (settled, changed bool) {
+	updated, changed := s.updateTaskSessionStateWithHook(
 		ctx, data.TaskID, data.SessionID, nextState, data.ErrorMessage, false, nil,
 	)
 	if updated == nil || updated.State != nextState {
-		return false
+		return false, false
 	}
 	// Ensure task is in REVIEW state unless another session is still working.
 	// Unlike the success path (processOnTurnCompleteViaEngine runs first and
@@ -4304,7 +4347,7 @@ func (s *Service) settleRecoverableFailureSessionState(
 	if !completionFollowUp && nextState == models.TaskSessionStateWaitingForInput && data.SessionID != "" {
 		s.reconcileStepCompletionAfterFailure(ctx, data)
 	}
-	return true
+	return true, changed
 }
 
 func (s *Service) reconcileStepCompletionAfterFailure(ctx context.Context, data watcher.AgentEventData) {
