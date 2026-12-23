@@ -209,6 +209,42 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order08-interrupt.log": "55d409c50dc4cb3768368627bce30f9027d251d235b7ac5a2ab9bdde7d5e7624"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 4,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "564fb01486861675e06ae5ed136dba949abcaa0822e37d69d047869416dd35f9",
+    "command": "Race-enabled TestWorkflowInterrupt selector and changed-package lint from Verification",
+    "observed": "TestWorkflowInterrupt passed under race across correction, ready supersession, queued question, cancellation and late-callback subtests; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order08-interrupt.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order08-interrupt.log": "2f1cb55a16d8f76962cb883ef067e6e7bff024eeb49cd8fc1140c71648894e78"
+    }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "53c6f85d4b409e16f3b9b36c869ed94da9a2dc905faf9153e0f668a89feb6bd3",
+    "command": "Race-enabled TestWorkflowInterrupt selector and changed-package lint from Verification",
+    "observed": "After helper refactors, TestWorkflowInterrupt passed under race across correction, ready supersession, queued question, cancellation and late-callback subtests; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order08-interrupt.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order08-interrupt.log": "fcb47abb9ff6705379f498faa0a2eb7fa55346916c88377ad4ebad15e5c51953"
+    }
   }
 ]
 ```

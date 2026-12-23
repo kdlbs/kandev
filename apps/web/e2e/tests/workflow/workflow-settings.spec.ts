@@ -7,6 +7,7 @@ import { KanbanPage } from "../../pages/kanban-page";
 import { WorkflowSettingsPage, seedWorkflowListView } from "../../pages/workflow-settings-page";
 import { dwell } from "../../helpers/causal-waits";
 import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
+import { assertWorkflowStepPhoneLayout } from "../../helpers/workflow-step-layout";
 
 async function maxRingSpread(locator: Locator): Promise<number> {
   const boxShadow = await locator.evaluate((element) => getComputedStyle(element).boxShadow);
@@ -998,6 +999,45 @@ test.describe("Workflow settings", () => {
       prefix: "desktop",
       prCapture,
     });
+  });
+});
+
+test.describe("Workflow settings narrow fine-pointer layout", () => {
+  test("keeps the long step header and completion phrase inside the card", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Narrow Fine Header");
+    const working = await apiClient.createWorkflowStep(workflow.id, "In Progress", 0, {
+      is_start_step: true,
+      events: {
+        on_enter: [{ type: "auto_start_agent" }],
+        on_turn_complete: [{ type: "move_to_next" }],
+      },
+    });
+    await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${working.id}`, {
+      id: working.id,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
+    });
+    expect(updated.ok, await updated.text()).toBe(true);
+
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Narrow Fine Header", { waitForName: true });
+    const panel = await page.selectStep(card, "In Progress");
+    await panel
+      .getByTestId("workflow-step-completion-condition")
+      .evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+    await assertWorkflowStepPhoneLayout(testPage, panel, "In Progress");
   });
 });
 

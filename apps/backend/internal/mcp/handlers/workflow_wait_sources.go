@@ -34,6 +34,10 @@ func (h *Handlers) discoverWorkflowWaitSources(
 	if response, err := h.discoverRequestedProcessWorkflowWaitSources(ctx, msg, kind, task, session, store, now); response != nil || err != nil {
 		return response, err
 	}
+	verificationExtras, response, err := h.discoverRequestedVerificationWorkflowWaitSources(ctx, msg, kind, task, session, store, now)
+	if response != nil || err != nil {
+		return response, err
+	}
 	reviewExtras, response, err := h.discoverRequestedReviewWorkflowWaitSources(ctx, msg, kind, task, session, store, now)
 	if response != nil || err != nil {
 		return response, err
@@ -46,16 +50,30 @@ func (h *Handlers) discoverWorkflowWaitSources(
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to read active workflow waits", nil)
 	}
-	return workflowWaitResponse(msg, workflowWaitDiscoveryPayloadWithReviews(sources, waits, reviewExtras))
+	extras := mergeWorkflowWaitSourceExtras(verificationExtras, reviewExtras)
+	return workflowWaitResponse(msg, workflowWaitDiscoveryPayloadWithReviews(sources, waits, extras))
 }
 
 func workflowWaitDiscoveryKindSupported(kind string) bool {
 	switch kind {
-	case "", "ci", workflowWaitKindProcess, workflowWaitKindReviewerReply:
+	case "", "ci", workflowWaitKindProcess, workflowWaitKindReviewerReply, models.WorkflowWaitKindVerification:
 		return true
 	default:
 		return false
 	}
+}
+
+func mergeWorkflowWaitSourceExtras(groups ...map[string]map[string]any) map[string]map[string]any {
+	var merged map[string]map[string]any
+	for _, group := range groups {
+		for sourceRef, extra := range group {
+			if merged == nil {
+				merged = make(map[string]map[string]any)
+			}
+			merged[sourceRef] = extra
+		}
+	}
+	return merged
 }
 
 func (h *Handlers) discoverRequestedCIWorkflowWaitSources(
@@ -328,11 +346,9 @@ func workflowWaitDiscoveryPayloadWithReviews(
 			"kind": source.Kind, "label": source.Label, "source_ref": source.SourceRef,
 			"cursor": source.Cursor, "expires_at": source.ExpiresAt.UTC().Format(time.RFC3339),
 		}
-		if source.Kind == workflowWaitKindReviewerReply {
-			if extra, ok := reviewExtras[source.SourceRef]; ok {
-				for key, value := range extra {
-					entry[key] = value
-				}
+		if extra, ok := reviewExtras[source.SourceRef]; ok {
+			for key, value := range extra {
+				entry[key] = value
 			}
 		}
 		publicSources = append(publicSources, entry)
@@ -389,7 +405,7 @@ func validateWorkflowWaitRegistrationInput(
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
 	}
 	switch strings.TrimSpace(req.Kind) {
-	case "ci", workflowWaitKindProcess, workflowWaitKindReviewerReply:
+	case "ci", workflowWaitKindProcess, workflowWaitKindReviewerReply, models.WorkflowWaitKindVerification:
 	default:
 		return workflowWaitResponse(msg, workflowWaitUnsupported(req.Kind))
 	}
@@ -514,6 +530,8 @@ func (h *Handlers) revalidateWorkflowWaitSource(
 		return h.revalidateWorkflowProcessSource(ctx, session.ID, source)
 	case workflowWaitKindReviewerReply:
 		return h.revalidateWorkflowReviewSource(ctx, task.ID, session.ID, source)
+	case models.WorkflowWaitKindVerification:
+		return h.revalidateWorkflowVerificationSource(ctx, task.ID, source)
 	default:
 		return &workflowWaitSourceProblem{
 			Status: "unsupported", Reason: "source kind is unavailable",

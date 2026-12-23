@@ -7,6 +7,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -129,6 +130,7 @@ func (s *Service) SetTaskCompletionCriteria(ctx context.Context, taskID string, 
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, task.ID)
+	s.publishWorkflowVerificationUpdated(ctx, task.ID)
 	return snapshot, nil
 }
 
@@ -153,6 +155,7 @@ func (s *Service) SetTaskCompletionCriteriaExact(ctx context.Context, taskID str
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, taskID)
+	s.publishWorkflowVerificationUpdated(ctx, taskID)
 	return &ExactTaskCompletionGateResult{Snapshot: snapshot, AlreadyApplied: alreadyApplied}, nil
 }
 
@@ -194,6 +197,7 @@ func (s *Service) VerifyTaskCompletionCriterion(ctx context.Context, taskID stri
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, task.ID)
+	s.publishWorkflowVerificationUpdated(ctx, task.ID)
 	return snapshot, nil
 }
 
@@ -219,6 +223,7 @@ func (s *Service) VerifyTaskCompletionCriterionExact(ctx context.Context, taskID
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, taskID)
+	s.publishWorkflowVerificationUpdated(ctx, taskID)
 	return &ExactTaskCompletionGateResult{Snapshot: snapshot, AlreadyApplied: alreadyApplied}, nil
 }
 
@@ -243,6 +248,16 @@ func taskCompletionActor(ctx context.Context) (kind, id string, human bool) {
 		return completionGateActorSystem, completionGateActorSystem, false
 	}
 	return completionGateActorHuman, identity.UserID, true
+}
+
+func (s *Service) publishWorkflowVerificationUpdated(ctx context.Context, taskID string) {
+	if s.eventBus == nil {
+		return
+	}
+	event := bus.NewEvent(events.WorkflowVerificationUpdated, "task-service", map[string]string{
+		"task_id": taskID,
+	})
+	_ = s.eventBus.Publish(context.WithoutCancel(ctx), events.WorkflowVerificationUpdated, event)
 }
 
 func (s *Service) publishCompletionGateTaskUpdate(ctx context.Context, taskID string) {

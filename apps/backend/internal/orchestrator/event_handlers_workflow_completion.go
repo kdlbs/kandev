@@ -25,6 +25,7 @@ func (s *Service) subscribeWorkflowCompletionEvents() {
 	if _, err := s.eventBus.Subscribe(events.WorkflowCompletionRetryRequested, s.handleWorkflowCompletionRetryRequested); err != nil {
 		s.logger.Error("failed to subscribe to workflow completion retry requests", zap.Error(err))
 	}
+	s.subscribeWorkflowVerificationEvents()
 }
 
 func (s *Service) handleWorkflowCompletionRetryRequested(ctx context.Context, event *bus.Event) error {
@@ -124,7 +125,8 @@ func (s *Service) workflowCompletionRetryRequestMatches(
 		return false
 	}
 	if requested.State != models.WorkflowCompletionStateReserved &&
-		requested.State != models.WorkflowCompletionStateBlocked {
+		requested.State != models.WorkflowCompletionStateBlocked &&
+		requested.State != models.WorkflowCompletionStateReady {
 		return false
 	}
 	current, err := s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, taskID)
@@ -238,21 +240,77 @@ func (s *Service) runWorkflowCompletionRecovery(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if intent == nil {
-			continue
-		}
-		operationID := ""
-		if intent.State == models.WorkflowCompletionStateReserved {
-			storedOperation, opErr := store.GetWorkflowCompletionOperationForVersion(ctx, intent.TaskID, intent.Version)
-			if opErr != nil || storedOperation == "" {
-				continue
-			}
-			operationID = storedOperation
-		} else if intent.State != models.WorkflowCompletionStateBlocked {
-			continue
-		}
-		s.runWorkflowCompletionRetryIntent(ctx, intent.TaskID, intent, operationID)
+		s.recoverWorkflowCompletionIntent(ctx, store, intent)
 	}
+}
+
+func (s *Service) recoverWorkflowCompletionIntent(
+	ctx context.Context,
+	store workflowCompletionRecoveryStore,
+	intent *models.WorkflowCompletionEvaluation,
+) {
+	if intent == nil {
+		return
+	}
+	if intent.State == models.WorkflowCompletionStateChecking ||
+		intent.State == models.WorkflowCompletionStateReady {
+		recovered, ok := s.recoverExpiredWorkflowCompletionIntent(ctx, intent)
+		if !ok {
+			return
+		}
+		intent = recovered
+	}
+	operationID := ""
+	if intent.State == models.WorkflowCompletionStateReserved {
+		storedOperation, err := store.GetWorkflowCompletionOperationForVersion(ctx, intent.TaskID, intent.Version)
+		if err != nil || storedOperation == "" {
+			return
+		}
+		operationID = storedOperation
+	} else if intent.State != models.WorkflowCompletionStateBlocked &&
+		intent.State != models.WorkflowCompletionStateReady {
+		return
+	}
+	s.runWorkflowCompletionRetryIntent(ctx, intent.TaskID, intent, operationID)
+}
+
+// recoverExpiredWorkflowCompletionIntent advances an interrupted checking or
+// ready intent under CAS so a delayed provider result or proof using the old
+// version cannot be applied after recovery.
+func (s *Service) recoverExpiredWorkflowCompletionIntent(
+	ctx context.Context,
+	intent *models.WorkflowCompletionEvaluation,
+) (*models.WorkflowCompletionEvaluation, bool) {
+	if intent == nil ||
+		(intent.State != models.WorkflowCompletionStateChecking && intent.State != models.WorkflowCompletionStateReady) ||
+		s.workflowCompletionStateStore == nil {
+		return nil, false
+	}
+	now := time.Now().UTC()
+	current, err := s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, intent.TaskID)
+	if err != nil || current == nil || current.Version != intent.Version ||
+		current.State != intent.State || current.EntryID != intent.EntryID ||
+		!models.WorkflowCompletionLeaseExpired(current, now) {
+		return nil, false
+	}
+	current.State = models.WorkflowCompletionStateBlocked
+	current.Reason = "provider_read_failed"
+	current.Expected = "fresh authorized provider evidence"
+	if intent.State == models.WorkflowCompletionStateReady {
+		current.Observed = "the workflow movement was interrupted after verification"
+	} else {
+		current.Observed = "the previous verification attempt was interrupted before its result"
+	}
+	current.Action = string(RouteActionRetry)
+	current.ProofID = ""
+	current.RetryAt = now
+	current.Deadline = time.Time{}
+	saved, applied, err := s.workflowCompletionStateStore.SaveWorkflowCompletionEvaluation(ctx, current, current.Version)
+	if err != nil || !applied || saved == nil {
+		return nil, false
+	}
+	s.publishWorkflowCompletionChanged(ctx, saved.TaskID)
+	return saved, true
 }
 
 func (s *Service) currentWorkflowCompletionRetrySession(

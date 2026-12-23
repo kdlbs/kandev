@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -68,7 +69,9 @@ func (s *Service) GetWorkflowCompletionRecovery(
 			return nil, err
 		}
 	}
-	if evaluation.State != models.WorkflowCompletionStateComplete && evaluation.State != models.WorkflowCompletionStateChecking &&
+	checkingActive := evaluation.State == models.WorkflowCompletionStateChecking &&
+		!models.WorkflowCompletionLeaseExpired(evaluation, time.Now().UTC())
+	if evaluation.State != models.WorkflowCompletionStateComplete && !checkingActive &&
 		evaluation.State != models.WorkflowCompletionStateReserved {
 		snapshot.Actions = append(snapshot.Actions, WorkflowCompletionRequestRetry)
 	}

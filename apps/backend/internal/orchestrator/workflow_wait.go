@@ -217,6 +217,7 @@ func (s *Service) runWorkflowWaitRecovery(ctx context.Context, store workflowWai
 func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowWaitRecoveryStore) {
 	now := time.Now().UTC()
 	s.reconcileActiveWorkflowProcessWaits(ctx, store)
+	s.reconcileActiveWorkflowVerificationWaits(ctx, store)
 	waits, err := store.ListDueWorkflowWaits(ctx, now, 128)
 	if err != nil {
 		s.logger.Warn("failed to list due workflow waits", zap.Error(err))
@@ -227,7 +228,7 @@ func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowW
 		if ctx.Err() != nil || wait == nil {
 			return
 		}
-		if wait.Kind == workflowWaitKindProcess {
+		if wait.Kind == workflowWaitKindProcess || wait.Kind == models.WorkflowWaitKindVerification {
 			continue
 		}
 		claimed := s.reconcileDueWorkflowWait(ctx, store, wait, now)
@@ -500,6 +501,9 @@ func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
 	if wait.Kind == workflowWaitKindProcess {
 		return processWorkflowWaitWakeMessage(wait)
 	}
+	if wait.Kind == models.WorkflowWaitKindVerification {
+		return verificationWorkflowWaitWakeMessage(wait)
+	}
 	label := strings.TrimSpace(wait.SourceLabel)
 	if label == "" {
 		label = "the subscribed event source"
@@ -507,9 +511,9 @@ func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
 	switch wait.ResultRef {
 	case "timeout":
 		return fmt.Sprintf("The deadline for %s expired. Check the source manually. This does not complete the workflow step.", label)
-	case "ci:source_changed", "review:source_changed":
+	case "ci:source_changed", "review:source_changed", "verification:source_changed":
 		return fmt.Sprintf("%s changed identity. Discover the current source and review it manually; no replacement was selected. This does not complete the workflow step.", label)
-	case "ci:observation_budget_exhausted", "review:observation_budget_exhausted":
+	case "ci:observation_budget_exhausted", "review:observation_budget_exhausted", "verification:observation_budget_exhausted":
 		return fmt.Sprintf("The observer could not confirm a change for %s within its read budget. Check the current state manually. This does not complete the workflow step.", label)
 	}
 	if wait.Kind == workflowWaitKindReviewerReply {

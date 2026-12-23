@@ -21,7 +21,23 @@ const (
 
 	WorkflowCompletionEvaluationLimit  = 12
 	WorkflowCompletionEvaluationWindow = 30 * time.Minute
+	// WorkflowCompletionLeaseDuration bounds how long a persisted checking or
+	// ready verification may remain without confirming commit before recovery
+	// may take over its intent.
+	WorkflowCompletionLeaseDuration = 2 * time.Minute
 )
+
+// WorkflowCompletionLeaseExpired reports whether a persisted checking or ready
+// verification lease has expired and can be recovered by another worker.
+func WorkflowCompletionLeaseExpired(value *WorkflowCompletionEvaluation, now time.Time) bool {
+	if value == nil {
+		return true
+	}
+	if value.State != WorkflowCompletionStateChecking && value.State != WorkflowCompletionStateReady {
+		return false
+	}
+	return value.Deadline.IsZero() || !value.Deadline.After(now.UTC())
+}
 
 // WorkflowCompletionEvaluation is the task-owned, restart-safe state of one
 // configured automatic completion check. Provider payloads are never stored.

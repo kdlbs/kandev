@@ -337,6 +337,24 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order02-conditions.log": "3ad7c404660455bb14eb6320a7ba7afedee921f8745a9886abfae123f646fc17"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 10,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "9801906e3b8255eb66e0fda3ed5b16c6f9d9a2366139ac90f6b46924cd516f38",
+    "command": "PostgreSQL-enabled eight-package TestWorkflowConditions race selector and changed-package lint from Verification",
+    "observed": "TestWorkflowConditions passed under race across all eight packages with PostgreSQL two-connection replay and legacy upgrade subtests; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order02-conditions.log": "794ec20c93bf5cfee6b05fa6d5d65a12c8ebe446490b3fc49c87013753d6fb60"
+    }
   }
 ]
 ```

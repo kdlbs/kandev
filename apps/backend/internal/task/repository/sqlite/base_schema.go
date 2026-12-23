@@ -672,8 +672,13 @@ const workflowCompletionSchemaDDL = `
 		review_state TEXT NOT NULL,
 		disposition TEXT NOT NULL DEFAULT '',
 		input_digest TEXT NOT NULL DEFAULT '',
+		input_generation BIGINT NOT NULL DEFAULT 0,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS workflow_review_input_generations (
+		task_id TEXT PRIMARY KEY,
+		generation BIGINT NOT NULL DEFAULT 0
 	);
 	CREATE INDEX IF NOT EXISTS idx_workflow_review_candidates_task
 		ON workflow_review_candidates(task_id, created_at);

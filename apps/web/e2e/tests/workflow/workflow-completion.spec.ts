@@ -145,6 +145,34 @@ test.describe("Workflow completion journey captures", () => {
       )
       .toBe(false);
 
+    // Reverting to the previous saved value must still persist the new edit.
+    await condition.click();
+    await testPage
+      .getByRole("menuitemradio", { name: "the agent signals completion", exact: true })
+      .click();
+    await expect(condition).toContainText("the agent signals completion");
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+            (step) => step.id === working.id,
+          )?.auto_advance_requires_signal,
+        { timeout: 5_000, message: "reverted workflow edit did not autosave" },
+      )
+      .toBe(true);
+    await condition.click();
+    await testPage.getByRole("menuitemradio", { name: "the turn ends", exact: true }).click();
+    await expect(condition).toContainText("the turn ends");
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+            (step) => step.id === working.id,
+          )?.auto_advance_requires_signal,
+        { timeout: 5_000, message: "final workflow edit did not autosave" },
+      )
+      .toBe(false);
+
     await testPage.reload();
     await settings.goto(seedData.workspaceId);
     const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });

@@ -100,3 +100,74 @@ func TestWorkflowCompletionRecoveryListsDueIntentsAcrossRestart(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, noDue)
 }
+
+func TestWorkflowCompletionRecoveryCheckingLeaseExpiryAndLateResultRejection(t *testing.T) {
+	ctx := context.Background()
+	repo, task := seedTaskTransferFixture(t)
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	repo.clockNow = func() time.Time { return now }
+	checking, applied, err := repo.SaveWorkflowCompletionEvaluation(ctx, &models.WorkflowCompletionEvaluation{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, WorkflowID: task.WorkflowID,
+		StepID: task.WorkflowStepID, State: models.WorkflowCompletionStateChecking,
+		EntryID: 1, PolicyUpdatedAt: now,
+	}, 0)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, now.Add(models.WorkflowCompletionLeaseDuration), checking.Deadline)
+
+	dueBeforeExpiry, err := repo.ListDueWorkflowCompletionIntents(ctx, now.Add(time.Minute), 16)
+	require.NoError(t, err)
+	require.Empty(t, dueBeforeExpiry)
+	_, err = repo.RequestWorkflowCompletion(ctx, models.WorkflowCompletionRequest{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, OperationID: "active-checking-retry",
+		PayloadDigest: "active-checking-digest", ExpectedVersion: checking.Version,
+	})
+	require.ErrorIs(t, err, ErrWorkflowCompletionVersionConflict, "active checking lease must reject a concurrent retry")
+
+	repo.clockNow = func() time.Time { return now.Add(models.WorkflowCompletionLeaseDuration + time.Second) }
+	dueAfterExpiry, err := repo.ListDueWorkflowCompletionIntents(ctx, repo.nowUTC(), 16)
+	require.NoError(t, err)
+	require.Len(t, dueAfterExpiry, 1)
+	require.Equal(t, task.ID, dueAfterExpiry[0].TaskID)
+	require.Equal(t, models.WorkflowCompletionStateChecking, dueAfterExpiry[0].State)
+
+	requested, err := repo.RequestWorkflowCompletion(ctx, models.WorkflowCompletionRequest{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, OperationID: "expired-checking-retry",
+		PayloadDigest: "expired-checking-digest", ExpectedVersion: checking.Version,
+	})
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowCompletionStateReserved, requested.Evaluation.State)
+	require.True(t, requested.Evaluation.Deadline.IsZero())
+
+	late := *checking
+	late.State = models.WorkflowCompletionStateReady
+	late.ProofID = "late-provider-result"
+	_, applied, err = repo.SaveWorkflowCompletionEvaluation(ctx, &late, checking.Version)
+	require.NoError(t, err)
+	require.False(t, applied, "late provider result from expired checking intent must be rejected by CAS")
+}
+
+func TestWorkflowCompletionRecoveryReadyLeaseExpiryAllowsRecovery(t *testing.T) {
+	ctx := context.Background()
+	repo, task := seedTaskTransferFixture(t)
+	now := time.Date(2026, 12, 22, 13, 0, 0, 0, time.UTC)
+	repo.clockNow = func() time.Time { return now }
+	ready, applied, err := repo.SaveWorkflowCompletionEvaluation(ctx, &models.WorkflowCompletionEvaluation{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, WorkflowID: task.WorkflowID,
+		StepID: task.WorkflowStepID, State: models.WorkflowCompletionStateReady,
+		EntryID: 1, PolicyUpdatedAt: now, ProofID: "ready-proof",
+	}, 0)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, now.Add(models.WorkflowCompletionLeaseDuration), ready.Deadline)
+
+	dueBeforeExpiry, err := repo.ListDueWorkflowCompletionIntents(ctx, now.Add(time.Minute), 16)
+	require.NoError(t, err)
+	require.Empty(t, dueBeforeExpiry)
+	repo.clockNow = func() time.Time { return now.Add(models.WorkflowCompletionLeaseDuration + time.Second) }
+	dueAfterExpiry, err := repo.ListDueWorkflowCompletionIntents(ctx, repo.nowUTC(), 16)
+	require.NoError(t, err)
+	require.Len(t, dueAfterExpiry, 1)
+	require.Equal(t, task.ID, dueAfterExpiry[0].TaskID)
+	require.Equal(t, models.WorkflowCompletionStateReady, dueAfterExpiry[0].State)
+}

@@ -601,7 +601,8 @@
       "workflow_waits",
       "workflow_wait_sources",
       "workflow_review_candidates",
-      "workflow_review_findings"
+      "workflow_review_findings",
+      "workflow_review_input_generations"
     ],
     "user": ["user_repository_recent_use"],
     "secrets": ["shared_secret_uses", "llm_proxy_secret_handles", "org_secret_workspaces"]

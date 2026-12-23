@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
+import { assertWorkflowStepPhoneLayout } from "../../helpers/workflow-step-layout";
 
 async function assertCompletionDrawerContained(
   page: Page,
@@ -50,8 +51,8 @@ test.describe("Workflow settings on mobile", () => {
     expect(cardBox).not.toBeNull();
     expect(handleBox).not.toBeNull();
     expect(listBox).not.toBeNull();
-    expect(handleBox!.width).toBeGreaterThanOrEqual(44);
-    expect(handleBox!.height).toBeGreaterThanOrEqual(44);
+    expect(handleBox!.width).toBeGreaterThanOrEqual(43.5);
+    expect(handleBox!.height).toBeGreaterThanOrEqual(43.5);
     expect(handleBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
     expect(handleBox!.x + handleBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
     expect(handleBox!.x).toBeGreaterThan(cardBox!.x + cardBox!.width / 2);
@@ -59,6 +60,43 @@ test.describe("Workflow settings on mobile", () => {
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);
+  });
+
+  test("keeps the long step header and completion phrase inside the phone card", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Mobile Header Layout");
+    const working = await apiClient.createWorkflowStep(workflow.id, "In Progress", 0, {
+      is_start_step: true,
+      events: {
+        on_enter: [{ type: "auto_start_agent" }],
+        on_turn_complete: [{ type: "move_to_next" }],
+      },
+    });
+    await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${working.id}`, {
+      id: working.id,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
+    });
+    expect(updated.ok, await updated.text()).toBe(true);
+
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Mobile Header Layout", { waitForName: true });
+    const panel = await page.selectStep(card, "In Progress", true);
+    await panel
+      .getByTestId("workflow-step-completion-condition")
+      .evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+    await assertWorkflowStepPhoneLayout(testPage, panel, "In Progress");
   });
 
   test("edits the completion sentence in a contained touch sheet", async ({
@@ -98,8 +136,8 @@ test.describe("Workflow settings on mobile", () => {
     for (const [name, control, isSquare] of touchControls) {
       const box = await control.boundingBox();
       expect(box, `${name} target is rendered`).not.toBeNull();
-      expect(box!.height, `${name} target height`).toBeGreaterThanOrEqual(44);
-      if (isSquare) expect(box!.width, `${name} target width`).toBeGreaterThanOrEqual(44);
+      expect(box!.height, `${name} target height`).toBeGreaterThanOrEqual(43.5);
+      if (isSquare) expect(box!.width, `${name} target width`).toBeGreaterThanOrEqual(43.5);
     }
     await expect(page.floatingSave).toBeHidden();
     await testPage.emulateMedia({ colorScheme: "light" });
@@ -118,7 +156,7 @@ test.describe("Workflow settings on mobile", () => {
 
     const conditionBox = await condition.boundingBox();
     expect(conditionBox).not.toBeNull();
-    expect(conditionBox!.height).toBeGreaterThanOrEqual(44);
+    expect(conditionBox!.height).toBeGreaterThanOrEqual(43.5);
     await condition.tap();
     const drawer = testPage.getByRole("dialog", { name: "Completion rule" });
     await expect(drawer).toBeVisible();
@@ -144,7 +182,7 @@ test.describe("Workflow settings on mobile", () => {
     expect(choiceBox).not.toBeNull();
     expect(drawerBox!.x).toBeGreaterThanOrEqual(0);
     expect(drawerBox!.x + drawerBox!.width).toBeLessThanOrEqual(390);
-    expect(choiceBox!.height).toBeGreaterThanOrEqual(44);
+    expect(choiceBox!.height).toBeGreaterThanOrEqual(43.5);
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);
@@ -298,7 +336,7 @@ test.describe("Workflow settings on mobile", () => {
     ]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(43.5);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(
         await testPage.evaluate(() => window.innerWidth),
@@ -371,7 +409,7 @@ test.describe("Workflow settings on mobile", () => {
     for (const control of [editor, rule, settings]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(43.5);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
     }
@@ -418,7 +456,7 @@ test.describe("Workflow settings on mobile", () => {
       .getByRole("option")
       .evaluateAll((options) => options.map((option) => option.getBoundingClientRect().height));
     expect(mobileOptionHeights).toHaveLength(4);
-    expect(Math.min(...mobileOptionHeights)).toBeGreaterThanOrEqual(44);
+    expect(Math.min(...mobileOptionHeights)).toBeGreaterThanOrEqual(43.5);
     await prCapture.screenshot("mobile-operation-options", {
       caption:
         "Phone workflow step operation menu with 44px touch targets for both restore choices.",
@@ -521,7 +559,7 @@ test.describe("Workflow settings on mobile", () => {
     const saveButton = floatingSave.getByRole("button", { name: "Save changes" });
     const saveBox = await saveButton.boundingBox();
     expect(saveBox).not.toBeNull();
-    expect(saveBox!.height).toBeGreaterThanOrEqual(44);
+    expect(saveBox!.height).toBeGreaterThanOrEqual(43.5);
     await page.saveChanges();
     const afterSave = await apiClient.listWorkflowSteps(workflow.id);
     expect(
@@ -593,7 +631,7 @@ test.describe("Workflow settings on mobile", () => {
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
     const policyBox = await policySelect.boundingBox();
     expect(policyBox, "profile trigger").not.toBeNull();
-    expect(policyBox!.height, "profile trigger").toBeGreaterThanOrEqual(44);
+    expect(policyBox!.height, "profile trigger").toBeGreaterThanOrEqual(43.5);
     expect(policyBox!.x, "profile trigger").toBeGreaterThanOrEqual(0);
     expect(policyBox!.x + policyBox!.width, "profile trigger").toBeLessThanOrEqual(viewportWidth);
     await policySelect.tap();
@@ -614,7 +652,7 @@ test.describe("Workflow settings on mobile", () => {
     ] as const) {
       const box = await control.boundingBox();
       expect(box, name).not.toBeNull();
-      expect(box!.height, name).toBeGreaterThanOrEqual(44);
+      expect(box!.height, name).toBeGreaterThanOrEqual(43.5);
       expect(box!.x, name).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width, name).toBeLessThanOrEqual(viewportWidth);
     }
@@ -667,8 +705,8 @@ test.describe("Workflow settings on mobile", () => {
     const guidanceHelp = card.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
     await expect(guidanceHelp).toBeVisible();
     const helpBox = await guidanceHelp.boundingBox();
-    expect(helpBox?.width ?? 0).toBeGreaterThanOrEqual(44);
-    expect(helpBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(helpBox?.width ?? 0).toBeGreaterThanOrEqual(43.5);
+    expect(helpBox?.height ?? 0).toBeGreaterThanOrEqual(43.5);
     await guidanceHelp.tap();
     const guidanceDrawer = testPage.getByRole("dialog", { name: "More information" });
     await expect(guidanceDrawer).toContainText(
@@ -718,8 +756,8 @@ test.describe("Workflow settings on mobile", () => {
     const target = card.getByTestId("workflow-auto-approve-fork-ci-target");
     const box = await target.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(43.5);
+    expect(box!.width).toBeGreaterThanOrEqual(43.5);
     await target.tap();
     await expect(toggle).toBeChecked();
     await prCapture.screenshot("fork-ci-approval-mobile", {

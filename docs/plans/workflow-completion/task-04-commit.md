@@ -154,6 +154,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_comm
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/task/handlers ./internal/task/statussummary ./internal/task/repository/sqlite -run '^(TestWorkflowCommit|TestPostgresWorkflowCommit|TestWorkflowCompletionAutomaticRecovery|TestWorkflowCompletionRecovery.*)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/task/repository/sqlite -run '^TestWorkflowCompletionRecovery(CheckingLeaseExpiryAndLateResultRejection|ReadyLeaseExpiryAllowsRecovery)$')
 ```
 
 ## Files likely touched
@@ -423,6 +424,78 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order04-commit.log": "49eb462fa24250fc77a844cfeae0f20f2117a95986cf60a04e181f73116de24c"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "commit-1",
+    "attempt": 7,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "9aaee5304efce555902f4dedda4c5d5c1b9c73c4efeef387761742519ffe831c",
+    "command": "PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery race selectors plus changed-package lint from Verification",
+    "observed": "TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery selectors passed under race with PostgreSQL, including expired checking/ready lease recovery and late-result rejection; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log": "eda0e39ec6741ade81ed5c919f57403ee9acdfafdd143ea087c3b3b4a5df13f2"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 7,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "9aaee5304efce555902f4dedda4c5d5c1b9c73c4efeef387761742519ffe831c",
+    "command": "PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery race selectors plus changed-package lint from Verification",
+    "observed": "TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery selectors passed under race with PostgreSQL, including expired checking/ready lease recovery and late-result rejection; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log": "eda0e39ec6741ade81ed5c919f57403ee9acdfafdd143ea087c3b3b4a5df13f2"
+    }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 8,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "1b18b285651bba836bda0a479bf44cf8e3ff4eeba0ee8c332ccb7b2f96bacb28",
+    "command": "PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery race selectors plus changed-package lint from Verification",
+    "observed": "After extracting the recovery per-intent helper, TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery lease/late-result selectors passed under race with PostgreSQL; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log": "b867bc1d4ba511aedad0c0ecc3e22eb1cdb44d7f41e5ed44c3d559067d8e2cd1"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 8,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "1b18b285651bba836bda0a479bf44cf8e3ff4eeba0ee8c332ccb7b2f96bacb28",
+    "command": "PostgreSQL-enabled TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery race selectors plus changed-package lint from Verification",
+    "observed": "After extracting the recovery per-intent helper, TestWorkflowCommit/TestPostgresWorkflowCommit, automatic recovery and completion recovery lease/late-result selectors passed under race with PostgreSQL; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order04-commit.log": "b867bc1d4ba511aedad0c0ecc3e22eb1cdb44d7f41e5ed44c3d559067d8e2cd1"
+    }
   }
 ]
 ```

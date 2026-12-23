@@ -129,6 +129,7 @@ describe("useWorkflowDraftContributor", () => {
     expect(persistWorkflowDraft).toHaveBeenCalledOnce();
     expect(captured.contributor?.autoSaved).toBe(true);
     expect(view.setSavedWorkflowSteps).not.toHaveBeenCalled();
+    expect(view.setWorkflowSteps).not.toHaveBeenCalled();
     expect(captured.contributor?.isDirty).toBe(true);
   });
 

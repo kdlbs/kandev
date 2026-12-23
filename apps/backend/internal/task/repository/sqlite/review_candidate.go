@@ -16,7 +16,7 @@ import (
 const workflowReviewCandidateColumns = `candidate_ref, task_id, workspace_id, workflow_id,
 	source_step_id, destination_step_id, source_entry_id, source_session_id,
 	reviewer_session_id, request_id, lineage_id, source_signal_id,
-	generation, evidence_version, review_state, disposition, input_digest,
+	generation, evidence_version, review_state, disposition, input_digest, input_generation,
 	created_at, updated_at`
 
 const workflowReviewFindingColumns = `finding_id, task_id, lineage_id, candidate_ref,
@@ -34,7 +34,7 @@ func scanWorkflowReviewCandidate(row reviewCandidateScanner) (*models.WorkflowRe
 		&candidate.SourceSessionID, &candidate.ReviewerSessionID, &candidate.RequestID,
 		&candidate.LineageID, &candidate.SourceSignalID, &candidate.Generation,
 		&candidate.EvidenceVersion, &candidate.ReviewState, &candidate.Disposition,
-		&candidate.InputDigest, &candidate.CreatedAt, &candidate.UpdatedAt,
+		&candidate.InputDigest, &candidate.InputGeneration, &candidate.CreatedAt, &candidate.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -65,6 +65,9 @@ func (r *Repository) CreateWorkflowReviewCandidate(
 	if !workflowReviewCandidateIdentityComplete(candidate) {
 		return nil, false, errors.New("workflow review candidate identity is incomplete")
 	}
+	if err := r.ensureWorkflowReviewInputTriggers(ctx); err != nil {
+		return nil, false, err
+	}
 	prepareWorkflowReviewCandidate(candidate, r.nowUTC())
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
@@ -84,6 +87,13 @@ func (r *Repository) CreateWorkflowReviewCandidate(
 		}
 		return existing, false, nil
 	}
+	generation, err := workflowReviewInputGenerationQuery(
+		ctx, tx, r.db.Rebind, r.db.DriverName(), candidate.TaskID, true,
+	)
+	if err != nil {
+		return nil, false, err
+	}
+	candidate.InputGeneration = generation
 	if err := insertWorkflowReviewCandidateTx(ctx, tx, r.db, candidate); err != nil {
 		return nil, false, err
 	}
@@ -146,13 +156,13 @@ func insertWorkflowReviewCandidateTx(
 	candidate *models.WorkflowReviewCandidate,
 ) error {
 	_, err := tx.ExecContext(ctx, db.Rebind(`INSERT INTO workflow_review_candidates (`+workflowReviewCandidateColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		candidate.CandidateRef, candidate.TaskID, candidate.WorkspaceID, candidate.WorkflowID,
 		candidate.SourceStepID, candidate.DestinationStepID, candidate.SourceEntryID,
 		candidate.SourceSessionID, candidate.ReviewerSessionID, candidate.RequestID,
 		candidate.LineageID, candidate.SourceSignalID, candidate.Generation,
 		candidate.EvidenceVersion, candidate.ReviewState, candidate.Disposition,
-		candidate.InputDigest, candidate.CreatedAt.UTC(), candidate.UpdatedAt.UTC())
+		candidate.InputDigest, candidate.InputGeneration, candidate.CreatedAt.UTC(), candidate.UpdatedAt.UTC())
 	if err != nil {
 		return fmt.Errorf("create workflow review candidate: %w", err)
 	}
@@ -332,6 +342,9 @@ func (r *Repository) RecordWorkflowReviewMessage(
 	message *models.WorkflowReviewMessage,
 ) (*models.WorkflowReviewMessageResult, error) {
 	if err := validateWorkflowReviewMessageInput(actorSessionID, message); err != nil {
+		return nil, err
+	}
+	if err := r.ensureWorkflowReviewInputTriggers(ctx); err != nil {
 		return nil, err
 	}
 	current, err := r.GetWorkflowReviewCandidate(ctx, candidateRef)
@@ -547,6 +560,15 @@ func validateWorkflowReviewVerdictTx(
 	now time.Time,
 ) error {
 	if message.EvidenceVersion != 0 && message.EvidenceVersion != current.EvidenceVersion {
+		return models.ErrWorkflowReviewStale
+	}
+	generation, err := workflowReviewInputGenerationQuery(
+		ctx, tx, db.Rebind, db.DriverName(), current.TaskID, true,
+	)
+	if err != nil {
+		return err
+	}
+	if generation != current.InputGeneration {
 		return models.ErrWorkflowReviewStale
 	}
 	if message.Disposition != models.WorkflowReviewDispositionPass {

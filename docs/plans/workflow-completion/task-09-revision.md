@@ -44,69 +44,75 @@ Universal PASS gates and reviewer replacement by the implementer.
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/orchestrator/workflow_review_notice.go",
-    "apps/backend/internal/orchestrator/step_completion_receipt.go",
-    "apps/backend/internal/orchestrator/completion_verification.go",
-    "apps/backend/internal/task/models/step_completion_outcomes.go",
-    "apps/backend/internal/task/repository/sqlite/review_candidate.go",
-    "apps/backend/internal/orchestrator/task_operations.go",
-    "apps/backend/internal/mcp/handlers/handlers.go",
-    "apps/backend/internal/orchestrator/workflow_revision_test.go",
-    "apps/backend/internal/mcp/server/server.go",
-    "apps/backend/internal/mcp/server/handlers.go",
-    "apps/backend/internal/mcp/server/message_operation.go",
-    "apps/backend/internal/mcp/handlers/message_task_operation.go",
-    "apps/backend/internal/orchestrator/step_handoff_carry.go",
-    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
-    "apps/backend/internal/task/repository/sqlite/base_schema.go",
-    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
-    "apps/backend/internal/mcp/server/workflow_revision_test.go",
-    "apps/backend/internal/mcp/server/workflow_wait.go",
-    "apps/backend/internal/mcp/server/tool_argument_validation.go",
-    "apps/backend/internal/mcp/handlers/step_completion_entry.go",
-    "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
+    "apps/backend/internal/backendapp/workflow_completion_public_surface_test.go",
     "apps/backend/internal/github/workflow_wait.go",
     "apps/backend/internal/github/workflow_wait_test.go",
-    "apps/backend/internal/mcp/handlers/workflow_revision_handlers.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/mcp/handlers/message_task_operation.go",
+    "apps/backend/internal/mcp/handlers/step_completion_entry.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_failclosed_test.go",
     "apps/backend/internal/mcp/handlers/workflow_revision_handler_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_handlers.go",
     "apps/backend/internal/mcp/handlers/workflow_revision_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/message_operation.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/server/tool_argument_validation.go",
+    "apps/backend/internal/mcp/server/workflow_revision_test.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
     "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
     "apps/backend/internal/orchestrator/step_completion_entry.go",
+    "apps/backend/internal/orchestrator/step_completion_receipt.go",
+    "apps/backend/internal/orchestrator/step_handoff_carry.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_review_guard_test.go",
+    "apps/backend/internal/orchestrator/workflow_review_notice.go",
     "apps/backend/internal/orchestrator/workflow_revision.go",
-    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_revision_test.go",
     "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_test.go",
+    "apps/backend/internal/persistence/requiredstores/catalog.go",
+    "apps/backend/internal/persistence/storeconformance/testdata/upgrades/v0.93.0/manifest.json",
     "apps/backend/internal/task/handlers/workflow_completion.go",
     "apps/backend/internal/task/models/message_send_operation.go",
     "apps/backend/internal/task/models/models.go",
     "apps/backend/internal/task/models/step_completion_entry.go",
+    "apps/backend/internal/task/models/step_completion_outcomes.go",
     "apps/backend/internal/task/models/workflow_completion.go",
     "apps/backend/internal/task/models/workflow_review.go",
     "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/base.go",
+    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/base_schema.go",
+    "apps/backend/internal/task/repository/sqlite/git_snapshots.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate_test.go",
+    "apps/backend/internal/task/repository/sqlite/review_input_digest.go",
+    "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
     "apps/backend/internal/task/repository/sqlite/task_message_send_operation.go",
     "apps/backend/internal/task/repository/sqlite/workflow_allocation_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
     "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_review_generation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_review_generation_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
     "apps/backend/internal/task/service/workflow_completion.go",
     "apps/backend/internal/task/statussummary/workflow_completion.go",
-    "apps/backend/internal/workflow/models/models.go",
-    "apps/backend/internal/orchestrator/workflow_review_guard_test.go",
-    "apps/backend/internal/task/repository/sqlite/git_snapshots.go",
-    "apps/backend/internal/task/repository/sqlite/review_input_digest.go",
-    "apps/backend/internal/mcp/handlers/workflow_revision_failclosed_test.go",
-    "apps/backend/internal/orchestrator/workflow_wait_review_test.go"
+    "apps/backend/internal/workflow/models/models.go"
   ],
   "scenarios": [
     {
@@ -136,8 +142,9 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_revi
 ```bash
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowRevision$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server ./internal/task/repository/sqlite -run '^(TestWorkflowRevision|TestWorkflowReviewInputGenerationABASQLite|TestPostgresWorkflowReviewInputGenerationABA)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers -run '^(TestWorkflowReviewMoveGuard|TestWorkflowCompletionReviewFailsClosedOnReadErrors)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-message-tool-records-review-reply-and-verdict$')
 ```
 
 ## Files likely touched
@@ -243,6 +250,42 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order09-revision.log": "249b6d8537f98731e1d5572cc05787ca25a45ea30c0b198f8e86fc425e3b0ff6"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "revision-1",
+    "attempt": 4,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "964ab0c76c45a27e238bc87569986c03b911629451148f781065b7610fd2ff66",
+    "command": "PostgreSQL-enabled TestWorkflowRevision, review input generation A-B-A SQLite/PostgreSQL, review move guard/fail-closed handler, public review reply/verdict tools and changed-package lint from Verification",
+    "observed": "TestWorkflowRevision and review move guard selectors passed under race; A-B-A input generation tests passed on SQLite and PostgreSQL including evidence-only updates preserved; public review reply/verdict and Go lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order09-revision.log": "ace7f8f862723b46ab0b4e8deb9d2b92c90993e0a2ff7ad5a348490ccf2bc7b0"
+    }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "3db95887be622dfea7a67b5a4cf08f266270c6a851a017e77729e4e2d77dd339",
+    "command": "PostgreSQL-enabled TestWorkflowRevision, review input generation A-B-A SQLite/PostgreSQL, review move guard/fail-closed handler, public review reply/verdict tools and changed-package lint from Verification",
+    "observed": "After extracting the review generation guard helper, TestWorkflowRevision, review generation ABA SQLite/PostgreSQL, move guard/fail-closed and public review reply/verdict selectors passed again; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order09-revision.log": "dbfe9fe996b4a43bd898a34bca87e9f30b61bb19b479e22fa18e4e74d8f349f4"
+    }
   }
 ]
 ```

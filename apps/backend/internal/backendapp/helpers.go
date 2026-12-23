@@ -2941,6 +2941,7 @@ func registerMCPAndDebugRoutes(
 	if p.lifecycleMgr != nil {
 		mcpHandlers.SetWorkflowProcessObserver(p.lifecycleMgr)
 	}
+	mcpHandlers.SetWorkflowCompletionGateReader(p.taskRepo)
 	// Wire config-mode dependencies for agent-native configuration
 	mcpHandlers.SetConfigDeps(p.services.Workflow, p.agentSettingsController, p.mcpConfigSvc)
 	if p.agentSettingsController != nil {

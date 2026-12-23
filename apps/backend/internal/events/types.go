@@ -81,6 +81,9 @@ const (
 	WorkflowCompletionUpdated = "workflow.completion_updated"
 	// WorkflowCompletionRetryRequested queues one explicit, authorized recheck.
 	WorkflowCompletionRetryRequested = "workflow.completion_retry_requested"
+	// WorkflowVerificationUpdated invalidates trusted external verification
+	// wait readers after criteria or evidence change.
+	WorkflowVerificationUpdated = "workflow.verification_updated"
 )
 
 // Event types for workflow steps

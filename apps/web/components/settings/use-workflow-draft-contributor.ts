@@ -41,6 +41,7 @@ type WorkflowSavedParams = {
 
 type WorkflowDraftContributorArgs = {
   workflow: Workflow;
+  savedWorkflow?: Workflow;
   isWorkflowDirty: boolean;
   workflowSteps: WorkflowStep[];
   savedWorkflowSteps: WorkflowStep[];
@@ -49,19 +50,25 @@ type WorkflowDraftContributorArgs = {
   mutationGuard: ReturnType<typeof useWorkflowMutationGuard>;
   toast: ReturnType<typeof useToast>["toast"];
   onWorkflowSaved: (params: WorkflowSavedParams) => void;
-  onDiscardWorkflow: () => void;
+  onDiscardWorkflow: (savedWorkflow?: Workflow) => void;
   onDeleteWorkflow: () => Promise<unknown>;
   isSessionConfigResolutionPending?: boolean;
 };
 
 function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
-  const { workflow, workflowSteps, savedWorkflowSteps } = args;
+  const { workflow, savedWorkflow, workflowSteps, savedWorkflowSteps } = args;
   const latestWorkflowRef = useRef(workflow);
   latestWorkflowRef.current = workflow;
   const latestStepsRef = useRef(workflowSteps);
   latestStepsRef.current = workflowSteps;
   const latestSavedStepsRef = useRef(savedWorkflowSteps);
-  latestSavedStepsRef.current = savedWorkflowSteps;
+  const latestSavedWorkflowRef = useRef(savedWorkflow ?? workflow);
+  useEffect(() => {
+    latestSavedStepsRef.current = savedWorkflowSteps;
+  }, [savedWorkflowSteps]);
+  useEffect(() => {
+    if (savedWorkflow) latestSavedWorkflowRef.current = savedWorkflow;
+  }, [savedWorkflow]);
   const saveProgressRef = useRef(createWorkflowDraftSaveProgress());
   const saveFailedRef = useRef(false);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -90,11 +97,13 @@ function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
   const persistSnapshot = (
     input: { workflow: Workflow; draftSteps: WorkflowStep[]; savedSteps: WorkflowStep[] },
     submittedRevision: string | number,
-    applyLocalState: boolean,
+    explicit: boolean,
   ) =>
-    persistWorkflowSnapshot(input, submittedRevision, applyLocalState, {
+    persistWorkflowSnapshot(input, submittedRevision, explicit, {
       latestRevisionRef,
       latestStepsRef,
+      latestSavedStepsRef,
+      latestSavedWorkflowRef,
       saveFailedRef,
       saveProgressRef,
       applyLocal: args,
@@ -103,18 +112,22 @@ function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
   const persistSubmittedDraft = (submittedRevision: string | number) =>
     enqueue(() =>
       persistSnapshot(
-        { workflow, draftSteps: workflowSteps, savedSteps: savedWorkflowSteps },
+        {
+          workflow,
+          draftSteps: workflowSteps,
+          savedSteps: latestSavedStepsRef.current,
+        },
         submittedRevision,
         true,
       ),
     );
 
-  const persistBackgroundDraft = (submittedRevision: string | number) => {
-    if (submittedRevision !== latestRevisionRef.current) return Promise.resolve();
+  const persistBackgroundDraft = (submittedRevision: string | number): Promise<boolean> => {
+    if (submittedRevision !== latestRevisionRef.current) return Promise.resolve(false);
     return enqueue(async () => {
-      if (submittedRevision !== latestRevisionRef.current) return;
+      if (submittedRevision !== latestRevisionRef.current) return false;
       const currentWorkflow = latestWorkflowRef.current;
-      if (currentWorkflow.id.startsWith(TEMP_WORKFLOW_PREFIX)) return;
+      if (currentWorkflow.id.startsWith(TEMP_WORKFLOW_PREFIX)) return false;
       await persistSnapshot(
         {
           workflow: currentWorkflow,
@@ -124,12 +137,17 @@ function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
         submittedRevision,
         false,
       );
+      return true;
     });
   };
 
   return {
     revision,
     latestRevisionRef,
+    latestStepsRef,
+    latestSavedStepsRef,
+    latestSavedWorkflowRef,
+    saveQueueRef,
     persistSubmittedDraft,
     persistBackgroundDraft,
     saveProgressRef,
@@ -140,6 +158,8 @@ function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
 type WorkflowDraftPersistContext = {
   latestRevisionRef: { current: string };
   latestStepsRef: { current: WorkflowStep[] };
+  latestSavedStepsRef: { current: WorkflowStep[] };
+  latestSavedWorkflowRef: { current: Workflow };
   saveFailedRef: { current: boolean };
   saveProgressRef: { current: ReturnType<typeof createWorkflowDraftSaveProgress> };
   applyLocal: WorkflowDraftContributorArgs;
@@ -148,7 +168,7 @@ type WorkflowDraftPersistContext = {
 async function persistWorkflowSnapshot(
   input: { workflow: Workflow; draftSteps: WorkflowStep[]; savedSteps: WorkflowStep[] },
   submittedRevision: string | number,
-  applyLocalState: boolean,
+  explicit: boolean,
   context: WorkflowDraftPersistContext,
 ) {
   let result: Awaited<ReturnType<typeof persistWorkflowDraft>>;
@@ -161,10 +181,15 @@ async function persistWorkflowSnapshot(
     });
     context.saveFailedRef.current = false;
   } catch (error) {
-    if (applyLocalState) context.saveFailedRef.current = true;
+    if (explicit) context.saveFailedRef.current = true;
     throw error;
   }
-  if (!applyLocalState) return;
+  // Every acknowledged write advances the persisted baseline so reverting to an
+  // earlier value is still a change. Background saves leave the explicit-save
+  // baseline and draft UI intact until the user confirms Save or resets.
+  context.latestSavedStepsRef.current = result.steps;
+  context.latestSavedWorkflowRef.current = result.workflow;
+  if (!explicit) return;
   const unchanged = submittedRevision === context.latestRevisionRef.current;
   const currentSteps = unchanged
     ? result.steps
@@ -173,6 +198,7 @@ async function persistWorkflowSnapshot(
         result.workflow.id,
         context.saveProgressRef.current.stepIds,
       );
+  context.latestStepsRef.current = currentSteps;
   context.applyLocal.setSavedWorkflowSteps(result.steps);
   context.applyLocal.setWorkflowSteps(currentSteps);
   context.applyLocal.onWorkflowSaved({
@@ -183,6 +209,16 @@ async function persistWorkflowSnapshot(
     savedSteps: result.steps,
     finalizeIdentity: unchanged,
   });
+}
+
+function workflowMetadataMatchesPersisted(current: Workflow, persisted: Workflow): boolean {
+  return (
+    current.name === persisted.name &&
+    (current.description ?? "") === (persisted.description ?? "") &&
+    (current.prompt ?? "") === (persisted.prompt ?? "") &&
+    (current.agent_profile_id ?? "") === (persisted.agent_profile_id ?? "") &&
+    Boolean(current.auto_approve_fork_ci) === Boolean(persisted.auto_approve_fork_ci)
+  );
 }
 
 function useWorkflowDraftAutoSave({
@@ -196,7 +232,7 @@ function useWorkflowDraftAutoSave({
   isDirty: boolean;
   canSave: boolean;
   revision: string;
-  persistBackgroundDraft: (revision: string | number) => Promise<void>;
+  persistBackgroundDraft: (revision: string | number) => Promise<boolean>;
 }) {
   const backgroundPersistRef = useRef(persistBackgroundDraft);
   backgroundPersistRef.current = persistBackgroundDraft;
@@ -215,7 +251,8 @@ function useWorkflowDraftAutoSave({
     const timeout = window.setTimeout(() => {
       void backgroundPersistRef
         .current(revision)
-        .then(() => {
+        .then((saved) => {
+          if (!saved) return;
           autoSavedRevisionRef.current = revision;
           if (mountedRef.current) setAutoSavedRevision(revision);
         })
@@ -251,6 +288,38 @@ function useWorkflowDraftRemoval(
   return { removeDraftWorkflow, isRemovingDraft };
 }
 
+type WorkflowDraftPersistence = ReturnType<typeof useWorkflowDraftPersistence>;
+
+async function discardWorkflowDraft(
+  args: WorkflowDraftContributorArgs,
+  persistence: WorkflowDraftPersistence,
+  submittedRevision?: string | number,
+): Promise<void> {
+  // Wait for any acknowledged background save so reset restores the latest
+  // persisted baseline rather than a stale prop snapshot.
+  await persistence.saveQueueRef.current;
+  const persistedDraft = persistence.saveProgressRef.current.workflow;
+  if (args.workflow.id.startsWith(TEMP_WORKFLOW_PREFIX) && persistedDraft) {
+    await deleteWorkflowAction(persistedDraft.id);
+  } else if (persistence.saveFailedRef.current) {
+    throw new Error(t("workflows:retryPartialSaveBeforeLeaving"));
+  }
+  if (
+    submittedRevision !== undefined &&
+    !Object.is(submittedRevision, persistence.latestRevisionRef.current)
+  ) {
+    return;
+  }
+  const isTemp = args.workflow.id.startsWith(TEMP_WORKFLOW_PREFIX);
+  const baselineSteps = isTemp ? args.savedWorkflowSteps : persistence.latestSavedStepsRef.current;
+  const baselineWorkflow = isTemp ? undefined : persistence.latestSavedWorkflowRef.current;
+  persistence.latestStepsRef.current = baselineSteps;
+  if (!isTemp) persistence.latestSavedStepsRef.current = baselineSteps;
+  args.setSavedWorkflowSteps(baselineSteps);
+  args.setWorkflowSteps(baselineSteps);
+  args.onDiscardWorkflow(baselineWorkflow);
+}
+
 export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) {
   const {
     workflow,
@@ -262,8 +331,17 @@ export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) 
   } = args;
   const persistence = useWorkflowDraftPersistence(args);
   const stepsDirty = !areStepDraftsEqual(workflowSteps, savedWorkflowSteps);
+  const persistedStepsDirty = !areStepDraftsEqual(
+    workflowSteps,
+    persistence.latestSavedStepsRef.current,
+  );
+  const persistedWorkflowDirty = !workflowMetadataMatchesPersisted(
+    workflow,
+    persistence.latestSavedWorkflowRef.current,
+  );
   const invalidSessionTargets = hasInvalidWorkflowSessionTargets(workflowSteps);
-  const isDirty = args.isWorkflowDirty || stepsDirty;
+  const isDirty =
+    args.isWorkflowDirty || stepsDirty || persistedStepsDirty || persistedWorkflowDirty;
   const canSave =
     workflow.name.trim().length > 0 && !isSessionConfigResolutionPending && !invalidSessionTargets;
   const autoSaved = useWorkflowDraftAutoSave({
@@ -315,22 +393,7 @@ export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) 
       guardReturned = true;
       if (!operationStarted) throw new SettingsSaveCancelledError();
     },
-    discard: async (submittedRevision) => {
-      const persistedDraft = persistence.saveProgressRef.current.workflow;
-      if (workflow.id.startsWith(TEMP_WORKFLOW_PREFIX) && persistedDraft) {
-        await deleteWorkflowAction(persistedDraft.id);
-      } else if (persistence.saveFailedRef.current) {
-        throw new Error(t("workflows:retryPartialSaveBeforeLeaving"));
-      }
-      if (
-        submittedRevision !== undefined &&
-        !Object.is(submittedRevision, persistence.latestRevisionRef.current)
-      ) {
-        return;
-      }
-      args.setWorkflowSteps(savedWorkflowSteps);
-      args.onDiscardWorkflow();
-    },
+    discard: (submittedRevision) => discardWorkflowDraft(args, persistence, submittedRevision),
   });
 
   const { removeDraftWorkflow, isRemovingDraft } = useWorkflowDraftRemoval(

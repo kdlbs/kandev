@@ -205,11 +205,34 @@ func (r *Repository) workflowReviewMoveGuardMatchesTx(
 	if err != nil {
 		return false, err
 	}
+	matches, err := r.workflowReviewGenerationGuardMatchesTx(ctx, tx, taskID, sourceStepID, candidate)
+	if err != nil || !matches {
+		return false, err
+	}
 	snapshot, err := workflowReviewInputSnapshotTx(ctx, tx, r.db.Rebind, taskID, workflowID, sourceStepID, entryID)
 	if err != nil {
 		return false, err
 	}
 	return models.WorkflowReviewInputDigest(snapshot) == candidate.InputDigest, nil
+}
+
+func (r *Repository) workflowReviewGenerationGuardMatchesTx(
+	ctx context.Context,
+	tx workflowReviewQueryer,
+	taskID, sourceStepID string,
+	candidate workflowReviewCandidateGuardRecord,
+) (bool, error) {
+	generation, err := workflowReviewInputGenerationQuery(
+		ctx, tx, r.db.Rebind, r.db.DriverName(), taskID, true,
+	)
+	if err != nil {
+		return false, err
+	}
+	if guardGeneration, _, hasGuard := models.WorkflowReviewMoveGuardFromContext(ctx, taskID, sourceStepID); hasGuard &&
+		guardGeneration != generation {
+		return false, nil
+	}
+	return candidate.InputGeneration == generation, nil
 }
 
 type workflowReviewCandidateGuardRecord struct {
@@ -218,6 +241,7 @@ type workflowReviewCandidateGuardRecord struct {
 	ReviewState       string
 	Disposition       string
 	InputDigest       string
+	InputGeneration   int64
 }
 
 func workflowLatestReviewCandidateTx(
@@ -229,13 +253,14 @@ func workflowLatestReviewCandidateTx(
 	var record workflowReviewCandidateGuardRecord
 	err := tx.QueryRowContext(ctx, rebind(`
 		SELECT COALESCE(destination_step_id, ''), COALESCE(lineage_id, ''),
-		       COALESCE(review_state, ''), COALESCE(disposition, ''), COALESCE(input_digest, '')
+		       COALESCE(review_state, ''), COALESCE(disposition, ''), COALESCE(input_digest, ''),
+		       COALESCE(input_generation, 0)
 		FROM workflow_review_candidates
 		WHERE task_id = ?
 		ORDER BY generation DESC, updated_at DESC, created_at DESC
 		LIMIT 1
 	`), taskID).Scan(&record.DestinationStepID, &record.LineageID,
-		&record.ReviewState, &record.Disposition, &record.InputDigest)
+		&record.ReviewState, &record.Disposition, &record.InputDigest, &record.InputGeneration)
 	if errors.Is(err, sql.ErrNoRows) || workflowReviewMissingSchema(err) {
 		return workflowReviewCandidateGuardRecord{}, false, nil
 	}

@@ -55,7 +55,7 @@ function StepColorControl({
       <SelectTrigger
         aria-label={t("workflows:color")}
         className={cn(
-          "shrink-0 justify-center gap-0 rounded-md border-0 bg-transparent p-0 shadow-none hover:bg-muted/60 focus-visible:ring-2 [&>svg]:hidden",
+          "order-1 shrink-0 justify-center gap-0 rounded-md border-0 bg-transparent p-0 shadow-none hover:bg-muted/60 focus-visible:ring-2 [&>svg]:hidden",
           isTouchPointer ? "size-11" : "size-8",
         )}
         data-settings-dirty={isWorkflowStepValueDirty(step, savedStep, (item) => item.color)}
@@ -134,7 +134,7 @@ function StepNameEditor({
         disabled={readOnly}
         className={settingsControlClassName(
           cn(
-            "min-w-0 max-w-[240px] flex-1 text-base font-semibold",
+            "order-2 min-w-0 max-w-[240px] flex-1 text-base font-semibold",
             isTouchPointer ? "h-11" : "h-8",
           ),
         )}
@@ -144,8 +144,11 @@ function StepNameEditor({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-      <span className="min-w-0 whitespace-normal break-words text-[15px] font-semibold leading-tight sm:text-base">
+    <div className="order-2 flex min-w-0 flex-1 items-center gap-1">
+      <span
+        className="min-w-0 flex-1 whitespace-normal break-words text-[15px] font-semibold leading-tight sm:text-base"
+        data-testid="workflow-step-name"
+      >
         {localName}
       </span>
       <Button
@@ -181,7 +184,7 @@ function StepActionsMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className={cn("shrink-0", isTouchPointer ? "size-11" : "size-8")}
+          className={cn("order-3 shrink-0 sm:order-5", isTouchPointer ? "size-11" : "size-8")}
           aria-label={t("workflows:stepActions")}
           disabled={readOnly}
           data-testid="workflow-step-actions"
@@ -219,7 +222,7 @@ export function StepConfigHeader({
   const isTouchPointer = isMobile || isTablet;
   const [editingName, setEditingName] = useState(false);
   return (
-    <div className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3.5 py-[13px] sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-3.5">
+    <div className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-3.5 py-[13px] sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-3.5">
       <StepColorControl
         step={step}
         savedStep={savedStep}
@@ -239,11 +242,16 @@ export function StepConfigHeader({
         isTouchPointer={isTouchPointer}
       />
       {step.is_start_step && (
-        <span className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">
-          {t("workflows:startStep")}
+        <span className="order-4 flex w-full sm:contents">
+          <span
+            className="w-fit shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground sm:order-3"
+            data-testid="workflow-step-start-badge"
+          >
+            {t("workflows:startStep")}
+          </span>
         </span>
       )}
-      <span className="flex-1" />
+      <span className="order-5 hidden flex-1 sm:order-4 sm:block" />
       <StepActionsMenu
         onRemove={onRemove}
         onRename={() => setEditingName(true)}

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
@@ -208,10 +210,11 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if client == nil || acpSessionID == "" {
 		return errors.New("agent session is unavailable for workflow invocation binding")
 	}
-	if !client.SupportsSessionResume() && !client.SupportsSessionLoad() {
-		return errors.New("agent does not support workflow invocation reattachment")
-	}
 	agentConfig, err := m.getAgentConfigForExecution(execution)
+	if err != nil {
+		return err
+	}
+	freshTransport, err := workflowInvocationBindingMode(client, agentConfig)
 	if err != nil {
 		return err
 	}
@@ -219,6 +222,11 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
 		return err
+	}
+	if freshTransport {
+		return m.rebindWorkflowInvocationOnFreshTransport(
+			ctx, client, execution, acpSessionID, agentConfig, operation, runtimeConfig, turnID,
+		)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
 	attemptID, err := m.applySessionMCPWithAgent(attachCtx, client, execution, acpSessionID, operation.servers)
@@ -231,6 +239,131 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, attemptID)
 	execution.markWorkflowInvocationAttached(turnID)
 	return nil
+}
+
+func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (bool, error) {
+	if !client.SupportsSessionResume() && !client.SupportsSessionLoad() {
+		return false, errors.New("agent does not support workflow invocation reattachment")
+	}
+	runtime := agentConfig.Runtime()
+	if runtime == nil || !runtime.SessionConfig.FreshTransportResume {
+		return false, nil
+	}
+	if !client.SupportsSessionResume() {
+		return false, errors.New("workflow invocation reattachment requires native session resume on a fresh transport")
+	}
+	return true, nil
+}
+
+// rebindWorkflowInvocationOnFreshTransport stops the idle agent subprocess,
+// starts a fresh isolated transport process, and resumes the same native
+// conversation with the new scoped invocation endpoint. Clients such as Codex
+// ACP cache their first MCP connection for the life of the process, so an
+// in-place session/resume cannot attach the next turn's route.
+func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
+	ctx context.Context,
+	client *agentctl.Client,
+	execution *AgentExecution,
+	acpSessionID string,
+	agentConfig agents.Agent,
+	operation *preparedMCPOperation,
+	runtimeConfig models.SessionRuntimeConfig,
+	turnID string,
+) error {
+	if m.sessionManager == nil {
+		return errors.New("workflow invocation reattachment requires session management")
+	}
+	preparation, err := m.prepareAgentRestart(ctx, execution, &runtimeConfig)
+	if err != nil {
+		return err
+	}
+	if err := client.ValidateLaunchWrapper(ctx, preparation.commands.wrapper); err != nil {
+		return err
+	}
+	if runtime := preparation.agentConfig.Runtime(); runtime != nil {
+		if err := m.prepareCursorMCPAuth(execution, preparation.profileInfo, execution.ExecutorType, runtime.ProjectMCPStrategy); err != nil {
+			return err
+		}
+	}
+	if preparation.profileInfo != nil {
+		_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+			if preparation.profileInfo.ProfileID != "" {
+				current.ExecutionProfileID = preparation.profileInfo.ProfileID
+			}
+			current.CopilotSelectedPlugins = append([]string{}, preparation.profileInfo.CopilotSelectedPlugins...)
+		})
+	}
+	if err := m.applyFreshTransportRestartState(execution, preparation); err != nil {
+		return err
+	}
+	if err := client.StopAgentProcess(ctx); err != nil {
+		m.updateExecutionError(execution.ID, "failed to stop idle agent transport before workflow binding: "+err.Error())
+		return fmt.Errorf("stop idle agent transport: %w", err)
+	}
+	if _, err := m.configureAndStartAgentWithMCP(ctx, execution, preparation.agentConfig, operation); err != nil {
+		m.updateExecutionError(execution.ID, "failed to start fresh agent transport for workflow binding: "+err.Error())
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("start fresh agent transport: %w", err)
+	}
+	if err := client.WaitForReady(ctx, 10*time.Second); err != nil {
+		m.updateExecutionError(execution.ID, "fresh agent transport was not ready for workflow binding: "+err.Error())
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("fresh agent transport not ready: %w", err)
+	}
+	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
+	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
+		attachCtx, execution, client, preparation.agentConfig, acpSessionID,
+		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
+		execution.ProjectWritableRoots,
+	)
+	if err != nil {
+		m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
+	}
+	if result.SessionID != acpSessionID {
+		m.updateExecutionError(execution.ID, "fresh transport resume changed the native conversation identity")
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return fmt.Errorf("fresh transport resume replaced native conversation %q with %q", acpSessionID, result.SessionID)
+	}
+	if err := m.restoreSessionRuntimeConfigWithClient(ctx, execution, client, acpSessionID, runtimeConfig); err != nil {
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		return err
+	}
+	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, result.AttachmentAttemptID)
+	execution.markWorkflowInvocationAttached(turnID)
+	return nil
+}
+
+func (m *Manager) applyFreshTransportRestartState(
+	execution *AgentExecution,
+	preparation agentRestartPreparation,
+) error {
+	commands := preparation.commands
+	return m.executionStore.WithLock(execution.ID, func(exec *AgentExecution) {
+		exec.AgentCommand = commands.initial
+		exec.ContinueCommand = commands.continue_
+		exec.AgentArgs = commands.args
+		exec.ContinueArgs = commands.continueArgs
+		exec.LaunchWrapper = commands.wrapper
+		exec.OpenCodeRuntime = commands.openCodeRuntime
+		if preparation.copilotPluginArgsPrepared {
+			exec.setRuntimeEnvironment(preparation.runtimeEnvironment)
+		}
+		m.resetStreamingStateWithHistory(exec)
+		select {
+		case <-exec.promptDoneCh:
+		default:
+		}
+		exec.dispatchedPromptPending.Store(false)
+	})
+}
+
+func (m *Manager) setFreshTransportFailureStatus(ctx context.Context, executionID string) {
+	if err := m.updateStatusAndPersist(context.WithoutCancel(ctx), executionID, v1.AgentStatusFailed); err != nil && m.logger != nil {
+		m.logger.Warn("failed to record fresh transport failure status",
+			zap.String("execution_id", executionID), zap.Error(err))
+	}
 }
 
 func (m *Manager) savePendingSessionMCP(ctx context.Context, sessionID string) error {

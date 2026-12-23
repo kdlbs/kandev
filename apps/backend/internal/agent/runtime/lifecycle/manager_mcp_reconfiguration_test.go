@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
+
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -627,4 +629,74 @@ func newSessionMCPClientWithHooks(t *testing.T, failResume, supportsResume, supp
 		server.Close()
 	}
 	return client, actions, cleanup
+}
+
+func TestSetWorkflowInvocationIDResumesCodexOnFreshTransport(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
+		ProfileID: "profile-1", AgentName: "codex-acp",
+	}}
+	stateRepo := newSessionMCPStateFake()
+	mgr.SetMCPSelectionStateRepository(stateRepo)
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.supportsSessionResume = true
+	mock.supportsSessionLoad = true
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
+	_, err := client.Initialize(ctx, "kandev", "1")
+	require.NoError(t, err)
+	require.True(t, client.SupportsSessionResume())
+
+	execution := newSessionMCPExecution(client)
+	execution.AgentCommand = "codex-acp"
+	execution.AgentArgs = []string{"acp"}
+	execution.Status = v1.AgentStatusReady
+	execution.setSessionInitialized(true)
+	require.NoError(t, mgr.executionStore.Add(execution))
+
+	require.NoError(t, mgr.SetWorkflowInvocationID(ctx, execution.ID, "turn-resumed"))
+	require.Equal(t, "acp-session-1", execution.ACPSessionID(), "fresh transport resume must preserve the native conversation ID")
+	require.Equal(t, "turn-resumed", execution.workflowInvocationIDValue())
+	require.Equal(t, "turn-resumed", execution.workflowInvocationAttachedID())
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
+
+	require.Equal(t, []string{"agent-stop", "configure", "start"}, mock.getHTTPActions())
+	loads := mock.getSessionLoadRequests()
+	require.Len(t, loads, 1)
+	require.Equal(t, "acp-session-1", loads[0].SessionID)
+	require.Equal(t, "turn-resumed", loads[0].WorkflowInvocationID)
+
+	timeline := mock.getTimeline()
+	stopIndex := slices.Index(timeline, "http:agent-stop")
+	startIndex := slices.Index(timeline, "http:start")
+	loadIndex := slices.Index(timeline, "ws:agent.session.load")
+	resumeInitializeIndex := -1
+	for i := startIndex + 1; i < len(timeline); i++ {
+		if timeline[i] == "ws:agent.initialize" {
+			resumeInitializeIndex = i
+			break
+		}
+	}
+	require.NotEqual(t, -1, stopIndex, "timeline=%v", timeline)
+	require.NotEqual(t, -1, startIndex, "timeline=%v", timeline)
+	require.NotEqual(t, -1, loadIndex, "timeline=%v", timeline)
+	require.Less(t, stopIndex, startIndex, "timeline=%v", timeline)
+	require.NotEqual(t, -1, resumeInitializeIndex, "fresh transport did not initialize after start: %v", timeline)
+	require.Less(t, startIndex, resumeInitializeIndex, "timeline=%v", timeline)
+	require.Less(t, resumeInitializeIndex, loadIndex, "timeline=%v", timeline)
+	require.Zero(t, countWSSessionNew(mock.getWSActions()), "fresh transport must resume rather than create a new conversation")
+}
+
+func countWSSessionNew(actions []string) int {
+	count := 0
+	for _, action := range actions {
+		if action == "agent.session.new" {
+			count++
+		}
+	}
+	return count
 }

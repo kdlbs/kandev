@@ -115,6 +115,75 @@ func TestWorkflowCompletionAutomaticRecovery(t *testing.T) {
 		require.EqualValues(t, 2, fixture.calls.Load())
 	})
 
+	t.Run("expired checking lease recovers and rejects late provider result", func(t *testing.T) {
+		ctx := models.WithWorkflowCompletionCause(context.Background(), "recovery-checking-task",
+			string(turnCompletionCauseAgentTurn))
+		fixture := prepareAutomaticCompletionFixture(t, "recovery-checking-task", "recovery-checking-session", "recovery-checking-source", "recovery-checking-target")
+		attempt, ready := fixture.service.prepareWorkflowCompletionAttempt(ctx, fixture.task.ID, fixture.task, fixture.step)
+		require.True(t, ready)
+		started, startedOK := fixture.service.startWorkflowCompletionAttempt(attempt)
+		require.True(t, startedOK)
+		require.Equal(t, models.WorkflowCompletionStateChecking, started.State)
+		_, err := fixture.repo.DBX().ExecContext(context.Background(),
+			`UPDATE task_workflow_completions SET deadline = ? WHERE task_id = ?`,
+			time.Now().UTC().Add(-time.Second), fixture.task.ID)
+		require.NoError(t, err)
+
+		fixture.verifier.Store(true)
+		fixture.service.runWorkflowCompletionRecovery(ctx)
+
+		current, err := fixture.service.repo.GetTask(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, "recovery-checking-target", current.WorkflowStepID)
+		final, err := fixture.repo.GetWorkflowCompletionEvaluation(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowCompletionStateComplete, final.State)
+		require.Greater(t, final.Version, started.Version)
+		require.NotEqual(t, started.Version, final.Version)
+
+		late := *started
+		late.State = models.WorkflowCompletionStateReady
+		late.ProofID = "late-provider-result"
+		_, applied, err := fixture.repo.SaveWorkflowCompletionEvaluation(context.Background(), &late, started.Version)
+		require.NoError(t, err)
+		require.False(t, applied, "late provider result must fail CAS after expired checking recovery")
+	})
+
+	t.Run("expired ready before commit recovers with fresh proof", func(t *testing.T) {
+		ctx := models.WithWorkflowCompletionCause(context.Background(), "recovery-ready-task",
+			string(turnCompletionCauseAgentTurn))
+		fixture := prepareAutomaticCompletionFixture(t, "recovery-ready-task", "recovery-ready-session", "recovery-ready-source", "recovery-ready-target")
+		fixture.verifier.Store(true)
+		_, allowed := fixture.service.verifyAutomaticWorkflowCompletion(ctx, fixture.task.ID, fixture.task, fixture.step)
+		require.True(t, allowed)
+		ready, err := fixture.repo.GetWorkflowCompletionEvaluation(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowCompletionStateReady, ready.State)
+		require.NotEmpty(t, ready.ProofID)
+		require.Equal(t, int32(1), fixture.calls.Load())
+
+		// Simulate a crash after persisting the ready proof and before commit,
+		// followed by lease expiry across a worker restart.
+		_, err = fixture.repo.DBX().ExecContext(context.Background(),
+			`UPDATE task_workflow_completions SET deadline = ? WHERE task_id = ?`,
+			time.Now().UTC().Add(-time.Second), fixture.task.ID)
+		require.NoError(t, err)
+		task, err := fixture.service.repo.GetTask(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, "recovery-ready-source", task.WorkflowStepID)
+
+		fixture.service.runWorkflowCompletionRecovery(ctx)
+
+		current, err := fixture.service.repo.GetTask(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, "recovery-ready-target", current.WorkflowStepID)
+		final, err := fixture.repo.GetWorkflowCompletionEvaluation(ctx, fixture.task.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowCompletionStateComplete, final.State)
+		require.Greater(t, final.Version, ready.Version)
+		require.Greater(t, fixture.calls.Load(), int32(1), "recovery must re-verify fresh proof")
+	})
+
 	t.Run("reserved intent recovers after crash without publish", func(t *testing.T) {
 		ctx := context.Background()
 		fixture := prepareAutomaticCompletionFixture(t, "recovery-reserved-task", "recovery-reserved-session", "recovery-reserved-source", "recovery-reserved-target")

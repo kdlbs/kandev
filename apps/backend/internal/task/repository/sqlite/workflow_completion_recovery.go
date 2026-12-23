@@ -84,9 +84,12 @@ func (r *Repository) ListDueWorkflowCompletionIntents(
 		FROM task_workflow_completions
 		WHERE (state = ? AND (retry_at IS NULL OR retry_at <= ?))
 		   OR (state = ? AND retry_at IS NOT NULL AND retry_at <= ?)
-		ORDER BY COALESCE(retry_at, updated_at), task_id LIMIT ?
+		   OR (state IN (?, ?) AND (deadline IS NULL OR deadline <= ?))
+		ORDER BY COALESCE(retry_at, deadline, updated_at), task_id LIMIT ?
 	`), models.WorkflowCompletionStateReserved, now.UTC(),
-		models.WorkflowCompletionStateBlocked, now.UTC(), limit)
+		models.WorkflowCompletionStateBlocked, now.UTC(),
+		models.WorkflowCompletionStateChecking, models.WorkflowCompletionStateReady, now.UTC(),
+		limit)
 	if err != nil {
 		return nil, err
 	}

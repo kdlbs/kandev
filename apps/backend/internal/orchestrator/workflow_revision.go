@@ -27,6 +27,10 @@ type workflowReviewPRInputReader interface {
 	ListWorkflowReviewPRInputs(context.Context, string) ([]models.WorkflowReviewPRInput, error)
 }
 
+type workflowReviewInputGenerationReader interface {
+	GetWorkflowReviewInputGeneration(context.Context, string) (int64, error)
+}
+
 func (s *Service) recordWorkflowReviewOfferAfterTransition(
 	ctx context.Context,
 	taskID, sourceStepID, destinationStepID, sourceSessionID string,
@@ -451,13 +455,29 @@ func (s *Service) reconcileWorkflowReviewInputChange(
 	if err != nil {
 		return err
 	}
-	return s.reconcileWorkflowReviewDigest(ctx, task, models.WorkflowReviewInputDigest(snapshot))
+	generation, err := s.workflowReviewInputGeneration(ctx, task)
+	if err != nil {
+		return err
+	}
+	return s.reconcileWorkflowReviewDigest(ctx, task, models.WorkflowReviewInputDigest(snapshot), generation)
+}
+
+func (s *Service) workflowReviewInputGeneration(ctx context.Context, task *models.Task) (int64, error) {
+	if s == nil || s.repo == nil || task == nil {
+		return 0, nil
+	}
+	reader, ok := s.repo.(workflowReviewInputGenerationReader)
+	if !ok {
+		return 0, nil
+	}
+	return reader.GetWorkflowReviewInputGeneration(ctx, task.ID)
 }
 
 func (s *Service) reconcileWorkflowReviewDigest(
 	ctx context.Context,
 	task *models.Task,
 	digest string,
+	generation int64,
 ) error {
 	if s == nil || s.repo == nil || task == nil {
 		return nil
@@ -473,7 +493,7 @@ func (s *Service) reconcileWorkflowReviewDigest(
 	if latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
 		return nil
 	}
-	if latest.InputDigest == digest {
+	if latest.InputDigest == digest && latest.InputGeneration == generation {
 		return nil
 	}
 	renewed := *latest
@@ -485,6 +505,7 @@ func (s *Service) reconcileWorkflowReviewDigest(
 	renewed.ReviewState = models.WorkflowReviewStateRequested
 	renewed.Disposition = ""
 	renewed.InputDigest = digest
+	renewed.InputGeneration = generation
 	renewed.CreatedAt = time.Time{}
 	renewed.UpdatedAt = time.Time{}
 	if _, err := store.MarkWorkflowReviewCandidateStale(ctx, latest.CandidateRef); err != nil {
@@ -521,15 +542,15 @@ func (s *Service) prepareWorkflowReviewMoveGuard(
 		latest.ReviewState == models.WorkflowReviewStateSkipped {
 		return ctx, true, nil
 	}
-	latest, digest, err := s.refreshWorkflowReviewMoveCandidate(ctx, task, fromStepID, store)
+	latest, digest, generation, err := s.refreshWorkflowReviewMoveCandidate(ctx, task, fromStepID, store)
 	if err != nil {
 		return ctx, false, err
 	}
-	allowed, err := s.workflowReviewMoveAllowed(ctx, task.ID, latest, digest, store)
+	allowed, err := s.workflowReviewMoveAllowed(ctx, task.ID, latest, digest, generation, store)
 	if err != nil || !allowed {
 		return ctx, false, err
 	}
-	return models.WithWorkflowReviewMoveDigest(ctx, task.ID, fromStepID, digest), true, nil
+	return models.WithWorkflowReviewMoveGuard(ctx, task.ID, fromStepID, digest, generation), true, nil
 }
 
 func (s *Service) refreshWorkflowReviewMoveCandidate(
@@ -537,31 +558,35 @@ func (s *Service) refreshWorkflowReviewMoveCandidate(
 	task *models.Task,
 	fromStepID string,
 	store workflowReviewStore,
-) (*models.WorkflowReviewCandidate, string, error) {
+) (*models.WorkflowReviewCandidate, string, int64, error) {
 	var evaluation *models.WorkflowCompletionEvaluation
 	if s.workflowCompletionStateStore != nil {
 		var err error
 		evaluation, err = s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, task.ID)
 		if err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 	}
 	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, "")
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	digest := models.WorkflowReviewInputDigest(snapshot)
-	if err := s.reconcileWorkflowReviewDigest(ctx, task, digest); err != nil {
-		return nil, "", err
+	generation, err := s.workflowReviewInputGeneration(ctx, task)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	if err := s.reconcileWorkflowReviewDigest(ctx, task, digest, generation); err != nil {
+		return nil, "", 0, err
 	}
 	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	if latest == nil || latest.DestinationStepID != fromStepID {
-		return nil, "", errors.New("workflow review candidate changed before admission")
+		return nil, "", 0, errors.New("workflow review candidate changed before admission")
 	}
-	return latest, digest, nil
+	return latest, digest, generation, nil
 }
 
 func (s *Service) workflowReviewMoveAllowed(
@@ -569,6 +594,7 @@ func (s *Service) workflowReviewMoveAllowed(
 	taskID string,
 	latest *models.WorkflowReviewCandidate,
 	digest string,
+	generation int64,
 	store workflowReviewStore,
 ) (bool, error) {
 	if latest.ReviewState == models.WorkflowReviewStateSkipped {
@@ -576,7 +602,7 @@ func (s *Service) workflowReviewMoveAllowed(
 	}
 	if latest.ReviewState != models.WorkflowReviewStateApproved ||
 		latest.Disposition != models.WorkflowReviewDispositionPass ||
-		latest.InputDigest != digest {
+		latest.InputDigest != digest || latest.InputGeneration != generation {
 		return false, nil
 	}
 	open, err := store.ListOpenWorkflowReviewFindings(ctx, taskID, latest.LineageID)

@@ -154,8 +154,10 @@ func runWorkflowOwnerClient(t *testing.T, runtime workflowOwnerRuntime, role wor
 	})
 
 	firstEndpoint := workflowOwnerBoundMCPURL(t, mcpHTTP.URL, mcp, "turn-initial")
-	adapterClient := startWorkflowOwnerAdapter(t, runtime, modelServer.URL)
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	workDir := t.TempDir()
+	adapterProcess := startWorkflowOwnerAdapter(t, runtime, modelServer.URL, workDir)
+	adapterClient := adapterProcess.client
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 
 	nativeSessionID, err := adapterClient.NewSession(ctx, []agenttypes.McpServer{{
@@ -192,6 +194,17 @@ func runWorkflowOwnerClient(t *testing.T, runtime workflowOwnerRuntime, role wor
 
 	secondEndpoint := workflowOwnerBoundMCPURL(t, mcpHTTP.URL, mcp, "turn-resumed")
 	backend.SetCurrentTurn("turn-resumed")
+	if runtime.name == "codex-acp" {
+		// Codex ACP caches the first MCP connection for the process lifetime.
+		// Production reattachment stops the idle transport process and resumes
+		// the same native conversation on a fresh process with the same
+		// CODEX_HOME and workdir.
+		if err := adapterProcess.Stop(); err != nil {
+			t.Fatalf("stop idle Codex transport: %v", err)
+		}
+		adapterProcess = startWorkflowOwnerAdapter(t, runtime, modelServer.URL, workDir)
+		adapterClient = adapterProcess.client
+	}
 	if err := resumeWorkflowOwnerSession(ctx, adapterClient, nativeSessionID, []agenttypes.McpServer{{
 		Name: "kandev", Type: "http", URL: secondEndpoint,
 	}}); err != nil {
@@ -199,6 +212,15 @@ func runWorkflowOwnerClient(t *testing.T, runtime workflowOwnerRuntime, role wor
 	}
 	if adapterClient.GetSessionID() != nativeSessionID {
 		t.Fatalf("resume replaced native conversation %q with %q", nativeSessionID, adapterClient.GetSessionID())
+	}
+
+	requestsBeforeResume := model.RequestCount()
+	model.QueueToolCall("resumed owner turn")
+	if err := adapterClient.Prompt(ctx, "Call step_complete_kandev for the resumed owner turn.", nil, 2); err != nil {
+		t.Fatalf("prompt resumed managed %s client: %v", runtime.name, err)
+	}
+	if model.RequestCount() <= requestsBeforeResume {
+		t.Fatalf("resumed managed %s client did not continue its native conversation", runtime.name)
 	}
 
 	// The stale route remains addressable but cannot authorize the resumed
@@ -211,39 +233,31 @@ func runWorkflowOwnerClient(t *testing.T, runtime workflowOwnerRuntime, role wor
 	if staleResult == nil || !staleResult.IsError {
 		t.Fatalf("stale MCP connection result = %+v, want owner rejection", staleResult)
 	}
-	resumedClient := workflowOwnerStaleMCPClient(t, secondEndpoint)
-	resumedResult, resumedLatency, err := callWorkflowOwnerCompletion(ctx, resumedClient, "resumed owner turn")
-	if err != nil {
-		t.Fatalf("call completion through resumed MCP connection: %v", err)
+
+	issued := model.IssuedCalls()
+	if len(issued) != 2 {
+		t.Fatalf("model issued tool calls = %+v, want initial and resumed workflow calls", issued)
 	}
-	if resumedResult == nil || resumedResult.IsError {
-		t.Fatalf("resumed MCP connection result = %+v, want accepted owner response", resumedResult)
-	}
-	requestsBeforeResume := model.RequestCount()
-	if err := adapterClient.Prompt(ctx, "Summarize the completed owner turn.", nil, 2); err != nil {
-		t.Fatalf("prompt resumed managed %s client: %v", runtime.name, err)
-	}
-	if model.RequestCount() <= requestsBeforeResume {
-		t.Fatalf("resumed managed %s client did not continue its native conversation", runtime.name)
+	if issued[0].Summary != "initial owner turn" || issued[1].Summary != "resumed owner turn" ||
+		issued[0].CallID == "" || issued[1].CallID == "" || issued[0].CallID == issued[1].CallID {
+		t.Fatalf("model issued tool calls = %+v, want distinct call IDs and summaries", issued)
 	}
 
 	calls := backend.Calls()
 	if len(calls) != 3 {
-		t.Fatalf("owner completion calls = %+v, MCP methods=%v; want initial managed, stale direct, and resumed route calls", calls, probe.Methods())
+		t.Fatalf("owner completion calls = %+v, MCP methods=%v; want initial managed, resumed managed, and stale direct calls", calls, probe.Methods())
 	}
-	if !calls[0].Accepted || calls[0].TurnID != "turn-initial" || calls[0].SessionID != sessionID {
+	if !calls[0].Accepted || calls[0].TurnID != "turn-initial" || calls[0].SessionID != sessionID || calls[0].Summary != "initial owner turn" {
 		t.Fatalf("initial owner call = %+v, want accepted initial turn", calls[0])
 	}
-	if calls[1].Accepted || calls[1].TurnID != "turn-initial" {
-		t.Fatalf("stale owner call = %+v, want rejected original turn", calls[1])
+	if !calls[1].Accepted || calls[1].TurnID != "turn-resumed" || calls[1].SessionID != sessionID || calls[1].Summary != "resumed owner turn" {
+		t.Fatalf("resumed owner call = %+v, want accepted second model tool call on resumed route", calls[1])
 	}
-	if !calls[2].Accepted || calls[2].TurnID != "turn-resumed" || calls[2].SessionID != sessionID {
-		t.Fatalf("resumed owner call = %+v, want accepted resumed turn", calls[2])
+	if calls[2].Accepted || calls[2].TurnID != "turn-initial" || calls[2].Summary != "late stale connection" {
+		t.Fatalf("stale owner call = %+v, want rejected original turn", calls[2])
 	}
-	if countWorkflowOwnerMCPMethod(probe.Methods(), "tools/list") == 0 {
-		t.Fatalf("runtime MCP tools were not discovered through the managed client: %v", probe.Methods())
-	}
-	t.Logf("managed client %s journey: native conversation retained, MCP methods=%v, model requests=%d, accepted initial/resumed readbacks=%+v/%+v, stale latency=%s, resumed latency=%s", role.name, probe.Methods(), model.RequestCount(), calls[0], calls[2], staleLatency, resumedLatency)
+	t.Logf("managed client %s journey: fresh transport=%t native conversation retained, model calls=%+v, MCP methods=%v, model requests=%d, stale latency=%s",
+		role.name, runtime.name == "codex-acp", issued, probe.Methods(), model.RequestCount(), staleLatency)
 }
 
 type workflowOwnerSessionResumer interface {
@@ -287,9 +301,23 @@ func countWorkflowOwnerMCPMethod(methods []string, target string) int {
 	return count
 }
 
-func startWorkflowOwnerAdapter(t *testing.T, runtime workflowOwnerRuntime, modelURL string) adapter.AgentAdapter {
+type workflowOwnerAdapterProcess struct {
+	client adapter.AgentAdapter
+	stop   func() error
+}
+
+func (p *workflowOwnerAdapterProcess) Stop() error {
+	if p == nil || p.stop == nil {
+		return nil
+	}
+	return p.stop()
+}
+
+func startWorkflowOwnerAdapter(t *testing.T, runtime workflowOwnerRuntime, modelURL, workDir string) *workflowOwnerAdapterProcess {
 	t.Helper()
-	workDir := t.TempDir()
+	if workDir == "" {
+		workDir = t.TempDir()
+	}
 	config := &adapter.Config{WorkDir: workDir, AgentID: runtime.name, AgentName: runtime.name}
 	if runtime.name == "codex-acp" {
 		config.ProviderGatewayAuth = ptr(acpprovider.BuildGatewayAuth("gateway", "Kandev local test", modelURL+"/v1", "workflow-owner-test"))
@@ -352,17 +380,28 @@ func startWorkflowOwnerAdapter(t *testing.T, runtime workflowOwnerRuntime, model
 	}
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
+	var stopOnce sync.Once
+	var stopErr error
+	stop := func() error {
+		stopOnce.Do(func() {
+			_ = protocolAdapter.Close()
+			processTree.Kill(cmd)
+			cancel()
+			select {
+			case <-waited:
+			case <-time.After(5 * time.Second):
+				stopErr = fmt.Errorf("%s runtime did not stop", runtime.name)
+			}
+		})
+		return stopErr
+	}
 	t.Cleanup(func() {
-		_ = protocolAdapter.Close()
-		processTree.Kill(cmd)
-		cancel()
-		select {
-		case <-waited:
-		case <-time.After(5 * time.Second):
+		if err := stop(); err != nil {
 			t.Errorf("%s runtime did not stop after the test", runtime.name)
 		}
 	})
 	if err := protocolAdapter.Connect(stdin, stdout); err != nil {
+		_ = stop()
 		t.Fatalf("connect %s ACP adapter: %v", runtime.name, err)
 	}
 	protocolAdapter.SetPermissionHandler(func(_ context.Context, request *agenttypes.PermissionRequest) (*agenttypes.PermissionResponse, error) {
@@ -376,9 +415,10 @@ func startWorkflowOwnerAdapter(t *testing.T, runtime workflowOwnerRuntime, model
 	initializeContext, initializeCancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer initializeCancel()
 	if err := protocolAdapter.Initialize(initializeContext); err != nil {
+		_ = stop()
 		t.Fatalf("initialize locally installed %s runtime: %v", runtime.name, err)
 	}
-	return protocolAdapter
+	return &workflowOwnerAdapterProcess{client: protocolAdapter, stop: stop}
 }
 
 func newWorkflowOwnerClientLogger(t *testing.T) *logger.Logger {

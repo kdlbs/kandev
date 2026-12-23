@@ -355,7 +355,7 @@ function buildCompletionTrigger({
       )}
       data-testid="workflow-step-completion-condition"
     >
-      <span className="min-w-0 whitespace-normal">{label}</span>
+      <span className="min-w-0 whitespace-normal break-words">{label}</span>
       <span className="flex shrink-0 items-center" aria-hidden="true">
         <IconChevronDown className="size-3.5" />
       </span>

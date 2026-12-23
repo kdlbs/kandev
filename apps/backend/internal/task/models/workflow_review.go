@@ -87,8 +87,11 @@ type WorkflowReviewCandidate struct {
 	ReviewState       string
 	Disposition       string
 	InputDigest       string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// InputGeneration is the durable monotonic generation of the candidate's
+	// observed provider/local inputs when this review was offered.
+	InputGeneration int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // WorkflowReviewFinding is an unresolved or resolved structured review item.
@@ -360,27 +363,46 @@ func WorkflowReviewPRBaseSHA(inboxEvidence string) string {
 type workflowReviewMoveDigestKey struct{}
 
 type workflowReviewMoveDigest struct {
-	taskID string
-	stepID string
-	digest string
+	taskID     string
+	stepID     string
+	digest     string
+	generation int64
 }
 
 // WithWorkflowReviewMoveDigest binds the current semantic review inputs to a
 // transition commit so the repository can reject stale review authority.
 func WithWorkflowReviewMoveDigest(ctx context.Context, taskID, stepID, digest string) context.Context {
+	return WithWorkflowReviewMoveGuard(ctx, taskID, stepID, digest, 0)
+}
+
+// WithWorkflowReviewMoveGuard binds the current semantic review inputs and
+// their durable monotonic observation generation to a transition commit.
+func WithWorkflowReviewMoveGuard(
+	ctx context.Context,
+	taskID, stepID, digest string,
+	generation int64,
+) context.Context {
 	return context.WithValue(ctx, workflowReviewMoveDigestKey{}, workflowReviewMoveDigest{
-		taskID: taskID, stepID: stepID, digest: strings.TrimSpace(digest),
+		taskID: taskID, stepID: stepID, digest: strings.TrimSpace(digest), generation: generation,
 	})
 }
 
 // WorkflowReviewMoveDigestFromContext returns the review input digest bound
 // to one automatic transition admission.
 func WorkflowReviewMoveDigestFromContext(ctx context.Context, taskID, stepID string) (string, bool) {
+	_, digest, ok := WorkflowReviewMoveGuardFromContext(ctx, taskID, stepID)
+	return digest, ok
+}
+
+// WorkflowReviewMoveGuardFromContext returns the bound review digest and
+// durable observation generation. Generation zero is valid until the first
+// observed input write.
+func WorkflowReviewMoveGuardFromContext(ctx context.Context, taskID, stepID string) (int64, string, bool) {
 	value, ok := ctx.Value(workflowReviewMoveDigestKey{}).(workflowReviewMoveDigest)
 	if !ok || value.taskID != taskID || value.stepID != stepID || value.digest == "" {
-		return "", false
+		return 0, "", false
 	}
-	return value.digest, true
+	return value.generation, value.digest, true
 }
 
 // WorkflowReviewWaitGeneration is the generation-and-disposition identity of

@@ -20,6 +20,27 @@ func (r *Repository) ClaimWorkflowWaitEvaluation(
 	now time.Time,
 	event bool,
 ) (*models.WorkflowWait, bool, bool, error) {
+	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, event, false)
+}
+
+// ClaimWorkflowWaitRegistrationEvaluation performs the one bounded read at
+// registration. It charges the evaluation budget and schedules the first
+// fallback observation, but it does not consume the interval's separate event
+// refresh slot.
+func (r *Repository) ClaimWorkflowWaitRegistrationEvaluation(
+	ctx context.Context,
+	waitID string,
+	now time.Time,
+) (*models.WorkflowWait, bool, bool, error) {
+	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, false, true)
+}
+
+func (r *Repository) claimWorkflowWaitEvaluation(
+	ctx context.Context,
+	waitID string,
+	now time.Time,
+	event, registration bool,
+) (*models.WorkflowWait, bool, bool, error) {
 	if waitID == "" || now.IsZero() {
 		return nil, false, false, errors.New("workflow wait evaluation identity is incomplete")
 	}
@@ -39,7 +60,7 @@ func (r *Repository) ClaimWorkflowWaitEvaluation(
 	if err != nil {
 		return nil, false, false, err
 	}
-	updated, acquired, exhausted, err := r.claimWorkflowWaitEvaluationTx(ctx, tx, current, now, event)
+	updated, acquired, exhausted, err := r.claimWorkflowWaitEvaluationTx(ctx, tx, current, now, event, registration)
 	if err != nil {
 		return nil, false, false, err
 	}
@@ -54,9 +75,13 @@ func (r *Repository) claimWorkflowWaitEvaluationTx(
 	tx *sqlx.Tx,
 	current *models.WorkflowWait,
 	now time.Time,
-	event bool,
+	event, registration bool,
 ) (*models.WorkflowWait, bool, bool, error) {
-	if !workflowWaitEvaluationDue(current, now, event) {
+	if registration {
+		if !workflowWaitIsObservable(current.State) || !current.Deadline.After(now) || current.LeaseExpiresAt.After(now) {
+			return current, false, false, nil
+		}
+	} else if !workflowWaitEvaluationDue(current, now, event) {
 		return current, false, false, nil
 	}
 	if current.Evaluations >= current.EvaluationBudget() {

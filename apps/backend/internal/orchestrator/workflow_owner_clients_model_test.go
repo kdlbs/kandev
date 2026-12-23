@@ -18,10 +18,17 @@ type workflowOwnerModelToolCall struct {
 	ToolName string
 }
 
+type workflowOwnerModelIssuedCall struct {
+	CallID  string
+	Summary string
+}
+
 type workflowOwnerModel struct {
-	mu        sync.Mutex
-	requests  int
-	toolCalls []workflowOwnerModelToolCall
+	mu          sync.Mutex
+	requests    int
+	toolCalls   []workflowOwnerModelToolCall
+	issuedCalls []workflowOwnerModelIssuedCall
+	nextCallID  int
 }
 
 func (m *workflowOwnerModel) QueueToolCall(summary string) {
@@ -257,6 +264,12 @@ func (m *workflowOwnerModel) RequestCount() int {
 	return m.requests
 }
 
+func (m *workflowOwnerModel) IssuedCalls() []workflowOwnerModelIssuedCall {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]workflowOwnerModelIssuedCall(nil), m.issuedCalls...)
+}
+
 func (m *workflowOwnerModel) ServeHTTP(w http.ResponseWriter, request *http.Request) {
 	if request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/models") {
 		writeWorkflowOwnerJSON(w, http.StatusOK, map[string]any{"data": []any{map[string]any{"id": "workflow-owner-test", "object": "model"}}})
@@ -276,6 +289,14 @@ func (m *workflowOwnerModel) ServeHTTP(w http.ResponseWriter, request *http.Requ
 	toolCall, callTool := m.DequeueToolCall(payload)
 	m.mu.Lock()
 	m.requests++
+	callID := ""
+	if callTool {
+		m.nextCallID++
+		callID = fmt.Sprintf("workflow-owner-call-%d", m.nextCallID)
+		m.issuedCalls = append(m.issuedCalls, workflowOwnerModelIssuedCall{
+			CallID: callID, Summary: toolCall.Summary,
+		})
+	}
 	m.mu.Unlock()
 	invocation := workflowOwnerModelInvocation{}
 	if callTool {
@@ -283,7 +304,7 @@ func (m *workflowOwnerModel) ServeHTTP(w http.ResponseWriter, request *http.Requ
 	}
 	writeWorkflowOwnerModelResponse(
 		w, request, invocation, workflowOwnerFinalText(request, payload), callTool,
-		modelRequestStreaming(payload),
+		modelRequestStreaming(payload), callID,
 	)
 }
 
@@ -322,13 +343,13 @@ func modelRequestStreaming(payload map[string]any) bool {
 
 func writeWorkflowOwnerModelResponse(
 	w http.ResponseWriter, request *http.Request, invocation workflowOwnerModelInvocation,
-	content string, callTool, streaming bool,
+	content string, callTool, streaming bool, callID string,
 ) {
 	if strings.HasSuffix(request.URL.Path, "/responses") {
-		writeWorkflowOwnerResponsesResponse(w, invocation, content, callTool, streaming)
+		writeWorkflowOwnerResponsesResponse(w, invocation, content, callTool, streaming, callID)
 		return
 	}
-	writeWorkflowOwnerChatResponse(w, invocation, content, callTool, streaming)
+	writeWorkflowOwnerChatResponse(w, invocation, content, callTool, streaming, callID)
 }
 
 func writeWorkflowOwnerJSON(w http.ResponseWriter, status int, value any) {
@@ -338,7 +359,7 @@ func writeWorkflowOwnerJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeWorkflowOwnerChatResponse(
-	w http.ResponseWriter, invocation workflowOwnerModelInvocation, content string, callTool, streaming bool,
+	w http.ResponseWriter, invocation workflowOwnerModelInvocation, content string, callTool, streaming bool, callID string,
 ) {
 	responseID := "chatcmpl-workflow-owner"
 	message := map[string]any{"role": "assistant", "content": content}
@@ -346,7 +367,7 @@ func writeWorkflowOwnerChatResponse(
 	if callTool {
 		message["content"] = nil
 		message["tool_calls"] = []any{map[string]any{
-			"id": "workflow-owner-call", "type": "function",
+			"id": callID, "type": "function",
 			"function": map[string]any{"name": invocation.Name, "arguments": invocation.Arguments},
 		}}
 		finishReason = "tool_calls"
@@ -363,7 +384,7 @@ func writeWorkflowOwnerChatResponse(
 	flusher, _ := w.(http.Flusher)
 	writeWorkflowOwnerSSE(w, flusher, map[string]any{"id": responseID, "object": "chat.completion.chunk", "created": 1, "model": "workflow-owner-test", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"role": "assistant"}, "finish_reason": nil}}})
 	if callTool {
-		writeWorkflowOwnerSSE(w, flusher, map[string]any{"id": responseID, "object": "chat.completion.chunk", "created": 1, "model": "workflow-owner-test", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "workflow-owner-call", "type": "function", "function": map[string]any{"name": invocation.Name, "arguments": invocation.Arguments}}}}, "finish_reason": nil}}})
+		writeWorkflowOwnerSSE(w, flusher, map[string]any{"id": responseID, "object": "chat.completion.chunk", "created": 1, "model": "workflow-owner-test", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": callID, "type": "function", "function": map[string]any{"name": invocation.Name, "arguments": invocation.Arguments}}}}, "finish_reason": nil}}})
 	} else {
 		writeWorkflowOwnerSSE(w, flusher, map[string]any{"id": responseID, "object": "chat.completion.chunk", "created": 1, "model": "workflow-owner-test", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": content}, "finish_reason": nil}}})
 	}
@@ -375,7 +396,7 @@ func writeWorkflowOwnerChatResponse(
 }
 
 func writeWorkflowOwnerResponsesResponse(
-	w http.ResponseWriter, invocation workflowOwnerModelInvocation, content string, callTool, streaming bool,
+	w http.ResponseWriter, invocation workflowOwnerModelInvocation, content string, callTool, streaming bool, callID string,
 ) {
 	output := map[string]any{
 		"id": "workflow-owner-message", "type": "message", "role": "assistant",
@@ -385,12 +406,12 @@ func writeWorkflowOwnerResponsesResponse(
 		switch invocation.Kind {
 		case "custom":
 			output = map[string]any{
-				"id": "workflow-owner-function", "type": "custom_tool_call", "call_id": "workflow-owner-call",
+				"id": "workflow-owner-function-" + callID, "type": "custom_tool_call", "call_id": callID,
 				"name": invocation.Name, "input": invocation.Input,
 			}
 		default:
 			output = map[string]any{
-				"id": "workflow-owner-function", "type": "function_call", "call_id": "workflow-owner-call",
+				"id": "workflow-owner-function-" + callID, "type": "function_call", "call_id": callID,
 				"name": invocation.Name, "arguments": invocation.Arguments,
 			}
 		}

@@ -177,7 +177,7 @@ func (r *Repository) workflowCompletionRequestEvaluationTx(
 	if err != nil {
 		return nil, err
 	}
-	if workflowCompletionRequestIsUnavailable(current, request) {
+	if workflowCompletionRequestIsUnavailable(current, request, r.nowUTC()) {
 		return nil, repoerrors.ErrWorkflowCompletionVersionConflict
 	}
 	return current, nil
@@ -186,8 +186,11 @@ func (r *Repository) workflowCompletionRequestEvaluationTx(
 func workflowCompletionRequestIsUnavailable(
 	current *models.WorkflowCompletionEvaluation,
 	request models.WorkflowCompletionRequest,
+	now time.Time,
 ) bool {
-	return current.State == models.WorkflowCompletionStateComplete || current.State == models.WorkflowCompletionStateChecking ||
+	checkingActive := current.State == models.WorkflowCompletionStateChecking &&
+		!models.WorkflowCompletionLeaseExpired(current, now)
+	return current.State == models.WorkflowCompletionStateComplete || checkingActive ||
 		current.State == models.WorkflowCompletionStateReserved ||
 		request.SelectedCandidateID != "" && current.Action != "select_change_request"
 }
@@ -211,6 +214,7 @@ func (r *Repository) reserveWorkflowCompletionRequestTx(
 	current.CandidateBaseSHA = ""
 	current.CandidateGeneration++
 	current.ProofID = ""
+	current.Deadline = time.Time{}
 	current.State = models.WorkflowCompletionStateReserved
 	current.Reason = ""
 	current.Expected = "fresh authorized provider evidence"
@@ -273,11 +277,12 @@ func (r *Repository) saveWorkflowCompletionRequestTx(
 		SET version = ?, state = ?, reason = ?, expected = ?, observed = ?, action = ?, safe_url = ?,
 		    selected_candidate_id = ?, candidate_id = '', candidate_updated_at = NULL,
 		    candidate_head_sha = '', candidate_base_sha = '', candidate_generation = ?,
-		    proof_id = '', evaluations = ?, started_at = ?, retry_at = ?, updated_at = ?
+		    proof_id = '', evaluations = ?, started_at = ?, retry_at = ?, deadline = ?, updated_at = ?
 		WHERE task_id = ? AND version = ?
 	`), current.Version, current.State, current.Reason, current.Expected, current.Observed, current.Action, current.SafeURL,
 		current.SelectedCandidateID, current.CandidateGeneration, current.Evaluations, workflowCompletionTime(current.StartedAt),
-		workflowCompletionTime(current.RetryAt), current.UpdatedAt, request.TaskID, request.ExpectedVersion); err != nil {
+		workflowCompletionTime(current.RetryAt), workflowCompletionTime(current.Deadline), current.UpdatedAt,
+		request.TaskID, request.ExpectedVersion); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
@@ -348,6 +353,11 @@ func (r *Repository) SaveWorkflowCompletionEvaluation(
 		}
 	} else {
 		prepareNewWorkflowCompletionEvaluation(value, now)
+	}
+	if value.State == models.WorkflowCompletionStateChecking || value.State == models.WorkflowCompletionStateReady {
+		value.Deadline = now.Add(models.WorkflowCompletionLeaseDuration)
+	} else {
+		value.Deadline = time.Time{}
 	}
 	value.Version = expectedVersion + 1
 	value.UpdatedAt = now

@@ -44,59 +44,67 @@ Raw shell supervision and policy decisions.
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/mcp/server/server.go",
-    "apps/backend/internal/mcp/server/handlers.go",
-    "apps/backend/internal/mcp/handlers/handlers.go",
-    "apps/backend/internal/orchestrator/messagequeue/service.go",
-    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go",
-    "apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go",
-    "apps/backend/internal/orchestrator/queue_idle_drain.go",
-    "apps/backend/internal/orchestrator/restart_restore_queue.go",
-    "apps/backend/internal/orchestrator/workflow_wait.go",
-    "apps/backend/internal/task/models/workflow_wait.go",
-    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
-    "apps/backend/internal/github/poller.go",
-    "apps/backend/internal/orchestrator/workflow_wait_test.go",
-    "apps/backend/internal/mcp/server/core_registration.go",
-    "apps/backend/internal/task/repository/sqlite/base_schema.go",
-    "apps/backend/internal/sysprompt/sysprompt.go",
-    "apps/backend/internal/task/statussummary/model.go",
-    "apps/backend/internal/task/statussummary/projector.go",
-    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
-    "apps/backend/internal/orchestrator/event_handlers_agent.go",
-    "apps/backend/internal/mcp/server/workflow_wait.go",
-    "apps/backend/internal/mcp/server/workflow_wait_test.go",
-    "apps/backend/internal/mcp/server/tool_argument_validation.go",
-    "apps/backend/internal/mcp/handlers/task_change_request.go",
-    "apps/backend/internal/orchestrator/completion_verification.go",
-    "apps/backend/internal/github/rate_coordinator.go",
-    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
     "apps/backend/config/prompts/kandev-context.md",
     "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/backendapp/workflow_completion_public_surface_test.go",
+    "apps/backend/internal/events/types.go",
+    "apps/backend/internal/github/poller.go",
+    "apps/backend/internal/github/rate_coordinator.go",
     "apps/backend/internal/github/workflow_wait.go",
     "apps/backend/internal/github/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/mcp/handlers/task_change_request.go",
     "apps/backend/internal/mcp/handlers/task_pr_enrich.go",
     "apps/backend/internal/mcp/handlers/workflow_wait.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_verification.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_verification_test.go",
+    "apps/backend/internal/mcp/server/core_registration.go",
+    "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/server/tool_argument_validation.go",
+    "apps/backend/internal/mcp/server/workflow_wait.go",
+    "apps/backend/internal/mcp/server/workflow_wait_test.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_clarification.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
+    "apps/backend/internal/orchestrator/messagequeue/external_queue_receipt_test.go",
+    "apps/backend/internal/orchestrator/messagequeue/repository_sqlite.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/queue_idle_drain.go",
+    "apps/backend/internal/orchestrator/restart_restore_queue.go",
     "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/workflow_verification.go",
+    "apps/backend/internal/orchestrator/workflow_verification_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait.go",
+    "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_test.go",
     "apps/backend/internal/persistence/requiredstores/catalog.go",
     "apps/backend/internal/persistence/storeconformance/adapters.go",
     "apps/backend/internal/persistence/storeconformance/suite_test.go",
-    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
     "apps/backend/internal/persistence/storeconformance/testdata/upgrades/v0.93.0/manifest.json",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/sysprompt/sysprompt.go",
+    "apps/backend/internal/task/models/workflow_verification.go",
+    "apps/backend/internal/task/models/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/base_schema.go",
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/step_completion_entry.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
-    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
-    "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
-    "apps/backend/internal/mcp/handlers/workflow_wait_verification_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_projection_test.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_test.go",
+    "apps/backend/internal/task/service/completion_gates.go",
+    "apps/backend/internal/task/statussummary/model.go",
+    "apps/backend/internal/task/statussummary/projector.go",
     "apps/backend/internal/task/statussummary/workflow_completion_wait_test.go"
   ],
   "scenarios": [
@@ -127,8 +135,9 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait
 ```bash
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^TestWorkflowWait(Budget)?$')
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerificationIsExplicitlyUnsupported|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^(TestWorkflowWait(Budget)?|TestWorkflowVerificationWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-wait-verification')
 ```
 
 ## Files likely touched
@@ -288,6 +297,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order06-wait.log": "b5caefe113712dfb0d12eab76597b98ff1923f83268cb94f42ad94c173de5db0"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "wait-1",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "84ef477e61cf2ff248b5f000f0d56a9b2e261d82e8525b78f3b95a6c7c64c2e9",
+    "command": "PostgreSQL-enabled TestWorkflowWait/TestWorkflowWaitBudget/TestWorkflowVerificationWait race selectors, reviewer-reply/trusted-verification/projection boundary selectors, public wait verification tools and changed-package lint from Verification",
+    "observed": "TestWorkflowWait, TestWorkflowWaitBudget, TestWorkflowVerificationWait, reviewer-reply/trusted-verification/projection selectors and public verification discover/register/wake/restart/settled flows passed under race; registration reads charged budget without consuming the event slot and Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order06-wait.log": "3a055ee0ba2fcf9d98cd81ee3c7a72689fa2a38b3f04b812b97fee458e5642f0"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 6,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "781ef5b1e4860d136af2428a68ffa301731e6d935835719c22b3aa2e29408cc4",
+    "command": "PostgreSQL-enabled TestWorkflowWait/TestWorkflowWaitBudget/TestWorkflowVerificationWait race selectors, reviewer-reply/trusted-verification/projection boundary selectors, public wait verification tools and changed-package lint from Verification",
+    "observed": "After splitting wait payload helpers without behavior changes, the wait/budget/verification race selectors, handler/projection tests and public verification tool flows passed again; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order06-wait.log": "865255abd17474ac293c10cf4e374fb279513bc23af8812a7699d37d0ef31c6c"
+    }
   }
 ]
 ```

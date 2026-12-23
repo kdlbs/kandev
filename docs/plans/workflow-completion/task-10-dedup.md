@@ -214,6 +214,42 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order10-dedup.log": "335e114d9c0d666bfbcbd1fbd1e25b529d018095d4cf78cc3fc22ff3721b9e57"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 4,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "01eed663d1ff63e25726b432cad1edd3a22a4918c4e7d1c5bf019f6e171b826a",
+    "command": "PostgreSQL-enabled TestWorkflowDedup race selector and changed-package lint from Verification",
+    "observed": "TestWorkflowDedup passed under race including duplicate event dispatch, PostgreSQL restart/replay and bounded metric labels; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order10-dedup.log": "58ad37385e42d87fe1a1d7b1a07286ee4a02946f1e3fd87d2356a80c9056a03d"
+    }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "a93f8c25b018b38763887144c6e7ba44b78b7c7fbfff737af2e4d8a5a8888f07",
+    "command": "PostgreSQL-enabled TestWorkflowDedup race selector and changed-package lint from Verification",
+    "observed": "After helper refactors, TestWorkflowDedup passed under race with PostgreSQL restart/replay and bounded metric labels; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refactored the flagged complex helper functions without behavior changes and reran the affected verification selectors and lint against the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order10-dedup.log": "d3532949fd834f8c5b368847916f9afcd0a0cc544dbbc5efca0ea71f20cdaf4b"
+    }
   }
 ]
 ```

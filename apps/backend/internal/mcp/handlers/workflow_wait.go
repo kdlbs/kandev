@@ -22,6 +22,7 @@ const (
 	workflowWaitSourceTTL         = 24 * time.Hour
 	workflowWaitKindProcess       = "process"
 	workflowWaitKindReviewerReply = "reviewer_reply"
+	workflowWaitStatusUnsupported = "unsupported"
 )
 
 type workflowWaitStore interface {
@@ -36,6 +37,25 @@ type workflowWaitStore interface {
 	ListWorkflowWaitsForSession(context.Context, string, string, string) ([]*models.WorkflowWait, error)
 	ListWorkflowReviewCandidatesForSession(context.Context, string, string) ([]*models.WorkflowReviewCandidate, error)
 	ListOpenWorkflowReviewFindings(context.Context, string, string) ([]*models.WorkflowReviewFinding, error)
+}
+
+// workflowWaitRegistrationEvaluator separates the registration read from the
+// per-interval event refresh budget. Repositories without it retain the
+// coalesced event claim path.
+type workflowWaitRegistrationEvaluator interface {
+	ClaimWorkflowWaitRegistrationEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
+}
+
+func claimWorkflowWaitRegistrationEvaluation(
+	ctx context.Context,
+	store workflowWaitStore,
+	waitID string,
+	now time.Time,
+) (*models.WorkflowWait, bool, bool, error) {
+	if evaluator, ok := store.(workflowWaitRegistrationEvaluator); ok {
+		return evaluator.ClaimWorkflowWaitRegistrationEvaluation(ctx, waitID, now)
+	}
+	return store.ClaimWorkflowWaitEvaluation(ctx, waitID, now, true)
 }
 
 // WorkflowProcessObserver discovers and revalidates managed process handles
@@ -192,6 +212,8 @@ func (h *Handlers) reconcileRegisteredWorkflowWait(
 		return h.reconcileRegisteredProcessWait(ctx, taskID, wait.SessionID, wait, store)
 	case workflowWaitKindReviewerReply:
 		return wait
+	case models.WorkflowWaitKindVerification:
+		return h.reconcileRegisteredVerificationWait(ctx, taskID, wait, store)
 	default:
 		return h.reconcileRegisteredCIWorkflowWait(ctx, taskID, wait, store)
 	}
@@ -203,7 +225,7 @@ func (h *Handlers) reconcileRegisteredCIWorkflowWait(
 	wait *models.WorkflowWait,
 	store workflowWaitStore,
 ) *models.WorkflowWait {
-	claimed, ok, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), true)
+	claimed, ok, exhausted, err := claimWorkflowWaitRegistrationEvaluation(ctx, store, wait.WaitID, time.Now().UTC())
 	if err != nil {
 		if h.logger != nil {
 			h.logger.Warn("failed to claim workflow wait registration reconciliation",
@@ -257,7 +279,7 @@ func (h *Handlers) reconcileRegisteredProcessWait(
 	wait *models.WorkflowWait,
 	store workflowWaitStore,
 ) *models.WorkflowWait {
-	claimed, ok, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), true)
+	claimed, ok, exhausted, err := claimWorkflowWaitRegistrationEvaluation(ctx, store, wait.WaitID, time.Now().UTC())
 	if err != nil {
 		return wait
 	}
@@ -388,29 +410,58 @@ func workflowWaitRegistrationPayload(wait *models.WorkflowWait, inserted bool) m
 		"status": status, "wait_id": wait.WaitID, "deadline": wait.Deadline.UTC().Format(time.RFC3339),
 		"next_action": "end this turn without signaling workflow completion",
 	}
-	if wait.Kind == workflowWaitKindProcess && strings.HasPrefix(wait.ResultRef, workflowWaitKindProcess+":") {
-		switch strings.TrimPrefix(wait.ResultRef, workflowWaitKindProcess+":") {
-		case "lost":
-			payload["status"] = "lost"
-			payload["reason"] = "the process handle can no longer be observed on the exact execution instance"
-			payload["next_action"] = "inspect the process output manually or start a new tracked command"
-		case "unsupported":
-			payload["status"] = "unsupported"
-			payload["kind"] = workflowWaitKindProcess
-			payload["reason"] = "process observation is unavailable on this execution runtime"
-			payload["next_action"] = "inspect the process manually or update the execution runtime"
-		case "observation_budget_exhausted":
-			payload["reason"] = "the process observer exhausted its bounded read budget"
-			payload["next_action"] = "inspect the process output manually"
-		default:
-			payload["result"] = models.WorkflowProcessResultText(wait.ResultRef)
-			if wait.CandidateRef != "" {
-				payload["log_ref"] = workflowWaitKindProcess + ":" + wait.CandidateRef
-			}
-		}
-	}
+	applyVerificationWaitPayload(payload, wait)
+	applyProcessWaitPayload(payload, wait)
 	_ = inserted
 	return payload
+}
+
+func applyVerificationWaitPayload(payload map[string]any, wait *models.WorkflowWait) {
+	if wait.Kind != models.WorkflowWaitKindVerification || !strings.HasPrefix(wait.ResultRef, "verification:") {
+		return
+	}
+	switch strings.TrimPrefix(wait.ResultRef, "verification:") {
+	case workflowWaitStatusUnsupported:
+		payload["status"] = workflowWaitStatusUnsupported
+		payload["kind"] = models.WorkflowWaitKindVerification
+		payload["reason"] = "trusted verification observation is unavailable on this runtime"
+		payload["next_action"] = "verify the criterion manually or enable trusted verification observation"
+	case "observation_budget_exhausted":
+		payload["reason"] = "the verification observer exhausted its bounded read budget"
+		payload["next_action"] = "check the verification evidence manually"
+	case "source_changed":
+		payload["status"] = "stale"
+		payload["reason"] = "the verification source changed after discovery"
+		payload["next_action"] = "discover the current verification source"
+	default:
+		payload["status"] = "already_settled"
+		payload["result"] = "verified"
+	}
+}
+
+func applyProcessWaitPayload(payload map[string]any, wait *models.WorkflowWait) {
+	if wait.Kind != workflowWaitKindProcess || !strings.HasPrefix(wait.ResultRef, workflowWaitKindProcess+":") {
+		return
+	}
+	switch strings.TrimPrefix(wait.ResultRef, workflowWaitKindProcess+":") {
+	case "lost":
+		payload["status"] = "lost"
+		payload["reason"] = "the process handle can no longer be observed on the exact execution instance"
+		payload["next_action"] = "inspect the process output manually or start a new tracked command"
+	case workflowWaitStatusUnsupported:
+		payload["status"] = workflowWaitStatusUnsupported
+		payload["kind"] = workflowWaitKindProcess
+		payload["reason"] = "process observation is unavailable on this execution runtime"
+		payload["next_action"] = "inspect the process manually or update the execution runtime"
+	case "observation_budget_exhausted":
+		payload["reason"] = "the process observer exhausted its bounded read budget"
+		payload["next_action"] = "inspect the process output manually"
+	default:
+		payload["result"] = models.WorkflowProcessResultText(wait.ResultRef)
+		if wait.CandidateRef != "" {
+			payload["log_ref"] = workflowWaitKindProcess + ":" + wait.CandidateRef
+		}
+	}
 }
 
 func (h *Handlers) cancelWorkflowWait(
@@ -446,7 +497,7 @@ func workflowWaitCancellationDigest(waitID string) string {
 
 func workflowWaitUnsupported(kind string) map[string]any {
 	return map[string]any{
-		"status": "unsupported", "kind": kind,
+		"status": workflowWaitStatusUnsupported, "kind": kind,
 		"reason":      "this source kind has no enabled authenticated observer",
 		"next_action": "use an enabled source kind or inspect the source manually",
 	}
