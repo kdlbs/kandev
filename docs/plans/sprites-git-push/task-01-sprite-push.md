@@ -82,6 +82,10 @@ branches, other executors and UI changes.
     "apps/web/components/settings/profile-edit/serialize-executor-config.test.ts",
     "apps/web/components/settings/profile-edit/serialize-executor-config.ts",
     "apps/web/components/settings/profile-edit/sprite-host-login.tsx",
+    "apps/web/e2e/tests/chat/mobile-agent-goal.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-quick-chat-cancel-palette.spec.ts",
+    "apps/web/e2e/tests/gitlab/mobile-mr-draft-merge.spec.ts",
+    "apps/web/e2e/tests/session/durable-reattachment.spec.ts",
     "apps/web/e2e/tests/settings/mobile-sprite-login.spec.ts",
     "apps/web/e2e/tests/settings/sprite-login-flow.ts",
     "apps/web/e2e/tests/settings/sprite-login.spec.ts",
@@ -167,6 +171,14 @@ temporary overlay that delayed the helper exit by 1.5 seconds.
 ```bash
 (cd apps/backend && go test -p 1 -race -trimpath -tags fts5 ./internal/agentctl/server/process -run 'TestWaitForExitParksTheExitErrorEventOnAFullChannel|TestSend.*Parks.*FullChannel' -count=10 -v)
 ```
+
+### Browser CI regression
+
+The failing shards exposed test synchronization gaps in the mobile goal and
+cancellation journeys and an assertion about a collapsed completed turn
+after reconnect. The mobile GitLab toast assertion also matched its
+accessibility announcement. The fixes apply to the tests. All seven cases
+across the four affected files passed with retries disabled.
 
 ## Files likely touched
 
@@ -525,6 +537,81 @@ and [launch design](../../specs/executors/system-design/repository-branch-resolu
     },
     "verdict": "pass",
     "resolution": "Added the backend CI regression to the verification inputs. Production code is unchanged. The isolated delayed-exit probe reproduced the former failure and passed with the fix. Ten repetitions of the related tests passed under the race detector."
+  },
+  {
+    "id": "fresh",
+    "attempt": 6,
+    "revision": "0ed79721e2d4364904c50b7c023a7e2091b32d88+dirty",
+    "digest": "e7ae5aa9be14c7ad81b65920942e3fa5af4bad94892a1d2302f308dd7e4b0994",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the previous Sprite verification and reran the four browser specs touched by CI remediation. Seven cases passed with retries disabled."
+  },
+  {
+    "id": "resume",
+    "attempt": 6,
+    "revision": "0ed79721e2d4364904c50b7c023a7e2091b32d88+dirty",
+    "digest": "e7ae5aa9be14c7ad81b65920942e3fa5af4bad94892a1d2302f308dd7e4b0994",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the previous Sprite verification and reran the four browser specs touched by CI remediation. Seven cases passed with retries disabled."
+  },
+  {
+    "id": "auth",
+    "attempt": 6,
+    "revision": "0ed79721e2d4364904c50b7c023a7e2091b32d88+dirty",
+    "digest": "e7ae5aa9be14c7ad81b65920942e3fa5af4bad94892a1d2302f308dd7e4b0994",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the previous Sprite verification and reran the four browser specs touched by CI remediation. Seven cases passed with retries disabled."
   }
 ]
 ```
