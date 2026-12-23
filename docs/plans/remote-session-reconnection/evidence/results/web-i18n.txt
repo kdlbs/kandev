@@ -1,0 +1,33 @@
+
+> @kandev/web@0.1.0 i18n:check /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
+> node scripts/check-i18n-keys.mjs && node scripts/check-trans-indices.mjs && node scripts/check-inline-plurals.mjs && node scripts/check-module-scope-t.mjs && node scripts/check-no-em-dash-ui.mjs && node scripts/check-nonjsx-copy.mjs
+
+
+⚠ 932 catalog entr(ies) not referenced in source:
+  account:apiTokens
+  account:apiTokensBlurb
+  account:selectWorkspace
+  account:workspace
+  agents:cliVersionLabel
+  agents:cliVersionUnknown
+  agents:detectedAt
+  agents:dynamicCandidatePickerDescription
+  agents:dynamicPolicyOutcomeHelp
+  agents:dynamicPolicyRetryHelp
+  agents:dynamicPolicyWaitHelp
+  agents:dynamicRouteAction
+  agents:dynamicRouteActionInfo
+  agents:dynamicRouteRetryDescription
+  agents:dynamicRouteStopDescription
+  agents:dynamicRouteTryNextDescription
+  agents:mcpStrategyOption
+  agents:runtimeAvailableBody
+  agents:runtimeAvailableTitle
+  agents:runtimeFailedTitle
+  … and 912 more
+✓ i18n keys OK — 11847 key(s) referenced, 16128 en entr(ies), 932 orphan(s), pseudo in sync. fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete.
+✓ <Trans> indices OK — 112 element(s) checked.
+✓ no inline English plurals — count-bearing messages use _one/_other.
+✓ no module-scope t() — all copy resolves at render.
+✓ no em dashes in public copy or locale values.
+✓ no non-JSX copy — 5205 guarded file(s) checked.

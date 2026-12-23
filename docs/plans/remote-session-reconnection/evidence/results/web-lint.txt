@@ -1,0 +1,4 @@
+
+> @kandev/web@0.1.0 lint /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
+> oxlint -c oxlint.config.mjs --deny-warnings .
+

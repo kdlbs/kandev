@@ -1,0 +1,3 @@
+ok  	github.com/kandev/kandev/internal/orchestrator	0.409s
+ok  	github.com/kandev/kandev/internal/task/service	0.040s [no tests to run]
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	2.662s

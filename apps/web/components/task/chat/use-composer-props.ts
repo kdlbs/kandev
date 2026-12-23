@@ -7,6 +7,8 @@ import type {
 import type { ChatPanelState } from "./use-chat-panel-state";
 import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import { summarizeRecoveryView } from "./remote-continuity-view";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { useComposerPromptSuggestion } from "./use-composer-prompt-suggestion";
 
@@ -92,6 +94,7 @@ type ComposerDerivedState = {
   taskId: ChatPanelState["taskId"];
   planModeEnabled: boolean;
   needsRecovery: boolean;
+  recoveryDraftEditable: boolean;
   recoveryPresentation: DeliveryRecoveryPresentation;
   canQueueWhileStarting: boolean;
   hasPendingContextComments: boolean;
@@ -152,6 +155,7 @@ function composerLifecycleProps(
     sessionErrorMessage: panelState.session?.error_message,
     ...derived.recoveryPresentation,
     needsRecovery: derived.needsRecovery,
+    recoveryDraftEditable: derived.recoveryDraftEditable,
     executorUnavailable: args.executor.unavailable,
     executorUnavailableReason: args.executor.reason,
   };
@@ -180,9 +184,21 @@ function composerPromptBlocked(
   return args.isMoving || requiresRecovery || recoveryPresentation.uncertainDelivery;
 }
 
-function composerNeedsRecovery(panelState: ChatPanelState, requiresRecovery: boolean): boolean {
+function recoveryComposerPresentation(panelState: ChatPanelState) {
+  const session = panelState.session;
+  if (!session) return { sendBlocked: false, canEditDraft: false };
+  const summary = summaryForSession(session);
+  const view = summarizeRecoveryView(session, summary, true);
+  return { sendBlocked: view.sendBlocked, canEditDraft: view.canEditDraft };
+}
+
+function composerNeedsRecovery(
+  panelState: ChatPanelState,
+  requiresRecovery: boolean,
+  recovery: { sendBlocked: boolean },
+): boolean {
   const sendBlocked = panelState.session?.recovery_summary?.send_blocked === true;
-  return panelState.needsRecovery || requiresRecovery || sendBlocked;
+  return panelState.needsRecovery || requiresRecovery || sendBlocked || recovery.sendBlocked;
 }
 
 /**
@@ -205,6 +221,7 @@ export function useComposerProps(args: ComposerPropsArgs) {
     legacyUncertainDelivery,
     hasDeliveryRecoveryBlock,
   );
+  const recovery = recoveryComposerPresentation(panelState);
   const promptSuggestion = useComposerPromptSuggestion(
     panelState,
     composerPromptBlocked(args, requiresRecovery, recoveryPresentation),
@@ -213,7 +230,8 @@ export function useComposerProps(args: ComposerPropsArgs) {
     resolvedSessionId: panelState.resolvedSessionId,
     taskId: panelState.taskId,
     planModeEnabled: panelState.planModeEnabled,
-    needsRecovery: composerNeedsRecovery(panelState, requiresRecovery),
+    needsRecovery: composerNeedsRecovery(panelState, requiresRecovery, recovery),
+    recoveryDraftEditable: recovery.canEditDraft,
     recoveryPresentation,
     canQueueWhileStarting: panelState.inputMode === "queue" && panelState.isQueueReady,
     hasPendingContextComments: hasContextComments(panelState),

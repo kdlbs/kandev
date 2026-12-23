@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -219,6 +221,71 @@ func cloneSpriteRecoveryMetadata(metadata map[string]interface{}) map[string]int
 		clone[key] = value
 	}
 	return clone
+}
+
+// ProbeForegroundRecovery classifies one retained Sprite for an authorized
+// foreground activation or explicit recheck. Only a confirmed cold Sprite
+// receives a wake command, and the command is the existing bounded transport
+// with a harmless no-op; it never prepares the workspace or starts an agent.
+func (r *SpritesExecutor) ProbeForegroundRecovery(
+	ctx context.Context,
+	record *models.ExecutorRunning,
+) (foregroundRecoveryProbe, error) {
+	_, spriteName, ok := spritesRecoveryIdentity(record)
+	if !ok || strings.TrimSpace(getMetadataString(record.Metadata, MetadataKeySpriteBackend)) == "" {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch}, nil
+	}
+	stored := &ExecutorInstance{InstanceID: record.AgentExecutionID, Metadata: record.Metadata}
+	token := r.resolveTokenFromMetadata(ctx, stored)
+	if token == "" {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderAuth}, nil
+	}
+	client := r.recoveryClient(token)
+	sprite, err := client.GetSprite(ctx, spriteName)
+	if err != nil {
+		return spritesForegroundProbeFailure(ctx, err), nil
+	}
+	if sprite == nil {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderUnavailable}, nil
+	}
+	backend, err := r.readSpriteBackend(ctx, token, spriteName)
+	if err != nil {
+		return spritesForegroundProbeFailure(ctx, err), nil
+	}
+	if err := resolveSpriteBackendBinding(
+		backend, getMetadataString(record.Metadata, MetadataKeySpriteBackend), true,
+	); err != nil {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch}, nil
+	}
+	switch spritesutil.NormalizeSpriteStatus(sprite.Status) {
+	case spriteStateRunning, "warm":
+		return foregroundRecoveryProbe{State: foregroundRecoveryActive}, nil
+	case "cold":
+		wake := func(wakeCtx context.Context) error {
+			_, wakeErr := r.runSpriteCommandOutput(wakeCtx, token, sprite, backend, "true")
+			return wakeErr
+		}
+		return foregroundRecoveryProbe{State: foregroundRecoveryCold, Wake: wake}, nil
+	default:
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderUnavailable}, nil
+	}
+}
+
+func spritesForegroundProbeFailure(ctx context.Context, err error) foregroundRecoveryProbe {
+	if isSpritesNotFound(err) {
+		return foregroundRecoveryProbe{State: foregroundRecoveryMissing, Reason: RemoteRecoveryReasonProviderMissing}
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderTimeout}
+	}
+	var apiErr *spritesapi.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderAuth}
+		}
+	}
+	return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonControllerUnavailable}
 }
 
 func (r *SpritesExecutor) Close() error {

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { RecoverySummary } from "@/lib/types/http";
 import { StateProvider } from "@/components/state-provider";
 import type { ChatPanelState } from "./use-chat-panel-state";
 import { ComposerStatusNotices } from "./composer-status-notices";
@@ -24,10 +25,10 @@ vi.mock("./session-delivery-storage-notice", () => ({
 
 const SESSION_ID = "session-1";
 
-function renderNotice() {
+function renderNotice(sessionOverride?: Record<string, unknown>) {
   const panelState = {
     resolvedSessionId: SESSION_ID,
-    session: { id: SESSION_ID, task_id: "task-1" },
+    session: { id: SESSION_ID, task_id: "task-1", ...sessionOverride },
     planCommentMigration: {},
   } as unknown as ChatPanelState;
   render(
@@ -76,5 +77,30 @@ describe("ComposerStatusNotices environment freshness", () => {
     expect(screen.queryByText("PRIVATE_KEY")).toBeNull();
     fireEvent.click(screen.getByTestId("env-chat-warning-open"));
     expect(dockview.addEnvironmentPanel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ComposerStatusNotices active recovery", () => {
+  it("renders one composer recovery notice for the selected session", () => {
+    const summary: RecoverySummary = {
+      task_id: "task-1",
+      session_id: SESSION_ID,
+      generation: 1,
+      revision: 1,
+      workspace_lifetime: "resource",
+      output_recovery: "journaled",
+      offline_cancellation: "supported",
+      connection: "reconnecting",
+      history_integrity: "unverified",
+      turn_disposition: "unknown",
+      safe_action: "none",
+      stage: "waking",
+      recheck_allowed: true,
+    };
+    renderNotice({ state: "WAITING_FOR_INPUT", recovery_summary: summary });
+    expect(screen.getAllByTestId("remote-continuity-summary")).toHaveLength(1);
+    expect(screen.getByTestId("remote-continuity-summary").getAttribute("data-send-blocked")).toBe(
+      "true",
+    );
   });
 });

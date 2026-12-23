@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- continuity cases share one recovery-summary fixture. */
 import type { ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
 import { summarizeRecoveryView } from "./remote-continuity-view";
@@ -27,6 +27,8 @@ const SPRITE_UPLOAD_FAILURE_MESSAGE = "The agent controller could not be uploade
 const SPRITE_DIGEST_FAILURE_DETAIL = "The agent controller checksum did not match after upload.";
 const SPRITE_START_FAILURE_MESSAGE = "The agent could not start.";
 const REMOTE_CONTINUITY_SUMMARY_TEST_ID = "remote-continuity-summary";
+const CHECK_AGAIN_TEST_ID = "remote-continuity-check-again";
+const PROGRESS_ATTR = "data-progress";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
@@ -82,6 +84,18 @@ vi.mock("react-i18next", () => ({
         "task:recoveryDetails": "Details",
         "task:recoveryHistoryIncompleteAdvice":
           "Some messages are missing. Check recent changes before continuing.",
+        "task:recoveryStageChecking": "Checking saved messages",
+        "task:recoveryStageWaking": "Waking Sprite",
+        "task:recoverySlowChecking": "Still checking saved messages",
+        "task:recoveryStalledChecking": "Still checking saved messages after 60 seconds.",
+        "task:recoveryCheckAgain": "Check again",
+        "task:recoveryCheckingAgain": "Checking again...",
+        "task:recoveryNextStepCheckAgain": "Select Check again to retry.",
+        "task:recoveryNextStepOwner": "Ask the workspace owner to restore access.",
+        "task:recoveryNextStepWait": "Wait for the current check to finish.",
+        "task:recoveryReasonOwnerMismatch": "The saved session belongs to a different owner.",
+        "task:recoveryStoppedAdvice": "Agent stopped.",
+        "task:sessionFallbackLabel": "Session",
         "common:cancel": "Cancel",
       })[key] ?? key,
   }),
@@ -91,6 +105,8 @@ import { RemoteContinuitySummary } from "./remote-continuity-summary";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  window.sessionStorage.clear();
   mocks.handleRecover.mockReset();
   mocks.handleRetry.mockReset();
   mocks.recoveryError = null;
@@ -663,6 +679,163 @@ describe("remote continuity Start fresh dispatch after Resume rejection", () => 
 
     expect(mocks.handleRecover).toHaveBeenCalledExactlyOnceWith("fresh_start");
     expect(mocks.handleRetry).not.toHaveBeenCalled();
+  });
+});
+
+const START = new Date("2026-12-23T10:00:00Z").getTime();
+const activeSummary = (overrides: Partial<RecoverySummary> = {}): RecoverySummary => ({
+  task_id: TASK_ID,
+  session_id: SESSION_ID,
+  generation: 1,
+  revision: 1,
+  workspace_lifetime: "resource",
+  output_recovery: "journaled",
+  offline_cancellation: "supported",
+  connection: "reconnecting",
+  history_integrity: "unverified",
+  turn_disposition: "unknown",
+  safe_action: "none",
+  stage: "checking",
+  recheck_allowed: true,
+  ...overrides,
+});
+const activeSession = (
+  summary: RecoverySummary,
+  state: TaskSession["state"] = "WAITING_FOR_INPUT",
+) =>
+  ({
+    ...remoteSession("none"),
+    state,
+    execution_runtime: "sprites",
+    recovery_summary: summary,
+  }) as TaskSession;
+
+describe("remote continuity progress timing", () => {
+  it("explains slow checks at 15 seconds and offers one safe recheck at 60 seconds", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const session = activeSession(activeSummary());
+    const rendered = render(<RemoteContinuitySummary session={session} />);
+    const summary = screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID);
+    expect(summary.getAttribute(PROGRESS_ATTR)).toBe("progress");
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Checking saved messages",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    rendered.rerender(
+      <RemoteContinuitySummary session={activeSession(activeSummary({ revision: 2 }))} />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(summary.getAttribute(PROGRESS_ATTR)).toBe("slow");
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Still checking saved messages",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(45_000);
+    });
+    expect(summary.getAttribute(PROGRESS_ATTR)).toBe("blocked");
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Still checking saved messages after 60 seconds.",
+    );
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Select Check again to retry.",
+    );
+    expect(within(summary).getAllByRole("status")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId(CHECK_AGAIN_TEST_ID));
+    expect(mocks.handleRecover).toHaveBeenCalledExactlyOnceWith("retry_connection");
+  });
+});
+
+describe("remote continuity definitive blockers", () => {
+  it("shows a definitive blocker immediately and only offers a safe repeatable check", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const blocked = render(
+      <RemoteContinuitySummary
+        session={activeSession(
+          activeSummary({
+            stage: "verifying",
+            reason: "owner_mismatch",
+            recheck_allowed: false,
+            last_progress_at: new Date(START).toISOString(),
+          }),
+        )}
+      />,
+    );
+    const summary = screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID);
+    expect(summary.getAttribute(PROGRESS_ATTR)).toBe("blocked");
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "The saved session belongs to a different owner.",
+    );
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Ask the workspace owner to restore access.",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+    blocked.unmount();
+
+    render(
+      <RemoteContinuitySummary
+        session={activeSession(
+          activeSummary({
+            stage: "waking",
+            last_progress_at: new Date(START).toISOString(),
+            recheck_allowed: true,
+          }),
+        )}
+      />,
+    );
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Waking Sprite",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+  });
+});
+
+describe("remote continuity recovery eligibility", () => {
+  it("does not offer Check again on an old-server summary or Resume on an active recovery", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const session = activeSession({
+      task_id: TASK_ID,
+      session_id: SESSION_ID,
+      generation: 1,
+      revision: 1,
+      workspace_lifetime: "resource",
+      output_recovery: "journaled",
+      offline_cancellation: "supported",
+      connection: "reconnecting",
+      history_integrity: "verified",
+      turn_disposition: "unknown",
+      safe_action: "resume",
+    });
+    render(<RemoteContinuitySummary session={session} />);
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "task:recoveryReconnectingAdvice",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+      "Wait for the current check to finish.",
+    );
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
+  });
+
+  it("offers Resume only for an eligible stopped recovery", () => {
+    render(<RemoteContinuitySummary session={remoteSession("resume")} />);
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(CHECK_AGAIN_TEST_ID)).toBeNull();
   });
 });
 

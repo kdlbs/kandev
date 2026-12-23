@@ -1,0 +1,53 @@
+=== RUN   TestRemotePendingReclaim
+=== RUN   TestRemotePendingReclaim/pending_exact_owner_skips_probe_and_cleanup
+=== RUN   TestRemotePendingReclaim/pending_appears_before_conditional_cleanup_write
+=== RUN   TestRemotePendingReclaim/pending_appears_after_cleanup_prevents_row_repair_and_settlement
+=== RUN   TestRemotePendingReclaim/cleared_owner_reclaims_normally
+--- PASS: TestRemotePendingReclaim (0.40s)
+    --- PASS: TestRemotePendingReclaim/pending_exact_owner_skips_probe_and_cleanup (0.30s)
+    --- PASS: TestRemotePendingReclaim/pending_appears_before_conditional_cleanup_write (0.03s)
+    --- PASS: TestRemotePendingReclaim/pending_appears_after_cleanup_prevents_row_repair_and_settlement (0.03s)
+    --- PASS: TestRemotePendingReclaim/cleared_owner_reclaims_normally (0.04s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	0.456s
+testing: warning: no tests to run
+PASS
+ok  	github.com/kandev/kandev/internal/task/service	0.055s [no tests to run]
+=== RUN   TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures
+--- PASS: TestRemoteRecoveryPreservesGuardAndStopOwnershipPastRepeatedFailures (0.25s)
+=== RUN   TestRemoteSettledReattach
+=== RUN   TestRemoteSettledReattach/live_settled_owner_reattaches_across_two_restarts_without_new_dispatch
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/valid_historical_omission
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/pending_phase_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_revision_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_terminal_submission_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/null_payload_retirement_timestamp_is_not_used_as_proof
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_cursor_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/incomplete_projected_coverage_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_turn_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_recovery_block_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_uncertain_submission_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_harness_generation_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_session_owner_remains_guarded
+=== RUN   TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_task_owner_remains_guarded
+--- PASS: TestRemoteSettledReattach (3.07s)
+    --- PASS: TestRemoteSettledReattach/live_settled_owner_reattaches_across_two_restarts_without_new_dispatch (0.24s)
+    --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded (2.83s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/valid_historical_omission (0.23s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/pending_phase_remains_guarded (0.22s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_revision_remains_guarded (0.22s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_terminal_submission_remains_guarded (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/null_payload_retirement_timestamp_is_not_used_as_proof (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/missing_cursor_remains_guarded (0.23s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/incomplete_projected_coverage_remains_guarded (0.22s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_turn_remains_guarded (0.24s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/open_recovery_block_remains_guarded (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_uncertain_submission_remains_guarded (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/newer_harness_generation_remains_guarded (0.21s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_session_owner_remains_guarded (0.19s)
+        --- PASS: TestRemoteSettledReattach/variant_is_accepted_or_stays_guarded/changed_task_owner_remains_guarded (0.24s)
+=== RUN   TestExplicitStopBetweenRemoteDialAndTrackFencesCandidate
+--- PASS: TestExplicitStopBetweenRemoteDialAndTrackFencesCandidate (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	3.386s

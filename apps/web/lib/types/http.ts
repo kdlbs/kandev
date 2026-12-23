@@ -765,6 +765,18 @@ export type RecoveryTurnDisposition =
   | "stopped"
   | "unknown";
 export type RecoverySafeAction = "none" | "resume" | "start_fresh" | "storage";
+export type RecoveryStage = "checking" | "waking" | "attaching" | "verifying" | "replaying";
+export type RecoveryReason =
+  | "provider_asleep"
+  | "provider_missing"
+  | "controller_unavailable"
+  | "provider_timeout"
+  | "provider_auth"
+  | "owner_mismatch"
+  | "missing_submission"
+  | "replay_gap"
+  | "provider_unavailable"
+  | "recovery_blocked";
 
 /** Preflight expectations derived from an authorized executor profile. */
 export type RecoveryEstimate = {
@@ -792,6 +804,11 @@ export type RecoverySummary = {
   safe_action: RecoverySafeAction;
   workspace_lost?: boolean;
   send_blocked?: boolean;
+  /** Optional foreground recovery progress. Older servers omit these fields. */
+  stage?: RecoveryStage;
+  reason?: RecoveryReason;
+  last_progress_at?: string;
+  recheck_allowed?: boolean;
 };
 
 /** Runtime-only advisory storage state owned by the lifecycle observation. */

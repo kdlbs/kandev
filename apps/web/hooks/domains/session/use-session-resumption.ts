@@ -19,6 +19,7 @@ import {
   isTaskArchivedConflict,
   markSessionStarting,
   resumeViaLaunch,
+  refreshStatusAfterGuardRefusal,
   resumeWithSilentFallback,
   TASK_ARCHIVED_KIND,
 } from "./use-session-resumption-operations";
@@ -41,6 +42,7 @@ import {
   recoveryInspectionBusyMessage,
   resolveRequestErrorMessage,
   resumeSession as requestSessionResume,
+  sessionRecoveryGuardDetails,
 } from "@/lib/services/session-recovery-service";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
@@ -1140,6 +1142,34 @@ type ManualResumeParams = {
   noticeKind: SessionRecoveryNoticeKind | null;
 };
 
+async function handleRetryableManualGuardRefusal(input: {
+  error: unknown;
+  taskId: string;
+  sessionId: string;
+  session: SessionLike;
+  setters: ResumeStateSetter;
+  startingProjection: ReturnType<typeof markSessionStarting>;
+  canContinue: () => boolean;
+}): Promise<boolean> {
+  const guard = sessionRecoveryGuardDetails(input.error);
+  if (guard?.kind !== "session_recovery_in_progress" || !guard.retryable) return false;
+  if (!input.canContinue()) return false;
+  input.setters.setResumptionState("idle");
+  input.setters.setError(null);
+  input.setters.setNotice?.(null);
+  input.setters.setNoticeKind?.(null);
+  input.setters.setRecoveryFailure?.(null);
+  input.startingProjection?.rollback();
+  await refreshStatusAfterGuardRefusal(
+    input.taskId,
+    input.sessionId,
+    input.session,
+    input.setters,
+    input.canContinue,
+  );
+  return true;
+}
+
 function useManualResumeSession({
   taskId,
   sessionId,
@@ -1180,6 +1210,16 @@ function useManualResumeSession({
       if (!resumed) startingProjection?.rollback();
       return resumed;
     } catch (error) {
+      const guardHandled = await handleRetryableManualGuardRefusal({
+        error,
+        taskId,
+        sessionId,
+        session,
+        setters: guardedSetters,
+        startingProjection,
+        canContinue,
+      });
+      if (guardHandled) return false;
       const handled = handleManualResumeError(error, guardedSetters, canContinue);
       if (!handled) startingProjection?.rollback();
       return handled;

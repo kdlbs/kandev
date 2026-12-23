@@ -51,24 +51,29 @@ describe("resumeWithSilentFallback recovery guard refusals", () => {
     expect(calls.errors.at(-1)).toBeTruthy();
   });
 
-  it("skips the restore_workspace fallback and shows the retryable guard message", async () => {
-    mockRequest.mockRejectedValueOnce(
-      new WebSocketRequestError("blocked", "CONFLICT", {
-        kind: "session_recovery_in_progress",
-        retryable: true,
-        session_id: SESSION_ID,
-      }),
-    );
+  it("requests fresh status without setting a terminal launch error for a retryable guard refusal", async () => {
+    mockRequest
+      .mockRejectedValueOnce(
+        new WebSocketRequestError("blocked", "CONFLICT", {
+          kind: "session_recovery_in_progress",
+          retryable: true,
+          session_id: SESSION_ID,
+        }),
+      )
+      .mockResolvedValueOnce({ state: "WAITING_FOR_INPUT", is_agent_running: false });
     const { setters, calls } = createSetters();
 
     const ok = await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters);
 
     expect(ok).toBe(false);
-    expect(mockRequest).toHaveBeenCalledTimes(1);
-    expect(calls.resumptionStates.at(-1)).toBe("error");
-    expect(calls.errors.at(-1)).toBe(
-      "Kandev is checking the agent after a restart. Wait for this check to finish before resuming.",
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      "task.session.status",
+      { task_id: TASK_ID, session_id: SESSION_ID },
+      expect.any(Number),
     );
+    expect(calls.resumptionStates.at(-1)).toBe("idle");
+    expect(calls.errors.at(-1)).toBeNull();
   });
 
   it("shows the non-retryable guard message when resume is refused by an unstoppable prior agent", async () => {

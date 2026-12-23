@@ -132,12 +132,19 @@ func (m *Manager) SessionRecoveryGuardReason(sessionID string) string {
 // recordRemoteRecoveryFailure records a failed attempt for the exact pending
 // entry. A plugin entry keeps its latest failed stage; every counted stage moves
 // the entry toward remoteRecoveryMaxFailures.
-func (m *Manager) recordRemoteRecoveryFailure(entry *remoteRecoveryRetry, stage string, _ error) {
+func (m *Manager) recordRemoteRecoveryFailure(entry *remoteRecoveryRetry, stage string, err error) {
 	if entry == nil || entry.record == nil || stage == "" {
 		return
 	}
 	if entry.record.Runtime == agentruntime.RuntimePluginRemote {
 		m.recordRemoteRecoveryStage(entry, stage)
+	}
+	reason := classifyRemoteRecoveryReason(err, stage)
+	if stage == remoteRecoveryStagePendingStop {
+		reason = ""
+	}
+	if reason != "" || remoteRecoveryProgressStage(stage) != "" {
+		m.recordRemoteRecoveryProgress(entry, remoteRecoveryProgressStage(stage), reason)
 	}
 	if remoteRecoveryStageCounts(stage) {
 		m.noteRemoteRecoveryFailure(entry)
@@ -225,6 +232,7 @@ func (m *Manager) removeRemoteRecovery(entry *remoteRecoveryRetry, releaseGuard 
 		m.recoveryGuard.Release(entry.record.SessionID)
 	}
 	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 }
 
 // noteRemoteRecoveryFailure counts a failed attach/proof attempt for an entry
@@ -309,6 +317,7 @@ func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecov
 		m.finishRemoteRecoveryAttempt(entry)
 		return
 	}
+	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking)
 	if !m.beginRemoteRecovery(entry) {
 		return
 	}
@@ -473,6 +482,7 @@ func (m *Manager) prepareRemoteRecoveryAttempt(
 		m.logger.Debug("remote recovery remains ineligible", zap.String("session_id", entry.record.SessionID), zap.Error(err))
 		return nil, nil, false, false
 	}
+	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageAttaching)
 	if remoteRecoveryOwnerUnsupported(entry.record) {
 		m.recordRemoteRecoveryFailure(entry, remoteRecoveryStageOwnerCheck, nil)
 		return nil, nil, false, false
@@ -757,6 +767,10 @@ func (m *Manager) trackRecoveredRemoteExecution(
 			return fmt.Errorf("connect recovered remote updates stream: %w", err)
 		}
 	}
+	if err := m.validatePinnedRemoteRecoveryDelivery(ctx, entry); err != nil {
+		m.removeFencedTrackedRemoteExecution(entry, execution)
+		return err
+	}
 	m.finishTrackedRemoteExecution(ctx, entry, execution, availability == nil)
 	execution.remoteInstanceLifecycleMu.Unlock()
 	locked = false
@@ -795,6 +809,18 @@ func (m *Manager) validateCurrentRemoteRecoveryOwner(ctx context.Context, entry 
 		return fmt.Errorf("re-read remote owner before tracking: %w", err)
 	}
 	if !sameRemoteRecoveryOwner(entry.snapshot, current, entry.record) {
+		m.removeRemoteRecovery(entry, true)
+		return errRemoteRecoveryFenced
+	}
+	return validateRemoteRecoverySnapshot(current, entry.record)
+}
+
+func (m *Manager) validatePinnedRemoteRecoveryDelivery(ctx context.Context, entry *remoteRecoveryRetry) error {
+	current, err := m.remoteRecoverySnapshot(ctx, entry.record.SessionID)
+	if err != nil {
+		return fmt.Errorf("re-read remote owner before publishing attachment: %w", err)
+	}
+	if !sameRemoteRecoveryPinnedOwnership(entry.snapshot, current, entry.record) {
 		m.removeRemoteRecovery(entry, true)
 		return errRemoteRecoveryFenced
 	}
@@ -842,6 +868,7 @@ func (m *Manager) replayRecoveredRemoteExecution(
 	entry *remoteRecoveryRetry,
 	execution *AgentExecution,
 ) (*AgentEventPayload, error) {
+	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageReplaying)
 	if execution.DeliveryMode != DurableDeliveryV1 {
 		m.publishRecoveredExecutionRunning(ctx, execution)
 		return nil, nil
@@ -871,6 +898,39 @@ func (m *Manager) removeFailedRemoteReplay(entry *remoteRecoveryRetry, execution
 		m.remoteRecoveryMu.Unlock()
 		return
 	}
+	tracked, exists := m.executionStore.Get(execution.ID)
+	if !exists || tracked != execution {
+		m.remoteRecoveryMu.Unlock()
+		return
+	}
+	trackedSession, exists := m.executionStore.GetBySessionID(entry.record.SessionID)
+	if !exists || trackedSession != execution {
+		m.remoteRecoveryMu.Unlock()
+		return
+	}
+	if m.streamManager != nil {
+		m.streamManager.cancelDeliveryReconciliation(execution.ID)
+	}
+	m.releaseStartupModelNotices(execution)
+	m.executionStore.Remove(execution.ID)
+	m.remoteRecoveryMu.Unlock()
+	m.releaseActivity(executionActivityKey(execution.ID))
+	m.closeStreamCoalescer(execution)
+	m.setRuntimeInterest(execution.SessionID, false)
+}
+
+// removeFencedTrackedRemoteExecution discards an execution registered by a
+// stale recovery attempt even after its pending entry was already removed by
+// a mismatched owner re-read. A successor execution is never removed.
+func (m *Manager) removeFencedTrackedRemoteExecution(entry *remoteRecoveryRetry, execution *AgentExecution) {
+	if entry == nil || entry.record == nil || execution == nil {
+		return
+	}
+	if execution.ID != entry.record.AgentExecutionID || execution.SessionID != entry.record.SessionID ||
+		execution.TaskID != entry.record.TaskID {
+		return
+	}
+	m.remoteRecoveryMu.Lock()
 	tracked, exists := m.executionStore.Get(execution.ID)
 	if !exists || tracked != execution {
 		m.remoteRecoveryMu.Unlock()
@@ -922,26 +982,6 @@ func exactRecoveredRemoteInstance(instances []*ExecutorInstance, record *models.
 		}
 	}
 	return nil
-}
-
-func validateRemoteRecoveryDeliveryEvidence(snapshot *RemoteRecoverySnapshot, instance *ExecutorInstance) error {
-	if snapshot == nil || !snapshot.RecoverySourcePresent {
-		return nil
-	}
-	status := instance.DeliveryStatus
-	if status == nil || !status.Durable || status.StreamID != snapshot.RecoveryStreamID ||
-		status.IncarnationID != snapshot.RecoveryIncarnationID ||
-		status.HarnessGeneration != uint64(snapshot.RecoveryHarnessGeneration) {
-		return errors.New("authenticated remote delivery evidence does not match the pinned interrupted submission")
-	}
-	for _, submission := range status.Submissions {
-		if submission.ID == snapshot.RecoverySubmissionID && submission.SessionID == snapshot.SessionID &&
-			submission.IncarnationID == snapshot.RecoveryIncarnationID &&
-			submission.HarnessGeneration == uint64(snapshot.RecoveryHarnessGeneration) {
-			return nil
-		}
-	}
-	return errors.New("authenticated remote delivery descriptor omits the pinned interrupted submission")
 }
 
 func (m *Manager) discardRemoteRecoveryInstances(instances []*ExecutorInstance) {
@@ -1021,12 +1061,14 @@ func (m *Manager) completeRemoteRecovery(entry *remoteRecoveryRetry) bool {
 		return false
 	}
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if m.remoteRecoveryPending[entry.record.SessionID] != entry {
+		m.remoteRecoveryMu.Unlock()
 		return false
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 	return true
 }
 

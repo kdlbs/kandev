@@ -165,6 +165,7 @@ func (s *Service) buildRecoverySummary(
 	estimate := s.recoveryEstimateForSession(ctx, session, running)
 	metadata := runningMetadata(running)
 	runtimeName := sessionRuntime(running)
+	executionID := recoveryExecutionIdentity(session, running)
 	cursor, cursorMatches, cursorLookupKnown := s.matchingRecoveryCursor(ctx, session, running, recovery)
 	absent, absentRuntime := confirmedRemoteResourceAbsent(session)
 	workspaceLost := absent && absentRuntime == string(runtimekind.RuntimeSprites)
@@ -176,9 +177,9 @@ func (s *Service) buildRecoverySummary(
 	}
 	budget := recoveryOfflineBudget(metadata, estimate)
 	cancellation := recoveryOfflineCancellation(output, metadata, running)
+	pendingRemote := s.hasPendingRemoteRecovery(session.ID, executionID)
 	connection := projectRecoveryConnection(session, running, recovery, cursor, cursorMatches,
-		s.hasPendingRemoteRecovery(session.ID, session.AgentExecutionID), hasRecovery,
-		runningLookupKnown, cursorLookupKnown)
+		pendingRemote, hasRecovery, runningLookupKnown, cursorLookupKnown)
 	freshPreAttachmentFailure := isFreshPreAttachmentFailure(
 		session, running, recovery, hasRecovery, cursor, cursorMatches, cursorLookupKnown,
 	)
@@ -201,11 +202,85 @@ func (s *Service) buildRecoverySummary(
 		WorkspaceLost:        workspaceLost,
 		SendBlocked:          storageBlocked || workspaceLost,
 	}
+	projectForegroundRecoveryProgress(s, &summary, session.ID, executionID, pendingRemote, connection)
 	summary.SafeAction = recoverySafeAction(summary, connection)
 	if freshPreAttachmentFailure {
 		summary.SafeAction = taskdto.RecoveryActionNone
 	}
 	return summary, recoveryBaseRevision(cursor, cursorMatches, recovery)
+}
+
+type remoteRecoveryProgressReader interface {
+	RemoteRecoveryProgress(sessionID, executionID string) *agentruntime.RemoteRecoveryProgress
+}
+
+func recoveryExecutionIdentity(session *models.TaskSession, running *models.ExecutorRunning) string {
+	if running != nil && running.AgentExecutionID != "" {
+		if session == nil || session.AgentExecutionID == "" || session.AgentExecutionID == running.AgentExecutionID {
+			return running.AgentExecutionID
+		}
+	}
+	if session != nil {
+		return session.AgentExecutionID
+	}
+	return ""
+}
+
+func projectForegroundRecoveryProgress(
+	s *Service,
+	summary *taskdto.RecoverySummaryDTO,
+	sessionID, executionID string,
+	pendingRemote bool,
+	connection string,
+) {
+	if s == nil || s.agentManager == nil || !pendingRemote || executionID == "" {
+		return
+	}
+	reader, ok := s.agentManager.(remoteRecoveryProgressReader)
+	if !ok || reader == nil {
+		return
+	}
+	progress := reader.RemoteRecoveryProgress(sessionID, executionID)
+	if progress == nil {
+		return
+	}
+	if remoteRecoveryStageAllowed(progress.Stage) {
+		summary.Stage = progress.Stage
+	}
+	if remoteRecoveryReasonAllowed(progress.Reason) {
+		summary.Reason = progress.Reason
+	}
+	if !progress.LastProgressAt.IsZero() {
+		at := progress.LastProgressAt.UTC()
+		summary.LastProgressAt = &at
+	}
+	summary.RecheckAllowed = progress.RecheckAllowed &&
+		connection == taskdto.RecoveryConnectionReconnecting &&
+		!summary.WorkspaceLost && !summary.SendBlocked
+}
+
+func remoteRecoveryStageAllowed(stage string) bool {
+	switch stage {
+	case taskdto.RecoveryStageChecking, taskdto.RecoveryStageWaking,
+		taskdto.RecoveryStageAttaching, taskdto.RecoveryStageVerifying,
+		taskdto.RecoveryStageReplaying:
+		return true
+	default:
+		return false
+	}
+}
+
+func remoteRecoveryReasonAllowed(reason string) bool {
+	switch reason {
+	case taskdto.RecoveryReasonProviderAsleep, taskdto.RecoveryReasonProviderMissing,
+		taskdto.RecoveryReasonControllerUnavailable, taskdto.RecoveryReasonProviderTimeout,
+		taskdto.RecoveryReasonProviderAuth, taskdto.RecoveryReasonOwnerMismatch,
+		taskdto.RecoveryReasonMissingSubmission, taskdto.RecoveryReasonReplayGap,
+		taskdto.RecoveryReasonProviderUnavailable, taskdto.RecoveryReasonRecoveryBlocked:
+		return true
+	default:
+		return false
+	}
 }
 
 func runningMetadata(running *models.ExecutorRunning) map[string]interface{} {
@@ -847,7 +922,22 @@ func cloneRecoverySummary(summary taskdto.RecoverySummaryDTO) *taskdto.RecoveryS
 		minutes := *summary.OfflineBudgetMinutes
 		copySummary.OfflineBudgetMinutes = &minutes
 	}
+	if summary.LastProgressAt != nil {
+		at := *summary.LastProgressAt
+		copySummary.LastProgressAt = &at
+	}
 	return &copySummary
+}
+
+// RefreshRecoverySummary publishes one ordered update after a meaningful
+// lifecycle progress transition. It is safe to call without an active request.
+func (s *Service) RefreshRecoverySummary(sessionID string) {
+	if s == nil || sessionID == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.publishRecoverySummary(ctx, sessionID)
 }
 
 func (s *Service) applyRecoverySummaryRevision(

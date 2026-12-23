@@ -1,0 +1,9 @@
+
+ RUN  v4.1.11 /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
+
+
+ Test Files  6 passed (6)
+      Tests  105 passed (105)
+   Start at  13:01:25
+   Duration  4.27s (transform 139.78s, setup 3.10s, import 2.51s, tests 780ms, environment 1.37s)
+

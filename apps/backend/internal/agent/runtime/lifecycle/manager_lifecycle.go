@@ -1090,24 +1090,49 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	sessionID, expectedExecutionID string,
 	expectedUpdatedAt time.Time,
 ) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+	return err
+}
+
+// CleanupStaleExecutionBySessionIDIfCurrentResult reports whether this exact
+// stale execution was actually cleaned up. An untracked or rotated execution,
+// a changed persisted row, or an active remote-recovery owner returns false
+// without releasing anything.
+func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
 	if sessionID == "" || expectedExecutionID == "" {
-		return nil
+		return false, nil
 	}
-	_, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if m.HasPendingRemoteRecovery(sessionID, expectedExecutionID) {
+			return false, nil
+		}
 		execution, exists := m.executionStore.GetBySessionID(sessionID)
 		if !exists || execution == nil || execution.ID != expectedExecutionID {
-			return nil, nil
+			return false, nil
 		}
 		if reader, ok := m.runningWriter.(executorRunningReader); ok && !expectedUpdatedAt.IsZero() {
 			current, readErr := reader.GetExecutorRunningBySessionID(sharedCtx, sessionID)
 			if readErr != nil || current == nil || current.AgentExecutionID != expectedExecutionID ||
 				!current.UpdatedAt.Equal(expectedUpdatedAt) {
-				return nil, nil
+				return false, nil
 			}
 		}
-		return nil, m.cleanupStaleExecution(sharedCtx, execution)
+		if err := m.cleanupStaleExecution(sharedCtx, execution); err != nil {
+			return false, err
+		}
+		return true, nil
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	cleaned, _ := value.(bool)
+	return cleaned, nil
 }
 
 // CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone

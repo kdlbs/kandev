@@ -28,6 +28,10 @@ import { isLaunchStateRegression } from "@/lib/session-state";
 import { t } from "@/lib/i18n";
 import { WebSocketRequestError } from "@/lib/ws/client";
 import type { WorkspaceRestorationCallbacks } from "./use-workspace-restoration";
+import {
+  finishGuardedResumeError,
+  refreshStatusAfterGuardRefusal,
+} from "./session-guard-refusal-status";
 import type { WorkspaceRestorationAttempt } from "@/lib/state/slices/session-runtime/workspace-restoration";
 
 export type { SessionStatus } from "./session-resumption-status";
@@ -438,31 +442,49 @@ function finishInspectionBusyResume(
   return false;
 }
 
-function finishGuardedResumeFailure(
-  setters: ResumeStateSetter,
+async function finishGuardedResumeFailure(
+  context: ResumeLaunchContext,
   details: SessionRecoveryGuardDetails,
   startingProjection: ResumeStartingProjection | null,
   allowWorkspaceFallback: boolean,
-): false {
-  if (
-    !allowWorkspaceFallback &&
-    details.kind === "session_recovery_in_progress" &&
-    details.retryable &&
-    !details.reason
-  ) {
-    startingProjection?.rollback();
+): Promise<false> {
+  const { setters, canContinue } = context;
+  startingProjection?.rollback();
+  const retryableInProgress = details.kind === "session_recovery_in_progress" && details.retryable;
+  if (!allowWorkspaceFallback) {
+    if (retryableInProgress && !details.reason) {
+      setters.setResumptionState("idle");
+      setters.setError(null);
+      setters.setNotice?.(sessionRecoveryGuardMessage(details, t));
+      setters.setNoticeKind?.("sprite_pending");
+      setters.setRecoveryFailure?.(null);
+      await refreshStatusAfterGuardRefusal(
+        context.taskId,
+        context.sessionId,
+        context.session,
+        setters,
+        canContinue,
+      );
+      return false;
+    }
+    return finishGuardedResumeError(setters, details);
+  }
+  if (retryableInProgress) {
     setters.setResumptionState("idle");
+    setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
     setters.setError(null);
-    setters.setNotice?.(sessionRecoveryGuardMessage(details, t));
-    setters.setNoticeKind?.("sprite_pending");
+    setters.setRecoveryFailure?.(null);
+    await refreshStatusAfterGuardRefusal(
+      context.taskId,
+      context.sessionId,
+      context.session,
+      setters,
+      canContinue,
+    );
     return false;
   }
-  setters.setResumptionState("error");
-  setters.setNotice?.(null);
-  setters.setNoticeKind?.(null);
-  setters.setError(sessionRecoveryGuardMessage(details, t));
-  startingProjection?.rollback();
-  return false;
+  return finishGuardedResumeError(setters, details);
 }
 
 function finishFocusFailure(
@@ -551,8 +573,8 @@ async function finishSilentResume(
   // "resume and restore both failed" combination.
   const resumeGuardDetails = sessionRecoveryGuardDetails(failure.error);
   if (resumeGuardDetails)
-    return finishGuardedResumeFailure(
-      setters,
+    return await finishGuardedResumeFailure(
+      context,
       resumeGuardDetails,
       startingProjection,
       allowWorkspaceFallback,

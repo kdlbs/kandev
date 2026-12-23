@@ -29,6 +29,8 @@ import {
   shouldShowSessionTabCloseAction,
 } from "./session-tab-visibility";
 import { SessionShutdownFeedback } from "./session-shutdown-feedback";
+import { SessionRecoveryIndicator } from "./session-recovery-indicator";
+import { sessionRecoveryIndicator } from "./chat/remote-continuity-view";
 
 function useSessionTabState(sessionId: string | undefined) {
   const isPrimary = useAppStore((state) => {
@@ -79,6 +81,9 @@ function useSessionTabState(sessionId: string | undefined) {
     if (!activeTaskId) return 0;
     return state.taskSessionsByTask.itemsByTaskId[activeTaskId]?.length ?? 0;
   });
+  const recoveryIndicator = useAppStore((state) =>
+    sessionId ? sessionRecoveryIndicator(state.taskSessions.items[sessionId]) : null,
+  );
   return {
     isPrimary,
     sessionState,
@@ -88,6 +93,7 @@ function useSessionTabState(sessionId: string | undefined) {
     agentName,
     sessionNumber,
     sessionCount,
+    recoveryIndicator,
   };
 }
 
@@ -184,6 +190,48 @@ function McpTabWarning({ sessionId }: { sessionId: string }) {
   );
 }
 
+function SessionTabAgentIcon({
+  agentName,
+  sessionState,
+  isActive,
+}: {
+  agentName: string | null;
+  sessionState: TaskSessionState | null;
+  isActive: boolean;
+}) {
+  if (!agentName) return null;
+  const opacity = isActive ? "" : " opacity-50";
+  if (isSessionActive(sessionState)) {
+    return (
+      <GridSpinner className={`ml-1.5 shrink-0 text-[14px] text-muted-foreground${opacity}`} />
+    );
+  }
+  return <AgentLogo agentName={agentName} size={14} className={`ml-1.5 shrink-0${opacity}`} />;
+}
+
+function SessionTabPrimaryBadge({
+  isPrimary,
+  showMultiSessionBadges,
+  sessionNumber,
+}: {
+  isPrimary: boolean;
+  showMultiSessionBadges: boolean;
+  sessionNumber: number | null;
+}) {
+  return (
+    <>
+      {isPrimary && showMultiSessionBadges && (
+        <IconStar className="h-3 w-3 fill-foreground/50 stroke-0 shrink-0 ml-2" />
+      )}
+      {sessionNumber != null && showMultiSessionBadges && (
+        <span className="ml-1.5 text-[11px] font-medium leading-none text-muted-foreground bg-foreground/10 rounded px-1.5 py-0.5">
+          {sessionNumber}
+        </span>
+      )}
+    </>
+  );
+}
+
 function SessionTabTriggerContent({
   props,
   sessionId,
@@ -200,8 +248,11 @@ function SessionTabTriggerContent({
   shutdownFeedback,
   onRetryShutdown,
   onRefreshShutdown,
+  recoveryIndicator,
+  sessionName,
 }: {
   props: IDockviewPanelHeaderProps;
+  sessionName: string | null;
   sessionId: string | undefined;
   isPrimary: boolean;
   showMultiSessionBadges: boolean;
@@ -216,29 +267,24 @@ function SessionTabTriggerContent({
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
+  recoveryIndicator?: ReturnType<typeof sessionRecoveryIndicator>;
 }) {
+  const { t } = useTranslation();
+  const sessionLabel = sessionName || t("task:sessionFallbackLabel");
   return (
     <div className="flex items-center">
-      {isPrimary && showMultiSessionBadges && (
-        <IconStar className="h-3 w-3 fill-foreground/50 stroke-0 shrink-0 ml-2" />
-      )}
-      {sessionNumber != null && showMultiSessionBadges && (
-        <span className="ml-1.5 text-[11px] font-medium leading-none text-muted-foreground bg-foreground/10 rounded px-1.5 py-0.5">
-          {sessionNumber}
-        </span>
-      )}
-      {agentName &&
-        (isSessionActive(sessionState) ? (
-          <GridSpinner
-            className={`ml-1.5 shrink-0 text-[14px] text-muted-foreground${isActive ? "" : " opacity-50"}`}
-          />
-        ) : (
-          <AgentLogo
-            agentName={agentName}
-            size={14}
-            className={`ml-1.5 shrink-0${isActive ? "" : " opacity-50"}`}
-          />
-        ))}
+      <SessionTabPrimaryBadge
+        isPrimary={isPrimary}
+        showMultiSessionBadges={showMultiSessionBadges}
+        sessionNumber={sessionNumber}
+      />
+      <SessionTabAgentIcon agentName={agentName} sessionState={sessionState} isActive={isActive} />
+      <SessionRecoveryIndicator
+        indicator={recoveryIndicator ?? null}
+        sessionName={sessionLabel}
+        testId={sessionId ? `session-tab-recovery-${sessionId}` : undefined}
+        className="ml-1.5"
+      />
       {!isActive && sessionId && <McpTabWarning sessionId={sessionId} />}
       <DockviewDefaultTab {...props} hideClose />
       {shutdownFeedback?.feedback === "inline" && (
@@ -263,7 +309,11 @@ function SessionTabTriggerContent({
 }
 
 /** Bundles the open/close state for the tab's dialogs and inline rename. */
-function useSessionTabDialogState(sessionId: string | undefined) {
+function useSessionTabDialogState(
+  sessionId: string | undefined,
+  taskId: string | null,
+  sessionName: string | null,
+) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -277,6 +327,9 @@ function useSessionTabDialogState(sessionId: string | undefined) {
     },
     [sessionId],
   );
+  const handleCommitRename = useSessionRenameCommitter(sessionId, taskId, sessionName, () =>
+    setIsRenaming(false),
+  );
   return {
     confirmDelete,
     setConfirmDelete,
@@ -289,6 +342,7 @@ function useSessionTabDialogState(sessionId: string | undefined) {
     handoffPreset,
     setHandoffPreset,
     handleHandoffProfile,
+    handleCommitRename,
   };
 }
 
@@ -308,6 +362,7 @@ function SessionTabBody({
   renameSeqBadge: number | null;
   onCommitRename: (next: string) => void;
   onCancelRename: () => void;
+  sessionName: string | null;
   sessionId: string | undefined;
   isPrimary: boolean;
   showMultiSessionBadges: boolean;
@@ -322,6 +377,7 @@ function SessionTabBody({
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
+  recoveryIndicator?: ReturnType<typeof sessionRecoveryIndicator>;
 }) {
   if (isRenaming) {
     return (
@@ -415,13 +471,11 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     agentName,
     sessionNumber,
     sessionCount,
+    recoveryIndicator,
   } = useSessionTabState(sessionId);
   const actions = useSessionTabActions(sessionId, taskId, api, containerApi);
   const onDoubleClick = useTabMaximizeOnDoubleClick(api);
-  const dialogs = useSessionTabDialogState(sessionId);
-  const handleCommitRename = useSessionRenameCommitter(sessionId, taskId, sessionName, () =>
-    dialogs.setIsRenaming(false),
-  );
+  const dialogs = useSessionTabDialogState(sessionId, taskId, sessionName);
   const isActive = useDockviewTabActiveState(api);
   const canShare = !!taskId && !!sessionId && shareableSessionStateClient(sessionState);
 
@@ -458,8 +512,9 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
             isRenaming={dialogs.isRenaming}
             renameInitial={sessionName || tabTitle || ""}
             renameSeqBadge={showMultiSessionBadges ? sessionNumber : null}
-            onCommitRename={handleCommitRename}
+            onCommitRename={dialogs.handleCommitRename}
             onCancelRename={() => dialogs.setIsRenaming(false)}
+            sessionName={sessionName}
             sessionId={sessionId}
             isPrimary={isPrimary}
             showMultiSessionBadges={showMultiSessionBadges}
@@ -476,6 +531,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
             shutdownFeedback={actions.shutdownFeedback}
             onRetryShutdown={actions.handleRetryShutdown}
             onRefreshShutdown={actions.handleRefreshShutdown}
+            recoveryIndicator={recoveryIndicator}
           />
         </ContextMenuTrigger>
         <SessionContextMenuItems
