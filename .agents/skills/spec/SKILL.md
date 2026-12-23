@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Write requirements and designs for behavior or contract changes. Not for work orders or pure refactors.
+description: Create or update requirements and designs for behavior, contracts, product purpose or explicit specification work. Not for plans or pure refactors.
 ---
 
 # Specification Authoring

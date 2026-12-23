@@ -1,6 +1,6 @@
 ---
 name: interview-me
-description: Stress-test ideas and clarify assumptions before feature or fix planning.
+description: Clarify or stress-test a standalone idea, or resolve assumptions before feature or fix planning.
 ---
 
 # Interview Me

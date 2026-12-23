@@ -76,8 +76,6 @@ OPT_IN_RULES_BY_KIND = {
     "no-em-dash": set(DEFAULT_RULES_BY_KIND),
 }
 
-YAML_BLOCK_SCALAR_MARKERS = {">", "|", ">-", "|-", ">+", "|+"}
-
 EMOJI_RANGES = (
     (0x2600, 0x27BF),
     (0x1F000, 0x1FAFF),
@@ -466,15 +464,70 @@ def extract_yaml_field(lines: list[str], field: str) -> tuple[str, str | None]:
         if not line.startswith(field + ":"):
             continue
         value = line[len(field) + 1 :].strip()
-        chunks = [strip_yaml_scalar(value)] if value and value not in YAML_BLOCK_SCALAR_MARKERS else []
+        continuations = []
         for continuation in frontmatter[index + 1 :]:
-            if not continuation.startswith((" ", "\t")):
+            if continuation and not continuation.startswith((" ", "\t")):
                 break
+            continuations.append(continuation)
+        block_directive = yaml_block_directive(value)
+        if block_directive:
+            style, explicit_indent = block_directive
+            description = decode_yaml_block_scalar(continuations, style, explicit_indent)
+            return ("empty" if not description else "ok"), description
+        chunks = [strip_yaml_scalar(value)] if value else []
+        for continuation in continuations:
             stripped = continuation.strip()
             if stripped:
                 chunks.append(strip_yaml_scalar(stripped))
         return ("empty" if not chunks else "ok"), " ".join(chunks).strip()
     return "ok", None
+
+
+def yaml_block_directive(value: str) -> tuple[str, int | None] | None:
+    match = re.fullmatch(r"([>|])((?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?)(?:\s+#.*)?", value)
+    if not match:
+        return None
+    indent = re.search(r"[1-9]", match.group(2))
+    return match.group(1), int(indent.group()) if indent else None
+
+
+def decode_yaml_block_scalar(lines: list[str], style: str, explicit_indent: int | None) -> str:
+    indented = [line for line in lines if line.strip()]
+    if not indented:
+        return ""
+    indent = explicit_indent
+    if indent is None:
+        indent = len(indented[0]) - len(indented[0].lstrip(" \t"))
+    content = [line[indent:] if line.strip() else "" for line in lines]
+    if style == ">":
+        decoded = fold_yaml_block_lines(content)
+    else:
+        decoded = "\n".join(content)
+    return decoded.strip()
+
+
+def fold_yaml_block_lines(lines: list[str]) -> str:
+    decoded = ""
+    index = 0
+    while index < len(lines):
+        if not lines[index]:
+            end = index
+            while end < len(lines) and not lines[end]:
+                end += 1
+            decoded += "\n" * (end - index)
+            index = end
+            continue
+
+        end = index
+        while end < len(lines) and lines[end]:
+            end += 1
+        paragraph = lines[index:end]
+        decoded += paragraph[0]
+        for previous, current in zip(paragraph, paragraph[1:]):
+            separator = "\n" if previous.startswith((" ", "\t")) or current.startswith((" ", "\t")) else " "
+            decoded += separator + current
+        index = end
+    return decoded
 
 
 def strip_yaml_scalar(value: str) -> str:

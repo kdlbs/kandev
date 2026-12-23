@@ -1,6 +1,6 @@
 ---
 name: create-kandev-plugin
-description: Build, fix or publish Kandev runtime plugins in their own repos. Not skills, MCP servers or host-only work.
+description: Use for Kandev runtime plugin work or official marketplace catalog changes. Not agent skills, MCP servers or host-only loader/SDK work.
 ---
 
 # Create Kandev Plugin

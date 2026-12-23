@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run broad local verification only on explicit request or when fixing PR/CI findings.
+description: Run broad local verification only on explicit request or when a PR/CI finding requires the broad audit.
 ---
 
 # Verify
