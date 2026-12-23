@@ -17,6 +17,7 @@ import (
 // this package to satisfy its Repository interface, so importing back would
 // cycle.
 const costSourceUnpriced = "unpriced"
+const usageTotalsSessionTurnScopeColumn = "task_session_id"
 
 // usageTotalsAggregateQuery is AC-18/AC-19's read-side aggregation: every sum
 // is order-independent (SUM, COUNT, MIN, MAX), so it needs none of
@@ -156,7 +157,7 @@ func (r *Repository) usageCoverageCompleteTx(
 	turnScopeColumn := "task_id"
 	taskScopeValue := scopeValue
 	if scopeColumn == "session_id" {
-		turnScopeColumn = "task_session_id"
+		turnScopeColumn = usageTotalsSessionTurnScopeColumn
 		if err := tx.QueryRowxContext(ctx, tx.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), scopeValue).Scan(&taskScopeValue); err != nil {
 			if err == sql.ErrNoRows {
 				return true, nil

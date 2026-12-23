@@ -1356,7 +1356,7 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 			// may be waiting for this lock while holding the session cancel guard.
 			execution.promptLifecycleMu.Unlock()
 		}
-		m.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
+		publishErr := m.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
 			Type:             streams.EventTypePromptUsage,
 			SessionID:        event.SessionID,
 			PromptGeneration: event.PromptGeneration,
@@ -1367,6 +1367,12 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 		})
 		if claim.locked && event.PromptGeneration != 0 {
 			execution.promptLifecycleMu.Lock()
+		}
+		if publishErr != nil {
+			m.logger.Warn("failed to publish usage for failed prompt",
+				zap.String("execution_id", execution.ID),
+				zap.String("turn_id", event.TurnID),
+				zap.Error(publishErr))
 		}
 	}
 	if event.DeliverySubmissionID != "" {

@@ -234,11 +234,12 @@ func TestInterruptedUsageRecoveryAmbiguity(t *testing.T) {
 			var reason string
 			err = repo.db.Get(&reason, repo.db.Rebind(`SELECT reason FROM task_usage_receipts WHERE usage_event_id = ? ORDER BY created_at DESC LIMIT 1`),
 				uuidUsageEventIDForRecoveryGap(test.name, current.UsageEventID))
-			if test.wantGap == interruptedUsageGapReason {
+			switch test.wantGap {
+			case interruptedUsageGapReason:
 				if err != nil || reason != interruptedUsageGapReason {
 					t.Fatalf("gap receipt reason = %q, %v; want %q", reason, err, interruptedUsageGapReason)
 				}
-			} else if test.wantGap == "missing_baseline" || test.wantGap == "unknown_counter_interval" || test.wantGap == counterDecreaseGap {
+			case "missing_baseline", "unknown_counter_interval", counterDecreaseGap:
 				if err := repo.db.Get(&reason, repo.db.Rebind(`SELECT reason FROM task_usage_receipts WHERE usage_event_id = ? ORDER BY created_at DESC LIMIT 1`), current.UsageEventID); err != nil || reason != test.wantGap {
 					t.Fatalf("current receipt reason = %q, %v; want %q", reason, err, test.wantGap)
 				}
