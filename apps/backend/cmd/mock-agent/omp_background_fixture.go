@@ -94,6 +94,8 @@ func emitOMPBackgroundFixture(e *emitter, cmd string) {
 		}
 	}
 	e.textWithID(wakeText)
+	// Browser tests use this record to order the wake against later prompts.
+	traceACP("omp_wake_sent", string(e.sid), nil)
 }
 
 func (e *emitter) startOMPJob(id acp.ToolCallId, job ompFixtureJob) {

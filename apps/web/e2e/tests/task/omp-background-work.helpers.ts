@@ -34,7 +34,7 @@ type Context = {
 type OMPFixture = {
   session: SessionPage;
   sessionId: string;
-  promptCount: () => number;
+  agentEvents: () => string[];
   finishJobs: () => void;
   dispose: () => Promise<void>;
 };
@@ -78,8 +78,13 @@ export async function startOMPJobs(
     return {
       session,
       sessionId: task.session_id,
-      promptCount: () =>
-        readMockACPTrace(tracePath).filter((record) => record.event === "prompt").length,
+      // Prompts the agent received and the wake it sent, in the agent's order.
+      agentEvents: () =>
+        readMockACPTrace(tracePath).flatMap(({ event, prompt }) => {
+          if (event === "omp_wake_sent") return ["wake"];
+          if (event !== "prompt") return [];
+          return [prompt?.includes(QUEUED_PROMPT) ? "queued prompt" : "launch prompt"];
+        }),
       finishJobs: () => fs.writeFileSync(releaseFile, ""),
       dispose,
     };
@@ -143,9 +148,10 @@ export async function expectOMPBashJobLifecycle(
     await press(page.getByTestId(/^background-work-open-button-/));
     await expect(detail.getByTestId(/^background-work-state-/)).toHaveText("Running");
     if (!mobile) await detail.getByRole("button", { name: "Show command" }).click();
-    await expect(detail.getByTestId("background-work-detail-command")).toHaveText(BUILD_COMMAND, {
-      useInnerText: true,
-    });
+    // toHaveText would normalize the line break.
+    await expect
+      .poll(() => detail.getByTestId("background-work-detail-command").textContent())
+      .toBe(BUILD_COMMAND);
     await expectNoJobControls(page, detail);
     await prCapture.screenshot("omp-job-running", {
       caption: `${mobile ? "Phone" : "Desktop"}: a running OMP bash job with its full command`,
@@ -164,14 +170,14 @@ export async function expectOMPBashJobLifecycle(
     await expect(chat.getByTestId("queue-chip")).toBeVisible();
     await expect(chip).toHaveText("1 Background Job");
     await expect.poll(launchStatus).toBe("complete");
-    expect(fixture.promptCount()).toBe(1);
+    expect(fixture.agentEvents()).toEqual(["launch prompt"]);
 
     fixture.finishJobs();
     await expect(chat.getByText(BUILD_WAKE)).toBeVisible({ timeout: 30_000 });
     await expect(chat.getByText(QUEUED_REPLY)).toBeVisible({ timeout: 30_000 });
     await expect(chat.getByTestId("queue-chip")).toHaveCount(0);
     await expect(chip).toHaveCount(0);
-    expect(fixture.promptCount()).toBe(2);
+    expect(fixture.agentEvents()).toEqual(["launch prompt", "wake", "queued prompt"]);
 
     // The wake belongs to the launching turn, and the queued message to the next.
     const { messages } = await apiClient.listSessionMessages(sessionId);
