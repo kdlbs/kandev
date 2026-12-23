@@ -181,8 +181,8 @@ Verification commands (from `apps/web`, using the repository Playwright config):
     "sha256": {
       "apps/web/e2e/tests/chat/setup-recovery.spec.ts": "97016f0a816bbb9c63fdf301016423f7ff5eb8d5341ac205adad9cb21009a9ce",
       "apps/web/e2e/helpers/remote-failure-fixture.ts": "8c58764d303f402d226938022f4e05fe0c4cf00cf6b11dee71290e9c8bf4583f",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png": "444907c4a2e55a7eab1cba7a8b6cbf3f85dd85be9e84fbef8ce18edc153ded0a"
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "962f93f09d5a7e7b9b9bf4781989f57e0f7b825e18779ec7d20d757b63874c9b",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png": "2a4ad5f455cf3ec56d3c6d020aed6f80c82fa837c80c43d6f45a3c290ee3d4f7"
     }
   },
   {
@@ -231,8 +231,8 @@ Verification commands (from `apps/web`, using the repository Playwright config):
     "sha256": {
       "apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts": "e01370b9460cf8944414291ce59c9c3cec0ae746a16eccdd748f2509d6d2d249",
       "apps/web/e2e/helpers/remote-failure-fixture.ts": "8c58764d303f402d226938022f4e05fe0c4cf00cf6b11dee71290e9c8bf4583f",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png": "f44f6feea24695078e78bd1e26abfd141387ecabbe0f169fe508a8be13a86fa9"
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "1019198d9c66bc3b56446a4baff6b80a665377fc7f913376e7f30f09794ae863",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png": "795d27a9c4491771cebb9e3228cc97f2090a5f05636bd29500ac5f1cdc494396"
     }
   }
 ]

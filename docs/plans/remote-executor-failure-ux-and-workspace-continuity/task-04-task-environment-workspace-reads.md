@@ -181,8 +181,8 @@ Verification:
       "apps/web/components/task/file-browser-load-state.test.tsx": "ab3ee942744118a3eb71f1336a57877a6078bcaf19a0dadc76c96a4ecd119904",
       "apps/web/components/task/file-browser-responsive.test.tsx": "de2fd9dc6888ef3b95b1a8e0a6beaf756097cc898033a17d535f2b78d6037e60",
       "apps/web/hooks/domains/session/use-session-agentctl.test.ts": "24eec115eba429e32c28036a4b87bcfe1c2afd882bff9803928ceb42a5d6bbda",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png": "444907c4a2e55a7eab1cba7a8b6cbf3f85dd85be9e84fbef8ce18edc153ded0a",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png": "f44f6feea24695078e78bd1e26abfd141387ecabbe0f169fe508a8be13a86fa9"
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png": "2a4ad5f455cf3ec56d3c6d020aed6f80c82fa837c80c43d6f45a3c290ee3d4f7",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png": "795d27a9c4491771cebb9e3228cc97f2090a5f05636bd29500ac5f1cdc494396"
     }
   }
 ]

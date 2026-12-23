@@ -171,8 +171,8 @@ Verification:
     },
     "sha256": {
       "apps/web/components/session/prepare-progress.test.tsx": "94dae2ab2c6250ebe66ed3d9a65196c89ec3d7702028d8350679b81fb1fb44ab",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416"
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "962f93f09d5a7e7b9b9bf4781989f57e0f7b825e18779ec7d20d757b63874c9b",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "1019198d9c66bc3b56446a4baff6b80a665377fc7f913376e7f30f09794ae863"
     }
   }
 ]

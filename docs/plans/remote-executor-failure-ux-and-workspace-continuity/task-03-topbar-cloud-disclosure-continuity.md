@@ -156,8 +156,8 @@ Verification:
       "apps/web/components/task/task-top-bar.test.tsx": "e5018e37e5ba9f563e5a189f38325aa660fbedd691b08658721f71930fa05d54",
       "apps/web/components/task/executor-settings-button.test.tsx": "b42cd30b9d92f5842b5ab8efcc6bf16c4a493f4466a2398bc64d68d11410b3aa",
       "apps/web/components/task/mobile/session-mobile-top-bar.test.tsx": "353988f392f9a34dea0c53339f655d9871375414467a5263e24febe7bd00b2e3",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
-      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416"
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "962f93f09d5a7e7b9b9bf4781989f57e0f7b825e18779ec7d20d757b63874c9b",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "1019198d9c66bc3b56446a4baff6b80a665377fc7f913376e7f30f09794ae863"
     }
   }
 ]
