@@ -27,7 +27,7 @@ All criterion suffixes below refer to
 
 | Requirement | Criteria | Design sections |
 | --- | --- | --- |
-| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10 | Backend replay and persistence |
+| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10, .11, .12 | Backend replay and persistence |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .4, .7 | Selector availability |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .5 | Hydration and live updates |
 
@@ -142,6 +142,23 @@ startup layers. For `acpcompat.CodexAgentID` and a single verified
 Use the same profile bookkeeping, invalidation and runtime failure path as
 boolean replay. Keep the ACP validator strict. The [speed replay plan](../../../plans/codex-speed-replay/plan.md)
 covers the provider transition in both directions.
+
+### Context reset replay (.12)
+
+Follow the [context reset decision](../../../decisions/2026-08-18-context-reset-preserves-runtime-configuration.md).
+In `restoreSessionRuntimeConfigWithClient`, filter captured options and resolve
+their types from the same replacement catalog after restoring model and mode.
+Use the active model's report, including newer matching agentctl evidence
+if execution events are still buffered. Never infer type from an old session,
+a previous model, the option name or a provider default.
+
+Share the unique ID lookup and boolean conversion with startup. Convert only
+outgoing values for unambiguous booleans. Keep ordinary validation for other
+tokens and existing filtering for missing evidence. Always issue the ordered
+reset writes, even on a reported match. Startup match suppression and Codex
+speed mappings stay local to startup and resume. Preserve captured data and
+the strict ACP validator. Propagate setter failures before readiness and
+automatic prompts. Process restart uses the same restoration path.
 
 ### Persistence
 

@@ -942,8 +942,21 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndState(
 	modelState *CachedModelState,
 	newSessionID, modelID string,
 ) error {
+	_, err := m.reapplySessionModelAfterResetWithClientAndStateResult(
+		ctx, execution, client, modelState, newSessionID, modelID,
+	)
+	return err
+}
+
+func (m *Manager) reapplySessionModelAfterResetWithClientAndStateResult(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	modelState *CachedModelState,
+	newSessionID, modelID string,
+) (string, error) {
 	if client == nil || modelID == "" {
-		return nil
+		return "", nil
 	}
 	policy := m.resolveStartModelPolicy(ctx, execution.AgentProfileID)
 	policy.Model = modelID
@@ -955,7 +968,7 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndState(
 			zap.String("execution_id", execution.ID),
 			zap.String("model", modelID),
 			zap.Error(err))
-		return err
+		return "", err
 	}
 	if decision.Warning && m.sessionManager != nil {
 		m.sessionManager.publishModelSelectionWarningEvent(execution, newSessionID, decision)
@@ -970,7 +983,7 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndState(
 			zap.String("model", decision.EffectiveModel),
 			zap.Bool("using_fallback", decision.Outcome == ModelSelectionOutcomeExplicitFallback))
 	}
-	return nil
+	return decision.EffectiveModel, nil
 }
 
 func cacheFreshSessionModelState(execution *AgentExecution) bool {
@@ -1223,7 +1236,10 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if client == nil {
 		return fmt.Errorf("cannot restore session runtime configuration without an agentctl client")
 	}
-	if err := m.reapplySessionModelAfterResetWithClient(ctx, execution, client, sessionID, config.Model); err != nil {
+	effectiveModel, err := m.reapplySessionModelAfterResetWithClientAndStateResult(
+		ctx, execution, client, execution.GetModelState(), sessionID, config.Model,
+	)
+	if err != nil {
 		return fmt.Errorf("restore session runtime model: %w", err)
 	}
 	if execution.AgentID == acpcompat.PiAgentID {
@@ -1232,14 +1248,15 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if err := m.applySessionModeAfterResetWithClient(ctx, execution, client, sessionID, config.Mode); err != nil {
 		return fmt.Errorf("restore session runtime mode: %w", err)
 	}
-	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, execution.GetModelState())
+	modelState := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
+	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, modelState)
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {
 		optionIDs = append(optionIDs, id)
 	}
 	sort.Strings(optionIDs)
 	for _, id := range optionIDs {
-		value := options[id]
+		value := restoreRuntimeConfigOptionValue(modelState, id, options[id])
 		err := client.SetConfigOption(ctx, id, value)
 		if err != nil {
 			return fmt.Errorf("restore session runtime option %q: %w", id, err)

@@ -151,17 +151,8 @@ func verifiedStartupOptions(options map[string]string, state *CachedModelState) 
 
 // Only a unique advertised option can establish an equivalent saved value.
 func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (requested string, matched bool) {
-	var option *streams.ConfigOption
-	for i := range catalog.ConfigOptions {
-		if catalog.ConfigOptions[i].ID != id {
-			continue
-		}
-		if option != nil {
-			return value, false
-		}
-		option = &catalog.ConfigOptions[i]
-	}
-	if option == nil {
+	option, found := uniqueConfigOption(catalog, id)
+	if !found {
 		return value, false
 	}
 	codexSpeed := agentID == acpcompat.CodexAgentID && id == "fast-mode"
@@ -180,6 +171,101 @@ func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (r
 		}
 	}
 	return value, false
+}
+
+func uniqueConfigOption(catalog *CachedModelState, id string) (*streams.ConfigOption, bool) {
+	if catalog == nil {
+		return nil, false
+	}
+	var option *streams.ConfigOption
+	for i := range catalog.ConfigOptions {
+		if catalog.ConfigOptions[i].ID != id {
+			continue
+		}
+		if option != nil {
+			return nil, false
+		}
+		option = &catalog.ConfigOptions[i]
+	}
+	return option, option != nil
+}
+
+func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string) string {
+	option, found := uniqueConfigOption(catalog, id)
+	if !found || option.Type != "boolean" {
+		return value
+	}
+	requested, _ := startupBooleanValue(value, "")
+	return requested
+}
+
+func restoreSessionRuntimeConfigCatalog(
+	execution *AgentExecution,
+	client *agentctl.Client,
+	sessionID, expectedModel string,
+) *CachedModelState {
+	var state *CachedModelState
+	if execution != nil {
+		state = execution.GetModelState()
+	}
+	var latest, verified *streams.SessionModelState
+	if client != nil {
+		latest, verified = client.GetSessionModelEvidence()
+	}
+	return restoreSessionRuntimeConfigCatalogFromEvidence(state, latest, verified, sessionID, expectedModel)
+}
+
+func restoreSessionRuntimeConfigCatalogFromEvidence(
+	state *CachedModelState,
+	latest, verified *streams.SessionModelState,
+	sessionID, expectedModel string,
+) *CachedModelState {
+	effectiveModel := expectedModel
+	if effectiveModel == "" {
+		effectiveModel = runtimeConfigRestoreModel(state, latest, sessionID)
+	}
+	if effectiveModel == "" {
+		return nil
+	}
+	if latest != nil && latest.SessionID == sessionID {
+		if latest.CurrentModelID != effectiveModel {
+			return nil
+		}
+		if latest.ConfigOptionsDisplayOnly {
+			if verified == nil || verified.SessionID != sessionID ||
+				verified.CurrentModelID != effectiveModel || !verified.HasConfigOptionEvidence() ||
+				verified.SessionSettingsGeneration > latest.SessionSettingsGeneration {
+				return nil
+			}
+			return startupCatalogFromReport(verified)
+		}
+		if latest.HasConfigOptionEvidence() {
+			return startupCatalogFromReport(latest)
+		}
+		if state == nil || state.CurrentModelID != effectiveModel ||
+			state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
+			return nil
+		}
+		return state
+	}
+	if state != nil && state.CurrentModelID == effectiveModel {
+		return state
+	}
+	return nil
+}
+
+func runtimeConfigRestoreModel(
+	state *CachedModelState,
+	latest *streams.SessionModelState,
+	sessionID string,
+) string {
+	if latest != nil && latest.SessionID == sessionID && latest.CurrentModelID != "" {
+		return latest.CurrentModelID
+	}
+	if state != nil {
+		return state.CurrentModelID
+	}
+	return ""
 }
 
 const codexFast = "fast"

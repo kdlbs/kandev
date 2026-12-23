@@ -25,6 +25,24 @@ func runtimeConfigResetModelState() *streams.SessionModelState {
 	}
 }
 
+func runtimeConfigResetReplacementModelState() *streams.SessionModelState {
+	return &streams.SessionModelState{
+		CurrentModelID: "mock-smart",
+		Models: []streams.SessionModelInfo{
+			{ModelID: "mock-fast"},
+			{ModelID: "mock-smart"},
+		},
+		ConfigOptionsComplete: true,
+		ConfigOptions: []streams.ConfigOption{
+			{ID: "alpha", Type: "select", CurrentValue: "disabled"},
+			{ID: "canonical", Type: "boolean", CurrentValue: "false"},
+			{ID: "choice", Type: "select", CurrentValue: "on"},
+			{ID: "ultracode", Type: "boolean", CurrentValue: "true"},
+			{ID: "zeta", Type: "select", CurrentValue: "low"},
+		},
+	}
+}
+
 func runtimeConfigResetWorkspaceInfo() *mockWorkspaceInfoProvider {
 	return &mockWorkspaceInfoProvider{
 		infos: map[string]*WorkspaceInfo{
@@ -56,18 +74,29 @@ func runtimeConfigResetExecution(client *agentctl.Client, initialized bool) *Age
 	return execution
 }
 
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
 func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 	mgr := newTestManager(t)
 	provider := runtimeConfigResetWorkspaceInfo()
+	provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
+		"alpha":     "enabled",
+		"canonical": "true",
+		"choice":    "off",
+		"ultracode": "off",
+		"zeta":      "max",
+	}
 	mgr.workspaceInfoProvider = provider
 	mock := newRestartMockAgentctlServer(t, false, false)
-	mock.modelState = runtimeConfigResetModelState()
+	mock.modelState = runtimeConfigResetReplacementModelState()
 	mock.onReset = func() {
 		provider.infos["session-1"].RuntimeModel = "mock-fast"
 		provider.infos["session-1"].SessionMode = "default"
 		provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
-			"zeta":  "low",
-			"alpha": "disabled",
+			"alpha":     "disabled",
+			"canonical": "false",
+			"choice":    "on",
+			"ultracode": "on",
+			"zeta":      "low",
 		}
 	}
 
@@ -78,7 +107,16 @@ func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
 
 	exec := runtimeConfigResetExecution(client, true)
-	exec.SetModelState(&CachedModelState{CurrentModelID: "mock-smart"})
+	exec.SetModelState(&CachedModelState{
+		CurrentModelID: "mock-smart",
+		ConfigOptions: []streams.ConfigOption{
+			{ID: "alpha", Type: "select"},
+			{ID: "canonical", Type: "select"},
+			{ID: "choice", Type: "boolean"},
+			{ID: "ultracode", Type: "select"},
+			{ID: "zeta", Type: "select"},
+		},
+	})
 	require.NoError(t, mgr.executionStore.Add(exec))
 
 	require.NoError(t, mgr.ResetAgentContext(ctx, exec.ID))
@@ -90,14 +128,187 @@ func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 		"agent.session.set_mode",
 		"agent.session.set_config_option",
 		"agent.session.set_config_option",
+		"agent.session.set_config_option",
+		"agent.session.set_config_option",
+		"agent.session.set_config_option",
 	}, actions)
 	require.Equal(t, []string{"mock-smart"}, mock.getSetModelIDs())
 	require.Equal(t, []string{"acceptEdits"}, mock.getSetModeIDs())
 	require.Equal(t, []restartConfigOption{
 		{ID: "alpha", Value: "enabled"},
+		{ID: "canonical", Value: "true"},
+		{ID: "choice", Value: "off"},
+		{ID: "ultracode", Value: "false"},
 		{ID: "zeta", Value: "max"},
 	}, mock.getSetOptions())
 	require.Equal(t, v1.AgentStatusReady, exec.Status)
+}
+
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
+func TestRestoreRuntimeConfigOptionValueRequiresUniqueBooleanType(t *testing.T) {
+	boolean := streams.ConfigOption{ID: "boolean", Type: "boolean"}
+	selectOption := streams.ConfigOption{ID: "select", Type: "select"}
+	tests := []struct {
+		name    string
+		catalog *CachedModelState
+		id      string
+		value   string
+		want    string
+	}{
+		{
+			name:    "boolean off",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{boolean}},
+			id:      "boolean",
+			value:   "off",
+			want:    "false",
+		},
+		{
+			name:    "boolean on",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{boolean}},
+			id:      "boolean",
+			value:   "on",
+			want:    "true",
+		},
+		{
+			name:    "canonical boolean",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{boolean}},
+			id:      "boolean",
+			value:   "false",
+			want:    "false",
+		},
+		{
+			name:    "unknown boolean token",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{boolean}},
+			id:      "boolean",
+			value:   "disabled",
+			want:    "disabled",
+		},
+		{
+			name:    "literal select",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{selectOption}},
+			id:      "select",
+			value:   "off",
+			want:    "off",
+		},
+		{
+			name:    "missing option",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{boolean}},
+			id:      "missing",
+			value:   "off",
+			want:    "off",
+		},
+		{
+			name: "missing type",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{
+				{ID: "boolean"},
+			}},
+			id:    "boolean",
+			value: "off",
+			want:  "off",
+		},
+		{
+			name: "duplicate ID with different types",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{
+				boolean,
+				{ID: "boolean", Type: "select"},
+			}},
+			id:    "boolean",
+			value: "off",
+			want:  "off",
+		},
+		{
+			name: "duplicate boolean ID",
+			catalog: &CachedModelState{ConfigOptions: []streams.ConfigOption{
+				boolean,
+				boolean,
+			}},
+			id:    "boolean",
+			value: "off",
+			want:  "off",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, restoreRuntimeConfigOptionValue(test.catalog, test.id, test.value))
+		})
+	}
+}
+
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
+func TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence(t *testing.T) {
+	current := &streams.SessionModelState{
+		SessionID:                 "new-session",
+		CurrentModelID:            "model-b",
+		SessionSettingsGeneration: 4,
+		ConfigOptionsComplete:     true,
+		ConfigOptions:             []streams.ConfigOption{{ID: "ultracode", Type: "boolean"}},
+	}
+	stale := &streams.SessionModelState{
+		SessionID:                 "old-session",
+		CurrentModelID:            "model-b",
+		SessionSettingsGeneration: 3,
+		ConfigOptionsComplete:     true,
+		ConfigOptions:             []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
+	}
+	state := &CachedModelState{
+		CurrentModelID: "model-a",
+		ConfigOptions:  []streams.ConfigOption{{ID: "ultracode", Type: "select"}},
+	}
+	tests := []struct {
+		name     string
+		state    *CachedModelState
+		latest   *streams.SessionModelState
+		verified *streams.SessionModelState
+		want     *streams.ConfigOption
+	}{
+		{
+			name:     "newer matching evidence wins over buffered execution state",
+			state:    state,
+			latest:   current,
+			verified: current,
+			want:     &streams.ConfigOption{ID: "ultracode", Type: "boolean"},
+		},
+		{
+			name:   "stale session evidence is ignored",
+			latest: stale,
+		},
+		{
+			name: "wrong effective model is ignored",
+			latest: &streams.SessionModelState{
+				SessionID: "new-session", CurrentModelID: "model-a", ConfigOptionsComplete: true,
+				ConfigOptions: []streams.ConfigOption{{ID: "ultracode", Type: "boolean"}},
+			},
+		},
+		{
+			name: "newer model report invalidates an older verified report",
+			latest: &streams.SessionModelState{
+				SessionID: "new-session", CurrentModelID: "model-a", SessionSettingsGeneration: 5,
+			},
+			verified: current,
+		},
+		{
+			name: "display-only evidence needs a matching verified report",
+			latest: &streams.SessionModelState{
+				SessionID: "new-session", CurrentModelID: "model-b", ConfigOptionsDisplayOnly: true,
+			},
+			verified: stale,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			catalog := restoreSessionRuntimeConfigCatalogFromEvidence(
+				test.state, test.latest, test.verified, "new-session", "model-b",
+			)
+			if test.want == nil {
+				require.Nil(t, catalog)
+				return
+			}
+			require.NotNil(t, catalog)
+			require.Equal(t, []streams.ConfigOption{*test.want}, catalog.ConfigOptions)
+		})
+	}
 }
 
 func TestApplySessionModeAfterResetDoesNotCacheUnconfirmedRequest(t *testing.T) {
@@ -447,18 +658,26 @@ func TestManager_CaptureSessionRuntimeConfigLayersLiveStateOverProfileDefaults(t
 	require.Equal(t, map[string]string{"effort": "max"}, config.ConfigOptions)
 }
 
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
 func TestManager_ResetAgentContext_FallbackReusesCapturedRuntimeConfig(t *testing.T) {
 	mgr := newTestManager(t)
 	provider := runtimeConfigResetWorkspaceInfo()
+	provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
+		"alpha":     "enabled",
+		"ultracode": "on",
+		"zeta":      "max",
+	}
 	mgr.workspaceInfoProvider = provider
 	mock := newRestartMockAgentctlServer(t, false, false)
 	mock.failSessionReset = true
-	mock.newModelState = runtimeConfigResetModelState()
+	mock.newModelState = runtimeConfigResetReplacementModelState()
 	mock.onReset = func() {
 		provider.infos["session-1"].RuntimeModel = "mock-fast"
 		provider.infos["session-1"].SessionMode = "default"
 		provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
-			"effort": "low",
+			"alpha":     "disabled",
+			"ultracode": "off",
+			"zeta":      "low",
 		}
 	}
 
@@ -477,6 +696,7 @@ func TestManager_ResetAgentContext_FallbackReusesCapturedRuntimeConfig(t *testin
 	require.Equal(t, []string{"acceptEdits"}, mock.getSetModeIDs())
 	require.Equal(t, []restartConfigOption{
 		{ID: "alpha", Value: "enabled"},
+		{ID: "ultracode", Value: "true"},
 		{ID: "zeta", Value: "max"},
 	}, mock.getSetOptions())
 }
