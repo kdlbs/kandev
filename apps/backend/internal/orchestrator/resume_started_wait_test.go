@@ -160,3 +160,51 @@ func TestResumeStartedGuards(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13
+func TestResumedIdlePromptReadinessKeepsItsOwnTimeout(t *testing.T) {
+	oldLaunchTimeout := constants.AgentLaunchTimeout
+	oldPromptTimeout := agentPromptReadyTimeout
+	oldPromptInterval := agentPromptReadyInterval
+	constants.AgentLaunchTimeout = 700 * time.Millisecond
+	agentPromptReadyTimeout = 500 * time.Millisecond
+	agentPromptReadyInterval = 10 * time.Millisecond
+	t.Cleanup(func() {
+		constants.AgentLaunchTimeout = oldLaunchTimeout
+		agentPromptReadyTimeout = oldPromptTimeout
+		agentPromptReadyInterval = oldPromptInterval
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		repo := setupTestRepo(t)
+		seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateWaitingForInput)
+		manager := &mockAgentManager{isAgentReadyFn: func(context.Context, string) bool { return false }}
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+
+		_, err := svc.waitForResumedSessionStarted(context.Background(), "session1")
+
+		require.ErrorIs(t, err, ErrAgentNotReadyForPrompt,
+			"prompt readiness must retain its timeout after the launch wait expires")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+}
+
+// @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12
+func TestResumedSessionReloadsStateAfterLivenessProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := setupTestRepo(t)
+		seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateRunning)
+		manager := &mockAgentManager{
+			isAgentRunningFn: func(ctx context.Context, sessionID string) bool {
+				return repo.UpdateTaskSessionState(ctx, sessionID, models.TaskSessionStateWaitingForInput, "") == nil
+			},
+			isAgentReadyFn: func(context.Context, string) bool { return true },
+		}
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+
+		session, err := svc.waitForResumedSessionStarted(context.Background(), "session1")
+
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	})
+}

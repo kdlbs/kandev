@@ -31,7 +31,11 @@ func (s *Service) waitForResumedSessionStarted(ctx context.Context, sessionID st
 		if err != nil {
 			return nil, fmt.Errorf("session not ready after resume: failed to check session state: %w", err)
 		}
-		if s.resumedTurnRunning(launch, current) {
+		current, running, err := s.confirmResumedTurnRunning(launch, current)
+		if err != nil {
+			return nil, fmt.Errorf("session not ready after resume: failed to reload session after liveness check: %w", err)
+		}
+		if running {
 			return current, nil
 		}
 		ready, err := s.sessionReadyState(launch, current)
@@ -41,7 +45,7 @@ func (s *Service) waitForResumedSessionStarted(ctx context.Context, sessionID st
 		if !ready {
 			continue
 		}
-		session, err = s.waitForResumedIdleAgent(launch, sessionID)
+		session, err = s.waitForResumedIdleAgent(ctx, sessionID)
 		if session != nil || err != nil {
 			return session, err
 		}
@@ -53,6 +57,17 @@ func (s *Service) resumedTurnRunning(ctx context.Context, session *models.TaskSe
 		s.agentManager.IsAgentRunningForSession(ctx, session.ID)
 }
 
+func (s *Service) confirmResumedTurnRunning(ctx context.Context, session *models.TaskSession) (*models.TaskSession, bool, error) {
+	if !s.resumedTurnRunning(ctx, session) {
+		return session, false, nil
+	}
+	current, err := s.repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	return current, current.State == models.TaskSessionStateRunning, nil
+}
+
 // Return to launch polling if the session leaves idle. Recheck the row at
 // expiry before allowing duplicate recovery to reap an unresponsive agent.
 func (s *Service) waitForResumedIdleAgent(ctx context.Context, sessionID string) (*models.TaskSession, error) {
@@ -61,27 +76,47 @@ func (s *Service) waitForResumedIdleAgent(ctx context.Context, sessionID string)
 	ticker := time.NewTicker(agentPromptReadyInterval)
 	defer ticker.Stop()
 	for {
-		ready := s.agentManager == nil || (idle.Err() == nil && s.agentManager.IsAgentReadyForPrompt(idle, sessionID))
-		current, err := s.repo.GetTaskSession(ctx, sessionID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to reload session after resume: %w", err)
-		}
-		if s.resumedTurnRunning(ctx, current) || (current.State == models.TaskSessionStateWaitingForInput && ready) {
-			return current, nil
-		}
-		if current.State != models.TaskSessionStateWaitingForInput {
-			return nil, nil
-		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		if idle.Err() != nil {
-			failure := fmt.Errorf("agent not ready after resume: %w: %w", ErrAgentNotReadyForPrompt, idle.Err())
-			return nil, markSessionRuntimeWaitExpiry(idle, failure)
+			return nil, resumedIdleTimeoutError(idle)
+		}
+		ready := s.agentManager == nil || (idle.Err() == nil && s.agentManager.IsAgentReadyForPrompt(idle, sessionID))
+		current, err := s.repo.GetTaskSession(idle, sessionID)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if idle.Err() != nil {
+				return nil, resumedIdleTimeoutError(idle)
+			}
+			return nil, fmt.Errorf("failed to reload session after resume: %w", err)
+		}
+		current, running, err := s.confirmResumedTurnRunning(idle, current)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if idle.Err() != nil {
+				return nil, resumedIdleTimeoutError(idle)
+			}
+			return nil, fmt.Errorf("failed to reload session after resume: %w", err)
+		}
+		if running || (current.State == models.TaskSessionStateWaitingForInput && ready) {
+			return current, nil
+		}
+		if current.State != models.TaskSessionStateWaitingForInput {
+			return nil, nil
 		}
 		select {
 		case <-idle.Done():
 		case <-ticker.C:
 		}
 	}
+}
+
+func resumedIdleTimeoutError(idle context.Context) error {
+	failure := fmt.Errorf("agent not ready after resume: %w: %w", ErrAgentNotReadyForPrompt, idle.Err())
+	return markSessionRuntimeWaitExpiry(idle, failure)
 }

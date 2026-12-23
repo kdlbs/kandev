@@ -34,12 +34,13 @@ completion of startup from permission to submit another prompt.
   conversation guard, attempt validation, reservation consumption, route
   activation and state propagation. Avoid logging a busy agent as idle.
 - In the plain wait, poll under the bounded launch context. Accept RUNNING
-  only with positive current-session liveness. For WAITING_FOR_INPUT check
-  prompt readiness immediately and keep checking session state during the
-  shorter prompt budget. Recheck before classifying persistent idle failure.
-  Keep bounded reads and probes, cancellation, passthrough reconciliation,
-  terminal errors, ErrAgentNotReadyForPrompt and markSessionRuntimeWaitExpiry
-  on the actual expired context. Reuse existing state handling where possible.
+  only with positive current-session liveness, then reload persisted state and
+  accept it only if it remains RUNNING. For WAITING_FOR_INPUT, start an
+  independent prompt-readiness budget and keep checking session state during
+  that wait. Bound readiness probes and session reads by the active wait
+  context. Preserve cancellation, passthrough reconciliation, terminal errors,
+  ErrAgentNotReadyForPrompt and markSessionRuntimeWaitExpiry on the actual
+  expired context. Reuse existing state handling where possible.
 
 ## Out of scope
 
@@ -61,6 +62,7 @@ The service tests cover the common backend path used by recovery clients.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6119.json",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
@@ -106,11 +108,11 @@ The service tests cover the common backend path used by recovery clients.
     {
       "id": "guards",
       "owner": "01-resume-wait",
-      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13"],
-      "setup": "Control liveness, terminal state, cancellation and idle readiness independently.",
-      "action": "Resume stale RUNNING and terminal sessions through the wait helper. Exercise a busy continuation and existing idle, replacement and cancellation paths.",
-      "expected": "Stale state expires with a marked wait error, terminal states fail promptly and cancellation wins. No busy continuation runs. Idle readiness succeeds and only persistent idle unavailability permits the existing reap and retry.",
-      "check": "TestResumeStartedGuards, TestResumeWithContinuationStillWaitsForAnIdleAgent and adjacent service tests in Verification",
+      "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12", "AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13"],
+      "setup": "Control liveness, persisted state changes, terminal state, cancellation and idle readiness independently.",
+      "action": "Resume stale RUNNING and terminal sessions through the wait helper. Change state during liveness probing and keep an idle agent unready past the launch budget. Exercise a busy continuation and existing idle, replacement and cancellation paths.",
+      "expected": "A positive liveness probe returns only a freshly loaded RUNNING row. Prompt readiness retains its independent timeout and returns ErrAgentNotReadyForPrompt. Stale state expires with a marked wait error, terminal states fail promptly and cancellation wins. No busy continuation runs. Idle readiness succeeds and only persistent idle unavailability permits the existing reap and retry.",
+      "check": "TestResumeStartedGuards, TestResumedSessionReloadsStateAfterLivenessProbe, TestResumedIdlePromptReadinessKeepsItsOwnTimeout, TestResumeWithContinuationStillWaitsForAnIdleAgent and adjacent service tests in Verification",
       "surfaces": []
     }
   ]
@@ -126,7 +128,8 @@ stale execution or killing a turn that began during the idle check.
 
 ```bash
 (cd apps/backend && go test -trimpath -count=1 -run '^TestRepeatedResumeOfAWorkingSessionSucceeds$' ./internal/orchestrator)
-(cd apps/backend && go test -trimpath -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership)$' ./internal/orchestrator)
 git diff --check
 ```
 
@@ -208,6 +211,57 @@ already-running and predecessor-turn fixtures listed above.
       "~/.cache/kdev-control/runs/resume6116/final.txt": "6d1a0d2a07c9ec9d80393e7ee53c2e8f3f7fd9b9342db28ddc2519afe41f60f5",
       "~/.cache/kdev-control/runs/resume6116/race.txt": "60250c4b00489736ab99dd954531200cd79859ed4bf8016f24cafb9797a7a2b7"
     },
+    "verdict": "pass"
+  },
+  {
+    "id": "duplicate",
+    "attempt": 2,
+    "revision": "5e6982a1d4630f37afb6ca127387167ad88a5378 + workspace changes",
+    "digest": "224f39e98818acd9a074b7265b7f8b3e9d7929834136e420f40c4b3358f0be20",
+    "observed": "The current resume fixup retained the repeated-resume behavior; TestRepeatedResumeOfAWorkingSessionSucceeds passed in the full focused selection.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt": "3c14524c39c0ffa93782e0ee26431a1a884c374099065c45dc7dd0fbd1501680",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt": "878dcf2e3d3ea663bda12ab0203456d99f66f018318e6c9d9fe39f2ed81d2ea4"
+    },
+    "resolution": "Reran the focused selection on the resume fixup checkout.",
+    "verdict": "pass"
+  },
+  {
+    "id": "queued-turn",
+    "attempt": 2,
+    "revision": "5e6982a1d4630f37afb6ca127387167ad88a5378 + workspace changes",
+    "digest": "224f39e98818acd9a074b7265b7f8b3e9d7929834136e420f40c4b3358f0be20",
+    "observed": "Both queued-turn orderings passed with one launch and no interruption or duplicate dispatch.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt": "3c14524c39c0ffa93782e0ee26431a1a884c374099065c45dc7dd0fbd1501680",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt": "878dcf2e3d3ea663bda12ab0203456d99f66f018318e6c9d9fe39f2ed81d2ea4"
+    },
+    "resolution": "Reran both queued-turn orderings on the resume fixup checkout.",
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 2,
+    "revision": "5e6982a1d4630f37afb6ca127387167ad88a5378 + workspace changes",
+    "digest": "224f39e98818acd9a074b7265b7f8b3e9d7929834136e420f40c4b3358f0be20",
+    "observed": "The prompt-readiness timeout remained independent of launch timeout; session state was reloaded after liveness, and all adjacent guard and recovery tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfixup-tests.txt": "3c14524c39c0ffa93782e0ee26431a1a884c374099065c45dc7dd0fbd1501680",
+      "~/.cache/kdev-control/runs/resume6116/postfixup-race.txt": "878dcf2e3d3ea663bda12ab0203456d99f66f018318e6c9d9fe39f2ed81d2ea4"
+    },
+    "resolution": "Added both review regressions and reran the focused guard selection on the fixup checkout.",
     "verdict": "pass"
   }
 ]
