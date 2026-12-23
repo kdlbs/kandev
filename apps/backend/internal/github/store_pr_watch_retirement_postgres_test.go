@@ -20,7 +20,7 @@ func TestPRWatchRetirement_PostgresConcurrency(t *testing.T) {
 	t.Cleanup(cancel)
 	if _, err := primaryDB.ExecContext(ctx, `
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
+		`+placementTablesSQL+`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
 		INSERT INTO workspaces (id) VALUES ('ws-retirement-pg');
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-retirement-pg', 'ws-retirement-pg');
 	`); err != nil {

@@ -668,7 +668,7 @@ func TestTaskTransferSerializationBlocksConcurrentSQLiteRelationWriter(t *testin
 	if err != nil {
 		t.Fatalf("BeginTxx: %v", err)
 	}
-	if err := repo.lockTaskTransferRelations(context.Background(), tx, nil, nil, transferRelationInventory{}); err != nil {
+	if err := repo.lockTaskTransferRelations(context.Background(), tx, nil, nil, transferRelationInventory{}, true); err != nil {
 		t.Fatalf("lockTaskTransferRelations: %v", err)
 	}
 	waitCount := repo.db.Stats().WaitCount

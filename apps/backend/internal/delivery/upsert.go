@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // The rank-guarded classification columns. Repeated verbatim in both the
@@ -197,7 +198,15 @@ func (r *Repository) Upsert(ctx context.Context, in UpsertInput) (UpsertResult, 
 	var afterReachedAt sql.NullTime
 	var afterUpdatedAt time.Time
 	var afterSeq int
-	err := r.db.QueryRowxContext(ctx, query,
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return UpsertResult{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, in.TaskID, in.RepositoryID); err != nil {
+		return UpsertResult{}, err
+	}
+	err = tx.QueryRowxContext(ctx, query,
 		id, in.TaskID, in.WorkspaceID,
 		outcome, basis, in.Ref, in.Rank,
 		reachedAt, reachedBasis, reachedRef,
@@ -212,6 +221,9 @@ func (r *Repository) Upsert(ctx context.Context, in UpsertInput) (UpsertResult, 
 		return UpsertResult{}, errRepositoryNotLive
 	}
 	if err != nil {
+		return UpsertResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return UpsertResult{}, err
 	}
 

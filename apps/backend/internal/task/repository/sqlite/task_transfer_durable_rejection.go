@@ -99,7 +99,7 @@ func (r *Repository) runDurableTaskTransfer(
 		}
 		return r.commitTaskTransferRejection(ctx, tx, command, requestDigest, err)
 	}
-	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory); err != nil {
+	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory, command.RepositoryProof != nil); err != nil {
 		return nil, err
 	}
 	if receipt, found, err := r.serializedTaskTransferOutcome(ctx, tx, command, requestDigest); err != nil || found {

@@ -21,7 +21,7 @@ func newTestStore(t *testing.T) *Store {
 	}
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
-	if _, err := sqlxDB.Exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at DATETIME)`); err != nil {
+	if _, err := sqlxDB.Exec(`` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at DATETIME)`); err != nil {
 		t.Fatalf("create tasks table: %v", err)
 	}
 	if _, err := sqlxDB.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY)`); err != nil {
@@ -273,7 +273,7 @@ func TestBackfillPRWatchesRepositoryID_BackfillsOrphanRow(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 
-	if _, err := store.db.Exec(`CREATE TABLE task_repositories (
+	if _, err := store.db.Exec(`DROP TABLE IF EXISTS task_repositories; CREATE TABLE task_repositories (
 		id TEXT PRIMARY KEY, task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL, position INTEGER DEFAULT 0
 	)`); err != nil {
@@ -316,7 +316,7 @@ func TestBackfillTaskPRsRepositoryID_BackfillsOrphanRow(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
 
-	if _, err := store.db.Exec(`CREATE TABLE task_repositories (
+	if _, err := store.db.Exec(`DROP TABLE IF EXISTS task_repositories; CREATE TABLE task_repositories (
 		id TEXT PRIMARY KEY, task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL, position INTEGER DEFAULT 0
 	)`); err != nil {

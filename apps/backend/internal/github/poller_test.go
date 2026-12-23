@@ -40,7 +40,7 @@ func setupPollerTest(t *testing.T) (*Poller, *Service, *MockClient, *Store) {
 	// archived_at; workspace_id is carried because the workspace-scoped task-PR
 	// lookups (ListTaskIDsByPRNumber, ListTaskPRsByPRNumber) join on it.
 	if _, err := sqlxDB.Exec(`
-		CREATE TABLE tasks (
+		` + placementTablesSQL + `CREATE TABLE tasks (
 			id TEXT PRIMARY KEY,
 			workspace_id TEXT,
 			archived_at DATETIME

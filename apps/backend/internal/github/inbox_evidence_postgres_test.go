@@ -11,7 +11,7 @@ import (
 
 func TestInboxEvidenceRoundTripPostgres(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);INSERT INTO workspaces VALUES ('ws');INSERT INTO tasks VALUES ('task','ws',NULL)`); err != nil {
+	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);INSERT INTO workspaces VALUES ('ws');INSERT INTO tasks VALUES ('task','ws',NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	store, err := NewStore(database, database)
@@ -66,7 +66,7 @@ func TestInboxEvidenceConcurrentHeadFencePostgres(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	database.SetMaxOpenConns(3)
 	database.SetMaxIdleConns(3)
-	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`); err != nil {
+	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`); err != nil {
 		t.Fatal(err)
 	}
 	store, err := NewStore(database, database)

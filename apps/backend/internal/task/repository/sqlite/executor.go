@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // Executor operations
@@ -254,6 +255,10 @@ func (r *Repository) UpsertExecutorRunning(ctx context.Context, running *models.
 			!errors.Is(lockErr, kandevdb.ErrTaskRowNotFound) {
 			return lockErr
 		}
+	}
+	if err := repositoryfence.EnsureExecutionTx(ctx, tx, running.TaskID, running.SessionID,
+		running.AgentExecutionID, running.ExpectedWorkspaceID); err != nil {
+		return err
 	}
 	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), running.SessionID); err != nil {
 		return err

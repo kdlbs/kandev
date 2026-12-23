@@ -1,6 +1,8 @@
 package gitlab
 
 import (
+	"github.com/kandev/kandev/internal/task/repositoryfence"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -25,7 +27,15 @@ func (s *Store) CreateMRWatch(ctx context.Context, w *MRWatch) error {
 		w.CreatedAt = now
 	}
 	w.UpdatedAt = now
-	_, err := s.db.NamedExecContext(ctx, `
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, w.TaskID, w.RepositoryID); err != nil {
+		return err
+	}
+	if _, err := tx.NamedExecContext(ctx, `
 		INSERT INTO gitlab_mr_watches (
 			id, session_id, task_id, repository_id, project_path, mr_iid, branch,
 			last_checked_at, last_note_at, last_pipeline_state, last_approval_state,
@@ -34,8 +44,10 @@ func (s *Store) CreateMRWatch(ctx context.Context, w *MRWatch) error {
 			:id, :session_id, :task_id, :repository_id, :project_path, :mr_iid, :branch,
 			:last_checked_at, :last_note_at, :last_pipeline_state, :last_approval_state,
 			:created_at, :updated_at
-		)`, w)
-	return err
+		)`, w); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 const mrWatchSelectCols = ` id, session_id, task_id, repository_id, project_path,

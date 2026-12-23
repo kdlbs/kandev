@@ -31,8 +31,8 @@ func (s *Service) attachTaskTransferRepositoryProof(ctx context.Context, command
 // prepareTaskTransferRepositoryProof resolves the unique destination
 // registration of every repository the task references. It writes nothing:
 // the transfer transaction rereads the snapshot under its reservation and
-// refuses a stale or incomplete mapping. Runtime quiescence and storage
-// validity are not proved here, so the proof never attests them.
+// refuses a stale or incomplete mapping. The storage verdict covers retained
+// checkouts only; the transaction itself decides whether work is settled.
 func (s *Service) prepareTaskTransferRepositoryProof(
 	ctx context.Context, command models.TaskTransferCommand,
 ) (*models.TaskTransferRepositoryProof, error) {
@@ -70,7 +70,10 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 			delete(mapping, sourceID)
 		}
 	}
-	return &models.TaskTransferRepositoryProof{Snapshot: *snapshot, Mapping: mapping}, nil
+	return &models.TaskTransferRepositoryProof{
+		Snapshot: *snapshot, Mapping: mapping,
+		Storage: proveTransferStorage(ctx, command.ExpectedSourceWorkspaceID, command.TaskID, snapshot, mapping, &backing),
+	}, nil
 }
 
 // transferRegistrationsEquivalent applies the new-task identity rules. A local

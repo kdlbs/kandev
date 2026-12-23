@@ -766,7 +766,7 @@ func setupSyncTest(t *testing.T) (*Service, *Store, *mockEventBus) {
 	sqlxDB := sqlx.NewDb(rawDB, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
 	if _, err := sqlxDB.Exec(`
-		CREATE TABLE tasks (
+		` + placementTablesSQL + `CREATE TABLE tasks (
 			id TEXT PRIMARY KEY,
 			workspace_id TEXT,
 			archived_at DATETIME

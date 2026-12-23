@@ -11,7 +11,7 @@ import (
 // @covers AC-INTEGRATIONS-GITHUB-ENTERPRISE-003.3
 func TestEnterprisePostgresAuthHostRoundTrip(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ); INSERT INTO workspaces(id) VALUES ('ws-1')`); err != nil {
+	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ); INSERT INTO workspaces(id) VALUES ('ws-1')`); err != nil {
 		t.Fatal(err)
 	}
 	store, err := NewStore(database, database)
@@ -74,7 +74,7 @@ func TestEnterprisePostgresAuthHostRoundTrip(t *testing.T) {
 
 func TestEnterprisePostgresReconnectRetainedHost(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	_, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ); INSERT INTO workspaces(id) VALUES ('ws-1')`)
+	_, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ); INSERT INTO workspaces(id) VALUES ('ws-1')`)
 	require.NoError(t, err)
 	store, err := NewStore(database, database)
 	require.NoError(t, err)

@@ -11,6 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // ReplaceTaskRepositories commits one complete association set. The task guard
@@ -73,6 +74,11 @@ func (r *Repository) ReplaceTaskRepositories(ctx context.Context, taskID string,
 }
 
 func persistReplacementSet(ctx context.Context, tx *sqlx.Tx, taskID string, prepared []*models.TaskRepository, metadata []string) error {
+	for _, row := range prepared {
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, row.RepositoryID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM task_repositories WHERE task_id = ?`), taskID); err != nil {
 		return err
 	}

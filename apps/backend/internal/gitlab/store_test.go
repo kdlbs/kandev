@@ -27,7 +27,7 @@ func newTestStore(t *testing.T) *Store {
 		id TEXT PRIMARY KEY,
 		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
-	CREATE TABLE tasks (
+	` + placementTablesSQL + `CREATE TABLE tasks (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT NOT NULL DEFAULT '',
 		archived_at DATETIME

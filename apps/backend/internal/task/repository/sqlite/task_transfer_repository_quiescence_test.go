@@ -1,0 +1,208 @@
+package sqlite
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/testutil"
+)
+
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8
+
+func TestTransferTaskRepositoryQuiescence(t *testing.T) {
+	runRepositoryQuiescenceScenario(t, newRepoForWorkflowSourceTests)
+}
+
+func TestPostgresTransferTaskRepositoryQuiescence(t *testing.T) {
+	testutil.PostgresDSNFromEnv(t)
+	runRepositoryQuiescenceScenario(t, newPostgresRepositoryTransferRepo)
+}
+
+type repositoryAdmission struct {
+	name   string
+	admit  func(t *testing.T, repo *Repository, taskID string)
+	settle func(t *testing.T, repo *Repository)
+	reason repoerrors.TaskTransferConflictReason
+}
+
+func admissionSQL(admit, settle string, args ...interface{}) (func(*testing.T, *Repository, string), func(*testing.T, *Repository)) {
+	return func(t *testing.T, repo *Repository, _ string) { mustExecTransferTest(t, repo, admit, args...) },
+		func(t *testing.T, repo *Repository) { mustExecTransferTest(t, repo, settle) }
+}
+
+func repositoryAdmissions() []repositoryAdmission {
+	busy := repoerrors.TaskTransferRepositoryRuntimeBusy
+	var admissions []repositoryAdmission
+	add := func(name string, reason repoerrors.TaskTransferConflictReason, admit, settle string, args ...interface{}) {
+		admission := repositoryAdmission{name: name, reason: reason}
+		admission.admit, admission.settle = admissionSQL(admit, settle, args...)
+		admissions = append(admissions, admission)
+	}
+	now := time.Now().UTC()
+	for _, state := range []string{"CREATED", "STARTING", "RUNNING"} {
+		add("session "+state, busy, `UPDATE task_sessions SET state = '`+state+`' WHERE id = 'session-stopped'`,
+			`UPDATE task_sessions SET state = 'COMPLETED' WHERE id = 'session-stopped'`)
+	}
+	for _, status := range []string{"starting", "ready", "prepared", "failed", "unrecognized"} {
+		add("executor "+status, busy, `INSERT INTO executors_running
+			(id, session_id, task_id, executor_id, status, created_at, updated_at)
+			VALUES ('session-stopped', 'session-stopped', 'task-repository-transfer', 'exec', '`+status+`', ?, ?)`,
+			`UPDATE executors_running SET status = 'stopped' WHERE id = 'session-stopped'`, now, now)
+	}
+	add("environment being created", busy, `UPDATE task_environments SET status = 'creating' WHERE id = 'env-transfer'`,
+		`UPDATE task_environments SET status = 'ready' WHERE id = 'env-transfer'`)
+	add("environment materializer elected", busy,
+		`UPDATE task_environments SET materialization_session_id = 'session-stopped' WHERE id = 'env-transfer'`,
+		`UPDATE task_environments SET materialization_session_id = '' WHERE id = 'env-transfer'`)
+	add("worktree preparation retained", busy,
+		`UPDATE task_environments SET worktree_preparation_root = '/tmp/preparing' WHERE id = 'env-transfer'`,
+		`UPDATE task_environments SET worktree_preparation_root = NULL WHERE id = 'env-transfer'`)
+	add("environment recovery claimed", repoerrors.TaskTransferCleanupActive, `INSERT INTO task_environment_recovery_claims
+		(task_environment_id, owner_task_id, ownership_generation, session_id, operation_id, executor_type, created_at, updated_at)
+		VALUES ('env-transfer', 'task-repository-transfer', 1, 'session-stopped', 'op', 'local_pc', ?, ?)`,
+		`DELETE FROM task_environment_recovery_claims`, now, now)
+	add("recovery operation running without a repository", busy, `INSERT INTO task_environment_recovery_operations
+		(task_environment_id, owner_task_id, ownership_generation, session_id, operation_id, attempt_id, kind, revision,
+		 runner_instance_id, state, phase, selected_repository_ids_json, started_at, updated_at)
+		VALUES ('env-transfer', 'task-repository-transfer', 1, 'session-stopped', 'op', 'attempt', 'recover', 1,
+		 'runner', 'running', 'prepare', '["repo-src-local"]', ?, ?)`,
+		`UPDATE task_environment_recovery_operations SET state = 'completed'`, now, now)
+	add("open turn", busy, `INSERT INTO task_session_turns
+		(id, task_session_id, task_id, started_at, created_at, updated_at)
+		VALUES ('turn-open', 'session-stopped', 'task-repository-transfer', ?, ?, ?)`,
+		`UPDATE task_session_turns SET completed_at = started_at WHERE id = 'turn-open'`, now, now, now)
+	for _, state := range []string{"prepared", "accepted", "dispatching"} {
+		add("delivery "+state, busy, `INSERT INTO agent_delivery_submissions
+			(id, session_id, incarnation_id, harness_generation, owner_generation, payload_hash, payload, state, created_at, updated_at)
+			VALUES ('submission', 'session-stopped', 'incarnation', 1, 1, 'hash', 'payload', '`+state+`', ?, ?)`,
+			`UPDATE agent_delivery_submissions SET state = 'completed' WHERE id = 'submission'`, now, now)
+	}
+	add("unresolved delivery recovery", busy, `INSERT INTO session_recovery_blocks
+		(id, session_id, incarnation_id, expected_generation, reason, state, created_at, updated_at)
+		VALUES ('block', 'session-stopped', 'incarnation', 1, 'interrupted', 'open', ?, ?)`,
+		`UPDATE session_recovery_blocks SET state = 'resolved' WHERE id = 'block'`, now, now)
+	add("review running", busy, `INSERT INTO task_review_runs (id, task_id, session_id, status, created_at)
+		VALUES ('review-live', 'task-repository-transfer', 'session-stopped', 'running', ?)`,
+		`UPDATE task_review_runs SET status = 'cancelled' WHERE id = 'review-live'`, now)
+	add("background run in progress", busy, `INSERT INTO task_session_background_runs (id, workload_id, session_id, state)
+		VALUES ('run', 'work', 'session-stopped', 'running')`,
+		`UPDATE task_session_background_runs SET state = 'completed' WHERE id = 'run'`)
+	add("queued message", busy, `INSERT INTO queued_messages (id, session_id, task_id)
+		VALUES ('queued', 'session-stopped', 'task-repository-transfer')`, `DELETE FROM queued_messages`)
+	add("deferred launch", busy, `UPDATE tasks SET metadata = '{"deferred_launch":{"prompt":"later"}}' WHERE id = 'task-repository-transfer'`,
+		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
+	return admissions
+}
+
+// runRepositoryQuiescenceScenario admits work after preflight, without touching
+// the request's source predicate. The same key stays usable and commits once
+// the work settles.
+func runRepositoryQuiescenceScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	for _, tc := range repositoryAdmissions() {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			fixture := newRepositoryTransferFixture(t, newRepo(t))
+			mustExecTransferTest(t, fixture.repo, `CREATE TABLE IF NOT EXISTS queued_messages
+				(id TEXT PRIMARY KEY, session_id TEXT NOT NULL, task_id TEXT NOT NULL)`)
+			command := fixture.command(t, "repository-quiescence", forwardRepositoryMapping())
+			command.DurableRejection = true
+			before := fixture.bindings(t)
+			tc.admit(t, fixture.repo, fixture.task.ID)
+
+			_, err := fixture.repo.TransferTask(ctx, command)
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != tc.reason {
+				t.Fatalf("TransferTask with admitted work = %v (reason %q), want %q", err, reason, tc.reason)
+			}
+			fixture.assertUnmoved(t, before)
+			if results := repositoryTransferAuditResults(t, fixture.repo, command.IdempotencyKey); strings.Join(results, ",") != "conflict" {
+				t.Fatalf("audit = %v, want one non-barrier conflict row", results)
+			}
+
+			tc.settle(t, fixture.repo)
+			command.RepositoryProof = fixture.proof(t, "ws-destination", forwardRepositoryMapping())
+			if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
+				t.Fatalf("same-key transfer after the work settled: %v", err)
+			}
+			if fixture.placement(t) != "ws-destination" {
+				t.Fatal("settled task did not move")
+			}
+		})
+	}
+}
+
+func (f *repositoryTransferFixture) assertUnmoved(t *testing.T, before map[string]string) {
+	t.Helper()
+	if f.placement(t) != "ws-source" {
+		t.Fatal("rejected transfer changed task placement")
+	}
+	identity := map[string]string{}
+	for _, repositoryID := range before {
+		identity[repositoryID] = repositoryID
+	}
+	assertRepositoryBindingsMapped(t, before, f.bindings(t), identity)
+}
+
+func TestTransferTaskRepositoryUnsupportedRuntimeIsTerminal(t *testing.T) {
+	runRepositoryUnsupportedRuntimeScenario(t, newRepoForWorkflowSourceTests)
+}
+
+func TestPostgresTransferTaskRepositoryUnsupportedRuntimeIsTerminal(t *testing.T) {
+	testutil.PostgresDSNFromEnv(t)
+	runRepositoryUnsupportedRuntimeScenario(t, newPostgresRepositoryTransferRepo)
+}
+
+func runRepositoryUnsupportedRuntimeScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, *repositoryTransferFixture, *models.TaskTransferCommand)
+	}{
+		{"remote executor", func(t *testing.T, f *repositoryTransferFixture, command *models.TaskTransferCommand) {
+			mustExecTransferTest(t, f.repo, `UPDATE task_environments SET executor_type = 'ssh' WHERE id = 'env-transfer'`)
+			command.RepositoryProof = f.proof(t, "ws-destination", forwardRepositoryMapping())
+		}},
+		{"retained container", func(t *testing.T, f *repositoryTransferFixture, command *models.TaskTransferCommand) {
+			mustExecTransferTest(t, f.repo, `UPDATE task_environments SET container_id = 'container' WHERE id = 'env-transfer'`)
+			command.RepositoryProof = f.proof(t, "ws-destination", forwardRepositoryMapping())
+		}},
+		{"source-owned storage", func(_ *testing.T, _ *repositoryTransferFixture, command *models.TaskTransferCommand) {
+			command.RepositoryProof.Storage = models.TaskTransferStorageUnsupported
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newRepositoryTransferFixture(t, newRepo(t))
+			before := fixture.bindings(t)
+			command := fixture.command(t, "repository-unsupported-runtime", forwardRepositoryMapping())
+			command.DurableRejection = true
+			tc.prepare(t, fixture, &command)
+			_, err := fixture.repo.TransferTask(context.Background(), command)
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryUnsupported {
+				t.Fatalf("TransferTask error = %v, want repository_context_unsupported", err)
+			}
+			fixture.assertUnmoved(t, before)
+			if results := repositoryTransferAuditResults(t, fixture.repo, command.IdempotencyKey); strings.Join(results, ",") != "failed" {
+				t.Fatalf("audit = %v, want one failed barrier", results)
+			}
+		})
+	}
+}
+
+// Storage evidence is stale as soon as any retained slot changes, even when no
+// repository reference does.
+func TestTransferTaskRepositoryQuiescenceRejectsStorageChangedAfterPreflight(t *testing.T) {
+	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+	before := fixture.bindings(t)
+	command := fixture.command(t, "storage-changed", forwardRepositoryMapping())
+	mustExecTransferTest(t, fixture.repo, `UPDATE task_environment_repos SET worktree_source_clone_path = '/other' WHERE id = 'slot-deleted'`)
+	_, err := fixture.repo.TransferTask(context.Background(), command)
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+		t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
+	}
+	fixture.assertUnmoved(t, before)
+}

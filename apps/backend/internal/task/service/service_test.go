@@ -225,6 +225,17 @@ func createTestServiceWithTaskAndSessionRepos(
 	t.Helper()
 	sqlxDB, _ := serviceTestSQLiteTemplate.Open(t)
 	repo := sqliterepo.NewWithInitializedDB(sqlxDB, sqlxDB, nil)
+	return createTestServiceOnRepository(t, sqlxDB, repo, wrapTasks, wrapSessions)
+}
+
+func createTestServiceOnRepository(
+	t *testing.T,
+	unitDB *sqlx.DB,
+	repo *sqliterepo.Repository,
+	wrapTasks func(*sqliterepo.Repository) repository.TaskRepository,
+	wrapSessions func(*sqliterepo.Repository) repository.SessionRepository,
+) (*Service, *MockEventBus, *sqliterepo.Repository) {
+	t.Helper()
 	eventBus := NewMockEventBus()
 	log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json", OutputPath: "stdout"})
 	svc := NewService(Repos{
@@ -255,7 +266,7 @@ func createTestServiceWithTaskAndSessionRepos(
 	svc.SetWorkspaceBootstrapper(repo)
 	// Reach comes from the unit tree, so the service tests wire the real one
 	// rather than a stub: a resolver the wiring never calls protects nothing.
-	unitStore, unitErr := orgunit.NewStore(db.NewPool(sqlxDB, sqlxDB))
+	unitStore, unitErr := orgunit.NewStore(db.NewPool(unitDB, unitDB))
 	if unitErr != nil {
 		t.Fatalf("failed to init unit store: %v", unitErr)
 	}

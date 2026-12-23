@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 type taskSessionExecutor interface {
@@ -1585,6 +1586,9 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 		if err := r.verifyTaskRunnerResolutionTx(ctx, tx, session); err != nil {
 			return err
 		}
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, session.TaskID, session.RepositoryID); err != nil {
+			return err
+		}
 		if session.TaskEnvironmentID != "" {
 			if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, session.TaskEnvironmentID); err != nil {
 				return err
@@ -2897,6 +2901,9 @@ func (r *Repository) updateTaskSessionWithSnapshotGuard(
 	expectedWorkflowParkingStamp *string,
 ) (bool, error) {
 	if tx, ok := exec.(*sqlx.Tx); ok {
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, session.TaskID, session.RepositoryID); err != nil {
+			return false, err
+		}
 		if err := r.ensureTaskSessionEnvironmentAvailableTx(ctx, tx, session.ID, session.TaskEnvironmentID); err != nil {
 			return false, err
 		}

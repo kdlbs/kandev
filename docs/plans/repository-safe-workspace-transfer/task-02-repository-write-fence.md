@@ -1,7 +1,7 @@
 ---
 id: 02-repository-write-fence
 title: Prove quiescence and fence stale source writers
-status: pending
+status: done
 wave: 2
 depends_on:
   - 01-repository-transfer-guard
@@ -113,4 +113,46 @@ never remove the guard to get the success fixture green.
 
 ## Results
 
-Pending.
+Implemented on `feature/implement-repository-oax`, on upstream main `3c582b481a`.
+
+- **Quiescence:** `task_transfer_repository_quiescence.go` reads every persisted
+  admission under the transfer reservation: sessions, executors, turns, change
+  sets, deliveries, recovery claims, operations and blocks, review and
+  background runs, and queued messages with their claims. Any live, pending or
+  unknown row reports `repository_runtime_busy`; a recovery claim reports
+  `cleanup_active`. A failed executor row counts as unconfirmed.
+- **Storage:** `service_transfer_storage.go` checks retained checkouts and slots
+  read-only. The proof carries one of three verdicts. Proved source-owned
+  storage is terminal `repository_context_unsupported`; a failed probe is
+  retryable `repository_runtime_busy`. This replaces the internal attestation
+  from 01. An environment without a recorded executor type is the default host
+  executor.
+- **Fence:** `internal/task/repositoryfence` compares workspaces under the task
+  row lock. Task attachments, environment slots, sessions, review findings,
+  worktrees, delivery rows and GitHub/GitLab watch and PR/MR writes use it. A
+  foreign registration passes only while the task still has it attached, so
+  tasks already split by issue #5729 stay usable. A new execution prepared for
+  another workspace is refused on a repository-backed task only.
+- **Known limits:** automation options, CI state and recovery operations refuse
+  the move as busy even when switched off or settled. Tasks already split by
+  the issue are not repaired.
+
+Verification (SQLite plus disposable PostgreSQL 18, DSN set):
+
+- RED on both dialects: the gate, fence and unsupported-storage cases committed
+  or wrote source rows before the change. The blank executor type was found by
+  the browser test and reproduced in `TestTransferTaskRepositoryStorage`.
+- GREEN: the verification command passed with `-race`: 235 passed, 0 skipped,
+  11 top-level PostgreSQL tests. That run found no matching test in
+  `internal/delivery`, whose fence is covered from the store tests, or in
+  `orchestrator/executor`. `TestTransferResumeLaunchesWithDestinationContext`
+  was then added there and passed three times with `-race`. It commits a real
+  transfer, then calls `ResumeSession` and checks that the launch keeps the
+  conversation handle, environment and worktree and names the destination
+  workspace and registration. The agent process is mocked. It covers existing
+  resume behavior, so it has no RED run.
+- `git_credentials_transfer_test.go` uses the real broker: source issue, redeem
+  and reissue stop working after the move, and a destination request works.
+- `cmd/sqlguard` passed, `internal/persistence/storeconformance` passed with
+  `-race` on both dialects (645), and `scripts/lint-go-changed` reported no
+  issues.
