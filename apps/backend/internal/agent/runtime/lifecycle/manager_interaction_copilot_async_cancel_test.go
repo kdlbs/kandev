@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"github.com/stretchr/testify/require"
@@ -234,6 +235,65 @@ func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
 		SessionID:        execution.SessionID,
 		PromptGeneration: 99,
 	}), "a stale callback must not settle the replacement prompt")
+}
+
+func TestCopilotAsyncCancelCompletedNumberedPromptThenAsyncWake(t *testing.T) {
+	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
+	manager.profileResolver = copilotAsyncProfileResolver{}
+
+	generation, err := manager.executionStore.BeginPrompt(execution.ID)
+	require.NoError(t, err)
+	execution.setPromptTurnID("numbered-turn")
+	manager.executionStore.MarkPromptDispatched(execution.ID, generation)
+	require.True(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{
+		Type:             "complete",
+		SessionID:        execution.SessionID,
+		PromptGeneration: generation,
+		TurnID:           "numbered-turn",
+	}))
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type:             "tool_call",
+		SessionID:        execution.SessionID,
+		PromptGeneration: 0,
+		ToolCallID:       "async-wake-tool",
+	})
+	require.Equal(t, v1.AgentStatusRunning, execution.Status,
+		"async tool activity must wake the completed numbered prompt")
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	t.Cleanup(cancel)
+	require.NoError(t, manager.CancelAgent(ctx, execution.ID))
+	require.True(t, execution.copilotAsyncInterruptRetired.Load())
+	require.Contains(t, mockHTTPLog(t, mock), "agent-stop")
+
+	execution.setPromptTurnID("replacement-turn")
+	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
+		"replacement turn must be bound before resume")
+	require.NoError(t, manager.ensureCopilotAsyncInterruptResumed(context.Background(), execution),
+		"native resume should not require a cold replacement")
+	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
+		"native resume must preserve the replacement turn ID")
+	result, err := manager.PromptAgent(context.Background(), execution.ID, "replacement prompt", nil, true)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
+		"native replacement must preserve the replacement turn ID")
+	require.Equal(t, "native-copilot-session", execution.ACPSessionID())
+
+	mockBus, ok := manager.eventBus.(*MockEventBus)
+	require.True(t, ok)
+	require.Eventually(t, func() bool {
+		for _, event := range mockBus.PublishedEvents {
+			if event.Type == events.AgentBootReady {
+				return true
+			}
+		}
+		return false
+	}, time.Second, time.Millisecond,
+		"native replacement must publish boot-ready asynchronously after prompt ownership is released")
 }
 
 func TestCopilotAsyncCancelDoesNotRetireControlCases(t *testing.T) {

@@ -2071,7 +2071,15 @@ func (m *Manager) restartAgentProcess(
 		m.updateExecutionError(executionID, "failed to mark restarted agent ready: "+err.Error())
 		return fmt.Errorf("failed to mark restarted agent ready: %w", err)
 	}
-	m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
+	if !preserveNative {
+		m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
+	} else {
+		// Preserve-native replacement dispatches the prompt before the
+		// orchestrator can treat the new session as idle. Publish boot-ready
+		// asynchronously so an in-memory handler cannot re-acquire the
+		// session's cancellation guard while replacement dispatch owns it.
+		go m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentBootReady, execution)
+	}
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 
 	if preserveNative {

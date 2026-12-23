@@ -4933,6 +4933,14 @@ func (s *Service) ensureSessionRunningWithAttemptAndBinding(
 	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
 	defer releaseLifecycleLock()
 
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
+
 	isOfficeTask, err := s.lookupOfficeTask(ctx, session.TaskID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to determine office task status: %w", err)
@@ -7945,6 +7953,14 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	// After a lazy backend restart the session may be WAITING_FOR_INPUT with no agent process yet.
 	_, hadExecutionBeforeEnsure := s.executor.GetExecutionBySession(sessionID)
 	resumedForPrompt := options.resumeAttempt != nil || !hadExecutionBeforeEnsure
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			s.releaseForegroundClaimOnFailure(ctx, taskID, sessionID, foregroundClaim)
+			return nil, err
+		}
+	}
 	var resumeAttempt *resumeAttempt
 	var finishResumeAttempt func()
 	resumePromptCtx := ctx

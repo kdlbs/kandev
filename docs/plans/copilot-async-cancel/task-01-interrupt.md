@@ -52,7 +52,7 @@ use existing durable pending rows and recovery rules.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_cancel_stop_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go","apps/backend/internal/agentctl/server/process/manager_stop_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/event_handlers_clarification_pause.go","apps/backend/internal/orchestrator/queue_send_now.go","apps/backend/internal/orchestrator/queue_send_now_copilot_test.go","apps/backend/internal/orchestrator/queue_send_now_restore_drain_test.go"],"scenarios":[
+{"version":1,"inputs":[".changelog/pr-6152.json","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_cancel_stop_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go","apps/backend/internal/agentctl/server/process/manager_stop_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/event_handlers_clarification_pause.go","apps/backend/internal/orchestrator/queue_send_now.go","apps/backend/internal/orchestrator/queue_send_now_copilot_test.go","apps/backend/internal/orchestrator/queue_send_now_restore_drain_test.go"],"scenarios":[
 {"id":"stop","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12"],"setup":"Copilot starts foreground polling outside a prompt; peer ignores cancel","action":"Stop, disconnect one waiter and release exit barrier; replay old output then resume","expected":"No early success, one retirement, no revived turn, workspace survives and a new prompt works. Idle, numbered, dispatch-only and other-provider controls do not retire.","check":"TestCopilotAsyncCancel lifecycle peer exit, execution state and prompt counts","surfaces":[]},
 {"id":"replace","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.7","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Polling peer and three queued entries","action":"Send middle entry once, hold exit, then confirm exit and replay predecessor events","expected":"No early dispatch, one selected prompt on resumed native session, remaining FIFO intact, no stale settlement or workflow advance","check":"TestSendNowCopilotAsync backend action to peer receipt and persisted queue/turn assertions","surfaces":[]},
 {"id":"unconfirmed","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12","AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Agent-only stop denied, exit unknown or captured owner superseded","action":"Attempt Stop and Send Now separately; reload pending rows and retry after recovery","expected":"Explicit error, no successful cancellation or competing dispatch, pending selection survives, successor untouched, one delivery after recovery","check":"TestCopilotAsyncCancel and TestSendNowCopilotAsync failure paths with stop and dispatch counters","surfaces":[]}
@@ -102,7 +102,7 @@ designs above and the pinned-client cancellation fixture.
 {
   "progress": "Implemented and verified Task 01.",
   "files": "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go; apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go; apps/backend/internal/orchestrator/queue_send_now_copilot_test.go",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt; /Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt",
   "remaining": "Independent review and publication steps.",
   "next": "Independent Review"
 }
@@ -151,6 +151,51 @@ designs above and the pinned-client cancellation fixture.
     ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt": "2c164e14eaaa0188632a0d1e969c07d863ceac1e8de614b6b3a320490bc3a473"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stop",
+    "attempt": 2,
+    "revision": "f18c07adf705-dirty",
+    "digest": "161b731c2ef1530654400b72f3b9afb520189fa9f41b30fd9a8ae329adbbc1ae",
+    "observed": "The review fixup added a completed-numbered-prompt plus async-tool-wake regression and confirmed retirement is generation-aware. Native replacement preserves the replacement turn binding and no longer publishes AgentBootReady inline.",
+    "resolution": "Reconciled .changelog/pr-6152.json in scenario inputs and refreshed proof after the lifecycle, boot-ready and turn-ID corrections.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt": "70a92b1d265555e54f05e49a22ba73cfb23ea3a1959a9f9d0c9178f7706c4148"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replace",
+    "attempt": 2,
+    "revision": "f18c07adf705-dirty",
+    "digest": "161b731c2ef1530654400b72f3b9afb520189fa9f41b30fd9a8ae329adbbc1ae",
+    "observed": "The Send Now mock queue test remains green for exact middle-entry dispatch and FIFO preservation. The lifecycle replacement test verifies native resume and replacement turn-ID preservation after async wake.",
+    "resolution": "Reconciled the changelog input and added post-fixup lifecycle and queue proof.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt": "70a92b1d265555e54f05e49a22ba73cfb23ea3a1959a9f9d0c9178f7706c4148"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unconfirmed",
+    "attempt": 2,
+    "revision": "f18c07adf705-dirty",
+    "digest": "161b731c2ef1530654400b72f3b9afb520189fa9f41b30fd9a8ae329adbbc1ae",
+    "observed": "Unconfirmed exit and successor-owner failures remain explicit and retain pending queue/input state; the fixup suite did not admit a competing dispatch.",
+    "resolution": "Reran the existing unconfirmed and stale-owner controls with the post-fixup lifecycle package.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt": "70a92b1d265555e54f05e49a22ba73cfb23ea3a1959a9f9d0c9178f7706c4148"
     },
     "verdict": "pass"
   }

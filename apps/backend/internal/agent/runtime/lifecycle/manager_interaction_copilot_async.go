@@ -106,7 +106,10 @@ func (m *Manager) validateCopilotAsyncInterruptOwner(
 	}
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
 	if exists && prompt.execution == execution && prompt.generation != 0 {
-		return ErrPromptActivityNotOwned
+		if !snapshot.agentStarted ||
+			prompt.completedGeneration != prompt.generation {
+			return ErrPromptActivityNotOwned
+		}
 	}
 	if execution.dispatchedPromptPending.Load() {
 		return ErrPromptActivityNotOwned
@@ -173,6 +176,7 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 	if nativeID == "" || !execution.isSessionInitialized() {
 		return fmt.Errorf("Copilot interrupted conversation has no native session identity")
 	}
+	replacementTurnID := execution.promptTurnIDSnapshot()
 
 	err = m.restartAgentProcess(ctx, execution.ID, nil, true)
 	if err != nil {
@@ -182,8 +186,20 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 		})
 		return fmt.Errorf("failed to resume interrupted Copilot conversation: %w", err)
 	}
+	execution.setPromptTurnID(replacementTurnID)
 	execution.copilotAsyncInterruptRetired.Store(false)
 	return nil
+}
+
+// EnsureCopilotAsyncInterruptResumed restores a retained Copilot execution
+// before any orchestrator cold-resume branch can reap or replace the workspace.
+// It is an optional lifecycle capability; legacy agent managers remain unchanged.
+func (m *Manager) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
+	execution, exists := m.GetExecutionBySessionID(sessionID)
+	if !exists || execution == nil {
+		return nil
+	}
+	return m.ensureCopilotAsyncInterruptResumed(ctx, execution)
 }
 
 func (m *Manager) resumeACPSessionAfterCopilotInterrupt(

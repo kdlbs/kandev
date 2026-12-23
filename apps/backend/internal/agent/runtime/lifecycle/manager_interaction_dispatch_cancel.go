@@ -65,14 +65,18 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	activePrompt := prompt.generation != 0
 	dispatchOnly := activePrompt &&
 		(pending || (!promptBarrierOpen(finished) && prompt.completedGeneration != prompt.generation))
+	completedAsyncPrompt := activePrompt &&
+		prompt.completedGeneration == prompt.generation &&
+		!pending &&
+		!dispatchOnly
 	return cancelPromptSnapshot{
 		finished:          finished,
 		prompt:            prompt,
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
 		agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
-			running && prompt.generation == 0 && !dispatchOnly &&
-			!pending,
+			running && !pending &&
+			((prompt.generation == 0) || completedAsyncPrompt),
 		startupGeneration: startupGeneration,
 		startupAttemptID:  startupAttemptID,
 	}
