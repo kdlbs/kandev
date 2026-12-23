@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: in_progress
+status: implemented
 requirements:
   - REQ-PLATFORM-TOOL-TARBALL-001
 system_design:
@@ -53,15 +53,18 @@ legacy-only host cache is available.
 
 ## Work orders
 
-- [ ] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
+- [x] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
 
 ## Verification results
 
-Implementation checks passed for all three scenarios in Task 01. The focused
-red run reproduced missing link extraction, accepted invalid links and stale
-legacy-marker reuse. The focused green run passed link identity across two
-extractions, ten invalid-link variants with retry, and legacy refresh with
-offline cache reuse. The complete installer package passed.
+Implementation checks passed for all four scenarios in Task 01. The focused
+red run reproduced missing link extraction, hard-link overwrite corruption,
+accepted invalid links and stale legacy-marker reuse. The focused green run
+passed link identity and independent replacement bytes across two extractions,
+ten invalid-link variants with retry, legacy refresh with offline cache reuse,
+and the v2 E2E fixture selection and local-marker checks. The installer package
+passed, and the focused VS Code Playwright path built and skipped both cases on
+the available legacy-only host cache.
 
 ## Risks
 

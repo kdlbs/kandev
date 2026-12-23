@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -258,6 +258,49 @@ Reuse stubGithubTarballDownload and the partial-install test pattern.
     "resolution": "Refreshed the resolver scenario receipt after updating the invalid-link fixture assertions and reran the full focused regression group.",
     "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt"],
     "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt": "59d3ce0129da8dddf9f0510544d2c79c770270a9f8f2a797c48f062f96af1a21"},
+    "verdict": "pass"
+  },
+  {
+    "id": "binding",
+    "attempt": 4,
+    "revision": "19657dfa0a2369f2c535fae6ab65b0612e626c51",
+    "digest": "0b2846244b2523ee174fb984541c88195dc5d090a5655f06dff9e2b949954a3d",
+    "observed": "The hard link retains shared inode identity, then a later regular entry replaces only its alias. Across two extractions the source keeps its original bytes, the replacement has independent bytes and inode identity, and directory replacement is refused.",
+    "resolution": "Detached an existing non-directory path before creating the regular archive entry with O_EXCL; added replacement and directory-refusal regressions and reran them on the committed candidate.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt": "dcb423e42d6e0cb6806ce50f5716d1de04cbcf8e5b6aa7f6c158ff636a3ef302"},
+    "verdict": "pass"
+  },
+  {
+    "id": "invalid",
+    "attempt": 4,
+    "revision": "19657dfa0a2369f2c535fae6ab65b0612e626c51",
+    "digest": "0b2846244b2523ee174fb984541c88195dc5d090a5655f06dff9e2b949954a3d",
+    "observed": "All ten invalid-link cases passed. The symlink-source fixture rejects a source that was not an earlier regular archive entry; the source-parent fixture reports the symlinked parent. Each invalid install leaves no alias or v2 marker and succeeds on a valid retry.",
+    "resolution": "Refreshed the invalid-link receipt against the integrated source and plan inputs and reran the committed focused regression group.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt": "dcb423e42d6e0cb6806ce50f5716d1de04cbcf8e5b6aa7f6c158ff636a3ef302"},
+    "verdict": "pass"
+  },
+  {
+    "id": "legacy",
+    "attempt": 4,
+    "revision": "19657dfa0a2369f2c535fae6ab65b0612e626c51",
+    "digest": "0b2846244b2523ee174fb984541c88195dc5d090a5655f06dff9e2b949954a3d",
+    "observed": "With PATH isolated, ResolveBinary returned the repaired install path after a valid retry. The hard link and v2 marker were present, and offline reuse returned that path without another request.",
+    "resolution": "Refreshed the resolver receipt after the accepted review fixes and reran the committed focused regression and complete installer package.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt": "dcb423e42d6e0cb6806ce50f5716d1de04cbcf8e5b6aa7f6c158ff636a3ef302"},
+    "verdict": "pass"
+  },
+  {
+    "id": "e2e-fixture",
+    "attempt": 1,
+    "revision": "19657dfa0a2369f2c535fae6ab65b0612e626c51",
+    "digest": "0b2846244b2523ee174fb984541c88195dc5d090a5655f06dff9e2b949954a3d",
+    "observed": "Three fixture helper tests passed: the exact matching v2 host cache was selected, the marker was copied into the mirror as a regular file, and legacy-only, nonmatching and existing legacy-only caches were rejected. The focused VS Code Playwright path built successfully and skipped both cases on this host's legacy-only cache.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-05/implementation-proof.txt": "dcb423e42d6e0cb6806ce50f5716d1de04cbcf8e5b6aa7f6c158ff636a3ef302"},
     "verdict": "pass"
   }
 ]
