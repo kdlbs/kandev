@@ -48,10 +48,14 @@ afterEach(cleanup);
 
 type NoticeOptions = {
   reload?: { available: boolean; reason?: string };
+  revision?: string;
+  kept?: boolean;
   session?: Record<string, unknown>;
 };
 
-function renderNotice({ reload, session }: NoticeOptions = {}) {
+const WHY = "Environment settings changed after this agent started. It still uses the old values.";
+
+function renderNotice({ reload, revision, kept, session }: NoticeOptions = {}) {
   const panelState = {
     resolvedSessionId: SESSION_ID,
     session: { id: SESSION_ID, task_id: "task-1", ...session },
@@ -82,6 +86,8 @@ function renderNotice({ reload, session }: NoticeOptions = {}) {
               identity: "environment-1:execution-1",
               lastKnownPending: false,
               ...(reload ? { reload } : {}),
+              ...(revision ? { revision } : {}),
+              ...(kept ? { kept } : {}),
             },
           },
         } as never
@@ -108,14 +114,15 @@ describe("ComposerStatusNotices environment freshness", () => {
   });
 
   it.each([
-    ["cannot_restore", "can't restore its conversation", "reset"],
-    ["mcp_applied", "MCP changes were applied", "restart"],
+    ["cannot_restore", "can't keep its conversation through a reload", "reset"],
+    ["mcp_applied", "MCP changes were applied live", "restart"],
   ])("states why %s sessions cannot reload and offers the fix", (reason, copy, fix) => {
     renderNotice({ reload: { available: false, reason } });
 
     const reasonRow = screen.getByTestId("env-chat-warning-reason");
     expect(reasonRow.getAttribute("data-reason")).toBe(reason);
     expect(reasonRow.textContent).toContain(copy);
+    expect(screen.getByTestId(WARNING_ID).textContent).toContain(WHY);
     expect(screen.getByTestId(WARNING_ID).textContent).not.toContain(
       "The agent needs a fresh environment",
     );
@@ -128,7 +135,10 @@ describe("ComposerStatusNotices environment freshness", () => {
     ws.request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     renderNotice({ reload: { available: true } });
 
-    expect(screen.getByTestId(WARNING_ID).textContent).toContain("Reload restarts only the agent");
+    expect(screen.getByTestId(WARNING_ID).textContent).toContain(WHY);
+    expect(screen.getByTestId(WARNING_ID).textContent).toContain(
+      "Reload restarts the agent and keeps the conversation.",
+    );
     fireEvent.click(screen.getByTestId(RELOAD_ID));
     const button = screen.getByTestId(RELOAD_ID) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
@@ -168,6 +178,34 @@ describe("ComposerStatusNotices environment freshness", () => {
     );
     expect(ws.retry).toHaveBeenCalledWith(expect.anything(), SESSION_ID);
     expect(screen.getByTestId(WARNING_ID)).toBeTruthy();
+  });
+});
+
+describe("ComposerStatusNotices keep old values", () => {
+  it("keeps the old values for the current revision and hides the warning", async () => {
+    ws.retry.mockClear();
+    ws.request.mockResolvedValueOnce({ kept: true });
+    renderNotice({ reload: { available: true }, revision: "rev-1" });
+
+    await act(async () => fireEvent.click(screen.getByTestId("env-chat-warning-keep")));
+
+    expect(ws.request).toHaveBeenCalledWith("task.environment.keep", {
+      session_id: SESSION_ID,
+      revision: "rev-1",
+      keep: true,
+    });
+    expect(screen.queryByTestId(WARNING_ID)).toBeNull();
+    expect(ws.retry).toHaveBeenCalledWith(expect.anything(), SESSION_ID);
+  });
+
+  it("shows nothing once kept, and offers no keep without a revision", () => {
+    renderNotice({ reload: { available: true }, revision: "rev-1", kept: true });
+    expect(screen.queryByTestId(WARNING_ID)).toBeNull();
+    cleanup();
+
+    renderNotice({ reload: { available: true } });
+    expect(screen.getByTestId(WARNING_ID)).toBeTruthy();
+    expect(screen.queryByTestId("env-chat-warning-keep")).toBeNull();
   });
 });
 

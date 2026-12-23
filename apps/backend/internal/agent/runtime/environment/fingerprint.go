@@ -197,14 +197,28 @@ func DiffLaunchRecordWithSlots(
 	revision RevisionFunc,
 	slots SlotResolutions,
 ) ([]KeyChange, bool) {
+	changes, _, ok := DiffLaunchRecordRevision(record, definitions, revision, slots)
+	return changes, ok
+}
+
+// DiffLaunchRecordRevision is DiffLaunchRecordWithSlots plus a revision of the
+// current settings: a hash of the salted current digests. It changes whenever a
+// definition or secret value changes, differs between launch records, and
+// carries no key names or values.
+func DiffLaunchRecordRevision(
+	record LaunchRecord,
+	definitions []Definition,
+	revision RevisionFunc,
+	slots SlotResolutions,
+) ([]KeyChange, string, bool) {
 	definitions = SelectSources(definitions, record.ProviderPolicy).Definitions
 	current, ok := fingerprintDefinitions(definitions, revision, slots, record.Salt, true)
 	if !ok {
-		return nil, false
+		return nil, "", false
 	}
 	currentDefinitions, ok := fingerprintDefinitions(definitions, revision, slots, record.Salt, false)
 	if !ok {
-		return nil, false
+		return nil, "", false
 	}
 	changes := make([]KeyChange, 0)
 	for key, digest := range current {
@@ -226,7 +240,23 @@ func DiffLaunchRecordWithSlots(
 		}
 	}
 	sort.Slice(changes, func(i, j int) bool { return changes[i].Key < changes[j].Key })
-	return changes, true
+	return changes, settingsRevision(record.Salt, current), true
+}
+
+func settingsRevision(salt []byte, current map[string]string) string {
+	keys := make([]string, 0, len(current))
+	for key := range current {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	mac := hmac.New(sha256.New, salt)
+	for _, key := range keys {
+		mac.Write([]byte(key))
+		mac.Write([]byte{0})
+		mac.Write([]byte(current[key]))
+		mac.Write([]byte{0})
+	}
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // EffectiveSlotDefinitions returns the winning slot-backed definitions that

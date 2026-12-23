@@ -356,3 +356,38 @@ describe("task environment freshness after a reset", () => {
     stop();
   });
 });
+
+describe("task environment freshness with old values kept", () => {
+  it("keeps the kept choice through a recheck", async () => {
+    const kept = {
+      environment: true,
+      recorded: true,
+      keys: [{ key: "API_URL", change: "changed" }],
+      revision: "rev-1",
+      kept: true,
+    };
+    let resolveRecheck: (value: unknown) => void = () => {};
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(kept)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveRecheck = resolve)));
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() => {
+      expect(store.getState().environmentFreshnessBySession["s-1"]?.kept).toBe(true);
+    });
+    const recheck = retryTaskEnvironmentFreshness(store, "s-1");
+
+    expect(store.getState().environmentFreshnessBySession["s-1"]).toMatchObject({
+      status: "loading",
+      kept: true,
+      revision: "rev-1",
+    });
+    resolveRecheck(kept);
+    await recheck;
+    stop();
+  });
+});

@@ -9,11 +9,13 @@ import { isEnvironmentApplyPending } from "@/lib/state/slices/ui/environment-app
 import { currentAgentExecutionId } from "@/lib/state/task-environment-freshness";
 import {
   chatFreshnessNoticeMode,
+  isEnvironmentKept,
   LOADING_PENDING,
 } from "@/components/task/environment/environment-pending";
 import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useEnvironmentReload } from "@/hooks/domains/session/use-environment-reload";
+import { useKeepOldValues } from "@/hooks/domains/session/use-keep-old-values";
 import {
   EnvironmentReloadButton,
   EnvironmentReloadFailure,
@@ -32,14 +34,55 @@ import { summaryForSession } from "@/lib/session-recovery-summary";
 import { SessionMemoryPressureNotice } from "./session-memory-pressure-notice";
 import type { ChatPanelState } from "./use-chat-panel-state";
 
-function chatNoticeCopy(mode: string, offerReload: boolean): string {
-  if (offerReload) return "task:envReloadChatNotice";
-  return mode === "pending"
-    ? "task:envPanelChatFreshnessNotice"
-    : "task:envPanelChatFreshnessUnverified";
+const LINK_BUTTON_CLASS = "min-h-7 cursor-pointer px-1 max-md:min-h-11 pointer-coarse:min-h-11";
+
+/** Why the warning shows, then what reload or its fix does. */
+function ChatWarningMessage({
+  mode,
+  offerReload,
+  unavailableReason,
+}: {
+  mode: string;
+  offerReload: boolean;
+  unavailableReason?: string;
+}) {
+  if (mode !== "pending") {
+    return <span className="min-w-0 flex-1">{t("task:envPanelChatFreshnessUnverified")}</span>;
+  }
+  return (
+    <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
+      <p data-testid="env-chat-warning-why">{t("task:envChatWarningWhy")}</p>
+      {unavailableReason ? (
+        <EnvironmentReloadUnavailableReason
+          reason={unavailableReason}
+          testId="env-chat-warning-reason"
+        />
+      ) : (
+        offerReload && <p>{t("task:envChatWarningReload")}</p>
+      )}
+    </div>
+  );
 }
 
-function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) {
+function KeepOldValuesButton({ sessionId }: { sessionId: string }) {
+  const { saving, keep } = useKeepOldValues(sessionId);
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className={cn(LINK_BUTTON_CLASS, "max-md:w-full")}
+      data-testid="env-chat-warning-keep"
+      disabled={saving}
+      onClick={() => void keep()}
+    >
+      {t("task:envKeepOldValues")}
+    </Button>
+  );
+}
+
+/** The session's freshness result and which chat warning, if any, it calls for. */
+function useChatFreshnessNotice(sessionId: string | null) {
   const pending = useAppStore((state) =>
     sessionId
       ? (state.environmentFreshnessBySession[sessionId] ?? LOADING_PENDING)
@@ -54,21 +97,25 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
   const agentExecutionId = useAppStore((state) =>
     sessionId ? (currentAgentExecutionId(state, sessionId) ?? null) : null,
   );
-  const setMobileSessionPanel = useAppStore((state) => state.setMobileSessionPanel);
-  const addEnvironmentPanel = useDockviewStore((state) => state.addEnvironmentPanel);
-  const { isMobile } = useResponsiveBreakpoint();
-  const reload = useEnvironmentReload(sessionId);
-  if (!sessionId) return null;
-
   const fallbackPending = isEnvironmentApplyPending(
     saveSignal,
     { taskEnvironmentId: session?.task_environment_id ?? null, agentExecutionId },
     !isTerminalSessionState(session?.state),
   );
-  const mode = chatFreshnessNoticeMode(pending, fallbackPending);
-  if (mode === "none") return null;
+  return { pending, mode: chatFreshnessNoticeMode(pending, fallbackPending) };
+}
+
+function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) {
+  const { pending, mode } = useChatFreshnessNotice(sessionId);
+  const setMobileSessionPanel = useAppStore((state) => state.setMobileSessionPanel);
+  const addEnvironmentPanel = useDockviewStore((state) => state.addEnvironmentPanel);
+  const { isMobile } = useResponsiveBreakpoint();
+  const reload = useEnvironmentReload(sessionId);
+  if (!sessionId || isEnvironmentKept(pending) || mode === "none") return null;
   const offerReload = mode === "pending" && reload.available;
   const unavailableReason = mode === "pending" ? reload.unavailableReason : undefined;
+  const offerKeep = mode === "pending" && Boolean(pending.revision);
+  const fullWidthOnPhone = offerReload || Boolean(unavailableReason) || offerKeep;
 
   return (
     <div
@@ -77,30 +124,24 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
       data-testid="env-chat-warning"
       data-state={mode}
     >
-      {unavailableReason ? (
-        <>
-          <EnvironmentReloadUnavailableReason
-            reason={unavailableReason}
-            testId="env-chat-warning-reason"
-          />
-          <EnvironmentReloadFixButton
-            sessionId={sessionId}
-            reason={unavailableReason}
-            testId="env-chat-warning-fix"
-          />
-        </>
-      ) : (
-        <span className="min-w-0 flex-1">{t(chatNoticeCopy(mode, offerReload))}</span>
+      <ChatWarningMessage
+        mode={mode}
+        offerReload={offerReload}
+        unavailableReason={unavailableReason}
+      />
+      {unavailableReason && (
+        <EnvironmentReloadFixButton
+          sessionId={sessionId}
+          reason={unavailableReason}
+          testId="env-chat-warning-fix"
+        />
       )}
       {offerReload && <EnvironmentReloadButton control={reload} testId="env-chat-warning-reload" />}
       <Button
         type="button"
         variant="link"
         size="sm"
-        className={cn(
-          "min-h-7 cursor-pointer px-1 max-md:min-h-11 pointer-coarse:min-h-11",
-          (offerReload || unavailableReason) && "max-md:w-full",
-        )}
+        className={cn(LINK_BUTTON_CLASS, fullWidthOnPhone && "max-md:w-full")}
         data-testid="env-chat-warning-open"
         onClick={() => {
           if (isMobile) setMobileSessionPanel(sessionId, "environment");
@@ -109,6 +150,7 @@ function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) 
       >
         {t("task:envPanelViewEnvironment")}
       </Button>
+      {offerKeep && <KeepOldValuesButton sessionId={sessionId} />}
       {offerReload && <EnvironmentReloadFailure failure={reload.failure} />}
     </div>
   );

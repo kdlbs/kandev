@@ -113,7 +113,7 @@ func (m *Manager) EnvironmentReloadPending(ctx context.Context, sessionID string
 	if err != nil || !current || record.ExecutionID != execution.ID {
 		return false, err
 	}
-	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, bindLaunchAuthority(trust, record))
+	changes, _, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, bindLaunchAuthority(trust, record))
 	if err != nil || !comparable {
 		return false, err
 	}

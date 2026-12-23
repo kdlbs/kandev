@@ -46,10 +46,27 @@ export async function requestTaskEnvironmentPending(
     recorded: Boolean(response?.recorded),
     keys: response?.keys ?? [],
     ...(response?.environment_removed === true ? { environment_removed: true } : {}),
+    ...(response?.revision ? { revision: response.revision } : {}),
+    ...(response?.kept === true ? { kept: true } : {}),
     ...(reload
       ? { reload: { available: reload.available === true, reason: reload.reason || undefined } }
       : {}),
   };
+}
+
+/** Keeps the old values for a settings revision, or brings the warning back. */
+export async function requestTaskEnvironmentKeep(
+  client: WebSocketClient,
+  sessionId: string,
+  revision: string,
+  keep: boolean,
+): Promise<boolean> {
+  const response = await client.request<{ kept?: boolean } | null>("task.environment.keep", {
+    session_id: sessionId,
+    revision,
+    keep,
+  });
+  return response?.kept === true;
 }
 
 /** A reload restarts the agent, so the response can take as long as a launch. */

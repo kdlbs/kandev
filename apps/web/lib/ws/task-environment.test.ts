@@ -4,6 +4,7 @@ import { WebSocketRequestError } from "./request-error";
 import {
   requestEnvironmentReload,
   requestTaskEnvironmentConflicts,
+  requestTaskEnvironmentKeep,
   requestTaskEnvironmentPending,
   requestTaskEnvironmentPreview,
 } from "./task-environment";
@@ -100,6 +101,32 @@ describe("task environment pending client", () => {
       recorded: false,
       keys: [],
       environment_removed: true,
+    });
+  });
+});
+
+describe("task environment keep client", () => {
+  it("passes the settings revision and whether the user kept old values", async () => {
+    const { client } = clientReturning({
+      environment: true,
+      recorded: true,
+      keys: [{ key: "API_URL", change: "changed" }],
+      revision: "rev-1",
+      kept: true,
+    });
+    await expect(requestTaskEnvironmentPending(client, SESSION_ID)).resolves.toMatchObject({
+      revision: "rev-1",
+      kept: true,
+    });
+  });
+
+  it("keeps or restores the warning for a revision", async () => {
+    const { client, request } = clientReturning({ kept: true });
+    await expect(requestTaskEnvironmentKeep(client, SESSION_ID, "rev-1", true)).resolves.toBe(true);
+    expect(request).toHaveBeenCalledWith("task.environment.keep", {
+      session_id: SESSION_ID,
+      revision: "rev-1",
+      keep: true,
     });
   });
 });

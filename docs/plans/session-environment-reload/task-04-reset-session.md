@@ -282,6 +282,79 @@ Task 03.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "77512fc9eba1a68721b9d015c432c7f65192c21d13ca4c39146b969a9541dbd0",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "1998b070c649f28e4cc855377947eba9838ee6bb0c1dffa7e2e99bf3bae10a37"
     }
+  },
+  {
+    "id": "reset-session-backend",
+    "attempt": 2,
+    "resolution": "Shared inputs changed when Task 05 tightened the reset copy and the reload unavailable reasons; reran the same checks on the current tree.",
+    "revision": "013df9bccf+worktree",
+    "observed": "Rerun after shared inputs changed: go test -tags fts5 passed for internal/task/service, internal/task/handlers, internal/agent/handlers, and internal/orchestrator (48 tests). Reset stops an owned idle agent before teardown and keeps the worktree when the stop fails; a failed push returns branch_push_failed with no teardown; task.environment.pending reports environment_removed without a key comparison; task.session.status blocks auto resume for a removed environment.",
+    "digest": "0fe5705d31f720fc1643169bf240ec41f934fe976e1dc46c4b66f7b09de36004",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log": "6833f997344a824c0f7f4ff4a769e7f4441753454d981999e4a9443ce2841afd"
+    }
+  },
+  {
+    "id": "reset-session-web-units",
+    "attempt": 2,
+    "resolution": "Shared inputs changed when Task 05 tightened the reset copy and the reload unavailable reasons; reran the same checks on the current tree.",
+    "revision": "013df9bccf+worktree",
+    "observed": "Rerun after shared inputs changed: vitest passed 271 files and 3010 tests across the reset summary, the confirmation, the environment components, the pending parser, the executor settings button, the reset hook, and the chat components, including the tightened uncommitted-file and push-failed copy.",
+    "digest": "0fe5705d31f720fc1643169bf240ec41f934fe976e1dc46c4b66f7b09de36004",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log": "f3cbcf471c9e856384eabf7b35016aa87b57b36b04f4d9be8bceb6fc3797eb05"
+    }
+  },
+  {
+    "id": "reset-session-journey",
+    "attempt": 2,
+    "resolution": "Shared inputs changed when Task 05 tightened the reset copy and the reload unavailable reasons; reran the same checks on the current tree.",
+    "revision": "013df9bccf+worktree",
+    "observed": "chromium passed task-environment-reset-session.spec.ts. The first mobile-chrome rerun failed because mobile-task-environment-reload.spec.ts still expected the old cannot-restore copy; after updating that assertion to the new copy (\"can't keep its conversation\") mobile-chrome passed. The confirmation names 1 uncommitted file and offers no push; after confirming, the removed notice replaces the composer and Start new session opens the new-session dialog; the phone action is touch sized with no horizontal overflow.",
+    "digest": "0fe5705d31f720fc1643169bf240ec41f934fe976e1dc46c4b66f7b09de36004",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/reset-dialog": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png",
+        "simplicity": "The existing confirmation names the file count and drops the push option; no new control.",
+        "visual": "The count reads as the one destructive line and the dialog fits without scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png",
+        "simplicity": "One notice with one action replaces the composer.",
+        "visual": "The notice sits where the composer was, with the action on the same row.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png",
+        "simplicity": "Same notice and action as desktop, stacked.",
+        "visual": "Copy wraps cleanly and the full-width action is touch sized.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log": "b05754e5850219c28d4aed7632b3f679920887c4eceed0d4975fd0da20a3bf33",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log": "8707c69a93b447f93dde01c276cf63c9ecf12de65de9b691b8e98bd4693e4589",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png": "288b9b1c4161f486594fb1cfc3abb668176345eb79ae38749c968ca4ce4c2e9f",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "4f08a3dc8e788e33907fd504fb70b0e0ae54f848b54cb2c083b635a89400235c",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "fc5aebefed9c36fe0b9242e4495ee1c2242053d4f14bc867266cff302a8ff1a4"
+    }
   }
 ]
 ```

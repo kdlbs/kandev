@@ -29,6 +29,7 @@ import { OpenInThreadsButton } from "@/components/threads/open-in-threads-button
 import { useIsDeckThread } from "@/hooks/domains/threads/use-deck-thread";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { EnvironmentKeptChip } from "@/components/task/environment/environment-kept-chip";
 import { TodoIndicator } from "./todo-indicator";
 import { AutoScrollToggleButton } from "./auto-scroll-toggle-button";
 import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
@@ -433,6 +434,7 @@ export function ChatStatusBar({
         isMoving={isMoving}
       >
         {showTodos && <TodoIndicator todos={todoItems} />}
+        <EnvironmentKeptChip sessionId={sessionId} />
         {autopilot && <AutopilotChatChip />}
         <TaskDependencyChip taskId={taskId} />
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}

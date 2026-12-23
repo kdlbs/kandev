@@ -53,3 +53,9 @@ export function markedPendingKeys(state: PendingState): Set<string> {
 export function isSessionEnvironmentRemoved(state: PendingState | undefined): boolean {
   return state?.environment_removed === true;
 }
+
+/** The user kept the old values for a pending change, including while it is rechecked. */
+export function isEnvironmentKept(state: PendingState | undefined): boolean {
+  if (state?.kept !== true || !state.environment) return false;
+  return hasRecord(state) ? state.keys.length > 0 : state.lastKnownPending;
+}

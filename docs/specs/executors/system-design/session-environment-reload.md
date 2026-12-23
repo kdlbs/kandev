@@ -5,6 +5,7 @@ requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-003
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-004
 created: 2026-12-19
 owners:
   - kandev
@@ -36,6 +37,7 @@ reload restarts in place instead of suspending the runtime.
 | AC-001.6 | [Applied record](#applied-record) |
 | AC-001.9 | [Security and observability](#security-and-observability) |
 | AC-002.1 to AC-002.4 | [Web presentation](#web-presentation) |
+| AC-004.1 to AC-004.4 | [Keep the old values](#keep-the-old-values) |
 
 ## Verified current behavior
 
@@ -193,7 +195,9 @@ lost response or a missed event ends in a verified state. The WebSocket response
 
 Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload`.
 
-- **Chat warning.** When `chatFreshnessNoticeMode` is `pending` and `reload.available`, the warning
+- **Chat warning.** In `pending` mode the warning starts with one line that says why it appears:
+  environment settings changed after the agent started, and the agent still uses the old values.
+  When `chatFreshnessNoticeMode` is `pending` and `reload.available`, the warning then
   uses reload copy and offers **Reload environment** before **View environment**. When `pending`
   and reload is unavailable it replaces the copy with the reason row and its fix action. In
   `unverified` mode it keeps the existing copy and link.
@@ -260,6 +264,27 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
   A failed push returns `ErrBranchPushFailed` before teardown. The reset endpoint maps it to HTTP 409
   with `error_code: branch_push_failed`, keeps git output in the server log, and the web shows the
   localized push-failed toast instead of the generic reset failure.
+
+## Keep the old values
+
+- **Revision.** The pending comparison already fingerprints the current definitions with the
+  launch record's salt. `revision` is a SHA-256 over the sorted current key digests, so it changes
+  when any definition or secret value changes again. A new launch writes a new record with a new
+  salt, so an older revision never matches it. `revision` carries no key names or values.
+- **Storage.** `task_session_launch_environments` gains `kept_revision`, empty by default. A
+  reload, restart, or fresh launch writes a record with a new salt, so the stored revision stops
+  matching and the choice lapses. A warm resume that keeps the agent process carries the record
+  with its salt, so the choice stays. Reset deletes the session's environment, and a removed
+  environment reports no pending change.
+- **Protocol.** `task.environment.pending` adds `revision` and `kept`, which is true when
+  `kept_revision` equals the current revision. `task.environment.keep` takes `session_id`,
+  `revision`, and `keep`. It requires task write access, stores the revision when `keep` is true,
+  and clears it when false. A stale revision is stored but never matches, so the full warning
+  stays.
+- **Web.** A verified pending change offers **Keep old values** next to **View environment**.
+  When `kept` is true the warning is hidden and the chat toolbar shows a warning icon. Selecting it
+  sends `keep: false`. Both actions rerun the session's freshness query, which updates every
+  device on its next check. The Environment panel ignores `kept`.
 
 ## Security and observability
 

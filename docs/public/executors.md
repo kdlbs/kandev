@@ -261,6 +261,8 @@ When reload is unavailable, the chat warning and the panel state why and offer t
 - **Passthrough agent, an agent that cannot restore its conversation, or another executor:** **Reset environment…** opens the reset confirmation. Reset deletes the workspace, so the confirmation states how many uncommitted files it would delete; commit them first, or ask the agent to. It offers to push the branch only when the branch has commits to push; if that push fails, nothing is reset. Reset stops the session's idle agent, and that session cannot continue: its message box is replaced by **Start new session**, and the new session uses the new values.
 - **Agent not running:** start or resume the agent from the composer.
 
+To let the agent finish with its old values, choose **Keep old values** in the chat warning. The warning collapses to a warning icon in the chat toolbar, and the choice is saved for the session on every device. Select the icon to bring the warning back. The warning also returns when settings change again, or after a reload, restart, or reset. The Environment panel keeps listing the pending change.
+
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 
 ### Portable agent configuration

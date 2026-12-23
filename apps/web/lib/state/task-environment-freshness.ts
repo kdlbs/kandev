@@ -119,12 +119,20 @@ function hasPendingWarning(
   );
 }
 
-/** A removed environment stays removed while the same session identity is rechecked. */
+/**
+ * A removed environment stays removed, and a kept revision stays kept, while
+ * the same session identity is rechecked.
+ */
 function retainedRemoval(
   previous: TaskEnvironmentPendingView | undefined,
   sameIdentity: boolean,
-): { environment_removed?: true } {
-  return sameIdentity && previous?.environment_removed ? { environment_removed: true } : {};
+): Pick<TaskEnvironmentPendingView, "environment_removed" | "revision" | "kept"> {
+  if (!sameIdentity || !previous) return {};
+  return {
+    ...(previous.environment_removed ? { environment_removed: true } : {}),
+    ...(previous.revision ? { revision: previous.revision } : {}),
+    ...(previous.kept ? { kept: true } : {}),
+  };
 }
 
 function setLoading(owner: FreshnessOwner, identity: string): void {

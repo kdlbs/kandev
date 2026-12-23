@@ -105,12 +105,13 @@ and repository bindings remain owned by
 
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.1:** When the shared freshness check reports a verified
   pending change for an eligible session, the task chat warning and the Environment panel's apply
-  notice shall offer **Reload environment**. The warning shall state that reload restarts only the
-  agent and keeps the conversation and files. Kandev shall not offer reload while the freshness
+  notice shall offer **Reload environment**. The chat warning shall first state why it appears:
+  environment settings changed after the agent started, and the agent still uses the old values.
+  It shall then state that reload restarts the agent and keeps the conversation. Kandev shall not offer reload while the freshness
   check is loading, unknown, current, or without an environment.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.2:** When a verified pending change exists for a session
   that is not eligible, the chat warning and the Environment panel's apply notice shall state the
-  localized reason as a warning: unsupported runtime, provider cannot restore the conversation,
+  localized reason as a warning, after the chat warning's statement of why it appears: unsupported runtime, provider cannot restore the conversation,
   passthrough agent, MCP changes applied to the running agent, or agent not running. Each surface
   shall offer the action that applies the new values: **Restart agent** when MCP changes were
   applied, stating that it keeps the conversation and files; **Reset environment…**, opening the
@@ -157,11 +158,35 @@ reset confirmation.
   and notice. The phone action shall be full width with a touch target of at least 44px. All copy
   shall be localized in every supported locale.
 
+### REQ-EXECUTORS-SESSION-ENV-RELOAD-004: Keep the old values
+
+**Intent:** Let the operator decide that the running agent may keep its old environment, without
+a warning that stays expanded for the rest of the session.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-004.1:** The chat warning for a verified pending change shall
+  offer **Keep old values**. Choosing it shall replace the warning with a warning icon in the chat
+  toolbar above the message box and leave the agent running with its old values.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-004.2:** Kandev shall store the choice on the server for the
+  session's current launch and the current set of pending changes, so every device shows the same
+  state. A later change to the environment settings, a reload, a restart, or a reset shall bring
+  back the full warning when a change is pending again.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-004.3:** Selecting the toolbar icon shall clear the choice and
+  bring back the full warning on every device. The icon shall have an accessible name that states
+  the agent uses old environment values, and the Environment panel shall keep showing the pending
+  change.
+- **AC-EXECUTORS-SESSION-ENV-RELOAD-004.4:** Desktop and phone shall offer the same choice and
+  icon. The phone icon shall have a touch target of at least 44px. All copy shall be localized in
+  every supported locale.
+
 ## Exclusions
 
 - Reload on Docker, Remote Docker, SSH, Sprites, Kubernetes, and remote-plugin executors. Each needs
   its own provider-policy and key-removal proof before it is enabled.
 - Reload with a new provider conversation for agents that cannot restore one.
+- Telling the agent that the operator kept the old values. A read-only agent tool for the
+  environment status is a follow-up.
 - Agent-requested reload through an MCP tool. [Temporary task-scoped secrets](https://github.com/kdlbs/kandev/issues/6028)
   can use the manual action later.
 - Automatic reload when configuration changes.

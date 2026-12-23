@@ -73,7 +73,7 @@ test.describe("Mobile task environment reload", () => {
       await expect(testPage.getByTestId("env-chat-warning")).toBeVisible({ timeout: 30_000 });
       await expect(testPage.getByTestId("env-chat-warning-reload")).toHaveCount(0);
       await expect(testPage.getByTestId("env-chat-warning-reason")).toContainText(
-        "can't restore its conversation",
+        "can't keep its conversation",
       );
       const chatFix = testPage.getByTestId("env-chat-warning-fix");
       await expect(chatFix).toHaveAttribute("data-fix", "reset");
@@ -81,7 +81,7 @@ test.describe("Mobile task environment reload", () => {
       const ineligiblePanel = await openPhoneEnvironmentPanel(testPage);
       await expect(
         ineligiblePanel.getByTestId("env-apply-notice-reload-unavailable"),
-      ).toContainText("can't restore its conversation");
+      ).toContainText("can't keep its conversation");
       await expect(ineligiblePanel.getByTestId("env-apply-notice-reload")).toHaveCount(0);
       const panelFix = ineligiblePanel.getByTestId("env-apply-notice-reload-fix");
       await expectTouchAction(panelFix, ineligiblePanel.getByTestId("env-apply-notice"));

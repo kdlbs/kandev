@@ -26,6 +26,7 @@ type fakeConflictChecker struct {
 	pendingEnvironmentID, pendingExecutorType string
 	pending                                   []runtimeenv.KeyChange
 	recorded                                  bool
+	revision                                  string
 	reload                                    agentruntime.EnvironmentReloadEligibility
 }
 
@@ -36,10 +37,10 @@ func (f *fakeConflictChecker) EnvironmentReloadEligibility(context.Context, stri
 	return f.reload
 }
 
-func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+func (f *fakeConflictChecker) TaskEnvironmentPendingWithRevision(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, string, bool, error) {
 	f.pendingSessionID, f.taskID, f.executorProfileID, f.agentProfileID = sessionID, req.TaskID, req.ExecutorProfileID, req.AgentProfileID
 	f.pendingEnvironmentID, f.pendingExecutorType = req.TaskEnvironmentID, req.ExecutorType
-	return f.pending, f.recorded, f.err
+	return f.pending, f.revision, f.recorded, f.err
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error) {
@@ -56,6 +57,26 @@ type fakeTaskEnvironmentReader struct {
 	// environmentRemoved reports the session's bound environment as deleted.
 	environmentRemoved bool
 	removedErr         error
+	// keptRevision is the stored Keep old values revision.
+	keptRevision string
+	keptErr      error
+	// keeps records KeepSessionEnvironment revisions when set.
+	keeps   *[]string
+	keepErr error
+}
+
+func (r fakeTaskEnvironmentReader) SessionEnvironmentKeptRevision(context.Context, string) (string, error) {
+	return r.keptRevision, r.keptErr
+}
+
+func (r fakeTaskEnvironmentReader) KeepSessionEnvironment(_ context.Context, _ string, revision string) (bool, error) {
+	if r.keepErr != nil {
+		return false, r.keepErr
+	}
+	if r.keeps != nil {
+		*r.keeps = append(*r.keeps, revision)
+	}
+	return true, nil
 }
 
 func (r fakeTaskEnvironmentReader) SessionEnvironmentRemoved(context.Context, *models.TaskSession) (bool, error) {

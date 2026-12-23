@@ -51,6 +51,10 @@ export type TaskEnvironmentPending = {
   reload?: TaskEnvironmentReloadEligibility;
   /** The environment the session is bound to was deleted, such as by a reset; it cannot continue. */
   environment_removed?: boolean;
+  /** Identifies the current settings; Keep old values stores it. */
+  revision?: string;
+  /** The user kept the old values for `revision`. */
+  kept?: boolean;
 };
 
 /** Progress and outcome of one in-place environment reload. */

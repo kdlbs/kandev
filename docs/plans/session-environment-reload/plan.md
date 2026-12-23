@@ -1,10 +1,11 @@
 ---
 created: 2026-12-19
-status: implemented
+status: in_progress
 requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-003
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-004
 system_design:
   - ../../specs/executors/system-design/session-environment-reload.md
 legacy_specs: []
@@ -44,6 +45,8 @@ projection, reload queue, new-conversation mode, agent tool, or remote-executor 
 - Public docs for the action.
 - Reset from the warning: stop idle agents before teardown, a git-aware reset confirmation, and a
   removed-environment notice that replaces the composer.
+- A chat warning that says why it appears, and **Keep old values**, which collapses it to a chat
+  toolbar icon and is stored per session on the server.
 
 ### Out of scope
 
@@ -111,10 +114,11 @@ illustrative; final copy is localized.
 ### UI-01 · Chat warning, verified pending change, eligible session (desktop)
 
 ```text
-+--------------------------------------------------------------------------------+
-| ! Settings changed since the agent started. Reload restarts only the agent      |
-|   and keeps the conversation and files.  [Reload environment] [View environment]|
-+--------------------------------------------------------------------------------+
++---------------------------------------------------------------------------------+
+| Environment settings changed after this agent started. It still uses the old    |
+| values. Reload restarts the agent and keeps the conversation.                   |
+|              [Reload environment] [View environment] [Keep old values]          |
++---------------------------------------------------------------------------------+
 | Message the agent...                                                            |
 ```
 
@@ -122,12 +126,13 @@ illustrative; final copy is localized.
 
 ```text
 +--------------------------------------+
-| ! Settings changed since the agent   |
-|   started. Reload restarts only the  |
-|   agent and keeps the conversation   |
-|   and files.                         |
+| Environment settings changed after   |
+| this agent started. It still uses    |
+| the old values. Reload restarts the  |
+| agent and keeps the conversation.    |
 | [        Reload environment        ] |
 | [         View environment         ] |
+| [          Keep old values         ] |
 +--------------------------------------+
 ```
 
@@ -147,13 +152,17 @@ illustrative; final copy is localized.
 
 ```text
 +-----------------------------------------------------------------------------+
-| ! Reload isn't available: MCP changes were applied to this running agent.    |
-|   Restart the agent to use the new values. Restarting keeps the              |
-|   conversation and files.                [Restart agent] [View environment]  |
+| Environment settings changed after this agent started. It still uses the    |
+| old values.                                                                 |
+| ! MCP changes were applied live, so reload isn't available. Restart the     |
+|   agent; the conversation is kept.                                          |
+|                 [Restart agent] [View environment] [Keep old values]        |
 +-----------------------------------------------------------------------------+
-| ! Reload isn't available: this agent can't restore its conversation. Reset   |
-|   the environment, then start a new session to use the new values.           |
-|                                          [Reset environment…] [View env…]   |
+| Environment settings changed after this agent started. It still uses the    |
+| old values.                                                                 |
+| ! This agent can't keep its conversation through a reload. Reset, then      |
+|   start a new session.                                                      |
+|            [Reset environment…] [View environment] [Keep old values]        |
 +-----------------------------------------------------------------------------+
 ```
 
@@ -168,6 +177,17 @@ Success toast: Environment reloaded. Open terminals keep their old values;
                new terminals use the new ones.
 ```
 
+### UI-08 · Old values kept (desktop; phone shows the same icon at 44px)
+
+```text
+| [Done ->]  (!)                                        [list] [download] |
++-------------------------------------------------------------------------+
+| Message the agent...                                                    |
+```
+
+`(!)` is a warning icon named "The agent uses old environment values. Show the warning." Selecting
+it brings back UI-01 or UI-04 on every device.
+
 ## Tests
 
 | Criteria | Evidence |
@@ -181,6 +201,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 | AC-002.2 restart follow-up | `task-environment-freshness.test.ts` / restarted execution, `environment-live-refresh.test.ts` / agent restart |
 | AC-003.1 | `task/service/service_task_environment_reset_stop_test.go` |
 | AC-003.2 | `reset-env-git-summary.test.ts`, `task-reset-env-confirm-dialog.test.tsx`, `use-task-environment.test.tsx`, `task_environment_reset_errors_test.go` |
+| AC-004.1 to AC-004.3 | `runtime/environment/pending_revision_test.go`, `lifecycle/environment_pending_revision_test.go`, `task/repository/sqlite/session_launch_environment_kept_test.go`, `task/service/service_session_environment_keep_test.go`, `agent/handlers/task_environment_keep_test.go`, `composer-status-notices.test.tsx`, `environment-kept-chip.test.tsx`, `task-environment-freshness.test.ts`, `lib/ws/task-environment.test.ts` |
 | AC-003.3 | `task/service/service_task_environment_reset_stop_test.go` / `TestSessionEnvironmentRemovedOnlyWhenTheBoundRowIsGone`, `agent/handlers/task_environment_handlers_test.go` / removed environment, `orchestrator/task_session_environment_removed_status_test.go`, `task-environment-freshness.test.ts` / after a reset, `lib/ws/task-environment.test.ts` |
 
 ## E2E tests
@@ -189,6 +210,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 | --- | --- | --- |
 | Rotate and remove a binding, reload from chat, check the agent and a new terminal, the dirty worktree, and the conversation | AC-001.1, AC-001.2, AC-002.1, AC-002.3 | `apps/web/e2e/tests/task/task-environment-reload.spec.ts`, project `chromium` |
 | Same from the phone panel, plus an ineligible session's reason, its Reset environment fix, and the removed-environment notice | AC-002.2, AC-002.4, AC-003.3, AC-003.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
+| Keep old values from the chat warning, see the toolbar icon after a reload of the page, and bring the warning back; phone shows the same icon at 44px | AC-004.1 to AC-004.4 | `apps/web/e2e/tests/task/task-environment-keep-old-values.spec.ts`, project `chromium`; `apps/web/e2e/tests/task/mobile-task-environment-keep-old-values.spec.ts`, project `mobile-chrome` |
 | Reset an ineligible session with an uncommitted file from the chat warning; the confirmation names it and offers no push; the composer becomes the removed notice | AC-003.2, AC-003.3 | `apps/web/e2e/tests/task/task-environment-reset-session.spec.ts`, project `chromium` |
 
 ## Work orders
@@ -197,6 +219,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 - [x] [Task 02: Admit one safe reload per session](task-02-admission.md)
 - [x] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
 - [x] [Task 04: Reset from the warning without stranding the session](task-04-reset-session.md)
+- [x] [Task 05: Explain the warning and let the user keep old values](task-05-keep-old-values.md)
 
 ## Verification results
 
@@ -211,6 +234,12 @@ Pending.
   The user chose to make the old session honest in this PR (AC-003.1 to AC-003.4, task 04) and to
   leave continuing the same session to kdlbs/kandev#6102. AC-002.2 now states that a new session
   follows the reset. Repeat the task 04 checks and both reload E2E specs.
+
+- **2026-12-22, Explain the warning and keep old values (user, during Test).** The user found that
+  the warning never said why a reload or reset was needed, and asked for a way to accept the old
+  values for the rest of the session. They approved one reason line on every warning, shorter fix
+  lines, and **Keep old values**, stored on the server so every device agrees, collapsing to a chat
+  toolbar icon. Telling the agent about the choice is a follow-up issue filed with the PR (task 05).
 
 ## Risks
 

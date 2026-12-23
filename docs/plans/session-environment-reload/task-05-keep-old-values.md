@@ -1,0 +1,279 @@
+---
+id: "05-keep-old-values"
+specification_version: 1
+title: "Explain the warning and let the user keep old values"
+status: done
+wave: 5
+depends_on: ["04-reset-session"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-004
+acceptance_criteria:
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-002.1
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-002.2
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-004.1
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-004.2
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-004.3
+  - AC-EXECUTORS-SESSION-ENV-RELOAD-004.4
+system_design:
+  - ../../specs/executors/system-design/session-environment-reload.md
+---
+
+# Task 05: Explain the warning and let the user keep old values
+
+## Summary
+
+Start every chat warning with why it appears, shorten each fix line, and add **Keep old values**.
+The choice is stored on the server per session launch and pending-change revision, collapses the
+warning to a chat toolbar icon, and comes back when settings change again. See
+[Decisions](plan.md#decisions).
+
+## In scope
+
+- A `revision` over the current salted fingerprint, returned with the pending changes.
+- `kept_revision` on `task_session_launch_environments`; it matches only the salt it was kept for.
+- `revision` and `kept` on `task.environment.pending`; the `task.environment.keep` action.
+- Reason line, shorter fix copy, **Keep old values**, and the toolbar icon on desktop and phone.
+- Localized copy in every locale; public docs.
+
+## Out of scope
+
+- Telling the agent about the choice (follow-up issue filed with the PR).
+- Hiding the Environment panel's apply notice.
+
+## Acceptance
+
+- Every chat warning for a verified pending change starts with the reason line, and each fix line
+  matches the approved copy.
+- **Keep old values** hides the warning on every device and shows the toolbar icon; selecting the
+  icon brings the warning back; a later change, reload, restart, or reset drops the choice.
+- A user without task write access cannot store the choice, and no response carries values.
+
+## ASCII UI preview
+
+Structure is required; copy and spacing are illustrative. UI-01, UI-02, and UI-04 in the
+[plan](plan.md#ascii-ui-preview) show the updated warning.
+
+### UI-08 · Old values kept
+
+```text
+| [Done ->]  (!)                                        [list] [download] |
++-------------------------------------------------------------------------+
+| Message the agent...                                                    |
+```
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/handlers/task_environment_handlers.go",
+    "apps/backend/internal/agent/handlers/task_environment_handlers_test.go",
+    "apps/backend/internal/agent/handlers/task_environment_keep_test.go",
+    "apps/backend/internal/agent/runtime/environment/fingerprint.go",
+    "apps/backend/internal/agent/runtime/environment/pending_revision_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/environment_pending_revision_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload.go",
+    "apps/backend/internal/backendapp/main.go",
+    "apps/backend/internal/task/repository/sqlite/session_launch_environment.go",
+    "apps/backend/internal/task/repository/sqlite/session_launch_environment_kept_test.go",
+    "apps/backend/internal/task/service/service.go",
+    "apps/backend/internal/task/service/service_session_environment_keep.go",
+    "apps/backend/internal/task/service/service_session_environment_keep_test.go",
+    "apps/backend/pkg/websocket/actions.go",
+    "apps/web/components/task/chat/chat-status-bar.tsx",
+    "apps/web/components/task/chat/composer-status-notices.test.tsx",
+    "apps/web/components/task/chat/composer-status-notices.tsx",
+    "apps/web/components/task/environment/environment-kept-chip.test.tsx",
+    "apps/web/components/task/environment/environment-kept-chip.tsx",
+    "apps/web/components/task/environment/environment-pending.ts",
+    "apps/web/components/task/environment/environment-reload-fix.test.tsx",
+    "apps/web/components/task/environment/task-environment-freshness.test.ts",
+    "apps/web/e2e/tests/task/mobile-task-environment-keep-old-values.spec.ts",
+    "apps/web/e2e/tests/task/task-environment-keep-old-values.spec.ts",
+    "apps/web/hooks/domains/session/use-keep-old-values.ts",
+    "apps/web/lib/state/task-environment-freshness.ts",
+    "apps/web/lib/types/task-environment.ts",
+    "apps/web/lib/ws/task-environment.test.ts",
+    "apps/web/lib/ws/task-environment.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json"
+  ],
+  "scenarios": [
+    {
+      "id": "keep-old-values-backend",
+      "ac": [
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.2",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.3"
+      ],
+      "owner": "05-keep-old-values",
+      "setup": "A launch record with pending changes; a second change after keeping; a new launch record; a reader without task write access",
+      "action": "Compute revisions, keep and clear through task.environment.keep, and read task.environment.pending",
+      "expected": "The revision changes only when the current fingerprint changes; kept is true only for the stored current revision; a new record's salt stops it matching, and a carried record keeps it; keep requires task write access; responses carry no values",
+      "check": "go test -tags fts5 ./internal/agent/runtime/environment ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite ./internal/task/service ./internal/agent/handlers -run 'Revision|Kept|Keep|TaskEnvironmentPending|SessionLaunchEnvironment'",
+      "surfaces": []
+    },
+    {
+      "id": "keep-old-values-web-units",
+      "ac": [
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-002.1",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-002.2",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.1",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.3"
+      ],
+      "owner": "05-keep-old-values",
+      "setup": "Pending views for each reload reason, kept and not kept",
+      "action": "Render the chat warning and the toolbar icon; keep and restore",
+      "expected": "The reason line leads every pending warning; Keep old values sends the revision; a kept view hides the warning and shows the named icon; the icon sends keep false",
+      "check": "vitest composer-status-notices.test.tsx, environment-kept-chip.test.tsx, environment-reload-fix.test.tsx, task-environment-freshness.test.ts, task-environment.test.ts",
+      "surfaces": []
+    },
+    {
+      "id": "keep-old-values-journey",
+      "ac": [
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.1",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.2",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.3",
+        "AC-EXECUTORS-SESSION-ENV-RELOAD-004.4"
+      ],
+      "owner": "05-keep-old-values",
+      "setup": "A worktree session with a verified pending change; desktop and phone",
+      "action": "Keep old values, reload the page, select the toolbar icon",
+      "expected": "The warning hides and the icon shows after the page reload; selecting the icon brings the warning back; the phone icon is at least 44px",
+      "check": "pnpm e2e:run tests/task/task-environment-keep-old-values.spec.ts and --project=mobile-chrome tests/task/mobile-task-environment-keep-old-values.spec.ts",
+      "surfaces": ["desktop/warning-reason", "desktop/kept-icon", "phone/kept-icon"]
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+set -e
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/environment ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite ./internal/task/service ./internal/agent/handlers -run 'Revision|Kept|Keep|TaskEnvironmentPending|SessionLaunchEnvironment' -count=1)
+(cd apps/web && pnpm exec vitest run components/task/chat components/task/environment lib/ws/task-environment.test.ts)
+(cd apps/web && pnpm run typecheck && pnpm run i18n:check)
+(cd apps/web && pnpm e2e:run tests/task/task-environment-keep-old-values.spec.ts)
+(cd apps/web && pnpm e2e:run --project=mobile-chrome tests/task/mobile-task-environment-keep-old-values.spec.ts)
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/backend/internal/agent/runtime/environment/fingerprint.go`
+- `apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go`
+- `apps/backend/internal/task/repository/sqlite/session_launch_environment.go`
+- `apps/backend/internal/task/service/service_task_environments.go`
+- `apps/backend/internal/agent/handlers/task_environment_handlers.go`
+- `apps/backend/pkg/websocket/actions.go`
+- `apps/web/components/task/chat/composer-status-notices.tsx`, `chat-status-bar.tsx`
+- `apps/web/components/task/environment/environment-kept-chip.tsx` (new)
+- `apps/web/lib/ws/task-environment.ts`, `apps/web/lib/types/task-environment.ts`
+- `apps/web/src/locales/*/task.json`, `docs/public/executors.md`
+
+## Dependencies
+
+Task 04.
+
+## Risks
+
+- Every device learns of the change on its next freshness check, not instantly.
+- The pending check runs for every chat warning; the revision adds one hash per check.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Design: Keep the old values](../../specs/executors/system-design/session-environment-reload.md#keep-the-old-values)
+- [Decisions](plan.md#decisions)
+
+## Results
+
+```json
+[
+  {
+    "id": "keep-old-values-backend",
+    "attempt": 1,
+    "revision": "013df9bccf+worktree",
+    "observed": "go test -tags fts5 passed 369 tests across internal/agent/runtime/environment, lifecycle, task/repository/sqlite, task/service, and agent/handlers. The revision is stable for the same settings and changes on a second change, a secret rotation, and a new record salt, with no key or value in it. task.environment.pending reports revision and kept only for a verified record, and kept is true only for the stored current revision. task.environment.keep stores and clears the revision, rejects an empty revision, answers NOT_FOUND for a foreign session without leaking paths, and the service requires task write access. A record write keeps the stored choice, so a warm resume that carries the record keeps it, while a new record's salt stops it matching.",
+    "digest": "7f7ab30ee4a04916085c76daf7bec58caabe6d681d6cf3fe23ad7dc670041389",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/go-test.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/go-test.log": "75821deb8fa4a04cbe168a7a6f9f54fa5f1723febe42c7ce8cd60ab9e6e66e6c"
+    }
+  },
+  {
+    "id": "keep-old-values-web-units",
+    "attempt": 1,
+    "revision": "013df9bccf+worktree",
+    "observed": "vitest passed 271 files and 3010 tests. The chat warning shows the reason line first, the Reload line or the unavailable reason, and Keep old values only with a revision; a kept warning renders nothing and the toolbar icon shows instead; clicking the icon clears the choice; the keep client sends session_id, revision, and keep; the freshness store keeps kept and revision through a loading recheck for the same identity. Typecheck, oxlint on the changed files, and i18n:check passed.",
+    "digest": "7f7ab30ee4a04916085c76daf7bec58caabe6d681d6cf3fe23ad7dc670041389",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/vitest.log": "f3cbcf471c9e856384eabf7b35016aa87b57b36b04f4d9be8bceb6fc3797eb05"
+    }
+  },
+  {
+    "id": "keep-old-values-journey",
+    "attempt": 1,
+    "revision": "013df9bccf+worktree",
+    "observed": "chromium passed task-environment-keep-old-values.spec.ts and mobile-chrome passed mobile-task-environment-keep-old-values.spec.ts. The warning states why it appears and that Reload keeps the conversation; Keep old values collapses it to a warning icon in the chat toolbar that survives a page reload; selecting the icon brings the warning back. On the phone the icon measures at least 44x44 with no horizontal overflow.",
+    "digest": "7f7ab30ee4a04916085c76daf7bec58caabe6d681d6cf3fe23ad7dc670041389",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/warning-reason": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-warning-reason.png",
+        "simplicity": "One reason line, one consequence line, and one extra link; no new panel or dialog.",
+        "visual": "The reason reads first; Keep old values wraps below the actions, which keeps the primary action visible.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png",
+        "simplicity": "The warning collapses to one icon in the existing toolbar.",
+        "visual": "The amber icon sits with the other toolbar controls and does not shift the composer.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png",
+        "simplicity": "Same icon as desktop in the phone toolbar.",
+        "visual": "The icon is touch sized next to Done and the toolbar does not overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-chromium.log": "d55a4eb28da45fbb96deb484796ef899d6f0f0f3729c492161801c12c2a3c320",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-mobile.log": "d69c6b1e5cc1a08cd399c72575abc46bfb57622c6b74dc6b28864a13d0c69e30",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-warning-reason.png": "9f6bfb005c16cd402ca5b183182198aaab4327cc7ef1a7010aeb403db879ab7e",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png": "bca1145ddbae75e166cbf5ee484c2961c5b1195368153d641e2cd824c2238343",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png": "a690497715f6d82f1bdf424d131151a92c7dd3307bf7f9b854886936882cbc98"
+    }
+  }
+]
+```

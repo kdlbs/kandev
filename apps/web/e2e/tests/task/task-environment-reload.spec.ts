@@ -56,7 +56,7 @@ test.describe("Task environment reload", () => {
       const warning = testPage.getByTestId("env-chat-warning");
       const chatReload = warning.getByTestId("env-chat-warning-reload");
       await expect(chatReload).toBeVisible({ timeout: 30_000 });
-      await expect(warning).toContainText("Reload restarts only the agent");
+      await expect(warning).toContainText("Reload restarts the agent");
       await captureReloadSurface(testPage, "desktop/chat", "Chat warning offers Reload first.");
 
       const panel = await openDesktopEnvironmentPanel(testPage);

@@ -63,7 +63,7 @@ describe("EnvironmentReloadPanelFooter when reload is unavailable", () => {
     const reason = screen.getByTestId(REASON_ID);
     expect(reason.getAttribute("data-reason")).toBe("mcp_applied");
     expect(reason.textContent).toContain("MCP changes were applied");
-    expect(reason.textContent).toContain("keeps the conversation and files");
+    expect(reason.textContent).toContain("the conversation is kept");
     const fix = screen.getByTestId(FIX_ID);
     expect(fix.getAttribute("data-fix")).toBe("restart");
     expect(fix.textContent).toBe("Restart agent");
