@@ -133,7 +133,7 @@ Verification:
     "id": "backend-mixed-state-sibling-workspace-reads",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "942b6d77baeea343fc95ea1efd4eb32c1ac38f2888ca03473d387c5df4458442",
+    "digest": "c940f05261a9ccfc309eaaf297b80312aaf82d1e2b7574eb6371d286808c7adf",
     "observed": "Go handler and lifecycle tests cover canonical sibling resolution, live restored execution reuse, cleanup admission, recovery-artifact exclusion preservation, fail-closed shared workspace responses, and write-path isolation.",
     "evidence": [
       "apps/backend/internal/agent/handlers/git_handlers_test.go",
@@ -151,7 +151,7 @@ Verification:
     "id": "frontend-file-browser-keeps-live-tree-on-failed-tab",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "942b6d77baeea343fc95ea1efd4eb32c1ac38f2888ca03473d387c5df4458442",
+    "digest": "c940f05261a9ccfc309eaaf297b80312aaf82d1e2b7574eb6371d286808c7adf",
     "observed": "Vitest covers shared-environment readiness, read-only failed-tab file actions, and retained trees; desktop and phone captures show a populated Files tree for a failed sibling in a live shared workspace.",
     "evidence": [
       "apps/web/components/task/file-browser-load-state.test.tsx",

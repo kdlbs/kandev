@@ -139,7 +139,7 @@ Verification commands (from `apps/web`, using the repository Playwright config):
     "id": "integrated-desktop-failure-ux-and-workspace",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "96e6cad0468e9bd2e9cd100a932c7e933e9caef9df7afb2edc55bc70b351d2ef",
+    "digest": "96c5cab9efd2826e85b89fb23fc3b54ecb14a0f3e86eeba071ec1b406b858d5e",
     "observed": "Managed Chromium setup-recovery.spec.ts passed 6/6 against rebuilt backend, fixtures, and production SPA, covering fresh remote prepare failure, ANSI-free recovery card, cloud indicator across sibling tabs, and shared failed-sibling Files reload.",
     "evidence": [
       "apps/web/e2e/tests/chat/setup-recovery.spec.ts",
@@ -189,7 +189,7 @@ Verification commands (from `apps/web`, using the repository Playwright config):
     "id": "integrated-phone-failure-ux-and-cloud-drawer",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "96e6cad0468e9bd2e9cd100a932c7e933e9caef9df7afb2edc55bc70b351d2ef",
+    "digest": "96c5cab9efd2826e85b89fb23fc3b54ecb14a0f3e86eeba071ec1b406b858d5e",
     "observed": "Managed mobile-chrome mobile-launch-failure-recovery.spec.ts passed 5/5 against rebuilt artifacts, covering fresh remote setup failure, touch targets, zero horizontal overflow, cloud trigger, and shared failed-sibling Files.",
     "evidence": [
       "apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts",

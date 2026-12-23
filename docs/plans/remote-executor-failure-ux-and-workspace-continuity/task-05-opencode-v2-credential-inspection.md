@@ -126,7 +126,7 @@ Verification:
     "id": "agentctl-opencode-env-and-preamble-parsing",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "daabcbdb0568da814734aa96df1cd2554be799005950ea237f0dcd5428de0fbb",
+    "digest": "04242903edcd2cc2e9899fa063ba50297602d92885478e4082cc005f62f6bc2b",
     "observed": "Agentctl process and API tests verify the filtered destination environment, npm preamble suppression, fail-closed malformed or multi-path output rejection, and allowlisted diagnostics without credential bytes.",
     "evidence": [
       "apps/backend/internal/agentctl/server/process/opencode_credentials_test.go",
@@ -142,7 +142,7 @@ Verification:
     "id": "opencode-credential-bootstrap-failure-classification",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "daabcbdb0568da814734aa96df1cd2554be799005950ea237f0dcd5428de0fbb",
+    "digest": "04242903edcd2cc2e9899fa063ba50297602d92885478e4082cc005f62f6bc2b",
     "observed": "Lifecycle, agentctl client, remoteauth, executor, and frontend recovery-model tests cover typed OpenCode failure classes, missing-capability versus probe-failure detail, alias registration, and localized stage detail for all shipped locales.",
     "evidence": [
       "apps/backend/internal/agent/runtime/agentctl/opencode_credentials_test.go",

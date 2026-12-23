@@ -667,19 +667,10 @@ func isFreshPreAttachmentFailure(
 	cursorMatches bool,
 	cursorLookupKnown bool,
 ) bool {
-	if session == nil || session.State != models.TaskSessionStateFailed {
+	if !freshFailureSessionEligible(session, running) {
 		return false
 	}
-	if running != nil && (runningStatusActive(running.Status) || strings.TrimSpace(running.ResumeToken) != "") {
-		return false
-	}
-	if sessionHasProviderSessionToken(session) {
-		return false
-	}
-	if !cursorLookupKnown || cursor != nil || cursorMatches || hasRecovery {
-		return false
-	}
-	if recovery.Revision > 0 || recovery.StreamID != "" || recovery.HistoryGap != nil {
+	if !freshFailureDeliveryAbsent(recovery, hasRecovery, cursor, cursorMatches, cursorLookupKnown) {
 		return false
 	}
 	if sessionHistoryGapRecords(session) {
@@ -692,10 +683,34 @@ func isFreshPreAttachmentFailure(
 	if running == nil && session.AgentExecutionID == "" {
 		return true
 	}
-	if !hasLastError {
+	return freshInitialBootstrapError(lastError, hasLastError)
+}
+
+func freshFailureSessionEligible(session *models.TaskSession, running *models.ExecutorRunning) bool {
+	if session == nil || session.State != models.TaskSessionStateFailed {
 		return false
 	}
-	if lastError.Phase != models.LaunchErrorPhaseBootstrap {
+	if running != nil && (runningStatusActive(running.Status) || strings.TrimSpace(running.ResumeToken) != "") {
+		return false
+	}
+	return !sessionHasProviderSessionToken(session)
+}
+
+func freshFailureDeliveryAbsent(
+	recovery models.AgentDeliveryRecovery,
+	hasRecovery bool,
+	cursor *models.AgentDeliveryCursor,
+	cursorMatches bool,
+	cursorLookupKnown bool,
+) bool {
+	if !cursorLookupKnown || cursor != nil || cursorMatches || hasRecovery {
+		return false
+	}
+	return recovery.Revision == 0 && recovery.StreamID == "" && recovery.HistoryGap == nil
+}
+
+func freshInitialBootstrapError(lastError models.LastAgentError, hasLastError bool) bool {
+	if !hasLastError || lastError.Phase != models.LaunchErrorPhaseBootstrap {
 		return false
 	}
 	if lastError.Scope != "" && lastError.Scope != models.ErrorScopeSession {

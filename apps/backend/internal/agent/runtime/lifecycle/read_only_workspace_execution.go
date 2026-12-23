@@ -29,46 +29,73 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 	if m.executorProfileReader == nil {
 		return nil, false, nil
 	}
-	requested, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
-	if err != nil || requested == nil {
-		if errors.Is(err, models.ErrTaskSessionNotFound) {
-			return nil, true, models.ErrTaskSessionNotFound
-		}
-		if err != nil {
-			return nil, false, nil
-		}
-		return nil, false, nil
+	requested, handled, err := m.loadReadOnlyWorkspaceSession(ctx, sessionID)
+	if handled || err != nil || requested == nil {
+		return nil, handled, err
 	}
 	if requested.TaskEnvironmentID == "" {
-		if requested.State == models.TaskSessionStateFailed {
-			return nil, true, ErrSessionTerminal
-		}
-		return nil, false, nil
+		return failedSessionWorkspaceResult(requested)
 	}
 	sourceRepo, ok := m.executorProfileReader.(workspacesource.Repository)
 	if !ok {
-		if requested.State == models.TaskSessionStateFailed {
-			return nil, true, ErrSessionTerminal
-		}
-		return nil, false, nil
+		return failedSessionWorkspaceResult(requested)
 	}
-	if requested.TaskID != "" {
-		if err := m.ensureWorkspaceCleanupInactive(ctx, requested.TaskID, &workspaceAdmissionSnapshot{
-			session: requested,
-		}); err != nil {
-			if errors.Is(err, ErrTaskCleanupActive) {
-				return nil, true, fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, err)
-			}
-			return nil, true, err
-		}
+	if err := m.checkReadOnlyWorkspaceCleanup(ctx, requested); err != nil {
+		return nil, true, err
 	}
 	sources, ok := workspacesource.Resolve(ctx, sourceRepo, requested, m.logger)
 	if !ok {
-		if requested.State == models.TaskSessionStateFailed {
-			return nil, true, ErrSessionTerminal
-		}
+		return failedSessionWorkspaceResult(requested)
+	}
+	if execution := m.findLiveWorkspaceExecution(sources); execution != nil {
+		return execution, true, nil
+	}
+	if requested.State == models.TaskSessionStateFailed {
+		// The failed session itself is terminal, but a sibling may attach to
+		// the shared task environment later; keep read retries possible.
+		return nil, true, fmt.Errorf("%w: no live workspace execution is available", ErrSessionWorkspaceNotReady)
+	}
+	return nil, false, nil
+}
+
+func (m *Manager) loadReadOnlyWorkspaceSession(
+	ctx context.Context,
+	sessionID string,
+) (*models.TaskSession, bool, error) {
+	requested, err := m.executorProfileReader.GetTaskSession(ctx, sessionID)
+	if errors.Is(err, models.ErrTaskSessionNotFound) {
+		return nil, true, models.ErrTaskSessionNotFound
+	}
+	if err != nil {
 		return nil, false, nil
 	}
+	return requested, false, nil
+}
+
+func failedSessionWorkspaceResult(requested *models.TaskSession) (*AgentExecution, bool, error) {
+	if requested.State == models.TaskSessionStateFailed {
+		return nil, true, ErrSessionTerminal
+	}
+	return nil, false, nil
+}
+
+func (m *Manager) checkReadOnlyWorkspaceCleanup(
+	ctx context.Context,
+	requested *models.TaskSession,
+) error {
+	if requested.TaskID == "" {
+		return nil
+	}
+	err := m.ensureWorkspaceCleanupInactive(ctx, requested.TaskID, &workspaceAdmissionSnapshot{
+		session: requested,
+	})
+	if errors.Is(err, ErrTaskCleanupActive) {
+		return fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, err)
+	}
+	return err
+}
+
+func (m *Manager) findLiveWorkspaceExecution(sources *workspacesource.Sources) *AgentExecution {
 	for _, sourceSessionID := range sources.SessionIDs {
 		execution, exists := m.executionStore.GetBySessionID(sourceSessionID)
 		if !exists || execution == nil {
@@ -85,12 +112,7 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 		if client == nil {
 			continue
 		}
-		return execution, true, nil
+		return execution
 	}
-	if requested.State == models.TaskSessionStateFailed {
-		// The failed session itself is terminal, but a sibling may attach to
-		// the shared task environment later; keep read retries possible.
-		return nil, true, fmt.Errorf("%w: no live workspace execution is available", ErrSessionWorkspaceNotReady)
-	}
-	return nil, false, nil
+	return nil
 }

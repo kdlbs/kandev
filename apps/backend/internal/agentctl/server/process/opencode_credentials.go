@@ -25,6 +25,7 @@ const (
 	openCodeCredentialStageStorePath     = "store_path"
 	openCodeCredentialStageExport        = "export"
 	openCodeCredentialStageImport        = "import"
+	openCodeCredentialFalse              = "false"
 )
 
 // OpenCodeCredentialStatus returns only readiness, never credential data.
@@ -326,7 +327,7 @@ func (m *Manager) openCodeCredentialCommandSpec(args []string, dir string) tools
 		delete(env, key)
 	}
 	env["npm_config_loglevel"] = "error"
-	env["npm_config_update_notifier"] = "false"
+	env["npm_config_update_notifier"] = openCodeCredentialFalse
 	return tools.CommandSpec{
 		Path:     args[0],
 		Args:     args[1:],

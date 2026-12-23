@@ -166,7 +166,7 @@ Verification:
     "id": "backend-fresh-failure-no-unverified-history",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "1994bc4326150e4b8265602e0112eacb4446be743d7cd54c9802f31a553aefb9",
+    "digest": "491cb3d4ac9da6861b67034eb05844a0a7e7bdd730befe5087da274e4a79e6be",
     "observed": "Orchestrator tests show fresh pre-attachment failures omit unverified history and resume while post-start interruptions retain continuity recovery.",
     "evidence": [
       "apps/backend/internal/orchestrator/remote_continuity_preparation_test.go"
@@ -180,7 +180,7 @@ Verification:
     "id": "frontend-single-surface-and-non-contradictory-copy",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "1994bc4326150e4b8265602e0112eacb4446be743d7cd54c9802f31a553aefb9",
+    "digest": "491cb3d4ac9da6861b67034eb05844a0a7e7bdd730befe5087da274e4a79e6be",
     "observed": "Targeted Vitest suites and the locale parity check cover the single active recovery surface, non-contradictory copy, remediation fallback, and retained identity handling; desktop and phone captures show one recovery card for a fresh failure.",
     "evidence": [
       "apps/web/components/task/chat/remote-continuity-summary.test.tsx",
