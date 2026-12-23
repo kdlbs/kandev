@@ -35,15 +35,17 @@ system owns OMP job identity and state. The
   unambiguous task call as running, the viewer shall show one subagent workload
   for that call, including when it starts several children. Children that the
   call runs inline shall not become workloads, and their results shall still
-  reach the launch card.
+  reach the launch card. When the call itself fails, the launch card shall show
+  the failure and its error text, even when the background part succeeded or
+  finished first. The workload shall keep its own outcome.
 - **AC-AGENTS-BACKGROUND-WORK-012.3:** After the launch card finishes, updates for
   its job shall change only the workload. They shall not change the card or
-  count as foreground activity.
+  count as foreground activity. The call's own result is not a job update.
 - **AC-AGENTS-BACKGROUND-WORK-012.4:** When OMP reports a final job state, the
   workload shall settle once as completed, failed, or interrupted, with the
   result text OMP supplied. Its finish time shall be when that state was
-  received. This includes a state received before the launch result or during a
-  later prompt. A failed or closed tool card shall not settle the job. Later
+  received. This includes a state received before the launch result, during a
+  later prompt, or while any prompt is being cancelled. A failed or closed tool card shall not settle the job. Later
   reports shall not change a settled workload. Reports on a reused call ID shall
   not settle the earlier job.
 - **AC-AGENTS-BACKGROUND-WORK-012.5:** When a job is still running and no prompt has
@@ -52,7 +54,8 @@ system owns OMP job identity and state. The
   and session can return the workload to running or settle it.
 - **AC-AGENTS-BACKGROUND-WORK-012.6:** When the OMP process ends or a context reset
   replaces the session handle, unfinished workloads shall not stay running, and
-  earlier jobs shall not match later calls. Replayed history shall not create or
+  earlier jobs shall not match later calls. A final state received while the
+  reset replaces the handle shall still settle its workload. Replayed history shall not create or
   change workloads. A session that resumes the same handle in the same process
   shall keep its workloads.
 - **AC-AGENTS-BACKGROUND-WORK-012.7:** OMP workloads shall offer inspection only,

@@ -37,6 +37,10 @@ Both versions:
   change from a provisional to a registered value. It has no cancelled state.
 - Inline children appear in `details.results` only after all of them finish. The
   background part can finish before that.
+- A failed inline child can leave `details.results` empty. The call then returns
+  outer status `failed` and `rawOutput.isError: true`, while `async.state`
+  describes only the background children. Job reports have no `isError`.
+- A call that throws returns `failed` without an `async` value.
 - Cell exit codes are under `details.cells[]` for eval.
 - Shortened output is described by `details.meta.truncation` and
   `details.meta.limits.columnTruncated`.

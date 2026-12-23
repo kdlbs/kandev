@@ -33,7 +33,9 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
 
 - One tracker file in the ACP adapter, with its calls from the update, prompt,
   reset, and close paths.
-- Unknown shell workloads in the context-reset fence.
+- Unknown shell workloads and final workload states in the context-reset fence.
+- Background Work events while another prompt is cancelled.
+- A task call's own failure on a card that its job closed.
 - Clarification watchdog behavior for Background Work events.
 - Tests for each ending and for the client state transitions.
 
@@ -46,6 +48,8 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
 
 - Each unambiguous call has at most one workload, which settles at most once.
 - A finished launch card and foreground state do not change with job updates.
+- A final job state from the current execution reaches the store.
+- A failed call shows its error on the stored card.
 - No workload stays running after its prompt grace period or its process ends.
 
 ## Scenarios
@@ -64,6 +68,7 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
     "apps/backend/internal/agent/runtime/lifecycle/execution_context_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
     "apps/backend/internal/orchestrator/omp_jobs_projection_test.go",
+    "apps/backend/internal/orchestrator/omp_jobs_delivery_test.go",
     "apps/web/lib/state/slices/session-runtime/background-work-state.test.ts"
   ],
   "scenarios": [
@@ -97,7 +102,21 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
       "setup": "real task store with one running OMP job",
       "action": "stop, crash, restart, and delete the session, and send job updates during a clarification",
       "expected": "no row stays running without its process, and the watchdog stays armed",
-      "check": "go test TestOMPJob and TestBackgroundJobUpdate in the orchestrator package",
+      "check": "go test TestOMP and TestBackgroundJobUpdate in the orchestrator package",
+      "surfaces": []
+    },
+    {
+      "id": "late-results",
+      "ac": [
+        "AC-AGENTS-BACKGROUND-WORK-012.2",
+        "AC-AGENTS-BACKGROUND-WORK-012.3",
+        "AC-AGENTS-BACKGROUND-WORK-012.4"
+      ],
+      "owner": "01-omp-job-tracker",
+      "setup": "scripted OMP agent connected to the real adapter, orchestrator handler, and SQLite store",
+      "action": "finish a job while a later prompt is cancelled, and fail a task call after its background part finished",
+      "expected": "the stored row has the outcome and first turn, and the stored card has the failure and its text",
+      "check": "go test TestOMPJobOutcomeIsStored and TestOMPFailedTaskCall in the orchestrator package",
       "surfaces": []
     },
     {
@@ -106,10 +125,10 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
         "AC-AGENTS-BACKGROUND-WORK-012.6"
       ],
       "owner": "01-omp-job-tracker",
-      "setup": "context reset with a retired shell workload",
+      "setup": "context reset with a retired shell workload and a job that just finished",
       "action": "commit the replacement session",
-      "expected": "the unknown report is delivered",
-      "check": "go test TestContextResetAcceptsRetiredWatchProjectionForCommittedSession",
+      "expected": "the unknown report and the final state are delivered",
+      "check": "go test TestContextReset in the lifecycle package",
       "surfaces": []
     },
     {
@@ -134,8 +153,8 @@ Run from the repository root.
 
 ```bash
 (cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp)
-(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run 'TestOMPJob|TestBackgroundJobUpdate')
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/runtime/lifecycle -run TestContextResetAcceptsRetiredWatchProjectionForCommittedSession)
+(cd apps/backend && go test -trimpath -race -count=1 ./internal/orchestrator -run 'TestOMP|TestBackgroundJobUpdate|Cancel')
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/runtime/lifecycle -run 'TestContextReset|TestFinishContextReset|ResetAgentContext')
 (cd apps && pnpm --filter @kandev/web exec vitest run lib/state/slices/session-runtime/background-work-state.test.ts)
 ```
 
@@ -149,14 +168,15 @@ None.
 
 ## Results
 
-All four checks passed. Before the change, the tracker tests, the reset-fence
-test, and the watchdog test failed. The other ending tests and the client store
-test passed without a production change.
+All five checks passed. Before the first change, the tracker tests, the
+reset-fence test, and the watchdog test failed. A review then found two defects.
+Their tests failed on the stored row and the stored card before the fix, and so
+did the test for a final state that arrives during a reset.
 
 Changed-package Go lint reported no issues. The full orchestrator suite passed
-before a later test-only addition and a constant cleanup in the tracker. In the
-full lifecycle suite, eight retained-workspace probe tests failed with the
-same names on the unmodified base commit.
+before a later split of one tracker function. In the full lifecycle suite, eight
+retained-workspace probe tests failed with the same names on the unmodified base
+commit.
 
 The web test ran in a scratch installation with the lockfile versions, because
 one dependency could not be downloaded for a full install.
@@ -166,57 +186,71 @@ one dependency could not be downloaded for a full install.
   {
     "id": "tracker",
     "attempt": 1,
-    "revision": "c4ef6b8692b7430b53244419094ab143b7957aeb",
-    "digest": "ac29893e5dc961adc8d87406c3ae3550bec053fe8bff7cdc752e312d9eaeb685",
+    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
+    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
     "observed": "The complete ACP adapter package passed with the race detector.",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/omp-background-work/tracker.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/omp-background-work/tracker.txt": "f7dc36cc70011cda628a9091befd01a279e474bcaaf3f1b2a6cc9848e6480cba"
+      "~/.cache/kdev-control/runs/omp-background-work/tracker.txt": "012770fe70d7bf96647e7f77637b3c98d04bb898eba27b6bfd4835c0018f3be3"
     }
   },
   {
     "id": "endings",
     "attempt": 1,
-    "revision": "c4ef6b8692b7430b53244419094ab143b7957aeb",
-    "digest": "ac29893e5dc961adc8d87406c3ae3550bec053fe8bff7cdc752e312d9eaeb685",
-    "observed": "Every ending test passed against the real task store, and job updates left the watchdog armed.",
+    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
+    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "observed": "Every ending test passed against the real task store, and the existing cancellation tests passed with the race detector.",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/omp-background-work/endings.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/omp-background-work/endings.txt": "98b3e9d3095dd0f7692003f9825d7877ed6251a1b82b4809576b3ff420758b7b"
+      "~/.cache/kdev-control/runs/omp-background-work/endings.txt": "9e52718250caf18aefe6315afadfa9350712c1f99bf07fbcdc547ce7491e1b95"
+    }
+  },
+  {
+    "id": "late-results",
+    "attempt": 1,
+    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
+    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "observed": "The stored row kept its outcome and first turn. The stored card showed the failure and its text in all four cases.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/late-results.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/late-results.txt": "9e52718250caf18aefe6315afadfa9350712c1f99bf07fbcdc547ce7491e1b95"
     }
   },
   {
     "id": "reset-fence",
     "attempt": 1,
-    "revision": "c4ef6b8692b7430b53244419094ab143b7957aeb",
-    "digest": "ac29893e5dc961adc8d87406c3ae3550bec053fe8bff7cdc752e312d9eaeb685",
-    "observed": "The fence delivered unknown shell, monitor, and subagent reports to the replacement session.",
+    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
+    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
+    "observed": "The fence delivered unknown reports and final states, and dropped other events from the replaced session.",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/omp-background-work/reset-fence.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/omp-background-work/reset-fence.txt": "e45517beaacc5b4bc789f24eac01ab07a347d382d5fe32ee5d8a4e487ebd4b5d"
+      "~/.cache/kdev-control/runs/omp-background-work/reset-fence.txt": "cdd34913a6230018123febdb68649e8ee7abfd84b95cc5c35be89f4686506d6a"
     }
   },
   {
     "id": "client-state",
     "attempt": 1,
-    "revision": "c4ef6b8692b7430b53244419094ab143b7957aeb",
-    "digest": "ac29893e5dc961adc8d87406c3ae3550bec053fe8bff7cdc752e312d9eaeb685",
+    "revision": "dae538d538a1d74e84f3b56b2a91d3e3b931b603",
+    "digest": "8b836f8d1bee34d676d8ae3b58790433fb53410f7d7a45af04e64c9e6158b622",
     "observed": "All 16 tests in the file passed, including unknown to running and unknown to completed.",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/omp-background-work/client-state.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/omp-background-work/client-state.txt": "1fd313990ac9853e8e827862c83bf329b356b9e3d8730ef28ff139de46cf219e"
+      "~/.cache/kdev-control/runs/omp-background-work/client-state.txt": "39a4cc97dc11bc865d4e4c1bad8211153a67beed15d4b4412b8f7b08e8532895"
     }
   }
 ]

@@ -21,8 +21,12 @@ documentation, and a run with a real OMP release.
 Follow the structure of the [Cursor watch tracker](../cursor-shell-watches/plan.md)
 and reuse the existing observation event, store, and viewer. OMP jobs survive a
 cancelled prompt, so the tracker ages them to unknown instead of interrupting
-them. Two shared fixes support this: the context-reset fence accepts unknown
-shell workloads, and job updates no longer cancel the clarification watchdog.
+them. Four shared changes support this for every agent:
+
+- The context-reset fence accepts unknown shell workloads.
+- The fence also keeps a final workload state from the replaced session.
+- Job updates no longer cancel the clarification watchdog.
+- Cancelling a prompt no longer rejects job updates from the same execution.
 
 ## Out of scope
 

@@ -58,14 +58,36 @@ before continuation tracking, tool conversion, and turn completion. This also
 covers updates that carry only `_meta` display output.
 
 A mixed task call can finish its background part before its inline children. The
-background result then closes the card first. The call's own return is the only
-later update with `details.results`, so the tracker lets that one through.
+background result then closes the card first. The closed card still takes the
+call's own result, once. Two kinds of update qualify:
+
+- A `completed` update with `details.results`.
+- A `failed` update that is not a job report. It has `isError`, or an
+  `async.state` other than `failed` or `cancelled`, or no `async` value.
+
+The conversion needs the card's content to store an error, and closing the card
+discards it. The tracker keeps that content until the call returns and restores
+it for a failure. On a subagent card, the error text becomes `ResultText`.
 
 On a reused call ID, a final state with a job ID from the earlier launch does
 not reach the new card.
 
 Background Work events no longer cancel the clarification watchdog. A job can
 report while the agent still waits for an answer. This applies to every agent.
+
+## Delivery
+
+The adapter reports each final state once, so no later gate may drop it. Two
+shared gates treat Background Work events separately, for every agent:
+
+- While a prompt is being cancelled, the orchestrator admits a stream event only
+  from the same execution and prompt generation. A Background Work event needs
+  only the same execution, because its generation is that of its launch prompt.
+  The generation still determines the origin turn.
+- The context-reset fence drops events from the replaced session. It keeps a
+  final workload state and delivers it when the reset commits.
+
+Events from a previous execution or resume attempt are still rejected.
 
 ## Lifecycle
 
@@ -108,9 +130,12 @@ Eval exit codes belong to cells, and a task has no single code.
 - A child of a settled task can wake later and report `running` on the same
   call. The settled workload does not change.
 - A task whose first report is already final has no workload.
+- When the background part of a mixed task finishes first and the call then
+  succeeds, the stored card has the correct status but not the inline text. This
+  also happens without the tracker.
 - An update lost to a crash or disconnect is not recovered. The workload
-  can stay unknown or show Ended. A reset that times out can drop its unknown
-  report. The row then keeps its last state until the process ends.
+  can stay unknown or show Ended. A reset that fails can drop a job report that
+  arrives while it runs. The row then keeps its last state until the process ends.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
 - Workload events are not shortened for delivery. A command near the 2 MiB

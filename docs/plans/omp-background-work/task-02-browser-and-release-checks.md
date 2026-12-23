@@ -32,8 +32,9 @@ synthetic frames with OMP 19.8.11 traffic.
 ## In scope
 
 - A mock agent fixture that sends OMP job frames.
-- Playwright tests for desktop and phone.
-- OMP in the Background Work table of `docs/public/agents-and-profiles.md`,
+- Playwright tests for a bash job on desktop and phone, and for a task batch on
+  desktop only.
+- OMP in the Background Work provider list of `docs/public/agents-and-profiles.md`,
   including the limits in the design.
 - A recorded run with OMP 19.8.11, with secrets and host paths removed.
 
@@ -43,8 +44,8 @@ synthetic frames with OMP 19.8.11 traffic.
 
 ## Acceptance
 
-- Both browser projects show the running and settled states of a bash job and a
-  task job.
+- Both browser projects show the running and settled states of a bash job.
+- The desktop project shows one row for a task batch.
 - The recorded frames agree with [protocol evidence](protocol-evidence.md), or
   that page and the tracker are corrected.
 
@@ -54,7 +55,8 @@ synthetic frames with OMP 19.8.11 traffic.
 {
   "version": 1,
   "inputs": [
-    "apps/backend/cmd/mock-agent/main.go",
+    "apps/backend/cmd/mock-agent/omp_background_fixture.go",
+    "apps/backend/internal/agent/registry/provider.go",
     "docs/public/agents-and-profiles.md"
   ],
   "scenarios": [
@@ -62,19 +64,33 @@ synthetic frames with OMP 19.8.11 traffic.
       "id": "viewer",
       "ac": [
         "AC-AGENTS-BACKGROUND-WORK-012.1",
-        "AC-AGENTS-BACKGROUND-WORK-012.2",
         "AC-AGENTS-BACKGROUND-WORK-012.4",
         "AC-AGENTS-BACKGROUND-WORK-012.7",
         "AC-AGENTS-BACKGROUND-WORK-012.8"
       ],
       "owner": "02-browser-and-release-checks",
-      "setup": "mock agent that sends OMP frames for a bash job and a task job",
+      "setup": "mock agent that sends OMP frames for a bash job",
       "action": "open Background Work while the jobs run, after they finish, and after a reload",
       "expected": "one row per call with the correct title, command, state, and output",
       "check": "managed Playwright",
       "surfaces": [
         "desktop",
         "phone"
+      ]
+    },
+    {
+      "id": "task-batch",
+      "ac": [
+        "AC-AGENTS-BACKGROUND-WORK-012.2",
+        "AC-AGENTS-BACKGROUND-WORK-012.4"
+      ],
+      "owner": "02-browser-and-release-checks",
+      "setup": "mock agent that sends OMP frames for a task batch",
+      "action": "open Background Work while the batch runs and after it finishes",
+      "expected": "one subagent row for the batch, with the correct state",
+      "check": "managed Playwright",
+      "surfaces": [
+        "desktop"
       ]
     },
     {
@@ -104,7 +120,8 @@ List the exact Playwright and recording commands when the fixture exists.
 
 ## Files likely touched
 
-- `apps/backend/cmd/mock-agent/`
+- `apps/backend/cmd/mock-agent/omp_background_fixture.go`
+- `apps/backend/internal/agent/registry/provider.go`
 - `apps/web/e2e/tests/task/`
 - `docs/public/agents-and-profiles.md`
 
