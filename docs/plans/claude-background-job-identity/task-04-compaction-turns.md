@@ -209,93 +209,95 @@ A lost or wrong marker changes workflow behavior. Clear it on any other qualifyi
 
 ## Results
 
-Scoped other-work classification to one provider cycle in the ACP v2 adapter: the idle boundary clears stale classification even when nothing settles, non-arming updates while idle cannot leak into the next cycle, and repeated live running frames preserve current-cycle work. Carried excluded reply disposition plus maintenance marker through synthetic completion, watcher and orchestrator no-workflow settlement, made rollback/cleanup turn completion exclude empty-reply notices, and replaced the mock compaction delay with explicit start/release signals that watch shutdown. Focused Go tests, race checks, Vitest, both Chromium projects and refreshed captures passed. Evidence is under `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/` (adapter and lifecycle/orchestrator/mock reruns) and `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/` (unchanged UI browser logs and captures).
+Scoped unarmed other-work classification to one provider cycle without clearing armed activity on idle-to-live transitions: the idle boundary clears stale unarmed classification even when nothing settles, updates while idle cannot leak into the next cycle, armed activity survives frame reordering until an explicit idle settles it, and repeated live running frames preserve current-cycle work. Carried excluded reply disposition plus maintenance marker through synthetic completion, watcher and orchestrator no-workflow settlement, made rollback/cleanup turn completion exclude empty-reply notices, and replaced the mock compaction delay with explicit start/release signals that watch shutdown. Focused Go tests, race checks, Vitest, both Chromium projects and refreshed captures passed. Evidence is under `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/` (adapter and lifecycle/orchestrator/mock reruns) and `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/` (unchanged UI browser logs and captures).
 
 ```json
 [
   {
     "id": "compaction-settles",
     "attempt": 1,
-    "revision": "d8121ce8b937da84a913851d68a4a796c7ac78b3 + working tree",
-    "observed": "ACP v2 arms activity from live root compaction updates and emits one synthetic maintenance-only completion at idle for completed, failed and cancelled compaction, clears it on duplicate idle, and keeps a normal completion with message, permission, new completed tool, terminal-bound shell tool, root plan or statusless projected shell activity. Statusless non-shell activity and stale terminal updates do not arm, compaction updates stay maintenance, and synthetic notification completions carry an excluded reply disposition. Other-work classification clears at the idle boundary even when nothing settles and a non-arming update received while idle cannot leak into the next cycle, while repeated running frames preserve current-cycle work.",
-    "digest": "50af443122cd49454ae4cb8d4714cf9e27fc90630bb7e6073e2b5071ce1f196f",
+    "revision": "5d21b52d13bba1dd245899248b707df95274d8ff + working tree",
+    "observed": "ACP v2 arms activity from live root compaction updates and emits one synthetic maintenance-only completion at idle for completed, failed and cancelled compaction, clears it on duplicate idle, and keeps a normal completion with message, permission, new completed tool, terminal-bound shell tool, root plan or statusless projected shell activity. Statusless non-shell activity and stale terminal updates do not arm, compaction updates stay maintenance, and synthetic notification completions carry an excluded reply disposition. Unarmed other-work classification clears at the idle boundary even when nothing settles and cannot leak from an update while idle or across a new cycle, while repeated running frames preserve current-cycle work. Armed activity survives message, compaction or running frame reordering and still settles at the next explicit idle.",
+    "digest": "b5dd0302ae13bbdc6c6b46f9f8170fcd0e271a70420d9b03475109e93018a0c2",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-compaction.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-leak-overlay.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-race.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/lifecycle-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/mock-agent-preview.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-compaction.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-order-overlay.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-leak-overlay.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-race.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/lifecycle-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/mock-agent-preview.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-compaction.log": "d9e2d0e22a9f428f1595279171881a19df92e0b7c834fb23fbc04b79fd9048d0",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-leak-overlay.log": "f5aa7876ed2cf2f7dd2132f4a0686467aa1fb1f9a9e4cfc28ab84396789e91ff",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-race.log": "456cc5cfdf7098d8c3238b45d78ea6e4f6e9c6334fc3acc44f749ef41c402fb6",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/lifecycle-maintenance.log": "51e1165d9cfb8b494108e6cdc3852229dc317038f634d1ebd284ed35a052d307",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/mock-agent-preview.log": "49a17199eb3cc90fe44eef5c0d0ef855c1c716231cb6bc71b5a0631872c64021"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-compaction.log": "6e29da9b172a8e9a5f3d3351f67004049f1b584c5a3f5278c2023890f369378a",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-order-overlay.log": "fbeb3122c1594ed1be7cba1b0ff1084a22709d11bca6e2d722a5db9fddbd504f",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-leak-overlay.log": "ac370d309571a6e2838df9bd850798aeef7906c8f5cbe5d7bf549f9a047353dc",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-race.log": "42c0d0277e169c70cba8b8c5352954f7afbcc8eb6014d8448721417f0506a18a",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/lifecycle-maintenance.log": "4c5e53fe4be8ee1671389b638eaa9fd5895206db746ab822ff4005a282d6534f",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/mock-agent-preview.log": "4b512778986dbe01d5c0083748bb9018f61ee4a325bf4e97e965bbe48270d0e6"
     }
   },
   {
     "id": "compaction-fences",
     "attempt": 1,
-    "revision": "d8121ce8b937da84a913851d68a4a796c7ac78b3 + working tree",
+    "revision": "5d21b52d13bba1dd245899248b707df95274d8ff + working tree",
     "observed": "Replayed and child compactions and terminal updates for a known compaction do not arm or settle a turn; stale terminal tool updates do not arm another cycle; a prompt sent during compaction keeps its own numbered completion; prior-cycle completed tools and root plans do not suppress a later compaction-only marker.",
-    "digest": "50af443122cd49454ae4cb8d4714cf9e27fc90630bb7e6073e2b5071ce1f196f",
+    "digest": "b5dd0302ae13bbdc6c6b46f9f8170fcd0e271a70420d9b03475109e93018a0c2",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-compaction.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-full.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-leak-overlay.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-compaction.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-full.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-leak-overlay.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-compaction.log": "d9e2d0e22a9f428f1595279171881a19df92e0b7c834fb23fbc04b79fd9048d0",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-full.log": "d6acba6d40c14c42ac6a77a475d06fab9c44037964440c14e768c270b1a81966",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/acpv2-leak-overlay.log": "f5aa7876ed2cf2f7dd2132f4a0686467aa1fb1f9a9e4cfc28ab84396789e91ff"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-compaction.log": "6e29da9b172a8e9a5f3d3351f67004049f1b584c5a3f5278c2023890f369378a",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-full.log": "1c5bda818d653c4f9db5c0be010ab195cec463101e491050502f2a6d6066ea01",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/acpv2-leak-overlay.log": "ac370d309571a6e2838df9bd850798aeef7906c8f5cbe5d7bf549f9a047353dc"
     }
   },
   {
     "id": "workflow-stays",
     "attempt": 1,
-    "revision": "d8121ce8b937da84a913851d68a4a796c7ac78b3 + working tree",
+    "revision": "5d21b52d13bba1dd245899248b707df95274d8ff + working tree",
     "observed": "Lifecycle carries the maintenance marker and excluded reply disposition only on live synthetic async idle completions; orchestrator marked completions close the turn, keep the workflow step, make the session ready and drain a queued auto-run message once, while unmarked completions still advance the workflow. Watcher preserves the marker and rollback/cleanup completion uses the excluded disposition so no empty-reply notice appears.",
-    "digest": "50af443122cd49454ae4cb8d4714cf9e27fc90630bb7e6073e2b5071ce1f196f",
+    "digest": "b5dd0302ae13bbdc6c6b46f9f8170fcd0e271a70420d9b03475109e93018a0c2",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/orchestrator-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/lifecycle-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/watcher-maintenance.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/orchestrator-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/lifecycle-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/watcher-maintenance.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/orchestrator-maintenance.log": "12b295407f88f7fcaf65083c32e495e6d0336387737ed931d7b5e13a8fbcc895",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/lifecycle-maintenance.log": "51e1165d9cfb8b494108e6cdc3852229dc317038f634d1ebd284ed35a052d307",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/watcher-maintenance.log": "8025776b4702ce5c6b9f40281b2bdc34c21452ebc5c2deb6098a8bea9a4624c6"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/orchestrator-maintenance.log": "4250b18725704b9f044684303a9c33b1699c3c7c06a49115b343cde63f418f59",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/lifecycle-maintenance.log": "4c5e53fe4be8ee1671389b638eaa9fd5895206db746ab822ff4005a282d6534f",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/watcher-maintenance.log": "e9cb3f8af47c3792a95424101b8da7eb8012a845ee7c876e4fa21227b15858f7"
     }
   },
   {
     "id": "stop-releases-stuck",
     "attempt": 1,
-    "revision": "d8121ce8b937da84a913851d68a4a796c7ac78b3 + working tree",
+    "revision": "5d21b52d13bba1dd245899248b707df95274d8ff + working tree",
     "observed": "CancelAgent on a RUNNING session with an open turn and idle agent closes the turn, moves the session to WAITING_FOR_INPUT and delivers the next message once.",
-    "digest": "50af443122cd49454ae4cb8d4714cf9e27fc90630bb7e6073e2b5071ce1f196f",
+    "digest": "b5dd0302ae13bbdc6c6b46f9f8170fcd0e271a70420d9b03475109e93018a0c2",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/orchestrator-maintenance.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/orchestrator-maintenance.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/orchestrator-maintenance.log": "12b295407f88f7fcaf65083c32e495e6d0336387737ed931d7b5e13a8fbcc895"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/orchestrator-maintenance.log": "4250b18725704b9f044684303a9c33b1699c3c7c06a49115b343cde63f418f59"
     }
   },
   {
     "id": "idle-compaction-journey",
     "attempt": 1,
-    "revision": "d8121ce8b937da84a913851d68a4a796c7ac78b3 + working tree",
+    "revision": "5d21b52d13bba1dd245899248b707df95274d8ff + working tree",
     "observed": "Desktop chromium and mobile-chrome ACP v2 notification recovery suites passed on the final build with an explicit mock compaction start gate and observable started marker: idle compaction settled, the queued message was answered once, no empty-reply notice appeared live or after reload, the composer sent directly after reload and the workflow did not stall. Desktop and mobile empty-turn specs still showed the genuine empty-prompt notice.",
-    "digest": "50af443122cd49454ae4cb8d4714cf9e27fc90630bb7e6073e2b5071ce1f196f",
+    "digest": "b5dd0302ae13bbdc6c6b46f9f8170fcd0e271a70420d9b03475109e93018a0c2",
     "verdict": "pass",
     "evidence": [
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/mock-agent-preview.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/mock-agent-preview.log",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/acp-v2-notification-recovery--desktop-compaction.png",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-acp-v2-notification-recovery--phone-compaction.png"
     ],
@@ -318,7 +320,7 @@ Scoped other-work classification to one provider cycle in the ACP v2 adapter: th
     "sha256": {
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log": "dbdeee66dc616628206604a875aacb18135e8e04842652b7f052ee69288b13a8",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log": "4e373d2365d12f87f2c716f04e0bc04ab493f6ac03cc7f4c4655b5d8063f9cfd",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/mock-agent-preview.log": "49a17199eb3cc90fe44eef5c0d0ef855c1c716231cb6bc71b5a0631872c64021",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/mock-agent-preview.log": "4b512778986dbe01d5c0083748bb9018f61ee4a325bf4e97e965bbe48270d0e6",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/acp-v2-notification-recovery--desktop-compaction.png": "57d5cb74e5b472c1b74fcb9e6aa78876a1e7e1033e149be8216c8079ef22a854",
       "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-acp-v2-notification-recovery--phone-compaction.png": "9e9ef8c29fec2853a0ec139c8b3bc0d86818590ed24088647ba72c2b1c0de55d"
     }

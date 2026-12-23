@@ -195,9 +195,10 @@ current working tree. The SDK fork change is merged on
   set (`service-*.log`).
 - Focused ACP v2 wire, race and package tests passed for launch descriptions,
   targeted Stop including delisted rejection, compaction classification and
-  reply disposition; the compaction scoping rerun also passed the reviewer
-  overlay probe and cycle-boundary regressions (`review-fix-round2/`:
-  `acpv2-compaction.log`, `acpv2-leak-overlay.log`, `acpv2-full.log`,
+  reply disposition; the compaction ordering rerun passed both reviewer overlay
+  probes and cycle-boundary plus armed-activity ordering regressions
+  (`review-fix-round3/`: `acpv2-order-overlay.log`,
+  `acpv2-leak-overlay.log`, `acpv2-compaction.log`, `acpv2-full.log`,
   `acpv2-race.log`); lifecycle, watcher, orchestrator
   maintenance/settlement/rollback and mock-agent preview tests passed.
 - Web background-work Vitest passed 5 files / 63 tests; web typecheck,
@@ -208,8 +209,9 @@ current working tree. The SDK fork change is merged on
   successful/failed Stop, no empty-reply notice live or after reload, and the
   genuine empty-prompt notice. Reviewed desktop/phone captures are retained in
   `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/`;
-  the no-UI cycle-scoping correction reran focused Go, race, lint and plan/doc
-  validation evidence in `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round2/`.
+  the no-UI cycle-scoping and ordering corrections reran focused Go, race, lint
+  and plan/doc validation evidence in
+  `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix-round3/`.
 - Specification catalogs, spec lint, package validation, handoff and
   `git diff --check` passed.
 

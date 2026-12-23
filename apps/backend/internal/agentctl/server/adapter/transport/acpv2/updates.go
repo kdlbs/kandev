@@ -347,10 +347,10 @@ func (a *Adapter) observeUnsolicitedRootState(
 		return
 	}
 	if liveRootState(update.State) {
-		// A new provider cycle starts after an idle boundary. Repeated live
-		// frames in the same cycle keep the cycle's activity classification.
-		if !a.state.unsolicitedRunning {
-			a.state.unsolicitedActivity = false
+		// Armed activity survives frame reordering until an explicit idle
+		// settles it. Only unarmed per-cycle classification resets when a new
+		// live cycle starts; repeated live frames keep current-cycle work.
+		if !a.state.unsolicitedRunning && !a.state.unsolicitedActivity {
 			a.state.unsolicitedOtherActivity = false
 		}
 		a.state.unsolicitedRunning = true

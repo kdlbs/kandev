@@ -202,3 +202,45 @@ func TestWireCompactionMaintenanceClassificationScopedToCycle(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.11
+func TestWireUnsolicitedActivityOrderingPreservesSettlement(t *testing.T) {
+	setup := func(t *testing.T) *wireFixture {
+		t.Helper()
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		return fixture
+	}
+
+	t.Run("message chunk before running settles", func(t *testing.T) {
+		fixture := setup(t)
+		fixture.chunk(fixtureSession, "chunk-before-running", "real work")
+		fixture.event(streams.EventTypeMessageChunk)
+		fixture.state("running", "")
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+
+	t.Run("compaction in progress before running settles", func(t *testing.T) {
+		fixture := setup(t)
+		compactionUpdate(fixture, "ordered-compaction", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "ordered-compaction", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, true)
+	})
+
+	t.Run("idle without stop reason then running settles", func(t *testing.T) {
+		fixture := setup(t)
+		fixture.state("running", "")
+		fixture.chunk(fixtureSession, "live-chunk", "real work")
+		fixture.event(streams.EventTypeMessageChunk)
+		fixture.state("idle", "")
+		fixture.state("running", "")
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+}
