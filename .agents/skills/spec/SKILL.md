@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Create or update Kandev product requirements and system-design documents before implementation. Use for new product behavior, changed contracts, or explicit specification work. Do not use for implementation plans, work orders, incidents, or behavior-preserving refactors.
+description: Write requirements and designs for behavior or contract changes. Not for work orders or pure refactors.
 ---
 
 # Specification Authoring

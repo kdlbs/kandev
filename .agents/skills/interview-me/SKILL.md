@@ -1,6 +1,6 @@
 ---
 name: interview-me
-description: Clarify a standalone idea or check assumptions before feature or fix planning. Use focused questions, stress-test intent, and map unresolved decisions for large uncertain initiatives.
+description: Stress-test ideas and clarify assumptions before feature or fix planning.
 ---
 
 # Interview Me

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run a broad local verification audit only when the user explicitly requests it or PR/CI remediation requires it.
+description: Run broad local verification only on explicit request or when fixing PR/CI findings.
 ---
 
 # Verify

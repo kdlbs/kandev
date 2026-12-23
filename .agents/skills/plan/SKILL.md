@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Create an implementation plan and work orders from approved requirements and current system designs. Leave the design package uncommitted for review before implementation.
+description: Turn approved requirements and designs into a reviewable implementation plan and work orders.
 ---
 
 # Create an Implementation Plan

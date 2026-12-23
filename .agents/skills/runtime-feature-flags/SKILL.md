@@ -1,6 +1,6 @@
 ---
 name: runtime-feature-flags
-description: Add, roll out, promote, graduate, or remove Kandev runtime feature flags and release toggles across the backend and frontend. Use whenever a task mentions a feature flag, release toggle, staged rollout, kill switch, or graduating a flag.
+description: Add, roll out, promote or remove runtime feature flags, release toggles and kill switches.
 ---
 
 # Runtime Feature Flags
