@@ -117,3 +117,48 @@ Verification:
 
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/task/task-page-inner-helpers.test.ts components/task/executor-settings-button.test.tsx components/task/task-top-bar.test.tsx components/task/mobile/session-mobile-top-bar.test.tsx)` -> passed.
 - `(cd apps/web && pnpm exec tsrs --noEmit --fast)` and touched-file `oxlint --deny-warnings` -> passed.
+
+```json
+[
+  {
+    "id": "topbar-cloud-persists-when-session-status-null",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "bcb3a705ec6ddd6acf019bcc11943a0c033f955c9e1d53439256f03ee8e22ab1",
+    "observed": "Vitest covers per-session cloud fallback and both task and mobile topbars; integrated desktop and phone captures keep the cloud disclosure visible on fresh failure views.",
+    "evidence": [
+      "apps/web/components/task/task-page-inner-helpers.test.ts",
+      "apps/web/components/task/task-top-bar.test.tsx",
+      "apps/web/components/task/executor-settings-button.test.tsx",
+      "apps/web/components/task/mobile/session-mobile-top-bar.test.tsx",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/task-topbar": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png",
+        "simplicity": "The task topbar keeps cloud disclosure beside the task title while per-session status is null.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop topbar shows the cloud control without clipping or layout shift above the session view.",
+        "visual_verdict": "pass"
+      },
+      "phone/mobile-topbar": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png",
+        "simplicity": "The phone topbar keeps the cloud disclosure trigger beside the task controls.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone header shows the cloud icon with touch-sized spacing and no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "apps/web/components/task/task-page-inner-helpers.test.ts": "c0d8dcfa2cd9db029efb7c00eca31db95482928d7e7abd86eecb1ec08ff14023",
+      "apps/web/components/task/task-top-bar.test.tsx": "e5018e37e5ba9f563e5a189f38325aa660fbedd691b08658721f71930fa05d54",
+      "apps/web/components/task/executor-settings-button.test.tsx": "b42cd30b9d92f5842b5ab8efcc6bf16c4a493f4466a2398bc64d68d11410b3aa",
+      "apps/web/components/task/mobile/session-mobile-top-bar.test.tsx": "353988f392f9a34dea0c53339f655d9871375414467a5263e24febe7bd00b2e3",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416"
+    }
+  }
+]
+```

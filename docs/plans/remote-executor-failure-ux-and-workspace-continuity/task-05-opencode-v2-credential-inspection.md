@@ -52,7 +52,7 @@ Fix destination OpenCode V2 credential inspection in `agentctl` so it runs with 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/opencode_credentials.go","apps/backend/internal/agentctl/server/process/opencode_credentials_test.go","apps/backend/internal/agentctl/server/api/opencode_credentials.go","apps/backend/internal/agentctl/server/api/opencode_credentials_test.go","apps/backend/internal/agent/runtime/agentctl/opencode_credentials.go","apps/backend/internal/agent/runtime/agentctl/opencode_credentials_test.go","apps/backend/internal/agent/runtime/lifecycle/opencode_credentials.go","apps/backend/internal/agent/runtime/lifecycle/opencode_credentials_test.go","apps/backend/internal/orchestrator/executor/launch_failure.go","apps/backend/internal/agent/remoteauth/provider_env.go","apps/backend/internal/agent/remoteauth/admission_auth_mode_test.go"],"scenarios":[{"id":"agentctl-opencode-env-and-preamble-parsing","ac":["AC-EXECUTORS-OPENCODE-AUTH-001.1","AC-EXECUTORS-OPENCODE-AUTH-001.7","AC-EXECUTORS-OPENCODE-AUTH-001.10"],"owner":"05-opencode-v2-credential-inspection","setup":"agentctl manager configured with destination AgentEnv overrides (HOME/XDG_DATA_HOME/OPENCODE_DB) and fake OpenCode CLI helper emitting optional npm notice lines vs corrupt/non-zero store error","action":"call OpenCodeCredentialStatus and ImportOpenCodeCredentials","expected":"subprocess inherits destination AgentEnv, succeeds cleanly when benign npm notice precedes the absolute db path, and fails closed with safe stage code on corrupt/non-zero output without leaking secret tokens","check":"Go tests in agentctl/server/process and agentctl/server/api","surfaces":[]},{"id":"opencode-credential-bootstrap-failure-classification","ac":["AC-EXECUTORS-OPENCODE-AUTH-001.3","AC-EXECUTORS-OPENCODE-AUTH-001.9"],"owner":"05-opencode-v2-credential-inspection","setup":"OpenCodeCredentialStatus returns HTTP 500 with safe stage code and synthetic secret in raw body","action":"provisionOpenCodeCredentials and buildLastAgentError process the failure","expected":"typed BootstrapFailure preserves allowlisted stage/reason and omits synthetic secret; OPENCODE_API_KEY is recognized in ProviderEnvKeys for opencode-acp","check":"Go tests in agent/runtime/agentctl, agent/runtime/lifecycle, and agent/remoteauth","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agentctl/server/process/opencode_credentials.go","apps/backend/internal/agentctl/server/process/opencode_credentials_test.go","apps/backend/internal/agentctl/server/api/opencode_credentials.go","apps/backend/internal/agentctl/server/api/opencode_credentials_test.go","apps/backend/internal/agent/runtime/agentctl/opencode_credentials.go","apps/backend/internal/agent/runtime/agentctl/opencode_credentials_test.go","apps/backend/internal/agent/runtime/lifecycle/opencode_credentials.go","apps/backend/internal/agent/runtime/lifecycle/opencode_credentials_test.go","apps/backend/internal/orchestrator/executor/launch_failure.go","apps/backend/internal/agent/remoteauth/provider_env.go","apps/backend/internal/agent/remoteauth/admission_auth_mode_test.go","apps/backend/internal/agent/runtime/lifecycle/bootstrap_failure.go","apps/backend/internal/common/opencode/credentials.go","apps/backend/internal/common/opencode/npm_output.go","apps/backend/internal/orchestrator/executor/opencode_credential_launch_failure_test.go","apps/backend/internal/task/models/launch_errors.go","apps/web/components/task/chat/session-bootstrap-cause-detail-fields.ts","apps/web/components/task/chat/session-bootstrap-opencode-recovery.ts","apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts","apps/web/components/task/chat/session-bootstrap-recovery-model.ts","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json"],"scenarios":[{"id":"agentctl-opencode-env-and-preamble-parsing","ac":["AC-EXECUTORS-OPENCODE-AUTH-001.1","AC-EXECUTORS-OPENCODE-AUTH-001.7","AC-EXECUTORS-OPENCODE-AUTH-001.10"],"owner":"05-opencode-v2-credential-inspection","setup":"agentctl manager configured with destination AgentEnv overrides (HOME/XDG_DATA_HOME/OPENCODE_DB) and fake OpenCode CLI helper emitting optional npm notice lines vs corrupt/non-zero store error","action":"call OpenCodeCredentialStatus and ImportOpenCodeCredentials","expected":"subprocess inherits destination AgentEnv, succeeds cleanly when benign npm notice precedes the absolute db path, and fails closed with safe stage code on corrupt/non-zero output without leaking secret tokens","check":"Go tests in agentctl/server/process and agentctl/server/api","surfaces":[]},{"id":"opencode-credential-bootstrap-failure-classification","ac":["AC-EXECUTORS-OPENCODE-AUTH-001.3","AC-EXECUTORS-OPENCODE-AUTH-001.9"],"owner":"05-opencode-v2-credential-inspection","setup":"OpenCodeCredentialStatus returns HTTP 500 with safe stage code and synthetic secret in raw body","action":"provisionOpenCodeCredentials and buildLastAgentError process the failure","expected":"typed BootstrapFailure preserves allowlisted stage/reason and omits synthetic secret; OPENCODE_API_KEY is recognized in ProviderEnvKeys for opencode-acp","check":"Go tests in agent/runtime/agentctl, agent/runtime/lifecycle, and agent/remoteauth","surfaces":[]}]}
 ```
 
 ## Verification
@@ -119,3 +119,46 @@ Verification:
 
 - Targeted Go suites passed across `internal/agentctl/server/process`, `internal/agentctl/server/api`, `internal/agent/runtime/agentctl`, `internal/agent/remoteauth`, `internal/agent/runtime/lifecycle`, `internal/agent/handlers`, `internal/task/handlers`, `internal/backendapp`, and `internal/orchestrator/executor`, including `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed (OpenCode credential cases).
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/session-bootstrap-recovery-model.test.ts)` and touched-file lint/typecheck -> passed.
+
+```json
+[
+  {
+    "id": "agentctl-opencode-env-and-preamble-parsing",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "cba9d3c8195cac2aef451ddd8ff77ee0719524fbb0f8710c4e2fdd7672b4ec5f",
+    "observed": "Agentctl process and API tests verify the filtered destination environment, npm preamble suppression, fail-closed malformed or multi-path output rejection, and allowlisted diagnostics without credential bytes.",
+    "evidence": [
+      "apps/backend/internal/agentctl/server/process/opencode_credentials_test.go",
+      "apps/backend/internal/agentctl/server/api/opencode_credentials_test.go"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "apps/backend/internal/agentctl/server/process/opencode_credentials_test.go": "bf5e1807b3393d0d1571063df44b19305801712bc7e9811a2f0bfb7e6e0a121e",
+      "apps/backend/internal/agentctl/server/api/opencode_credentials_test.go": "1c0810e5aabf6e4447b08d59b38ba3dc3bf795245c3f55ed7794800608475475"
+    }
+  },
+  {
+    "id": "opencode-credential-bootstrap-failure-classification",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "cba9d3c8195cac2aef451ddd8ff77ee0719524fbb0f8710c4e2fdd7672b4ec5f",
+    "observed": "Lifecycle, agentctl client, remoteauth, executor, and frontend recovery-model tests cover typed OpenCode failure classes, missing-capability versus probe-failure detail, alias registration, and localized stage detail for all shipped locales.",
+    "evidence": [
+      "apps/backend/internal/agent/runtime/agentctl/opencode_credentials_test.go",
+      "apps/backend/internal/agent/runtime/lifecycle/opencode_credentials_test.go",
+      "apps/backend/internal/orchestrator/executor/opencode_credential_launch_failure_test.go",
+      "apps/backend/internal/agent/remoteauth/admission_auth_mode_test.go",
+      "apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "apps/backend/internal/agent/runtime/agentctl/opencode_credentials_test.go": "c1afdea5afbabdf9e239261ace8722d0e750e67ec89524384e18d78f188be3c3",
+      "apps/backend/internal/agent/runtime/lifecycle/opencode_credentials_test.go": "96cc6bc424addd8a102614d391b46ae4b0b3c5d6b6c909c819aebb18fd48c361",
+      "apps/backend/internal/orchestrator/executor/opencode_credential_launch_failure_test.go": "b1f4fa19ced8335cbd6bb98192aaf21ebd1df30e424dc3cbaa4b31a5fdc99ff4",
+      "apps/backend/internal/agent/remoteauth/admission_auth_mode_test.go": "d697413ce13f32105a9c6d59cc02365db867e8e823eba4d06a182d48236573ca",
+      "apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts": "72ad318da22da659aedc714094c16c3f4a5ada7e6a607ca7e2cc51f36e145628"
+    }
+  }
+]
+```

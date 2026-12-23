@@ -65,7 +65,7 @@ On phone (<768px), switching to the Files or Changes view while the failed sessi
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/backendapp/git_status_sources.go","apps/backend/internal/backendapp/helpers.go","apps/backend/internal/agent/handlers/git_handlers.go","apps/backend/internal/agent/handlers/git_handlers_test.go","apps/backend/internal/agent/handlers/workspace_file_handlers.go","apps/backend/internal/agent/handlers/workspace_file_handlers_test.go","apps/backend/internal/task/handlers/workspace_file_http_handlers.go","apps/web/components/task/file-browser-load-state.tsx","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/components/task/task-changes-panel.tsx","apps/web/components/task/changes-panel-body.tsx"],"scenarios":[{"id":"backend-mixed-state-sibling-workspace-reads","ac":["AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2"],"owner":"04-task-environment-workspace-reads","setup":"TaskEnvironment with one live canonical sibling session and one FAILED sibling session, plus a separate foreign TaskEnvironment","action":"call wsCumulativeDiff, wsGitCommits, and workspace file tree/read using the FAILED session ID","expected":"reads succeed via the live sibling in the same TaskEnvironment without calling CreateExecution, and never cross into the foreign TaskEnvironment; when all siblings are failed, returns clean unavailable state","check":"Go unit tests in git_handlers_test.go and workspace_file_handlers_test.go","surfaces":[]},{"id":"frontend-file-browser-keeps-live-tree-on-failed-tab","ac":["AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2"],"owner":"04-task-environment-workspace-reads","setup":"selected session tab is FAILED while task workspace tree is populated from live sibling, versus FAILED with no tree","action":"invoke renderSessionOrLoadState in both states","expected":"returns null (allowing file tree render) when tree is available; returns WorkspaceUnavailable when tree is null and session is failed","check":"Vitest test in file-browser-load-state.test.tsx","surfaces":["desktop/files-panel","phone/files-view"]}]}
+{"version":1,"inputs":["apps/backend/internal/backendapp/git_status_sources.go","apps/backend/internal/backendapp/helpers.go","apps/backend/internal/agent/handlers/git_handlers.go","apps/backend/internal/agent/handlers/git_handlers_test.go","apps/backend/internal/agent/handlers/workspace_file_handlers.go","apps/backend/internal/agent/handlers/workspace_file_handlers_test.go","apps/backend/internal/task/handlers/workspace_file_http_handlers.go","apps/web/components/task/file-browser-load-state.tsx","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/components/task/task-changes-panel.tsx","apps/web/components/task/changes-panel-body.tsx","apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go","apps/backend/internal/task/workspacesource/source.go","apps/web/components/task/file-browser-content-area.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-hooks.ts","apps/web/components/task/file-browser-parts.tsx","apps/web/components/task/file-browser-refresh-freshness.test.ts","apps/web/components/task/file-browser-render-identity.test.tsx","apps/web/components/task/file-browser-responsive.test.tsx","apps/web/components/task/file-browser-restore-expanded.test.tsx","apps/web/components/task/file-browser-restore-loader.test.tsx","apps/web/components/task/file-browser.tsx","apps/web/components/task/use-changes-inline-commit-details.ts","apps/web/hooks/domains/session/use-commit-detail.ts","apps/web/hooks/domains/session/use-commit-diff.ts","apps/web/hooks/domains/session/use-session-agentctl.test.ts","apps/web/hooks/domains/session/use-session-agentctl.ts"],"scenarios":[{"id":"backend-mixed-state-sibling-workspace-reads","ac":["AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2"],"owner":"04-task-environment-workspace-reads","setup":"TaskEnvironment with one live canonical sibling session and one FAILED sibling session, plus a separate foreign TaskEnvironment","action":"call wsCumulativeDiff, wsGitCommits, and workspace file tree/read using the FAILED session ID","expected":"reads succeed via the live sibling in the same TaskEnvironment without calling CreateExecution, and never cross into the foreign TaskEnvironment; when all siblings are failed, returns clean unavailable state","check":"Go unit tests in git_handlers_test.go and workspace_file_handlers_test.go","surfaces":[]},{"id":"frontend-file-browser-keeps-live-tree-on-failed-tab","ac":["AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2"],"owner":"04-task-environment-workspace-reads","setup":"selected session tab is FAILED while task workspace tree is populated from live sibling, versus FAILED with no tree","action":"invoke renderSessionOrLoadState in both states","expected":"returns null (allowing file tree render) when tree is available; returns WorkspaceUnavailable when tree is null and session is failed","check":"Vitest test in file-browser-load-state.test.tsx","surfaces":["desktop/files-panel","phone/files-view"]}]}
 ```
 
 ## Verification
@@ -126,3 +126,64 @@ Verification:
 - `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed.
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/task/file-browser-load-state.test.tsx)` -> passed.
 - Playwright desktop `setup-recovery.spec.ts` verifies the Files tree stays populated on a failed sibling tab sharing a live task environment.
+
+```json
+[
+  {
+    "id": "backend-mixed-state-sibling-workspace-reads",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "942b6d77baeea343fc95ea1efd4eb32c1ac38f2888ca03473d387c5df4458442",
+    "observed": "Go handler and lifecycle tests cover canonical sibling resolution, live restored execution reuse, cleanup admission, recovery-artifact exclusion preservation, fail-closed shared workspace responses, and write-path isolation.",
+    "evidence": [
+      "apps/backend/internal/agent/handlers/git_handlers_test.go",
+      "apps/backend/internal/agent/handlers/workspace_file_handlers_test.go",
+      "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "apps/backend/internal/agent/handlers/git_handlers_test.go": "e529fba18e4e169de79353101a301afd4d8b5ce2ae41e199b39d9fe6ef63290d",
+      "apps/backend/internal/agent/handlers/workspace_file_handlers_test.go": "5ff6070d2ed63e913e3e095c1d968bfdadaa0ca01c732653136bf06a5ef25eb2",
+      "apps/backend/internal/agent/handlers/read_only_workspace_reuse_test.go": "b860104f4be12a4d5917e37b9dd885bc79c1a9e71f99fcacc37c51f2cccfcda0"
+    }
+  },
+  {
+    "id": "frontend-file-browser-keeps-live-tree-on-failed-tab",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "942b6d77baeea343fc95ea1efd4eb32c1ac38f2888ca03473d387c5df4458442",
+    "observed": "Vitest covers shared-environment readiness, read-only failed-tab file actions, and retained trees; desktop and phone captures show a populated Files tree for a failed sibling in a live shared workspace.",
+    "evidence": [
+      "apps/web/components/task/file-browser-load-state.test.tsx",
+      "apps/web/components/task/file-browser-responsive.test.tsx",
+      "apps/web/hooks/domains/session/use-session-agentctl.test.ts",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/files-panel": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png",
+        "simplicity": "The Files panel shows the populated shared workspace tree while write actions are hidden for the failed tab.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Files tree renders repository files and folders without overflow or unavailable-state copy.",
+        "visual_verdict": "pass"
+      },
+      "phone/files-view": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png",
+        "simplicity": "The phone Files view keeps the shared tree readable in read-only mode.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone Files view fits the tree within the viewport with no horizontal overflow or workspace-unavailable copy.",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "apps/web/components/task/file-browser-load-state.test.tsx": "ab3ee942744118a3eb71f1336a57877a6078bcaf19a0dadc76c96a4ecd119904",
+      "apps/web/components/task/file-browser-responsive.test.tsx": "de2fd9dc6888ef3b95b1a8e0a6beaf756097cc898033a17d535f2b78d6037e60",
+      "apps/web/hooks/domains/session/use-session-agentctl.test.ts": "24eec115eba429e32c28036a4b87bcfe1c2afd882bff9803928ceb42a5d6bbda",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-desktop.png": "444907c4a2e55a7eab1cba7a8b6cbf3f85dd85be9e84fbef8ce18edc153ded0a",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/shared-workspace-failed-sibling-mobile.png": "f44f6feea24695078e78bd1e26abfd141387ecabbe0f169fe508a8be13a86fa9"
+    }
+  }
+]
+```

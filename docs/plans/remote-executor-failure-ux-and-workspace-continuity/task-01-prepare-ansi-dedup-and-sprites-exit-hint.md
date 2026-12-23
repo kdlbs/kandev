@@ -67,7 +67,7 @@ Phone composition uses the same shared `PrepareProgress` component inside the fu
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["Makefile","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx"],"scenarios":[{"id":"sprites-prepare-exit-137-concise-error","ac":["AC-EXECUTORS-SPRITE-RUNTIME-001.4","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"Sprites prepare script streams ANSI-colored stdout/stderr and exits with code 137","action":"runPrepareScript returns failure and executor records step error","expected":"error reports exit status 137 with safe SIGKILL/OOM hint, contains no raw ANSI sequences, and does not embed duplicate output tail lines","check":"Go unit test in executor_sprites_operations_test.go","surfaces":[]},{"id":"prepare-progress-ansi-and-dedup","ac":["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"failed prepare state with ANSI sequences in step.output, step.error, step.warningDetail, and prepareState.errorMessage","action":"render PrepareProgress expanded on desktop and phone widths","expected":"all rendered text is ANSI-free and top summary pre is omitted when the failed step already shows step.error; top summary pre still renders when no step carries step.error","check":"Vitest component test in prepare-progress.test.tsx","surfaces":["desktop/prepare-progress","phone/prepare-progress"]}]}
+{"version":1,"inputs":["Makefile","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx","apps/backend/internal/agent/runtime/lifecycle/prepare_output.go","apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go","apps/web/components/session/prepare-progress-status.ts"],"scenarios":[{"id":"sprites-prepare-exit-137-concise-error","ac":["AC-EXECUTORS-SPRITE-RUNTIME-001.4","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"Sprites prepare script streams ANSI-colored stdout/stderr and exits with code 137","action":"runPrepareScript returns failure and executor records step error","expected":"error reports exit status 137 with safe SIGKILL/OOM hint, contains no raw ANSI sequences, and does not embed duplicate output tail lines","check":"Go unit test in executor_sprites_operations_test.go","surfaces":[]},{"id":"prepare-progress-ansi-and-dedup","ac":["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"failed prepare state with ANSI sequences in step.output, step.error, step.warningDetail, and prepareState.errorMessage","action":"render PrepareProgress expanded on desktop and phone widths","expected":"all rendered text is ANSI-free and top summary pre is omitted when the failed step already shows step.error; top summary pre still renders when no step carries step.error","check":"Vitest component test in prepare-progress.test.tsx","surfaces":["desktop/prepare-progress","phone/prepare-progress"]}]}
 ```
 
 ## Verification
@@ -122,3 +122,58 @@ Verification:
 - `(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'Test.*Prepare|Test.*Sprites' -count=1)` -> passed (32.2s).
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/session/prepare-progress.test.tsx)` -> passed.
 - `(cd apps/web && pnpm exec tsrs --noEmit --fast)` and touched-file `oxlint --deny-warnings` -> passed.
+
+```json
+[
+  {
+    "id": "sprites-prepare-exit-137-concise-error",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "1063da6e819ddcea083ff77e3b4bbc791e17922ffadbe071c702d21e73e1bbb5",
+    "observed": "Go lifecycle tests verify ANSI stripping and concise Sprites prepare errors; exit status 137 reports the safe SIGKILL/OOM hint without appending the duplicated output tail.",
+    "evidence": [
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go",
+      "apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go": "e190388262177f02ec3e4dd9dea3e6f673780b52303db2323b6b31a998dce8e7",
+      "apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go": "06cfaa9a41621f060e2b338e66a012662f6f79ec5ceb1129d91a7c2d8516d907"
+    }
+  },
+  {
+    "id": "prepare-progress-ansi-and-dedup",
+    "attempt": 1,
+    "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
+    "digest": "1063da6e819ddcea083ff77e3b4bbc791e17922ffadbe071c702d21e73e1bbb5",
+    "observed": "Vitest covers ANSI stripping across step output/error/warning and prepare summary deduplication that preserves distinct diagnostics; desktop and phone captures show the ANSI-free prepare panel and recovery card.",
+    "evidence": [
+      "apps/web/components/session/prepare-progress.test.tsx",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/prepare-progress": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png",
+        "simplicity": "The expanded prepare panel groups the failed step, concise SIGKILL hint, and retry card without duplicate error blocks.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop panel renders the prepare log and exit-137 hint without ANSI tokens or clipped text.",
+        "visual_verdict": "pass"
+      },
+      "phone/prepare-progress": {
+        "capture": "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png",
+        "simplicity": "The phone prepare panel keeps the failed step, concise error, and recovery card in one readable column.",
+        "simplicity_verdict": "pass",
+        "visual": "At phone width the prepare text wraps cleanly with no horizontal overflow and the recovery action remains visible.",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "apps/web/components/session/prepare-progress.test.tsx": "94dae2ab2c6250ebe66ed3d9a65196c89ec3d7702028d8350679b81fb1fb44ab",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
+      "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416"
+    }
+  }
+]
+```
