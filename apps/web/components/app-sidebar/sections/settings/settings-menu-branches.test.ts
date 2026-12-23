@@ -294,6 +294,20 @@ describe("buildAgentsBranch", () => {
     expect(buildAgentsBranch([{ name: "empty", profiles: [] }])).toEqual([]);
   });
 
+  it("badges an undetected CLI agent but never the virtual Dynamic agent", () => {
+    const profiles = [{ id: "profile-1", name: "Default", agentDisplayName: AGENT_DISPLAY_NAME }];
+    const [cli, dynamic] = buildAgentsBranch(
+      [
+        { name: "opencode", profiles },
+        { name: "dynamic", profiles },
+      ],
+      new Set(),
+    );
+
+    expect(cli.badge).toBe("not-installed");
+    expect(dynamic.badge).toBeUndefined();
+  });
+
   it("omits disabled profiles from the branch only when the hide setting is on", () => {
     const mixedAgent = {
       name: "claude-code",

@@ -306,7 +306,8 @@ export function buildAgentsBranch(
         label: { text: agent.profiles[0].agentDisplayName || agent.name },
         agentName: agent.name,
         ownsPrefixes: [`${agentHref}/`],
-        ...(detectedNames && !detectedNames.has(agent.name)
+        // Dynamic is virtual: it has no CLI, so discovery never reports it.
+        ...(detectedNames && agent.name !== "dynamic" && !detectedNames.has(agent.name)
           ? { badge: "not-installed" as const }
           : {}),
         // The agent is kandev's; only the profiles under it are the user's.
