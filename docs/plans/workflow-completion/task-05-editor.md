@@ -2,7 +2,7 @@
 id: "05-editor"
 specification_version: 1
 title: "Build the natural-language step editor and explain blocked steps"
-status: done
+status: in_progress
 wave: 3
 depends_on:
   - 02-conditions
@@ -1458,3 +1458,13 @@ sequential
 ```
 
 ## Resume
+
+```json
+{
+  "progress": "Implementation is present on the rebased branch.",
+  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
+  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
+  "remaining": "Revalidate affected inputs and any reopened dependencies.",
+  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
+}
+```

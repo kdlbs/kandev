@@ -631,6 +631,37 @@ func newSessionMCPClientWithHooks(t *testing.T, failResume, supportsResume, supp
 	return client, actions, cleanup
 }
 
+func TestSetWorkflowInvocationIDKeepsUnsupportedConversationUsable(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		passthrough, load bool
+	}{
+		{name: "no reattachment capability"},
+		{name: "cold load only", load: true},
+		{name: "passthrough", passthrough: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
+				ProfileID: "profile-1", AgentName: "auggie",
+			}}
+			client, _, cleanup := newSessionMCPClient(t, false, false, tc.load)
+			t.Cleanup(cleanup)
+			execution := newSessionMCPExecution(client)
+			execution.IsPassthrough = tc.passthrough
+			execution.setSessionInitialized(true)
+			execution.setWorkflowInvocationID("previous")
+			execution.markWorkflowInvocationAttached("previous")
+			require.NoError(t, mgr.executionStore.Add(execution))
+
+			require.NoError(t, mgr.SetWorkflowInvocationID(t.Context(), execution.ID, "next"))
+			require.Equal(t, "previous", execution.workflowInvocationAttachedID())
+			require.Empty(t, execution.workflowInvocationIDValue())
+			require.Equal(t, "acp-session-1", execution.ACPSessionID())
+		})
+	}
+}
+
 func TestSetWorkflowInvocationIDResumesCodexOnFreshTransport(t *testing.T) {
 	mgr := newTestManager(t)
 	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{

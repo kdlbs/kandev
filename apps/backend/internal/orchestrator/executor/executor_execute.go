@@ -3835,6 +3835,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 			return nil, err
 		}
 	}
+
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3933,7 +3934,7 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 	} else {
 		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
 		if err := e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if request.InitialDeliverySubmissionID != "" {

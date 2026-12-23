@@ -26,6 +26,8 @@ const (
 	sessionMCPFailurePersistenceTimeout = 5 * time.Second
 )
 
+var errWorkflowReattachmentUnsupported = errors.New("runtime cannot reattach a turn-scoped workflow endpoint")
+
 // RequestSessionMCPReconfiguration schedules an MCP update for an existing
 // task session. The request is detached from the HTTP lifetime because the
 // provider call must finish even after the selection response is returned.
@@ -153,7 +155,7 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 	if !captured {
 		revision = state.DesiredRevision
 	}
-	attemptID, mcpErr := m.applySessionMCPWithAgent(operation.context(ctx), client, execution, acpSessionID, operation.servers)
+	attemptID, mcpErr := m.applySessionMCPWithAgent(operation.context(ctx), client, execution, acpSessionID, operation.servers, client.SupportsSessionLoad())
 	if mcpErr != nil {
 		return m.saveFailedSessionMCP(ctx, sessionID, revision, mcpErr)
 	}
@@ -163,7 +165,7 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 	return m.saveAppliedSessionMCP(ctx, sessionID, revision, attemptID, setup)
 }
 
-func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl.Client, execution *AgentExecution, acpSessionID string, servers []agentctltypes.McpServer) (string, error) {
+func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl.Client, execution *AgentExecution, acpSessionID string, servers []agentctltypes.McpServer, allowLoad bool) (string, error) {
 	var err error
 	var attemptID string
 	if client.SupportsSessionResume() {
@@ -171,11 +173,11 @@ func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl
 		if err == nil {
 			return attemptID, nil
 		}
-		if !client.SupportsSessionLoad() {
+		if !allowLoad {
 			return "", fmt.Errorf("%s: %w", sessionMCPFailureResume, err)
 		}
 	}
-	if client.SupportsSessionLoad() {
+	if allowLoad {
 		attemptID, err = client.LoadSessionWithResult(ctx, acpSessionID, servers, streams.SessionSettingsPolicyStrict)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", sessionMCPFailureLoad, err)
@@ -202,7 +204,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 		return errors.New("agent session is not ready for workflow invocation binding")
 	}
 	if execution.IsPassthrough {
-		return errors.New("workflow invocation binding is unavailable for passthrough sessions")
+		return errWorkflowReattachmentUnsupported
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
@@ -214,7 +216,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
-	freshTransport, err := workflowInvocationBindingMode(client, agentConfig)
+	freshTransport, liveLoad, err := workflowInvocationBindingMode(client, agentConfig)
 	if err != nil {
 		return err
 	}
@@ -229,7 +231,7 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 		)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
-	attemptID, err := m.applySessionMCPWithAgent(attachCtx, client, execution, acpSessionID, operation.servers)
+	attemptID, err := m.applySessionMCPWithAgent(attachCtx, client, execution, acpSessionID, operation.servers, liveLoad)
 	if err != nil {
 		return fmt.Errorf("reattach workflow completion endpoint: %w", err)
 	}
@@ -241,18 +243,19 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	return nil
 }
 
-func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (bool, error) {
-	if !client.SupportsSessionResume() && !client.SupportsSessionLoad() {
-		return false, errors.New("agent does not support workflow invocation reattachment")
-	}
+func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (freshTransport, liveLoad bool, err error) {
 	runtime := agentConfig.Runtime()
-	if runtime == nil || !runtime.SessionConfig.FreshTransportResume {
-		return false, nil
+	liveLoad = runtime != nil && runtime.SessionConfig.LiveSessionLoad && client.SupportsSessionLoad()
+	if runtime != nil && runtime.SessionConfig.FreshTransportResume {
+		if !client.SupportsSessionResume() {
+			return false, false, errWorkflowReattachmentUnsupported
+		}
+		return true, false, nil
 	}
-	if !client.SupportsSessionResume() {
-		return false, errors.New("workflow invocation reattachment requires native session resume on a fresh transport")
+	if !client.SupportsSessionResume() && !liveLoad {
+		return false, false, errWorkflowReattachmentUnsupported
 	}
-	return true, nil
+	return false, liveLoad, nil
 }
 
 // rebindWorkflowInvocationOnFreshTransport stops the idle agent subprocess,

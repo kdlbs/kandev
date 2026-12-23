@@ -431,12 +431,15 @@ type SessionConfig struct {
 	// conversation on a fresh transport process because the running client
 	// caches the prior tool connection across session/resume.
 	FreshTransportResume bool
-	ResumeFlag           Param
-	CanRecover           *bool
-	SessionDirTemplate   string
-	SessionDirTarget     string
-	ForkSessionCmd       Command
-	ContinueSessionCmd   Command
+	// LiveSessionLoad permits session/load to replace MCP endpoints in an idle,
+	// already running conversation. Cold history restoration alone is insufficient.
+	LiveSessionLoad    bool
+	ResumeFlag         Param
+	CanRecover         *bool
+	SessionDirTemplate string
+	SessionDirTarget   string
+	ForkSessionCmd     Command
+	ContinueSessionCmd Command
 }
 
 // SupportsRecovery returns whether the agent supports session recovery.

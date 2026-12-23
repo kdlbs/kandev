@@ -160,6 +160,13 @@ Workflow-level settings include the name and default agent profile. Each step ca
 Use the information button beside **Pull from** to read queue and feeder guidance.
 On a phone, it opens a drawer that stays open while you read.
 
+When a step routes work to a particular conversation, only that conversation
+can signal completion. Other conversations can send findings and corrections.
+If the agent runtime cannot reconnect the completion tool when a conversation
+resumes, you can still send messages and collect evidence there. To finish a
+step that requires a signal, resume the selected conversation with a compatible
+runtime, or review the evidence and move the task manually.
+
 ### Gate step completion with pull request evidence
 
 The **When … move to …** rule can require pull-request evidence before it

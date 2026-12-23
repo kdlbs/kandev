@@ -2,7 +2,7 @@
 id: "04-commit"
 specification_version: 1
 title: "Guard automatic movement with fresh proof"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - 01-owner
@@ -783,4 +783,16 @@ sequential
     }
   }
 ]
+```
+
+## Resume
+
+```json
+{
+  "progress": "Implementation is present on the rebased branch.",
+  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
+  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
+  "remaining": "Revalidate affected inputs and any reopened dependencies.",
+  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
+}
 ```

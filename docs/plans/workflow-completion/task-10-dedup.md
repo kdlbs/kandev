@@ -2,7 +2,7 @@
 id: "10-dedup"
 specification_version: 1
 title: "Coalesce repeated requests and measure recovery"
-status: done
+status: in_progress
 wave: 4
 depends_on:
   - 08-interrupt
@@ -411,4 +411,16 @@ Pending.
     }
   }
 ]
+```
+
+## Resume
+
+```json
+{
+  "progress": "Implementation is present on the rebased branch.",
+  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
+  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
+  "remaining": "Revalidate affected inputs and any reopened dependencies.",
+  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
+}
 ```

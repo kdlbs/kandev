@@ -2,7 +2,7 @@
 id: "06-wait"
 specification_version: 1
 title: "Resume durable subscriptions"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - 01-owner
@@ -483,4 +483,16 @@ sequential
     }
   }
 ]
+```
+
+## Resume
+
+```json
+{
+  "progress": "Implementation is present on the rebased branch.",
+  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
+  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
+  "remaining": "The dependency rechecks for 01-owner and 04-commit are pending.",
+  "next": "Verify both dependencies, then check whether the existing wait receipts still match."
+}
 ```

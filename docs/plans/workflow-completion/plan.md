@@ -156,17 +156,17 @@ Replay UI-01a–k on both projects using the [reference fixtures](editor-guide.m
 
 ## Work orders
 
-- [x] [Task 01 — Enforce the routed completion owner](task-01-owner.md)
+- [ ] [Task 01 — Enforce the routed completion owner](task-01-owner.md)
 - [x] [Task 02 — Persist optional completion outcomes](task-02-conditions.md)
 - [x] [Task 03 — Read authoritative candidate evidence](task-03-provider.md)
-- [x] [Task 04 — Guard automatic movement with fresh proof](task-04-commit.md)
-- [x] [Task 05 — Build the natural-language step editor and explain blocked steps](task-05-editor.md)
-- [x] [Task 06 — Resume durable subscriptions](task-06-wait.md)
-- [x] [Task 07 — Recover owned job waits](task-07-process.md)
-- [x] [Task 08 — Prioritize corrections during waits](task-08-interrupt.md)
-- [x] [Task 09 — Renew review on changed inputs](task-09-revision.md)
-- [x] [Task 10 — Coalesce repeated requests and measure recovery](task-10-dedup.md)
-- [x] [Task 11 — Replay routed review through verified delivery](task-11-journey.md)
+- [ ] [Task 04 — Guard automatic movement with fresh proof](task-04-commit.md)
+- [ ] [Task 05 — Build the natural-language step editor and explain blocked steps](task-05-editor.md)
+- [ ] [Task 06 — Resume durable subscriptions](task-06-wait.md)
+- [ ] [Task 07 — Recover owned job waits](task-07-process.md)
+- [ ] [Task 08 — Prioritize corrections during waits](task-08-interrupt.md)
+- [ ] [Task 09 — Renew review on changed inputs](task-09-revision.md)
+- [ ] [Task 10 — Coalesce repeated requests and measure recovery](task-10-dedup.md)
+- [ ] [Task 11 — Replay routed review through verified delivery](task-11-journey.md)
 
 ## Evidence and resume
 
@@ -285,6 +285,10 @@ git status --short --untracked-files=all
 - R9 backend race selectors passed with isolated PostgreSQL; managed owner clients and fresh-transport resume passed; SQL guard and full race store conformance passed; focused settings contract Vitest passed (9 tests); desktop Chromium E2E passed (42) and mobile E2E passed (22); changed-Go lint reported 0 issues. Logs are in `/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/`.
 - The 72 visually reviewed R8 captures remain present and hash-valid. No UI component or layout source changed in R9; the desktop and mobile E2E interactions were rerun. The earlier PostgreSQL credential mismatch was corrected using the local isolated container configuration and the full receipt/handler gate passed.
 - Candidate is HEAD `6aa008cf68f6` plus the current dirty worktree. Hosted CI has not been started; keep CI pending for the next gate. Publication and PR creation were not performed. The implement handoff passed against current main merge base `a34b856bc55b204a008644da85d359c4195caf2f` with identity `53c70f11621fad9b4eab45c0686666b09e1dc351c21ef2092a9395b61972a132`; the older `3c582b4` base was rejected because it included unrelated changes merged since that checkpoint.
+
+### Rebase verification
+
+The candidate now includes main through `4efb6ccd6a16`. The R9 implementation handoff above records the candidate before this rebase. Unchecked work orders retain their earlier receipts and await verification on the new inputs or a verified dependency. The focused remediation covers retained-session prompt delivery, stale completion endpoints and the natural-language editor's cycle and profile controls. Independent approval and hosted CI are still pending.
 
 ## Verification results
 

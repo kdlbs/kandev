@@ -233,20 +233,12 @@ export class WorkflowSettingsPage {
   async setTurnCompleteTransition(
     card: Locator,
     stepName: string,
-    optionName: string,
+    destination: "next step" | "previous step",
     touch = false,
   ) {
-    const panel = await this.openStepSettingsGroup(
-      card,
-      stepName,
-      "Completion & cancellation",
-      touch,
-    );
-    const transitionSection = panel
-      .getByText("On Turn Complete", { exact: true })
-      .locator("xpath=../..");
-    await this.activate(transitionSection.getByRole("combobox"), touch);
-    await this.activate(this.page.getByRole("option", { name: optionName }), touch);
+    const panel = await this.selectStep(card, stepName, touch);
+    await this.activate(panel.getByRole("combobox", { name: "Turn-complete destination" }), touch);
+    await this.activate(this.page.getByRole("option", { name: destination, exact: true }), touch);
   }
 
   /** Toggle the cancellation policy beneath a configured turn-complete transition. */

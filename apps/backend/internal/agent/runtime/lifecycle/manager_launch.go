@@ -3995,6 +3995,14 @@ func (m *Manager) SetWorkflowInvocationID(ctx context.Context, executionID, turn
 		return nil
 	}
 	if err := m.rebindWorkflowInvocation(ctx, execution, turnID); err != nil {
+		if errors.Is(err, errWorkflowReattachmentUnsupported) {
+			// A conversation may continue without a completion endpoint. Its retained
+			// endpoint still identifies the older turn, which the owner guard rejects.
+			execution.setWorkflowInvocationID("")
+			m.logger.Debug("workflow completion endpoint unavailable for retained conversation",
+				zap.String("session_id", execution.SessionID))
+			return nil
+		}
 		execution.setWorkflowInvocationID(previous)
 		return err
 	}

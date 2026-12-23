@@ -623,7 +623,7 @@ test.describe("Workflow settings on mobile", () => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
 
-    const card = await page.findWorkflowCard("E2E Workflow");
+    const card = page.workflowCard(seedData.workflowId);
     const policySelect = await page
       .selectStep(card, seedData.steps[0]!.name, true)
       .then(() => page.stepAgentProfileSelect(card));
@@ -669,7 +669,7 @@ test.describe("Workflow settings on mobile", () => {
     expect(savedStep?.profile_session_end_policy).toBe("park");
 
     await page.goto(seedData.workspaceId);
-    const reloadedCard = await page.findWorkflowCard("E2E Workflow");
+    const reloadedCard = page.workflowCard(seedData.workflowId);
     await page.selectStep(reloadedCard, seedData.steps[0]!.name, true);
     await page.stepAgentProfileSelect(reloadedCard).tap();
     await page.stepProfileSessionLifecycleSelect().tap();
