@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	agentacpcompat "github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpcompat"
@@ -194,7 +195,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	toolKind := string(tc.Kind)
 	toolName := resolveToolCallIdentity(toolKind, tc.Name, tc.Meta)
 	normalizedPayload := a.normalizer.NormalizeToolCall(toolName, args)
-	if frame, ok := a.dialect.parseMCPToolCall(tc.Meta, tc.RawInput); ok {
+	if frame, ok := a.dialect.parseMCPToolCall(tc.Name, tc.Meta, tc.RawInput); ok && a.mcpToolCallFrameTrusted(sessionID, frame) {
 		toolName = frame.name
 		normalizedPayload = streams.NewMCPTool(frame.name, frame.arguments)
 	}
@@ -851,6 +852,10 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	// under the lock so it can gate on payload kind (subagent_task only).
 	isAsyncLaunchedSub := isSubagentAsyncLaunched(tcu.Meta)
 	supplemental := toolCallUpdateSupplemental(tcu)
+	mcpFrame, hasMCPFrame := a.dialect.parseMCPToolCall(tcu.Name, tcu.Meta, tcu.RawInput)
+	if hasMCPFrame && !a.mcpToolCallFrameTrusted(sessionID, mcpFrame) {
+		hasMCPFrame = false
+	}
 	pluginPromptGeneration := promptGeneration
 	agentName, agentVersion := a.connectedAgentIdentity()
 	var outputPath, terminalPath string
@@ -897,14 +902,17 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
 		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
 		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {
-		if frame, ok := a.dialect.parseMCPToolCall(tcu.Meta, tcu.RawInput); ok {
-			promoted := streams.NewMCPTool(frame.name, frame.arguments)
+		if hasMCPFrame {
+			promoted := streams.NewMCPTool(mcpFrame.name, mcpFrame.arguments)
 			promoted.Generic().Output = payload.Generic().Output
 			payload = promoted
 			a.activeToolCalls[emittedToolCallID] = promoted
 		}
 	}
 	canonicalMCPUpdate := payload != nil && payload.IsMCPTool() && payload.Generic() != nil
+	if canonicalMCPUpdate && hasMCPFrame && a.agentID == agentacpcompat.AntigravityAgentID && payload.Generic().Name == mcpFrame.name {
+		payload.Generic().Input = mcpFrame.arguments
+	}
 	updateToolName := a.resolveUpdateToolNameLocked(sessionID, toolCallID, payload, tcu.Name, tcu.Meta)
 	if payload != nil && updateToolName != "" {
 		payload.SetToolName(updateToolName)

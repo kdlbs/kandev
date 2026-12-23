@@ -194,6 +194,10 @@ type Adapter struct {
 	acpClient *acpclient.Client
 	acpConn   *acp.ClientSideConnection
 	sessionID string
+	// builtinMCPServersBySession records host-injected package names supplied
+	// for each ACP session. Provider-reported wrapper fields cannot establish
+	// that provenance by themselves.
+	builtinMCPServersBySession map[string]map[string]struct{}
 	// A handed-off or abandoned RPC can still emit unowned assistant text.
 	quotaNoticeAmbiguousSessionID string
 	// An unacknowledged native cancellation fences only its ACP session and connection.
@@ -710,6 +714,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		builtinMCPServersBySession:        make(map[string]map[string]struct{}),
 		retiredToolCalls:                  make(map[retiredToolCallKey]struct{}),
 		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
@@ -1184,6 +1189,7 @@ func (a *Adapter) Close() error {
 		return nil
 	}
 	a.closed = true
+	clear(a.builtinMCPServersBySession)
 	clear(a.retiredToolCalls)
 	clear(a.cursorShellWatches)
 	clear(a.cursorChildren)

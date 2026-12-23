@@ -298,22 +298,23 @@ changes. Native controls use localized names and host callbacks.
 
 ## Provider identity
 
-Codex uses explicitly
-marked MCP envelopes with `{server, tool, arguments}`; Cursor and Grok use
-complete `{providerIdentifier, toolName, args}` envelopes on opening or correlated update frames. Promote the tracked payload before result normalization and preserve accumulated output. The generic name
-retains `<provider>/<tool>`. Historic `kandev: <tool>_kandev` titles and nested
-`raw_input.args`/`arguments` retain their existing compatibility helpers.
+Keep `<provider>/<tool>` and arguments through completion. Promote tracked
+calls before result normalization, preserving accumulated output. Retain
+historic `kandev: <tool>_kandev` and nested `raw_input.args`/`arguments` helpers.
+Antigravity's canonical Kandev server name requires host-injection evidence for
+the exact session. Matching terminal wrappers may replace partial opening
+arguments.
 
-| Evidence shape | Intended behavior | Verification |
+| Evidence | Handling | Verification |
 | --- | --- | --- |
-| Canonical trusted Kandev tool input/result | v1 and v2 share the library renderer | Full-consumer renderer fixtures and MCP E2E |
-| Codex marked envelope | Preserve actual tool identity and composition input | Existing adapter tests plus v2 renderer envelope fixtures |
-| Cursor/Grok complete envelope or historic Kandev title | Resolve stored arguments and result without rewriting history | Existing normalization tests plus v1/v2 renderer fixtures |
-| Claude/bare Kandev tool title accepted by existing matcher | Use existing matcher; no new provider inference | Existing identity tests and renderer fixture |
-| Foreign provider, incomplete envelope, or unknown tool | Generic activity; never native composition | Matcher and full-consumer negative controls |
+| Trusted Kandev input/result | Shared v1/v2 renderer | Renderer fixtures and MCP E2E |
+| Antigravity ACP `call_mcp_tool` with `ServerName`, `ToolName`, object `Arguments`, and matching backend session provenance | Override execute with MCP, and accept complete correlated arguments on terminal updates | Adapter session-provenance and lifecycle fixtures |
+| Codex marked `{server, tool, arguments}` | Preserve identity and composition | Adapter and v2 fixtures |
+| Cursor/Grok complete `{providerIdentifier, toolName, args}` on open or correlated update, or historic Kandev title | Resolve input and result without rewriting history | Normalization and v1/v2 fixtures |
+| Claude/bare Kandev title | Existing matcher only | Identity and renderer fixtures |
+| Foreign, incomplete or unknown | Ordinary activity, no native composition | Matcher and renderer controls |
 
-Do not claim a live provider run from fixture coverage. Any new provider shape
-requires evidence and a separately reviewed normalization change.
+Fixtures cannot prove live runs. New shapes require evidence and separate normalization review.
 
 ## Responsive composition
 
