@@ -86,6 +86,7 @@ func TestFinishContextResetReturnsEventsBufferedDuringFinalization(t *testing.T)
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-011.8
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
 func TestContextResetAcceptsRetiredWatchProjectionForCommittedSession(t *testing.T) {
 	execution := &AgentExecution{}
 	require.NoError(t, execution.beginContextReset())
@@ -102,6 +103,11 @@ func TestContextResetAcceptsRetiredWatchProjectionForCommittedSession(t *testing
 		Kind: streams.WorkloadKindSubagent, WorkID: "child", RunID: "child", State: streams.RunStateUnknown, SourceCallID: "launch",
 	}
 	require.True(t, execution.bufferOrDropContextResetEvent(child))
+	shell := retired
+	shell.BackgroundWork = &streams.WorkloadRunObservation{
+		Kind: streams.WorkloadKindShell, WorkID: "job", RunID: "job", State: streams.RunStateUnknown, SourceCallID: "launch",
+	}
+	require.True(t, execution.bufferOrDropContextResetEvent(shell))
 	stale := retired
 	stale.SessionID = "old-session"
 	stale.BackgroundWork = &streams.WorkloadRunObservation{
@@ -112,7 +118,7 @@ func TestContextResetAcceptsRetiredWatchProjectionForCommittedSession(t *testing
 	require.True(t, execution.bufferOrDropContextResetEvent(stale))
 
 	accepted := execution.drainContextResetEvents("new-session")
-	require.Equal(t, []agentctl.AgentEvent{child, retired}, accepted,
+	require.Equal(t, []agentctl.AgentEvent{child, shell, retired}, accepted,
 		"the reset commit accepts the retirement update and excludes stale old-session events")
 	execution.finishContextReset("new-session")
 }

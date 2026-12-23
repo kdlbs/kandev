@@ -204,8 +204,15 @@ func (e *AgentExecution) bufferOrDropContextResetEvent(event agentctl.AgentEvent
 
 func isContextResetRetiredWorkProjection(event agentctl.AgentEvent) bool {
 	work := event.BackgroundWork
-	return event.Type == streams.EventTypeBackgroundWorkUpdated && event.SessionID != "" &&
-		work != nil && (work.Kind == streams.WorkloadKindMonitor || work.Kind == streams.WorkloadKindSubagent) && work.State == streams.RunStateUnknown &&
+	if event.Type != streams.EventTypeBackgroundWorkUpdated || event.SessionID == "" || work == nil {
+		return false
+	}
+	switch work.Kind {
+	case streams.WorkloadKindMonitor, streams.WorkloadKindSubagent, streams.WorkloadKindShell:
+	default:
+		return false
+	}
+	return work.State == streams.RunStateUnknown &&
 		work.WorkID != "" && work.RunID != "" && work.SourceCallID != ""
 }
 

@@ -1,0 +1,704 @@
+package acp
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
+
+// Every OMP frame in this file is synthetic. The shapes follow
+// docs/plans/omp-background-work/protocol-evidence.md: OMP 19.0.0 observations
+// (bg_1 job IDs) and the OMP 19.8.11 source (job IDs named after the command).
+// No recorded OMP 19.8.11 traffic exists yet.
+
+const (
+	ompTestSession = "omp-session"
+	ompTestCall    = "call-launch"
+	ompTestCommand = "cd /repo\nmake e2e"
+)
+
+func newOMPJobsAdapter(t *testing.T) *Adapter {
+	t.Helper()
+	return newShellWatchTestAdapter(t, ompAgentID, true, ompTestSession, 1)
+}
+
+func ompLaunch(callID, title string, input map[string]any) acp.SessionUpdate {
+	return acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
+		ToolCallId: acp.ToolCallId(callID), Title: title, Status: acp.ToolCallStatusPending, RawInput: input,
+	}}
+}
+
+func ompBashLaunch(callID string) acp.SessionUpdate {
+	launch := ompLaunch(callID, ompTestCommand, map[string]any{"command": ompTestCommand})
+	launch.ToolCall.Kind = acp.ToolKindExecute
+	return launch
+}
+
+func ompTaskLaunch(callID string, agents ...string) acp.SessionUpdate {
+	tasks := make([]any, 0, len(agents))
+	for _, agent := range agents {
+		tasks = append(tasks, map[string]any{"agent": agent, "task": "do it"})
+	}
+	return ompLaunch(callID, "task", map[string]any{"tasks": tasks})
+}
+
+// ompJobFrame is one tool_call_update carrying `rawOutput.details.async`.
+func ompJobFrame(
+	callID string, status acp.ToolCallStatus, typ, jobID, state, text string, extra map[string]any,
+) acp.SessionUpdate {
+	details := map[string]any{"async": map[string]any{"state": state, "jobId": jobID, "type": typ}}
+	for key, value := range extra {
+		details[key] = value
+	}
+	return acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
+		ToolCallId: acp.ToolCallId(callID), Status: &status,
+		Content: []acp.ToolCallContent{acp.ToolContent(acp.TextBlock(text))},
+		RawOutput: map[string]any{
+			"content": []any{map[string]any{"type": "text", "text": text}},
+			"details": details,
+		},
+	}}
+}
+
+func ompBashRunning(callID, jobID string) acp.SessionUpdate {
+	return ompJobFrame(callID, acp.ToolCallStatusCompleted, "bash", jobID, "running", "Backgrounded as job "+jobID, nil)
+}
+
+type ompFrameResult struct {
+	jobs []streams.WorkloadRunObservation
+	card []AgentEvent
+}
+
+func feedOMP(a *Adapter, generation uint64, updates ...acp.SessionUpdate) ompFrameResult {
+	return feedOMPSession(a, ompTestSession, generation, updates...)
+}
+
+func feedOMPSession(a *Adapter, sessionID string, generation uint64, updates ...acp.SessionUpdate) ompFrameResult {
+	for _, update := range updates {
+		a.handleACPUpdate(makeNotification(sessionID, update), generation)
+	}
+	return collectOMP(a)
+}
+
+func collectOMP(a *Adapter) ompFrameResult {
+	events := drainEvents(a)
+	result := ompFrameResult{jobs: backgroundObservations(events)}
+	for _, event := range events {
+		if event.Type == streams.EventTypeToolCall || event.Type == streams.EventTypeToolUpdate {
+			result.card = append(result.card, event)
+		}
+	}
+	return result
+}
+
+func requireOMPStates(t *testing.T, jobs []streams.WorkloadRunObservation, want ...streams.RunState) {
+	t.Helper()
+	got := make([]streams.RunState, 0, len(jobs))
+	for _, job := range jobs {
+		got = append(got, job.State)
+	}
+	require.Equal(t, append([]streams.RunState{}, want...), got)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+// @covers AC-AGENTS-BACKGROUND-WORK-012.7
+// @covers AC-AGENTS-BACKGROUND-WORK-012.8
+func TestOMPBashJobLifecycle(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+
+	started := feedOMP(a, 41, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1"))
+	require.Len(t, started.card, 2, "the launch and its result are ordinary tool activity")
+	require.Equal(t, toolStatusComplete, started.card[1].ToolStatus)
+	requireOMPStates(t, started.jobs, streams.RunStateRunning)
+	running := started.jobs[0]
+	require.Equal(t, streams.WorkloadKindShell, running.Kind)
+	require.Equal(t, ompTestCommand, running.Command)
+	require.Equal(t, "cd /repo", running.Title)
+	require.Equal(t, ompTestCall, running.SourceCallID)
+	require.NotEmpty(t, running.WorkID)
+	require.Equal(t, running.WorkID, running.RunID)
+	require.Equal(t, streams.WorkloadCapabilities{Discovery: "events_only", Output: "snapshot"}, running.Capabilities)
+
+	progress := feedOMP(a, 41,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "bash", "bg_1", "running", "half way", nil))
+	require.Empty(t, progress.card, "progress must not reopen the finished card")
+	require.Empty(t, progress.jobs)
+
+	settled := feedOMP(a, 42,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "bash", "bg_1", "failed", "boom\n[exit code 3]",
+			map[string]any{"exitCode": float64(3)}))
+	require.Empty(t, settled.card)
+	requireOMPStates(t, settled.jobs, streams.RunStateFailed)
+	failed := settled.jobs[0]
+	require.Equal(t, running.WorkID, failed.WorkID)
+	require.Equal(t, "boom\n[exit code 3]", failed.Output)
+	require.NotNil(t, failed.ExitCode)
+	require.Equal(t, 3, *failed.ExitCode)
+	require.NotNil(t, failed.FinishedAt)
+	require.False(t, failed.FinishedAt.Before(*failed.StartedAt))
+
+	late := feedOMP(a, 42,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "other", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "bash", "bg_1", "running", "again", nil))
+	require.Empty(t, late.card)
+	require.Empty(t, late.jobs, "a settled job never changes")
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+func TestOMPJobObservationKeepsItsLaunchPrompt(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	a.handleACPUpdate(makeNotification(ompTestSession, ompBashLaunch(ompTestCall)), 41)
+	a.handleACPUpdate(makeNotification(ompTestSession, ompBashRunning(ompTestCall, "bg_1")), 41)
+	a.handleACPUpdate(makeNotification(ompTestSession,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "ok", nil)), 42)
+	var generations []uint64
+	for _, event := range drainEvents(a) {
+		if event.Type == streams.EventTypeBackgroundWorkUpdated {
+			generations = append(generations, event.PromptGeneration)
+		}
+	}
+	require.Equal(t, []uint64{41, 41}, generations)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPJobOutcomes(t *testing.T) {
+	for state, want := range map[string]streams.RunState{
+		"completed": streams.RunStateCompleted,
+		"failed":    streams.RunStateFailed,
+		"cancelled": streams.RunStateInterrupted,
+	} {
+		t.Run(state, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1"),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "bash", "bg_1", state, "text", nil))
+			requireOMPStates(t, result.jobs, streams.RunStateRunning, want)
+			require.Nil(t, result.jobs[1].ExitCode, "a missing exit code stays unavailable")
+		})
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.8
+func TestOMPEvalJobTitle(t *testing.T) {
+	for name, test := range map[string]struct {
+		input map[string]any
+		want  string
+	}{
+		"cell title":              {map[string]any{"title": "Load data", "language": "py", "code": "import os"}, "Load data"},
+		"language and first line": {map[string]any{"language": "py", "code": "\nimport os\nprint(1)"}, "py: import os"},
+		"code only":               {map[string]any{"code": "import os\nprint(1)"}, "import os"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompLaunch(ompTestCall, "tool title", test.input),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "eval", "bg_1", "running", "", nil),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "eval", "bg_1", "completed", "42",
+					map[string]any{"exitCode": float64(2), "cells": []any{map[string]any{"exitCode": float64(2)}}}))
+			requireOMPStates(t, result.jobs, streams.RunStateRunning, streams.RunStateCompleted)
+			require.Equal(t, streams.WorkloadKindShell, result.jobs[0].Kind)
+			require.Equal(t, test.want, result.jobs[0].Title)
+			require.Empty(t, result.jobs[0].Command)
+			require.Equal(t, "42", result.jobs[1].Output)
+			require.Nil(t, result.jobs[1].ExitCode, "an exit code belongs to one cell, not to the job")
+		})
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPTaskCallIsOneSubagentWorkload(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	// The provisional ID changes to the registered one, and two children share the call.
+	result := feedOMP(a, 1, ompTaskLaunch(ompTestCall, "explore", "explore"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Explore", "running", "Spawning", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Explore-2", "running", "Spawned 2 agents", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Explore-2", "running", "2 agents", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Explore-2", "running", "one done", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Explore-2", "completed", "Background task complete.",
+			map[string]any{"exitCode": float64(1)}))
+	requireOMPStates(t, result.jobs, streams.RunStateRunning, streams.RunStateCompleted)
+	require.Equal(t, streams.WorkloadKindSubagent, result.jobs[0].Kind)
+	require.Equal(t, "explore", result.jobs[0].Title)
+	require.Equal(t, streams.InspectionOnlyWorkloadCapabilities(), result.jobs[0].Capabilities)
+	require.Empty(t, result.jobs[1].Output, "a task frame carries a status line, not the child's result")
+	require.Nil(t, result.jobs[1].ExitCode, "several children have no single exit code")
+	require.Len(t, result.card, 4, "launch, two progress frames before the result, and the result")
+
+	// OMP 19.8.11 reuses the call for a later turn of a spawned agent.
+	wake := feedOMP(a, 2,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Explore-2-turn-2", "running", "working", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Explore-2-turn-2", "failed", "failed", nil))
+	require.Empty(t, wake.jobs)
+	require.Empty(t, wake.card)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPTerminalBeforeLaunchResult(t *testing.T) {
+	for name, launchJob := range map[string]string{"same job": "make-e2e", "other job ID": "make"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newOMPJobsAdapter(t)
+				early := feedOMP(a, 1, ompBashLaunch(ompTestCall),
+					ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "done",
+						map[string]any{"exitCode": float64(17)}))
+				require.Empty(t, early.jobs, "a result alone is not a launch")
+				require.Len(t, early.card, 2)
+				observed := time.Now()
+				time.Sleep(time.Minute)
+
+				duplicate := feedOMP(a, 1,
+					ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "bash", "make-e2e", "failed", "later", nil))
+				require.Empty(t, duplicate.jobs)
+				require.Empty(t, duplicate.card)
+
+				bound := feedOMP(a, 1,
+					ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", launchJob, "running", "Backgrounded", nil))
+				require.Empty(t, bound.card, "the card already closed")
+				requireOMPStates(t, bound.jobs, streams.RunStateCompleted)
+				require.Equal(t, 17, *bound.jobs[0].ExitCode, "the first result wins")
+				require.True(t, bound.jobs[0].FinishedAt.Equal(observed),
+					"finish time is when the result was observed, not when its launch arrived")
+				require.False(t, bound.jobs[0].StartedAt.After(*bound.jobs[0].FinishedAt))
+			})
+		})
+	}
+}
+
+func ompInlineResult(text string) map[string]any {
+	return map[string]any{"results": []any{map[string]any{"id": "Inline", "output": text}}}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPMixedTaskKeepsInlineResult(t *testing.T) {
+	const inline = "inline child result"
+	launch := ompTaskLaunch(ompTestCall, "detached", "blocking")
+	running := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil)
+	inlineCard := func(t *testing.T, card []AgentEvent) {
+		t.Helper()
+		require.Len(t, card, 1)
+		require.Len(t, card[0].ToolCallContents, 1)
+		require.Equal(t, inline, card[0].ToolCallContents[0].Content.Text)
+	}
+
+	t.Run("detached child finishes first", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		// Unrelated results that never get a launch must not displace this call's evidence.
+		for _, other := range []string{"other-1", "other-2", "other-3"} {
+			feedOMP(a, 1, ompTaskLaunch(other, "x"),
+				ompJobFrame(other, acp.ToolCallStatusFailed, "task", other, "failed", "not scheduled", nil))
+		}
+		first := feedOMP(a, 1, launch, running,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Background task complete.", nil))
+		requireOMPStates(t, first.jobs, streams.RunStateRunning, streams.RunStateCompleted)
+		require.Empty(t, feedOMP(a, 1,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Running inline", nil)).card)
+		result := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", inline, ompInlineResult(inline))
+		returned := feedOMP(a, 1, result)
+		inlineCard(t, returned.card)
+		require.Empty(t, returned.jobs)
+		require.Empty(t, feedOMP(a, 1, result).card, "the inline result reaches the card once")
+	})
+
+	t.Run("inline child finishes first", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		feedOMP(a, 1, launch, running)
+		inlineCard(t, feedOMP(a, 1,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "running", inline, ompInlineResult(inline))).card)
+		done := feedOMP(a, 1,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Background task complete.", ompInlineResult(inline)))
+		require.Empty(t, done.card, "the job's status line must not replace the inline result")
+		requireOMPStates(t, done.jobs, streams.RunStateCompleted)
+	})
+
+	t.Run("no child was scheduled", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		feedOMP(a, 1, launch,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "failed", "Running inline", nil))
+		returned := feedOMP(a, 1,
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "failed", inline, ompInlineResult(inline)))
+		inlineCard(t, returned.card)
+		require.Empty(t, returned.jobs, "nothing ran in the background")
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPReusedCallIDIsAmbiguous(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	first := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1"))
+	requireOMPStates(t, first.jobs, streams.RunStateRunning)
+
+	second := feedOMP(a, 2, ompBashLaunch(ompTestCall),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "first job", nil))
+	require.Len(t, second.card, 1, "the first job's result must not settle the second call's card")
+	require.Empty(t, second.jobs, "the first job can no longer be identified")
+
+	relaunched := feedOMP(a, 2, ompBashRunning(ompTestCall, "bg_2"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_2", "completed", "second job", nil))
+	require.Len(t, relaunched.card, 1)
+	require.Empty(t, relaunched.jobs, "a reused call ID creates no row")
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestOMPJobRequiresALiveLaunch(t *testing.T) {
+	t.Run("history replay", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		a.isLoadingSession, a.loadingSessionID = true, ompTestSession
+		replayed := feedOMP(a, 0, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1"))
+		require.Empty(t, replayed.jobs)
+		a.isLoadingSession, a.loadingSessionID = false, ""
+		live := feedOMP(a, 1, ompBashRunning(ompTestCall, "bg_1"),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "", nil))
+		require.Empty(t, live.jobs)
+	})
+	t.Run("invalid evidence", func(t *testing.T) {
+		for _, frame := range []acp.SessionUpdate{
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "", "running", "", nil),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "other", "bg_1", "running", "", nil),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "queued", "", nil),
+		} {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompBashLaunch(ompTestCall), frame)
+			require.Empty(t, result.jobs)
+			require.Len(t, result.card, 2)
+		}
+	})
+	t.Run("other agent or feature off", func(t *testing.T) {
+		for _, a := range []*Adapter{
+			newShellWatchTestAdapter(t, claudeAgentID, true, ompTestSession, 1),
+			newShellWatchTestAdapter(t, ompAgentID, false, ompTestSession, 1),
+		} {
+			require.Empty(t, feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1")).jobs)
+		}
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.7
+func TestOMPJobOutputKeepsTheTailWithinItsLimit(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	text := strings.Repeat("é", ompOutputLimit) + "end"
+	result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", text, nil))
+	output := result.jobs[1].Output
+	require.LessOrEqual(t, len(output), ompOutputLimit)
+	require.True(t, strings.HasPrefix(output, "é"))
+	require.True(t, strings.HasSuffix(output, "end"))
+	require.True(t, result.jobs[1].OutputTruncated)
+}
+
+// ompPromptAgent answers each prompt with the next scripted step.
+type ompPromptAgent struct {
+	sessionRequestCaptureAgent
+	steps chan func(context.Context) (acp.PromptResponse, error)
+}
+
+func (a *ompPromptAgent) Prompt(ctx context.Context, _ acp.PromptRequest) (acp.PromptResponse, error) {
+	return (<-a.steps)(ctx)
+}
+
+func newOMPPromptAdapter(t *testing.T) (*Adapter, *ompPromptAgent) {
+	t.Helper()
+	agent := &ompPromptAgent{steps: make(chan func(context.Context) (acp.PromptResponse, error), 1)}
+	a := connectTestAgent(t, ompAgentID, agent)
+	a.backgroundWorkEnabled = true
+	initializeTestAgent(t, a)
+	_, err := a.NewSession(t.Context(), nil)
+	require.NoError(t, err)
+	drainEvents(a)
+	return a, agent
+}
+
+func endOMPPrompt(reason acp.StopReason) func(context.Context) (acp.PromptResponse, error) {
+	return func(context.Context) (acp.PromptResponse, error) {
+		return acp.PromptResponse{StopReason: reason}, nil
+	}
+}
+
+func startOMPJob(t *testing.T, a *Adapter, callID, jobID string) streams.WorkloadRunObservation {
+	t.Helper()
+	started := feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(callID), ompBashRunning(callID, jobID))
+	requireOMPStates(t, started.jobs, streams.RunStateRunning)
+	return started.jobs[0]
+}
+
+// agedOMPJobs lets every timer due now finish before collecting its reports.
+func agedOMPJobs(a *Adapter) []streams.WorkloadRunObservation {
+	synctest.Wait()
+	return collectOMP(a).jobs
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+// @covers AC-AGENTS-BACKGROUND-WORK-012.5
+func TestOMPJobBecomesUnknownAfterItsPromptEnds(t *testing.T) {
+	for _, reason := range []acp.StopReason{acp.StopReasonEndTurn, acp.StopReasonCancelled} {
+		t.Run(string(reason), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, agent := newOMPPromptAdapter(t)
+				job := startOMPJob(t, a, ompTestCall, "bg_1")
+				agent.steps <- endOMPPrompt(reason)
+				require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
+				require.Empty(t, agedOMPJobs(a), "the end of a prompt does not end its jobs")
+
+				time.Sleep(ompJobGrace - time.Second)
+				require.Empty(t, agedOMPJobs(a))
+				time.Sleep(time.Second)
+				aged := agedOMPJobs(a)
+				requireOMPStates(t, aged, streams.RunStateUnknown)
+				require.Equal(t, job.WorkID, aged[0].WorkID)
+				require.Nil(t, aged[0].FinishedAt)
+
+				revived := feedOMPSession(a, a.GetSessionID(), 2,
+					ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "bash", "bg_1", "running", "", nil),
+					ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "done", nil))
+				requireOMPStates(t, revived.jobs, streams.RunStateRunning, streams.RunStateCompleted)
+				require.Equal(t, job.WorkID, revived.jobs[1].WorkID)
+
+				time.Sleep(2 * ompJobGrace)
+				require.Empty(t, agedOMPJobs(a), "a settled job does not age")
+			})
+		})
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.5
+func TestOMPJobStaysRunningWhileAPromptIsOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		startOMPJob(t, a, ompTestCall, "bg_1")
+		agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
+		require.NoError(t, a.Prompt(t.Context(), "first", nil, 1))
+		time.Sleep(ompJobGrace / 2)
+
+		release := make(chan struct{})
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-release
+			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		}
+		done := make(chan error, 1)
+		go func() { done <- a.Prompt(context.Background(), "second", nil, 2) }()
+		time.Sleep(10 * ompJobGrace)
+		require.Empty(t, agedOMPJobs(a), "OMP keeps the prompt open for as long as its jobs run")
+
+		close(release)
+		require.NoError(t, <-done)
+		time.Sleep(ompJobGrace)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.5
+func TestOMPJobEvidenceAfterAnAbandonedPromptAges(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		startOMPJob(t, a, ompTestCall, "bg_1")
+		release := make(chan struct{})
+		defer close(release)
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-release
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		}
+		done := make(chan error, 1)
+		go func() { done <- a.Prompt(context.Background(), "hang", nil, 1) }()
+		synctest.Wait()
+		require.Error(t, a.Cancel(t.Context()), "the agent never answers the cancel")
+		require.Error(t, <-done)
+		time.Sleep(ompJobGrace)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
+
+		progress := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "bash", "bg_1", "running", "", nil)
+		requireOMPStates(t, feedOMPSession(a, a.GetSessionID(), 0, progress).jobs, streams.RunStateRunning)
+		time.Sleep(ompJobGrace / 2)
+		require.Empty(t, feedOMPSession(a, a.GetSessionID(), 0, progress).jobs)
+		a.expireOMPGrace()
+		require.Empty(t, agedOMPJobs(a), "an expiry that fired before the evidence is out of date")
+		time.Sleep(ompJobGrace / 2)
+		require.Empty(t, agedOMPJobs(a), "fresh evidence restarts the grace period")
+		time.Sleep(ompJobGrace / 2)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestOMPContextResetRetiresOpenJobs(t *testing.T) {
+	a, _ := newOMPPromptAdapter(t)
+	prior := a.GetSessionID()
+	open := startOMPJob(t, a, ompTestCall, "bg_1")
+	startOMPJob(t, a, "call-done", "bg_2")
+	feedOMPSession(a, prior, 1, ompJobFrame("call-done", acp.ToolCallStatusCompleted, "bash", "bg_2", "completed", "", nil))
+
+	replacement, err := a.ResetSession(t.Context(), nil)
+	require.NoError(t, err)
+	require.NotEqual(t, prior, replacement)
+	var retired []AgentEvent
+	for _, event := range drainEvents(a) {
+		if event.Type == streams.EventTypeBackgroundWorkUpdated {
+			retired = append(retired, event)
+		}
+	}
+	require.Len(t, retired, 1, "a finished job keeps its outcome")
+	require.Equal(t, open.WorkID, retired[0].BackgroundWork.WorkID)
+	require.Equal(t, streams.RunStateUnknown, retired[0].BackgroundWork.State)
+	require.Equal(t, replacement, retired[0].SessionID, "the reset fence admits only the replacement session")
+
+	late := feedOMPSession(a, prior, 2,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "", nil))
+	require.Empty(t, late.jobs)
+	require.Empty(t, late.card, "a replaced conversation's job is not foreground activity")
+	successor := startOMPJob(t, a, ompTestCall, "bg_1")
+	require.NotEqual(t, open.WorkID, successor.WorkID)
+}
+
+// A job that aged to unknown while the reset was in flight published nothing
+// the fence admits, so retirement reports it again.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.5
+func TestOMPContextResetRepeatsAnUnknownJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		startOMPJob(t, a, ompTestCall, "bg_1")
+		agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
+		require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
+		time.Sleep(ompJobGrace)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
+		_, err := a.ResetSession(t.Context(), nil)
+		require.NoError(t, err)
+		requireOMPStates(t, collectOMP(a).jobs, streams.RunStateUnknown)
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestOMPSameSessionTransitionKeepsJobs(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	job := startOMPJob(t, a, ompTestCall, "bg_1")
+	require.Empty(t, a.withNativeGenerationTransition(ompTestSession, nil))
+	settled := feedOMP(a, 2, ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "", nil))
+	requireOMPStates(t, settled.jobs, streams.RunStateCompleted)
+	require.Equal(t, job.WorkID, settled.jobs[0].WorkID)
+	require.Empty(t, settled.card)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPPromotedBashWithDisplayUpdates(t *testing.T) {
+	// OMP 19.8.11 starts the command in the foreground, streams its display in
+	// _meta without rawOutput, and then promotes it.
+	display := func(status *acp.ToolCallStatus) acp.SessionUpdate {
+		return acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
+			ToolCallId: ompTestCall, Status: status,
+			Meta: map[string]any{"terminal_output": map[string]any{"terminal_id": "t1", "data": "line"}},
+		}}
+	}
+	inProgress, failed := acp.ToolCallStatusInProgress, acp.ToolCallStatusFailed
+	a := newOMPJobsAdapter(t)
+	foreground := feedOMP(a, 1, ompBashLaunch(ompTestCall), display(&inProgress))
+	require.Empty(t, foreground.jobs)
+	promoted := feedOMP(a, 1, ompBashRunning(ompTestCall, "make-e2e"))
+	requireOMPStates(t, promoted.jobs, streams.RunStateRunning)
+	require.Equal(t, ompTestCommand, promoted.jobs[0].Command)
+
+	closed := feedOMP(a, 1, display(&inProgress), display(nil), display(&failed),
+		acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &failed}})
+	require.Empty(t, closed.card, "a display update must not reopen or fail the finished card")
+	require.Empty(t, closed.jobs, "only a final job state settles the job")
+
+	settled := feedOMP(a, 2,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "ok", nil))
+	requireOMPStates(t, settled.jobs, streams.RunStateCompleted)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPBareFailureOnAnOpenCardDoesNotSettleItsJob(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	started := feedOMP(a, 1, ompTaskLaunch(ompTestCall, "explore"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Explore", "running", "Spawning", nil))
+	requireOMPStates(t, started.jobs, streams.RunStateRunning)
+	failed := acp.ToolCallStatusFailed
+	cancelled := feedOMP(a, 1,
+		acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &failed}})
+	require.Len(t, cancelled.card, 1)
+	require.Equal(t, toolStatusError, cancelled.card[0].ToolStatus)
+	require.Empty(t, cancelled.jobs)
+	settled := feedOMP(a, 2,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Explore", "completed", "done", nil))
+	requireOMPStates(t, settled.jobs, streams.RunStateCompleted)
+	require.Empty(t, settled.card)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.4
+func TestOMPJobReportsProviderTruncation(t *testing.T) {
+	for name, test := range map[string]struct {
+		meta map[string]any
+		want bool
+	}{
+		"window":       {map[string]any{"truncation": map[string]any{"direction": "tail", "truncatedBy": "lines"}}, true},
+		"long lines":   {map[string]any{"limits": map[string]any{"columnTruncated": map[string]any{"maxColumn": float64(500)}}}, true},
+		"other limits": {map[string]any{"limits": map[string]any{"matchLimit": map[string]any{"reached": float64(1)}}}, false},
+		"none":         {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "tail",
+					map[string]any{"meta": test.meta}))
+			require.Equal(t, "tail", result.jobs[1].Output)
+			require.Equal(t, test.want, result.jobs[1].OutputTruncated)
+		})
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+func TestOMPOtherProcessDetailsAreNotJobs(t *testing.T) {
+	completed := acp.ToolCallStatusCompleted
+	for name, details := range map[string]map[string]any{
+		"shell child":    {"backgroundJobs": []any{map[string]any{"id": "sleep-60"}}},
+		"named service":  {"service": map[string]any{"name": "web"}},
+		"foreground job": {"job": map[string]any{"id": "make-e2e"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompBashLaunch(ompTestCall), acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
+				ToolCallId: ompTestCall, Status: &completed, RawOutput: map[string]any{"details": details},
+			}})
+			require.Empty(t, result.jobs)
+			require.Len(t, result.card, 2)
+		})
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPReusedCallWithARepeatedJobNameStillFinishesItsCard(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "first", nil))
+	second := feedOMP(a, 2, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"))
+	require.Len(t, second.card, 2)
+	require.Equal(t, toolStatusComplete, second.card[1].ToolStatus)
+	require.Empty(t, second.jobs)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestOMPCloseReportsUnfinishedJobs(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	open := startOMPJob(t, a, ompTestCall, "make-e2e")
+	startOMPJob(t, a, "call-done", "make-lint")
+	feedOMP(a, 1, ompJobFrame("call-done", acp.ToolCallStatusCompleted, "bash", "make-lint", "completed", "", nil))
+	require.NoError(t, a.Close())
+	var reported []streams.WorkloadRunObservation
+	for event := range a.updatesCh {
+		if event.BackgroundWork != nil {
+			reported = append(reported, *event.BackgroundWork)
+		}
+	}
+	requireOMPStates(t, reported, streams.RunStateUnknown)
+	require.Equal(t, open.WorkID, reported[0].WorkID)
+}

@@ -1,0 +1,458 @@
+package acp
+
+import (
+	"encoding/json"
+	"math"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coder/acp-go-sdk"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
+
+const (
+	ompAgentID = "omp-acp"
+	// ompJobGrace is how long a job stays running with no prompt open. OMP
+	// reports jobs only while a prompt is open.
+	ompJobGrace = 10 * time.Second
+	// ompOutputLimit keeps a job update well below the delivery size limit.
+	ompOutputLimit = 64 << 10
+
+	ompJobBash = "bash"
+	ompJobEval = "eval"
+	ompJobTask = "task"
+)
+
+var ompJobStates = map[string]streams.RunState{
+	string(streams.RunStateRunning):   streams.RunStateRunning,
+	string(streams.RunStateCompleted): streams.RunStateCompleted,
+	string(streams.RunStateFailed):    streams.RunStateFailed,
+	toolStatusCancelled:               streams.RunStateInterrupted,
+}
+
+// ompJobReport is the job state one tool update carries in details.async.
+type ompJobReport struct {
+	jobID         string
+	kind          string
+	state         streams.RunState
+	exitCode      *int
+	output        string
+	truncated     bool
+	inlineResults bool
+}
+
+type ompJobOutcome struct {
+	report     ompJobReport
+	observedAt time.Time
+}
+
+// ompCall is one live tool call. A call has at most one job, whatever job IDs
+// its updates carry, because OMP reports a single state for the whole call.
+type ompCall struct {
+	startedAt        time.Time
+	promptGeneration uint64
+	command          string
+	evalTitle        string
+	taskTitle        string
+
+	// reused marks a call ID that launched twice. Its updates can no longer be
+	// attributed, so it neither creates nor changes a job.
+	reused      bool
+	jobIDs      []string
+	priorJobIDs []string
+
+	// background is set once the current launch has reported a job.
+	background   bool
+	inlineShown  bool
+	earlyOutcome *ompJobOutcome
+	job          *streams.WorkloadRunObservation
+}
+
+// routeOMPJobUpdate updates background work from an OMP tool notification. It
+// reports whether the notification concerns only the job, in which case the tool
+// card and foreground activity must not see it.
+func (a *Adapter) routeOMPJobUpdate(
+	sessionID string, notification acp.SessionNotification, promptGeneration uint64,
+) bool {
+	if a.agentID != ompAgentID || !a.backgroundWorkEnabled {
+		return false
+	}
+	if call := notification.Update.ToolCall; call != nil {
+		a.recordOMPLaunch(sessionID, call, promptGeneration)
+		return false
+	}
+	update := notification.Update.ToolCallUpdate
+	if update == nil {
+		return false
+	}
+	event, jobOnly := a.observeOMPUpdate(sessionID, update)
+	if event != nil {
+		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, event)
+		a.sendUpdate(*event)
+	}
+	if jobOnly {
+		if raw, err := json.Marshal(notification); err == nil {
+			shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "session_notification", raw)
+		}
+	}
+	return jobOnly
+}
+
+func (a *Adapter) recordOMPLaunch(sessionID string, launch *acp.SessionUpdateToolCall, promptGeneration uint64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed || sessionID == "" || sessionID != a.sessionID || launch.ToolCallId == "" {
+		return
+	}
+	callID := string(launch.ToolCallId)
+	if call := a.ompCalls[callID]; call != nil {
+		call.reused = true
+		call.priorJobIDs = append(call.priorJobIDs, call.jobIDs...)
+		call.jobIDs, call.earlyOutcome = nil, nil
+		call.background, call.inlineShown = false, false
+		return
+	}
+	input, _ := launch.RawInput.(map[string]any)
+	a.ompCalls[callID] = &ompCall{
+		startedAt:        time.Now().UTC(),
+		promptGeneration: promptGeneration,
+		command:          ompText(input, "command"),
+		evalTitle:        ompEvalTitle(input),
+		taskTitle:        ompTaskTitle(input, launch.Title),
+	}
+}
+
+func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCallUpdate) (*AgentEvent, bool) {
+	report, reported := readOMPJobReport(update.RawOutput)
+	promptOpen := a.currentPromptTurn() != nil
+	callID := string(update.ToolCallId)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed || sessionID != a.sessionID {
+		return nil, reported
+	}
+	call := a.ompCalls[callID]
+	if call == nil {
+		return nil, false
+	}
+	_, cardOpen := a.activeToolCalls[callID]
+	if !reported {
+		return nil, call.background && !cardOpen
+	}
+	jobOnly := call.route(report, update.Status, cardOpen)
+	if call.reused {
+		return nil, jobOnly
+	}
+	observation := call.observe(callID, sessionID, report, time.Now().UTC())
+	if call.job != nil && call.job.State == streams.RunStateRunning && !promptOpen {
+		a.armOMPGraceLocked()
+	}
+	if observation == nil {
+		return nil, jobOnly
+	}
+	return call.event(sessionID, observation), jobOnly
+}
+
+// route reports whether an update belongs to the job alone. The tool card takes
+// every update until it closes, and afterwards only the call's inline results,
+// which can arrive after its background part has closed the card.
+func (c *ompCall) route(report ompJobReport, status *acp.ToolCallStatus, cardOpen bool) bool {
+	if cardOpen && report.state.IsTerminal() && slices.Contains(c.priorJobIDs, report.jobID) {
+		return true
+	}
+	c.background = true
+	if !slices.Contains(c.jobIDs, report.jobID) {
+		c.jobIDs = append(c.jobIDs, report.jobID)
+	}
+	returned := status != nil && (*status == acp.ToolCallStatusCompleted || *status == acp.ToolCallStatusFailed)
+	if cardOpen {
+		// A finished call with a running job is the call's own return.
+		c.inlineShown = c.inlineShown || (returned && report.inlineResults && !report.state.IsTerminal())
+		return false
+	}
+	if !returned || !report.inlineResults || c.inlineShown {
+		return true
+	}
+	c.inlineShown = true
+	return false
+}
+
+// observe applies a report and returns the job to publish, if it changed. Only a
+// running report creates a job. The first final state wins, including one that
+// arrived before the running report.
+func (c *ompCall) observe(
+	callID, sessionID string, report ompJobReport, now time.Time,
+) *streams.WorkloadRunObservation {
+	if report.state.IsTerminal() {
+		outcome := ompJobOutcome{report: report, observedAt: now}
+		if c.job != nil {
+			return c.settle(outcome)
+		}
+		if c.earlyOutcome == nil {
+			c.earlyOutcome = &outcome
+		}
+		return nil
+	}
+	if c.job != nil {
+		if c.job.State != streams.RunStateUnknown {
+			return nil
+		}
+		c.job.State = streams.RunStateRunning
+		return c.snapshot()
+	}
+	c.job = c.newJob(callID, sessionID, report.kind)
+	if c.earlyOutcome != nil {
+		outcome := *c.earlyOutcome
+		c.earlyOutcome = nil
+		return c.settle(outcome)
+	}
+	return c.snapshot()
+}
+
+func (c *ompCall) newJob(callID, sessionID, kind string) *streams.WorkloadRunObservation {
+	id, startedAt := uuid.NewString(), c.startedAt
+	job := &streams.WorkloadRunObservation{
+		SessionID:    sessionID,
+		WorkID:       id,
+		RunID:        id,
+		Kind:         streams.WorkloadKindShell,
+		State:        streams.RunStateRunning,
+		SourceCallID: callID,
+		StartedAt:    &startedAt,
+		Capabilities: streams.InspectionOnlyWorkloadCapabilities(),
+	}
+	switch kind {
+	case ompJobTask:
+		job.Kind, job.Title = streams.WorkloadKindSubagent, c.taskTitle
+		return job
+	case ompJobEval:
+		job.Title = c.evalTitle
+	default:
+		job.Title, job.Command = ompFirstLine(c.command), c.command
+	}
+	if job.Title == "" {
+		job.Title = kind
+	}
+	job.Capabilities.Output = "snapshot"
+	return job
+}
+
+func (c *ompCall) settle(outcome ompJobOutcome) *streams.WorkloadRunObservation {
+	if c.job.State.IsTerminal() {
+		return nil
+	}
+	c.job.State = outcome.report.state
+	settled := c.snapshot()
+	settled.FinishedAt = &outcome.observedAt
+	if c.job.Kind == streams.WorkloadKindShell {
+		settled.ExitCode = outcome.report.exitCode
+		settled.Output = outcome.report.output
+		settled.OutputTruncated = outcome.report.truncated
+	}
+	return settled
+}
+
+func (c *ompCall) snapshot() *streams.WorkloadRunObservation {
+	job := *c.job
+	return &job
+}
+
+func (c *ompCall) event(sessionID string, job *streams.WorkloadRunObservation) *AgentEvent {
+	return &AgentEvent{
+		Type:             streams.EventTypeBackgroundWorkUpdated,
+		SessionID:        sessionID,
+		PromptGeneration: c.promptGeneration,
+		BackgroundWork:   job,
+	}
+}
+
+// armOMPGrace starts the grace period when a prompt ends with jobs running.
+func (a *Adapter) armOMPGrace() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed {
+		return
+	}
+	for _, call := range a.ompCalls {
+		if call.job != nil && call.job.State == streams.RunStateRunning {
+			a.armOMPGraceLocked()
+			return
+		}
+	}
+}
+
+func (a *Adapter) armOMPGraceLocked() {
+	a.stopOMPGraceLocked()
+	a.ompGraceDeadline = time.Now().Add(ompJobGrace)
+	a.ompGraceTimer = time.AfterFunc(ompJobGrace, a.expireOMPGrace)
+}
+
+func (a *Adapter) stopOMPGraceLocked() {
+	if a.ompGraceTimer != nil {
+		a.ompGraceTimer.Stop()
+		a.ompGraceTimer = nil
+	}
+}
+
+// expireOMPGrace marks running jobs unknown. It runs behind updates already
+// received, and an open prompt cancels it because that prompt's end rearms it.
+func (a *Adapter) expireOMPGrace() {
+	a.syncNotifQueueThen(func() {
+		if a.currentPromptTurn() != nil {
+			return
+		}
+		a.mu.Lock()
+		if a.closed || time.Now().Before(a.ompGraceDeadline) {
+			a.mu.Unlock()
+			return
+		}
+		var events []AgentEvent
+		for _, call := range a.ompCalls {
+			if call.job != nil && call.job.State == streams.RunStateRunning {
+				call.job.State = streams.RunStateUnknown
+				events = append(events, *call.event(a.sessionID, call.snapshot()))
+			}
+		}
+		a.mu.Unlock()
+		for _, event := range events {
+			a.sendUpdate(event)
+		}
+	})
+}
+
+// retireOMPJobsLocked forgets every call and returns an unknown report for each
+// unfinished job, addressed to the session that will still accept it. A job that
+// is already unknown is reported again because its last report may have been
+// fenced off by the transition.
+func (a *Adapter) retireOMPJobsLocked(eventSessionID string) []AgentEvent {
+	a.stopOMPGraceLocked()
+	var events []AgentEvent
+	for _, call := range a.ompCalls {
+		if call.job != nil && !call.job.State.IsTerminal() {
+			call.job.State = streams.RunStateUnknown
+			events = append(events, *call.event(eventSessionID, call.snapshot()))
+		}
+	}
+	clear(a.ompCalls)
+	return events
+}
+
+// closeOMPJobsLocked reports unfinished jobs before the adapter stops sending.
+func (a *Adapter) closeOMPJobsLocked() {
+	for _, event := range a.retireOMPJobsLocked(a.sessionID) {
+		if !a.sendUpdateLocked(event) {
+			a.logger.Warn("could not report an unfinished OMP job at close",
+				zap.String("work_id", event.BackgroundWork.WorkID))
+		}
+	}
+}
+
+func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
+	output, _ := rawOutput.(map[string]any)
+	details, _ := output["details"].(map[string]any)
+	async, _ := details["async"].(map[string]any)
+	state, known := ompJobStates[ompText(async, "state")]
+	report := ompJobReport{jobID: ompText(async, "jobId"), kind: ompText(async, "type"), state: state}
+	switch report.kind {
+	case ompJobBash, ompJobEval, ompJobTask:
+	default:
+		return ompJobReport{}, false
+	}
+	if !known || report.jobID == "" {
+		return ompJobReport{}, false
+	}
+	results, _ := details["results"].([]any)
+	report.inlineResults = len(results) > 0
+	if state.IsTerminal() && report.kind != ompJobTask {
+		report.output, report.truncated = ompJobOutput(output, details)
+		if report.kind == ompJobBash {
+			report.exitCode = ompExitCode(details)
+		}
+	}
+	return report, true
+}
+
+// ompJobOutput returns the end of a job's result text and whether OMP or this
+// limit shortened it.
+func ompJobOutput(output, details map[string]any) (string, bool) {
+	var parts []string
+	blocks, _ := output["content"].([]any)
+	for _, block := range blocks {
+		if fields, _ := block.(map[string]any); ompText(fields, "type") == contentTypeText {
+			parts = append(parts, ompText(fields, contentTypeText))
+		}
+	}
+	text := strings.ToValidUTF8(strings.Join(parts, "\n"), "\uFFFD")
+	meta, _ := details["meta"].(map[string]any)
+	limits, _ := meta["limits"].(map[string]any)
+	truncated := ompPresent(meta["truncation"]) || ompPresent(limits["columnTruncated"])
+	if len(text) <= ompOutputLimit {
+		return text, truncated
+	}
+	start := len(text) - ompOutputLimit
+	for !utf8.RuneStart(text[start]) {
+		start++
+	}
+	return strings.Clone(text[start:]), true
+}
+
+func ompPresent(value any) bool { return value != nil && value != false }
+
+func ompExitCode(details map[string]any) *int {
+	value, ok := details["exitCode"].(float64)
+	if !ok || value != math.Trunc(value) || math.Abs(value) > math.MaxInt32 {
+		return nil
+	}
+	code := int(value)
+	return &code
+}
+
+func ompText(fields map[string]any, key string) string {
+	text, _ := fields[key].(string)
+	return text
+}
+
+func ompFirstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(line)
+}
+
+func ompEvalTitle(input map[string]any) string {
+	if title := ompFirstLine(ompText(input, "title")); title != "" {
+		return title
+	}
+	language, line := ompText(input, "language"), ompFirstLine(ompText(input, "code"))
+	if language == "" || line == "" {
+		return language + line
+	}
+	return language + ": " + line
+}
+
+// ompTaskTitle prefers OMP's own title. When that is only the tool name, it
+// names the agent, provided every child uses the same one.
+func ompTaskTitle(input map[string]any, title string) string {
+	title = ompFirstLine(title)
+	if title != "" && title != ompJobTask {
+		return title
+	}
+	shared := ompText(input, "agent")
+	tasks, _ := input["tasks"].([]any)
+	for _, task := range tasks {
+		fields, _ := task.(map[string]any)
+		agent := ompText(fields, "agent")
+		if agent == "" || (shared != "" && agent != shared) {
+			return ompJobTask
+		}
+		shared = agent
+	}
+	if shared == "" {
+		return ompJobTask
+	}
+	return shared
+}

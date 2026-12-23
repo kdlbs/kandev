@@ -425,6 +425,9 @@ func (a *Adapter) handleACPUpdateWithNoticeBinding(
 		}
 	}
 
+	if !isLoading && a.routeOMPJobUpdate(sessionID, n, promptGeneration) {
+		return
+	}
 	if !isLoading && a.agentID == cursorAgentID {
 		a.observeCursorBackgroundLaunch(sessionID, n.Update.ToolCallUpdate, promptGeneration)
 	}
