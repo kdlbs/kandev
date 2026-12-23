@@ -148,44 +148,47 @@ export function isSettingsUnchanged(
 
 export { buildSettingsUpdatePayload };
 
-function usePruneStaleRepositoryIds(
-  userSettings: DisplaySettings,
-  repositories: Repository[],
-  commitSettings: (next: CommitPayload) => void,
-) {
-  useEffect(() => {
-    if (!userSettings.loaded || repositories.length === 0) return;
-    const repoIds = repositories.map((repo: Repository) => repo.id);
-    const validIds = userSettings.repositoryIds.filter((id: string) =>
-      repoIds.includes(repositoryId(id)),
-    );
-    const isSame =
-      validIds.length === userSettings.repositoryIds.length &&
-      validIds.every((id: string, index: number) => id === userSettings.repositoryIds[index]);
-    if (!isSame) {
-      queueMicrotask(() => {
-        commitSettings({
-          workspaceId: userSettings.workspaceId,
-          workflowFilterIds: userSettings.workflowFilterIds,
-          repositoryIds: validIds,
-        });
-      });
-    }
-  }, [
-    commitSettings,
-    repositories,
-    userSettings.workflowFilterIds,
-    userSettings.loaded,
-    userSettings.repositoryIds,
-    userSettings.workspaceId,
-  ]);
+type PruneKnownIds = { workflowIds?: ReadonlySet<string>; repositoryIds?: ReadonlySet<string> };
+
+/**
+ * The commit that drops selected IDs absent from the given option sets, or null
+ * when nothing changes. Only a selection stored under the active workspace is
+ * pruned; any other reads as empty and is left to the workspace-change clear.
+ */
+export function buildPruneCommit(
+  current: DisplaySettings,
+  workspaceId: string | null,
+  known: PruneKnownIds,
+): CommitPayload | null {
+  if (!current.loaded || !workspaceId) return null;
+  if (current.selectionWorkspaceId && current.selectionWorkspaceId !== workspaceId) return null;
+  const workflowFilterIds = known.workflowIds
+    ? current.workflowFilterIds.filter((id) => known.workflowIds?.has(id))
+    : current.workflowFilterIds;
+  const repositoryIds = known.repositoryIds
+    ? current.repositoryIds.filter((id) => known.repositoryIds?.has(repositoryId(id)))
+    : current.repositoryIds;
+  if (
+    workflowFilterIds.length === current.workflowFilterIds.length &&
+    repositoryIds.length === current.repositoryIds.length
+  ) {
+    return null;
+  }
+  return { workspaceId: current.workspaceId, workflowFilterIds, repositoryIds };
 }
 
-function usePruneStaleWorkflowIds(
+/**
+ * Prunes selections against the loaded option lists. The commit is built from the
+ * store when it runs and is dropped if the active workspace changed meanwhile.
+ */
+function usePruneStaleSelections(
   userSettings: DisplaySettings,
   workspaceId: string | null,
+  repositories: Repository[],
+  repositoriesLoaded: boolean,
   commitSettings: (next: CommitPayload) => void,
 ) {
+  const store = useAppStoreApi();
   const items = useAppStore((state) => state.workflows.items);
   const hiddenLoaded = useAppStore((state) =>
     workspaceId ? state.workflows.hiddenLoadedByWorkspaceId?.[workspaceId] === true : false,
@@ -193,39 +196,54 @@ function usePruneStaleWorkflowIds(
   useEffect(() => {
     // The Tasks list owns its own scope; its option lists are not authoritative here.
     if (normalizePathname(window.location.pathname) === "/tasks") return;
-    if (!userSettings.loaded || !hiddenLoaded || !workspaceId) return;
-    const known = new Set(items.filter((wf) => wf.workspaceId === workspaceId).map((wf) => wf.id));
-    const scoped = scopedSelection(
-      userSettings.workflowFilterIds,
-      userSettings.selectionWorkspaceId,
-      workspaceId,
-    );
-    const valid = scoped.filter((id) => known.has(id));
-    if (valid.length === scoped.length) return;
-    queueMicrotask(() =>
-      commitSettings({
-        workspaceId: userSettings.workspaceId,
-        workflowFilterIds: valid,
-        repositoryIds: userSettings.repositoryIds,
-      }),
-    );
-  }, [commitSettings, hiddenLoaded, items, userSettings, workspaceId]);
+    if (!userSettings.loaded || !workspaceId) return;
+    const known: PruneKnownIds = {};
+    if (hiddenLoaded) {
+      known.workflowIds = new Set(
+        items.filter((wf) => wf.workspaceId === workspaceId).map((wf) => wf.id),
+      );
+    }
+    if (repositoriesLoaded) known.repositoryIds = new Set(repositories.map((repo) => repo.id));
+    if (!known.workflowIds && !known.repositoryIds) return;
+    if (!buildPruneCommit(userSettings, workspaceId, known)) return;
+    queueMicrotask(() => {
+      const next = buildPruneCommit(store.getState().userSettings, workspaceId, known);
+      if (next) commitSettings(next);
+    });
+  }, [
+    commitSettings,
+    hiddenLoaded,
+    items,
+    repositories,
+    repositoriesLoaded,
+    store,
+    userSettings,
+    workspaceId,
+  ]);
 }
 
-/** A local active-workspace change clears the selections; remote events never do. */
+/**
+ * Selections stored under another workspace are cleared when this client opens
+ * with a different active workspace and on every local workspace switch. Remote
+ * settings events never commit.
+ */
 function useClearSelectionOnLocalWorkspaceChange(
   userSettings: DisplaySettings,
   workspaceId: string | null,
   commitSettings: (next: CommitPayload) => void,
 ) {
-  const previousRef = useRef(workspaceId);
+  const previousRef = useRef<string | null>(null);
+  const checkedOnLoadRef = useRef(false);
+  const { loaded, selectionWorkspaceId } = userSettings;
   useEffect(() => {
+    if (!loaded || !workspaceId) return;
     const previous = previousRef.current;
     previousRef.current = workspaceId;
-    if (!userSettings.loaded || !workspaceId || !previous || previous === workspaceId) return;
-    if (userSettings.workspaceId === workspaceId) return;
+    const switched = checkedOnLoadRef.current ? previous !== workspaceId : true;
+    checkedOnLoadRef.current = true;
+    if (!switched || !selectionWorkspaceId || selectionWorkspaceId === workspaceId) return;
     commitSettings({ workspaceId, workflowFilterIds: [], repositoryIds: [] });
-  }, [commitSettings, userSettings.loaded, userSettings.workspaceId, workspaceId]);
+  }, [commitSettings, loaded, selectionWorkspaceId, workspaceId]);
 }
 
 function useScopedSelections(userSettings: DisplaySettings, workspaceId: string | null) {
@@ -314,8 +332,13 @@ export function useUserDisplaySettings({
     if (sole && sole !== workflowId) onWorkflowChange?.(sole);
   }, [workflowId, onWorkflowChange, routeWorkflowId, scopedWorkflowIds, userSettings.loaded]);
 
-  usePruneStaleRepositoryIds(userSettings, repositories, commitSettings);
-  usePruneStaleWorkflowIds(userSettings, workspaceId, commitSettings);
+  usePruneStaleSelections(
+    userSettings,
+    workspaceId,
+    repositories,
+    repositoriesLoaded,
+    commitSettings,
+  );
   useClearSelectionOnLocalWorkspaceChange(userSettings, workspaceId, commitSettings);
 
   const allRepositoriesSelected = scopedRepositoryIds.length === 0;

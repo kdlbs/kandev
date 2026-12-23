@@ -1,3 +1,4 @@
+import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
   readJourneyWorkspaces,
@@ -763,7 +764,10 @@ function useRouteData({
       store.getState().hydrate({
         workspaces: { items: workspaceItems, activeId: workspaceBeforeHydration },
         workflows: { items: store.getState().workflows.items, activeId: settingsWorkflowId },
-        userSettings: { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+        userSettings: guardPendingSave(
+          { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+          store.getState().userSettings,
+        ),
       });
       if (workspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(workspaceId);

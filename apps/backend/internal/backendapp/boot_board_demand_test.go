@@ -109,3 +109,26 @@ func TestBootSnapshotsLoadEverySelectedWorkflow(t *testing.T) {
 		t.Fatal("a multi selection must not seed a single active board")
 	}
 }
+
+func TestResolvedSoleWorkflowIDIgnoresUnknownIDs(t *testing.T) {
+	workflows := []*models.Workflow{{ID: "a"}, {ID: "b"}}
+	settings := func(workspaceID string, ids ...string) userdto.UserSettingsResponse {
+		return userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{WorkspaceID: workspaceID, WorkflowFilterIDs: ids}}
+	}
+	for _, tc := range []struct {
+		name     string
+		settings userdto.UserSettingsResponse
+		want     string
+	}{
+		{"one resolves beside a deleted id", settings("ws", "a", "gone"), "a"},
+		{"two resolve", settings("ws", "a", "b"), ""},
+		{"none resolve", settings("ws", "gone"), ""},
+		{"other workspace", settings("other", "a"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolvedSoleWorkflowID(tc.settings, true, "ws", workflows); got != tc.want {
+				t.Fatalf("sole = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

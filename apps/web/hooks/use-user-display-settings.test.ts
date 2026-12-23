@@ -1,3 +1,4 @@
+import { buildPruneCommit } from "@/hooks/use-user-display-settings";
 import { describe, expect, it } from "vitest";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
 import {
@@ -231,5 +232,35 @@ describe("buildNormalizedSettings — snapshot-not-delta commit semantics (AC-00
       kanban_sort: "priority_desc",
       kanban_priority_filter_tokens: ["critical"],
     });
+  });
+});
+
+describe("buildPruneCommit", () => {
+  const base = {
+    loaded: true,
+    workspaceId: "ws",
+    selectionWorkspaceId: "ws",
+    workflowFilterIds: ["a", "gone"],
+    repositoryIds: ["r1", "rgone"],
+  } as unknown as Parameters<typeof buildPruneCommit>[0];
+
+  it("drops IDs absent from a loaded option list and keeps the rest", () => {
+    expect(
+      buildPruneCommit(base, "ws", { workflowIds: new Set(["a"]), repositoryIds: new Set(["r1"]) }),
+    ).toEqual({ workspaceId: "ws", workflowFilterIds: ["a"], repositoryIds: ["r1"] });
+  });
+
+  it("prunes an empty loaded repository list but leaves an unloaded list alone", () => {
+    expect(buildPruneCommit(base, "ws", { repositoryIds: new Set() })).toMatchObject({
+      repositoryIds: [],
+      workflowFilterIds: ["a", "gone"],
+    });
+    expect(buildPruneCommit(base, "ws", {})).toBeNull();
+  });
+
+  it("never prunes a selection stored under another workspace", () => {
+    expect(
+      buildPruneCommit(base, "other", { workflowIds: new Set(), repositoryIds: new Set() }),
+    ).toBeNull();
   });
 });

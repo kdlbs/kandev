@@ -27,6 +27,15 @@ describe("selectWorkflowSwimlanes — hidden workflow filter resolution", () => 
     expect(selectWorkflowSwimlanes(["missing"], workflows, {}, true)).toEqual([]);
   });
 
+  it("renders exactly the selected workflows in workflow order, hidden ones included", () => {
+    const three = [...workflows, { id: "ops", name: "Ops", hidden: false }];
+    const loaded = { ...snapshots, ops: { workflowName: "Ops" } };
+    expect(selectWorkflowSwimlanes(["ops", "improve"], three, loaded).map((w) => w.id)).toEqual([
+      "improve",
+      "ops",
+    ]);
+  });
+
   it("keeps hidden workflows off the All Workflows board", () => {
     expect(selectWorkflowSwimlanes([], workflows, snapshots).map((w) => w.id)).toEqual(["dev"]);
   });
