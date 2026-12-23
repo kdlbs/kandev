@@ -24,6 +24,9 @@ const REJECTION_KEYS: Record<TransferRejectionCode, string> = {
   profile_mapping_required: "task:workspaceMoveErrorProfileMapping",
   pending_step_unmapped: "task:workspaceMoveErrorPendingStep",
   cleanup_active: "task:workspaceMoveErrorCleanupActive",
+  repository_mapping_required: "task:workspaceMoveErrorRepositoryMapping",
+  repository_runtime_busy: "task:workspaceMoveErrorRepositoryBusy",
+  repository_context_unsupported: "task:workspaceMoveErrorRepositoryContext",
   idempotency_conflict: "task:workspaceMoveErrorIdempotency",
   transfer_unsupported: "task:workspaceMoveErrorUnsupported",
   relations_busy: "task:workspaceMoveErrorRelationsBusy",
@@ -31,6 +34,12 @@ const REJECTION_KEYS: Record<TransferRejectionCode, string> = {
   unavailable: "task:workspaceMoveErrorUnavailable",
   invalid: "task:workspaceMoveErrorInvalid",
 };
+
+/** Refusals of a result check that the same request can still get past. */
+const CLEARABLE_CHECK_CODES = new Set<TransferRejectionCode>([
+  "repository_mapping_required",
+  "repository_runtime_busy",
+]);
 
 function controlClass(isTouchSurface: boolean) {
   return isTouchSurface ? "h-11 w-full" : "h-7 w-full";
@@ -390,15 +399,20 @@ function CheckOutcome({
   state,
   isTouchSurface,
   unavailable,
-  refused,
-}: SectionProps & { unavailable: boolean; refused: boolean }) {
+  code,
+}: SectionProps & { unavailable: boolean; code?: TransferRejectionCode }) {
   const { t } = useTranslation();
   let message = t("task:workspaceMoveUncertain");
   if (unavailable) message = t("task:workspaceMoveCheckUnavailable");
-  if (refused) message = t("task:workspaceMoveCheckRejected");
+  if (code) message = t("task:workspaceMoveCheckRejected");
   return (
     <>
       <span>{message}</span>
+      {code && CLEARABLE_CHECK_CODES.has(code) && (
+        <span data-testid="workspace-move-check-reason" data-code={code}>
+          {t(REJECTION_KEYS[code])}
+        </span>
+      )}
       <OutcomeAction
         label={unavailable ? t("task:workspaceMoveCheckAgain") : t("task:workspaceMoveCheckResult")}
         onClick={() => void state.check()}
@@ -434,7 +448,7 @@ function OperationOutcome(props: OutcomeProps) {
         <CheckOutcome
           {...props}
           unavailable={operation.status === "check-unavailable"}
-          refused={operation.status === "check-unavailable" && operation.code !== undefined}
+          code={operation.status === "check-unavailable" ? operation.code : undefined}
         />
       );
     case "operation-rejected":
