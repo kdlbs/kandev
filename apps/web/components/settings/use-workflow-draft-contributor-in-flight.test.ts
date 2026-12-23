@@ -157,3 +157,57 @@ for (const scenario of cases) {
     expect(captured.contributor?.autoSaved).toBe(true);
   });
 }
+
+for (const scenario of cases) {
+  it(`guards and repairs a reversion during the first PUT: ${scenario.name}`, async () => {
+    vi.useFakeTimers();
+    const { result } = renderSignalingDraft(scenario.initial);
+    const writes: boolean[] = [];
+    let releaseFirst!: () => void;
+    let firstStarted!: () => void;
+    const firstWriteStarted = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    vi.mocked(persistWorkflowDraft).mockImplementation(async (input) => {
+      writes.push(Boolean(input.draftSteps[0].auto_advance_requires_signal));
+      if (writes.length === 1) {
+        firstStarted();
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+      input.progress.workflow = savedWorkflow;
+      return { workflow: savedWorkflow, steps: input.draftSteps };
+    });
+
+    act(() => {
+      result.current.setWorkflowSteps([signalingStep(scenario.first)]);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(650);
+      await firstWriteStarted;
+    });
+    expect(writes).toEqual([scenario.first]);
+
+    act(() => {
+      result.current.setWorkflowSteps([signalingStep(scenario.initial)]);
+    });
+    expect(captured.contributor?.isDirty).toBe(true);
+    expect(captured.contributor?.autoSaved).toBe(false);
+    expect(writes).toEqual([scenario.first]);
+
+    await act(async () => {
+      releaseFirst();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await flushBackgroundSave();
+    await flushBackgroundSave();
+
+    expect(writes).toEqual([scenario.first, scenario.initial]);
+    expect(result.current.workflowSteps[0].auto_advance_requires_signal).toBe(scenario.initial);
+    expect(captured.contributor?.isDirty).toBe(false);
+    expect(captured.contributor?.autoSaved).toBe(false);
+  });
+}

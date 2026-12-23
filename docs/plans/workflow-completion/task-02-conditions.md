@@ -373,6 +373,24 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order02-conditions.log": "9c247d8ffe3748137e6b44ec8286b4f74176d09ad4561ff3a109441f2573ac3a"
     }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 12,
+    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "927e792e6f06c5f925e69e55f4a8c0eb2f7f996799f050468dfe4d652f196c90",
+    "command": "Eight-package TestWorkflowConditions race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowConditions passed under race across all eight packages including SQLite/PostgreSQL repository conformance, migration replay and worker serialization with the new wait schema input; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 first-PUT navigation guard and startup/lease terminal recovery follow-ups and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log": "5e8ad5de6b4f1af3c7d4847d4d33d692f0bf5cd1a59f99955f4a67dd0cdfd470"
+    }
   }
 ]
 ```

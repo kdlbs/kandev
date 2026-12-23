@@ -49,6 +49,7 @@ const workflowWaitSchemaDDL = `
 		cancel_payload_digest TEXT NOT NULL DEFAULT '',
 		version BIGINT NOT NULL DEFAULT 1,
 		evaluations INTEGER NOT NULL DEFAULT 0,
+		restart_evaluations INTEGER NOT NULL DEFAULT 0,
 		last_event_at TIMESTAMP,
 		deadline TIMESTAMP NOT NULL,
 		next_attempt_at TIMESTAMP NOT NULL,
@@ -123,7 +124,7 @@ func (r *Repository) completeWorkflowWaitTurn(ctx context.Context, turnID string
 const workflowWaitColumns = `wait_id, task_id, workspace_id, session_id, session_incarnation_id,
 	workflow_id, step_id, entry_id, owner_epoch, candidate_ref, kind, source_ref, source_label, source_generation, source_cursor,
 	operation_id, payload_digest, yield_turn_id, state, result_ref, settlement_id, queue_message_id,
-	cancel_operation_id, cancel_payload_digest, version, evaluations, last_event_at, deadline, next_attempt_at,
+	cancel_operation_id, cancel_payload_digest, version, evaluations, restart_evaluations, last_event_at, deadline, next_attempt_at,
 	lease_expires_at, created_at, updated_at`
 
 type workflowWaitScanner interface {
@@ -139,7 +140,7 @@ func scanWorkflowWait(row workflowWaitScanner) (*models.WorkflowWait, error) {
 		&wait.WorkflowID, &wait.StepID, &wait.EntryID, &wait.OwnerEpoch, &wait.CandidateRef, &wait.Kind,
 		&wait.SourceRef, &wait.SourceLabel, &wait.SourceGeneration, &wait.SourceCursor, &wait.OperationID, &wait.PayloadDigest, &wait.YieldTurnID,
 		&wait.State, &wait.ResultRef, &wait.SettlementID, &wait.QueueMessageID,
-		&wait.CancelOperationID, &wait.CancelPayloadDigest, &wait.Version, &wait.Evaluations, &lastEvent,
+		&wait.CancelOperationID, &wait.CancelPayloadDigest, &wait.Version, &wait.Evaluations, &wait.RestartEvaluations, &lastEvent,
 		&wait.Deadline, &wait.NextAttemptAt, &lease, &wait.CreatedAt, &wait.UpdatedAt,
 	)
 	if err != nil {
@@ -257,7 +258,7 @@ func validateWorkflowWait(wait *models.WorkflowWait) error {
 	if wait.Version == 0 {
 		wait.Version = 1
 	}
-	if wait.Version != 1 || wait.Evaluations < 0 {
+	if wait.Version != 1 || wait.Evaluations < 0 || wait.RestartEvaluations < 0 {
 		return errors.New("workflow wait initial version is invalid")
 	}
 	return nil
@@ -412,12 +413,12 @@ func insertWorkflowWaitTx(ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, wait *m
 	_, err := tx.ExecContext(ctx, db.Rebind(`INSERT INTO workflow_waits (
 		wait_id, task_id, workspace_id, session_id, session_incarnation_id, workflow_id, step_id, entry_id,
 		owner_epoch, candidate_ref, kind, source_ref, source_label, source_generation, source_cursor, operation_id, payload_digest, yield_turn_id,
-		state, version, evaluations, deadline, next_attempt_at, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		state, version, evaluations, restart_evaluations, deadline, next_attempt_at, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT DO NOTHING`),
 		wait.WaitID, wait.TaskID, wait.WorkspaceID, wait.SessionID, wait.SessionIncarnationID, wait.WorkflowID, wait.StepID,
 		wait.EntryID, wait.OwnerEpoch, wait.CandidateRef, wait.Kind, wait.SourceRef, wait.SourceLabel, wait.SourceGeneration, wait.SourceCursor, wait.OperationID,
-		wait.PayloadDigest, wait.YieldTurnID, wait.State, wait.Version, wait.Evaluations, wait.Deadline, wait.NextAttemptAt,
+		wait.PayloadDigest, wait.YieldTurnID, wait.State, wait.Version, wait.Evaluations, wait.RestartEvaluations, wait.Deadline, wait.NextAttemptAt,
 		wait.CreatedAt, wait.UpdatedAt)
 	return err
 }

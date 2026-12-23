@@ -46,7 +46,7 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 		if wait == nil || wait.TaskID != data["task_id"] || wait.Kind != models.WorkflowWaitKindVerification {
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, true); settled != nil {
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -72,7 +72,7 @@ func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, 
 			s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", time.Now().UTC())
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, true); settled != nil {
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimRestart); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -97,7 +97,7 @@ func (s *Service) reconcileScheduledWorkflowVerificationWaits(
 		if wait == nil {
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, false); settled != nil {
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimScheduled); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -107,12 +107,13 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
-	event bool,
+	mode workflowWaitClaimMode,
 ) *models.WorkflowWait {
 	if wait == nil || wait.Kind != models.WorkflowWaitKindVerification {
 		return nil
 	}
-	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), event)
+	now := time.Now().UTC()
+	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, mode)
 	if err != nil {
 		return nil
 	}
@@ -120,6 +121,9 @@ func (s *Service) reconcileWorkflowVerificationWait(
 		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:observation_budget_exhausted")
 	}
 	if !acquired {
+		if mode == workflowWaitClaimEvent && claimed != nil && claimed.LeaseExpiresAt.After(now) {
+			_, _ = store.MarkWorkflowWaitEventPending(ctx, wait.WaitID, now)
+		}
 		return nil
 	}
 	reader, ok := s.repo.(workflowWaitVerificationReader)
@@ -129,7 +133,7 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	gate, err := reader.GetTaskCompletionGate(ctx, claimed.TaskID)
 	if err != nil {
 		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
-		return nil
+		return s.retryPendingWorkflowVerificationWait(ctx, store, claimed)
 	}
 	criterion, found := findWorkflowVerificationGateCriterion(gate, claimed.CandidateRef)
 	if !found || models.WorkflowVerificationSourceGeneration(claimed.TaskID, criterion) != claimed.SourceGeneration {
@@ -142,9 +146,20 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	currentCursor := models.WorkflowVerificationWaitCursor(gate.Revision, criterion)
 	if currentCursor == claimed.SourceCursor {
 		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
-		return nil
+		return s.retryPendingWorkflowVerificationWait(ctx, store, claimed)
 	}
 	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:source_changed")
+}
+
+func (s *Service) retryPendingWorkflowVerificationWait(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	claimed *models.WorkflowWait,
+) *models.WorkflowWait {
+	return s.retryPendingWorkflowWaitRecheck(ctx, store, claimed,
+		func(ctx context.Context, store workflowWaitRecoveryStore, wait *models.WorkflowWait) *models.WorkflowWait {
+			return s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimEvent)
+		})
 }
 
 func findWorkflowVerificationGateCriterion(

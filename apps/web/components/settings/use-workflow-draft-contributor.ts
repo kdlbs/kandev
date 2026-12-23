@@ -300,13 +300,15 @@ function useWorkflowDraftAutoSave({
     }, 600);
     return () => window.clearTimeout(timeout);
   }, [autoSaveState.baselineVersion, canSave, isDirty, revision, workflowID]);
-  return (
-    isDirty &&
-    autoSaveState.inFlight === 0 &&
-    inFlightRef.current === 0 &&
-    autoSaveState.acknowledgedRevision === revision &&
-    isBaselineCurrent
-  );
+  const isPersisting = autoSaveState.inFlight > 0 || inFlightRef.current > 0;
+  return {
+    autoSaved:
+      isDirty &&
+      !isPersisting &&
+      autoSaveState.acknowledgedRevision === revision &&
+      isBaselineCurrent,
+    isPersisting,
+  };
 }
 
 function useWorkflowDraftRemoval(
@@ -387,25 +389,26 @@ export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) 
   );
   const isBaselineCurrent = !persistedStepsDirty && !persistedWorkflowDirty;
   const invalidSessionTargets = hasInvalidWorkflowSessionTargets(workflowSteps);
-  const isDirty =
+  const draftDirty =
     args.isWorkflowDirty || stepsDirty || persistedStepsDirty || persistedWorkflowDirty;
   const canSave =
     workflow.name.trim().length > 0 && !isSessionConfigResolutionPending && !invalidSessionTargets;
-  const autoSaved = useWorkflowDraftAutoSave({
+  const autoSave = useWorkflowDraftAutoSave({
     workflowID: workflow.id,
-    isDirty,
+    isDirty: draftDirty,
     canSave,
     isBaselineCurrent,
     revision: persistence.revision,
     persistBackgroundDraft: persistence.persistBackgroundDraft,
   });
+  const isDirty = draftDirty || autoSave.isPersisting;
 
   useSettingsSaveContributor({
     id: `workflow:${workflow.id}`,
     order: 100,
     revision: persistence.revision,
     isDirty,
-    autoSaved,
+    autoSaved: autoSave.autoSaved,
     canSave,
     invalidReason: workflowSaveInvalidReason(
       workflow.name,

@@ -532,6 +532,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order04-commit.log": "9cbc67f9a5a964cac78f212b19253f58f6cecf557805869c168a5b5db554321f"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 10,
+    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "7a2b06945e631e5d08a23618084a924b080288c879172c3a5441ec3117f70586",
+    "command": "Four-package TestWorkflowCommit/PostgresWorkflowCommit/automatic and completion recovery race selector from Verification",
+    "observed": "TestWorkflowCommit, PostgreSQL proof-admission/replay races and completion recovery selectors passed with the current shared wait schema/model inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 first-PUT navigation guard and startup/lease terminal recovery follow-ups and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log": "5e8ad5de6b4f1af3c7d4847d4d33d692f0bf5cd1a59f99955f4a67dd0cdfd470"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 10,
+    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "7a2b06945e631e5d08a23618084a924b080288c879172c3a5441ec3117f70586",
+    "command": "TestWorkflowCommit recovery/retry, automatic completion recovery and lease-expiry selectors from Verification",
+    "observed": "Commit retry/recovery, forbidden recovery visibility and completion recovery lease/late-result selectors passed under race with the current migration inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 first-PUT navigation guard and startup/lease terminal recovery follow-ups and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log": "5e8ad5de6b4f1af3c7d4847d4d33d692f0bf5cd1a59f99955f4a67dd0cdfd470"
+    }
   }
 ]
 ```

@@ -354,6 +354,24 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order06-wait.log": "98b49fc4871624f85188dd988ec94829626ba32e91818ff2d5765ae812452030"
     }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 8,
+    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "5c618e9e9235f8e3ab39faef75e02550f697addf5dc86671ed65273ed44d39d9",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness and handler/statussummary/public verification selectors passed under race. Restart reconciliation reserves event capacity with a bounded restart counter and rechecks pending terminal hints after lease collisions; short-deadline startup, scheduled and in-flight tests wake once with actual exit/verification results; >128 mixed waits page fairly with no duplicate wakes; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 first-PUT navigation guard and startup/lease terminal recovery follow-ups and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order06-wait.log": "17007dc68ed16565c0924e896a9b915b85a8c991eccef97d482f150b650201a5"
+    }
   }
 ]
 ```

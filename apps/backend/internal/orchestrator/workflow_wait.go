@@ -33,6 +33,8 @@ type workflowWaitRecoveryStore interface {
 	ListActiveWorkflowWaitsForSessionCandidate(context.Context, string, string, string, string, string) ([]*models.WorkflowWait, error)
 	ListWorkflowWaitsToDispatch(context.Context, time.Time, int) ([]*models.WorkflowWait, error)
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
+	ClaimWorkflowWaitRestartEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
+	MarkWorkflowWaitEventPending(context.Context, string, time.Time) (bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
 	SettleWorkflowWait(context.Context, string, int64, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	SupersedeWorkflowWait(context.Context, string, string, time.Time) (*models.WorkflowWait, bool, error)
@@ -50,6 +52,52 @@ type workflowWaitReviewReader interface {
 }
 
 const workflowWaitDispatchRetry = 10 * time.Second
+
+type workflowWaitClaimMode int
+
+const (
+	workflowWaitClaimScheduled workflowWaitClaimMode = iota
+	workflowWaitClaimEvent
+	workflowWaitClaimRestart
+)
+
+func claimWorkflowWaitForMode(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	waitID string,
+	now time.Time,
+	mode workflowWaitClaimMode,
+) (*models.WorkflowWait, bool, bool, error) {
+	switch mode {
+	case workflowWaitClaimEvent:
+		return store.ClaimWorkflowWaitEvaluation(ctx, waitID, now, true)
+	case workflowWaitClaimRestart:
+		return store.ClaimWorkflowWaitRestartEvaluation(ctx, waitID, now)
+	default:
+		return store.ClaimWorkflowWaitEvaluation(ctx, waitID, now, false)
+	}
+}
+
+func (s *Service) retryPendingWorkflowWaitRecheck(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	claimed *models.WorkflowWait,
+	retry func(context.Context, workflowWaitRecoveryStore, *models.WorkflowWait) *models.WorkflowWait,
+) *models.WorkflowWait {
+	if claimed == nil {
+		return nil
+	}
+	current, err := store.GetWorkflowWait(ctx, claimed.TaskID, claimed.WaitID)
+	if err != nil || current == nil {
+		return nil
+	}
+	now := time.Now().UTC()
+	if (current.State != models.WorkflowWaitStateRegistered && current.State != models.WorkflowWaitStateWaiting) ||
+		!current.Deadline.After(now) || current.NextAttemptAt.After(now) {
+		return nil
+	}
+	return retry(ctx, store, current)
+}
 
 func (s *Service) workflowWaitStore() (workflowWaitRecoveryStore, bool) {
 	store, ok := s.repo.(workflowWaitRecoveryStore)

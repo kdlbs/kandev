@@ -20,7 +20,7 @@ func (r *Repository) ClaimWorkflowWaitEvaluation(
 	now time.Time,
 	event bool,
 ) (*models.WorkflowWait, bool, bool, error) {
-	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, event, false)
+	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, event, false, false)
 }
 
 // ClaimWorkflowWaitRegistrationEvaluation performs the one bounded read at
@@ -32,14 +32,52 @@ func (r *Repository) ClaimWorkflowWaitRegistrationEvaluation(
 	waitID string,
 	now time.Time,
 ) (*models.WorkflowWait, bool, bool, error) {
-	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, false, true)
+	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, false, true, false)
+}
+
+// ClaimWorkflowWaitRestartEvaluation performs the one immediate restart read
+// without consuming the event-refresh slot, leaving that reserved capacity for
+// terminal hints that arrive after startup reconciliation.
+func (r *Repository) ClaimWorkflowWaitRestartEvaluation(
+	ctx context.Context,
+	waitID string,
+	now time.Time,
+) (*models.WorkflowWait, bool, bool, error) {
+	return r.claimWorkflowWaitEvaluation(ctx, waitID, now, false, true, true)
+}
+
+// MarkWorkflowWaitEventPending records a terminal hint that arrived while an
+// evaluation lease was held. Lowering next_attempt_at makes the lease owner
+// re-read the authority with the reserved event refresh once it releases.
+func (r *Repository) MarkWorkflowWaitEventPending(
+	ctx context.Context,
+	waitID string,
+	now time.Time,
+) (bool, error) {
+	if waitID == "" || now.IsZero() {
+		return false, errors.New("workflow wait event request is incomplete")
+	}
+	staleBefore := now.UTC().Add(-models.WorkflowWaitObservationInterval)
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
+		SET next_attempt_at = ?, updated_at = ?
+		WHERE wait_id = ? AND state IN (?, ?) AND deadline > ?
+		  AND lease_expires_at > ?
+		  AND (last_event_at IS NULL OR last_event_at <= ?)
+		  AND next_attempt_at > ?`),
+		now.UTC(), now.UTC(), waitID, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting,
+		now.UTC(), now.UTC(), staleBefore, now.UTC())
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed == 1, err
 }
 
 func (r *Repository) claimWorkflowWaitEvaluation(
 	ctx context.Context,
 	waitID string,
 	now time.Time,
-	event, registration bool,
+	event, registration, restart bool,
 ) (*models.WorkflowWait, bool, bool, error) {
 	if waitID == "" || now.IsZero() {
 		return nil, false, false, errors.New("workflow wait evaluation identity is incomplete")
@@ -60,7 +98,7 @@ func (r *Repository) claimWorkflowWaitEvaluation(
 	if err != nil {
 		return nil, false, false, err
 	}
-	updated, acquired, exhausted, err := r.claimWorkflowWaitEvaluationTx(ctx, tx, current, now, event, registration)
+	updated, acquired, exhausted, err := r.claimWorkflowWaitEvaluationTx(ctx, tx, current, now, event, registration, restart)
 	if err != nil {
 		return nil, false, false, err
 	}
@@ -75,7 +113,7 @@ func (r *Repository) claimWorkflowWaitEvaluationTx(
 	tx *sqlx.Tx,
 	current *models.WorkflowWait,
 	now time.Time,
-	event, registration bool,
+	event, registration, restart bool,
 ) (*models.WorkflowWait, bool, bool, error) {
 	if registration {
 		if !workflowWaitIsObservable(current.State) || !current.Deadline.After(now) || current.LeaseExpiresAt.After(now) {
@@ -84,10 +122,10 @@ func (r *Repository) claimWorkflowWaitEvaluationTx(
 	} else if !workflowWaitEvaluationDue(current, now, event) {
 		return current, false, false, nil
 	}
-	if current.Evaluations >= current.EvaluationBudget() {
+	if current.Evaluations+current.RestartEvaluations >= current.EvaluationBudget() {
 		return current, false, true, nil
 	}
-	updated, acquired, err := r.recordWorkflowWaitEvaluationTx(ctx, tx, current, now, event)
+	updated, acquired, err := r.recordWorkflowWaitEvaluationTx(ctx, tx, current, now, event, restart)
 	return updated, acquired, false, err
 }
 
@@ -106,7 +144,7 @@ func (r *Repository) recordWorkflowWaitEvaluationTx(
 	tx *sqlx.Tx,
 	current *models.WorkflowWait,
 	now time.Time,
-	event bool,
+	event, restart bool,
 ) (*models.WorkflowWait, bool, error) {
 	nextAttempt := current.NextAttemptAt
 	lastEvent := current.LastEventAt
@@ -120,11 +158,16 @@ func (r *Repository) recordWorkflowWaitEvaluationTx(
 	if !event || scheduled.After(nextAttempt) {
 		nextAttempt = scheduled
 	}
+	evaluationIncrement, restartIncrement := 1, 0
+	if restart {
+		evaluationIncrement, restartIncrement = 0, 1
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
-		SET evaluations = evaluations + 1, last_event_at = ?, next_attempt_at = ?,
-		    lease_expires_at = ?, version = version + 1, updated_at = ?
+		SET evaluations = evaluations + ?, restart_evaluations = restart_evaluations + ?,
+		    last_event_at = ?, next_attempt_at = ?, lease_expires_at = ?, version = version + 1, updated_at = ?
 		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
-		nullWorkflowWaitTime(lastEvent), nextAttempt, now.UTC().Add(workflowWaitEvaluationLease), now.UTC(),
+		evaluationIncrement, restartIncrement, nullWorkflowWaitTime(lastEvent), nextAttempt,
+		now.UTC().Add(workflowWaitEvaluationLease), now.UTC(),
 		current.WaitID, current.Version, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)
 	if err != nil {
 		return nil, false, err

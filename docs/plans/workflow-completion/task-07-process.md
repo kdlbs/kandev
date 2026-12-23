@@ -304,6 +304,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order07-process.log": "f6ad2fc717612e11e6de83dd107b45f90a3d5546094faf4f3cfe0fdf04b71b78"
     }
+  },
+  {
+    "id": "process-1",
+    "attempt": 7,
+    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "a724686902be512d1fde0fa5d516bef341096b3466a7b83a48c8f8017264cb07",
+    "command": "Three-package TestWorkflowProcess race selector and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API and task handlers, including short-deadline startup/scheduled recovery, a stale scheduled snapshot re-read after a terminal hint, and an in-flight read observing terminal exit once with no duplicate wake; public discover/register/reconnect/exit/unsupported flows passed; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 first-PUT navigation guard and startup/lease terminal recovery follow-ups and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order07-process.log": "e99cf8f4d053d1e38d4119d80dd8ce0465ad4379d253367ee838e2dccfe8bc70"
+    }
   }
 ]
 ```

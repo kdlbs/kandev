@@ -104,7 +104,7 @@ func (s *Service) reconcileMatchingWorkflowProcessWaits(
 		if wait == nil || wait.Kind != workflowWaitKindProcess || wait.CandidateRef != processID {
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, true); settled != nil {
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -114,12 +114,13 @@ func (s *Service) reconcileWorkflowProcessWait(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
-	event bool,
+	mode workflowWaitClaimMode,
 ) *models.WorkflowWait {
 	if wait == nil || wait.Kind != workflowWaitKindProcess {
 		return nil
 	}
-	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), event)
+	now := time.Now().UTC()
+	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, mode)
 	if err != nil {
 		return nil
 	}
@@ -127,10 +128,24 @@ func (s *Service) reconcileWorkflowProcessWait(
 		return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, "process:observation_budget_exhausted")
 	}
 	if !acquired {
+		if mode == workflowWaitClaimEvent && claimed != nil && claimed.LeaseExpiresAt.After(now) {
+			_, _ = store.MarkWorkflowWaitEventPending(ctx, wait.WaitID, now)
+		}
 		steptelemetry.RecordWorkflowDuplicateRequest("provider", "coalesced")
 		return nil
 	}
 	return s.reconcileClaimedWorkflowProcessWait(ctx, store, claimed)
+}
+
+func (s *Service) retryPendingWorkflowProcessWait(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	claimed *models.WorkflowWait,
+) *models.WorkflowWait {
+	return s.retryPendingWorkflowWaitRecheck(ctx, store, claimed,
+		func(ctx context.Context, store workflowWaitRecoveryStore, wait *models.WorkflowWait) *models.WorkflowWait {
+			return s.reconcileWorkflowProcessWait(ctx, store, wait, workflowWaitClaimEvent)
+		})
 }
 
 func (s *Service) reconcileClaimedWorkflowProcessWait(
@@ -152,7 +167,7 @@ func (s *Service) reconcileClaimedWorkflowProcessWait(
 	}
 	if !observation.Terminal() {
 		_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
-		return nil
+		return s.retryPendingWorkflowProcessWait(ctx, store, claimed)
 	}
 	resultRef := observation.ResultRef
 	if resultRef == "" {
@@ -176,7 +191,7 @@ func (s *Service) reconcileWorkflowProcessObservationError(
 		return settleWorkflowProcessWait(ctx, store, claimed.WaitID, claimed.Version, "process:lost")
 	}
 	_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
-	return nil
+	return s.retryPendingWorkflowProcessWait(ctx, store, claimed)
 }
 
 func settleWorkflowProcessWait(
@@ -211,7 +226,7 @@ func (s *Service) reconcileActiveWorkflowProcessWaits(ctx context.Context, store
 			s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", time.Now().UTC())
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, true); settled != nil {
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, workflowWaitClaimRestart); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -234,7 +249,7 @@ func (s *Service) reconcileScheduledWorkflowProcessWaits(
 		if wait == nil {
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, false); settled != nil {
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, workflowWaitClaimScheduled); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}

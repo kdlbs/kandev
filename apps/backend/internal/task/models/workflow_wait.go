@@ -49,6 +49,7 @@ type WorkflowWait struct {
 	CancelPayloadDigest  string
 	Version              int64
 	Evaluations          int
+	RestartEvaluations   int
 	LastEventAt          time.Time
 	Deadline             time.Time
 	NextAttemptAt        time.Time
@@ -76,8 +77,9 @@ type WorkflowWaitSource struct {
 }
 
 // EvaluationBudget bounds one explicit subscription to one registration read,
-// one scheduled observation per interval, and one coalesced event refresh per
-// interval. The global ceiling applies even when a caller requests 24 hours.
+// one scheduled observation per interval, one coalesced event refresh per
+// interval and bounded restart reconciliation reads. The global ceiling applies
+// even when a caller requests 24 hours.
 func (wait WorkflowWait) EvaluationBudget() int {
 	duration := wait.Deadline.Sub(wait.CreatedAt)
 	if duration <= 0 {

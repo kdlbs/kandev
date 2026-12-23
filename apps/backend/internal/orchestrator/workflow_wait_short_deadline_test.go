@@ -128,3 +128,134 @@ func testWorkflowVerificationShortDeadline(t *testing.T) {
 	require.Contains(t, entries[0], "submitted verification evidence")
 	require.NotContains(t, entries[0], "deadline")
 }
+
+func testWorkflowProcessStartupShortDeadline(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(runningProcessObservation())
+	fixture, wait, service := seedWorkflowProcessWait(t, observer)
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`, deadline, wait.WaitID)
+	require.NoError(t, err)
+
+	service.runWorkflowWaitStartupRecovery(ctx, mustWorkflowWaitStore(t, service))
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+	require.True(t, stored.LastEventAt.IsZero(), "restart reconciliation must reserve the event-refresh slot")
+	require.Zero(t, stored.Evaluations)
+	require.Equal(t, 1, stored.RestartEvaluations)
+	require.Empty(t, processWaitQueueEntries(t, fixture, wait))
+
+	observer.set(exitedProcessObservation("instance-a", 0))
+	for i := 0; i < 2; i++ {
+		require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+			&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	}
+	stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+	require.Equal(t, 1, stored.Evaluations)
+	require.Equal(t, 1, stored.RestartEvaluations)
+	entries := processWaitQueueEntries(t, fixture, wait)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "finished with result: exited (exit code 0)")
+	require.NotContains(t, entries[0], "timeout")
+
+	_, err = fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`,
+		time.Now().UTC().Add(-time.Second), wait.WaitID)
+	require.NoError(t, err)
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+	stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+}
+
+func testWorkflowProcessStaleScheduledCollision(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(runningProcessObservation())
+	fixture, wait, service := seedWorkflowProcessWait(t, observer)
+	now := time.Now().UTC()
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ?, next_attempt_at = ? WHERE wait_id = ?`,
+		now.Add(2*time.Minute), now.Add(-time.Second), wait.WaitID)
+	require.NoError(t, err)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	calls := 0
+	observer.setGet(func(context.Context, string, string) (models.WorkflowProcessObservation, error) {
+		calls++
+		if calls == 1 {
+			close(entered)
+			<-release
+			return runningProcessObservation(), nil
+		}
+		return exitedProcessObservation("instance-a", 0), nil
+	})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	}()
+	<-entered
+	for i := 0; i < 2; i++ {
+		require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+			&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	}
+	require.Empty(t, processWaitQueueEntries(t, fixture, wait), "the pending hint must not duplicate the wake")
+	close(release)
+	<-done
+
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+	require.Equal(t, 2, stored.Evaluations)
+	require.False(t, stored.LastEventAt.IsZero(), "the reserved event refresh must be consumed by the recheck")
+	require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+		&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	entries := processWaitQueueEntries(t, fixture, wait)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "finished with result: exited (exit code 0)")
+}
+
+func testWorkflowVerificationStartupShortDeadline(t *testing.T) {
+	ctx := context.Background()
+	state := seedWorkflowVerificationWait(t)
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	_, err := state.fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`, deadline, state.wait.WaitID)
+	require.NoError(t, err)
+
+	state.service.runWorkflowWaitStartupRecovery(ctx, mustWorkflowWaitStore(t, state.service))
+	stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+	require.True(t, stored.LastEventAt.IsZero(), "restart reconciliation must reserve the event-refresh slot")
+	require.Zero(t, stored.Evaluations)
+	require.Equal(t, 1, stored.RestartEvaluations)
+	require.Empty(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID))
+
+	state.verifyCriterion(t, "artifact-rev-1")
+	for i := 0; i < 2; i++ {
+		require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx,
+			&bus.Event{Data: map[string]string{"task_id": state.task.ID}}))
+	}
+	stored, err = state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
+	require.Equal(t, 1, stored.Evaluations)
+	require.Equal(t, 1, stored.RestartEvaluations)
+	entries := workflowVerificationQueueEntries(t, state.fixture, state.session.ID)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "submitted verification evidence")
+	require.NotContains(t, entries[0], "deadline")
+}

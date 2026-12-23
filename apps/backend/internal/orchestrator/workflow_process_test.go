@@ -255,6 +255,10 @@ func TestWorkflowProcess(t *testing.T) {
 
 	t.Run("process-1/in_flight_scheduled_read_observes_terminal_exit_once", testWorkflowProcessInFlightCollision)
 
+	t.Run("process-1/startup_preserves_event_slot_until_exit", testWorkflowProcessStartupShortDeadline)
+
+	t.Run("process-1/stale_scheduled_read_rechecks_after_terminal_hint", testWorkflowProcessStaleScheduledCollision)
+
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {
 		ctx := context.Background()
 		observer := &fakeWorkflowProcessObserver{}
