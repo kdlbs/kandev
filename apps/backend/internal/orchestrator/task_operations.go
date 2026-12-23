@@ -4393,24 +4393,12 @@ func (s *Service) prepareResumeSessionAdmission(
 	if err != nil {
 		return nil, err
 	}
-	if candidate.options.FocusedSpriteExecutionID != "" {
-		if err := s.validateSpriteFocus(ctx, candidate); err != nil {
-			return nil, err
-		}
-		if existing, ok := s.executor.GetExecutionBySession(sessionID); ok && existing != nil {
-			return &resumeSessionAdmission{existingExecution: existing}, nil
-		}
-	} else if candidate.options.RequireIdleSuspensionProvenance {
-		shortcut, provenanceErr := s.idleSuspensionResumeShortcut(
-			ctx, taskID, sessionID, candidate.session, candidate.running,
-		)
-		if provenanceErr != nil {
-			return nil, provenanceErr
-		}
-		if shortcut != nil {
-			return &resumeSessionAdmission{existingExecution: shortcut}, nil
-		}
-		candidate.options.AllowCompletedSessionResume = candidate.session.State == models.TaskSessionStateCompleted
+	shortcut, err := s.resumeSessionProvenanceShortcut(ctx, taskID, sessionID, candidate)
+	if err != nil {
+		return nil, err
+	}
+	if shortcut != nil {
+		return &resumeSessionAdmission{existingExecution: shortcut}, nil
 	}
 	attempt, owner, err := s.beginResumeAttempt(ctx, taskID, sessionID)
 	if err != nil {
@@ -4425,6 +4413,29 @@ func (s *Service) prepareResumeSessionAdmission(
 		}
 	}
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
+}
+
+func (s *Service) resumeSessionProvenanceShortcut(
+	ctx context.Context,
+	taskID, sessionID string,
+	candidate *resumeSessionCandidate,
+) (*executor.TaskExecution, error) {
+	if candidate.options.FocusedSpriteExecutionID != "" {
+		if err := s.validateSpriteFocus(ctx, candidate); err != nil {
+			return nil, err
+		}
+		existing, _ := s.executor.GetExecutionBySession(sessionID)
+		return existing, nil
+	}
+	if !candidate.options.RequireIdleSuspensionProvenance {
+		return nil, nil
+	}
+	shortcut, err := s.idleSuspensionResumeShortcut(ctx, taskID, sessionID, candidate.session, candidate.running)
+	if err != nil || shortcut != nil {
+		return shortcut, err
+	}
+	candidate.options.AllowCompletedSessionResume = candidate.session.State == models.TaskSessionStateCompleted
+	return nil, nil
 }
 
 func (s *Service) loadResumeSessionCandidate(
@@ -5628,7 +5639,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 
 	// Inspecting a sleeping Sprite through its private proxy can wake it.
 	skipAgentProbe := running != nil && running.Runtime == "sprites" &&
-		(resp.RemoteState != "running" || resp.RemoteStatusErr != "")
+		(resp.RemoteState != spriteProviderRunning || resp.RemoteStatusErr != "")
 	if !skipAgentProbe && s.reportLiveTaskSession(sessionID, &resp) {
 		return resp, nil
 	}

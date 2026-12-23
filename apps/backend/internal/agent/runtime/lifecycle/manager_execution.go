@@ -156,7 +156,6 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 		}
 	}
 
-	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	if execution, err := m.cachedWorkspaceExecutionForEnvironment(ctx, taskEnvironmentID); execution != nil || err != nil {
 		return execution, err
 	}
@@ -192,6 +191,10 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 	}
 	if err := m.ensureWorkspaceSessionAdmitted(ctx, info.TaskID, info); err != nil {
 		return nil, err
+	}
+
+	if info.ExecutorType == string(agentruntime.RuntimeSprites) {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	}
 
 	// Share the sessionID-keyed bucket so we deduplicate against any concurrent
@@ -372,6 +375,9 @@ func (m *Manager) cachedWorkspaceExecutionForEnvironment(ctx context.Context, ta
 		}
 	}); err != nil || sessionID == "" {
 		return nil, nil
+	}
+	if candidate.RuntimeName == agentruntime.RuntimeSprites {
+		ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	}
 	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
 		return m.cachedWorkspaceExecution(sharedCtx, sessionID, taskEnvironmentID)

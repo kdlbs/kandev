@@ -92,6 +92,8 @@ The Go tests cover both provider response formats and the private transport, con
 
 A cached running flag can hide a dead tunnel. Race two tabs while stopping one session. Provider fixtures cannot certify actual sleep latency or live account permissions.
 
+The CI fixup separates passive Sprite access from explicit Kubernetes Sandbox activation and preserves the fresh status check on the read-only workspace path introduced on main. The focused backend suites and changed-package static checks passed. The desktop and phone continuity fixtures now expect Unknown provider status while retaining the saved session facts.
+
 ## Remaining verification
 
 The PR fixup covered cold cached access, capacity refusal, completed workspace status and progress during STARTING. The initial browser runs used controlled statuses and launch responses. They did not cover a full provider wake with a lost controller, a mid-wake session switch, or a provider transport timeout. The work orders retain those scenarios as open. The existing Results record the earlier local fixture runs.

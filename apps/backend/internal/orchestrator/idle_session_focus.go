@@ -12,6 +12,8 @@ import (
 	"go.uber.org/zap"
 )
 
+const spriteProviderRunning = "running"
+
 func (s *Service) focusTaskSession(
 	ctx context.Context,
 	taskID, sessionID string,
@@ -93,7 +95,7 @@ func (s *Service) focusTaskSessionAdmitted(
 		if err != nil || !spriteStatusAllowsFocus(status, running) {
 			return result, nil
 		}
-		if status.State != "running" || !s.agentManager.IsAgentRunningForSession(ctx, sessionID) {
+		if status.State != spriteProviderRunning || !s.agentManager.IsAgentRunningForSession(ctx, sessionID) {
 			result.spriteExecutionID = running.AgentExecutionID
 			return result, nil
 		}
@@ -214,5 +216,5 @@ func (s *Service) validateSpriteFocus(ctx context.Context, candidate *resumeSess
 func spriteStatusAllowsFocus(status *executor.RemoteRuntimeStatus, row *models.ExecutorRunning) bool {
 	return status != nil && status.RuntimeName == agentruntime.RuntimeSprites && status.ErrorMessage == "" &&
 		status.RemoteName != "" && status.RemoteName == models.StringFromAny(row.Metadata["sprite_name"]) &&
-		(status.State == "warm" || status.State == "cold" || status.State == "running")
+		(status.State == "warm" || status.State == "cold" || status.State == spriteProviderRunning)
 }
