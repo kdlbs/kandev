@@ -26,6 +26,7 @@ export type RecoveryChoice = {
   kind: RecoveryActionKind;
   label: string;
   onClick: () => void;
+  icon?: "retry";
   testId?: string;
   disabled?: boolean;
   tooltip?: string;
@@ -192,7 +193,7 @@ function RecoveryChoiceButtons({
               "h-auto min-h-7 w-full cursor-pointer gap-1.5 whitespace-normal py-0.5 md:w-auto",
             )}
           >
-            <RecoveryActionIcon kind={action.kind} />
+            <RecoveryActionIcon kind={action.kind} icon={action.icon} />
             {action.label}
           </Button>
         ))}
@@ -242,7 +243,16 @@ function RecoveryBusyStatus({
   );
 }
 
-function RecoveryActionIcon({ kind }: { kind: RecoveryActionKind }) {
+function RecoveryActionIcon({
+  kind,
+  icon,
+}: {
+  kind: RecoveryActionKind;
+  icon?: RecoveryChoice["icon"];
+}) {
+  if (icon === "retry") {
+    return <IconRefresh aria-hidden="true" className="size-3.5 shrink-0" />;
+  }
   const icons = {
     fresh_start: IconPlus,
     restore: IconFolder,

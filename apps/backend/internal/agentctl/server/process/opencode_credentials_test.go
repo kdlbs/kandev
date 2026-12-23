@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/common/opencode"
 	tools "github.com/kandev/kandev/internal/tools/installer"
 )
@@ -167,11 +168,71 @@ func TestOpenCodeCredentialAdmissionWaitsForProcessTreeReap(t *testing.T) {
 	}
 }
 
+func TestParseOpenCodeCredentialStorePath(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		want string
+		fail bool
+	}{
+		{name: "plain path", data: "/home/sprite/.local/share/opencode/opencode.db\n", want: "/home/sprite/.local/share/opencode/opencode.db"},
+		{name: "benign npm preamble", data: "npm notice New major version available\nnpm warn deprecated package\n\n/home/sprite/opencode.db\n", want: "/home/sprite/opencode.db"},
+		{name: "missing", data: "\n", fail: true},
+		{name: "relative", data: "relative/opencode.db\n", fail: true},
+		{name: "multiple", data: "/one.db\n/two.db\n", fail: true},
+		{name: "truncated", data: "/one.db\n" + strings.Repeat("x", 1<<20), fail: true},
+		{name: "non-benign noise", data: "some random output\n/home/sprite/opencode.db\n", fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseOpenCodeCredentialStorePath([]byte(tc.data))
+			if tc.fail {
+				if err == nil {
+					t.Fatalf("parseOpenCodeCredentialStorePath(%q) = %q, want failure", tc.data, got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("parseOpenCodeCredentialStorePath = (%q, %v), want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestStripBenignOpenCodeNPMPreamble(t *testing.T) {
+	payload, ok := stripBenignOpenCodeNPMPreamble([]byte("npm notice hello\n[{\"id\":\"cred\"}]\nnpm warn tail\n"))
+	if !ok || string(payload) != `[{"id":"cred"}]` {
+		t.Fatalf("stripped payload = (%q, %v)", payload, ok)
+	}
+	if _, ok := stripBenignOpenCodeNPMPreamble([]byte("npm notice only\n")); ok {
+		t.Fatal("empty preamble was accepted as a credential payload")
+	}
+}
+
 func TestOpenCodeCredentialStatusRejectsStoppingAgent(t *testing.T) {
 	manager := &Manager{}
 	manager.status.Store(StatusStopping)
 
 	if _, err := manager.OpenCodeCredentialStatus(t.Context()); err == nil {
 		t.Fatal("credential status accepted an agent that is still stopping")
+	}
+}
+
+func TestOpenCodeCredentialPreparationFailureKeepsStageCode(t *testing.T) {
+	runtime := opencode.Runtime{Family: opencode.FamilyV2, Source: opencode.SourceManaged, Version: "2.1.2"}
+	manager := &Manager{cfg: &config.InstanceConfig{
+		LaunchWrapperRequired: true,
+		OpenCodeRuntime:       runtime,
+		WorkDir:               t.TempDir(),
+	}}
+	manager.status.Store(StatusStopped)
+	if _, err := manager.OpenCodeCredentialStatus(context.Background()); err == nil {
+		t.Fatal("unprepared launch wrapper passed credential status")
+	} else if code, ok := opencode.CredentialErrorCodeOf(err); !ok || code != opencode.CredentialErrorCodeExportFailed {
+		t.Fatalf("status preparation error code = %q, %v", code, err)
+	}
+	if err := manager.ImportOpenCodeCredentials(context.Background(), []byte(`[]`)); err == nil {
+		t.Fatal("unprepared launch wrapper passed credential import")
+	} else if code, ok := opencode.CredentialErrorCodeOf(err); !ok || code != opencode.CredentialErrorCodeImportFailed {
+		t.Fatalf("import preparation error code = %q, %v", code, err)
 	}
 }

@@ -210,8 +210,63 @@ describe("PrepareProgress failure details", () => {
 
     fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
 
-    expect(screen.getByText(/branch feature\/very-long-name not found/)).toBeTruthy();
+    expect(screen.queryByText(/branch feature\/very-long-name not found/)).toBeNull();
+    expect(screen.getByText("fatal: could not resolve host github.com")).toBeTruthy();
     expect(screen.getByText(CREATE_WORKTREE)).toBeTruthy();
+  });
+
+  it("keeps the top-level error summary when no failed step carries its own error", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockPrepareError = "environment setup failed: no usable sandbox";
+    mockSteps = [{ name: CREATE_WORKTREE, status: "failed" }];
+
+    render(<PrepareProgress sessionId="session-1" />);
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(screen.getByText("environment setup failed: no usable sandbox")).toBeTruthy();
+  });
+
+  it("strips ANSI escapes from output, errors, warning details, and summary", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockPrepareError = "\u001b[36menvironment setup failed\u001b[0m";
+    mockSteps = [
+      {
+        name: CREATE_WORKTREE,
+        status: "failed",
+        output: "\u001b[36mInstalling dependencies...\u001b[0m",
+        error: "\u001b[31mexit status 137\u001b[0m",
+        warning: "Check output",
+        warningDetail: "\u001b[33mwarn detail\u001b[0m",
+      },
+    ];
+
+    const { container } = render(<PrepareProgress sessionId="session-1" />);
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(screen.getByText("Installing dependencies...")).toBeTruthy();
+    expect(screen.getByText("exit status 137")).toBeTruthy();
+    expect(screen.getByText("Check output")).toBeTruthy();
+    fireEvent.click(screen.getByText("Details"));
+    expect(screen.getByText("warn detail")).toBeTruthy();
+    expect(container.textContent).not.toContain("\u001b");
+    expect(container.textContent).not.toContain("[36m");
+    expect(screen.queryByText("environment setup failed")).toBeNull();
+  });
+
+  it("strips ANSI escapes from the top summary when no step carries an error", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockPrepareError = "\u001b[36menvironment setup failed\u001b[0m";
+    mockSteps = [{ name: CREATE_WORKTREE, status: "failed" }];
+
+    const { container } = render(<PrepareProgress sessionId="session-1" />);
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(screen.getByText("environment setup failed")).toBeTruthy();
+    expect(container.textContent).not.toContain("\u001b");
+    expect(container.textContent).not.toContain("[36m");
   });
 });
 

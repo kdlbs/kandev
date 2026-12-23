@@ -62,6 +62,7 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
   }
   const loadStateResult = renderSessionOrLoadState({
     isSessionFailed: props.isSessionFailed,
+    sharedAgentctlReady: props.sharedAgentctlReady,
     sessionId: props.sessionId,
     sessionError: props.sessionError,
     loadState: props.loadState,

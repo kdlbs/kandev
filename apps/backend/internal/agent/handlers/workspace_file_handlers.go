@@ -97,7 +97,7 @@ func (h *WorkspaceFileHandlers) wsListWorkspaceRootFiles(ctx context.Context, ms
 	if req.SessionID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
 	}
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -136,7 +136,7 @@ func (h *WorkspaceFileHandlers) wsGetFileTree(ctx context.Context, msg *ws.Messa
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
 	}
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -181,7 +181,7 @@ func (h *WorkspaceFileHandlers) wsGetFileContent(ctx context.Context, msg *ws.Me
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -238,7 +238,7 @@ func (h *WorkspaceFileHandlers) wsGetFileContentAtRef(ctx context.Context, msg *
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -403,7 +403,7 @@ func (h *WorkspaceFileHandlers) wsSearchFiles(ctx context.Context, msg *ws.Messa
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -459,7 +459,7 @@ func (h *WorkspaceFileHandlers) wsSearchContent(
 		)
 	}
 
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(
 			msg.ID, msg.Action, ws.ErrorCodeNotFound,

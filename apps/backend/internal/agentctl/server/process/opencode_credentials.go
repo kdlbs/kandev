@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/filelock"
 	"github.com/kandev/kandev/internal/common/npmresolution"
@@ -19,6 +22,9 @@ const (
 	openCodeCredentialStoreLockNamespace = "opencode-credential-stores"
 	openCodeCredentialPreferOfflineArg   = "--prefer-offline"
 	openCodeCredentialPreferOnlineArg    = "--prefer-online"
+	openCodeCredentialStageStorePath     = "store_path"
+	openCodeCredentialStageExport        = "export"
+	openCodeCredentialStageImport        = "import"
 )
 
 // OpenCodeCredentialStatus returns only readiness, never credential data.
@@ -26,23 +32,25 @@ func (m *Manager) OpenCodeCredentialStatus(parent context.Context) (state string
 	m.startMu.Lock()
 	if m.credentialImport || m.commandActive() || m.passthrough.Live() {
 		m.startMu.Unlock()
-		return "", errors.New("OpenCode credential status requires an idle agent")
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeAgentNotIdle, nil)
 	}
 	args, err := m.cfg.OpenCodeRuntime.CredentialCommand("export")
-	if err == nil {
-		args, err = m.prepareSessionArgs(args)
+	if err != nil {
+		m.startMu.Unlock()
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeUnsupportedRuntime, err)
 	}
+	args, err = m.prepareSessionArgs(args)
 	dir := m.cfg.WorkDir
 	if err == nil {
 		m.credentialImport = true
 	}
 	m.startMu.Unlock()
 	if err != nil {
-		return "", err
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeExportFailed, err)
 	}
 	defer func() {
 		if releaseErr := m.releaseOpenCodeCredentialAdmission(); releaseErr != nil {
-			err = errors.Join(err, errors.New("could not release OpenCode credential store lock"))
+			err = errors.Join(err, opencode.NewCredentialError(opencode.CredentialErrorCodeStoreLocked, releaseErr))
 		}
 	}()
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
@@ -53,14 +61,14 @@ func (m *Manager) OpenCodeCredentialStatus(parent context.Context) (state string
 	}
 	lock, err := filelock.Acquire(ctx, openCodeCredentialStoreLockNamespace, storePath)
 	if err != nil {
-		return "", errors.New("could not lock OpenCode credential store")
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeStoreLocked, err)
 	}
 	m.startMu.Lock()
 	m.credentialStoreLock = lock
 	m.startMu.Unlock()
 	marker := openCodePendingMarker(storePath)
 	if pending, err := inspectOpenCodePendingMarker(marker); err != nil {
-		return "", err
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
 	} else if pending {
 		return opencode.CredentialStorePending, nil
 	}
@@ -68,24 +76,43 @@ func (m *Manager) OpenCodeCredentialStatus(parent context.Context) (state string
 }
 
 func (m *Manager) inspectOpenCodeCredentials(ctx context.Context, args []string, dir string) (string, error) {
-	data, err := m.runOpenCodeCredentialReadCommand(ctx, args, dir)
-	var entries []struct {
-		ID string `json:"id"`
-	}
-	// The generic command runner caps output. Reject a saturated capture rather
-	// than mistaking a truncated JSON prefix for a successful empty store.
-	if err != nil || len(data) >= managedCommandOutputLimit || json.Unmarshal(data, &entries) != nil || entries == nil {
-		return "", errors.New("could not inspect OpenCode credentials")
+	data, err := m.runOpenCodeCredentialReadCommand(ctx, args, dir, openCodeCredentialStageExport)
+	entries, ok := parseOpenCodeCredentialEntries(data, err)
+	if !ok {
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeExportFailed, err)
 	}
 	if len(entries) == 0 {
 		return opencode.CredentialStoreEmpty, nil
 	}
 	for _, entry := range entries {
 		if entry.ID == "" {
-			return "", errors.New("could not inspect OpenCode credentials")
+			return "", opencode.NewCredentialError(opencode.CredentialErrorCodeExportFailed, nil)
 		}
 	}
 	return opencode.CredentialStorePresent, nil
+}
+
+type openCodeCredentialEntry struct {
+	ID string `json:"id"`
+}
+
+func parseOpenCodeCredentialEntries(data []byte, err error) ([]openCodeCredentialEntry, bool) {
+	if err != nil || len(data) >= managedCommandOutputLimit {
+		return nil, false
+	}
+	payload, ok := stripBenignOpenCodeNPMPreamble(data)
+	if !ok {
+		return nil, false
+	}
+	var entries []openCodeCredentialEntry
+	if json.Unmarshal(payload, &entries) != nil || entries == nil {
+		return nil, false
+	}
+	return entries, true
+}
+
+func stripBenignOpenCodeNPMPreamble(data []byte) ([]byte, bool) {
+	return opencode.StripBenignNPMPreamble(data)
 }
 
 // ImportOpenCodeCredentials provisions the configured session through the CLI's
@@ -94,23 +121,25 @@ func (m *Manager) ImportOpenCodeCredentials(ctx context.Context, data []byte) (e
 	m.startMu.Lock()
 	if m.credentialImport || m.commandActive() || m.passthrough.Live() {
 		m.startMu.Unlock()
-		return errors.New("OpenCode credential import requires an idle agent")
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeAgentNotIdle, nil)
 	}
 	args, err := m.cfg.OpenCodeRuntime.CredentialCommand("import")
-	if err == nil {
-		args, err = m.prepareSessionArgs(args)
+	if err != nil {
+		m.startMu.Unlock()
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeUnsupportedRuntime, err)
 	}
+	args, err = m.prepareSessionArgs(args)
 	dir := m.cfg.WorkDir
 	if err == nil {
 		m.credentialImport = true
 	}
 	m.startMu.Unlock()
 	if err != nil {
-		return err
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeImportFailed, err)
 	}
 	defer func() {
 		if releaseErr := m.releaseOpenCodeCredentialAdmission(); releaseErr != nil {
-			err = errors.Join(err, errors.New("could not release OpenCode credential store lock"))
+			err = errors.Join(err, opencode.NewCredentialError(opencode.CredentialErrorCodeStoreLocked, releaseErr))
 		}
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -121,7 +150,7 @@ func (m *Manager) ImportOpenCodeCredentials(ctx context.Context, data []byte) (e
 	}
 	lock, err := filelock.Acquire(ctx, openCodeCredentialStoreLockNamespace, storePath)
 	if err != nil {
-		return errors.New("could not lock OpenCode credential store")
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeStoreLocked, err)
 	}
 	m.startMu.Lock()
 	m.credentialStoreLock = lock
@@ -132,14 +161,18 @@ func (m *Manager) ImportOpenCodeCredentials(ctx context.Context, data []byte) (e
 		return err
 	}
 	// Import mutates the credential store. Do not replay it after an ambiguous failure.
-	_, _, err = m.runManagedCommandInput(ctx, tools.CommandSpec{Path: args[0], Args: args[1:], Dir: dir}, data)
+	_, stderr, err := m.runManagedCommandInput(ctx, m.openCodeCredentialCommandSpec(args, dir), data)
 	if err != nil {
-		return errors.New("OpenCode credential import failed")
+		m.logOpenCodeCredentialFailure(openCodeCredentialStageImport, err, stderr)
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeImportFailed, err)
 	}
 	if err := os.Remove(marker); err != nil {
-		return errors.New("could not complete OpenCode bootstrap state")
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
 	}
-	return syncOpenCodeMarkerDirectory(marker)
+	if err := syncOpenCodeMarkerDirectory(marker); err != nil {
+		return opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
+	}
+	return nil
 }
 
 func (m *Manager) prepareOpenCodeBootstrap(ctx context.Context, marker, dir string) (bool, error) {
@@ -151,11 +184,12 @@ func (m *Manager) prepareOpenCodeBootstrap(ctx context.Context, marker, dir stri
 		return false, nil
 	}
 	exportArgs, exportErr := m.cfg.OpenCodeRuntime.CredentialCommand("export")
-	if exportErr == nil {
-		exportArgs, exportErr = m.prepareSessionArgs(exportArgs)
-	}
 	if exportErr != nil {
-		return false, exportErr
+		return false, opencode.NewCredentialError(opencode.CredentialErrorCodeUnsupportedRuntime, exportErr)
+	}
+	exportArgs, exportErr = m.prepareSessionArgs(exportArgs)
+	if exportErr != nil {
+		return false, opencode.NewCredentialError(opencode.CredentialErrorCodeExportFailed, exportErr)
 	}
 	state, inspectErr := m.inspectOpenCodeCredentials(ctx, exportArgs, dir)
 	if inspectErr != nil {
@@ -164,7 +198,10 @@ func (m *Manager) prepareOpenCodeBootstrap(ctx context.Context, marker, dir stri
 	if state == opencode.CredentialStorePresent {
 		return true, nil
 	}
-	return false, persistOpenCodePendingMarker(marker)
+	if err := persistOpenCodePendingMarker(marker); err != nil {
+		return false, opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
+	}
+	return false, nil
 }
 
 func persistOpenCodePendingMarker(marker string) error {
@@ -212,32 +249,108 @@ func syncOpenCodeMarkerDirectory(marker string) error {
 // the adjacent retry marker.
 func (m *Manager) openCodeCredentialStorePath(ctx context.Context) (string, error) {
 	args, err := m.cfg.OpenCodeRuntime.CredentialStoreCommand()
-	if err == nil {
-		args, err = m.prepareSessionArgs(args)
-	}
 	if err != nil {
-		return "", err
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeUnsupportedRuntime, err)
 	}
-	data, err := m.runOpenCodeCredentialReadCommand(ctx, args, m.cfg.WorkDir)
-	path := strings.TrimSpace(string(data))
-	if err != nil || len(data) >= managedCommandOutputLimit || !filepath.IsAbs(path) || strings.ContainsAny(path, "\r\n\x00") {
-		return "", errors.New("could not resolve durable OpenCode credential store")
+	args, err = m.prepareSessionArgs(args)
+	if err != nil {
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
+	}
+	data, err := m.runOpenCodeCredentialReadCommand(ctx, args, m.cfg.WorkDir, openCodeCredentialStageStorePath)
+	if err != nil {
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
+	}
+	path, err := parseOpenCodeCredentialStorePath(data)
+	if err != nil {
+		return "", opencode.NewCredentialError(opencode.CredentialErrorCodeStorePathUnresolved, err)
 	}
 	return path, nil
 }
 
-func (m *Manager) runOpenCodeCredentialReadCommand(ctx context.Context, args []string, dir string) ([]byte, error) {
+func (m *Manager) runOpenCodeCredentialReadCommand(ctx context.Context, args []string, dir, stage string) ([]byte, error) {
 	if len(args) == 0 {
-		return nil, errors.New("OpenCode credential command is empty")
+		return nil, opencode.NewCredentialError(opencode.CredentialErrorCodeUnsupportedRuntime, errors.New("OpenCode credential command is empty"))
 	}
-	spec := tools.CommandSpec{Path: args[0], Args: args[1:], Dir: dir}
-	stdout, _, err := runOpenCodeCredentialReadCommandWithRetry(
+	spec := m.openCodeCredentialCommandSpec(args, dir)
+	stdout, stderr, err := runOpenCodeCredentialReadCommandWithRetry(
 		ctx, m.cfg.OpenCodeRuntime, spec,
 		func(ctx context.Context, spec tools.CommandSpec) ([]byte, []byte, error) {
 			return m.runManagedCommandInput(ctx, spec, nil)
 		},
 	)
-	return stdout, err
+	if err != nil {
+		m.logOpenCodeCredentialFailure(stage, err, stderr)
+		return nil, err
+	}
+	return stdout, nil
+}
+
+func parseOpenCodeCredentialStorePath(data []byte) (string, error) {
+	if len(data) >= managedCommandOutputLimit {
+		return "", errors.New("OpenCode credential store output exceeded its limit")
+	}
+	var path string
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(rawLine, "\r"))
+		if isBenignOpenCodeNPMLine(line) {
+			continue
+		}
+		if !filepath.IsAbs(line) || strings.ContainsAny(line, "\r\n\x00") {
+			return "", errors.New("OpenCode credential store path was invalid")
+		}
+		if path != "" {
+			return "", errors.New("OpenCode credential store path was ambiguous")
+		}
+		path = line
+	}
+	if path == "" {
+		return "", errors.New("OpenCode credential store path was missing")
+	}
+	return path, nil
+}
+
+func isBenignOpenCodeNPMLine(line string) bool {
+	return opencode.IsBenignNPMLine(line)
+}
+
+func (m *Manager) openCodeCredentialCommandSpec(args []string, dir string) tools.CommandSpec {
+	env := make(map[string]string)
+	for _, entry := range m.cfg.AgentEnv {
+		eq := strings.IndexByte(entry, '=')
+		if eq <= 0 {
+			continue
+		}
+		env[entry[:eq]] = entry[eq+1:]
+	}
+	for _, key := range m.cfg.StripEnv {
+		delete(env, key)
+	}
+	env["npm_config_loglevel"] = "error"
+	env["npm_config_update_notifier"] = "false"
+	return tools.CommandSpec{
+		Path:     args[0],
+		Args:     args[1:],
+		Dir:      dir,
+		Env:      env,
+		StripEnv: append([]string(nil), m.cfg.StripEnv...),
+	}
+}
+
+func (m *Manager) logOpenCodeCredentialFailure(stage string, err error, stderr []byte) {
+	if m.logger == nil || err == nil {
+		return
+	}
+	fields := []zap.Field{zap.String("stage", stage)}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr != nil {
+		if code := exitErr.ExitCode(); code >= 0 {
+			fields = append(fields, zap.Int("exit_code", code))
+		}
+	}
+	if summary := npmresolution.AnalyzeManagedStartupDiagnostics(string(stderr)); summary.Complete && len(summary.Codes) > 0 {
+		fields = append(fields, zap.String("npm_error_code", summary.Codes[0]))
+	}
+	m.logger.Warn("OpenCode credential operation failed", fields...)
 }
 
 type openCodeCredentialCommandRunner func(context.Context, tools.CommandSpec) ([]byte, []byte, error)

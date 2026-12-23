@@ -47,7 +47,17 @@ export function LastAgentErrorNotice({
       });
   }, [dismissAgentError, sessionId, stamp, setTaskSession, store]);
 
-  if (!error || dismissedStamp === stamp || composerOwner?.bootstrapSetupError) return null;
+  const ownedByRecoveryCard = Boolean(
+    composerOwner?.model && (!composerOwner.model.stamp || composerOwner.model.stamp === stamp),
+  );
+  if (
+    !error ||
+    dismissedStamp === stamp ||
+    composerOwner?.bootstrapSetupError ||
+    ownedByRecoveryCard
+  ) {
+    return null;
+  }
 
   return (
     <div

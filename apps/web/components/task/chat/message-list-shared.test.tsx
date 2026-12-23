@@ -21,7 +21,7 @@ function elementWithRect(top: number, bottom: number): HTMLElement {
 const AGENT_ERROR_MESSAGE = "agent process exited";
 const LAST_AGENT_ERROR_NOTICE = "last-agent-error-notice";
 const recoveryOwner = vi.hoisted(() => ({
-  current: null as { bootstrapSetupError?: unknown } | null,
+  current: null as { bootstrapSetupError?: unknown; model?: { stamp?: string } | null } | null,
 }));
 
 // NOTE: mockStoreState is vi.hoisted, so it cannot reference the const above —
@@ -382,6 +382,7 @@ describe("MessageItem agent error notice", () => {
   function renderNotice(error: {
     message: string;
     occurredAt?: string;
+    stamp?: string;
     remediationUrl?: string;
     details?: string;
   }) {
@@ -414,6 +415,17 @@ describe("MessageItem agent error notice", () => {
   it("hides the retained agent error when Sprite setup recovery owns the failure", () => {
     recoveryOwner.current = { bootstrapSetupError: {} };
     renderNotice({ message: AGENT_ERROR_MESSAGE });
+
+    expect(screen.queryByTestId(LAST_AGENT_ERROR_NOTICE)).toBeNull();
+  });
+
+  it("hides the retained agent error when the active recovery card already owns the same stamp", () => {
+    recoveryOwner.current = { model: { stamp: "failure-stamp-1" } };
+    renderNotice({
+      message: AGENT_ERROR_MESSAGE,
+      occurredAt: "2026-06-14T12:00:00Z",
+      stamp: "failure-stamp-1",
+    });
 
     expect(screen.queryByTestId(LAST_AGENT_ERROR_NOTICE)).toBeNull();
   });

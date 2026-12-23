@@ -33,7 +33,10 @@ import { storageFailureCopy, storageRecoveryDetailFields } from "./session-stora
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import { createRecoveryChoice } from "./session-recovery-choice";
 import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
-import { recoveryChoiceKinds } from "./session-recovery-choice-kinds";
+import {
+  isFreshPreAttachmentBootstrapFailure,
+  recoveryChoiceKinds,
+} from "./session-recovery-choice-kinds";
 
 type RecoveryCopy = { title: string; summary: string; showSummary: boolean };
 
@@ -324,7 +327,9 @@ export function useRecoveryPresentation(
   });
   const copy = recoveryPresentationCopy(model, bootstrap, managedCloneRelocation, t);
   const workspaceCopy =
-    model.metadata?.workspace_restorable === false
+    !isFreshPreAttachmentBootstrapFailure(model) &&
+    model.metadata?.workspace_restorable === false &&
+    !copy.prerequisite
       ? { ...copy, prerequisite: t("task:workspaceRestoreUnavailable") }
       : copy;
   const { busy, busyAction } = recoveryPresentationBusy(model, automatic, actions);
@@ -467,6 +472,8 @@ function buildBootstrapRecoveryModel(
     recoveryNoticeKind: actions.recoveryNoticeKind,
     translate: t,
     agentDisplayName,
+    workspaceRestorable: model.metadata?.workspace_restorable,
+    freshPreAttachmentBootstrap: isFreshPreAttachmentBootstrapFailure(model),
   });
 }
 

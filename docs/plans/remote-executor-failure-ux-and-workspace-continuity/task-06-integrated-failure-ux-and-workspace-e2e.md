@@ -1,0 +1,132 @@
+---
+id: "06-integrated-failure-ux-and-workspace-e2e"
+specification_version: 1
+title: "Run integrated desktop and phone failure UX and workspace continuity E2E verification"
+status: done
+wave: 2
+depends_on:
+  - "01-prepare-ansi-dedup-and-sprites-exit-hint"
+  - "02-pre-attachment-failure-ux-and-recovery-copy"
+  - "03-topbar-cloud-disclosure-continuity"
+  - "04-task-environment-workspace-reads"
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-EXECUTORS-SPRITE-RUNTIME-001
+  - REQ-EXECUTORS-TASK-STATUS-001
+  - REQ-PLATFORM-REMOTE-CONTINUITY-005
+  - REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006
+  - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001
+  - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002
+acceptance_criteria:
+  - AC-EXECUTORS-SPRITE-RUNTIME-001.4
+  - AC-EXECUTORS-TASK-STATUS-001.3
+  - AC-PLATFORM-REMOTE-CONTINUITY-005.5
+  - AC-PLATFORM-REMOTE-CONTINUITY-005.7
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.1
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.12
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.17
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28
+  - AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.34
+  - AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5
+  - AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2
+system_design:
+  - ../../specs/executors/system-design/sprite-runtime.md
+  - ../../specs/executors/system-design/task-status-indicators.md
+  - ../../specs/platform/system-design/remote-executor-continuity.md
+  - ../../specs/agents/system-design/session-recovery-failures.md
+  - ../../specs/tasks/system-design/additional-session-workspace-reuse.md
+---
+
+# Task 06: Run integrated desktop and phone failure UX and workspace continuity E2E verification
+
+## Summary
+
+Verify the integrated user-facing fixes across real built desktop (`chromium`) and phone (`mobile-chrome`) Playwright runs, confirming ANSI-free deduplicated prepare failures, single recovery card without false continuity banners or contradictions, persistent topbar cloud disclosure across session switches, and live shared workspace browsing from a failed sibling session tab.
+
+## In scope
+
+- Extend `apps/web/e2e/tests/chat/setup-recovery.spec.ts` (desktop) and `apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts` (phone) to verify:
+  - ANSI-free deduplicated prepare failure display.
+  - Absence of `"Saved messages haven't been checked"` banner, duplicate `<RecoveryHistory>` row, and contradictory `workspace_restorable === false` copy on fresh pre-attachment failures.
+  - Topbar cloud disclosure (`executor-settings-button` on desktop, `remote-cloud-tooltip` trigger >=44px on phone) stays visible across session switches and new profile launches.
+  - Mixed-state sibling session workspace visibility (live sibling keeps `Files` populated when viewing a failed sibling tab).
+  - Zero document horizontal overflow and >=44px touch target bounds on `mobile-chrome`.
+- Rebuild backend and web production assets (`make build-backend && make build-web`) before running the managed Playwright specs.
+
+## Out of scope
+
+- Live external Sprites.dev cloud provisioning tests (require external provider credentials; covered by Go unit/integration tests in `01` and `05`).
+
+## Acceptance
+
+- Desktop `setup-recovery.spec.ts` passes against the rebuilt binary/SPA verifying ANSI-free deduplicated prepare failure, single recovery surface, persistent cloud indicator, and shared sibling workspace view.
+- Mobile `mobile-launch-failure-recovery.spec.ts` passes on `mobile-chrome` verifying phone recovery hierarchy, >=44px touch targets on primary action / details / cloud drawer trigger, and zero horizontal overflow (`scrollWidth <= clientWidth`).
+
+## ASCII UI preview
+
+Covers all combined views `UI-01`, `UI-02`, `UI-03`, and `UI-04` in [plan.md](plan.md#ascii-ui-preview) against live rendered desktop and phone viewports.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["Makefile","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/backend/internal/orchestrator/remote_continuity_projection.go","apps/backend/internal/orchestrator/remote_continuity_preparation_test.go","apps/backend/internal/backendapp/git_status_sources.go","apps/backend/internal/backendapp/helpers.go","apps/backend/internal/agent/handlers/git_handlers.go","apps/backend/internal/agent/handlers/git_handlers_test.go","apps/backend/internal/agent/handlers/workspace_file_handlers.go","apps/backend/internal/agent/handlers/workspace_file_handlers_test.go","apps/backend/internal/task/handlers/workspace_file_http_handlers.go","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx","apps/web/components/task/chat/remote-continuity-view.ts","apps/web/components/task/chat/remote-continuity-summary.test.tsx","apps/web/components/task/chat/messages/action-message.tsx","apps/web/components/task/chat/messages/action-message-recovery-history.tsx","apps/web/components/task/chat/messages/action-message.test.tsx","apps/web/components/task/chat/session-bootstrap-recovery-model.ts","apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts","apps/web/components/task/chat/session-recovery-model.ts","apps/web/components/task/chat/session-recovery-model.test.ts","apps/web/components/task/chat/session-recovery-card.test.tsx","apps/web/components/task/task-page-inner-helpers.ts","apps/web/components/task/task-page-inner-helpers.test.ts","apps/web/components/task/task-page-inner.tsx","apps/web/components/task/task-top-bar.tsx","apps/web/components/task/task-top-bar.test.tsx","apps/web/components/task/executor-settings-button.tsx","apps/web/components/task/executor-settings-button.test.tsx","apps/web/components/task/mobile/session-mobile-top-bar.tsx","apps/web/components/task/mobile/session-mobile-top-bar.test.tsx","apps/web/components/task/file-browser-load-state.tsx","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/components/task/task-changes-panel.tsx","apps/web/components/task/changes-panel-body.tsx","apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/e2e/tests/chat/setup-recovery.spec.ts","apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts"],"scenarios":[{"id":"integrated-desktop-failure-ux-and-workspace","ac":["AC-EXECUTORS-SPRITE-RUNTIME-001.4","AC-EXECUTORS-TASK-STATUS-001.3","AC-PLATFORM-REMOTE-CONTINUITY-005.5","AC-PLATFORM-REMOTE-CONTINUITY-005.7","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.1","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.12","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.17","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-001.5","AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2"],"owner":"06-integrated-failure-ux-and-workspace-e2e","cadence":"integrated","setup":"built kandev binary and SPA with seeded remote prepare failure and mixed-state live+failed sibling sessions","action":"open failed session, inspect prepare card and recovery card, switch tabs across sibling sessions, and open Files panel","expected":"zero ANSI escapes, single recovery card with non-contradictory copy, no false continuity banner, persistent topbar cloud icon, and live task Files tree on failed sibling tab","check":"managed Playwright chromium run of setup-recovery.spec.ts","surfaces":["desktop/prepare-progress","desktop/recovery-card","desktop/task-topbar","desktop/files-panel"]},{"id":"integrated-phone-failure-ux-and-cloud-drawer","ac":["AC-PLATFORM-REMOTE-CONTINUITY-005.5","AC-PLATFORM-REMOTE-CONTINUITY-005.7","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.34"],"owner":"06-integrated-failure-ux-and-workspace-e2e","cadence":"integrated","setup":"built kandev binary and SPA on Pixel 5 mobile-chrome viewport with remote setup failure","action":"inspect prepare failure, recovery card, and mobile topbar cloud drawer trigger across tab switch","expected":"single recovery card without false continuity banner, >=44px touch targets for primary recovery button and cloud trigger, and document scrollWidth <= clientWidth","check":"managed Playwright mobile-chrome run of mobile-launch-failure-recovery.spec.ts","surfaces":["phone/prepare-progress","phone/recovery-card","phone/mobile-topbar","phone/files-view"]}]}
+```
+
+## Verification
+
+Highest-risk journey: switching between a live sibling session and a failed remote session on desktop and phone after reload — plausible failure is a stale per-session null status hiding the cloud icon, a false continuity banner flashing, or `Files` regressing to `Workspace unavailable`. Expected proof: passing managed Playwright `chromium` and `mobile-chrome` runs against freshly rebuilt backend and web artifacts.
+
+```bash
+make build-web && \
+make -C apps/backend build-dev build-e2e-delivery-fixture build-e2e-send-now-fixture e2e-plugin-package && \
+(cd apps/web && pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=chromium e2e/tests/chat/setup-recovery.spec.ts) && \
+(cd apps/web && pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=mobile-chrome e2e/tests/task/mobile-launch-failure-recovery.spec.ts)
+```
+
+## Files likely touched
+
+- `apps/web/e2e/tests/chat/setup-recovery.spec.ts`
+- `apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts`
+
+## Dependencies
+
+- `01-prepare-ansi-dedup-and-sprites-exit-hint`
+- `02-pre-attachment-failure-ux-and-recovery-copy`
+- `03-topbar-cloud-disclosure-continuity`
+- `04-task-environment-workspace-reads`
+
+## Risks
+
+- Rebuilding web/backend artifacts is mandatory before running Playwright so tests do not run against stale embedded SPA assets.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- `docs/plans/remote-executor-failure-ux-and-workspace-continuity/plan.md`
+- `apps/web/e2e/tests/chat/setup-recovery.spec.ts`
+- `apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts`
+
+## Results
+
+Implemented and verified against freshly rebuilt backend, fixtures, and production SPA.
+
+- Added `apps/web/e2e/helpers/remote-failure-fixture.ts` to seed a fresh remote Sprites prepare failure (`FAILED`, full `prepare_result` with ANSI output, bootstrap `last_agent_error`, recovery action message, optional sibling) and a failed sibling sharing a live task environment.
+- Extended desktop `setup-recovery.spec.ts` with:
+  - fresh remote prepare failure (ANSI-free output, single failed-step error `<pre>`, single recovery card, `Retry setup`, no continuity warning, no active history row, cloud indicator across sibling tab switches);
+  - task `Files` populated when switching to a failed sibling sharing a live environment, including direct reload/reopen via `/t/:taskId?sessionId=<failedSiblingId>`.
+- Extended phone `mobile-launch-failure-recovery.spec.ts` with the fresh remote setup failure flow and verified ANSI-free content, single recovery card, touch targets >= 44px for Retry setup / Technical details / cloud trigger, and zero document horizontal overflow.
+- Updated touched recovery specs (`launch-failure-recovery.spec.ts`, `mobile-launch-failure-recovery.spec.ts`, `helpers/session-error-recovery-ui.ts`) for the active recovery row suppression contract.
+- Fixed integration gaps found during verification: frontend session hydration backfills `prepareProgress` from the active session's full `prepare_result` metadata on cold boot (`hydrator.ts`); `ResolveReadOnlyWorkspaceExecution` uses status-based liveness (allowing live restored executions, rejecting dead/failed ones) instead of skipping failed sessions' own rows; and frontend failed-tab shared-environment readiness keeps Files available when a live sibling exists while failed tabs without a live sibling still show `WorkspaceUnavailable` with the recovery owner link.
+
+Verification commands (from `apps/web`, using the repository Playwright config):
+
+- `pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=chromium e2e/tests/chat/setup-recovery.spec.ts` -> 6 passed.
+- `pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=mobile-chrome e2e/tests/task/mobile-launch-failure-recovery.spec.ts` -> 4 passed.
+- `pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=chromium e2e/tests/task/launch-failure-recovery.spec.ts` -> 4 passed.
+- `pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=chromium e2e/tests/session/session-error-recovery-ui.spec.ts` -> 10 passed.
+- `pnpm exec playwright test --config e2e/playwright.config.ts --workers=1 --project=mobile-chrome e2e/tests/session/mobile-session-error-recovery-ui.spec.ts` -> 10 passed.

@@ -53,10 +53,12 @@ export const ActionMessage = memo(function ActionMessage({ comment }: { comment:
     comment.session_id ? state.taskSessions.items[comment.session_id]?.metadata : undefined,
   );
   if (runningNoticeResolved) return null;
+  const ownerMessageId = owner?.model?.messageId;
+  if (ownerMessageId && ownerMessageId === comment.id) return null;
   const historyState = resolveRecoveryHistoryState(
     comment,
     metadata,
-    owner?.model?.messageId,
+    ownerMessageId,
     sessionMetadata,
   );
   if (historyState) {

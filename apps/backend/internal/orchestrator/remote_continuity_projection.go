@@ -179,6 +179,13 @@ func (s *Service) buildRecoverySummary(
 	connection := projectRecoveryConnection(session, running, recovery, cursor, cursorMatches,
 		s.hasPendingRemoteRecovery(session.ID, session.AgentExecutionID), hasRecovery,
 		runningLookupKnown, cursorLookupKnown)
+	freshPreAttachmentFailure := isFreshPreAttachmentFailure(
+		session, running, recovery, hasRecovery, cursor, cursorMatches, cursorLookupKnown,
+	)
+	historyIntegrity := recoveryHistoryIntegrity(session, recovery, output, cursor, cursorMatches)
+	if freshPreAttachmentFailure {
+		historyIntegrity = taskdto.RecoveryHistoryUnknown
+	}
 	summary := taskdto.RecoverySummaryDTO{
 		TaskID:               session.TaskID,
 		SessionID:            session.ID,
@@ -189,12 +196,15 @@ func (s *Service) buildRecoverySummary(
 		OfflineCancellation:  cancellation,
 		Connection:           connection,
 		LastConfirmedSyncAt:  lastConfirmedSync(cursor, cursorMatches),
-		HistoryIntegrity:     recoveryHistoryIntegrity(session, recovery, output, cursor, cursorMatches),
+		HistoryIntegrity:     historyIntegrity,
 		TurnDisposition:      projectRecoveryTurn(session, recovery),
 		WorkspaceLost:        workspaceLost,
 		SendBlocked:          storageBlocked || workspaceLost,
 	}
 	summary.SafeAction = recoverySafeAction(summary, connection)
+	if freshPreAttachmentFailure {
+		summary.SafeAction = taskdto.RecoveryActionNone
+	}
 	return summary, recoveryBaseRevision(cursor, cursorMatches, recovery)
 }
 
@@ -646,6 +656,67 @@ func projectRecoveryTurn(
 	default:
 		return taskdto.RecoveryTurnUnknown
 	}
+}
+
+func isFreshPreAttachmentFailure(
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	recovery models.AgentDeliveryRecovery,
+	hasRecovery bool,
+	cursor *models.AgentDeliveryCursor,
+	cursorMatches bool,
+	cursorLookupKnown bool,
+) bool {
+	if session == nil || session.State != models.TaskSessionStateFailed {
+		return false
+	}
+	if running != nil && (runningStatusActive(running.Status) || strings.TrimSpace(running.ResumeToken) != "") {
+		return false
+	}
+	if sessionHasProviderSessionToken(session) {
+		return false
+	}
+	if !cursorLookupKnown || cursor != nil || cursorMatches || hasRecovery {
+		return false
+	}
+	if recovery.Revision > 0 || recovery.StreamID != "" || recovery.HistoryGap != nil {
+		return false
+	}
+	if sessionHistoryGapRecords(session) {
+		return false
+	}
+	lastError, hasLastError := models.LoadLastAgentError(session.Metadata)
+	if hasLastError && hasNonFreshBootstrapRecoveryCause(lastError.Causes) {
+		return false
+	}
+	if running == nil && session.AgentExecutionID == "" {
+		return true
+	}
+	if !hasLastError {
+		return false
+	}
+	if lastError.Phase != models.LaunchErrorPhaseBootstrap {
+		return false
+	}
+	if lastError.Scope != "" && lastError.Scope != models.ErrorScopeSession {
+		return false
+	}
+	for _, cause := range lastError.Causes {
+		if cause.Operation == models.AgentErrorCauseOperationStart {
+			return true
+		}
+	}
+	return false
+}
+
+func hasNonFreshBootstrapRecoveryCause(causes []models.AgentErrorCause) bool {
+	for _, cause := range causes {
+		if cause.Operation == models.AgentErrorCauseOperationResume ||
+			cause.Operation == models.AgentErrorCauseOperationRestoreWorkspace {
+			return true
+		}
+	}
+	return false
 }
 
 func recoverySafeAction(

@@ -459,6 +459,53 @@ describe("buildRecoveryCardModel request-local failures", () => {
   });
 });
 
+it("explains OpenCode credential failures without unknown cause labels", () => {
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_store_unresolved",
+        detail: "private raw output /home/user/opencode.db",
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialStoreUnresolved");
+  expect(model.primaryCause?.reason).toBe("opencode_credential_store_unresolved");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).not.toContain("task:sessionErrorDetailCause");
+  expect(values).not.toContain("opencode_credential_store_unresolved");
+  expect(values).not.toContain("private raw output");
+  expect(values).toContain("task:sessionOpenCodeCredentialStoreUnresolved");
+});
+
+it("preserves stage-specific OpenCode inspection detail", () => {
+  const detail =
+    "OpenCode credentials could not be imported on the remote sandbox. Verify the destination OpenCode installation, then retry setup.";
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_inspection_failed",
+        detail,
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe(detail);
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).toContain(detail);
+});
+
 it("preserves thinking failure evidence without permission labels", () => {
   const model = buildRecoveryCardModel({
     error: error([

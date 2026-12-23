@@ -392,8 +392,15 @@ function FileBrowserTreeContent({
   workspaceBlocked: boolean;
   showTouchActions: boolean;
 }) {
-  const { search, isSessionFailed, sessionError, treeState, fileStatuses, workspaceRestoration } =
-    data;
+  const {
+    search,
+    isSessionFailed,
+    sharedAgentctlReady,
+    sessionError,
+    treeState,
+    fileStatuses,
+    workspaceRestoration,
+  } = data;
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   return (
     <ScrollArea
@@ -413,6 +420,7 @@ function FileBrowserTreeContent({
         searchResults={search.searchResults}
         repositoryDisplayLabels={data.repositoryDisplayLabels}
         isSessionFailed={isSessionFailed}
+        sharedAgentctlReady={sharedAgentctlReady}
         sessionError={sessionError}
         loadState={treeState.loadState}
         isLoadingTree={treeState.isLoadingTree}
@@ -504,7 +512,7 @@ export function FileBrowser({
     });
   const { folderAction, copied, copyPath, search, treeState, fullPath, displayPath } = data;
   const workspaceBlocked = isWorkspaceBlocked(data.workspaceRestoration.status);
-  const canUseTree = !workspaceBlocked && !data.isSessionFailed;
+  const canUseTree = !workspaceBlocked && (!data.isSessionFailed || Boolean(treeState.tree));
   const { openPicker, uploads, elements } = useFileUploadEntryPoints(sessionId);
   const handleToolbarUpload = useCallback(
     (mode: "files" | "folder") => openPicker(mode, handlers.activeFolderPath ?? ""),

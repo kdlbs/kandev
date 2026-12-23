@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -28,6 +29,10 @@ func (c *Client) OpenCodeCredentialStatus(parent context.Context) (string, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if code, ok := readAllowlistedOpenCodeCredentialError(resp); ok {
+			return "", fmt.Errorf("destination OpenCode credential inspection failed: %w",
+				opencode.NewCredentialError(code, nil))
+		}
 		return "", errors.New("destination OpenCode credential inspection failed")
 	}
 	body, err := readResponseBody(resp)
@@ -97,6 +102,10 @@ func (c *Client) ImportOpenCodeCredentials(parent context.Context, data []byte) 
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if code, ok := readAllowlistedOpenCodeCredentialError(resp); ok {
+			return fmt.Errorf("OpenCode credential import failed: %w",
+				opencode.NewCredentialError(code, nil))
+		}
 		return errors.New("OpenCode credential import failed; ensure agentctl and OpenCode support credential provisioning")
 	}
 	var result struct {
@@ -106,4 +115,24 @@ func (c *Client) ImportOpenCodeCredentials(parent context.Context, data []byte) 
 		return errors.New("OpenCode credential import was not acknowledged")
 	}
 	return nil
+}
+
+func readAllowlistedOpenCodeCredentialError(resp *http.Response) (string, bool) {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return "", false
+	}
+	var payload struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return "", false
+	}
+	for _, candidate := range []string{payload.Error, payload.Code} {
+		if opencode.IsCredentialErrorCode(candidate) {
+			return candidate, true
+		}
+	}
+	return "", false
 }

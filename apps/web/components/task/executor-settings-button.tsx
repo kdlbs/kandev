@@ -31,12 +31,14 @@ type ExecutorSettingsButtonProps = {
   taskId?: string | null;
   sessionId?: string | null;
   disabled?: boolean;
+  remoteExecutorType?: string | null;
 };
 
 export function ExecutorSettingsButton({
   taskId,
   sessionId,
   disabled,
+  remoteExecutorType,
 }: ExecutorSettingsButtonProps) {
   const usesTouchDrawer = useTouchDrawer();
   const [open, setOpen] = useState(false);
@@ -79,7 +81,7 @@ export function ExecutorSettingsButton({
 
   if (!taskId) return null;
 
-  const executorType = env?.executor_type ?? null;
+  const executorType = env?.executor_type || remoteExecutorType || null;
   const ariaLabel = computeAriaLabel(isPreparing, status);
   const content = (
     <>

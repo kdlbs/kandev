@@ -201,7 +201,13 @@ export function MobileRemoteExecutorIndicator({
   remoteStatusError?: string | null;
 }) {
   if (hasTaskCloudDisclosure(remoteExecutorType)) {
-    return <ExecutorSettingsButton taskId={taskId} sessionId={sessionId} />;
+    return (
+      <ExecutorSettingsButton
+        taskId={taskId}
+        sessionId={sessionId}
+        remoteExecutorType={remoteExecutorType}
+      />
+    );
   }
   return (
     <RemoteCloudTooltip

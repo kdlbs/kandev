@@ -88,26 +88,28 @@ const (
 	AgentErrorCauseCodePluginPreparationFailed   = "plugin_preparation_failed"
 	AgentErrorCauseCodeProcessExited             = "process_exited"
 
-	AgentErrorCauseReasonRequestedNotAdvertised          = "requested_not_advertised"
-	AgentErrorCauseReasonCatalogEmpty                    = "catalog_empty"
-	AgentErrorCauseReasonSelectionUnsupported            = "selection_unsupported"
-	AgentErrorCauseReasonApplicationFailed               = "application_failed"
-	AgentErrorCauseReasonSelectionMissing                = "selection_missing"
-	AgentErrorCauseReasonClientUnavailable               = "client_unavailable"
-	AgentErrorCauseReasonConfirmationMissing             = "confirmation_missing"
-	AgentErrorCauseReasonEffectiveMismatch               = "effective_mismatch"
-	AgentErrorCauseReasonMiseConfigUntrusted             = "mise_config_untrusted"
-	AgentErrorCauseReasonUnclassified                    = "unclassified"
-	AgentErrorCauseReasonAgentctlStartRejected           = "agentctl_start_rejected"
-	AgentErrorCauseReasonAgentctlUnreachable             = "agentctl_unreachable"
-	AgentErrorCauseReasonPassthroughCLIUnavailable       = "passthrough_cli_unavailable"
-	AgentErrorCauseReasonRemoteInitialPromptUncertain    = "remote_initial_prompt_uncertain"
-	AgentErrorCauseReasonSpriteControllerSizeMismatch    = "sprite_controller_size_mismatch"
-	AgentErrorCauseReasonSpriteControllerDigestMismatch  = "sprite_controller_digest_mismatch"
-	AgentErrorCauseReasonSpriteControllerProbeFailed     = "sprite_controller_probe_failed"
-	AgentErrorCauseReasonSpriteControllerCleanupFailed   = "sprite_controller_cleanup_failed"
-	AgentErrorCauseReasonSpriteControllerTransportFailed = "sprite_controller_transport_failed"
-	AgentErrorCauseReasonSpriteControllerUnknown         = "sprite_controller_unknown"
+	AgentErrorCauseReasonRequestedNotAdvertised             = "requested_not_advertised"
+	AgentErrorCauseReasonCatalogEmpty                       = "catalog_empty"
+	AgentErrorCauseReasonSelectionUnsupported               = "selection_unsupported"
+	AgentErrorCauseReasonApplicationFailed                  = "application_failed"
+	AgentErrorCauseReasonSelectionMissing                   = "selection_missing"
+	AgentErrorCauseReasonClientUnavailable                  = "client_unavailable"
+	AgentErrorCauseReasonConfirmationMissing                = "confirmation_missing"
+	AgentErrorCauseReasonEffectiveMismatch                  = "effective_mismatch"
+	AgentErrorCauseReasonMiseConfigUntrusted                = "mise_config_untrusted"
+	AgentErrorCauseReasonUnclassified                       = "unclassified"
+	AgentErrorCauseReasonAgentctlStartRejected              = "agentctl_start_rejected"
+	AgentErrorCauseReasonAgentctlUnreachable                = "agentctl_unreachable"
+	AgentErrorCauseReasonPassthroughCLIUnavailable          = "passthrough_cli_unavailable"
+	AgentErrorCauseReasonRemoteInitialPromptUncertain       = "remote_initial_prompt_uncertain"
+	AgentErrorCauseReasonSpriteControllerSizeMismatch       = "sprite_controller_size_mismatch"
+	AgentErrorCauseReasonSpriteControllerDigestMismatch     = "sprite_controller_digest_mismatch"
+	AgentErrorCauseReasonSpriteControllerProbeFailed        = "sprite_controller_probe_failed"
+	AgentErrorCauseReasonSpriteControllerCleanupFailed      = "sprite_controller_cleanup_failed"
+	AgentErrorCauseReasonSpriteControllerTransportFailed    = "sprite_controller_transport_failed"
+	AgentErrorCauseReasonSpriteControllerUnknown            = "sprite_controller_unknown"
+	AgentErrorCauseReasonOpenCodeCredentialInspectionFailed = "opencode_credential_inspection_failed"
+	AgentErrorCauseReasonOpenCodeCredentialStoreUnresolved  = "opencode_credential_store_unresolved"
 )
 
 const AgentErrorCausePluginPreparationDetail = "The selected Copilot plugins could not be prepared."
@@ -427,6 +429,8 @@ func isKnownAgentErrorCauseReason(code, reason string) bool {
 			reason == AgentErrorCauseReasonSpriteControllerCleanupFailed ||
 			reason == AgentErrorCauseReasonSpriteControllerTransportFailed ||
 			reason == AgentErrorCauseReasonSpriteControllerUnknown ||
+			reason == AgentErrorCauseReasonOpenCodeCredentialInspectionFailed ||
+			reason == AgentErrorCauseReasonOpenCodeCredentialStoreUnresolved ||
 			reason == AgentErrorCauseReasonUnclassified
 	default:
 		return false

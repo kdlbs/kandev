@@ -83,18 +83,14 @@ function renderCase(kind?: string) {
   );
 }
 describe("composer recovery ownership", () => {
-  it("renders one active owner and history without duplicate controls", () => {
+  it("renders only the active owner card without a duplicate transcript history row", () => {
     renderCase();
     expect(screen.getAllByTestId(RESUME_BUTTON)).toHaveLength(1);
-    expect(
-      screen
-        .getByTestId("session-recovery-history")
-        .querySelector(`[data-testid="${RESUME_BUTTON}"]`),
-    ).toBeNull();
+    expect(screen.queryByTestId("session-recovery-history")).toBeNull();
+    expect(screen.getAllByTestId(RECOVERY_CARD)).toHaveLength(1);
     expect(screen.getByTestId(FRESH_BUTTON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
-    expect(screen.getByTestId("session-recovery-history").textContent).toContain(CONNECTION_LOST);
-    expect(screen.getByTestId("session-recovery-history-details")).toBeTruthy();
+    expect(screen.getByTestId(RECOVERY_CARD).textContent).toContain(CONNECTION_LOST);
     fireEvent.click(screen.getByTestId(RESUME_BUTTON));
     expect(resume).toHaveBeenCalledWith("resume");
     expect(document.body.textContent).not.toContain("hidden-fixture-value");

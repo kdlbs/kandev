@@ -79,6 +79,57 @@ function ownerView(current: TaskSession) {
   );
 }
 
+describe("fresh pre-attachment bootstrap recovery card", () => {
+  it("shows setup failure copy and retry setup without a same-workspace hint", () => {
+    render(
+      <StateProvider
+        initialState={
+          {
+            taskSessions: { items: { session } },
+            agentProfiles: { items: [{ id: "profile" }] },
+          } as unknown as Partial<AppState>
+        }
+      >
+        <SessionRecoveryCard
+          model={{
+            sessionId: "session",
+            stamp: "setup-failure",
+            kind: "generic",
+            error: { message: "Environment setup failed.", phase: "bootstrap" },
+            metadata: {
+              workspace_restorable: false,
+              has_resume_token: false,
+              actions: [
+                {
+                  type: "ws_request",
+                  label: "Start fresh session",
+                  tooltip:
+                    "Starting fresh uses the same workspace without previous conversation context.",
+                  test_id: FRESH_BUTTON,
+                  params: {
+                    method: "session.recover",
+                    payload: { task_id: "task", session_id: "session", action: "fresh_start" },
+                  },
+                },
+              ],
+            },
+          }}
+          actions={{ ...actions, resumeAvailable: false } as SessionRecoveryActions}
+          onNewSession={vi.fn()}
+        />
+      </StateProvider>,
+    );
+
+    expect(screen.getByTestId(RECOVERY_CARD).textContent).toContain(
+      "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+    );
+    expect(screen.queryByText(/Starting fresh uses the same workspace/)).toBeNull();
+    expect(screen.getByTestId(FRESH_BUTTON).textContent).toContain("Retry setup");
+    expect(screen.queryByTestId(RESTORE_WORKSPACE_BUTTON)).toBeNull();
+    expect(screen.queryByTestId("session-recovery-prerequisite")).toBeNull();
+  });
+});
+
 describe("composer workspace recovery projection", () => {
   it("restores an active relocation from the durable projection after reload", () => {
     render(

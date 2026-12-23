@@ -291,7 +291,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		outputMu.Lock()
 		outputBuf.Write(chunk)
 		if onOutput != nil {
-			onOutput(lastLines(outputBuf.String(), spriteOutputMaxLines))
+			onOutput(lastLines(stripPrepareANSI(outputBuf.String()), spriteOutputMaxLines))
 		}
 		outputMu.Unlock()
 	}
@@ -301,7 +301,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		writer := spriteOutputWriter(emitOutput)
 		v2cmd.Stdout, v2cmd.Stderr = writer, writer
 		if err := v2cmd.RunStreaming(stepCtx); err != nil {
-			return fmt.Errorf("prepare script failed: %w\n%s", safeSpriteCommandError(err), lastLines(outputBuf.String(), spriteOutputMaxLines))
+			return prepareScriptFailureError(err)
 		}
 		return nil
 	}
@@ -348,7 +348,7 @@ func (r *SpritesExecutor) runPrepareScript(
 	wg.Wait() // ensure all output is collected
 
 	if waitErr != nil {
-		return fmt.Errorf("prepare script failed: %w\n%s", waitErr, lastLines(outputBuf.String(), spriteOutputMaxLines))
+		return prepareScriptFailureError(waitErr)
 	}
 	return nil
 }

@@ -11,6 +11,11 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
+import {
+  FRESH_REMOTE_FAILURE_ERROR,
+  FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
+  seedFreshRemoteFailureTask,
+} from "../../helpers/remote-failure-fixture";
 import { SessionPage } from "../../pages/session-page";
 
 test.use({ trace: "retain-on-failure" });
@@ -356,13 +361,17 @@ test.describe("mobile task launch failure recovery", () => {
     await session.waitForLoad();
     const failureText = "Agent startup failed: The agent could not start.";
     const failureRows = testPage.getByTestId("session-recovery-history");
-    await expect(failureRows).toHaveCount(1, { timeout: 30_000 });
-    const failureRow = failureRows.first();
-    await expect(failureRow).toContainText("Required contribution access was denied.");
-    await failureRow.getByText("Technical details", { exact: true }).tap();
-    await expect(failureRow.locator("details")).toContainText("Attempt: resume-1");
-    await expect(failureRow.locator("details")).toContainText(failureText);
-    await failureRow.getByText("Technical details", { exact: true }).tap();
+    await expect(failureRows).toHaveCount(0, { timeout: 30_000 });
+    const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+    await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+    await expect(recoveryCard).toContainText("Required contribution access was denied.");
+    const details = recoveryCard.getByText("Technical details", { exact: true });
+    await details.tap();
+    const detailsPanel = recoveryCard.locator("details");
+    await expect(detailsPanel).toHaveAttribute("open", "");
+    await expect(detailsPanel).toContainText("Attempt: resume-1");
+    await expect(detailsPanel).toContainText("Phase: bootstrap");
+    await details.tap();
     await expect(testPage.getByTestId("task-shared-error")).toHaveCount(0);
     const transcript = session.activeChat().locator(".chat-message-list").first();
     await expect
@@ -371,7 +380,6 @@ test.describe("mobile task launch failure recovery", () => {
     const initialScroll = await readTranscriptScrollState(transcript);
     expect(initialScroll.scrollHeight).toBeGreaterThan(initialScroll.clientHeight);
     expect(initialScroll.scrollTop).toBeGreaterThan(0);
-    await expect(session.activeChat().getByTestId("session-recovery-card")).toBeVisible();
 
     for (const testId of ["recovery-resume-button", "recovery-fresh-button"]) {
       const button = testPage.getByTestId(testId);
@@ -386,10 +394,7 @@ test.describe("mobile task launch failure recovery", () => {
       caption: "Mobile chat shows the failure summary alongside the recovery actions.",
       fullPage: true,
     });
-    const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
-    const details = recoveryCard.getByText("Technical details", { exact: true });
     await details.tap();
-    const detailsPanel = recoveryCard.locator("details");
     await expect(detailsPanel).toHaveAttribute("open", "");
     await expect(detailsPanel).toContainText("Attempt: resume-1");
     await expect(detailsPanel).toContainText("Phase: bootstrap");
@@ -448,7 +453,7 @@ test.describe("mobile task launch failure recovery", () => {
       content: "Recovered agent output",
       createdAt: new Date(Date.now() + 3_000).toISOString(),
     });
-    await expect(failureRow.getByTestId("recovery-resume-button")).toHaveCount(0);
+    await expect(failureRows).toHaveCount(0);
     await expect
       .poll(async () => (await readTranscriptScrollState(transcript)).scrollTop)
       .toBeGreaterThanOrEqual(Math.max(0, middleScrollTop - 2));
@@ -523,29 +528,19 @@ test.describe("mobile task launch failure recovery", () => {
         ],
       },
     });
-    await expect(failureRows).toHaveCount(2);
-    const currentFailureRow = failureRows.last();
-    await expect(currentFailureRow).toContainText("The startup operation could not be completed.");
-    await expect(currentFailureRow.getByTestId("recovery-resume-button")).toHaveCount(0);
-    await expect(
-      testPage.getByTestId("session-recovery-card").getByTestId("recovery-resume-button"),
-    ).toBeVisible();
+    await expect(failureRows).toHaveCount(1);
+    const failureRow = failureRows.first();
     await expect(failureRow.getByTestId("recovery-resume-button")).toHaveCount(0);
+    await expect(recoveryCard.getByTestId("recovery-resume-button")).toBeVisible();
 
     await testPage.reload();
     await session.waitForLoad();
     const reloadedFailureRows = testPage.getByTestId("session-recovery-history");
-    await expect(reloadedFailureRows).toHaveCount(2);
+    await expect(reloadedFailureRows).toHaveCount(1);
     await expect(
       reloadedFailureRows.first().getByTestId("session-recovery-resolved"),
     ).toBeVisible();
-    await expect(reloadedFailureRows.last()).toContainText(
-      "The startup operation could not be completed.",
-    );
-    await reloadedFailureRows.first().getByText("Technical details", { exact: true }).tap();
-    await expect(reloadedFailureRows.first().locator("details")).toContainText("Attempt: resume-1");
     await expect(reloadedFailureRows.first().getByTestId("recovery-resume-button")).toHaveCount(0);
-    await expect(reloadedFailureRows.last().getByTestId("recovery-resume-button")).toHaveCount(0);
     await expect(
       testPage.getByTestId("session-recovery-card").getByTestId("recovery-resume-button"),
     ).toBeVisible();
@@ -559,5 +554,65 @@ test.describe("mobile task launch failure recovery", () => {
       caption: "Mobile transcript keeps recovered session failure history and current actions.",
       fullPage: true,
     });
+  });
+
+  test("shows one clean phone recovery card for a fresh remote setup failure", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: `Mobile fresh remote failure ${Date.now()}`,
+    });
+    try {
+      await testPage.goto(`/t/${fixture.taskId}?sessionId=${fixture.sessionId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+
+      const panel = session.activeChat().getByTestId("prepare-progress-panel");
+      await expect(panel).toBeVisible({ timeout: 30_000 });
+      await panel.getByRole("button", { name: /show preparation details/i }).tap();
+      const panelText = (await panel.textContent()) ?? "";
+      expect(panelText).not.toContain("\u001b");
+      expect(panelText).toContain("Installing backend dependencies...");
+      expect(panelText).toContain(FRESH_REMOTE_FAILURE_ERROR);
+      await expect(
+        panel.locator("pre").filter({ hasText: FRESH_REMOTE_FAILURE_ERROR }),
+      ).toHaveCount(1);
+
+      const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+      await expect(recoveryCard).toContainText(
+        "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+      );
+      await expect(recoveryCard).not.toContainText("restore the workspace in read-only mode");
+      await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
+      await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+      await expect(testPage.getByTestId("remote-continuity-warning")).toHaveCount(0);
+
+      const freshButton = recoveryCard.getByTestId("recovery-fresh-button");
+      await expect(freshButton).toContainText("Retry setup");
+      const details = recoveryCard.getByText("Technical details", { exact: true });
+      const cloudButton = testPage.getByTestId("executor-settings-button");
+      await expect(cloudButton).toBeVisible();
+      for (const target of [freshButton, details, cloudButton]) {
+        const box = await target.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expect(testPage.getByText(FRESH_REMOTE_FAILURE_PREPARE_OUTPUT)).toBeVisible();
+      await assertNoDocumentHorizontalOverflow(testPage, "mobile fresh remote setup failure");
+      await testPage.screenshot({
+        path: testInfo.outputPath("fresh-remote-setup-failure-mobile.png"),
+        fullPage: true,
+      });
+    } finally {
+      await fixture.cleanup();
+    }
   });
 });

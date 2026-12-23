@@ -51,6 +51,36 @@ type ExecutionLookup interface {
 	GetOrEnsureExecution(ctx context.Context, sessionID string) (*lifecycle.AgentExecution, error)
 }
 
+type readOnlyWorkspaceExecutionResolver interface {
+	ResolveReadOnlyWorkspaceExecution(
+		ctx context.Context,
+		sessionID string,
+	) (*lifecycle.AgentExecution, bool, error)
+}
+
+func resolveReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	lookup ExecutionLookup,
+	sessionID string,
+) (*lifecycle.AgentExecution, error) {
+	if lookup == nil {
+		return nil, fmt.Errorf("no agent running for session %s", sessionID)
+	}
+	if resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver); ok {
+		execution, handled, err := resolver.ResolveReadOnlyWorkspaceExecution(ctx, sessionID)
+		if handled {
+			if err != nil {
+				return nil, err
+			}
+			if execution == nil {
+				return nil, lifecycle.ErrSessionWorkspaceNotReady
+			}
+			return execution, nil
+		}
+	}
+	return lookup.GetOrEnsureExecution(ctx, sessionID)
+}
+
 // SessionReader is a minimal interface for reading session metadata.
 // This is needed because git operations need to know the session's base commit SHA
 // to filter commits to only those made during the session.
@@ -790,9 +820,16 @@ func (h *GitHandlers) wsCommitDiff(ctx context.Context, msg *ws.Message) (*ws.Me
 		return nil, fmt.Errorf("commit_sha is required")
 	}
 
-	client, releaseClient, err := h.getAgentCtlClient(ctx, req.SessionID)
+	client, releaseClient, err := h.getReadOnlyAgentCtlClient(ctx, req.SessionID)
 	defer releaseClient()
 	if err != nil {
+		if errors.Is(err, lifecycle.ErrSessionTerminal) {
+			return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+				"success": false,
+				"ready":   false,
+				"reason":  sessionTerminalReason,
+			})
+		}
 		if isSessionNotReadyError(err) {
 			return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 				"success":        false,
@@ -827,6 +864,21 @@ func isSessionNotReadyError(err error) bool {
 func (h *GitHandlers) getAgentCtlClient(ctx context.Context, sessionID string) (*client.Client, func(), error) {
 	noRelease := func() {}
 	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, sessionID)
+	if err != nil {
+		return nil, noRelease, fmt.Errorf("no agent running for session %s: %w", sessionID, err)
+	}
+
+	c, releaseClient := execution.AcquireAgentCtlClient()
+	if c == nil {
+		return nil, releaseClient, fmt.Errorf("agent client not available for session %s", sessionID)
+	}
+
+	return c, releaseClient, nil
+}
+
+func (h *GitHandlers) getReadOnlyAgentCtlClient(ctx context.Context, sessionID string) (*client.Client, func(), error) {
+	noRelease := func() {}
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, sessionID)
 	if err != nil {
 		return nil, noRelease, fmt.Errorf("no agent running for session %s: %w", sessionID, err)
 	}
@@ -898,7 +950,7 @@ const sessionTerminalReason = "session_terminal"
 // the same `{commits:[], ready:false}` envelope as before, just packaged
 // as a value so all waiters can share it.
 func (h *GitHandlers) computeGitCommits(ctx context.Context, req *GitCommitsRequest) (interface{}, error) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Terminal sessions will never recover an execution — return a
 		// distinct reason so clients stop retrying instead of polling forever.
@@ -985,7 +1037,7 @@ func (h *GitHandlers) wsCumulativeDiff(ctx context.Context, msg *ws.Message) (*w
 // Returns a JSON-ready payload — not-ready / no-base-commit cases keep
 // the same response envelope shape as before.
 func (h *GitHandlers) computeCumulativeDiff(ctx context.Context, req *CumulativeDiffRequest) (interface{}, error) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycleMgr, req.SessionID)
 	if err != nil {
 		// Distinct terminal reason: clients must not treat this as an
 		// authoritative empty diff (that would clear a previously cached

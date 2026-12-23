@@ -43,11 +43,11 @@ describe("recovery choices without a restorable workspace", () => {
       }),
     ).result.current;
 
-  it("hides workspace restore and explains why when the workspace is unavailable", () => {
+  it("hides workspace restore and its prerequisite on a fresh setup failure", () => {
     const { result } = renderHook(() => useRecoveryPresentation(model(false), actions, null));
 
     expect(choices(false).map((choice) => choice.kind)).not.toContain("restore");
-    expect(result.current.copy.prerequisite).toBe("Workspace restore is unavailable right now.");
+    expect(result.current.copy.prerequisite).toBeNull();
   });
 
   it("keeps the existing restore choice when availability is unknown", () => {
@@ -88,6 +88,107 @@ describe("recovery choices without a restorable workspace", () => {
     );
 
     expect(result.current.failure).toBe("Failed to start fresh session");
+  });
+});
+
+describe("fresh setup recovery copy without a restorable workspace", () => {
+  const actions = {
+    busyAction: null,
+    recoveryError: null,
+    resumeAvailable: false,
+    handleRecover: vi.fn(),
+    handleRestore: vi.fn(),
+  } as unknown as SessionRecoveryActions;
+
+  it("omits restore advice from the summary when workspace restoration is unavailable", () => {
+    const { result } = renderHook(() =>
+      useRecoveryPresentation(
+        {
+          sessionId: "session",
+          kind: "generic",
+          error: {
+            message: "The agent stopped unexpectedly.",
+            phase: "bootstrap",
+            executionId: "execution-1",
+          },
+          metadata: { workspace_restorable: false },
+        },
+        actions,
+        null,
+      ),
+    );
+
+    expect(result.current.copy.summary).toBe("Resume the session to try again.");
+    expect(result.current.copy.summary).not.toContain("restore the workspace");
+    expect(result.current.copy.prerequisite).toBe("Workspace restore is unavailable right now.");
+  });
+
+  it("explains fresh setup failure and labels retry setup when no workspace exists", () => {
+    const freshModel = {
+      sessionId: "session",
+      kind: "generic",
+      error: {
+        message: "Environment setup failed.",
+        phase: "bootstrap",
+        code: "generic_launch_failure",
+      },
+      metadata: {
+        workspace_restorable: false,
+        has_resume_token: false,
+      },
+    };
+    const { result } = renderHook(() => useRecoveryPresentation(freshModel, actions, null));
+    const choicesResult = renderHook(() =>
+      useRecoveryChoices({
+        model: freshModel,
+        actions,
+        profileExists: true,
+        onNewSession: vi.fn(),
+        onRelocateRequested: vi.fn(),
+      }),
+    );
+
+    expect(result.current.copy.summary).toBe(
+      "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+    );
+    expect(result.current.copy.summary).not.toContain("restore the workspace");
+    expect(result.current.copy.prerequisite).toBeNull();
+    expect(
+      choicesResult.result.current.find((choice) => choice.kind === "fresh_start")?.label,
+    ).toBe("Retry setup");
+  });
+
+  it("keeps fresh setup copy for an initial start failure with an assigned execution", () => {
+    const freshModel = {
+      sessionId: "session",
+      kind: "generic",
+      error: {
+        message: "Environment setup failed.",
+        phase: "bootstrap",
+        executionId: "execution-1",
+        causes: [{ operation: "start", code: "unknown" }],
+      },
+      metadata: {
+        workspace_restorable: false,
+        has_resume_token: false,
+      },
+    };
+    const { result } = renderHook(() => useRecoveryPresentation(freshModel, actions, null));
+    const choices = renderHook(() =>
+      useRecoveryChoices({
+        model: freshModel,
+        actions,
+        profileExists: true,
+        onNewSession: vi.fn(),
+        onRelocateRequested: vi.fn(),
+      }),
+    ).result.current;
+
+    expect(result.current.copy.summary).toBe(
+      "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+    );
+    expect(result.current.copy.prerequisite).toBeNull();
+    expect(choices.find((choice) => choice.kind === "fresh_start")?.label).toBe("Retry setup");
   });
 });
 
