@@ -237,6 +237,7 @@ func (s *Service) syncedStepWithBindings(workflowID string, sp models.StepPortab
 	}
 	step := s.stepFromPortableWithMatcherOptions(workflowID, sp, positions, nil, "", false, true)
 	bindings.applyStep(step, sp)
+	step.CompletionConditionsSet = true
 	return step
 }
 
@@ -275,7 +276,9 @@ func (s *Service) stepFromPortableForSync(workflowID string, sp models.StepPorta
 	if s.matchProfile != nil {
 		matchProfile = s.reviewProfileMatcherForSync(existing)
 	}
-	return s.stepFromPortableWithMatcher(workflowID, sp, posToID, matchProfile, existingProfileID)
+	step := s.stepFromPortableWithMatcher(workflowID, sp, posToID, matchProfile, existingProfileID)
+	step.CompletionConditionsSet = true
+	return step
 }
 
 func (s *Service) reviewProfileMatcherForSync(existing *models.WorkflowStep) models.AgentProfileMatcher {

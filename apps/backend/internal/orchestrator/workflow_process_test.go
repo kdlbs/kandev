@@ -251,6 +251,8 @@ func TestWorkflowProcess(t *testing.T) {
 		}
 	})
 
+	t.Run("process-1/expired_wait_reports_deadline_not_process_exit", testWorkflowProcessTimeoutWakeMessage)
+
 	t.Run("process-1/scheduled_recovery_preserves_event_slot_until_exit", testWorkflowProcessShortDeadline)
 
 	t.Run("process-1/in_flight_scheduled_read_observes_terminal_exit_once", testWorkflowProcessInFlightCollision)

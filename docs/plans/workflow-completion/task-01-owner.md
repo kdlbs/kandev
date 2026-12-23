@@ -73,6 +73,7 @@ Provider predicates and automatic publication.
     "apps/backend/internal/agentctl/server/api/agent_test.go",
     "apps/backend/internal/agentctl/server/api/builtin_mcp.go",
     "apps/backend/internal/agentctl/server/api/builtin_mcp_session_test.go",
+    "apps/backend/internal/agentctl/server/api/provider_replacement_test.go",
     "apps/backend/internal/agentctl/server/config/builtin_mcp.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/types/streams/workflow_invocation.go",
@@ -915,6 +916,46 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order01-owner.log": "0014b23c422aba1073104e1627c1b924dac5bde8b365c35f5ec629bfb0961e4e"
+    }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 18,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "66cd7569c5a5a8f8c90451b0b2fa75282b5f387dc3f60393a3328fc83d708c1d",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt/handler selectors passed with the merged base, current wait schema/model, pending-terminal-refresh capacity and stable hint identity inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "6f3c9fa90128d9b571cdba349ca16c4e5c48d3333c95383fbd3f24db98f15ba6"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 18,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "66cd7569c5a5a8f8c90451b0b2fa75282b5f387dc3f60393a3328fc83d708c1d",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Both routed owner scenarios and peer handling passed with the merged base and current shared wait schema/model/repository inputs including durable hint burst coalescing, pending terminal refresh and deadline-message corrections; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "6f3c9fa90128d9b571cdba349ca16c4e5c48d3333c95383fbd3f24db98f15ba6"
     }
   }
 ]

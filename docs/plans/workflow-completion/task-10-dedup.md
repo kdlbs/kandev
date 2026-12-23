@@ -340,6 +340,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order10-dedup.log": "3ce30c4cf2fa630e4bec6b4830b26816658807dc153ecfc2ac49ff2ea6537ace"
     }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 11,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "0edf28d368877b21bcfea1bf333ce0e623dc13fb534827b80ee30a519484f897",
+    "command": "Orchestrator and steptelemetry TestWorkflowDedup race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowDedup passed under race including provider/peer duplicate dispatch, revision-surviving findings, PostgreSQL two-connection replay and bounded telemetry labels with the merged base, current shared process/wait handler and hint coalescing inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order10-dedup.log": "21ec9e911f34f74644c27fd444df94908c27bdf0887a1049748a084eb3ceb44d"
+    }
   }
 ]
 ```

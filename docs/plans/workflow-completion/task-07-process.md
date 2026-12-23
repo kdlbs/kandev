@@ -378,6 +378,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order07-process.log": "e8ca3fd097f169003d5e28638db448ea6f04af2c45768b7bd93cdc1dec60e253"
     }
+  },
+  {
+    "id": "process-1",
+    "attempt": 11,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "cc000bb651fb4f58b4e3ac41aacdbb24507d870572b14a34f5ca5f2045bbca9f",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration/retry settlement and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API, task handlers and MCP handlers including pending terminal refresh after actual startup/registration+probe/replay, stable legacy hint identities, bounded observer calls and actual exit delivery once. Expired process waits now report that the process may still be running and never claim a finished exit or log result. Public managed-process flows and Go lint passed with 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "408454bd41c6d0ea69b22a650a4892705e07770b4da6fb4fa4eef2f03175dff1"
+    }
   }
 ]
 ```

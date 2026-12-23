@@ -640,6 +640,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order04-commit.log": "3b90bee40b1b985d5c20a767b5b064d50a19f3a3d6efc5233015fc1f87c7642b"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 13,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "c600a7ebcbdf72fe36fa8f6f52975df83001ab466ce5787c49d0889f356728a6",
+    "command": "Four-package TestWorkflowCommit/PostgresWorkflowCommit/automatic and completion recovery race selector from Verification",
+    "observed": "TestWorkflowCommit, PostgreSQL proof-admission/replay races and completion recovery selectors passed with the merged base and current shared wait schema/model, pending-terminal-refresh and hint-observation inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "cb2f28710d5c2e74f6b9016fff133df5e87249e00da36e0c1fdc5abb3033381c"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 13,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "c600a7ebcbdf72fe36fa8f6f52975df83001ab466ce5787c49d0889f356728a6",
+    "command": "TestWorkflowCommit recovery/retry, automatic completion recovery and lease-expiry selectors from Verification",
+    "observed": "Commit retry/recovery, forbidden recovery visibility and completion recovery lease/late-result selectors passed under race with current migration, merged executor/service wiring and hint-coalescing inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "cb2f28710d5c2e74f6b9016fff133df5e87249e00da36e0c1fdc5abb3033381c"
+    }
   }
 ]
 ```

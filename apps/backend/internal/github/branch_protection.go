@@ -17,11 +17,19 @@ type BranchProtection struct {
 	FetchedAt                    time.Time
 }
 
-// RequiredStatusCheck identifies a context required by branch protection.
-// AppID is zero when GitHub did not constrain the producing integration.
+// RequiredStatusCheck identifies a context required by branch protection or
+// a ruleset. AppID is zero when the provider did not constrain the producing
+// integration.
 type RequiredStatusCheck struct {
 	Context string `json:"context"`
 	AppID   int64  `json:"app_id"`
+}
+
+func normalizeRequiredStatusCheck(check RequiredStatusCheck) RequiredStatusCheck {
+	if check.AppID < 0 {
+		check.AppID = 0
+	}
+	return check
 }
 
 type branchProtectionRequiredStatusChecks struct {
@@ -58,9 +66,11 @@ func mergeRequiredStatusChecks(contexts []string, checks []RequiredStatusCheck) 
 	if len(contexts)+len(checks) == 0 {
 		return nil
 	}
-	merged := append([]RequiredStatusCheck(nil), checks...)
-	known := make(map[string]struct{}, len(checks))
-	for _, check := range checks {
+	merged := make([]RequiredStatusCheck, 0, len(checks)+len(contexts))
+	known := make(map[string]struct{}, len(checks)+len(contexts))
+	for _, raw := range checks {
+		check := normalizeRequiredStatusCheck(raw)
+		merged = append(merged, check)
 		known[check.Context] = struct{}{}
 	}
 	for _, context := range contexts {

@@ -428,6 +428,24 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order06-wait.log": "6af7d217574b3895d4618191d3d937146959a2bd5fb3f0d588d6e0047ae9a98f"
     }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 12,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "521176209d615a9c373921a10eb464e3297b7713fa0d238a4aaf0a7b2618e6fe",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness, MCP retry settlement and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness, reviewer reply, MCP pending-retry settlement and public verification selectors passed under race. Pending terminal refresh spends the reserved final evaluation after actual startup, registration-plus-running probe, replay or no new hint and delivers the actual verified result once; hint prechecks remain durably coalesced; an expired verification wait now reports deadline expiry instead of claiming submitted evidence. Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log": "d8dde3bf56ba8c1d31582de0f82faab75052c6cace3b915e481ad6696b803824"
+    }
   }
 ]
 ```

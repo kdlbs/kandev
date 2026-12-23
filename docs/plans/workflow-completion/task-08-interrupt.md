@@ -335,6 +335,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order08-10.log": "3a8997b8431b26607f4ac147d4b186a417b2f488137d0075943246c4cb6bd76d"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 11,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "09735911ff123b9a8496ebc87070b0ee054d9f75561f36a9a5be9c0c1fc6bfc8",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race covering correction/untyped supersession, pending questions, cancellation and late callbacks with the merged base, current wait schema, pending-terminal-refresh scheduling, hint-observation coalescing and event handling inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log": "1b21be5fb32a2dcbb15fed869eaabd5dd24cccab9cbd88c5a9823bd534f3337d"
+    }
   }
 ]
 ```

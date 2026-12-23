@@ -480,6 +480,60 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
     },
     "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+  },
+  {
+    "id": "provider-1",
+    "attempt": 6,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
+    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
+    "observed": "Provider completion-rule selectors passed under race, including branch-protection and ruleset normalization of GitHub negative unrestricted app_id values and matching of ordinary check runs and proven status contexts against unrestricted required checks; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
+    }
+  },
+  {
+    "id": "provider-2",
+    "attempt": 7,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
+    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
+    "observed": "Provider completion-rule selectors passed under race with current merged inputs, including unrestricted classic/ruleset checks, stable-base and promotion evidence; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
+    }
+  },
+  {
+    "id": "provider-3",
+    "attempt": 5,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
+    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
+    "observed": "Provider read-budget, held-run classification, trigger evidence, pagination and readiness-epoch selectors passed under race with branch-protection/ruleset unrestricted check normalization; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
+    }
   }
 ]
 ```

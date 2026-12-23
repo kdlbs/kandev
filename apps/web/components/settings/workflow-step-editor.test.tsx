@@ -100,16 +100,22 @@ describe("WorkflowStepRulesEditor", () => {
     });
   });
 
-  it("starts custom conditions as an editable draft and reset clears only the policy", () => {
+  it("keeps custom conditions unchanged until a field is edited or reset", () => {
     const onUpdate = renderRules(makeStep({ auto_advance_requires_signal: true }));
 
     fireEvent.click(screen.getByTestId("workflow-step-completion-condition"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Custom conditions…" }));
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Custom conditions…" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "required checks pass" }));
     expect(onUpdate).toHaveBeenCalledWith({
       completion_conditions: {
         version: 1,
         state: "open",
-        required_ci: false,
+        required_ci: true,
         resolved_threads: false,
         human_approval: false,
       },

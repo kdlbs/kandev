@@ -404,7 +404,6 @@ export function CompletionConditionControl({
   };
 
   const openCustom = () => {
-    if (!policy) onUpdate({ completion_conditions: completionPolicyForPreset("open") });
     setEditingCustom(true);
   };
   const updateCustom = (completion_conditions: WorkflowCompletionConditions) =>

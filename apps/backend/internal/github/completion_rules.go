@@ -415,10 +415,10 @@ func addCompletionRequiredChecks(
 		return fmt.Errorf("completion ruleset %d has an empty required check rule", rulesetID)
 	}
 	for _, check := range raw.RequiredStatusChecks {
-		inventory.RequiredChecks = append(inventory.RequiredChecks, RequiredStatusCheck{
+		inventory.RequiredChecks = append(inventory.RequiredChecks, normalizeRequiredStatusCheck(RequiredStatusCheck{
 			Context: check.Context,
 			AppID:   check.IntegrationID,
-		})
+		}))
 	}
 	return nil
 }
@@ -446,6 +446,9 @@ func addCompletionRequiredWorkflows(
 
 func canonicalRequiredStatusChecks(checks []RequiredStatusCheck) []RequiredStatusCheck {
 	checks = append([]RequiredStatusCheck(nil), checks...)
+	for index := range checks {
+		checks[index] = normalizeRequiredStatusCheck(checks[index])
+	}
 	sort.Slice(checks, func(i, j int) bool {
 		if checks[i].Context != checks[j].Context {
 			return checks[i].Context < checks[j].Context

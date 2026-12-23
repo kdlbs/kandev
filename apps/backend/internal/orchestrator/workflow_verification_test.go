@@ -114,6 +114,8 @@ func workflowVerificationQueueEntries(t *testing.T, fixture *profileSwitchFixtur
 func TestWorkflowVerificationWait(t *testing.T) {
 	ctx := context.Background()
 
+	t.Run("verification-1/expired_wait_reports_deadline_not_verification_evidence", testWorkflowVerificationTimeoutWakeMessage)
+
 	t.Run("verification-1/scheduled_recovery_preserves_event_slot_until_verified", testWorkflowVerificationShortDeadline)
 
 	t.Run("verification-1/startup_preserves_event_slot_until_verified", testWorkflowVerificationStartupShortDeadline)

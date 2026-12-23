@@ -21,7 +21,7 @@ func TestPATClient_FetchWorkflowCompletionRuleInventory(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/repos/acme/widget/branches/main/protection":
-			_, _ = w.Write([]byte(`{"required_status_checks":{"contexts":["legacy-ci"],"checks":[{"context":"build","app_id":15368}]}}`))
+			_, _ = w.Write([]byte(`{"required_status_checks":{"contexts":["legacy-ci"],"checks":[{"context":"build","app_id":15368},{"context":"any-source","app_id":-1}]}}`))
 		case "/repos/acme/widget/rulesets":
 			if r.URL.Query().Get("includes_parents") != "true" || r.URL.Query().Get("targets") != "branch" || r.URL.Query().Get("per_page") != "100" {
 				t.Fatalf("ruleset query = %q, want inherited branch rulesets at page size 100", r.URL.RawQuery)
@@ -32,7 +32,7 @@ func TestPATClient_FetchWorkflowCompletionRuleInventory(t *testing.T) {
 				"id":7,"target":"branch","source_type":"Organization","enforcement":"active",
 				"conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},
 				"rules":[
-					{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ruleset-ci","integration_id":41}]}},
+					{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ruleset-ci","integration_id":41},{"context":"ruleset-any","integration_id":-1}]}},
 					{"type":"workflows","parameters":{"workflows":[{"repository_id":123,"path":".github/workflows/required.yml","ref":"main","sha":"def456"}]}}
 				]}`))
 		default:
@@ -47,8 +47,10 @@ func TestPATClient_FetchWorkflowCompletionRuleInventory(t *testing.T) {
 		t.Fatalf("FetchWorkflowCompletionRuleInventory: %v", err)
 	}
 	wantChecks := []RequiredStatusCheck{
+		{Context: "any-source"},
 		{Context: "build", AppID: 15368},
 		{Context: "legacy-ci"},
+		{Context: "ruleset-any"},
 		{Context: "ruleset-ci", AppID: 41},
 	}
 	if !reflect.DeepEqual(inventory.RequiredChecks, wantChecks) {
@@ -62,6 +64,46 @@ func TestPATClient_FetchWorkflowCompletionRuleInventory(t *testing.T) {
 	}
 	if len(requests) != 3 {
 		t.Fatalf("provider requests = %d, want protection, ruleset inventory, and one active ruleset detail", len(requests))
+	}
+}
+
+func TestUnrestrictedRequiredStatusCheckMatchesBothSources(t *testing.T) {
+	protection := branchProtectionFromResponse(rawBranchProtectionResponse{
+		RequiredStatusChecks: &branchProtectionRequiredStatusChecks{
+			Contexts: []string{"legacy-status"},
+			Checks:   []RequiredStatusCheck{{Context: "unrestricted-check", AppID: -1}},
+		},
+	})
+	checks := map[string]RequiredStatusCheck{}
+	for _, check := range protection.RequiredStatusChecks {
+		checks[check.Context] = check
+	}
+	if checks["unrestricted-check"].AppID != 0 {
+		t.Fatalf("negative branch-protection app_id = %d, want unrestricted zero", checks["unrestricted-check"].AppID)
+	}
+	if checks["legacy-status"].AppID != 0 {
+		t.Fatalf("legacy status context app_id = %d, want unrestricted zero", checks["legacy-status"].AppID)
+	}
+
+	startedAt := time.Date(2026, 12, 23, 9, 59, 0, 0, time.UTC)
+	completedAt := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	checkRun := CheckRun{
+		ID: 1, AppID: 42, CheckSuiteID: 2, WorkflowRunID: 3, Name: "unrestricted-check",
+		Source: checkSourceCheckRun, Status: checkStatusCompleted, Conclusion: checkConclusionSuccess,
+	}
+	statusContext := CheckRun{
+		ID: 4, Name: "legacy-status", Source: checkSourceStatusContext, CommitRef: "head-sha",
+		Status: checkStatusCompleted, StartedAt: &startedAt, CompletedAt: &completedAt,
+	}
+	pr := &PR{HeadSHA: "head-sha"}
+	if !workflowCompletionCheckMatchesRequired(checkRun, checks["unrestricted-check"]) {
+		t.Fatal("ordinary check run did not satisfy an unrestricted required check")
+	}
+	if !workflowCompletionCheckMatchesRequired(statusContext, checks["legacy-status"]) {
+		t.Fatal("status context did not satisfy an unrestricted required check")
+	}
+	if !currentCommitStatusIsProven(pr, statusContext, checks["legacy-status"]) {
+		t.Fatal("proven status context did not satisfy an unrestricted required check")
 	}
 }
 

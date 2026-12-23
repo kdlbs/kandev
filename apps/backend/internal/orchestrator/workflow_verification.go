@@ -330,7 +330,7 @@ func verificationWorkflowWaitWakeMessage(wait *models.WorkflowWait) string {
 	}
 	const suffix = " This event does not complete the workflow step."
 	switch strings.TrimPrefix(wait.ResultRef, "verification:") {
-	case "unsupported":
+	case workflowResultUnsupported:
 		return label + " cannot be observed because trusted verification observation is unavailable on this runtime. Verify the criterion manually." + suffix
 	case "observation_budget_exhausted":
 		return label + " could not be observed within its bounded read budget. Check the verification evidence manually." + suffix

@@ -12,6 +12,32 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+func testWorkflowProcessTimeoutWakeMessage(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(runningProcessObservation())
+	fixture, wait, service := seedWorkflowProcessWait(t, observer)
+	now := time.Now().UTC()
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ?, next_attempt_at = ? WHERE wait_id = ?`,
+		now.Add(-time.Second), now.Add(-time.Second), wait.WaitID)
+	require.NoError(t, err)
+
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "timeout", stored.ResultRef)
+	entries := processWaitQueueEntries(t, fixture, wait)
+	require.Len(t, entries, 1)
+	require.NotContains(t, entries[0], "finished with result")
+	require.NotContains(t, entries[0], "log reference")
+	require.Contains(t, entries[0], "did not finish before its deadline")
+	require.Contains(t, entries[0], "may still be running")
+	require.Contains(t, entries[0], "does not complete the workflow step")
+}
+
 func testWorkflowProcessShortDeadline(t *testing.T) {
 	ctx := context.Background()
 	observer := &fakeWorkflowProcessObserver{}
@@ -96,6 +122,28 @@ func testWorkflowProcessInFlightCollision(t *testing.T) {
 	entries := processWaitQueueEntries(t, fixture, wait)
 	require.Len(t, entries, 1)
 	require.Contains(t, entries[0], "finished with result: exited (exit code 0)")
+}
+
+func testWorkflowVerificationTimeoutWakeMessage(t *testing.T) {
+	ctx := context.Background()
+	state := seedWorkflowVerificationWait(t)
+	now := time.Now().UTC()
+	_, err := state.fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ?, next_attempt_at = ? WHERE wait_id = ?`,
+		now.Add(-time.Second), now.Add(-time.Second), state.wait.WaitID)
+	require.NoError(t, err)
+
+	state.service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, state.service))
+
+	stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "timeout", stored.ResultRef)
+	entries := workflowVerificationQueueEntries(t, state.fixture, state.session.ID)
+	require.Len(t, entries, 1)
+	require.NotContains(t, entries[0], "submitted verification evidence")
+	require.Contains(t, entries[0], "deadline")
+	require.Contains(t, entries[0], "does not complete the workflow step")
 }
 
 func testWorkflowVerificationShortDeadline(t *testing.T) {

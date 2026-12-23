@@ -47,6 +47,7 @@ Policy enforcement and editor rendering.
     "apps/backend/internal/workflow/controller/controller.go",
     "apps/backend/internal/workflow/service/service.go",
     "apps/backend/internal/workflow/service/sync_apply.go",
+    "apps/backend/internal/workflow/service/sync_apply_test.go",
     "apps/backend/internal/workflow/repository/sqlite.go",
     "apps/backend/internal/task/repository/sqlite/workflow_conditions.go",
     "apps/backend/internal/workflow/repository/workspace_clone.go",
@@ -62,7 +63,9 @@ Policy enforcement and editor rendering.
     "apps/backend/internal/task/repository/sqlite/workspace_bootstrap.go",
     "apps/backend/internal/task/repository/sqlite/defaults.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer_step_semantics.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_workflow_state_test.go",
     "apps/backend/internal/task/dto/dto.go",
     "apps/backend/internal/task/dto/converters.go",
     "apps/backend/internal/backendapp/boot_state_routes.go",
@@ -156,6 +159,9 @@ test -n "$KANDEV_TEST_POSTGRES_DSN"
 Additional source, fixture and verification inputs
 
 - `apps/backend/internal/workflow/stepevents/stepevents_test.go`
+- `apps/backend/internal/workflow/service/sync_apply_test.go`
+- `apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go`
+- `apps/backend/internal/task/repository/sqlite/task_transfer_workflow_state_test.go`
 
 ## Dependencies
 
@@ -426,6 +432,26 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order02-04.log": "2672689200e2ac91041aa589a69ce60f9f86c0178e26d985c389f1ca73bab4a6"
+    }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 15,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "56463a40cf42c5ed963d9cdb46abe45f8d74c565d09679c82e9743c058aa69ea",
+    "command": "PostgreSQL-enabled eight-package TestWorkflowConditions race selector plus transfer classification and sync-removal regression selectors from Verification",
+    "observed": "TestWorkflowConditions passed under race across all eight packages including SQLite/PostgreSQL repository conformance, migration replay and canonical transfer policy matching. Synchronization treats a full synced definition as authoritative so omitted completion_conditions clears an existing gate and a repeated sync reports no drift. Task transfer now classifies completion, wait and review tables, rebinds their workspace projection and preserves their identities/counts. Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "9d43ba916f59a9f833039b227f74a16b8fd02cc875acbc6060e8852a1065e5ee",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "4e4af5b3a593c35495b694358f3daad02be54c5373271ae009996ffc61338e76"
     }
   }
 ]

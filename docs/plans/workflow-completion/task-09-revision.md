@@ -376,6 +376,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order09-revision.log": "e88e95e7a775ca4f98d4798ac450685d6fc07eab67a6fa9be3699bd054784067"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 11,
+    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+    "digest": "392525bb33122df7cd309da75585c3d626e680301f20412f7d61ac9818521b3f",
+    "command": "PostgreSQL-enabled review revision/ABA race selectors, move guard and public message tool selector from Verification",
+    "observed": "TestWorkflowRevision, SQLite/PostgreSQL review generation ABA, move guard/fail-closed and public message tool selectors passed under race. Renewal now publishes queue status and checks queue admission readiness, so an idle reviewer receives the revised-candidate prompt and the queue drains instead of staying blocked. Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "9fc8f738926a3921e8b125df2f63d5f92057656278683f052931f844e00cc664"
+    }
   }
 ]
 ```

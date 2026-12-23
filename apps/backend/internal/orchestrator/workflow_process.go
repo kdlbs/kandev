@@ -17,6 +17,7 @@ import (
 
 const (
 	workflowWaitKindProcess      = "process"
+	workflowResultUnsupported    = "unsupported"
 	workflowProcessStatusExited  = "exited"
 	workflowProcessStatusStopped = "stopped"
 )
@@ -384,7 +385,7 @@ func processWorkflowWaitWakeMessage(wait *models.WorkflowWait) string {
 	switch strings.TrimPrefix(ref, "process:") {
 	case "lost":
 		return label + " can no longer be observed on its exact execution instance. Inspect its last output manually and start a new tracked command if needed; nothing was relaunched." + suffix
-	case "unsupported":
+	case workflowResultUnsupported:
 		return label + " cannot be observed because this execution runtime does not support process observation. Inspect the process manually or update the runtime." + suffix
 	case "observation_budget_exhausted":
 		return label + " could not be observed within its bounded read budget. Inspect the process output manually." + suffix

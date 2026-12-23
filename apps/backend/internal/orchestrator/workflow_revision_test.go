@@ -232,6 +232,38 @@ func TestWorkflowRevision(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, models.WorkflowReviewStateStale, stored.ReviewState)
 	})
+
+	t.Run("revision-1/changed_input_dispatches_renewal_to_idle_reviewer", func(t *testing.T) {
+		ctx := context.Background()
+		fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
+		candidate := launchReviewOffer(t, fixture, true)
+		require.NotNil(t, candidate)
+		task, err := fixture.repo.GetTask(ctx, "t1")
+		require.NoError(t, err)
+		require.NoError(t, fixture.repo.UpdateTaskSessionState(ctx, candidate.ReviewerSessionID,
+			models.TaskSessionStateWaitingForInput, ""))
+
+		fixture.agentMgr.mu.Lock()
+		before := len(fixture.agentMgr.capturedPromptCalls)
+		fixture.agentMgr.mu.Unlock()
+
+		require.NoError(t, fixture.svc.reconcileWorkflowReviewInputChange(ctx, task,
+			&models.WorkflowCompletionEvaluation{CandidateHeadSHA: "head-b", CandidateBaseSHA: "base-a"}, ""))
+
+		require.Eventually(t, func() bool {
+			fixture.agentMgr.mu.Lock()
+			defer fixture.agentMgr.mu.Unlock()
+			for _, call := range fixture.agentMgr.capturedPromptCalls[before:] {
+				if strings.Contains(call.Prompt, "A revised workflow candidate is ready for review") {
+					return true
+				}
+			}
+			return false
+		}, 2*time.Second, 10*time.Millisecond, "idle reviewer did not receive the renewal prompt")
+		require.Equal(t, 0, fixture.svc.messageQueue.GetStatus(ctx, candidate.ReviewerSessionID).Count,
+			"renewal prompt must not stay stuck in the idle reviewer queue")
+	})
+
 	t.Run("revision-1/postgres_two_connections_restart_and_revalidation", func(t *testing.T) {
 		ctx := context.Background()
 		dsn := testutil.PostgresDSNFromEnv(t)

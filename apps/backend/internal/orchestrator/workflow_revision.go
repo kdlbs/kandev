@@ -623,11 +623,23 @@ func (s *Service) notifyWorkflowReviewRenewal(ctx context.Context, candidate *mo
 		identity = resolved
 	}
 	prompt := "A revised workflow candidate is ready for review. Discover the current review request and candidate reference before issuing a verdict; previous verdicts for earlier inputs are stale."
-	_, _, _ = s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
+	queued, _, err := s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
 		ctx, identity, "revrenew_"+candidate.CandidateRef, prompt, "", messagequeue.QueuedByServer,
 		false, nil, map[string]interface{}{
 			"kind": "workflow_review_renewal", "candidate_ref": candidate.CandidateRef,
 			"request_id": candidate.RequestID,
 		}, nil, externalFollowUpAllowedStates(),
 	)
+	if err != nil {
+		if !errors.Is(err, messagequeue.ErrSessionStateNotAdmissible) && s.logger != nil {
+			s.logger.Warn("failed to queue workflow review renewal",
+				zap.String("candidate_ref", candidate.CandidateRef), zap.Error(err))
+		}
+		return
+	}
+	if queued == nil {
+		return
+	}
+	s.publishQueueStatusEventForIdentity(ctx, identity)
+	s.CheckQueueAdmissionReadiness(ctx, identity)
 }

@@ -664,6 +664,22 @@ func (s *Service) releaseWorkflowWaitDispatch(
 }
 
 func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
+	if wait.ResultRef == "timeout" {
+		label := strings.TrimSpace(wait.SourceLabel)
+		switch {
+		case label != "":
+		case wait.Kind == workflowWaitKindProcess:
+			label = "the subscribed managed process"
+		case wait.Kind == models.WorkflowWaitKindVerification:
+			label = "the trusted verification source"
+		default:
+			label = "the subscribed event source"
+		}
+		if wait.Kind == workflowWaitKindProcess {
+			return fmt.Sprintf("%s did not finish before its deadline and may still be running. Inspect the process output manually. This does not complete the workflow step.", label)
+		}
+		return fmt.Sprintf("The deadline for %s expired. Check the source manually. This does not complete the workflow step.", label)
+	}
 	if wait.Kind == workflowWaitKindProcess {
 		return processWorkflowWaitWakeMessage(wait)
 	}
@@ -675,8 +691,6 @@ func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
 		label = "the subscribed event source"
 	}
 	switch wait.ResultRef {
-	case "timeout":
-		return fmt.Sprintf("The deadline for %s expired. Check the source manually. This does not complete the workflow step.", label)
 	case "ci:source_changed", "review:source_changed", "verification:source_changed":
 		return fmt.Sprintf("%s changed identity. Discover the current source and review it manually; no replacement was selected. This does not complete the workflow step.", label)
 	case "ci:observation_budget_exhausted", "review:observation_budget_exhausted", "verification:observation_budget_exhausted":
