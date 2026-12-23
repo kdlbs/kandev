@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -20,6 +19,8 @@ import (
 // definitive rejection: the credential may still be valid once storage
 // recovers.
 var ErrCredentialLookupUnavailable = errors.New("credential lookup unavailable")
+
+const credentialProvenancePAT = "pat"
 
 // errAccountInactive marks a stored account that is no longer active. It is
 // deliberately distinct from lookup failures so a disabled account remains a
@@ -117,7 +118,7 @@ func (s *Service) LogoutWithBrowser(ctx context.Context, sessionID, userID, brow
 	}
 	browserHash := HashToken(browserSecret)
 	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
-		if _, err := store.AdvanceSSOBrowserGeneration(ctx, tx, browserHash, "", time.Now().UTC()); err != nil {
+		if _, err := store.AdvanceSSOBrowserGeneration(ctx, tx, browserHash, "", s.nowTime()); err != nil {
 			return err
 		}
 		if sessionID == "" {
@@ -181,8 +182,8 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 		}
 		return authn.Identity{}, false, s.lookupUnavailable("session", "session_read", err)
 	}
-	now := time.Now().UTC()
-	if sess.ExpiresAt.Before(now) {
+	now := s.nowTime()
+	if !sess.ExpiresAt.After(now) {
 		_ = s.store.DeleteSession(ctx, sess.ID, sess.UserID)
 		return authn.Identity{}, false, nil
 	}
@@ -207,7 +208,11 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 		if ip != "" && ip != sess.IP {
 			refreshIP = ip
 		}
-		_ = s.store.TouchSession(ctx, sess.ID, now, now.Add(s.SessionTTL()), refreshIP)
+		expires := now.Add(s.SessionTTL())
+		if s.SSOMode() == store.SSOModeActive && sess.CredentialProvenance == store.CredentialProvenanceSSO {
+			expires = sess.ExpiresAt
+		}
+		_ = s.store.TouchSession(ctx, sess.ID, now, expires, refreshIP)
 	}
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil {
@@ -218,11 +223,9 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 	}
 	identity := identityOf(user, sess.ID, "")
 	identity.CredentialProvenance = sess.CredentialProvenance
-	if s.SSOMode() == store.SSOModeActive {
-		identity.MappedOrgAdmin, err = s.store.HasMappedOrgAdmin(ctx, user.ID, user.OrgID)
-		if err != nil {
-			return authn.Identity{}, false, s.lookupUnavailable("session", "mapped_org_authority", err)
-		}
+	identity, err = s.populateManagedIdentity(ctx, identity, user, now)
+	if err != nil {
+		return authn.Identity{}, false, s.lookupUnavailable("session", "managed_authority", err)
 	}
 	return identity, true, nil
 }
@@ -240,9 +243,9 @@ func (s *Service) ResolveBearer(ctx context.Context, token string) (authn.Identi
 		if errors.Is(err, store.ErrNotFound) {
 			return authn.Identity{}, false, nil
 		}
-		return authn.Identity{}, false, s.lookupUnavailable("pat", "token_read", err)
+		return authn.Identity{}, false, s.lookupUnavailable(credentialProvenancePAT, "token_read", err)
 	}
-	now := time.Now().UTC()
+	now := s.nowTime()
 	if record.ExpiresAt != nil && record.ExpiresAt.Before(now) {
 		return authn.Identity{}, false, nil
 	}
@@ -251,25 +254,23 @@ func (s *Service) ResolveBearer(ctx context.Context, token string) (authn.Identi
 		if errors.Is(err, errAccountInactive) || errors.Is(err, sql.ErrNoRows) {
 			return authn.Identity{}, false, nil
 		}
-		return authn.Identity{}, false, s.lookupUnavailable("pat", "account_read", err)
+		return authn.Identity{}, false, s.lookupUnavailable(credentialProvenancePAT, "account_read", err)
 	}
 	if record.LastUsedAt == nil || now.Sub(*record.LastUsedAt) > sessionTouchInterval {
 		_ = s.store.TouchAPIToken(ctx, record.ID, now)
 	}
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil {
-		return authn.Identity{}, false, s.lookupUnavailable("pat", "organization_read", err)
+		return authn.Identity{}, false, s.lookupUnavailable(credentialProvenancePAT, "organization_read", err)
 	}
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
 	identity := identityOf(user, "", record.ID)
-	identity.CredentialProvenance = "pat"
-	if s.SSOMode() == store.SSOModeActive {
-		identity.MappedOrgAdmin, err = s.store.HasMappedOrgAdmin(ctx, user.ID, user.OrgID)
-		if err != nil {
-			return authn.Identity{}, false, s.lookupUnavailable("pat", "mapped_org_authority", err)
-		}
+	identity.CredentialProvenance = credentialProvenancePAT
+	identity, err = s.populateManagedIdentity(ctx, identity, user, now)
+	if err != nil {
+		return authn.Identity{}, false, s.lookupUnavailable(credentialProvenancePAT, "managed_authority", err)
 	}
 	return identity, true, nil
 }
@@ -321,7 +322,12 @@ func (s *Service) IdentityForUser(ctx context.Context, userID string) (authn.Ide
 	if err != nil || !usable {
 		return authn.Identity{}, false
 	}
-	return identityOf(user, "", ""), true
+	identity := identityOf(user, "", "")
+	identity, err = s.populateManagedIdentity(ctx, identity, user, s.nowTime())
+	if err != nil {
+		return authn.Identity{}, false
+	}
+	return identity, true
 }
 
 // ListSessions returns the user's sessions for the account page.
@@ -375,7 +381,7 @@ func (s *Service) createSessionWithProvenance(ctx context.Context, userID, userA
 	if err != nil {
 		return "", err
 	}
-	now := time.Now().UTC()
+	now := s.nowTime()
 	session := &store.Session{
 		UserID:               userID,
 		TokenHash:            hash,
@@ -398,7 +404,7 @@ func (s *Service) createLocalBrowserSession(ctx context.Context, user *usermodel
 		return "", 0, err
 	}
 	browserHash := HashToken(browserSecret)
-	now := time.Now().UTC()
+	now := s.nowTime()
 	var committedGeneration int64
 	err = s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
 		lockedUser, err := userstore.LockUserInAuthTransaction(ctx, tx, user.ID)
@@ -457,7 +463,12 @@ func (s *Service) ResolveUserIdentity(ctx context.Context, userID string) (authn
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
-	return identityOf(user, "", ""), true, nil
+	identity := identityOf(user, "", "")
+	identity, err = s.populateManagedIdentity(ctx, identity, user, s.nowTime())
+	if err != nil {
+		return authn.Identity{}, false, errors.Join(ErrIdentityUnavailable, err)
+	}
+	return identity, true, nil
 }
 
 // UserDisplayName returns the name shown for a user, falling back to the email

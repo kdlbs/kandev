@@ -9,7 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
+	"github.com/kandev/kandev/internal/orgunit"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
@@ -126,6 +128,9 @@ func (s *Service) adminSetRoleStatusDuringSSO(
 	if err != nil {
 		return nil, err
 	}
+	if updated != nil && updated.Status == usermodels.StatusDisabled {
+		s.notifyRevocation(ctx, updated.ID)
+	}
 	return updated, nil
 }
 
@@ -154,7 +159,31 @@ func (s *Service) updateRoleStatusDuringSSOInTransaction(
 		return nil, err
 	}
 	if resolvedStatus == usermodels.StatusDisabled {
+		watermark, err := store.AdvanceSSOUserWatermarkInTransaction(ctx, tx, target.ID, s.nowTime())
+		if err != nil {
+			return nil, err
+		}
+		ready, err := unitAuthorityTablesReady(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		if ready {
+			if err := orgunit.SetUserGrantGenerationInTransaction(ctx, tx, target.ID, watermark.Generation); err != nil {
+				return nil, err
+			}
+		}
+		if err := store.ExpireSSOAttemptsForUserInTransaction(ctx, tx, target.ID); err != nil {
+			return nil, err
+		}
 		if err := store.DeleteAccountCredentialsInTransaction(ctx, tx, target.ID); err != nil {
+			return nil, err
+		}
+		actor, _ := authn.IdentityFromContext(ctx)
+		if err := store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+			OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "user_disable",
+			UserID: target.ID, Outcome: "success", CreatedAt: s.nowTime(),
+			Sequence: watermark.LastSequence, TenantID: target.OrgID,
+		}); err != nil {
 			return nil, err
 		}
 	}

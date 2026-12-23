@@ -17,6 +17,20 @@ var ssoOrder03AddedTables = map[string]bool{
 	"sso_unit_grants":                 true,
 	"sso_unit_link_authority":         true,
 	"sso_unit_user_grant_generations": true,
+	"auth_sso_user_watermarks":        true,
+	"auth_sso_retired_subjects":       true,
+	"sso_unit_rule_targets":           true,
+	"org_deletions":                   true,
+}
+
+// ssoOrder03OrgunitAddedTables is the subset created by initializing only the
+// organization-unit store during schema fault probes.
+var ssoOrder03OrgunitAddedTables = map[string]bool{
+	"sso_unit_grant_schema_version":   true,
+	"sso_unit_grants":                 true,
+	"sso_unit_link_authority":         true,
+	"sso_unit_user_grant_generations": true,
+	"sso_unit_rule_targets":           true,
 }
 
 func ssoOrder03AddedTablesWithBase(base map[string]bool) map[string]bool {
@@ -64,7 +78,7 @@ func (h *ssoUpgradeHarness) runSSOOrder03NormalBoots(
 		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_unit_grant_schema_version": "1", "sso_mode": "legacy"})
+			map[string]string{"sso_unit_grant_schema_version": "2", "sso_mode": "legacy"})
 	}
 }
 
@@ -81,7 +95,7 @@ func (h *ssoUpgradeHarness) runSSOOrder03UnsupportedOptIn(
 	h.assertSSOOrder03Matches(t, baseline, controls[1], target, baselineProbes, runtime, cell, extraFiles)
 	require.NoError(t, runtime.close())
 	h.recordCheckpoint(t, report, "unsupported-opt-in", h.candidate, target, target.snapshot(t), baselineProbes, true,
-		map[string]string{"declared_v2_files": "1", "legacy_login_unchanged": "true", "sso_unit_grant_schema_version": "1"})
+		map[string]string{"declared_v2_files": "1", "legacy_login_unchanged": "true", "sso_unit_grant_schema_version": "2"})
 	require.NotEmpty(t, extraFiles)
 }
 
@@ -126,19 +140,19 @@ func (h *ssoUpgradeHarness) runSSOOrder03SchemaFaults(
 	first, err := orgunit.NewStore(db.NewPool(raw, raw))
 	require.NoError(t, err)
 	require.NotNil(t, first)
-	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03AddedTables, nil)
+	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
 	interrupted.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "interrupt-retry-1", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
-		map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.prior.Revision})
+		map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.prior.Revision})
 	raw = interrupted.rawDB(t)
 	second, err := orgunit.NewStore(db.NewPool(raw, raw))
 	require.NoError(t, err)
 	require.NotNil(t, second)
-	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03AddedTables, nil)
+	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
 	h.recordCheckpoint(t, report, "interrupt-retry-2", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
-		map[string]string{"sso_unit_grant_schema_version": "1", "duplicate_rows": "0"})
+		map[string]string{"sso_unit_grant_schema_version": "2", "duplicate_rows": "0"})
 	retryRuntime, err := h.boot(t.Context(), h.candidate, interrupted, cell)
 	require.NoError(t, err)
 	require.NoError(t, retryRuntime.close())
@@ -158,12 +172,12 @@ func (h *ssoUpgradeHarness) runSSOOrder03PostCommitRetries(
 		committed, err := orgunit.NewStore(db.NewPool(raw, raw))
 		require.NoError(t, err)
 		require.NotNil(t, committed)
-		target.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03AddedTables, nil)
+		target.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
 		target.assertSchemaVersion(t, h.prior.Revision)
 		if index == 0 {
 			h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
 				target.snapshot(t), nil, true,
-				map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.prior.Revision})
+				map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.prior.Revision})
 		}
 		for range index {
 			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
@@ -175,7 +189,7 @@ func (h *ssoUpgradeHarness) runSSOOrder03PostCommitRetries(
 		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.candidate.Revision, "duplicate_rows": "0"})
+			map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.candidate.Revision, "duplicate_rows": "0"})
 	}
 }
 
@@ -186,8 +200,20 @@ func assertSSOOrder03TablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 	require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM sso_unit_grant_schema_version`))
 	require.Equal(t, 1, count)
 	require.NoError(t, raw.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`))
-	require.Equal(t, 1, version)
-	for _, table := range []string{"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations"} {
+	require.Equal(t, 2, version)
+	for _, table := range []string{
+		"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations",
+		"sso_unit_rule_targets", "auth_sso_user_watermarks", "auth_sso_retired_subjects", "org_deletions",
+	} {
+		var exists int
+		if target.engine == "sqlite" {
+			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table))
+		} else {
+			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`, table))
+		}
+		if exists == 0 {
+			continue
+		}
 		var rows int
 		require.NoError(t, raw.Get(&rows, "SELECT COUNT(*) FROM "+table), table)
 		require.Zero(t, rows, table)
@@ -255,6 +281,8 @@ type ssoOrder03ColumnExpectation struct {
 	Type            string
 	Nullable        bool
 	PrimaryKeyOrder int
+	Default         string
+	HasDefault      bool
 }
 
 type ssoOrder03TableExpectation struct {
@@ -307,6 +335,7 @@ var ssoOrder03TableExpectations = map[string]ssoOrder03TableExpectation{
 			{Name: "valid_until", Type: "timestamp", Nullable: true},
 			{Name: "link_generation", Type: "bigint"},
 			{Name: "user_generation", Type: "bigint"},
+			{Name: "mapped_org_admin", Type: "boolean", Default: "false", HasDefault: true},
 		},
 		ForeignKeys: []ssoForeignKeySchema{
 			{Columns: []string{"link_id"}, ReferencedTable: "auth_sso_links", ReferencedColumns: []string{"id"}, OnDelete: "CASCADE"},
@@ -350,15 +379,42 @@ func compareSSOOrder03Snapshots(
 	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
+	authV2 := order03AuthSchemaV2(current)
+	orgunitV2 := order03OrgunitSchemaV2(current)
 	for name, expectedTable := range expected.Tables {
 		actual, ok := current.Tables[name]
 		if !ok {
 			return fmt.Errorf("table %s was removed", name)
 		}
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, fullColumns[name]); err != nil {
+		allowed := map[string]ssoColumnExpectation{}
+		for column, expectation := range fullColumns[name] {
+			allowed[column] = expectation
+		}
+		if authV2 {
+			for column, expectation := range ssoOrder04AddedColumns[name] {
+				if strings.HasPrefix(name, "auth_") {
+					allowed[column] = expectation
+				}
+			}
+		}
+		if orgunitV2 {
+			for column, expectation := range ssoOrder04AddedColumns[name] {
+				if name == "sso_unit_link_authority" {
+					allowed[column] = expectation
+				}
+			}
+		}
+		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, allowed); err != nil {
 			return err
 		}
-		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		if err := checkOrder04AddedColumnValues(name, actual, allowed); err != nil {
+			return err
+		}
+		if name == "auth_sso_audit_events" && authV2 {
+			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+				return err
+			}
+		} else if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
@@ -371,6 +427,31 @@ func compareSSOOrder03Snapshots(
 			return fmt.Errorf("expected table %s is missing", name)
 		}
 		if err := validateSSOOrder03AddedTable(name, data, current.Engine); err != nil {
+			return err
+		}
+	}
+	for _, marker := range []string{"auth_sso_schema_version", "sso_unit_grant_schema_version"} {
+		if _, ok := expected.Tables[marker]; ok {
+			if err := validateSSOOrder04Marker(expected, marker, 1); err != nil {
+				return fmt.Errorf("expected %w", err)
+			}
+		}
+	}
+	if _, ok := current.Tables["auth_sso_schema_version"]; ok {
+		want := 1
+		if authV2 {
+			want = 2
+		}
+		if err := validateSSOOrder04Marker(current, "auth_sso_schema_version", want); err != nil {
+			return err
+		}
+	}
+	if _, ok := current.Tables["sso_unit_grant_schema_version"]; ok {
+		want := 1
+		if orgunitV2 {
+			want = 2
+		}
+		if err := validateSSOOrder04Marker(current, "sso_unit_grant_schema_version", want); err != nil {
 			return err
 		}
 	}
@@ -388,6 +469,9 @@ func compareSSOOrder03Snapshots(
 }
 
 func validateSSOOrder03AddedTable(table string, data ssoTableData, engine string) error {
+	if _, ok := ssoOrder04TableExpectations[table]; ok {
+		return validateSSOOrder04AddedTable(table, data, engine)
+	}
 	expected, ok := ssoOrder03TableExpectations[table]
 	if !ok {
 		return fmt.Errorf("unclassified order 03 table %s", table)
@@ -402,7 +486,8 @@ func validateSSOOrder03AddedTable(table string, data ssoTableData, engine string
 		got := data.ColumnSchema[index]
 		if got.Name != want.Name || data.Columns[index] != want.Name ||
 			normalizeSSOOrder03Type(got.Type) != want.Type || got.Nullable != want.Nullable ||
-			got.PrimaryKeyOrder != want.PrimaryKeyOrder || got.HasDefault || strings.TrimSpace(got.Default) != "" {
+			got.PrimaryKeyOrder != want.PrimaryKeyOrder ||
+			got.HasDefault != want.HasDefault || normalizeSSODefault(got.Default) != want.Default {
 			return fmt.Errorf("table %s column %s has incompatible definition: %+v", table, want.Name, got)
 		}
 	}
@@ -469,8 +554,8 @@ func validateSSOOrder03Marker(table string, data ssoTableData) error {
 		return fmt.Errorf("table %s marker row is malformed", table)
 	}
 	if data.Rows[0][id] != (ssoCellValue{Kind: "int", Value: "1"}) ||
-		data.Rows[0][version] != (ssoCellValue{Kind: "int", Value: "1"}) {
-		return fmt.Errorf("table %s schema version marker row is %+v, want id=1 version=1", table, data.Rows[0])
+		data.Rows[0][version] != (ssoCellValue{Kind: "int", Value: "2"}) {
+		return fmt.Errorf("table %s schema version marker row is %+v, want id=1 version=2", table, data.Rows[0])
 	}
 	return nil
 }
@@ -586,7 +671,7 @@ func testSSOOrder03Comparator(t *testing.T) {
 	t.Run("marker-value", func(t *testing.T) {
 		mutated := ssoOrder03CandidateFixture(control, "candidate")
 		table := mutated.Tables["sso_unit_grant_schema_version"]
-		table.Rows[0][1] = ssoCellValue{Kind: "int", Value: "2"}
+		table.Rows[0][1] = ssoCellValue{Kind: "int", Value: "3"}
 		mutated.Tables["sso_unit_grant_schema_version"] = table
 		require.ErrorContains(t, compareSSOOrder03Snapshots(control, mutated, ssoUpgradeOrder03ControlRevision, "candidate", ssoOrder03AddedTables, nil), "schema version marker row")
 	})
@@ -725,6 +810,7 @@ func ssoOrder03CandidateFixture(control *ssoSnapshot, revision string) *ssoSnaps
 			schemas[index] = ssoColumnSchema{
 				Name: column.Name, Type: strings.ToUpper(column.Type),
 				Nullable: column.Nullable, PrimaryKeyOrder: column.PrimaryKeyOrder,
+				Default: column.Default, HasDefault: column.HasDefault,
 			}
 		}
 		indexes := make([]ssoIndexSchema, 0, len(expectation.Indexes)+1)
@@ -750,13 +836,28 @@ func ssoOrder03CandidateFixture(control *ssoSnapshot, revision string) *ssoSnaps
 		}
 		rows := [][]ssoCellValue{}
 		if expectation.Marker {
-			rows = [][]ssoCellValue{{{Kind: "int", Value: "1"}, {Kind: "int", Value: "1"}}}
+			rows = [][]ssoCellValue{{{Kind: "int", Value: "1"}, {Kind: "int", Value: "2"}}}
 		}
 		candidate.Tables[name] = ssoTableData{
 			Columns: columns, ColumnSchema: schemas, Indexes: indexes, ForeignKeys: foreignKeys, Rows: rows,
 		}
 	}
+	appendOrder04AddedTables(candidate)
 	return candidate
+}
+
+func order03AuthSchemaV2(snapshot *ssoSnapshot) bool {
+	if _, ok := snapshot.Tables["auth_sso_user_watermarks"]; ok {
+		return true
+	}
+	return validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 2) == nil
+}
+
+func order03OrgunitSchemaV2(snapshot *ssoSnapshot) bool {
+	if _, ok := snapshot.Tables["sso_unit_rule_targets"]; ok {
+		return true
+	}
+	return validateSSOOrder04Marker(snapshot, "sso_unit_grant_schema_version", 2) == nil
 }
 
 func TestSSOOrder03IndexMatches(t *testing.T) {

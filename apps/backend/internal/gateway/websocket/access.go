@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
+
+var errDeliveryDenied = errors.New("websocket delivery authorization denied")
 
 // Per-user scoping hooks for the WebSocket gateway (opt-in authentication).
 //
@@ -72,6 +75,10 @@ type AuthPolicy struct {
 	// task_id as optional. Kept off SubscriptionAccessPolicy because there is
 	// no environment subscription topic; this is dispatch-only.
 	ActionEnvironment func(ctx context.Context, taskEnvironmentID string) error
+	// Revalidate rechecks a live connection credential before dispatch,
+	// queued delivery, actual send and at the managed deadline. Returning false
+	// closes the connection without delivering the pending frame.
+	Revalidate func(ctx context.Context, identity authn.Identity) (authn.Identity, bool)
 }
 
 // SetAuthPolicy installs the auth hooks. Call during startup wiring, before
@@ -192,10 +199,11 @@ func (g *Gateway) resolvePortProxyCapability(c *gin.Context) bool {
 // traffic for the given owner. Synthetic identities (auth disabled) see
 // everything; unowned workspaces ("" owner) are visible to all.
 func clientMayReceive(client *Client, owner string) bool {
-	if owner == "" || client.identity.Synthetic || client.identity.UserID == "" {
+	identity := client.identitySnapshot()
+	if owner == "" || identity.Synthetic || identity.UserID == "" {
 		return true
 	}
-	return client.identity.UserID == owner
+	return identity.UserID == owner
 }
 
 // clientMayReceiveAny reports whether a client is one of the users allowed to
@@ -206,11 +214,133 @@ func clientMayReceive(client *Client, owner string) bool {
 // client receives only when its user is in the set, so a member who just lost
 // access stops receiving on the next broadcast rather than at disconnect.
 func clientMayReceiveAny(client *Client, allowed map[string]struct{}) bool {
-	if client.identity.Synthetic || client.identity.UserID == "" {
+	identity := client.identitySnapshot()
+	if identity.Synthetic || identity.UserID == "" {
 		return true
 	}
-	_, ok := allowed[client.identity.UserID]
+	_, ok := allowed[identity.UserID]
 	return ok
+}
+
+func (h *Hub) taskAuthorizer(taskID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Task == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Task(ctx, taskID)
+	}
+}
+
+func (h *Hub) sessionAuthorizer(sessionID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Session == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Session(ctx, sessionID)
+	}
+}
+
+func (h *Hub) runAuthorizer(runID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.Subscriptions.Run == nil {
+			return nil
+		}
+		return h.authPolicy.Subscriptions.Run(ctx, runID)
+	}
+}
+
+func (h *Hub) executorAuthorizer(executorID, profileID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if h.authPolicy.ExecutorConfiguration == nil {
+			return errDeliveryDenied
+		}
+		return h.authPolicy.ExecutorConfiguration(ctx, executorID, profileID)
+	}
+}
+
+// authorizeWorkspaceDelivery rechecks current workspace rights at actual send
+// for frames carrying workspace scope. Reader-scoped frames deny when the
+// source scope is no longer readable or when a source-only frame can now read
+// the excluded destination; unresolved reader scopes fail closed. Explicit
+// owner-only fallback frames re-establish current owner authority through the
+// owner resolver. Synthetic and identity-less connections keep the
+// auth-disabled global behavior.
+func (h *Hub) authorizeWorkspaceDelivery(ctx context.Context, scope workspaceDeliveryScope) error {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic || identity.UserID == "" {
+		return nil
+	}
+	if scope.ownerOnly {
+		return h.authorizeWorkspaceOwnerDelivery(ctx, scope.workspaceID, identity.UserID)
+	}
+	allowed, err := h.workspaceReadableBy(ctx, scope.workspaceID, identity.UserID)
+	if err != nil || !allowed {
+		return errDeliveryDenied
+	}
+	if scope.excludedWorkspaceID != "" {
+		excluded, err := h.workspaceReadableBy(ctx, scope.excludedWorkspaceID, identity.UserID)
+		if err != nil || excluded {
+			return errDeliveryDenied
+		}
+	}
+	return nil
+}
+
+func (h *Hub) authorizeWorkspaceOwnerDelivery(ctx context.Context, workspaceID, userID string) error {
+	if workspaceID == "" || userID == "" {
+		return errDeliveryDenied
+	}
+	resolver := h.authPolicy.WorkspaceOwner
+	if resolver == nil {
+		return errDeliveryDenied
+	}
+	owner, err := resolver(ctx, workspaceID)
+	if err != nil || owner == "" || owner != userID {
+		return errDeliveryDenied
+	}
+	return nil
+}
+
+func (h *Hub) workspaceReadableBy(ctx context.Context, workspaceID, userID string) (bool, error) {
+	if workspaceID == "" || userID == "" {
+		return false, errDeliveryDenied
+	}
+	if readers := h.authPolicy.WorkspaceReaders; readers != nil {
+		recipients, err := readers(ctx, workspaceID)
+		if err != nil {
+			return false, err
+		}
+		for _, id := range recipients {
+			if id == userID {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if resolver := h.authPolicy.WorkspaceOwner; resolver != nil {
+		owner, err := resolver(ctx, workspaceID)
+		if err != nil {
+			return false, err
+		}
+		if owner == "" {
+			return true, nil
+		}
+		return owner == userID, nil
+	}
+	return false, errDeliveryDenied
+}
+
+func (h *Hub) identityAuthorizer(userID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		identity, ok := authn.IdentityFromContext(ctx)
+		if !ok || identity.Synthetic || identity.UserID == "" {
+			return nil
+		}
+		if identity.UserID != userID {
+			return errDeliveryDenied
+		}
+		return nil
+	}
 }
 
 // Chat history is read from the manager-scoped endpoint. Its task and run

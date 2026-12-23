@@ -102,6 +102,11 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
+	fences, _, err := s.suspendSSOBindingWrite(ctx, result.Manifest.ID)
+	if err != nil {
+		_ = os.RemoveAll(result.InstallPath)
+		return nil, err
+	}
 	wasRunning, err := s.preparePluginReplacement(ctx, result, oldRec, hadOldRec)
 	if err != nil {
 		return nil, err
@@ -138,6 +143,9 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 
 	activateErr := s.activate(rec)
 	if activateErr == nil {
+		if err := s.completeSSOBindingWrite(ctx, fences); err != nil {
+			return rec, err
+		}
 		// Only now can the new version be confirmed running, which is the
 		// point at which the versions it superseded stop being rollback
 		// targets. Pruning any earlier would delete what a failed upgrade
@@ -470,6 +478,10 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	if err := s.cancelAutomationDeliveries(id); err != nil {
 		return err
 	}
+	fences, _, err := s.suspendSSOBindingWrite(ctx, id)
+	if err != nil {
+		return err
+	}
 	wasRunning := s.runtime != nil && s.runtime.Running(id)
 	if s.runtime != nil {
 		s.runtime.Stop(id)
@@ -509,6 +521,9 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		return fmt.Errorf("plugins: remove installed package: %w", err)
 	}
 	if err := s.store.Delete(id); err != nil {
+		return err
+	}
+	if err := s.completeSSOBindingWrite(ctx, fences); err != nil {
 		return err
 	}
 	s.registry.Remove(id)

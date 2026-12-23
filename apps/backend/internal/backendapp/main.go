@@ -1347,6 +1347,11 @@ func startGatewayAndServe(
 	// broadcast routing. Must be installed before SetupRoutes runs in
 	// buildHTTPServer.
 	gateway.SetAuthPolicy(gatewayAuthPolicy(services.Auth, services.Task, repos.Task, repos.Office))
+	if services.Auth != nil {
+		services.Auth.SetRevocationNotifier(func(_ context.Context, userID string) {
+			gateway.Hub.RevalidateUser(userID)
+		})
+	}
 
 	waitForAgentctlControlHealthy(ctx, cfg, log)
 
@@ -3509,6 +3514,10 @@ func buildHTTPServer(
 			}
 			return errors.Join(hostErr, lifecycleMgr.DrainExecutionPolicy(drainCtx))
 		})
+	var secretRevisionReader secrets.ValueRevisionReader
+	if reader, ok := repos.Secrets.(secrets.ValueRevisionReader); ok {
+		secretRevisionReader = reader
+	}
 	registerRoutes(routeParams{
 		ctx:                           ctx,
 		router:                        router,
@@ -3546,6 +3555,7 @@ func buildHTTPServer(
 		msgCreator:                    msgCreator,
 		secretsSvc:                    secretsSvc,
 		secretStore:                   userSecretStore,
+		secretRevisionReader:          secretRevisionReader,
 		mcpConfigSvc:                  mcpconfig.NewService(repos.AgentSettings),
 		authSvc:                       services.Auth,
 		agentRuntimeAvailability:      agentRuntimeAvailability,

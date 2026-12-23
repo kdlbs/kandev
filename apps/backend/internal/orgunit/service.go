@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
@@ -51,6 +53,12 @@ func (s *Service) SetTenancyEnabled(enabled bool) { s.store.SetTenancyEnabled(en
 
 // SetNow injects the UTC clock used for managed authority validity checks.
 func (s *Service) SetNow(now func() time.Time) { s.store.SetNow(now) }
+
+// SetBindingApprovalChecker installs the live binding approval decision used
+// by managed projections.
+func (s *Service) SetBindingApprovalChecker(check ManagedBindingApprovalChecker) {
+	s.store.SetBindingApprovalChecker(check)
+}
 
 // EnsureRoot returns the organization's root unit, creating it when absent.
 // It is idempotent so that boot, migration, and organization creation can all
@@ -356,6 +364,12 @@ func (s *Service) InheritedRolesForWorkspaces(ctx context.Context, userID string
 // an organization or one of its units.
 func (s *Service) HasOrgManagedReferences(ctx context.Context, orgID string) (bool, error) {
 	return s.store.HasOrgManagedReferences(ctx, orgID)
+}
+
+// HasOrgManagedReferencesInTransaction rechecks managed grants and current
+// rule targets inside the tenant deletion transaction.
+func (s *Service) HasOrgManagedReferencesInTransaction(ctx context.Context, tx *sqlx.Tx, orgID string) (bool, error) {
+	return s.store.orgHasManagedReferencesTx(ctx, tx, orgID)
 }
 
 // UnitReadersForWorkspace returns readers with the destination workspace's

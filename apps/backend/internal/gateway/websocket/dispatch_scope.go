@@ -52,7 +52,8 @@ type scopedActionRefs struct {
 // clients and the synthetic identity injected while auth is disabled keep the
 // pre-auth see-everything behavior, exactly as callerScope does server-side.
 func (c *Client) authorizeAction(ctx context.Context, action string, payload json.RawMessage) error {
-	if c.identity.UserID == "" || c.identity.Synthetic {
+	identity := c.identitySnapshot()
+	if identity.UserID == "" || identity.Synthetic {
 		return nil
 	}
 	refs, ok := parseScopedActionRefs(payload)

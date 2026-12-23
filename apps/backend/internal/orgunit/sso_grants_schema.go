@@ -18,7 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/org"
 )
 
-const currentSSOUnitGrantSchemaVersion = 1
+const currentSSOUnitGrantSchemaVersion = 2
 
 func nullableTimeValue(value *time.Time) any {
 	if value == nil {
@@ -89,6 +89,9 @@ func validateUnitGrantWrite(ctx context.Context, tx *sqlx.Tx, grant *UnitGrant) 
 	if err := validateGrantScope(grant.ScopeKind, grant.OrgID); err != nil {
 		return err
 	}
+	if err := checkTenantDeletionFenceInTransaction(ctx, tx, grant.OrgID); err != nil {
+		return err
+	}
 	if err := validateGrantBinding(ctx, tx, grant); err != nil {
 		return err
 	}
@@ -112,7 +115,8 @@ func validateUnitGrantFields(grant *UnitGrant) error {
 func validateGrantBinding(ctx context.Context, tx *sqlx.Tx, grant *UnitGrant) error {
 	var bindingOK bool
 	if err := tx.GetContext(ctx, &bindingOK, tx.Rebind(`SELECT EXISTS (
-		SELECT 1 FROM auth_sso_bindings WHERE id = ? AND scope_kind = ? AND org_id = ? AND revision = ?
+		SELECT 1 FROM auth_sso_bindings WHERE id = ? AND scope_kind = ? AND org_id = ?
+		AND revision = ? AND enabled = TRUE AND suspended = FALSE
 	)`), grant.BindingID, grant.ScopeKind, grant.OrgID, grant.BindingRevision); err != nil {
 		return err
 	}
@@ -243,7 +247,10 @@ func (s *Store) runUnitGrantSchemaMigration(ctx context.Context) error {
 		if err := applyUnitGrantSchemaV1(ctx, tx); err != nil {
 			return err
 		}
-		if err := validateUnitGrantSchema(ctx, tx); err != nil {
+		version = 1
+	}
+	if version < 2 {
+		if err := applyUnitGrantSchemaV2(ctx, tx); err != nil {
 			return err
 		}
 		if err := writeUnitGrantSchemaVersion(ctx, tx, currentSSOUnitGrantSchemaVersion); err != nil {
@@ -307,6 +314,38 @@ func applyUnitGrantSchemaV1(ctx context.Context, tx *sqlx.Tx) error {
 	return nil
 }
 
+func applyUnitGrantSchemaV2(ctx context.Context, tx *sqlx.Tx) error {
+	columns, err := db.TableColumns(tx, "sso_unit_link_authority")
+	if err != nil {
+		return fmt.Errorf("read SSO unit link authority columns: %w", err)
+	}
+	if !columns["mapped_org_admin"] {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE sso_unit_link_authority
+			ADD COLUMN mapped_org_admin BOOLEAN NOT NULL DEFAULT FALSE`); err != nil {
+			return fmt.Errorf("add SSO unit link authority mapped_org_admin: %w", err)
+		}
+	}
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS sso_unit_rule_targets (
+			binding_id TEXT NOT NULL REFERENCES auth_sso_bindings(id) ON DELETE CASCADE,
+			rule_id TEXT NOT NULL,
+			org_id TEXT NOT NULL,
+			scope_kind TEXT NOT NULL CHECK (scope_kind IN ('instance', 'organization')),
+			unit_id TEXT NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
+			binding_revision BIGINT NOT NULL,
+			PRIMARY KEY (binding_id, rule_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_sso_unit_rule_targets_unit ON sso_unit_rule_targets(unit_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_sso_unit_rule_targets_org ON sso_unit_rule_targets(org_id)`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply SSO unit grant schema version 2: %w", err)
+		}
+	}
+	return nil
+}
+
 func unitGrantSchemaV1Statements(timestampType string) []string {
 	return []string{
 		`CREATE TABLE IF NOT EXISTS sso_unit_grants (
@@ -345,6 +384,7 @@ type unitGrantColumnExpectation struct {
 	Type            string
 	Nullable        bool
 	PrimaryKeyOrder int
+	Default         string
 }
 
 type unitGrantTableExpectation struct {
@@ -393,6 +433,7 @@ var unitGrantSchemaExpectations = map[string]unitGrantTableExpectation{
 			{Name: "valid_until", Type: "timestamp", Nullable: true},
 			{Name: "link_generation", Type: "bigint"},
 			{Name: "user_generation", Type: "bigint"},
+			{Name: "mapped_org_admin", Type: "boolean", Default: "false"},
 		},
 		Foreign: []db.ForeignKeySchema{
 			{Columns: []string{"link_id"}, ReferencedTable: "auth_sso_links", ReferencedColumns: []string{"id"}, OnDelete: "CASCADE"},
@@ -406,6 +447,24 @@ var unitGrantSchemaExpectations = map[string]unitGrantTableExpectation{
 		},
 		Foreign: []db.ForeignKeySchema{
 			{Columns: []string{"user_id"}, ReferencedTable: "users", ReferencedColumns: []string{"id"}, OnDelete: "CASCADE"},
+		},
+	},
+	"sso_unit_rule_targets": {
+		Columns: []unitGrantColumnExpectation{
+			{Name: "binding_id", Type: "text", PrimaryKeyOrder: 1},
+			{Name: "rule_id", Type: "text", PrimaryKeyOrder: 2},
+			{Name: "org_id", Type: "text"},
+			{Name: "scope_kind", Type: "text"},
+			{Name: "unit_id", Type: "text"},
+			{Name: "binding_revision", Type: "bigint"},
+		},
+		Foreign: []db.ForeignKeySchema{
+			{Columns: []string{"binding_id"}, ReferencedTable: "auth_sso_bindings", ReferencedColumns: []string{"id"}, OnDelete: "CASCADE"},
+			{Columns: []string{"unit_id"}, ReferencedTable: "org_units", ReferencedColumns: []string{"id"}, OnDelete: "RESTRICT"},
+		},
+		Indexes: map[string]string{
+			"idx_sso_unit_rule_targets_unit": "unit_id",
+			"idx_sso_unit_rule_targets_org":  "org_id",
 		},
 	},
 }
@@ -437,7 +496,7 @@ func validateUnitGrantTable(ctx context.Context, conn unitGrantSchemaQuerier, ta
 		got := columns[index]
 		if got.Name != want.Name || normalizeUnitGrantType(got.Type) != want.Type ||
 			got.Nullable != want.Nullable || got.PrimaryKeyOrder != want.PrimaryKeyOrder ||
-			strings.TrimSpace(got.Default) != "" {
+			strings.ToLower(strings.TrimSpace(got.Default)) != want.Default {
 			return fmt.Errorf("SSO unit grant table %s column %s has incompatible definition: %+v", table, want.Name, got)
 		}
 	}
@@ -498,6 +557,8 @@ func normalizeUnitGrantType(value string) string {
 		return "integer"
 	case normalized == "text" || strings.HasPrefix(normalized, "varchar") || strings.HasPrefix(normalized, "character varying"):
 		return "text"
+	case normalized == "boolean" || normalized == "bool":
+		return "boolean"
 	default:
 		return normalized
 	}

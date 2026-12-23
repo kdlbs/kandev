@@ -32,6 +32,38 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 	return cells
 }
 
+// ssoCandidateSchemaAdditions classifies the additive auth and orgunit schema
+// present in a candidate snapshot so earlier order comparators can allow only
+// the verified additions without widening historical comparisons.
+func ssoCandidateSchemaAdditions(snapshot *ssoSnapshot) (map[string]bool, map[string]map[string]ssoColumnExpectation) {
+	_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
+	_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
+	var addedTables map[string]bool
+	var addedColumns map[string]map[string]ssoColumnExpectation
+	if hasOrder02Schema {
+		addedTables = ssoOrder02Tables
+		addedColumns = ssoCandidateAddedColumns
+		if _, ok := snapshot.Tables["auth_sso_user_watermarks"]; ok {
+			combined := map[string]bool{}
+			for name := range addedTables {
+				combined[name] = true
+			}
+			combined["auth_sso_user_watermarks"] = true
+			combined["auth_sso_retired_subjects"] = true
+			addedTables = combined
+			addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
+			if !hasOrder03Schema {
+				delete(addedColumns, "sso_unit_link_authority")
+			}
+		}
+	}
+	if hasOrder03Schema {
+		addedTables = ssoOrder03AddedTablesWithBase(addedTables)
+		addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
+	}
+	return addedTables, addedColumns
+}
+
 func testSSOUpgradeCompatibility(t *testing.T) {
 	dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -149,6 +181,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		h.runSSOOrder03UpgradeCell(t, cell)
 		return
 	}
+	if h.order == "04" {
+		h.runSSOOrder04UpgradeCell(t, cell)
+		return
+	}
 	ctx := t.Context()
 
 	baselineTarget := newSSOUpgradeTarget(t, cell.Engine)
@@ -188,15 +224,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		}
 		_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
 		_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
-		var addedTables map[string]bool
-		var addedColumns map[string]map[string]ssoColumnExpectation
-		if hasOrder02Schema {
-			addedTables = ssoOrder02Tables
-			addedColumns = ssoCandidateAddedColumns
-		}
-		if hasOrder03Schema {
-			addedTables = ssoOrder03AddedTablesWithBase(addedTables)
-		}
+		addedTables, addedColumns := ssoCandidateSchemaAdditions(snapshot)
 		if err := compareSSOUpgradeSnapshots(adjustedExpected, snapshot, expectedVersion, version,
 			addedTables, addedColumns, allowedExtra); err != nil {
 			t.Fatalf("%s comparison failed: %v", label, err)

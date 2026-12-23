@@ -154,6 +154,10 @@ func (f *unitGrantHostFixture) seedLink(id, bindingID, userID string) {
 func (f *unitGrantHostFixture) seedManaged(bindingID, linkID, userID, orgID, scopeKind string, revision, linkGen, userGen int64, verifiedAt time.Time, validUntil *time.Time, grants ...orgunit.UnitGrant) {
 	f.t.Helper()
 	err := authstore.WithAuthMutation(f.ctx, f.db, func(tx *sqlx.Tx) error {
+		if _, err := tx.ExecContext(f.ctx, tx.Rebind(`UPDATE auth_sso_links SET link_generation = ? WHERE id = ?`),
+			linkGen, linkID); err != nil {
+			return err
+		}
 		if err := orgunit.SetUserGrantGenerationInTransaction(f.ctx, tx, userID, userGen); err != nil {
 			return err
 		}

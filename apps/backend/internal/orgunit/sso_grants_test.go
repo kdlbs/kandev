@@ -120,6 +120,10 @@ func (e *grantTestEnv) seedLink(id, bindingID, userID string) {
 func (e *grantTestEnv) seedAuthority(linkID, bindingID string, revision, linkGeneration, userGeneration int64, verifiedAt time.Time, validUntil *time.Time) {
 	e.t.Helper()
 	err := authstore.WithAuthMutation(e.ctx, e.db, func(tx *sqlx.Tx) error {
+		if _, err := tx.ExecContext(e.ctx, tx.Rebind(`UPDATE auth_sso_links SET link_generation = ? WHERE id = ?`),
+			linkGeneration, linkID); err != nil {
+			return err
+		}
 		return SetUnitLinkAuthorityInTransaction(e.ctx, tx, &UnitLinkAuthority{
 			LinkID: linkID, BindingID: bindingID, BindingRevision: revision,
 			VerifiedAt: verifiedAt, ValidUntil: validUntil,
@@ -571,8 +575,8 @@ func testSSOGrantMigrationReplay(t *testing.T, engine string) {
 	env.seedAuthority("link-a", "binding-a", 1, 1, 1, env.now, &validUntil)
 	env.seedGrants("link-a", UnitGrant{BindingID: "binding-a", LinkID: "link-a", RuleID: "r1", UserID: "ada", OrgID: "org-a", ScopeKind: "organization", UnitID: shared.ID, Role: "maintainer", BindingRevision: 1, LinkGeneration: 1})
 	var version int
-	if err := env.db.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`); err != nil || version != 1 {
-		t.Fatalf("schema marker = %d err=%v, want 1", version, err)
+	if err := env.db.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`); err != nil || version != currentSSOUnitGrantSchemaVersion {
+		t.Fatalf("schema marker = %d err=%v, want %d", version, err, currentSSOUnitGrantSchemaVersion)
 	}
 	for _, table := range []string{"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations"} {
 		exists, err := db.TableExists(env.db, table)
@@ -588,15 +592,15 @@ func testSSOGrantMigrationReplay(t *testing.T, engine string) {
 	if grants, err := replayed.ListManagedGrants(env.ctx, "link-a"); err != nil || len(grants) != 1 {
 		t.Fatalf("replayed grants = %+v err=%v, want one", grants, err)
 	}
-	if err := env.db.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`); err != nil || version != 1 {
-		t.Fatalf("replay marker = %d err=%v", version, err)
+	if err := env.db.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`); err != nil || version != currentSSOUnitGrantSchemaVersion {
+		t.Fatalf("replay marker = %d err=%v, want %d", version, err, currentSSOUnitGrantSchemaVersion)
 	}
 	// Unknown version is refused.
 	env.exec(`UPDATE sso_unit_grant_schema_version SET version = 99 WHERE id = 1`)
 	if _, err := NewStore(env.pool); err == nil {
 		t.Fatal("unsupported schema version was accepted")
 	}
-	env.exec(`UPDATE sso_unit_grant_schema_version SET version = 1 WHERE id = 1`)
+	env.exec(`UPDATE sso_unit_grant_schema_version SET version = 2 WHERE id = 1`)
 	// A broken index is refused without repair.
 	env.exec(`DROP INDEX idx_sso_unit_grants_user`)
 	env.exec(`CREATE INDEX idx_sso_unit_grants_user ON sso_unit_grants(unit_id)`)
