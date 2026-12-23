@@ -38,6 +38,7 @@ test.describe("OMP background jobs", () => {
     apiClient,
     backend,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     const fixture = await startOMPJobs(
@@ -81,6 +82,10 @@ test.describe("OMP background jobs", () => {
       await expect(history).toHaveText("History (3)");
       await expect(history).toHaveAttribute("data-state", "active");
       await expectOutcomes();
+      await prCapture.screenshot("omp-job-kinds", {
+        caption: "Desktop: finished eval, failed bash and task jobs in History",
+        locator: testPage.getByTestId("background-work-overview-panel"),
+      });
 
       const detail = testPage
         .getByTestId(/^background-work-detail-[0-9a-f]{8}-/)
