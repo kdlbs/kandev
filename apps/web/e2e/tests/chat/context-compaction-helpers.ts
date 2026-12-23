@@ -48,6 +48,7 @@ export async function openActiveContextCompactionScenario(
     {
       description: [
         'e2e:message("The agent is compacting context.")',
+        'e2e:shell_result("pnpm test","Passed")',
         'e2e:compaction_start("compaction-live")',
         `e2e:await_file(${JSON.stringify(releaseFile)})`,
         'e2e:compaction_complete("compaction-live")',
@@ -70,6 +71,15 @@ export async function openActiveContextCompactionScenario(
   const activeIndicator = session.chat.getByTestId("context-compaction-active-indicator");
   await expect(activeIndicator).toBeVisible({ timeout: 15_000 });
   await activeIndicator.scrollIntoViewIfNeeded();
+  const prose = session.chat.getByText("The agent is compacting context.", { exact: true });
+  const tools = session.chat.getByTestId("activity-toggle");
+  const status = session.chat.getByTestId("context-compaction-status");
+  await expect(prose).toBeVisible();
+  await expect(tools).toBeVisible();
+  const left = (row: Locator) => row.evaluate((el) => el.getBoundingClientRect().left);
+  const start = await left(prose);
+  expect(await left(tools)).toBeCloseTo(start, 0);
+  expect(await left(status)).toBeCloseTo(start, 0);
   return { taskId: task.id, sessionId, session };
 }
 

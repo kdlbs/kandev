@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { IconPlayerPause, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -11,7 +11,7 @@ import { canRunWorkloadAction } from "@/lib/background-work/capabilities";
 import { isActiveWorkload } from "@/lib/background-work/workload-views";
 import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
-import { RunningWorkSummary } from "./background-work-summary";
+
 import { WorkloadCommandCopy } from "./workload-command-copy";
 import { runWorkloadAction } from "./workload-action";
 import {
@@ -21,8 +21,6 @@ import {
   workloadOutputUnavailableKey,
 } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
-
-type MobileMode = "summary" | "overview" | "detail";
 
 function focusWorkloadRow(workId: string | null) {
   requestAnimationFrame(() => {
@@ -44,159 +42,79 @@ function focusWorkloadRow(workId: string | null) {
 type BackgroundWorkMobileSurfaceProps = {
   sessionId: string | null;
   workloads: WorkloadRunObservation[];
-  runningWorkloads: WorkloadRunObservation[];
   isLoading: boolean;
-  initialView: "summary" | "overview";
+  initialWorkId?: string;
   onClose: () => void;
-  closeOnSummary?: boolean;
   loadError?: boolean;
   onRetry?: () => void;
   onAction?: (req: { action: "stop" | "interrupt"; work_id?: string }) => Promise<unknown>;
-  /** True when the user left the inset summary for the overview or a detail. */
-  onInspectionChange?: (inspectionActive: boolean) => void;
 };
 
-/**
- * Full-height phone work surface. The running chip opens its summary inset;
- * View all and the independent Panels entry open the overview directly. The
- * overview stays mounted behind a detail so Back restores tab, search, and
- * scroll position.
- */
-function useMobileSurfaceNavigation({
-  initialView,
-  workloads,
-  onClose,
-  onInspectionChange,
-}: {
-  initialView: "summary" | "overview";
-  workloads: WorkloadRunObservation[];
-  onClose: () => void;
-  onInspectionChange?: (inspectionActive: boolean) => void;
-}) {
-  const [mode, setMode] = useState<MobileMode>(initialView);
-  const [selectedWorkId, setSelectedWorkId] = useState<string | null>(null);
-  const [detailOrigin, setDetailOrigin] = useState<Exclude<MobileMode, "detail">>(initialView);
-  const [requestedTab, setRequestedTab] = useState<{
-    tab: "active" | "history";
-    token: number;
-  } | null>(null);
-  const tabRequestTokenRef = useRef(0);
-  const inspected = useMemo(
-    () => (selectedWorkId ? (workloads.find((w) => w.work_id === selectedWorkId) ?? null) : null),
-    [selectedWorkId, workloads],
-  );
-
-  useEffect(() => {
-    if (mode === "detail" && !inspected) setMode("overview");
-  }, [inspected, mode]);
-
-  useEffect(() => {
-    onInspectionChange?.(mode !== "summary");
-  }, [mode, onInspectionChange]);
-
-  const openDetail = (workload: WorkloadRunObservation) => {
-    setDetailOrigin(mode === "summary" ? "summary" : "overview");
-    setSelectedWorkId(workload.work_id);
-    setMode("detail");
-  };
-
-  const backFromDetail = () => {
-    const workId = selectedWorkId;
-    setSelectedWorkId(null);
-    const inspectedIsRunning = inspected?.state === "running";
-    if (detailOrigin === "summary" && inspectedIsRunning) {
-      setMode("summary");
-    } else {
-      if (detailOrigin === "summary") {
-        const targetTab = inspected && isActiveWorkload(inspected) ? "active" : "history";
-        tabRequestTokenRef.current += 1;
-        setRequestedTab({ tab: targetTab, token: tabRequestTokenRef.current });
-      }
-      setMode("overview");
-    }
-    focusWorkloadRow(workId);
-  };
-
-  const openOverview = () => {
-    setSelectedWorkId(null);
-    setMode("overview");
-  };
-
-  const close = () => {
-    setSelectedWorkId(null);
-    setMode(initialView);
-    onClose();
-  };
-
-  return { mode, inspected, requestedTab, openDetail, backFromDetail, openOverview, close };
-}
-
+// Keep the overview mounted behind detail to preserve tab, search and scroll.
 export function BackgroundWorkMobileSurface({
   sessionId,
   workloads,
-  runningWorkloads,
   isLoading,
-  initialView,
+  initialWorkId,
   onClose,
-  closeOnSummary = true,
-  onInspectionChange,
   loadError = false,
   onRetry,
   onAction,
 }: BackgroundWorkMobileSurfaceProps) {
   const { t } = useTranslation();
-  const { mode, inspected, requestedTab, openDetail, backFromDetail, openOverview, close } =
-    useMobileSurfaceNavigation({
-      initialView,
-      workloads,
-      onClose,
-      onInspectionChange,
-    });
-
+  const [selected, setSelected] = useState(initialWorkId);
+  const [fromSummary, setFromSummary] = useState(!!initialWorkId);
+  const [requestedTab, setRequestedTab] = useState<{
+    tab: "active" | "history";
+    token: number;
+  } | null>(null);
+  const inspected = workloads.find((w) => w.work_id === selected);
+  const backFromDetail = () => {
+    if (fromSummary && inspected?.state === "running") {
+      onClose();
+      return;
+    }
+    if (fromSummary) {
+      setRequestedTab({
+        tab: inspected && isActiveWorkload(inspected) ? "active" : "history",
+        token: 1,
+      });
+      setFromSummary(false);
+    }
+    setSelected(undefined);
+    focusWorkloadRow(selected ?? null);
+  };
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background"
       data-testid="background-work-mobile-surface"
     >
-      {mode === "summary" && (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <RunningWorkSummary
-            workloads={runningWorkloads}
-            drawer
-            onOpenWorkload={(workId) => {
-              const workload = runningWorkloads.find((row) => row.work_id === workId);
-              if (workload) openDetail(workload);
-            }}
-            onOpenAll={openOverview}
-            onClose={closeOnSummary ? close : undefined}
-          />
-        </div>
-      )}
-      {mode !== "summary" && (
-        <div
-          className={cn("min-h-0 min-w-0 flex-1", mode === "detail" && "hidden")}
-          aria-hidden={mode === "detail"}
-        >
-          <BackgroundWorkOverview
-            workloads={workloads}
-            isLoading={isLoading}
-            loadError={loadError}
-            onRetry={onRetry}
-            resetKey={sessionId}
-            onOpenWorkload={openDetail}
-            onClose={close}
-            closeLabel={t("task:backgroundWorkClose")}
-            testId="background-work-mobile-overview"
-            touchTargets
-            requestedTab={requestedTab}
-          />
-        </div>
-      )}
-      {mode === "detail" && inspected && (
+      <div
+        className={cn("min-h-0 min-w-0 flex-1", inspected && "hidden")}
+        aria-hidden={!!inspected}
+      >
+        <BackgroundWorkOverview
+          workloads={workloads}
+          isLoading={isLoading}
+          loadError={loadError}
+          onRetry={onRetry}
+          resetKey={sessionId}
+          onOpenWorkload={(workload) => {
+            setFromSummary(false);
+            setSelected(workload.work_id);
+          }}
+          onClose={onClose}
+          closeLabel={t("task:backgroundWorkClose")}
+          testId="background-work-mobile-overview"
+          touchTargets
+          requestedTab={requestedTab}
+        />
+      </div>
+      {inspected && (
         <MobileWorkloadDetail
           workload={inspected}
           onBack={backFromDetail}
-          onClose={close}
+          onClose={onClose}
           onAction={onAction}
         />
       )}
@@ -419,24 +337,14 @@ export function BackgroundWorkMobilePanel({
   sessionId: string | null;
   onClose: () => void;
 }) {
-  const {
-    workloads,
-    runningWorkloads,
-    isLoading,
-    isInitialLoading,
-    loadError,
-    fetchWorkloads,
-    executeAction,
-  } = useBackgroundWork(sessionId);
+  const { workloads, isLoading, isInitialLoading, loadError, fetchWorkloads, executeAction } =
+    useBackgroundWork(sessionId);
   return (
     <BackgroundWorkMobileSurface
       sessionId={sessionId}
       workloads={workloads}
-      runningWorkloads={runningWorkloads}
       isLoading={isLoading || isInitialLoading}
-      initialView="overview"
       onClose={onClose}
-      closeOnSummary={false}
       loadError={loadError}
       onRetry={fetchWorkloads}
       onAction={executeAction}

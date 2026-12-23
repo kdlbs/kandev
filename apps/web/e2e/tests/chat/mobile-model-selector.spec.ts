@@ -228,7 +228,7 @@ test.describe("Mobile chat model selector", () => {
       .toBeLessThanOrEqual(1);
 
     const trigger = leftActions.getByTestId("model-config-trigger");
-    await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Fast Medium", { timeout: 15_000 });
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
     const originalViewport = testPage.viewportSize()!;
@@ -357,7 +357,7 @@ test.describe("Mobile chat model selector", () => {
       testPage.getByText("Faster responses with less reasoning", { exact: true }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: "Low", exact: true }).tap();
-    await expect(trigger).toHaveText("Mock Fast / Low");
+    await expect(trigger).toHaveText("Mock Fast Low");
     await expect(trigger).not.toContainText("Medium");
 
     await expect(

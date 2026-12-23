@@ -218,7 +218,7 @@ describe("background workload view isolation and phone output", () => {
       await screen.findByTestId("background-work-chip");
       append("phone output marker");
       fireEvent.click(screen.getByTestId("background-work-chip"));
-      await screen.findByTestId("background-work-drawer-content");
+      await screen.findByTestId("background-work-summary-list");
       fireEvent.click(screen.getByTestId(`background-work-open-button-${WORK}`));
       expect(await screen.findByText("phone output marker")).toBeTruthy();
       expect(screen.getByTestId("background-work-drawer-back")).toBeTruthy();

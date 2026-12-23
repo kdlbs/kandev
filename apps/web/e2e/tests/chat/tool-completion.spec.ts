@@ -40,6 +40,11 @@ test.describe("Tool completion on turn end", () => {
       }),
       session.sendMessageViaButton(script),
     ]);
+    await session.chat
+      .locator("details[data-completed-turn]")
+      .filter({ has: testPage.getByTestId("activity-toggle") })
+      .getByTestId("completed-turn-toggle")
+      .click();
     const groupToggle = session.chat.getByRole("button", { name: /2 tool calls/ });
     const toolGroups = groupToggle.locator("..");
     await expect(groupToggle).toBeVisible();

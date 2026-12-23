@@ -1907,6 +1907,8 @@ function findScrollTarget(
   target: ScrollToMessageOptions["target"],
 ) {
   const row = scrollElement && findMessageRow(scrollElement, messageId);
+  const owner = row?.closest<HTMLDetailsElement>("details[data-completed-turn]");
+  if (owner && !owner.open) owner.open = true;
   return target === "agent-response"
     ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
     : row;

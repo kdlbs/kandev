@@ -161,3 +161,22 @@ it("keeps appended reasoning text inside its Thinking message summary", () => {
 
   expect(view.getByTestId("activity-description").textContent).toBe("Current reasoning summary");
 });
+
+it("shows a safe command without exposing arbitrary shell arguments", () => {
+  for (const [command, label] of [
+    ["pnpm run typecheck", "pnpm run typecheck"],
+    ["curl --header secret", "curl"],
+    ["pnpm test\necho secret", "pnpm"],
+  ]) {
+    const call = toolExecute("current", command);
+    const view = renderGroup([{ ...call, metadata: { ...call.metadata, status: "running" } }], {
+      isTranscriptTailGroup: true,
+      isTurnActive: true,
+    });
+    const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+    expect(header.querySelector("code")?.textContent).toBe(label);
+    expect(header.outerHTML).not.toContain("secret");
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    view.unmount();
+  }
+});

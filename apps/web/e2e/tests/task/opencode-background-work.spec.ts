@@ -203,7 +203,9 @@ test.describe("OpenCode background inspection", () => {
       state: "running",
       revision: 1,
     });
-    await expect(testPage.getByTestId("background-work-chip")).toContainText("1 Background Job");
+    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+      "1 Background Job",
+    );
     await apiClient.recordBackgroundWorkload(settledSessionId, {
       work_id: "ses_e2e_shell_live",
       run_id: "ses_e2e_shell_live",
@@ -380,7 +382,9 @@ test.describe("OpenCode background inspection", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:running", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toContainText("1 Background Job");
+      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+        "1 Background Job",
+      );
 
       fs.writeFileSync(signalFile, "late-tool");
       await expect(innerCard).toContainText("late-inner-marker", { timeout: 30_000 });

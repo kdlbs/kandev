@@ -286,7 +286,7 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
     </div>

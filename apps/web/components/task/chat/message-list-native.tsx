@@ -15,7 +15,9 @@ import {
 import { cancelChatScrollMotion, listenForScrollIntent } from "./chat-scroll-motion";
 import { useChatMotion } from "@/hooks/use-chat-motion";
 import { separateActivityPermissions } from "./messages/activity-permissions";
-import { ActivityDisclosures } from "./messages/activity-disclosure";
+import { completedTurns, type CompletedSpan } from "./completed-turns";
+import { CompletedTurnDetails } from "./completed-turn-details";
+import { ActivityDisclosures, useInspectedActivity } from "./messages/activity-disclosure";
 import { ChatMotionProvider } from "./chat-motion";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { CachedHistoryFeedback } from "./session-entry-feedback";
@@ -684,6 +686,7 @@ function MessageRow({
 }
 
 type NativeMessageListBodyProps = {
+  canHoldReadingPosition: () => boolean;
   items: RenderItem[];
   messages: Message[];
   pendingOpeningMessage?: MessageListProps["pendingOpeningMessage"];
@@ -866,45 +869,77 @@ function useDividerUserScrolling(
   return isUserScrollingRef;
 }
 
-/** Sentinel, status/footer, and transcript rows — everything below the
- * (optional) anchored prompt bar inside the scroll container. */
-function NativeMessageListBody({
+function useCompletedSpans({
   items,
-  messages,
-  pendingOpeningMessage,
-  footerActionMessages,
+  sessionId,
+  activeTurnId,
+  turnChangeSummaries,
   permissionsByToolCallId,
   childrenByParentToolCallId,
-  taskId,
-  sessionId,
-  isWorking,
-  messagesLoading,
-  sessionState,
-  worktreePath,
-  onOpenFile,
-  onOpenHistoricalDiff,
-  turnChangeSummaries,
-  showTurnChangedFiles,
-  hasMore,
-  isLoadingMore,
-  isInitialLoading,
-  showLoadingState,
-  historyStatus,
-  historyError,
-  onRetryHistory,
-  retryLoadMore,
-  showRecovery,
-  sentinelRef,
-  lastTurnGroupId,
-  activeTurnId,
-  streamingMessageId,
-  onScrollToMessage,
-  autoScrollEnabled,
-  dividerBeforeItemKey,
-  launchErrorOwned,
-  launchErrorStamp,
-  launchErrorOccurredAt,
 }: NativeMessageListBodyProps) {
+  const turns = useAppStore((state) => (sessionId ? state.turns.bySession[sessionId] : undefined));
+  return useMemo(
+    () =>
+      completedTurns(
+        items,
+        turns ?? [],
+        activeTurnId,
+        turnChangeSummaries,
+        new Set([...permissionsByToolCallId.keys(), ...childrenByParentToolCallId.keys()]),
+      ),
+    [
+      items,
+      turns,
+      activeTurnId,
+      turnChangeSummaries,
+      permissionsByToolCallId,
+      childrenByParentToolCallId,
+    ],
+  );
+}
+
+function NativeMessageListBody(props: NativeMessageListBodyProps) {
+  const spans = useCompletedSpans(props);
+  const {
+    items,
+    messages,
+    pendingOpeningMessage,
+    footerActionMessages,
+    permissionsByToolCallId,
+    childrenByParentToolCallId,
+    taskId,
+    sessionId,
+    isWorking,
+    messagesLoading,
+    sessionState,
+    worktreePath,
+    onOpenFile,
+    onOpenHistoricalDiff,
+    turnChangeSummaries,
+    showTurnChangedFiles,
+    hasMore,
+    isLoadingMore,
+    isInitialLoading,
+    showLoadingState,
+    historyStatus,
+    historyError,
+    onRetryHistory,
+    retryLoadMore,
+    showRecovery,
+    sentinelRef,
+    lastTurnGroupId,
+    activeTurnId,
+    streamingMessageId,
+    onScrollToMessage,
+    autoScrollEnabled,
+    dividerBeforeItemKey,
+    launchErrorOwned,
+    launchErrorStamp,
+    launchErrorOccurredAt,
+    canHoldReadingPosition,
+  } = props;
+  const summarizedTail = Array.from(spans.values()).some((span) => span.end === items.length - 1);
+
   return (
     <div className="p-4" data-chat-content>
       {/* Sentinel for lazy loading older messages */}
@@ -927,6 +962,8 @@ function NativeMessageListBody({
       />
 
       <TranscriptMessageItems
+        spans={spans}
+        canHoldReadingPosition={canHoldReadingPosition}
         items={items}
         permissionsByToolCallId={permissionsByToolCallId}
         childrenByParentToolCallId={childrenByParentToolCallId}
@@ -948,6 +985,7 @@ function NativeMessageListBody({
       {pendingOpeningMessage}
 
       <NativeMessageListFooter
+        hideDuration={summarizedTail}
         sessionState={sessionState}
         sessionId={sessionId}
         messages={messages}
@@ -986,9 +1024,12 @@ type TranscriptMessageItemsProps = Pick<
   | "streamingMessageId"
   | "onScrollToMessage"
   | "dividerBeforeItemKey"
->;
+  | "canHoldReadingPosition"
+> & { spans: Map<number, CompletedSpan> };
 
 function TranscriptMessageItems({
+  spans,
+  canHoldReadingPosition,
   items,
   permissionsByToolCallId,
   childrenByParentToolCallId,
@@ -1026,7 +1067,8 @@ function TranscriptMessageItems({
       fallbackByItem.set(index, bucket);
     });
   }
-  return items.map((item, itemIndex) => (
+  const inspected = useInspectedActivity();
+  const rows = items.map((item, itemIndex) => (
     <div key={getItemKey(item)}>
       <MessageRow
         item={item}
@@ -1067,6 +1109,56 @@ function TranscriptMessageItems({
       ))}
     </div>
   ));
+  return wrapCompletedRows(rows, items, spans, {
+    sessionId,
+    dividerBeforeItemKey,
+    inspected,
+    canHoldReadingPosition,
+  });
+}
+
+function wrapCompletedRows(
+  rows: React.ReactElement[],
+  items: RenderItem[],
+  spans: Map<number, CompletedSpan>,
+  {
+    sessionId,
+    dividerBeforeItemKey,
+    inspected,
+    canHoldReadingPosition,
+  }: Pick<
+    TranscriptMessageItemsProps,
+    "sessionId" | "dividerBeforeItemKey" | "canHoldReadingPosition"
+  > & { inspected: (id: string) => boolean },
+) {
+  if (!spans.size) return rows;
+  const result = [];
+  for (let i = 0; i < items.length; i++) {
+    const span = spans.get(i);
+    if (!span) {
+      result.push(rows[i]);
+      continue;
+    }
+    const work = items.slice(i, span.end);
+    const keepOpen = work.some(
+      (item) =>
+        getItemKey(item) === dividerBeforeItemKey ||
+        (item.type === "turn_group"
+          ? item.messages.some((m) => inspected(m.id))
+          : inspected(getItemKey(item))),
+    );
+    result.push(
+      <CompletedTurnDetails
+        key={sessionId + ":" + span.id}
+        span={span}
+        initiallyOpen={keepOpen || canHoldReadingPosition()}
+      >
+        {rows.slice(i, span.end)}
+      </CompletedTurnDetails>,
+    );
+    i = span.end - 1;
+  }
+  return result;
 }
 
 export function shouldRenderTurnChangeFallback(
@@ -1122,6 +1214,7 @@ function messagesInRenderItem(item: RenderItem): Message[] {
 }
 
 function NativeMessageListFooter(props: {
+  hideDuration: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages: Message[];
@@ -1439,6 +1532,7 @@ export const NativeMessageList = memo(
               onBeforeCorrection={noteInternalTranscriptScroll}
             >
               <NativeMessageListBody
+                canHoldReadingPosition={canHoldReadingPosition}
                 items={visibleItems}
                 messages={visibleMessages}
                 pendingOpeningMessage={pendingOpeningMessage}
@@ -1453,9 +1547,7 @@ export const NativeMessageList = memo(
                 worktreePath={worktreePath}
                 onOpenFile={onOpenFile}
                 onOpenHistoricalDiff={onOpenHistoricalDiff}
-                turnChangeSummaries={turnChanges.summaries.filter((summary) =>
-                  isTurnChangeCardVisible(summary),
-                )}
+                turnChangeSummaries={turnChanges.summaries}
                 messageHistoryHasMore={hasMore}
                 showTurnChangedFiles={showTurnChangedFiles}
                 hasMore={hasMore}
