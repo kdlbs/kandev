@@ -4126,11 +4126,15 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		s.cleanupCancelledResumeAttempt(attempt)
 		return nil, attemptErr
 	}
+	waitForResume := s.waitForResumedSessionStarted
+	if continuation != nil {
+		waitForResume = s.waitForResumedSessionReady
+	}
 	var readySession *models.TaskSession
 	if err != nil {
 		// If the execution is already running (duplicate resume request), return it as success.
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && options.RequiredNativeConversationID == "" {
-			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options)
+			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
 			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
@@ -4183,7 +4187,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 	if readySession == nil {
-		readySession, err = s.waitForResumedSessionReady(resumeCtx, sessionID)
+		readySession, err = waitForResume(resumeCtx, sessionID)
 		if err != nil {
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 				s.cleanupCancelledResumeAttempt(attempt)
@@ -4229,7 +4233,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 
-	s.logger.Debug("task session resumed and ready for input",
+	s.logger.Debug("task session resumed",
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID))
 
@@ -4576,6 +4580,7 @@ func (s *Service) recoverAlreadyRunningResume(
 	taskID string,
 	sessionID string,
 	options executor.ResumeOptions,
+	waitForResume func(context.Context, string) (*models.TaskSession, error),
 ) (*executor.TaskExecution, *models.TaskSession, error) {
 	existing, ok := s.executor.GetExecutionBySession(sessionID)
 	if !ok || existing == nil {
@@ -4585,7 +4590,7 @@ func (s *Service) recoverAlreadyRunningResume(
 		return nil, nil, err
 	}
 
-	readySession, waitErr := s.waitForResumedSessionReady(resumeCtx, sessionID)
+	readySession, waitErr := waitForResume(resumeCtx, sessionID)
 	if waitErr == nil {
 		existing.SessionState = v1.TaskSessionState(readySession.State)
 		return existing, readySession, nil
@@ -4617,7 +4622,7 @@ func (s *Service) recoverAlreadyRunningResume(
 	if err != nil {
 		return nil, nil, err
 	}
-	readySession, err = s.waitForResumedSessionReady(resumeCtx, sessionID)
+	readySession, err = waitForResume(resumeCtx, sessionID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -5471,7 +5476,6 @@ func (s *Service) startAgentOnPreparedWorkspace(
 
 // waitForSessionReady polls the session state until the agent is ready for prompts.
 func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (waitErr error) {
-	const pollInterval = 500 * time.Millisecond
 	maxWait := constants.AgentLaunchTimeout
 	// Derive a bounded context so the overall wait AND each GetTaskSession query
 	// inside the loop honor maxWait. Callers pass context.WithoutCancel(ctx) so
@@ -5486,7 +5490,7 @@ func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (wa
 	// allocates a fresh timer each iteration that lives until it fires, so a
 	// long wait would pile up ~maxWait/pollInterval live timers. Mirrors
 	// waitForAgentPromptReady.
-	ticker := time.NewTicker(pollInterval)
+	ticker := time.NewTicker(sessionReadyPollInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -5498,23 +5502,28 @@ func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (wa
 		if err != nil {
 			return fmt.Errorf("failed to check session state: %w", err)
 		}
-		switch sess.State {
-		case models.TaskSessionStateWaitingForInput:
-			return nil
-		case models.TaskSessionStateStarting:
-			if ready, reconcileErr := s.reconcilePassthroughResumeReady(readyCtx, sessionID); reconcileErr != nil || ready {
-				return reconcileErr
-			}
-		case models.TaskSessionStateFailed:
-			errMsg := sess.ErrorMessage
-			if errMsg == "" {
-				errMsg = "session failed during startup"
-			}
-			return fmt.Errorf("session failed: %s", errMsg)
-		case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted:
-			return fmt.Errorf("session in unexpected state: %s", sess.State)
+		if ready, err := s.sessionReadyState(readyCtx, sess); ready || err != nil {
+			return err
 		}
 	}
+}
+
+func (s *Service) sessionReadyState(ctx context.Context, sess *models.TaskSession) (bool, error) {
+	switch sess.State {
+	case models.TaskSessionStateWaitingForInput:
+		return true, nil
+	case models.TaskSessionStateStarting:
+		return s.reconcilePassthroughResumeReady(ctx, sess.ID)
+	case models.TaskSessionStateFailed:
+		errMsg := sess.ErrorMessage
+		if errMsg == "" {
+			errMsg = "session failed during startup"
+		}
+		return false, fmt.Errorf("session failed: %s", errMsg)
+	case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted:
+		return false, fmt.Errorf("session in unexpected state: %s", sess.State)
+	}
+	return false, nil
 }
 
 // sessionNotFoundStatus is the status-response error used for both a missing

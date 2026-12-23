@@ -182,6 +182,14 @@ Session snapshots remain recovery evidence, not a substitute for balancing the
 live stream. They can hydrate a missing preparation projection, while a live
 in-flight projection remains authoritative until its matching terminal event.
 
+For 001.12 and 001.13 the orchestrator checks each resume observation,
+including reuse in `recoverAlreadyRunningResume` and its relaunch. Without
+a pending prompt continuation, accept `RUNNING` only with a positive
+`IsAgentRunningForSession` for the current attempt. Recheck state during
+idle readiness polling because queued work can start then. Preserve attempt
+validation, bounded waits and terminal outcomes. Idle sessions and prompt
+continuations still require `WAITING_FOR_INPUT` and prompt readiness.
+
 ## Recovery protocol
 
 `session.recover` accepts these actions:
