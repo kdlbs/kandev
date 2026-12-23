@@ -17,7 +17,10 @@ owns effective settings.
 ## Runtime choices (001.1, 001.4)
 
 In the authorized Copilot profile discovery path, resolve the same managed
-runtime version and environment as the profile probe. Reuse the bounded
+runtime version as the profile probe. Run syntax-only help with the host
+toolchain environment, never profile variables or provider tokens. On
+Windows, resolve npm shims to the qualified Node/npm entry point without a
+command shell. Reuse the bounded
 runner and managed npm preparation used by `copilotplugins/compatibility.go`.
 Use the executable without its ACP suffix for `help config`. Never run a
 separate PATH installation or read global settings files. Skip unsupported
@@ -47,7 +50,8 @@ Preserve all unrelated entries, order and disabled flags. Do not interpret
 arbitrary multi-flag strings as presets.
 
 Apply the tier, `model=auto` and removal of model-specific `reasoning_effort`
-in one draft patch. Keep mode and unrelated options intact. Restore the
+in one draft patch. Keep mode and unrelated options intact even when the
+Fusion session reports no model options. Restore the
 pre-selection draft on cancellation before choosing a tier. An ordinary
 model selection replaces the preset. Do not inject a `fusion` ACP value,
 reapply saved model effort from the options resolver, or rewrite the user's
@@ -55,6 +59,8 @@ Copilot home. Keep existing model policy and fallback validation. Reject
 conflicting enabled model, tier or effort arguments, passthrough and
 incompatible explicit launch overrides with actionable feedback before
 start. Check tokenized split and equals forms in the effective configuration.
+Validate fresh and replacement launches, not reconstruction of an already
+running Copilot process during backend adoption.
 
 Use the established profile flag preview, discovery and lifecycle argument
 paths. Check the actual provider response on refresh and startup; surface

@@ -8,7 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/settings/models"
 )
 
-var ErrFusionConflict = errors.New("Copilot Fusion requires Auto in ACP mode without other model, tier or reasoning effort overrides")
+var ErrFusionConflict = errors.New("remove conflicting model, tier or reasoning effort overrides to use Copilot Fusion with Auto in ACP mode")
 
 var fusionTierID = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,39}$`)
 

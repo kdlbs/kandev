@@ -71,7 +71,7 @@ desktop density, page scrolling and focus return. No hover-only guidance.
 
 ## Tests
 
-`TestCopilotFusionDiscovery` covers runtime candidates and malformed help;
+`TestCopilotFusionProfileProbe` covers runtime candidates, credential isolation and malformed help;
 `TestCopilotFusionLaunch` checks final argv, conflicts and ordinary profiles.
 `profile-model-fields.test.tsx` covers reversible draft changes and controls.
 See [commands and scenarios](task-01-fusion-profile.md#verification).

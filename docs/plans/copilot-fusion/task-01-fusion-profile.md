@@ -82,6 +82,8 @@ Recovery after closing the picker:
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/copilotplugins/fusion.go",
+    "apps/backend/internal/agent/copilotplugins/fusion_test.go",
+    "apps/backend/internal/agent/copilotplugins/runner.go",
     "apps/backend/internal/agent/hostutility/copilot_plugins.go",
     "apps/backend/internal/agent/hostutility/copilot_plugins_test.go",
     "apps/backend/internal/agent/hostutility/profile_capability_cache.go",
@@ -96,9 +98,12 @@ Recovery after closing the picker:
     "apps/backend/internal/agent/copilotplugins/compatibility.go",
     "apps/backend/internal/agent/hostutility/profile_probe.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
     "apps/backend/internal/agent/runtime/lifecycle/copilot_fusion_test.go",
     "apps/web/lib/types/http-agents.ts",
     "apps/web/hooks/domains/settings/use-profile-model-capabilities.ts",
+    "apps/web/hooks/domains/settings/use-profile-model-options.ts",
+    "apps/web/components/settings/profile-model-options.test.tsx",
     "apps/web/components/settings/agent-profile-page.tsx",
     "apps/web/components/model-config-selector.tsx",
     "apps/web/components/settings/profile-model-fields.tsx",
@@ -172,7 +177,7 @@ wrapping, no horizontal overflow and phone tap targets. Perform `routing`
 only with its prerequisite; do not use the developer's running instance.
 
 ```bash
-(cd apps/backend && go test -tags fts5 -count=1 -run 'Test(CopilotFusion|CopilotPluginSupportedProfileProcesses|FetchProfileDynamicModels|CopilotPluginProfileProbeFailureReason|CopilotPluginSupportedLaunchPaths|.*PassthroughOnlyCLIFlag.*|.*ResolveProfileLaunchTokens.*|CreateProfileEndpoint|UpdateProfileEndpoint)' ./internal/agent/{hostutility,settings/controller,settings/handlers,runtime/lifecycle})
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Test(CopilotFusion|CopilotPluginSupportedProfileProcesses|FetchProfileDynamicModels|CopilotPluginProfileProbeFailureReason|CopilotPluginSupportedLaunchPaths|.*PassthroughOnlyCLIFlag.*|.*ResolveProfileLaunchTokens.*|CreateProfileEndpoint|UpdateProfileEndpoint)' ./internal/agent/{copilotplugins,hostutility,settings/controller,settings/handlers,runtime/lifecycle})
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm test components/settings/{profile-model-fields,profile-form-fields,profile-model-options,cli-flags-field}.test.tsx components/model-config-selector{,-loading}.test.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run i18n:parity && pnpm run typecheck)
@@ -339,6 +344,48 @@ was stopped.
     "sha256":{
       "~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json":"bf5fa8969b36c517f2f4a5dd1d0926c25d26a76131b2bb40c09053a5e042a4e5",
       "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/go.log":"f4693f93194cf2ff93484b0bc4a5185165872903809d8a0f031deb32bbaac9d6"
+    },
+    "verdict":"pass"
+  },
+  {
+    "id":"launch","attempt":4,"revision":"4984e75a2e14e8c40a860c4c0fef7c5b5dc25d51",
+    "resolution":"Fixed the static lint finding, removed credentials from syntax-only help, qualified the Windows npm shim, and separated retained reconstruction from fresh-launch validation.",
+    "digest":"e47777779921210712e5965a4a90bb82dc7a1c71228b9afe252009e427b4171b",
+    "observed":"Changed-package Go lint reported zero issues. All five focused Go packages passed, including managed token isolation, Windows launcher qualification, retained process reconstruction and replacement validation.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-fixup/go.log","~/.cache/kdev-control/runs/4fb9af35-fixup/lint.log"],
+    "sha256":{"~/.cache/kdev-control/runs/4fb9af35-fixup/go.log":"9476878bfceb7fc4b01eca91a51578a293fef855394becac6cb2ebaec1154b91","~/.cache/kdev-control/runs/4fb9af35-fixup/lint.log":"e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"},
+    "verdict":"pass"
+  },
+  {
+    "id":"profile","attempt":4,"revision":"4984e75a2e14e8c40a860c4c0fef7c5b5dc25d51",
+    "resolution":"Preserved unrelated profile options when Fusion reports none and added causal probe waits in the browser journey.",
+    "digest":"e47777779921210712e5965a4a90bb82dc7a1c71228b9afe252009e427b4171b",
+    "observed":"110 focused frontend tests, six desktop browser cases and ten phone cases passed. Typecheck and i18n checks passed.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-fixup/unit.log","~/.cache/kdev-control/runs/4fb9af35-fixup/desktop/e2e.log","~/.cache/kdev-control/runs/4fb9af35-fixup/phone/e2e.log"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/unit.log":"98ade824a92cb83d65bc8ce54f5af1bd5ffb69d5accc38e83582b30a6a7671d4",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/desktop/e2e.log":"6c3a006484603bce6b880a1d618f2bf15d7e76deb1cf7961cac90ab00f1cc26a",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/phone/e2e.log":"5b799352514f61c8be79197a46a09faef834e9a07a11b6c71f4f16df1b260993",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/desktop/copilot-profile-fusion--tier-selected.png":"b0e451094a2ab75e9ab9d20335b5321ed84217704460088ef5a91df985f8096c",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/phone/mobile-copilot-profile-fusion--tier-selected.png":"fe562a1c80ad229acaf4124fd11a05bd937040069625131935feef0047dc1a6d"
+    },
+    "verdict":"pass",
+    "review":{
+      "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-fixup/desktop/copilot-profile-fusion--tier-selected.png","simplicity_verdict":"pass","simplicity":"Tier choice remains in the picker.","visual_verdict":"pass","visual":"The selection and help fit in the existing picker."},
+      "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-fixup/phone/mobile-copilot-profile-fusion--tier-selected.png","simplicity_verdict":"pass","simplicity":"The selected tier remains a direct tap.","visual_verdict":"pass","visual":"The same controls fit in the phone drawer."}
+    }
+  },
+  {
+    "id":"routing","attempt":3,"revision":"4984e75a2e14e8c40a860c4c0fef7c5b5dc25d51",
+    "resolution":"Confirmed the authorized live launch arguments are unchanged. Retested fresh command construction and verified credential-free syntax help with the same CLI pin.",
+    "digest":"e47777779921210712e5965a4a90bb82dc7a1c71228b9afe252009e427b4171b",
+    "proof_kind":"hosted",
+    "observed":"The prior hosted turn confirmed hydrafusion routing. The remediation changes help discovery and guards, not the valid preset argv or provider protocol. The syntax-only smoke check passed without sending another prompt.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json","~/.cache/kdev-control/runs/4fb9af35-fixup/go.log","~/.cache/kdev-control/runs/4fb9af35-fixup/syntax-help.txt"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json":"bf5fa8969b36c517f2f4a5dd1d0926c25d26a76131b2bb40c09053a5e042a4e5",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/go.log":"9476878bfceb7fc4b01eca91a51578a293fef855394becac6cb2ebaec1154b91",
+      "~/.cache/kdev-control/runs/4fb9af35-fixup/syntax-help.txt":"cf2324eeb62721efc5b93ad7596558e7e5525477cdf3be38a43c43c9c51f1eb1"
     },
     "verdict":"pass"
   }

@@ -22,6 +22,10 @@ export async function verifyFusion(
   const activate = (target: Locator) => (mobile ? target.tap() : target.click());
   const trigger = page.getByRole("button", { name: "Profile start model settings" });
   const preset = "--model fusion --fusion-tier high --reasoning-effort none";
+  const nextProbe = () =>
+    waitForHttp(page, "POST", /^\/api\/v1\/agent-models\/copilot-acp\/probe$/, {
+      predicate: (response) => response.ok() && response.request().postDataJSON()?.refresh === true,
+    });
   let tiers = ["standard", "high", "max"];
   try {
     await installCopilotPluginProbeRoutes(page, fixture, "supported");
@@ -70,16 +74,20 @@ export async function verifyFusion(
     expect(await high.locator("..").evaluate((el) => el.getBoundingClientRect().height)).toBe(
       height,
     );
+    let refreshed = nextProbe();
     if (mobile) {
       await activate(high);
     } else {
       const standard = page.getByRole("radio", { name: "Standard" });
       await standard.press("Space");
+      await refreshed;
       await expect(standard).toBeChecked();
       await expect(trigger).toBeEnabled();
       await expect(standard).toBeFocused();
+      refreshed = nextProbe();
       await page.keyboard.press("ArrowRight");
     }
+    await refreshed;
     await expect(page.getByRole("radiogroup", { name: "Fusion tier" })).toHaveAttribute(
       "aria-busy",
       "false",
@@ -114,7 +122,9 @@ export async function verifyFusion(
     await expect(trigger).toBeEnabled();
     await expect(trigger).toContainText("Copilot Fusion / High");
     tiers = ["standard"];
+    refreshed = nextProbe();
     await activate(page.getByTestId("profile-refresh-capabilities"));
+    await refreshed;
     const remove = page.getByRole("button", { name: "Remove Fusion" });
     await expect(remove).toBeVisible();
     await remove.scrollIntoViewIfNeeded();

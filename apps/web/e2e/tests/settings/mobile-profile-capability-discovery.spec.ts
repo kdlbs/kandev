@@ -99,6 +99,16 @@ async function expectNarrowFinePointerRefresh(page: Page, agentName: string, pro
     await expect(action).toBeVisible();
     const bounds = await action.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    const model = finePage.getByRole("button", { name: "Profile start model settings" });
+    const mode = finePage.getByTestId("profile-mode-field").getByRole("combobox");
+    await expect(model).toHaveCSS("height", "44px");
+    await expect(mode).toHaveCSS("height", "44px");
+    expect((await mode.boundingBox())!.y).toBeGreaterThan((await model.boundingBox())!.y);
+    await finePage.setViewportSize({ width: 769, height: 852 });
+    await expect(action).toHaveCSS("height", "28px");
+    await expect(model).toHaveCSS("height", "28px");
+    await expect(mode).toHaveCSS("height", "28px");
+    expect((await mode.boundingBox())!.y).toBeCloseTo((await model.boundingBox())!.y, 0);
   } finally {
     await fineContext.close();
   }

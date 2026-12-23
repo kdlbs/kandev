@@ -14,7 +14,7 @@ func (m *Manager) profileFusionTiers(ctx context.Context, profile ProfileProbeCo
 	if !ok || !slices.ContainsFunc(models, func(model Model) bool { return model.ID == "auto" }) {
 		return nil
 	}
-	return copilotplugins.FusionTiers(ctx, m.copilotPluginRunner(), copilotplugins.LaunchContext{
+	return copilotplugins.FusionTiers(ctx, m.copilotPluginRunnerImpl, copilotplugins.LaunchContext{
 		AgentType: agents.CopilotACPAgentID, Env: profile.Env, WorkDir: workDir,
 		CLIFlags: profile.CLIFlags, CommandPrefix: profile.CommandPrefix, RuntimeVersion: version,
 		RuntimeCommand: agents.NewCopilotACP().ManagedNPMRuntime().InteractiveCommand(version).Args(),

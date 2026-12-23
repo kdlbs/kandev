@@ -762,6 +762,14 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agen
 			return nil, nil, err
 		}
 	}
+	return m.profileCommandTokens(profileInfo, agentIDs...)
+}
+
+func (m *Manager) profileCommandTokens(profileInfo *AgentProfileInfo, agentIDs ...string) (cliFlagTokens, commandPrefixTokens []string, err error) {
+	if profileInfo == nil {
+		return nil, nil, nil
+	}
+	profileFlags := profileInfo.CLIFlags
 	if len(agentIDs) > 0 && agentIDs[0] == agents.AntigravityACPAgentID {
 		profileFlags = cliflags.NormalizeExactFlag(profileFlags, cliflags.AntigravitySkipPermissionsFlag)
 	}
@@ -795,7 +803,7 @@ func (m *Manager) profileLaunchWrapper(
 	profileInfo *AgentProfileInfo,
 	agentID string,
 ) launchwrapper.Spec {
-	_, tokens, err := m.resolveProfileLaunchTokens(profileInfo, agentID)
+	_, tokens, err := m.profileCommandTokens(profileInfo, agentID)
 	if err != nil {
 		return launchwrapper.Spec{}
 	}

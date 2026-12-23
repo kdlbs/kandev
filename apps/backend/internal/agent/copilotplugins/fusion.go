@@ -21,7 +21,10 @@ func FusionTiers(ctx context.Context, runner Runner, launch LaunchContext) []str
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	command = append(command, "help", "config")
-	result, err := runner.Run(ctx, command, launch.Env, launch.WorkDir)
+	if runner == nil {
+		runner = ExecRunner{toolchainOnly: true}
+	}
+	result, err := runner.Run(ctx, command, nil, launch.WorkDir)
 	if err != nil || result.Truncated || result.ExitCode != 0 {
 		return nil
 	}
