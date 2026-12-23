@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-07-27
-updated: 2026-12-22
+updated: 2026-12-23
 owners:
   - Kandev
 ---
@@ -33,7 +33,9 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.9:** When a resumed session re-enters workspace preparation, Kandev shall publish a terminal preparation result after preparation finishes. A session that has returned to `WAITING_FOR_INPUT` without detached activity shall not remain visibly preparing or appear to have background work.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.10:** Automatic resume on task open shall not fail because workspace views register an execution concurrently; identity is judged once it settles.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11** When a lookup overlaps a change to a live execution's native conversation, it shall return one complete identifier held by that execution during the lookup, or report no identifier if it was unbound. Once the replacement is published, subsequent lookups shall return it until the next change. A temporary gap during restart shall not clear the stored resume token.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12:** While an authorized resume attempt owns startup for a session, `task.session.status` shall not report that the session is idle-suspended or needs another passive resume. It shall keep resumability metadata and identify startup as in progress without claiming the agent is already running. After the attempt settles, status shall reflect the live execution or return to normal resume eligibility.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12:** While an authorized resume attempt owns startup for a session, `task.session.status` shall retain resumability metadata, report `needs_resume=false`, `is_idle_suspended=false`, and `is_agent_running=false`, and set `resume_reason=launch_in_progress`. After the attempt settles, status shall reflect the live execution or return to normal resume eligibility.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.13:** When an authorized Resume has no further prompt to send and the current agent is already working, it shall return the running session without waiting for the turn to finish. This includes repeated Resume and queued work that starts during recovery. Neither shall interrupt or duplicate the turn, fail the task or session, or emit a launch failure.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.14:** A stored running state alone shall not establish successful recovery. A resume that still needs to submit a prompt shall wait for the agent to be idle and able to accept it.
 
 ### REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002: Visible resume failure feedback
 

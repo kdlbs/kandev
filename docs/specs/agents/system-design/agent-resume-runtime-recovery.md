@@ -14,17 +14,13 @@ requirements:
 
 ## Purpose and boundaries
 
-This design preserves a provider conversation when session launch fails. It
-also defines visible recovery errors and explicit continuation after confirmed
-Git branch loss.
+This design preserves provider conversations after launch failure, defines
+recovery errors, and allows explicit continuation after confirmed branch loss.
 
-The orchestrator owns recovery authorization, session identity, and warning
-persistence. The agent lifecycle manager owns balanced preparation progress and
-completion publication. The worktree manager owns branch verification and fresh
-branch creation. The web client owns error presentation and recovery choices.
-
-The task environment remains the owner of worktrees. A task session refers to
-that environment and does not acquire its own worktree lifecycle.
+Ownership is split: the orchestrator owns recovery, identity, and warnings; the
+lifecycle manager owns preparation events; the worktree manager owns branch
+verification and replacement; and the web client owns presentation and choices.
+Worktrees remain owned by the task environment; sessions only refer to it.
 
 [MCP profile continuity](mcp-profile-continuity.md) defines complete tool-profile preparation before a replacement process starts in an existing workspace.
 
@@ -184,13 +180,15 @@ in-flight projection remains authoritative until its matching terminal event.
 
 ## Resume-attempt status
 
-While a non-cancelled resume attempt owns startup and no execution is live,
-`GetTaskSessionStatus` reports `needs_resume=false`, `is_idle_suspended=false`,
-`is_agent_running=false`, and `resume_reason=launch_in_progress`; resumability
-metadata remains, then status derives from the settled execution or eligibility.
-After a late passive failure, the web fallback skips read-only restoration only
-if the live session newly reaches `RUNNING` from a non-running baseline; stale
-`RUNNING` still falls back.
+For AC 001.12, owned startup without live execution reports
+`launch_in_progress` with resumability metadata; after settlement, status follows
+execution or eligibility. Passive failure skips read-only restore only on fresh
+transition to `RUNNING`; stale `RUNNING` falls back.
+
+ACs 001.13/.14 make `recoverAlreadyRunningResume` verify liveness and fresh state
+on every reuse/relaunch, accepting no-continuation `RUNNING` only after both pass.
+Idle waits recheck queued work. Launch and post-`WAITING_FOR_INPUT` prompt
+readiness have independent deadlines; the latter covers probes and reads.
 
 ## Recovery protocol
 
