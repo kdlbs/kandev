@@ -131,3 +131,74 @@ func TestWireCompactionMixedForegroundActivity(t *testing.T) {
 		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
 	})
 }
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.11
+func TestWireCompactionMaintenanceClassificationScopedToCycle(t *testing.T) {
+	otherWork := []struct {
+		name      string
+		update    map[string]any
+		eventType string
+	}{
+		{
+			name: "completed tool",
+			update: map[string]any{
+				"sessionUpdate": "tool_call_update", "toolCallId": "late-tool",
+				"title": "Run", "kind": "execute", "status": "completed",
+			},
+			eventType: streams.EventTypeToolCall,
+		},
+		{
+			name: "root plan items",
+			update: map[string]any{
+				"sessionUpdate": "plan_update",
+				"plan": map[string]any{
+					"type": "items", "planId": "late-plan",
+					"entries": []any{map[string]any{
+						"content": "Review", "priority": "high", "status": "completed",
+					}},
+				},
+			},
+			eventType: streams.EventTypePlan,
+		},
+	}
+	runCompactionCycle := func(t *testing.T, fixture *wireFixture) {
+		t.Helper()
+		fixture.state("running", "")
+		compactionUpdate(fixture, "cycle-compaction", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		compactionUpdate(fixture, "cycle-compaction", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+	}
+	for _, tt := range otherWork {
+		t.Run("idle boundary clears "+tt.name, func(t *testing.T) {
+			fixture := compactionActivityFixture(t)
+			fixture.update(fixtureSession, tt.update)
+			fixture.event(tt.eventType)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+			runCompactionCycle(t, fixture)
+			expectMaintenanceOnlyComplete(t, fixture, true)
+		})
+		t.Run("update while idle does not leak "+tt.name, func(t *testing.T) {
+			fixture := compactionActivityFixture(t)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+			fixture.update(fixtureSession, tt.update)
+			fixture.event(tt.eventType)
+
+			runCompactionCycle(t, fixture)
+			expectMaintenanceOnlyComplete(t, fixture, true)
+		})
+		t.Run("repeated running preserves "+tt.name, func(t *testing.T) {
+			fixture := compactionActivityFixture(t)
+			fixture.update(fixtureSession, tt.update)
+			fixture.event(tt.eventType)
+			fixture.state("running", "")
+
+			runCompactionCycle(t, fixture)
+			expectMaintenanceOnlyComplete(t, fixture, false)
+		})
+	}
+}

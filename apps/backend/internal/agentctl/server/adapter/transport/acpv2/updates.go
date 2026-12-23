@@ -347,6 +347,12 @@ func (a *Adapter) observeUnsolicitedRootState(
 		return
 	}
 	if liveRootState(update.State) {
+		// A new provider cycle starts after an idle boundary. Repeated live
+		// frames in the same cycle keep the cycle's activity classification.
+		if !a.state.unsolicitedRunning {
+			a.state.unsolicitedActivity = false
+			a.state.unsolicitedOtherActivity = false
+		}
 		a.state.unsolicitedRunning = true
 		a.openInteractionScopeLocked(a.session)
 		return
@@ -354,6 +360,10 @@ func (a *Adapter) observeUnsolicitedRootState(
 	if update.State == wire.StateIdle {
 		a.retireInteractionScopeLocked("idle")
 		a.settleUnsolicitedNotification(update, batch, requireFreshCycle)
+		if !a.state.unsolicitedActivity {
+			a.state.unsolicitedOtherActivity = false
+		}
+		a.state.unsolicitedRunning = false
 	}
 }
 

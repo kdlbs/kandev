@@ -160,8 +160,11 @@ from the narrower predicate that arms settlement. New tool calls (including a
 tool first reported completed), projected active or status-less shell updates,
 root plan content, messages and dispatched permissions or forms count as other
 work; stale terminal updates, compaction updates and background-work updates do
-not. If none occurred, it adds a `maintenance_only` marker to the synthetic
-completion data. The synthetic completion carries an excluded reply disposition,
+not. Other-work classification belongs to one live provider cycle: it clears at
+each idle boundary even when nothing settles, and an update received while
+already idle cannot leak into the next idle-to-running cycle, while repeated
+live state frames keep the current cycle's classification. If none occurred, it
+adds a `maintenance_only` marker to the synthetic completion data. The synthetic completion carries an excluded reply disposition,
 so maintenance-only settlement persists `reply_outcome=none` and shows no
 empty-turn notice live or after reload. A provisional dispatch turn closed by
 rollback or cleanup also records `reply_outcome=none`, so an undelivered retry
