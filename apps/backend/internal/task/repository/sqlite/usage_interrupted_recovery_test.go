@@ -328,7 +328,7 @@ func TestInterruptedUsageGapReceiptIsCounterPredecessor(t *testing.T) {
 	}
 }
 
-func TestInterruptedUsageUnchangedReceiptIsNotCounterPredecessor(t *testing.T) {
+func TestInterruptedUsageUnchangedReceiptIsCounterPredecessor(t *testing.T) {
 	repo := newUsageEventsTestRepo(t)
 	const taskID, sessionID = "task-unchanged-predecessor", "session-unchanged-predecessor"
 	createUsageEventsTestTask(t, repo, taskID)
@@ -350,11 +350,14 @@ func TestInterruptedUsageUnchangedReceiptIsNotCounterPredecessor(t *testing.T) {
 	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 1500
 	acceptInterruptedUsageEvent(t, repo, current)
 
+	if got := usageCostForTurn(t, repo, "turn-3"); got != 0 {
+		t.Fatalf("unchanged endpoint turn cost = %d, want measured zero", got)
+	}
 	if got := usageCostForTurn(t, repo, "turn-2"); got != 0 {
 		t.Fatalf("earlier interrupted turn cost = %d, want 0", got)
 	}
-	if got := usageCostForTurn(t, repo, "turn-4"); got != 0 {
-		t.Fatalf("later interrupted turn cost = %d, want 0 for the ambiguous interval", got)
+	if got := usageCostForTurn(t, repo, "turn-4"); got != 500 {
+		t.Fatalf("later interrupted turn cost = %d, want recovered 500", got)
 	}
 	if got := usageCostForTurn(t, repo, "turn-5"); got != 500 {
 		t.Fatalf("current turn cost = %d, want its 500 above baseline", got)
@@ -362,10 +365,87 @@ func TestInterruptedUsageUnchangedReceiptIsNotCounterPredecessor(t *testing.T) {
 	var gaps int
 	if err := repo.db.Get(&gaps, repo.db.Rebind(`SELECT COUNT(*) FROM task_usage_receipts WHERE task_id = ? AND turn_id = ? AND status = ? AND reason = ?`),
 		taskID, "turn-5", models.UsageAcceptanceGap, interruptedUsageGapReason); err != nil {
-		t.Fatalf("count ambiguous interval gaps: %v", err)
+		t.Fatalf("count unattributed interval gaps: %v", err)
+	}
+	if gaps != 0 {
+		t.Fatalf("unattributed interval gap receipts = %d, want 0", gaps)
+	}
+}
+
+func TestInterruptedUsageUnchangedReceiptPreventsEarlierTurnRecovery(t *testing.T) {
+	repo := newUsageEventsTestRepo(t)
+	const taskID, sessionID = "task-unchanged-no-candidate", "session-unchanged-no-candidate"
+	createUsageEventsTestTask(t, repo, taskID)
+	createUsageEventsTestSession(t, repo, sessionID, taskID)
+	base := time.Date(2026, 12, 22, 13, 30, 0, 0, time.UTC)
+	for index, turnID := range []string{"turn-1", "turn-2", "turn-3", "turn-4"} {
+		seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, turnID, index*2, "", "", true)
+	}
+	seedInterruptedUsageEventForTask(t, repo, taskID, sessionID, "turn-1", 1000, "epoch-1", false, 0, base.Add(2*time.Minute))
+
+	unchanged := interruptedUsageEvent("event-turn-3-unchanged", "turn-3", 1000, base.Add(5*time.Minute))
+	unchanged.TaskID, unchanged.SessionID = taskID, sessionID
+	unchanged.CounterKey = interruptedUsageCounterKey(sessionID, unchanged.CounterEpoch)
+	acceptInterruptedUsageEvent(t, repo, unchanged)
+
+	current := interruptedUsageEvent("event-turn-4-restored", "turn-4", 1500, base.Add(8*time.Minute))
+	current.TaskID, current.SessionID = taskID, sessionID
+	current.CounterKey = interruptedUsageCounterKey(sessionID, current.CounterEpoch)
+	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 1500
+	acceptInterruptedUsageEvent(t, repo, current)
+
+	if got := usageCostForTurn(t, repo, "turn-3"); got != 0 {
+		t.Fatalf("unchanged endpoint turn cost = %d, want measured zero", got)
+	}
+	if got := usageCostForTurn(t, repo, "turn-2"); got != 0 {
+		t.Fatalf("earlier interrupted turn cost = %d, want 0", got)
+	}
+	if got := usageCostForTurn(t, repo, "turn-4"); got != 0 {
+		t.Fatalf("current turn cost = %d, want 0 above its baseline", got)
+	}
+	var gaps int
+	if err := repo.db.Get(&gaps, repo.db.Rebind(`SELECT COUNT(*) FROM task_usage_receipts WHERE task_id = ? AND turn_id = ? AND status = ? AND reason = ?`),
+		taskID, "turn-4", models.UsageAcceptanceGap, interruptedUsageGapReason); err != nil {
+		t.Fatalf("count unattributed interval gaps: %v", err)
 	}
 	if gaps != 1 {
-		t.Fatalf("ambiguous interval gap receipts = %d, want 1", gaps)
+		t.Fatalf("unattributed interval gap receipts = %d, want 1", gaps)
+	}
+}
+
+func TestInterruptedUsageZeroCostReceiptIsCounterPredecessor(t *testing.T) {
+	repo := newUsageEventsTestRepo(t)
+	const taskID, sessionID = "task-zero-predecessor", "session-zero-predecessor"
+	createUsageEventsTestTask(t, repo, taskID)
+	createUsageEventsTestSession(t, repo, sessionID, taskID)
+	base := time.Date(2026, 12, 22, 14, 0, 0, 0, time.UTC)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "turn-1", 0, "", "", true)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "turn-2", 2, "", "", true)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "turn-3", 4, "", "", true)
+	seedInterruptedUsageEventForTask(t, repo, taskID, sessionID, "turn-1", 0, "epoch-1", false, 0, base.Add(2*time.Minute))
+
+	current := interruptedUsageEvent("event-zero-current", "turn-3", 2000, base.Add(6*time.Minute))
+	current.TaskID, current.SessionID = taskID, sessionID
+	current.CounterKey = interruptedUsageCounterKey(sessionID, current.CounterEpoch)
+	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 1000
+	acceptInterruptedUsageEvent(t, repo, current)
+
+	if got := usageCostForTurn(t, repo, "turn-1"); got != 0 {
+		t.Fatalf("zero-cost starting turn cost = %d, want measured zero", got)
+	}
+	if got := usageCostForTurn(t, repo, "turn-2"); got != 1000 {
+		t.Fatalf("interrupted turn cost = %d, want recovered 1000", got)
+	}
+	if got := usageCostForTurn(t, repo, "turn-3"); got != 1000 {
+		t.Fatalf("current turn cost = %d, want its 1000 above baseline", got)
+	}
+	var gaps int
+	if err := repo.db.Get(&gaps, repo.db.Rebind(`SELECT COUNT(*) FROM task_usage_receipts WHERE task_id = ? AND status = ? AND reason = ?`),
+		taskID, models.UsageAcceptanceGap, interruptedUsageGapReason); err != nil {
+		t.Fatalf("count unattributed interval gaps: %v", err)
+	}
+	if gaps != 0 {
+		t.Fatalf("unattributed interval gap receipts = %d, want 0", gaps)
 	}
 }
 

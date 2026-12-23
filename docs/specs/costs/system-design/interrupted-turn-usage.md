@@ -63,10 +63,12 @@ water while holding the counter lock. If the baseline is greater, the difference
 is spend that no turn recorded.
 
 Select the predecessor: the latest turn in this session with a receipt for this
-counter that advanced the counter. Accepted receipts and the advancing gaps
-`unknown_counter_interval` and `missing_baseline` qualify; `counter_decrease`
-does not. Candidates are ended turns of the same session that started after
-the predecessor and before the current turn, and that have no usage row.
+counter. Accepted receipts and gaps with reason `unknown_counter_interval` or
+`missing_baseline` qualify even when the endpoint is unchanged; the accepted
+sample still proves the cumulative balance at that turn. A `counter_decrease`
+gap does not qualify because it does not establish a trusted endpoint.
+Candidates are ended turns of the same session that started after the
+predecessor and before the current turn, and that have no usage row.
 
 | Evidence                                                              | Result                                                                      |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------- |

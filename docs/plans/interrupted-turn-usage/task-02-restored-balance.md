@@ -148,20 +148,25 @@ but skipped because `KANDEV_TEST_POSTGRES_DSN` is not configured. `go run
 the PostgreSQL concurrency case runs in CI or a disposable database is
 available.
 
-Review follow-up: `TestOpenCodeCounterRecovery` now also covers two prompts in
-the same adapter after load replay; both retain the previous cumulative reading
-as the next baseline and are charged once. `TestInterruptedUsageRecovery`
-covers restored starts with and without candidates. The gap-predecessor cases
-prove a counter-advancing gap receipt prevents recovery onto an earlier turn
-and still allows recovery onto the one later candidate. These focused SQLite
-and ACP checks pass. The PostgreSQL variant remains unrun without a disposable
-DSN.
+Review follow-up: `TestOpenCodeCounterRecovery` also covers two prompts in the
+same adapter after load replay; both retain the previous cumulative reading as
+the next baseline and are charged once. `TestInterruptedUsageRecovery` covers
+restored starts with and without candidates. The gap-predecessor cases prove a
+counter-advancing gap receipt prevents recovery onto an earlier turn and still
+allows recovery onto the one later candidate. Those SQLite and ACP checks
+passed before the latest predecessor correction. The updated SQLite cases have
+not been run locally because the package compile approached the VM memory
+ceiling; they need fresh CI evidence. The PostgreSQL variant remains unrun
+without a disposable DSN.
 
-PR review follow-up: predecessor selection now ignores accepted or gap receipts
-whose counter high-water did not advance. The no-op receipt regression proves
-that a later restored interval with two possible interrupted owners becomes a
-gap instead of charging the wrong turn. The PostgreSQL concurrency test now
-uses multiple connections and waits until the second writer is blocked on the
-counter row. Its first CI attempt exposed a missing workspace in the shared
-fixture; the Postgres test now seeds that workspace. Fresh CI must rerun both
-Postgres cases before this work order can complete.
+PR review follow-up: an accepted receipt and `unknown_counter_interval` or
+`missing_baseline` gap receipt establish the sampled cumulative endpoint even
+when its value is unchanged; `counter_decrease` remains ineligible. Regressions
+cover a no-op endpoint protecting an earlier interrupted turn, recovery to the
+only later candidate, a gap when there is no later candidate, and a zero-cost
+starting endpoint. These updated cases await CI because the SQLite package
+compile approached the VM memory ceiling locally. The PostgreSQL concurrency
+test uses multiple connections and waits until the second writer is blocked on
+the counter row. Its first CI attempt exposed a missing workspace in the shared
+fixture; the PostgreSQL test now seeds that workspace. Fresh CI must rerun both
+PostgreSQL cases before this work order can complete.
