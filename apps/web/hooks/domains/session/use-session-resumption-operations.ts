@@ -30,43 +30,12 @@ import { WebSocketRequestError } from "@/lib/ws/client";
 import type { WorkspaceRestorationCallbacks } from "./use-workspace-restoration";
 import type { WorkspaceRestorationAttempt } from "@/lib/state/slices/session-runtime/workspace-restoration";
 
+export type { SessionStatus } from "./session-resumption-status";
+
 export type TaskArchiveState = boolean | null;
 
 // i18n-exempt: backend conflict discriminator, not user-facing copy.
 const TASK_ARCHIVED_KIND = "task_archived";
-
-export type SessionStatus = {
-  session_id: string;
-  task_id: string;
-  state: string;
-  updated_at?: string;
-  agent_profile_id?: string;
-  is_agent_running: boolean;
-  is_resumable: boolean;
-  needs_resume: boolean;
-  is_idle_suspended?: boolean;
-  auto_resume_allowed?: boolean;
-  auto_resume_blocked_reason?: string;
-  needs_workspace_restore?: boolean;
-  resume_reason?: string;
-  acp_session_id?: string;
-  worktree_path?: string;
-  worktree_branch?: string;
-  executor_id?: string;
-  executor_type?: string;
-  executor_name?: string;
-  runtime?: string;
-  is_remote_executor?: boolean;
-  remote_state?: string;
-  remote_name?: string;
-  remote_created_at?: string;
-  remote_checked_at?: string;
-  remote_status_error?: string;
-  capabilities?: {
-    embedded_vscode: boolean;
-  };
-  error?: string;
-};
 
 export type ResumptionState = "idle" | "checking" | "resuming" | "resumed" | "running" | "error";
 export type SessionRecoveryNoticeKind =
@@ -507,10 +476,58 @@ function finishFocusFailure(
   return false;
 }
 
+function finishConcurrentRunningResume(
+  setters: ResumeStateSetter,
+  sessionId: string,
+  startingProjection: ResumeStartingProjection | null,
+): true {
+  startingProjection?.rollback();
+  setters.setResumptionState("running");
+  setters.setResumeSkipped?.(sessionId, false);
+  setters.setError(null);
+  setters.setRecoveryFailure?.(null);
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
+  return true;
+}
+
+type SilentResumeSettlement =
+  | { settled: true; resumed: boolean }
+  | { settled: false; failure: FailedLaunchAttempt };
+
+function settleSilentResumeWithoutFallback(
+  context: ResumeLaunchContext,
+  startingProjection: ResumeStartingProjection | null,
+  resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
+): SilentResumeSettlement {
+  const { setters } = context;
+  if (resumeAttempt.ok) {
+    setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
+    if (resumeAttempt.waiting) startingProjection?.rollback();
+    return { settled: true, resumed: !resumeAttempt.waiting };
+  }
+  if (resumeAttempt.archived) {
+    clearArchiveRecovery(setters);
+    startingProjection?.rollback();
+    return { settled: true, resumed: false };
+  }
+  const liveState = setters.getLiveSession?.(context.sessionId)?.state;
+  if (priorSessionState && priorSessionState !== "RUNNING" && liveState === "RUNNING") {
+    return {
+      settled: true,
+      resumed: finishConcurrentRunningResume(setters, context.sessionId, startingProjection),
+    };
+  }
+  return { settled: false, failure: resumeAttempt };
+}
+
 async function finishSilentResume(
   context: ResumeLaunchContext,
   startingProjection: ResumeStartingProjection | null,
   resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
   allowWorkspaceFallback: boolean,
 ): Promise<boolean> {
   const { setters, canContinue } = context;
@@ -518,24 +535,21 @@ async function finishSilentResume(
     startingProjection?.rollback();
     return false;
   }
-  if (resumeAttempt.ok) {
-    setters.setNotice?.(null);
-    setters.setNoticeKind?.(null);
-    if (resumeAttempt.waiting) startingProjection?.rollback();
-    return !resumeAttempt.waiting;
-  }
-  if (resumeAttempt.archived) {
-    clearArchiveRecovery(setters);
-    startingProjection?.rollback();
-    return false;
-  }
-  if (recoveryInspectionBusyDetails(resumeAttempt.error))
+  const settlement = settleSilentResumeWithoutFallback(
+    context,
+    startingProjection,
+    resumeAttempt,
+    priorSessionState,
+  );
+  if (settlement.settled) return settlement.resumed;
+  const { failure } = settlement;
+  if (recoveryInspectionBusyDetails(failure.error))
     return finishInspectionBusyResume(setters, startingProjection);
   // The startup recovery guard refuses every launch for this session, so a
   // restore_workspace fallback would fail identically. Skip it and show the
   // guard's own distinct, retryable-or-not message instead of the generic
   // "resume and restore both failed" combination.
-  const resumeGuardDetails = sessionRecoveryGuardDetails(resumeAttempt.error);
+  const resumeGuardDetails = sessionRecoveryGuardDetails(failure.error);
   if (resumeGuardDetails)
     return finishGuardedResumeFailure(
       setters,
@@ -544,8 +558,8 @@ async function finishSilentResume(
       allowWorkspaceFallback,
     );
   if (!allowWorkspaceFallback)
-    return finishFocusFailure(setters, resumeAttempt.error, startingProjection);
-  const restored = await restoreAfterResumeFailure(context, resumeAttempt);
+    return finishFocusFailure(setters, failure.error, startingProjection);
+  const restored = await restoreAfterResumeFailure(context, failure);
   if (!restored) startingProjection?.rollback();
   return restored;
 }
@@ -564,6 +578,8 @@ export async function resumeWithSilentFallback(
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
+  const priorSessionState =
+    setters.getLiveSession?.(sessionId)?.state ?? session?.state ?? undefined;
   const startingProjection = markSessionStarting(taskId, sessionId, session, setters);
   setters.setResumptionState("resuming");
   setters.setRecoveryFailure?.(null);
@@ -578,6 +594,7 @@ export async function resumeWithSilentFallback(
     context,
     startingProjection,
     resumeAttempt,
+    priorSessionState,
     options.allowWorkspaceFallback !== false,
   );
 }
@@ -615,24 +632,6 @@ async function tryLaunch(
     }
     return handleLaunchException(err, request, workspaceAttempt, context);
   }
-}
-
-export type ResumeAction = "running" | "skip" | "resume" | "restore" | "idle";
-
-export function decideResumeAction(status: SessionStatus, preventAutoStart: boolean): ResumeAction {
-  if (status.is_agent_running) return "running";
-  if (status.is_idle_suspended) return "idle";
-  if (status.auto_resume_allowed === false) return "idle";
-  // Completed sessions remain passive until the user explicitly chooses the
-  // completed-chat Resume action. Workspace recovery is separate and does not
-  // revive the agent conversation.
-  if (status.state === "COMPLETED") {
-    return status.needs_workspace_restore ? "restore" : "idle";
-  }
-  if (preventAutoStart && status.needs_resume && status.is_resumable) return "skip";
-  if (status.needs_resume && status.is_resumable) return "resume";
-  if (status.needs_workspace_restore) return "restore";
-  return "idle";
 }
 
 export { resumeViaLaunch, TASK_ARCHIVED_KIND };

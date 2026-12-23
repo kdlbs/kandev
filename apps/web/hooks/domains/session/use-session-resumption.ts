@@ -1,3 +1,4 @@
+import { decideResumeAction } from "./session-resumption-status";
 /* eslint-disable max-lines -- session resumption coordinates one guarded lifecycle. */
 
 import { remoteExecutorStatusResource } from "./remote-executor-status-resource";
@@ -15,7 +16,6 @@ import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-e
 import { useSessionRecoveryFeedback } from "./use-session-recovery-feedback";
 import {
   clearArchiveRecovery,
-  decideResumeAction,
   isTaskArchivedConflict,
   markSessionStarting,
   resumeViaLaunch,
@@ -64,11 +64,9 @@ export type {
   SessionStatus,
   TaskArchiveState,
 } from "./use-session-resumption-operations";
-export {
-  decideResumeAction,
-  markSessionStarting,
-  resumeWithSilentFallback,
-} from "./use-session-resumption-operations";
+export { markSessionStarting, resumeWithSilentFallback } from "./use-session-resumption-operations";
+export { decideResumeAction } from "./session-resumption-status";
+
 type CheckAndResumeParams = {
   taskId: string;
   sessionId: string;
