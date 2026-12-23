@@ -45,7 +45,17 @@ The failure occurs between preview reads. Inject it deterministically at the Go 
 
 ## Verification results
 
-Pending.
+- Focused cleanup service tests passed:
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestAnalysisSlowPage|TestIncompletePreview|TestAccountingParity|TestProtectedCandidates)$' ./internal/system/cleanup)` — `ok`, 6.034s.
+  - `(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^(TestAnalysisSlowPage|TestIncompletePreview|TestAccountingParity|TestProtectedCandidates)$' ./internal/system/cleanup)` — `ok`, 7.954s. The passing race run used task-owned temporary storage after the default `/tmp` filesystem filled before a prior run could start.
+- Plan and documentation gates passed:
+  - `python3 scripts/plan.py validate docs/plans/cleanup-analysis-recovery` — validated 1 work order.
+  - `python3 scripts/list-docs.py validate` — validated 519 decisions and 2420 specifications.
+  - `python3 scripts/lint-spec-files.py --all` — all specification files passed.
+- Formatting and diff gates passed:
+  - `python3 scripts/verification_format.py apps/backend/internal/system/cleanup/analysis.go apps/backend/internal/system/cleanup/analysis_test.go apps/backend/internal/system/cleanup/analysis_slow_test.go apps/backend/internal/system/cleanup/constants.go apps/backend/internal/system/cleanup/usage_fixture_test.go apps/backend/internal/system/cleanup/usage_test.go` — checked 6 hook-selected files.
+  - `git diff --check` — passed.
+- `python3 scripts/plan.py handoff docs/plans/cleanup-analysis-recovery --phase implement --base origin/main --check-format --summary` — `action=complete`, no carried obligations.
 
 ## Risks
 

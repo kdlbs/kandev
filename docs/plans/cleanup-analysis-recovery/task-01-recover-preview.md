@@ -85,6 +85,8 @@ sequential
 
 ## Results
 
+Evidence provenance: attempt 1 entries with `verdict: "fail"` establish the baseline on the clean `HEAD^` checkout `4efb6ccd6a166360bf316dbe23032caff7367c14`, before the implementation changes. Attempt 2 entries with `verdict: "pass"` establish the candidate in the dirty working tree based on that same commit, bound by work-order input digest `e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81`; the implementation tree was committed as PR head `7339b3bd90f7b06b8369eb2d30cb77991326d631` before this review correction. The `revision` field in both histories records the shared base commit. The referenced `implementation.json` preserves separate `baseline` and passing `checks` records and remains unchanged.
+
 ```json
 [
   {
@@ -92,7 +94,7 @@ sequential
     "attempt": 1,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "Before the fix, first and middle pages carrying both deadline flags failed immediately as analysis_stalled. The initial incomplete result matched the reproduced defect.",
+    "observed": "BASELINE (clean HEAD^ 4efb6ccd6a166360bf316dbe23032caff7367c14, before implementation): first and middle deadline-flagged pages failed immediately as analysis_stalled.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
     "verdict": "fail"
@@ -102,7 +104,7 @@ sequential
     "attempt": 2,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "Recovered first and middle pages matched uninterrupted counts, bytes, skip totals and exact manifest membership. Retries kept selection, cursor, upper bounds and byte limits fixed, reduced row limits to 25 then 1, and continued after an advancing skip-only page.",
+    "observed": "PASSING CANDIDATE (dirty tree on base 4efb6ccd6a166360bf316dbe23032caff7367c14, digest e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81, committed as PR head 7339b3bd90f7b06b8369eb2d30cb77991326d631): first and middle pages matched control counts, bytes, skips and manifest membership; retries retained frozen inputs and advanced after skip-only progress.",
     "resolution": "Retry only flagged empty deadline pages at the same frozen inputs, preserve first-page upper bounds, and accept only the progressing retry page.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
@@ -113,7 +115,7 @@ sequential
     "attempt": 1,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "The baseline stopped after one read, so exhaustion, retry interruption and bounded recovery assertions failed.",
+    "observed": "BASELINE (clean HEAD^ 4efb6ccd6a166360bf316dbe23032caff7367c14, before implementation): the scan stopped after one read, so bounded recovery assertions failed.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
     "verdict": "fail"
@@ -123,7 +125,7 @@ sequential
     "attempt": 2,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "Persistent stalls ended after three reads, removed the manifest and blocked Run with sanitized category, attempt and elapsed diagnostics. Unflagged stalls failed on one read; adapter errors, cancellation, generation changes and inconsistent upper bounds interrupted retries.",
+    "observed": "PASSING CANDIDATE (dirty tree on base 4efb6ccd6a166360bf316dbe23032caff7367c14, digest e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81, committed as PR head 7339b3bd90f7b06b8369eb2d30cb77991326d631): persistent stalls failed closed after three reads; cancellation, generation changes, errors, inconsistent bounds and unflagged stalls interrupted retries.",
     "resolution": "Bounded retries and the fail-closed checks stop on exhaustion, input changes, cancellation and non-timeout failures.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
@@ -134,7 +136,7 @@ sequential
     "attempt": 1,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "Before the fix, the real SQLite preview for the one-time run ended failed instead of reaching approval.",
+    "observed": "BASELINE (clean HEAD^ 4efb6ccd6a166360bf316dbe23032caff7367c14, before implementation): the real SQLite preview failed instead of reaching approval.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
     "verdict": "fail"
@@ -144,7 +146,7 @@ sequential
     "attempt": 2,
     "revision": "4efb6ccd6a166360bf316dbe23032caff7367c14",
     "digest": "e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81",
-    "observed": "The recovered unified SQLite cleanup reduced eligible message output. Native event rows and totals, plugin:kandev-session-cost lifetime measurements and distinct daily buckets, and legacy-only task-session token/cost columns remained identical. A candidate inserted after the frozen upper bound was not included.",
+    "observed": "PASSING CANDIDATE (dirty tree on base 4efb6ccd6a166360bf316dbe23032caff7367c14, digest e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81, committed as PR head 7339b3bd90f7b06b8369eb2d30cb77991326d631): the real cleanup reduced eligible output while native, plugin:kandev-session-cost lifetime and daily values, and legacy session totals remained identical; late rows stayed excluded.",
     "resolution": "The accepted recovered preview was approved once through the real repository adapter; the frozen manifest restricted the cleanup run and all accounting snapshots matched.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
