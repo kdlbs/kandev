@@ -283,7 +283,7 @@ jobs:
             > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log" 2>&1 || sso05_no_match_status=$?
           printf '%s\n' "$sso05_no_match_status" > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker-exit.txt"
           test "$sso05_no_match_status" -eq 1
-          rg -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
+          grep -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
           python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-05.log" 2>&1
           python3 .github/scripts/sso_editor_clock_overlay_test.py
           (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)

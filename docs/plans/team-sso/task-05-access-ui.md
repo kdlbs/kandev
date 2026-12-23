@@ -626,7 +626,7 @@ python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 \
   > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log" 2>&1 || sso05_no_match_status=$?
 printf '%s\n' "$sso05_no_match_status" > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker-exit.txt"
 test "$sso05_no_match_status" -eq 1
-rg -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
+grep -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
 python3 .github/scripts/sso_test_results_test.py -v
 python3 .github/scripts/sso_editor_clock_overlay_test.py
 ```
@@ -853,3 +853,8 @@ unprobed control. Each post-commit replay now boots a separate populated
 copy with the matching startup count. Order 03 keeps its exact Go result
 set by leaving order 05 cases to their own checker. Local browser and
 SQLite checks cannot satisfy the hosted gates.
+
+Run `51400546985` passed the order 05 browser job and PostgreSQL 16
+upgrade matrix, access selectors and comparator tests. Its PostgreSQL 16
+runner lacked `rg` for the zero-match diagnostic check. The workflow now
+uses `grep -Fq` for that same diagnostic before the persistence checks.
