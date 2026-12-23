@@ -133,7 +133,8 @@ explicitly requests task tracking.
    After creating the PR through `gh pr create` or the REST fallback, fetch it
    with `gh pr view <number> --json url,state,headRefName,baseRefName,headRefOid`.
    Verify it is open and its head/base match the intended branch and target
-   before reporting the URL.
+   before reporting the URL. Register each confirmed work URL using
+   [task registration](references/task-registration.md).
 
    For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
 
@@ -366,8 +367,7 @@ or use [batched fixup](../pr-fixup/references/waiting.md#initial-review-window) 
    documentation imagery intended to merge. Preserve legacy media refs still
    referenced by existing PRs; deleting them breaks those historical embeds.
 
-8. **Report the PR URL** after all applicable steps are complete. For a ready
-GitHub PR, continue with `/pr-fixup` in the same conversation when requested.
+8. **Report the PR URL** after task registration and applicable steps. For a ready GitHub PR, continue with `/pr-fixup` when requested.
 
 ## Azure Repos flow
 
