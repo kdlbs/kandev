@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -199,6 +199,39 @@ Reuse stubGithubTarballDownload and the partial-install test pattern.
     "resolution": "Updated the regression to use ResolveBinary with an isolated PATH and verified its returned path through offline reuse.",
     "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt"],
     "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-03/implementation-proof.txt": "e62483b592cb31d084acbff1ec905a4e5316dda030e2f4f307379c3882b4baa8"},
+    "verdict": "pass"
+  },
+  {
+    "id": "binding",
+    "attempt": 3,
+    "revision": "d9afbc13148255bc492a7709fb00b9c7e735d9ab",
+    "digest": "98b4aa78d0d0557e0bec66b2e8c9612ae09e4a3884892c5f6cbc41c9ee6188aa",
+    "observed": "Two extraction passes created the missing binding parent directories, returned the expected bytes and preserved source inode identity.",
+    "resolution": "Refreshed this scenario receipt after correcting the invalid-link fixture input and reran the focused extraction regression.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt": "59d3ce0129da8dddf9f0510544d2c79c770270a9f8f2a797c48f062f96af1a21"},
+    "verdict": "pass"
+  },
+  {
+    "id": "invalid",
+    "attempt": 3,
+    "revision": "d9afbc13148255bc492a7709fb00b9c7e735d9ab",
+    "digest": "98b4aa78d0d0557e0bec66b2e8c9612ae09e4a3884892c5f6cbc41c9ee6188aa",
+    "observed": "All ten invalid-link cases passed. The two symlink fixtures created release/lib first and asserted both the hard-link rejection and the expected source or symlinked-parent reason; invalid cases left no alias or v2 marker and preserved the outside sentinel.",
+    "resolution": "Created release/lib before the symlink entries and asserted hard-link errors with their expected reasons, replacing the prior missing-parent setup failures.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt": "59d3ce0129da8dddf9f0510544d2c79c770270a9f8f2a797c48f062f96af1a21"},
+    "verdict": "pass"
+  },
+  {
+    "id": "legacy",
+    "attempt": 3,
+    "revision": "d9afbc13148255bc492a7709fb00b9c7e735d9ab",
+    "digest": "98b4aa78d0d0557e0bec66b2e8c9612ae09e4a3884892c5f6cbc41c9ee6188aa",
+    "observed": "With PATH isolated, ResolveBinary propagated the failed refresh, then returned the repaired install path. The hard link and v2 marker were present, and offline reuse returned the same path without a third request.",
+    "resolution": "Refreshed the resolver scenario receipt after updating the invalid-link fixture assertions and reran the full focused regression group.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-04/implementation-proof.txt": "59d3ce0129da8dddf9f0510544d2c79c770270a9f8f2a797c48f062f96af1a21"},
     "verdict": "pass"
   }
 ]

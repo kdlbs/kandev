@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: in_progress
+status: implemented
 requirements:
   - REQ-PLATFORM-TOOL-TARBALL-001
 system_design:
@@ -47,7 +47,7 @@ reporter's Raspberry Pi launch evidence is external context only.
 
 ## Work orders
 
-- [ ] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
+- [x] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
 
 ## Verification results
 
