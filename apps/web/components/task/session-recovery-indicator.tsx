@@ -3,7 +3,29 @@
 import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { RecoveryIndicator } from "@/lib/session-recovery-flow";
+import { useRecoveryProgressClock } from "@/hooks/domains/session/use-recovery-progress-clock";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import type { TaskSession } from "@/lib/types/http";
+import { sessionRecoveryIndicator } from "./chat/remote-continuity-view";
 import { cn } from "@/lib/utils";
+
+export function useSessionRecoveryIndicator(session: TaskSession | null | undefined) {
+  const summary = session ? summaryForSession(session) : null;
+  const { now, anchorMs } = useRecoveryProgressClock(session, summary);
+  return sessionRecoveryIndicator(session, { now, progressStartedAt: anchorMs });
+}
+
+export function TimedSessionRecoveryIndicator({
+  session,
+  ...props
+}: {
+  session: TaskSession;
+  sessionName: string;
+  testId: string;
+}) {
+  const indicator = useSessionRecoveryIndicator(session);
+  return <SessionRecoveryIndicator indicator={indicator} {...props} />;
+}
 
 export function SessionRecoveryIndicator({
   indicator,

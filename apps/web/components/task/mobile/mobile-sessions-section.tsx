@@ -23,8 +23,11 @@ import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
 import { SessionShutdownFeedback } from "../session-shutdown-feedback";
 import { SessionActionsMenu } from "./session-actions-menu";
-import { SessionRecoveryIndicator } from "../session-recovery-indicator";
-import { sessionRecoveryIndicator } from "../chat/remote-continuity-view";
+import {
+  SessionRecoveryIndicator,
+  useSessionRecoveryIndicator,
+} from "../session-recovery-indicator";
+
 import type { RecoveryIndicator } from "@/lib/session-recovery-flow";
 
 type SessionRow = {
@@ -41,7 +44,7 @@ type SessionRow = {
   isPrimary: boolean;
   index: number;
   startedAt: string;
-  recoveryIndicator: RecoveryIndicator | null;
+  session: TaskSession;
 };
 
 function buildSessionRows(
@@ -69,7 +72,7 @@ function buildSessionRows(
       isPrimary: primarySessionId ? s.id === primarySessionId : !!s.is_primary,
       index: idx + 1,
       startedAt: s.started_at,
-      recoveryIndicator: sessionRecoveryIndicator(s),
+      session: s,
     };
   });
 }
@@ -111,15 +114,17 @@ function StateBadge({
   foregroundActivity,
   parkedOnBackgroundWork,
   testId,
+  recovering,
 }: {
   sessionId: string;
   state: TaskSessionState | null;
   foregroundActivity: ForegroundActivity | null;
   parkedOnBackgroundWork: boolean;
   testId?: string;
+  recovering: boolean;
 }) {
   const pending = useSessionPendingInput(sessionId);
-  if (!state) return null;
+  if (!state || (recovering && !pending.permission && !pending.clarification)) return null;
   const label = sessionStateLabel(state, foregroundActivity, pending, parkedOnBackgroundWork);
   return (
     <span
@@ -139,16 +144,18 @@ function StateBadge({
 }
 
 function SessionRowStatus({ row }: { row: SessionRow }) {
+  const indicator = useSessionRecoveryIndicator(row.session);
   return (
     <>
       <SessionRecoveryIndicator
-        indicator={row.recoveryIndicator}
+        indicator={indicator}
         sessionName={row.agentLabel}
         testId={`mobile-session-recovery-${row.id}`}
         showLabel
         className="max-w-[45%]"
       />
       <StateBadge
+        recovering={indicator !== null}
         sessionId={row.id}
         state={row.state}
         foregroundActivity={row.foregroundActivity}
@@ -458,14 +465,15 @@ function activeSessionAriaLabel(
   t: ReturnType<typeof useTranslation>["t"],
   row: SessionRow | undefined,
   agentLabel: string,
+  recoveryIndicator: RecoveryIndicator | null,
 ): string {
   const repositoryLabel = row?.repositoryLabel;
   const base = repositoryLabel
     ? t("task:activeSessionRepositoryTapToSwitch", { agentLabel, repositoryLabel })
     : t("task:activeSessionTapToSwitch", { agentLabel });
-  if (!row?.recoveryIndicator) return base;
+  if (!recoveryIndicator) return base;
   const statusKey =
-    row.recoveryIndicator === "progress"
+    recoveryIndicator === "progress"
       ? "task:recoverySessionProgress"
       : "task:recoverySessionAttention";
   return `${base} ${t(statusKey)}`;
@@ -487,6 +495,7 @@ function useActiveSessionPillLabel(
   const { rows } = useSessionRows(taskId);
   const effectiveSessionId = sessionId === undefined ? storedActiveSessionId : sessionId;
   const activeRow = rows.find((r) => r.id === effectiveSessionId);
+  const recoveryIndicator = useSessionRecoveryIndicator(activeRow?.session);
   const agentLabel = activeRow?.agentLabel ?? t("task:sessionFallbackLabel");
   const repositoryLabel = activeRow?.repositoryLabel;
   return {
@@ -494,8 +503,8 @@ function useActiveSessionPillLabel(
     count: activeSessionCount(rows.length, activeRow?.index),
     agentName: activeRow?.agentName ?? null,
     effectiveSessionId,
-    ariaLabel: activeSessionAriaLabel(t, activeRow, agentLabel),
-    recoveryIndicator: activeRow?.recoveryIndicator ?? null,
+    ariaLabel: activeSessionAriaLabel(t, activeRow, agentLabel, recoveryIndicator),
+    recoveryIndicator,
   };
 }
 

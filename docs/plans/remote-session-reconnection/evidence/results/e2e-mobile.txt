@@ -1,17 +1,4 @@
-
-> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web
-> e2e/scripts/run-e2e.sh --host --no-build --project mobile-chrome tests/system/mobile-restore-reconnect.spec.ts
-
-[36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
-[36m[e2e][0m preparing PR asset directory
-[36m[e2e][0m previous captures preserved in /root/.kandev/tasks/investigate-this-tas_wzsbg7v8/kdlbs-kandev/apps/web/.pr-assets-history/run.EqQjz8t7/assets
-
-Running 1 test using 1 worker
-
-(node:3552241) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
-(Use `node --trace-warnings ...` to show where the warning was created)
-To file:///tmp/kandev-e2e-0-NVCj5g/repos/e2e-remote.git
- * [new branch]      main -> main
-  ✓  1 [mobile-chrome] › e2e/tests/system/mobile-restore-reconnect.spec.ts:4:5 › remote continuity restart recovers live and stopped sessions from the same database (27.2s)
-
-  1 passed (29.5s)
+  ✓  1 [mobile-chrome] › e2e/tests/system/mobile-restore-reconnect.spec.ts:4:5 › remote continuity restart reattaches live sessions and previews stopped controls (43.8s)
+  1 passed (46.6s)
+  ✓  1 [mobile-chrome] › e2e/tests/session/mobile-durable-stream-recovery.spec.ts:138:5 › ordinary native resume surfaces recovery before first send and retains the draft (25.4s)
+  1 passed (28.6s)

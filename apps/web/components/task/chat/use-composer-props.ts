@@ -7,7 +7,7 @@ import type {
 import type { ChatPanelState } from "./use-chat-panel-state";
 import type { ChatInputToolbarVariant } from "./chat-input-toolbar";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
-import { summaryForSession } from "@/lib/session-recovery-summary";
+import { hasRemoteRecovery, summaryForSession } from "@/lib/session-recovery-summary";
 import { summarizeRecoveryView } from "./remote-continuity-view";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { useComposerPromptSuggestion } from "./use-composer-prompt-suggestion";
@@ -189,7 +189,10 @@ function recoveryComposerPresentation(panelState: ChatPanelState) {
   if (!session) return { sendBlocked: false, canEditDraft: false };
   const summary = summaryForSession(session);
   const view = summarizeRecoveryView(session, summary, true);
-  return { sendBlocked: view.sendBlocked, canEditDraft: view.canEditDraft };
+  return {
+    sendBlocked: view.sendBlocked,
+    canEditDraft: hasRemoteRecovery(session) && view.canEditDraft,
+  };
 }
 
 function composerNeedsRecovery(

@@ -339,10 +339,10 @@ export function recoveryIndicatorLabelKey(indicator: RecoveryIndicator): string 
 export function recoveryIndicatorForSession(
   session: RecoverySessionLike | null | undefined,
   summary: RecoverySummary | null | undefined,
-  view?: { shouldRender?: boolean; stale?: boolean },
+  view?: { shouldRender?: boolean; stale?: boolean; flow?: RecoveryProgressFlow },
 ): RecoveryIndicator | null {
   if (!session || !summary || view?.stale) return null;
-  const flow = deriveRecoveryProgressFlow(summary);
+  const flow = view?.flow ?? deriveRecoveryProgressFlow(summary);
   if (summary.connection === "preparing") return null;
   if (flow.phase === "blocked" || flow.warning) return "attention";
   if (flow.phase === "progress" || flow.phase === "slow") return "progress";

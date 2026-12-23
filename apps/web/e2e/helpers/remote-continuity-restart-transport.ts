@@ -13,7 +13,7 @@ export type RecoverySocketRequest = {
   action: string;
   sessionId: string;
   payload: Record<string, unknown>;
-  released: boolean;
+  outcome?: unknown;
 };
 
 export type MessageAddRecord = {
@@ -32,8 +32,8 @@ export type RecoveryTransport = {
   requests: RecoverySocketRequest[];
   messageAdds: MessageAddRecord[];
   waitForRequestCount(count: number): Promise<void>;
-  releaseRequest(index: number, payload?: Record<string, unknown>): void;
-  attachedPayload(sessionId: string): Record<string, unknown>;
+  waitForOutcome(index: number, outcome: string): Promise<void>;
+  endPreview(): void;
 };
 
 function parseFrame(data: string | Buffer): Frame | null {
@@ -100,11 +100,7 @@ export async function installRecoveryTransport(
     for (const summary of current.values()) sendSummary(summary);
   };
 
-  const handleClientFrame = (
-    part: string,
-    routeSocket: import("@playwright/test").WebSocketRoute,
-    server: import("@playwright/test").WebSocketRoute,
-  ) => {
+  const handleClientFrame = (part: string, server: import("@playwright/test").WebSocketRoute) => {
     const frame = parseFrame(part);
     if (!frame) {
       server.send(part);
@@ -121,9 +117,7 @@ export async function installRecoveryTransport(
         action: String(recover.action),
         sessionId: String(recover.session_id),
         payload: recover,
-        released: false,
       });
-      return;
     }
     const add = messageAddPayload(frame);
     if (add && managed.has(add.sessionId)) messageAdds.push(add);
@@ -137,17 +131,24 @@ export async function installRecoveryTransport(
     routeSocket.onMessage((data) => {
       const raw = typeof data === "string" ? data : data.toString();
       for (const part of raw.split("\n").filter(Boolean)) {
-        handleClientFrame(part, routeSocket, server);
+        handleClientFrame(part, server);
       }
     });
     server.onMessage((data) => {
       const raw = typeof data === "string" ? data : data.toString();
-      const parsed = parseFrame(raw);
-      if (isManagedSummaryNotification(parsed, managed)) {
-        sendCurrent();
-        return;
+      for (const part of raw.split("\n").filter(Boolean)) {
+        const parsed = parseFrame(part);
+        if (parsed?.type === "response") {
+          const request = requests.find((r) => r.id === parsed.id);
+          if (request && parsed.payload?.session_id === request.sessionId)
+            request.outcome = parsed.payload.outcome;
+        }
+        if (isManagedSummaryNotification(parsed, managed) && current.size) {
+          sendCurrent();
+          continue;
+        }
+        routeSocket.send(part);
       }
-      routeSocket.send(data);
     });
   });
 
@@ -195,36 +196,17 @@ export async function installRecoveryTransport(
         })
         .toBeGreaterThanOrEqual(count);
     },
-    releaseRequest(index, payload) {
-      const request = requests[index];
-      if (!request) throw new Error(`No held recovery request at index ${index}`);
-      if (request.released) throw new Error(`Recovery request ${index} was already released`);
-      if (!socket) throw new Error("Recovery WebSocket is not connected");
-      request.released = true;
-      const summary = current.get(request.sessionId);
-      const body = {
-        task_id: summary?.task_id ?? "",
-        session_id: request.sessionId,
-        recovery_revision: summary?.revision ?? 1,
-        ...payload,
-      };
-      socket.send(
-        JSON.stringify({
-          id: request.id,
-          type: "response",
-          action: "session.recover",
-          payload: body,
-        }),
-      );
+    async waitForOutcome(index, outcome) {
+      await expect
+        .poll(() => requests[index]?.outcome, {
+          timeout: 20_000,
+          message: "Backend recovery outcome for attempt " + (index + 1),
+        })
+        .toBe(outcome);
     },
-    attachedPayload(sessionId) {
-      const summary = current.get(sessionId);
-      return {
-        outcome: "attached",
-        task_id: summary?.task_id ?? "",
-        session_id: sessionId,
-        recovery_revision: (summary?.revision ?? 0) + 1,
-      };
+    endPreview() {
+      current.clear();
+      bases.clear();
     },
   };
   return transport;

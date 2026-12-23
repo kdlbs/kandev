@@ -3,12 +3,13 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"strings"
 
 	agentruntimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+const foregroundDeliveryHistoryGap = "delivery_history_gap"
 
 type foregroundRemoteRecoveryRequester interface {
 	RequestForegroundRemoteRecovery(
@@ -80,7 +81,7 @@ func publicForegroundRecoveryReason(reason string) string {
 	case taskdto.RecoveryReasonMissingSubmission:
 		return missingCanonicalSubmissionReason
 	case taskdto.RecoveryReasonReplayGap:
-		return "delivery_history_gap"
+		return foregroundDeliveryHistoryGap
 	default:
 		return recoveryUnavailableReason
 	}
@@ -143,10 +144,4 @@ func (s *Service) prepareForegroundRecoveryLaunch(
 		return nil, err
 	}
 	return response, nil
-}
-
-func isSessionRecoveryGuardRefusal(err error) bool {
-	var guardErr *SessionRecoveryGuardError
-	return errors.As(err, &guardErr) && guardErr.Retryable &&
-		strings.TrimSpace(guardErr.SessionID) != ""
 }

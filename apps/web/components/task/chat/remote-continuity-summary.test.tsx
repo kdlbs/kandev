@@ -1,8 +1,17 @@
 /* eslint-disable max-lines -- continuity cases share one recovery-summary fixture. */
 import type { ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
+import { useSessionRecoveryIndicator } from "../session-recovery-indicator";
 import { sessionRecoveryIndicator, summarizeRecoveryView } from "./remote-continuity-view";
 
 const mocks = vi.hoisted(() => ({
@@ -711,6 +720,22 @@ const activeSession = (
   }) as TaskSession;
 
 describe("remote continuity progress timing", () => {
+  it("updates session markers without a store notification at the attention deadline", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    const session = activeSession(activeSummary());
+    const marker = renderHook(() => useSessionRecoveryIndicator(session));
+    expect(marker.result.current).toBe("progress");
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(marker.result.current).toBe("progress");
+    act(() => {
+      vi.advanceTimersByTime(45_000);
+    });
+    expect(marker.result.current).toBe("attention");
+  });
+
   it("explains slow checks at 15 seconds and offers one safe recheck at 60 seconds", () => {
     vi.useFakeTimers();
     vi.setSystemTime(START);

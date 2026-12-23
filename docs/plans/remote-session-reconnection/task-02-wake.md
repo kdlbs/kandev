@@ -44,8 +44,11 @@ Automatic controller replacement, launch during polling, and browser layout.
     ".changelog/pr-6129.json",
     "apps/backend/internal/agent/runtime/errors.go",
     "apps/backend/internal/agent/runtime/lifecycle/durable_adoption.go",
+    "apps/backend/internal/agent/runtime/lifecycle/e2e_continuity_sprites_provider.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_plugin_parked_recovery_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_provider_boundary_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard.go",
@@ -68,8 +71,10 @@ Automatic controller replacement, launch during polling, and browser layout.
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_stopped_delivery.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_stopped_inspection.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go",
+    "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake_late_join_test.go",
     "apps/backend/internal/agent/runtime/runtime.go",
     "apps/backend/internal/backendapp/adapters.go",
+    "apps/backend/internal/backendapp/agents.go",
     "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/backendapp/remote_recovery_absence_integration_test.go",
     "apps/backend/internal/orchestrator/handlers/handlers.go",
@@ -164,9 +169,9 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
   {
     "id": "wake",
     "attempt": 1,
-    "revision": "5292bb9219da-dirty",
-    "digest": "b1c7b4931ed5be35e6c85d78d363a5519bac118857686e8e2d828eb827d0e479",
-    "observed": "TestSpritesForegroundWake, TestSpritesForegroundWakeRetriesAfterCompletedFailure, TestSpritesForegroundWakeTimeoutAndViewerCancellationSeparate, TestSpritesForegroundWakeStopAndReplacementRace, TestSpritesProviderBoundaryRecoveryRetryAndProgress and TestSpritesProviderBoundaryRecoveryOverlapAndProgress passed with the guarded-resume, stopped-owner and backend targeted checks. Only eligible cold foreground demand shared one wake before separate checks; completed failed operations clean up for retry, manager deadlines publish provider_timeout with safe recheck separately from viewer cancellation, and post-wake probes run after overlapping pre-wake sweeps.",
+    "revision": "f386ebac350e-dirty",
+    "digest": "1a7d8578c120cc43051f79c5b41362418581d4a8c3db5a751ddb3a8a25e8a4a7",
+    "observed": "The focused foreground wake, provider-boundary and progress suites passed. Late callers shared one failed wake and received its terminal reason. A matching execution attached by a concurrent retry was accepted while a replacement was rejected. Timeout, viewer cancellation, stop, replacement, stale ownership and overlapping sweeps remained distinct. Focused race detection, copylocks vet and SQL guard passed.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt",
       "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt",
@@ -179,29 +184,33 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
       "apps/backend/internal/orchestrator/session_delivery_recovery.go",
       "apps/backend/internal/orchestrator/handlers/handlers.go",
       "apps/backend/internal/agent/runtime/errors.go",
-      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go"
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go",
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake_late_join_test.go",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_provider_boundary_recovery_test.go"
     ],
     "sha256": {
       "apps/backend/internal/agent/runtime/errors.go": "c8f31a2bd3d526e04e8d8420cc84dc16daf022712bc8e1d14b67a561a0536574",
-      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go": "bc25cab0c5e0676c1ff4dc195f75e5f2c34cf38a0c8af7df6d5ec15fcf5deef4",
-      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery.go": "a1f19ef6c857d2dcc6a77a3c3c3e363e74c1061beaf1deb35f916d6319ea95e9",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go": "1bf174aec730cd8cc9b72ac99766da3b06363925f610c181faf983590c4cf993",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery.go": "fd334bef64b4792331983e28c9781245b36236ba4d59f3a2c6d7e3a4e052259a",
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go": "0c9078a584a25cfe29d5a6f4078091ed1f245fd312a94054d259a3dd4fa7ad2a",
-      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go": "ee5465e39378bc2f50b9a1b04b655d6209fc1d4b9c39d4a8bfeb6658cafe0bc6",
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go": "d44bdfdbe3cc5bdd90c023ea6568cbb1239551eded60606abdf29edd772ea54e",
       "apps/backend/internal/orchestrator/handlers/handlers.go": "1507049f91e0df398fe8b27f2d77a508c5e3e2585be1266a9b70821df9934387",
-      "apps/backend/internal/orchestrator/remote_recovery_foreground.go": "7954decaf54c2f6084943e842e4e02593e939b886507dac6feae51555ce0b77c",
+      "apps/backend/internal/orchestrator/remote_recovery_foreground.go": "49cf34f837889c1b2aa257eec4369d2152648e0ab27ba9994b26bfe30b525a70",
       "apps/backend/internal/orchestrator/session_delivery_recovery.go": "afe64091385739523dab00a6f8eb63864cd1645d815426c80707453a392b37a6",
       "apps/backend/internal/orchestrator/session_launch.go": "9e98c17cefdf361791f1e7d826e8b8b03693e1870b634052499f6ac6d35d1c3b",
       "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
       "docs/plans/remote-session-reconnection/evidence/results/task01-task02-backend-focused.txt": "52b23949465db2a39f9a0c70a0c7593bdbee76ddc4c53aabfd59048e610e2f62",
-      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "5a2ccfba3e6104a8ad89b0c87d6f1849975761abf93f4d0d02d793c8beb9ca07"
+      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "db57794b1d515df3fd08994520475d36e41d812c4df966b641ef1643aab1be12",
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake_late_join_test.go": "d8bd6efc28853d31eb57f8a0050ceab573002775b3dd093e9a86141fc089bea2",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_provider_boundary_recovery_test.go": "4e47ba84d8d98a194f79cdfac287ac5034fca7fa1c8cb1593639be6a767cc396"
     },
     "verdict": "pass"
   },
   {
     "id": "report",
     "attempt": 1,
-    "revision": "5292bb9219da-dirty",
-    "digest": "b1c7b4931ed5be35e6c85d78d363a5519bac118857686e8e2d828eb827d0e479",
+    "revision": "f386ebac350e-dirty",
+    "digest": "1a7d8578c120cc43051f79c5b41362418581d4a8c3db5a751ddb3a8a25e8a4a7",
     "observed": "TestRemoteRecoveryProgress, TestRemoteRecoveryProgressPendingOwnershipBeatsStoppedRow and the provider-boundary retry/overlap cases passed with stepped-owner and focused backend checks. Confirmed progress clears transient transport or timeout blockers while owner, auth, missing-resource, data and replay safety fences remain; repeated polls retain timestamps and emit no repeated warnings, and stop/replacement races are clean under the race detector.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt",
@@ -216,16 +225,16 @@ Scenario checks passed on 2026-12-23 against the final worktree. The focused bac
       "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go"
     ],
     "sha256": {
-      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go": "bc25cab0c5e0676c1ff4dc195f75e5f2c34cf38a0c8af7df6d5ec15fcf5deef4",
+      "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_foreground_wake_test.go": "1bf174aec730cd8cc9b72ac99766da3b06363925f610c181faf983590c4cf993",
       "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go": "83406932ea7c50b88c57753709ec5c40ac429bfc6d58116d55b17547415e53ab",
       "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go": "0c9078a584a25cfe29d5a6f4078091ed1f245fd312a94054d259a3dd4fa7ad2a",
-      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_progress.go": "35e1841033f6f7d60968abc77d6bacbcbbdb04c13e5852def18faf6fe5ad05c0",
-      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go": "ee5465e39378bc2f50b9a1b04b655d6209fc1d4b9c39d4a8bfeb6658cafe0bc6",
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_progress.go": "5216d827b752fce853dba4cde306c411d5651c023ab38c1b5eb12b2869d95ef3",
+      "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_wake.go": "d44bdfdbe3cc5bdd90c023ea6568cbb1239551eded60606abdf29edd772ea54e",
       "apps/backend/internal/orchestrator/remote_continuity_projection.go": "555d19a058eb97187c4f8387ce579c18c0e803b39223ea82e5b77576c2a3a1da",
       "apps/backend/internal/orchestrator/remote_continuity_projection_test.go": "738bd4716f468a421a5ba734c02f08009d0e20a3fe0d52bffd8733580780e963",
       "apps/backend/internal/task/dto/remote_continuity.go": "23db364a3a76990ae554f071f51303ee3e62280858eb5085f6efdd748e2ece53",
       "docs/plans/remote-session-reconnection/evidence/results/backend-targeted.txt": "6ea85c0f34907c2b23e21763268d1334c1ebb3ceab5af1664b49b420b8dbbb2d",
-      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "5a2ccfba3e6104a8ad89b0c87d6f1849975761abf93f4d0d02d793c8beb9ca07"
+      "docs/plans/remote-session-reconnection/evidence/results/task02-backend-focused.txt": "db57794b1d515df3fd08994520475d36e41d812c4df966b641ef1643aab1be12"
     },
     "verdict": "pass"
   }

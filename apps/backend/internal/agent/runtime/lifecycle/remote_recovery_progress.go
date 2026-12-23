@@ -48,7 +48,7 @@ func (m *Manager) recordRemoteRecoveryProgress(
 	entry *remoteRecoveryRetry,
 	stage, reason string,
 ) {
-	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" {
+	if m == nil || !m.remoteRecoveryWakeEntryCurrent(entry) || entry.record.SessionID == "" {
 		return
 	}
 	if stage == "" {
@@ -56,13 +56,6 @@ func (m *Manager) recordRemoteRecoveryProgress(
 	}
 	sessionID := entry.record.SessionID
 	executionID := entry.record.AgentExecutionID
-	m.remoteRecoveryMu.Lock()
-	current := m.remoteRecoveryPending[sessionID]
-	stopRequested := current == entry && entry.stopRequested
-	m.remoteRecoveryMu.Unlock()
-	if current != entry || stopRequested {
-		return
-	}
 	now := time.Now().UTC()
 	m.remoteRecoveryProgressMu.Lock()
 	if m.remoteRecoveryProgress == nil {
@@ -183,34 +176,47 @@ func (m *Manager) clearRemoteRecoveryProgress(sessionID, executionID string) {
 	}
 }
 
+func isRemoteProviderAuthMessage(message string) bool {
+	return strings.Contains(message, "unauthorized") || strings.Contains(message, "forbidden") ||
+		strings.Contains(message, "401") || strings.Contains(message, "403") || strings.Contains(message, "authentication")
+}
+
+func remoteRecoveryMessageReason(message string) string {
+	switch {
+	case strings.Contains(message, "omits the pinned") || strings.Contains(message, "missing submission"):
+		return RemoteRecoveryReasonMissingSubmission
+	case strings.Contains(message, "history gap") || strings.Contains(message, "gap after sequence"):
+		return RemoteRecoveryReasonReplayGap
+	case isRemoteProviderAuthMessage(message):
+		return RemoteRecoveryReasonProviderAuth
+	case strings.Contains(message, "connection refused") || strings.Contains(message, "controller"):
+		return RemoteRecoveryReasonControllerUnavailable
+	case strings.Contains(message, "identity changed") || strings.Contains(message, "mismatch"):
+		return RemoteRecoveryReasonOwnerMismatch
+	}
+	return ""
+}
+
+func remoteRecoveryErrorReason(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.DeadlineExceeded):
+		return RemoteRecoveryReasonProviderTimeout
+	case errors.Is(err, ErrAgentDeliveryHistoryGap):
+		return RemoteRecoveryReasonReplayGap
+	case errors.Is(err, ErrDurableAdoptionIdentityMismatch):
+		return RemoteRecoveryReasonOwnerMismatch
+	case errors.Is(err, ErrDurableAdoptionEvidenceUnavailable):
+		return RemoteRecoveryReasonControllerUnavailable
+	default:
+		return remoteRecoveryMessageReason(strings.ToLower(err.Error()))
+	}
+}
+
 func classifyRemoteRecoveryReason(err error, stage string) string {
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return RemoteRecoveryReasonProviderTimeout
-		}
-		if errors.Is(err, ErrAgentDeliveryHistoryGap) {
-			return RemoteRecoveryReasonReplayGap
-		}
-		if errors.Is(err, ErrDurableAdoptionIdentityMismatch) {
-			return RemoteRecoveryReasonOwnerMismatch
-		}
-		if errors.Is(err, ErrDurableAdoptionEvidenceUnavailable) {
-			return RemoteRecoveryReasonControllerUnavailable
-		}
-		message := strings.ToLower(err.Error())
-		switch {
-		case strings.Contains(message, "omits the pinned") || strings.Contains(message, "missing submission"):
-			return RemoteRecoveryReasonMissingSubmission
-		case strings.Contains(message, "history gap") || strings.Contains(message, "gap after sequence"):
-			return RemoteRecoveryReasonReplayGap
-		case strings.Contains(message, "unauthorized") || strings.Contains(message, "forbidden") ||
-			strings.Contains(message, "401") || strings.Contains(message, "403") || strings.Contains(message, "authentication"):
-			return RemoteRecoveryReasonProviderAuth
-		case strings.Contains(message, "connection refused") || strings.Contains(message, "controller"):
-			return RemoteRecoveryReasonControllerUnavailable
-		case strings.Contains(message, "identity changed") || strings.Contains(message, "mismatch"):
-			return RemoteRecoveryReasonOwnerMismatch
-		}
+	if reason := remoteRecoveryErrorReason(err); reason != "" {
+		return reason
 	}
 	switch stage {
 	case remoteRecoveryStageProviderUnavailable:
@@ -259,7 +265,6 @@ func (m *Manager) RequestForegroundRemoteRecovery(
 	if entry.record.Runtime != agentruntime.RuntimeSprites {
 		return m.requestForegroundImmediateRetry(ctx, entry, snapshot, result)
 	}
-	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking)
 	probe, err := m.probeSpritesForeground(ctx, entry, snapshot)
 	if err != nil {
 		result.Reason = classifyRemoteRecoveryReason(err, remoteRecoveryStageAttach)

@@ -39,8 +39,7 @@ import {
   sortSessions,
 } from "./session-sort";
 import { useTranslation } from "react-i18next";
-import { SessionRecoveryIndicator } from "./session-recovery-indicator";
-import { sessionRecoveryIndicator } from "./chat/remote-continuity-view";
+import { TimedSessionRecoveryIndicator } from "./session-recovery-indicator";
 
 const LABEL_SEPARATOR = " \u2022 ";
 const PLAN_TAB_ID = "plan";
@@ -149,7 +148,7 @@ function useBuildPreviewTabs({
         // full-page tab title (resolveSessionTabTitle) so a rename is
         // visible here, not just persisted.
         const label = session.name || resolveProfileSubLabel(session, profile, agentLabelsById);
-        const indicator = sessionRecoveryIndicator(session);
+
         return {
           id: session.id,
           label,
@@ -160,8 +159,8 @@ function useBuildPreviewTabs({
               ) : (
                 <SessionAgentLogo profile={profile} />
               )}
-              <SessionRecoveryIndicator
-                indicator={indicator}
+              <TimedSessionRecoveryIndicator
+                session={session}
                 sessionName={label}
                 testId={`preview-session-tab-recovery-${session.id}`}
               />

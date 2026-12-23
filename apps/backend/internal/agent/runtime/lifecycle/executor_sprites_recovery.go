@@ -40,13 +40,25 @@ func (r *SpritesExecutor) RecoverInstancesDetailed(
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	provider := r.continuityProvider()
 	var instances []*ExecutorInstance
 	outcomes := make(map[string]RecoveryCandidateOutcome)
 	for _, record := range records {
 		if record == nil || record.Runtime != agentruntime.RuntimeSprites || record.SessionID == "" {
 			continue
 		}
-		instance, outcome := r.recoverSpriteRecord(ctx, record)
+		var instance *ExecutorInstance
+		var outcome RecoveryCandidateOutcome
+		if provider == nil {
+			instance, outcome = r.recoverSpriteRecord(ctx, record)
+		} else {
+			fixture, handled, err := provider.fixtureFor(record)
+			if err != nil || !handled {
+				outcomes[record.SessionID] = RecoveryOutcomeUnknown
+				continue
+			}
+			instance, outcome = provider.recoverInstance(ctx, r, record, fixture)
+		}
 		if instance != nil {
 			delete(outcomes, record.SessionID)
 			instances = append(instances, instance)
@@ -231,6 +243,17 @@ func (r *SpritesExecutor) ProbeForegroundRecovery(
 	ctx context.Context,
 	record *models.ExecutorRunning,
 ) (foregroundRecoveryProbe, error) {
+	if provider := r.continuityProvider(); provider != nil {
+		fixture, handled, fixtureErr := provider.fixtureFor(record)
+		if handled {
+			if fixtureErr != nil {
+				return foregroundRecoveryProbe{
+					State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch,
+				}, nil
+			}
+			return provider.foregroundProbe(fixture)
+		}
+	}
 	_, spriteName, ok := spritesRecoveryIdentity(record)
 	if !ok || strings.TrimSpace(getMetadataString(record.Metadata, MetadataKeySpriteBackend)) == "" {
 		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch}, nil

@@ -341,6 +341,7 @@ describe("canonical interrupted prompt recovery", () => {
       const { result, rerender } = renderHook(() => useComposerProps(args));
       expect(result.current.uncertainDelivery).toBe(true);
       expect(result.current.deliveryRecoveryPhase).toBe("uncertain");
+      expect(result.current.recoveryDraftEditable).toBe(false);
       expect(result.current.needsRecovery).toBe(true);
       args.panelState.session.session_recovery_blocks = [];
       rerender();

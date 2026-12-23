@@ -1,3 +1,4 @@
+import { startContinuityProvider } from "./remote-continuity-agentctl";
 import { expect, type TestInfo } from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
@@ -16,7 +17,7 @@ import {
   readContinuityInventory,
   readContinuityOwnership,
   seedContinuityRestartFixture,
-  sha256File,
+  readRetainedWorkspaceHash,
   stoppedResumeSummary,
   type ContinuityRestartFixture,
 } from "./remote-continuity-restart-fixture";
@@ -37,6 +38,7 @@ import {
   inspectRecoveryDetails,
   switchToSession,
   verifyCloudFacts,
+  verifyStalledMarker,
   type ContinuityUiContext,
 } from "./remote-continuity-restart-ui";
 
@@ -46,6 +48,7 @@ type RestartJourneyContext = ContinuityUiContext & {
   testInfo: TestInfo;
   fixture: ContinuityRestartFixture;
   transport: RecoveryTransport;
+  provider: Awaited<ReturnType<typeof startContinuityProvider>>;
 };
 
 type RestartEvidence = {
@@ -93,7 +96,7 @@ async function verifyAfterRestart(
   }
   expect(readContinuityOwnership(backend, fixture.taskId)).toBe(fixture.ownershipBefore);
   evidence.ownershipMatchedAfterRestart = true;
-  const fileHashAfter = sha256File(fixture.originalFile);
+  const fileHashAfter = readRetainedWorkspaceHash(backend, fixture);
   expect(fileHashAfter).toBe(fixture.fileHashBefore);
   evidence.fileHashAfterRestart = fileHashAfter;
   const queueAfter = queueSnapshot(await apiClient.getQueueStatus(fixture.luna.queueIdentity));
@@ -142,10 +145,7 @@ async function assertActiveLunaScoped(ctx: RestartJourneyContext): Promise<void>
   await expect(ctx.session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
 }
 
-async function verifyCheckingDraftAndWake(
-  ctx: RestartJourneyContext,
-  evidence: RestartEvidence,
-): Promise<void> {
+async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<void> {
   const { fixture, mobile } = ctx;
   const summary = activeSummary(ctx);
   await expect(summary).toHaveAttribute("data-state", "reconnecting");
@@ -184,7 +184,7 @@ async function verifyCheckingDraftAndWake(
     fixture.luna.id,
     activeLunaSummary({ stage: "waking", last_progress_at: new Date().toISOString() }),
   );
-  evidence.wakeTransitions += 1;
+
   await expect(summary).toHaveAttribute("data-stage", "waking");
   await expect(summary).toContainText("Waking Sprite");
   await expect(summary).not.toHaveClass(/amber/);
@@ -317,15 +317,26 @@ async function verifyRechecksAndRecovery(ctx: RestartJourneyContext): Promise<vo
   await expect(checkAgain).toContainText("Checking again...");
   await checkAgain.evaluate((element) => (element as HTMLButtonElement).click());
   expect(ctx.transport.requests).toHaveLength(1);
-  ctx.transport.releaseRequest(0, {
-    outcome: "blocked",
-    reason: "recovery_identity_incomplete",
-  });
+  ctx.provider.releaseFirst();
+  await ctx.transport.waitForOutcome(0, "blocked");
+  expect(ctx.provider.proofReads).not.toContain(fixture.luna.id);
+  expect(ctx.provider.receipts).toHaveLength(0);
+  expect(ctx.provider.wakeCount()).toBe(1);
+  await expect
+    .poll(
+      async () => {
+        const sibling = await ctx.apiClient.getTaskSession(fixture.opus.id);
+        return sibling.session.recovery_summary?.connection;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe("connected");
   await expect(checkAgain).toBeEnabled();
   await expect(checkAgain).toContainText("Check again");
   expect(ctx.transport.requests).toHaveLength(1);
   expect(ctx.transport.messageAdds).toHaveLength(0);
 
+  ctx.provider.holdProof();
   await activate(ctx, checkAgain);
   await ctx.transport.waitForRequestCount(2);
   await expect(checkAgain).toBeDisabled();
@@ -352,11 +363,25 @@ async function verifyRechecksAndRecovery(ctx: RestartJourneyContext): Promise<vo
       "Opus remains interactive while Luna needs attention.",
     );
   }
-  ctx.transport.releaseRequest(1, ctx.transport.attachedPayload(fixture.luna.id));
-  ctx.transport.bump(fixture.luna.id, {
-    ...healthySummary(),
-    last_confirmed_sync_at: new Date().toISOString(),
-  });
+  expect(ctx.provider.receipts).toHaveLength(0);
+  expect(ctx.provider.proofReads).not.toContain(fixture.luna.id);
+  ctx.provider.releaseProof();
+  await ctx.transport.waitForOutcome(1, "attached");
+  expect(ctx.transport.requests.map((request) => request.sessionId)).toEqual([
+    fixture.luna.id,
+    fixture.luna.id,
+  ]);
+  expect(ctx.provider.proofReads).toContain(fixture.luna.id);
+  expect(ctx.provider.proofReads).toContain(fixture.opus.id);
+  expect(ctx.provider.wakeCount()).toBe(1);
+  expect(readRetainedWorkspaceHash(ctx.backend, fixture)).toBe(fixture.fileHashBefore);
+  expect(readContinuityOwnership(ctx.backend, fixture.taskId)).toBe(fixture.ownershipBefore);
+  const recovered = await ctx.apiClient.getTaskSession(fixture.luna.id);
+  expect(recovered.session.recovery_summary?.connection).toBe("connected");
+  expect(recovered.session.recovery_summary?.history_integrity).toBe("verified");
+  ctx.transport.endPreview();
+  await reloadWithCurrentSummaries(ctx, fixture);
+  await switchToSession(ctx, fixture.opus);
   await expect(activeSummary(ctx)).toHaveCount(0);
   await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
   await expect(activeSubmit(ctx)).toBeEnabled();
@@ -387,6 +412,9 @@ async function verifyExplicitSendAndStopped(
 ): Promise<void> {
   const { fixture, mobile } = ctx;
   const summary = activeSummary(ctx);
+  const { session: current } = await ctx.apiClient.getTaskSession(fixture.luna.id);
+  if (!current.recovery_summary) throw new Error("Missing attached session summary");
+  ctx.transport.setBase(fixture.luna.id, current.recovery_summary);
   ctx.transport.bump(fixture.luna.id, stoppedResumeSummary());
   await expect(summary).toHaveAttribute("data-state", "stopped");
   await expect(summary).toContainText("Agent stopped.");
@@ -408,7 +436,9 @@ async function verifyExplicitSendAndStopped(
     "Only a verified stopped session offers Resume in the composer.",
   );
 
-  ctx.transport.bump(fixture.luna.id, healthySummary());
+  // Discard the presentation fixtures and use only server state for the explicit send.
+  ctx.transport.endPreview();
+  await reloadWithCurrentSummaries(ctx, fixture);
   await expect(summary).toHaveCount(0);
   await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
   await expect(activeSubmit(ctx)).toBeEnabled();
@@ -439,12 +469,13 @@ async function verifyExplicitSendAndStopped(
     )
     .toBe(1);
   expect(ctx.transport.messageAdds).toHaveLength(1);
+  await expect.poll(() => ctx.provider.receipts.length, { timeout: 15_000 }).toBe(1);
+  expect(ctx.provider.receipts[0]?.sessionId).toBe(fixture.luna.id);
+  expect(ctx.provider.receipts[0]?.content).toContain(LUNA_DRAFT);
   const queueAfter = queueSnapshot(await ctx.apiClient.getQueueStatus(fixture.luna.queueIdentity));
-  const originalQueue = queueSnapshot(fixture.queueBefore);
-  expect(queueAfter.auto_run).toBe(false);
-  expect(queueAfter.entries.slice(0, originalQueue.entries.length)).toEqual(originalQueue.entries);
-  expect(queueAfter.entries).toHaveLength(originalQueue.entries.length + 1);
-  expect(queueAfter.entries.at(-1)?.content).toContain(LUNA_DRAFT);
+  expect(queueAfter).toEqual(queueSnapshot(fixture.queueBefore));
+  evidence.wakeTransitions = ctx.provider.wakeCount();
+  expect(evidence.wakeTransitions).toBe(1);
   evidence.queueAfterRecovery = queueAfter;
 
   await switchToSession(ctx, fixture.opus);
@@ -464,8 +495,9 @@ async function runRecoveryJourney(
   ctx: RestartJourneyContext,
   evidence: RestartEvidence,
 ): Promise<void> {
-  await verifyCheckingDraftAndWake(ctx, evidence);
+  await verifyCheckingDraftAndWake(ctx);
   await verifyReloadAndHealthySibling(ctx, evidence);
+  await verifyStalledMarker(ctx, ctx.fixture.luna, ctx.transport);
   await verifyBlockedDetailsAndCloud(ctx);
   await verifyRechecksAndRecovery(ctx);
   await verifyExplicitSendAndStopped(ctx, evidence);
@@ -481,6 +513,7 @@ export async function verifyRemoteContinuityRestart(options: {
 }): Promise<void> {
   const { page, apiClient, backend, seedData, prCapture, testInfo } = options;
   let fixture: ContinuityRestartFixture | null = null;
+  let provider: RestartJourneyContext["provider"] | undefined;
   const partial: {
     taskId?: string;
     profileId?: string;
@@ -494,7 +527,8 @@ export async function verifyRemoteContinuityRestart(options: {
     partial.executorId = fixture.executorId;
     partial.originalFile = fixture.originalFile;
     await verifyBeforeRestart(apiClient, fixture);
-    await backend.restart();
+    provider = await startContinuityProvider(backend, fixture);
+    await backend.restart(provider.env);
     const evidence: RestartEvidence = {
       wakeTransitions: 0,
       initialLunaMessageIds: [],
@@ -526,6 +560,7 @@ export async function verifyRemoteContinuityRestart(options: {
       testInfo,
       fixture,
       transport,
+      provider,
     };
     await switchToSession(ctx, fixture.luna);
     await runRecoveryJourney(ctx, evidence);
@@ -536,14 +571,16 @@ export async function verifyRemoteContinuityRestart(options: {
           opusSessionId: fixture.opus.id,
           lunaSessionId: fixture.luna.id,
           transport: {
-            requests: transport.requests.map(({ action, sessionId, released }) => ({
+            requests: transport.requests.map(({ action, sessionId, outcome }) => ({
               action,
               sessionId,
-              released,
+              outcome,
             })),
             messageAdds: transport.messageAdds,
           },
           checks: evidence,
+          proofReads: provider.proofReads,
+          receipts: provider.receipts,
         },
         null,
         2,
@@ -551,6 +588,10 @@ export async function verifyRemoteContinuityRestart(options: {
       contentType: "application/json",
     });
   } finally {
-    await cleanupContinuityRestartFixture(apiClient, fixture, partial);
+    try {
+      await cleanupContinuityRestartFixture(apiClient, fixture, partial);
+    } finally {
+      await provider?.close();
+    }
   }
 }

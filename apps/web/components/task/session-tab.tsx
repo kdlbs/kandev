@@ -29,8 +29,10 @@ import {
   shouldShowSessionTabCloseAction,
 } from "./session-tab-visibility";
 import { SessionShutdownFeedback } from "./session-shutdown-feedback";
-import { SessionRecoveryIndicator } from "./session-recovery-indicator";
-import { sessionRecoveryIndicator } from "./chat/remote-continuity-view";
+import {
+  SessionRecoveryIndicator,
+  useSessionRecoveryIndicator,
+} from "./session-recovery-indicator";
 
 function useSessionTabState(sessionId: string | undefined) {
   const isPrimary = useAppStore((state) => {
@@ -81,9 +83,10 @@ function useSessionTabState(sessionId: string | undefined) {
     if (!activeTaskId) return 0;
     return state.taskSessionsByTask.itemsByTaskId[activeTaskId]?.length ?? 0;
   });
-  const recoveryIndicator = useAppStore((state) =>
-    sessionId ? sessionRecoveryIndicator(state.taskSessions.items[sessionId]) : null,
+  const recoverySession = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId] : null,
   );
+  const recoveryIndicator = useSessionRecoveryIndicator(recoverySession);
   return {
     isPrimary,
     sessionState,
@@ -267,7 +270,7 @@ function SessionTabTriggerContent({
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
-  recoveryIndicator?: ReturnType<typeof sessionRecoveryIndicator>;
+  recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
 }) {
   const { t } = useTranslation();
   const sessionLabel = sessionName || t("task:sessionFallbackLabel");
@@ -377,7 +380,7 @@ function SessionTabBody({
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
-  recoveryIndicator?: ReturnType<typeof sessionRecoveryIndicator>;
+  recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
 }) {
   if (isRenaming) {
     return (

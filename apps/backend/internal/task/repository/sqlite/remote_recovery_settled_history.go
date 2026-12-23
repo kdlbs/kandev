@@ -108,6 +108,10 @@ func (r *Repository) settledRemoteHistoricalSessionTx(
 	if err != nil || !exists {
 		return false, err
 	}
+	return matchesHistoricalRecovery(recovery, request), nil
+}
+
+func matchesHistoricalRecovery(recovery models.AgentDeliveryRecovery, request models.RemoteSettledOwnerRequest) bool {
 	if recovery.Phase != models.AgentDeliveryRecoverySettled ||
 		recovery.Revision != request.RecoveryRevision ||
 		recovery.SessionID != request.SessionID || recovery.AgentExecutionID != request.ExecutionID ||
@@ -115,9 +119,9 @@ func (r *Repository) settledRemoteHistoricalSessionTx(
 		recovery.IncarnationID != request.IncarnationID ||
 		recovery.HarnessGeneration != request.HarnessGeneration ||
 		recovery.PromptGeneration == 0 || recovery.HistoryGap != nil {
-		return false, nil
+		return false
 	}
-	return true, nil
+	return true
 }
 
 func settledRemoteHistoricalSessionStateAllowed(state models.TaskSessionState) bool {
@@ -197,7 +201,7 @@ func (r *Repository) settledRemoteHistoricalCursorTx(
 		generation != request.HarnessGeneration || streamID != request.StreamID {
 		return false, nil
 	}
-	return projected == received && projected == request.StreamHighWater, nil
+	return received == projected && projected == request.StreamHighWater, nil
 }
 
 // FilterResolvedHistoricalAgentDeliverySubmissions removes older
@@ -218,44 +222,11 @@ func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var metadata sql.NullString
-	err = tx.GetContext(ctx, &metadata, r.db.Rebind(`
-		SELECT metadata FROM task_sessions WHERE id = ?`), sessionID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return submissions, nil
-	}
+	pinnedCreatedAt, err := r.settledHistoricalPinTimeTx(ctx, tx, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := decodeAgentDeliveryMetadata(metadata)
-	if err != nil {
-		return nil, err
-	}
-	recovery, exists, err := agentDeliveryRecoveryFromMetadata(decoded)
-	if err != nil {
-		return nil, err
-	}
-	if !exists || recovery.Phase != models.AgentDeliveryRecoverySettled ||
-		recovery.SessionID != sessionID || recovery.SubmissionID == "" {
-		return submissions, nil
-	}
-	var pinnedSessionID, pinnedIncarnationID string
-	var pinnedGeneration int64
-	var pinnedState models.DeliverySubmissionState
-	var pinnedCreatedAt time.Time
-	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
-		SELECT session_id, incarnation_id, harness_generation, state, created_at
-		FROM agent_delivery_submissions WHERE id = ?`), recovery.SubmissionID).Scan(
-		&pinnedSessionID, &pinnedIncarnationID, &pinnedGeneration, &pinnedState, &pinnedCreatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return submissions, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if pinnedSessionID != recovery.SessionID || pinnedIncarnationID != recovery.IncarnationID ||
-		pinnedGeneration != recovery.HarnessGeneration || !isTerminalAgentDeliverySubmission(pinnedState) ||
-		pinnedCreatedAt.IsZero() {
+	if pinnedCreatedAt.IsZero() {
 		return submissions, nil
 	}
 	filtered := make([]*models.AgentDeliverySubmission, 0, len(submissions))
@@ -380,7 +351,7 @@ func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 	consumerAllowed := block.ConsumerReference == "" ||
 		block.ConsumerReference == "agent_delivery"
 	if block.State != models.RecoveryBlockResolved ||
-		block.AuthorizedAction != "resume" || !consumerAllowed ||
+		block.AuthorizedAction != nativeResumeRecoveryAction || !consumerAllowed ||
 		!block.ResolvedAt.Valid || block.ResolvedAt.Time.IsZero() {
 		return false, nil
 	}
@@ -404,4 +375,54 @@ func (r *Repository) settledRemoteHistoricalNoOpenTurnTx(
 		return false, err
 	}
 	return open == 0, nil
+}
+
+func (r *Repository) settledHistoricalPinTimeTx(ctx context.Context, tx *sqlx.Tx, sessionID string) (time.Time, error) {
+	var metadata sql.NullString
+	err := tx.GetContext(ctx, &metadata, r.db.Rebind(`
+		SELECT metadata FROM task_sessions WHERE id = ?`), sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	decoded, err := decodeAgentDeliveryMetadata(metadata)
+	if err != nil {
+		return time.Time{}, err
+	}
+	recovery, exists, err := agentDeliveryRecoveryFromMetadata(decoded)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !exists || recovery.Phase != models.AgentDeliveryRecoverySettled ||
+		recovery.SessionID != sessionID || recovery.SubmissionID == "" {
+		return time.Time{}, nil
+	}
+
+	return r.terminalSubmissionTimeTx(ctx, tx, recovery)
+}
+
+func (r *Repository) terminalSubmissionTimeTx(ctx context.Context, tx *sqlx.Tx, recovery models.AgentDeliveryRecovery) (time.Time, error) {
+	var pinnedSessionID, pinnedIncarnationID string
+	var pinnedGeneration int64
+	var pinnedState models.DeliverySubmissionState
+	var pinnedCreatedAt time.Time
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT session_id, incarnation_id, harness_generation, state, created_at
+		FROM agent_delivery_submissions WHERE id = ?`), recovery.SubmissionID).Scan(
+		&pinnedSessionID, &pinnedIncarnationID, &pinnedGeneration, &pinnedState, &pinnedCreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	if pinnedSessionID != recovery.SessionID || pinnedIncarnationID != recovery.IncarnationID ||
+		pinnedGeneration != recovery.HarnessGeneration || !isTerminalAgentDeliverySubmission(pinnedState) ||
+		pinnedCreatedAt.IsZero() {
+		return time.Time{}, nil
+	}
+
+	return pinnedCreatedAt, nil
 }

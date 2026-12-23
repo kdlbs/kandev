@@ -105,7 +105,7 @@ Extend the existing remote continuity restart journey in system/restore-reconnec
 
 ## Verification results
 
-Verified locally on 2026-12-23. All six scenarios passed the focused backend and Vitest suites, and both managed Playwright projects passed the shared restart journey with fourteen reviewed captures. Public docs and i18n validation passed; publication is deferred.
+Verified locally on 2026-12-23. All six scenarios passed the focused backend and Vitest suites, and both managed Playwright projects passed the shared restart journey with eighteen reviewed captures. The provider was simulated locally. Public docs and i18n validation passed.
 
 ## Risks
 

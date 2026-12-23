@@ -37,12 +37,13 @@ type remoteWakeWaiter struct {
 }
 
 type remoteWakeOperation struct {
-	key     string
-	ctx     context.Context
-	cancel  context.CancelFunc
-	done    chan struct{}
-	waiters map[*remoteWakeWaiter]struct{}
-	results map[*remoteWakeWaiter]RemoteRecoveryForegroundResult
+	key        string
+	ctx        context.Context
+	cancel     context.CancelFunc
+	done       chan struct{}
+	waiters    map[*remoteWakeWaiter]struct{}
+	results    map[*remoteWakeWaiter]RemoteRecoveryForegroundResult
+	finishOnce sync.Once
 }
 
 func (m *Manager) requestForegroundSpriteRecovery(
@@ -97,7 +98,6 @@ func (m *Manager) joinRemoteSpriteWake(
 	if !m.remoteRecoveryWakeEntryCurrent(entry) {
 		return result, nil
 	}
-	m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageWaking)
 	waiter := &remoteWakeWaiter{sessionID: entry.record.SessionID, executionID: entry.record.AgentExecutionID}
 	m.remoteWakeMu.Lock()
 	if m.remoteWakes == nil {
@@ -121,6 +121,7 @@ func (m *Manager) joinRemoteSpriteWake(
 	op.waiters[waiter] = struct{}{}
 	m.remoteWakeMu.Unlock()
 	if created {
+		m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageWaking)
 		go m.runRemoteSpriteWake(op, probe)
 	}
 	defer m.removeRemoteWakeWaiter(op, waiter)
@@ -156,13 +157,30 @@ func (m *Manager) completeRemoteWakeOperation(op *remoteWakeOperation) {
 	if op == nil {
 		return
 	}
-	op.cancel()
 	m.remoteWakeMu.Lock()
+	m.closeRemoteWakeOperationLocked(op)
+	m.remoteWakeMu.Unlock()
+}
+
+func (m *Manager) closeRemoteWakeOperationLocked(op *remoteWakeOperation) {
 	if m.remoteWakes[op.key] == op {
 		delete(m.remoteWakes, op.key)
 	}
-	m.remoteWakeMu.Unlock()
-	close(op.done)
+	op.cancel()
+	op.finishOnce.Do(func() { close(op.done) })
+}
+
+func (m *Manager) currentRemoteWakeEntry(waiter *remoteWakeWaiter) *remoteRecoveryRetry {
+	if waiter == nil {
+		return nil
+	}
+	m.remoteRecoveryMu.Lock()
+	defer m.remoteRecoveryMu.Unlock()
+	entry := m.remoteRecoveryPending[waiter.sessionID]
+	if entry == nil || entry.record == nil || entry.stopRequested || entry.record.AgentExecutionID != waiter.executionID {
+		return nil
+	}
+	return entry
 }
 
 func (m *Manager) runRemoteSpriteWake(op *remoteWakeOperation, probe foregroundRecoveryProbe) {
@@ -226,73 +244,123 @@ func (m *Manager) pendingRemoteRecoveryEntriesForKey(key string) []*remoteRecove
 	return entries
 }
 
-func (m *Manager) remoteWakeWaiters(op *remoteWakeOperation) []*remoteWakeWaiter {
-	m.remoteWakeMu.Lock()
-	defer m.remoteWakeMu.Unlock()
-	waiters := make([]*remoteWakeWaiter, 0, len(op.waiters))
-	for waiter := range op.waiters {
-		waiters = append(waiters, waiter)
+func (m *Manager) removedRemoteWakeResult(waiter *remoteWakeWaiter) RemoteRecoveryForegroundResult {
+	// An independent retry may have attached this owner while the shared wake was settling.
+	if m.pendingRemoteRecoveryForSession(waiter.sessionID) == nil {
+		if execution, ok := m.executionStore.GetBySessionID(waiter.sessionID); ok && execution.ID == waiter.executionID {
+			return RemoteRecoveryForegroundResult{Checked: true, Attached: true}
+		}
 	}
-	return waiters
+	return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonOwnerMismatch}
 }
 
 func (m *Manager) finishRemoteWakeWithReason(op *remoteWakeOperation, reason string) {
-	waiters := m.remoteWakeWaiters(op)
-	m.remoteRecoveryMu.Lock()
-	entries := make(map[*remoteWakeWaiter]*remoteRecoveryRetry, len(waiters))
-	unique := make(map[*remoteRecoveryRetry]struct{}, len(waiters))
-	for _, waiter := range waiters {
-		entry := m.remoteRecoveryPending[waiter.sessionID]
-		if entry != nil && entry.record != nil && entry.record.AgentExecutionID == waiter.executionID {
-			entries[waiter] = entry
-			unique[entry] = struct{}{}
+	m.finishRemoteWakeWaiters(op, func(waiter *remoteWakeWaiter) RemoteRecoveryForegroundResult {
+		entry := m.currentRemoteWakeEntry(waiter)
+		if entry == nil {
+			return m.removedRemoteWakeResult(waiter)
 		}
-	}
-	m.remoteRecoveryMu.Unlock()
-	for entry := range unique {
 		m.recordRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking, reason)
-	}
-	m.remoteWakeMu.Lock()
-	for _, waiter := range waiters {
-		if _, waiting := op.waiters[waiter]; !waiting {
-			continue
-		}
-		op.results[waiter] = RemoteRecoveryForegroundResult{
-			Checked: true, Attached: false, Reason: reason,
-		}
-	}
-	m.remoteWakeMu.Unlock()
+		return RemoteRecoveryForegroundResult{Checked: true, Reason: reason}
+	})
 }
 
 func (m *Manager) finishRemoteWakeResults(op *remoteWakeOperation, entries []*remoteRecoveryRetry) {
-	matched := make(map[string]*remoteRecoveryRetry, len(entries))
+	checked := make(map[remoteWakeIdentity]*remoteRecoveryRetry, len(entries))
 	for _, entry := range entries {
 		if entry != nil && entry.record != nil {
-			matched[entry.record.SessionID] = entry
+			checked[remoteWakeIdentity{
+				sessionID: entry.record.SessionID, executionID: entry.record.AgentExecutionID,
+			}] = entry
 		}
 	}
-	waiters := m.remoteWakeWaiters(op)
-	outcomes := make(map[*remoteWakeWaiter]RemoteRecoveryForegroundResult, len(waiters))
-	for _, waiter := range waiters {
-		entry := matched[waiter.sessionID]
-		if entry == nil || entry.record.AgentExecutionID != waiter.executionID {
-			outcomes[waiter] = RemoteRecoveryForegroundResult{
-				Checked: true, Attached: false, Reason: RemoteRecoveryReasonOwnerMismatch,
+	m.finishRemoteWakeWaiters(op, func(waiter *remoteWakeWaiter) RemoteRecoveryForegroundResult {
+		identity := remoteWakeIdentity{waiter.sessionID, waiter.executionID}
+		entry, found := checked[identity]
+		if !found {
+			entry = m.currentRemoteWakeEntry(waiter)
+			if entry == nil {
+				return m.removedRemoteWakeResult(waiter)
 			}
-			continue
+			if remoteRecoveryWakeKey(entry.snapshot, entry.record) != op.key {
+				return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonOwnerMismatch}
+			}
+			m.advanceRemoteRecoveryProgress(entry, RemoteRecoveryStageChecking)
+			if op.ctx.Err() == nil {
+				_ = m.joinAndRetryRemoteRecovery(op.ctx, entry)
+			}
+			checked[identity] = entry
 		}
-		attached, reason := m.foregroundResultAfterCheck(entry)
-		outcomes[waiter] = RemoteRecoveryForegroundResult{
-			Checked: true, Attached: attached, Reason: reason,
-		}
-	}
-	m.remoteWakeMu.Lock()
-	for waiter, outcome := range outcomes {
-		if _, waiting := op.waiters[waiter]; waiting {
-			op.results[waiter] = outcome
-		}
-	}
-	m.remoteWakeMu.Unlock()
+		return m.remoteWakeResultAfterCheck(waiter, entry)
+	})
 }
 
-var errRemoteWakeUnavailable = errors.New("remote wake is unavailable")
+func (m *Manager) finishRemoteWakeWaiters(
+	op *remoteWakeOperation,
+	resultFor func(*remoteWakeWaiter) RemoteRecoveryForegroundResult,
+) {
+	outcomes := make(map[*remoteWakeWaiter]RemoteRecoveryForegroundResult)
+	for {
+		m.remoteWakeMu.Lock()
+		batch := missingRemoteWakeOutcomes(op, outcomes)
+		if len(batch) == 0 {
+			for waiter, outcome := range outcomes {
+				if _, waiting := op.waiters[waiter]; waiting {
+					op.results[waiter] = outcome
+				}
+			}
+			m.closeRemoteWakeOperationLocked(op)
+			m.remoteWakeMu.Unlock()
+			return
+		}
+		m.remoteWakeMu.Unlock()
+		for _, waiter := range batch {
+			outcomes[waiter] = resultFor(waiter)
+		}
+	}
+}
+
+type remoteWakeIdentity struct {
+	sessionID   string
+	executionID string
+}
+
+func missingRemoteWakeOutcomes(
+	op *remoteWakeOperation,
+	outcomes map[*remoteWakeWaiter]RemoteRecoveryForegroundResult,
+) []*remoteWakeWaiter {
+	batch := make([]*remoteWakeWaiter, 0)
+	for waiter := range op.waiters {
+		if _, ok := outcomes[waiter]; ok {
+			continue
+		}
+		batch = append(batch, waiter)
+	}
+	return batch
+}
+
+func (m *Manager) remoteWakeResultAfterCheck(
+	waiter *remoteWakeWaiter,
+	entry *remoteRecoveryRetry,
+) RemoteRecoveryForegroundResult {
+	if entry == nil || entry.record == nil || entry.record.AgentExecutionID != waiter.executionID {
+		return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonOwnerMismatch}
+	}
+	current := m.pendingRemoteRecoveryForSession(waiter.sessionID)
+	if current != nil && current.record.AgentExecutionID != waiter.executionID {
+		return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonOwnerMismatch}
+	}
+	if execution, tracked := m.executionStore.GetBySessionID(waiter.sessionID); tracked {
+		if execution.ID != waiter.executionID {
+			return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonOwnerMismatch}
+		}
+		return RemoteRecoveryForegroundResult{Checked: true, Attached: true}
+	}
+	if current == nil {
+		return RemoteRecoveryForegroundResult{Checked: true}
+	}
+	if progress := m.RemoteRecoveryProgress(waiter.sessionID, waiter.executionID); progress != nil {
+		return RemoteRecoveryForegroundResult{Checked: true, Reason: progress.Reason}
+	}
+	return RemoteRecoveryForegroundResult{Checked: true, Reason: RemoteRecoveryReasonRecoveryBlocked}
+}

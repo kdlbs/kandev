@@ -22,21 +22,8 @@ func (m *Manager) settledRemoteOmissionAllowed(
 	status *agentctl.DeliveryStatus,
 	instance *ExecutorInstance,
 ) error {
-	if snapshot == nil || status == nil || snapshot.RecoveryPhase != models.AgentDeliveryRecoverySettled {
-		return errors.New("authenticated remote delivery descriptor omits the pinned interrupted submission")
-	}
-	if instance == nil || instance.agentSessionAssociation == nil ||
-		instance.agentSessionAssociation.AgentStatus != agentProcessStatusRunning {
-		return errors.New("historical delivery omission is unavailable for a stopped owner")
-	}
-	if status.SubmissionsTruncated || len(status.Submissions) > 0 {
-		return errors.New("authenticated remote descriptor retains another unresolved submission")
-	}
-	if err := validateRecoveredStream(status); err != nil {
+	if err := validateSettledHistoricalProof(snapshot, status, instance); err != nil {
 		return err
-	}
-	if status.Stream == nil || status.Stream.HighWater == 0 || status.Stream.HighWater > math.MaxInt64 {
-		return errors.New("authenticated remote descriptor has no bounded high-water")
 	}
 	if m == nil || m.streamManager == nil {
 		return errors.New("historical delivery evidence repository is unavailable")
@@ -62,6 +49,26 @@ func (m *Manager) settledRemoteOmissionAllowed(
 	}
 	if !valid {
 		return errors.New("historical settled delivery evidence no longer matches the retained owner")
+	}
+	return nil
+}
+
+func validateSettledHistoricalProof(snapshot *RemoteRecoverySnapshot, status *agentctl.DeliveryStatus, instance *ExecutorInstance) error {
+	if snapshot == nil || status == nil || snapshot.RecoveryPhase != models.AgentDeliveryRecoverySettled {
+		return errors.New("authenticated remote delivery descriptor omits the pinned interrupted submission")
+	}
+	if instance == nil || instance.agentSessionAssociation == nil ||
+		instance.agentSessionAssociation.AgentStatus != agentProcessStatusRunning {
+		return errors.New("historical delivery omission is unavailable for a stopped owner")
+	}
+	if status.SubmissionsTruncated || len(status.Submissions) > 0 {
+		return errors.New("authenticated remote descriptor retains another unresolved submission")
+	}
+	if err := validateRecoveredStream(status); err != nil {
+		return err
+	}
+	if status.Stream == nil || status.Stream.HighWater == 0 || status.Stream.HighWater > math.MaxInt64 {
+		return errors.New("authenticated remote descriptor has no bounded high-water")
 	}
 	return nil
 }

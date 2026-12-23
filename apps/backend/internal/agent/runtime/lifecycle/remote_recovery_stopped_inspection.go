@@ -26,8 +26,7 @@ func (m *Manager) stoppedRemoteOwnerInspectable(ctx context.Context, row *models
 		return false
 	}
 	session, err := reader.GetTaskSession(ctx, row.SessionID)
-	if err != nil || session == nil || session.ID != row.SessionID || session.TaskID != row.TaskID ||
-		session.AgentExecutionID != row.AgentExecutionID || !stoppedRemoteInspectableSessionState(session.State) {
+	if err != nil || !stoppedRemoteSessionMatches(session, row) {
 		return false
 	}
 	task, err := reader.GetTask(ctx, row.TaskID)
@@ -98,4 +97,9 @@ func remoteRecoveryMetadataInt64(metadata map[string]interface{}, key string) in
 		}
 	}
 	return 0
+}
+
+func stoppedRemoteSessionMatches(session *models.TaskSession, row *models.ExecutorRunning) bool {
+	return session != nil && session.ID == row.SessionID && session.TaskID == row.TaskID &&
+		session.AgentExecutionID == row.AgentExecutionID && stoppedRemoteInspectableSessionState(session.State)
 }

@@ -342,6 +342,7 @@ function recoveryViewWarning(input: {
 }
 
 function recoveryViewIndicator(input: {
+  flow: RecoveryProgressFlowLike;
   stale: boolean;
   activeRecovery: boolean;
   session: SessionRecoveryContext;
@@ -353,6 +354,7 @@ function recoveryViewIndicator(input: {
   if (stale) return null;
   if (summary) {
     const indicator = recoveryIndicatorForSession(session, summary, {
+      flow: input.flow,
       shouldRender,
       stale: staleSummary,
     });
@@ -501,6 +503,7 @@ export function summarizeRecoveryView(
   });
   const stale = ctx.staleSummary || ctx.setupFailedBeforeAttachment || ctx.deferToStartup;
   const indicator = recoveryViewIndicator({
+    flow: ctx.flow,
     stale,
     activeRecovery: ctx.activeRecovery,
     session,
@@ -533,9 +536,10 @@ export function summarizeRecoveryView(
 /** Pure session-level marker shared by desktop tabs and the phone switcher. */
 export function sessionRecoveryIndicator(
   session: TaskSession | null | undefined,
+  timing: { now?: number; progressStartedAt?: number | null } = {},
 ): RecoveryIndicator | null {
   if (!session) return null;
   const summary = summaryForSession(session);
-  const view = summarizeRecoveryView(session as SessionRecoveryContext, summary, true);
+  const view = summarizeRecoveryView(session as SessionRecoveryContext, summary, true, timing);
   return view.indicator;
 }

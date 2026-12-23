@@ -1,6 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { PrAssetCapture } from "./pr-asset-capture";
-import type { ContinuitySessionFixture } from "./remote-continuity-restart-fixture";
+import type { RecoveryTransport } from "./remote-continuity-restart-transport";
+import {
+  activeLunaSummary,
+  type ContinuitySessionFixture,
+} from "./remote-continuity-restart-fixture";
 import type { SessionPage } from "../pages/session-page";
 
 export type ContinuityUiContext = {
@@ -149,6 +153,12 @@ export async function expectMobileRowIndicator(
     await expect(marker).toHaveCount(0);
     return;
   }
+  await expect(ctx.page.getByTestId(`mobile-session-state-${target.id}`)).toHaveCount(0);
+  const label = ctx.page
+    .getByTestId(`mobile-session-row-${target.id}`)
+    .getByText(target.name, { exact: true });
+  await expect(label).toBeVisible();
+  expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(marker).toBeVisible();
   await expect(marker).toHaveAttribute("data-recovery", indicator);
   await expect(marker).toHaveAttribute("aria-label", indicatorLabel(target, indicator));
@@ -242,4 +252,22 @@ export async function verifyCloudFacts(
     await activeEditor(ctx).hover();
   }
   await expect(surface).toBeHidden();
+}
+
+export async function verifyStalledMarker(
+  ctx: ContinuityUiContext,
+  session: ContinuitySessionFixture,
+  transport: RecoveryTransport,
+) {
+  const marker = ctx.mobile ? expectMobilePillIndicator : expectDesktopIndicator;
+  transport.bump(
+    session.id,
+    activeLunaSummary({
+      last_progress_at: new Date(Date.now() - 57_000).toISOString(),
+    }),
+  );
+  await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "slow");
+  await marker(ctx, session, "progress");
+  await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "blocked", { timeout: 10_000 });
+  await marker(ctx, session, "attention");
 }
