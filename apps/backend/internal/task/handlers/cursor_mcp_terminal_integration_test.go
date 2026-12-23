@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
 	terminalservice "github.com/kandev/kandev/internal/terminal/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -58,7 +59,7 @@ func TestCursorMCPAuthenticateAfterCompletedTerminalReconnectStartsFreshLogin(t 
 		lifecycle.ExecutorFallbackDeny, t.TempDir(), log)
 	execution := &lifecycle.AgentExecution{
 		ID: "exec-auth-integration", TaskID: "task-auth-integration", SessionID: "session-auth-integration",
-		TaskEnvironmentID: "env-auth-integration", WorkspacePath: workspace,
+		TaskEnvironmentID: "env-auth-integration", WorkspacePath: workspace, Status: v1.AgentStatusReady,
 	}
 	if err := manager.ExecutionStoreForTesting().Add(execution); err != nil {
 		t.Fatal(err)

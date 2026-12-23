@@ -126,7 +126,9 @@ describe("fresh pre-attachment bootstrap recovery card", () => {
     expect(screen.queryByText(/Starting fresh uses the same workspace/)).toBeNull();
     expect(screen.getByTestId(FRESH_BUTTON).textContent).toContain("Retry setup");
     expect(screen.queryByTestId(RESTORE_WORKSPACE_BUTTON)).toBeNull();
-    expect(screen.queryByTestId("session-recovery-prerequisite")).toBeNull();
+    expect(screen.getByTestId("session-recovery-prerequisite").textContent).toBe(
+      "Workspace restore is unavailable right now.",
+    );
   });
 });
 

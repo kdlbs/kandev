@@ -15,6 +15,7 @@ vi.mock("./messages/action-message-recovery", async (importOriginal) => ({
 }));
 
 const translate = ((key: string) => `localized:${key}`) as TFunction;
+const WORKSPACE_UNAVAILABLE = "Workspace restore is unavailable right now.";
 
 // @covers AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.18
 describe("recovery choices without a restorable workspace", () => {
@@ -43,11 +44,11 @@ describe("recovery choices without a restorable workspace", () => {
       }),
     ).result.current;
 
-  it("hides workspace restore and its prerequisite on a fresh setup failure", () => {
+  it("omits workspace restore and explains its prerequisite on a fresh setup failure", () => {
     const { result } = renderHook(() => useRecoveryPresentation(model(false), actions, null));
 
     expect(choices(false).map((choice) => choice.kind)).not.toContain("restore");
-    expect(result.current.copy.prerequisite).toBeNull();
+    expect(result.current.copy.prerequisite).toBe(WORKSPACE_UNAVAILABLE);
   });
 
   it("keeps the existing restore choice when availability is unknown", () => {
@@ -120,7 +121,7 @@ describe("fresh setup recovery copy without a restorable workspace", () => {
 
     expect(result.current.copy.summary).toBe("Resume the session to try again.");
     expect(result.current.copy.summary).not.toContain("restore the workspace");
-    expect(result.current.copy.prerequisite).toBe("Workspace restore is unavailable right now.");
+    expect(result.current.copy.prerequisite).toBe(WORKSPACE_UNAVAILABLE);
   });
 
   it("explains fresh setup failure and labels retry setup when no workspace exists", () => {
@@ -152,7 +153,7 @@ describe("fresh setup recovery copy without a restorable workspace", () => {
       "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
     );
     expect(result.current.copy.summary).not.toContain("restore the workspace");
-    expect(result.current.copy.prerequisite).toBeNull();
+    expect(result.current.copy.prerequisite).toBe(WORKSPACE_UNAVAILABLE);
     expect(
       choicesResult.result.current.find((choice) => choice.kind === "fresh_start")?.label,
     ).toBe("Retry setup");
@@ -187,7 +188,7 @@ describe("fresh setup recovery copy without a restorable workspace", () => {
     expect(result.current.copy.summary).toBe(
       "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
     );
-    expect(result.current.copy.prerequisite).toBeNull();
+    expect(result.current.copy.prerequisite).toBe(WORKSPACE_UNAVAILABLE);
     expect(choices.find((choice) => choice.kind === "fresh_start")?.label).toBe("Retry setup");
   });
 });

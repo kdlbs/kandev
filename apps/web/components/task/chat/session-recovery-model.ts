@@ -327,9 +327,7 @@ export function useRecoveryPresentation(
   });
   const copy = recoveryPresentationCopy(model, bootstrap, managedCloneRelocation, t);
   const workspaceCopy =
-    !isFreshPreAttachmentBootstrapFailure(model) &&
-    model.metadata?.workspace_restorable === false &&
-    !copy.prerequisite
+    model.metadata?.workspace_restorable === false && !copy.prerequisite
       ? { ...copy, prerequisite: t("task:workspaceRestoreUnavailable") }
       : copy;
   const { busy, busyAction } = recoveryPresentationBusy(model, automatic, actions);

@@ -150,7 +150,7 @@ Implemented.
 
 - Backend remote continuity projection now emits `history_integrity="unknown"` and `safe_action="none"` for fresh `FAILED` sessions without active running work, resume tokens, delivery cursor/recovery evidence, or history gaps, including post-`CreateExecution` initial start bootstrap failures with a start cause; post-start resume failures, provider session tokens, and resume tokens keep recovery behavior.
 - Generalized frontend fresh-setup suppression (`remote-continuity-view.ts`) and hid the active recovery-owner transcript row (`action-message.tsx` / `action-message-recovery-history.tsx`) so the composer recovery card is the single active surface; historical/resolved rows remain visible. Frontend fresh failure detection accepts an assigned `agent_execution_id` while rejecting delivered evidence and resume/restore operations.
-- Recovery copy now branches for `workspace_restorable === false` and fresh pre-attachment bootstrap failures, labels the primary action `Retry setup`, and suppresses the stale "same workspace" tooltip. Fresh setup cards also omit the contradictory workspace-restore prerequisite while preserving process-exit prerequisites. New copy keys were added to all 9 shipped locales (`en`, `fr`, `ja`, `ko`, `pseudo`, `pt-pt`, `zh-cn`, `zh-hk`, `zh-tw`).
+- Recovery copy now branches for `workspace_restorable === false` and fresh pre-attachment bootstrap failures, labels the primary action `Retry setup`, and suppresses the stale "same workspace" tooltip. Fresh setup cards keep the localized workspace-restore-unavailable prerequisite while omitting the contradictory restore suggestion and preserving process-exit prerequisites. New copy keys were added to all 9 shipped locales (`en`, `fr`, `ja`, `ko`, `pseudo`, `pt-pt`, `zh-cn`, `zh-hk`, `zh-tw`).
 - Updated E2E recovery expectations for active-row hiding in `launch-failure-recovery.spec.ts`, `mobile-launch-failure-recovery.spec.ts`, and `helpers/session-error-recovery-ui.ts`.
 - Follow-up review fixes tightened fresh post-`CreateExecution` bootstrap classification and added backend/frontend regression tests.
 
@@ -166,7 +166,7 @@ Verification:
     "id": "backend-fresh-failure-no-unverified-history",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "09eaca83927ab19065f0beac2f120b6c4bec734512ef161274e43dd560b93c7f",
+    "digest": "1994bc4326150e4b8265602e0112eacb4446be743d7cd54c9802f31a553aefb9",
     "observed": "Orchestrator tests show fresh pre-attachment failures omit unverified history and resume while post-start interruptions retain continuity recovery.",
     "evidence": [
       "apps/backend/internal/orchestrator/remote_continuity_preparation_test.go"
@@ -180,7 +180,7 @@ Verification:
     "id": "frontend-single-surface-and-non-contradictory-copy",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "09eaca83927ab19065f0beac2f120b6c4bec734512ef161274e43dd560b93c7f",
+    "digest": "1994bc4326150e4b8265602e0112eacb4446be743d7cd54c9802f31a553aefb9",
     "observed": "Targeted Vitest suites and the locale parity check cover the single active recovery surface, non-contradictory copy, remediation fallback, and retained identity handling; desktop and phone captures show one recovery card for a fresh failure.",
     "evidence": [
       "apps/web/components/task/chat/remote-continuity-summary.test.tsx",
@@ -212,7 +212,7 @@ Verification:
       "apps/web/components/task/chat/remote-continuity-summary.test.tsx": "6a586889b297b3076c0e5568b1e555391c857f4d1146242173a12a17a9ccf979",
       "apps/web/components/task/chat/messages/action-message.test.tsx": "3547f472fbeba4e0bee8f20753988dd5543c0c964bcb208ec07d1c1edc635adb",
       "apps/web/components/task/chat/session-bootstrap-recovery-model.test.ts": "72ad318da22da659aedc714094c16c3f4a5ada7e6a607ca7e2cc51f36e145628",
-      "apps/web/components/task/chat/session-recovery-model.test.ts": "0ae603b12a939cac3bf20aa46b967df4c2ba5b473bfe0334ab2cfa4b2543d64c",
+      "apps/web/components/task/chat/session-recovery-model.test.ts": "24700f477eba178654b184aa6175c5bd0fd4657455db255e413b2b3936ab3fd7",
       "apps/web/components/task/chat/session-recovery-card.test.tsx": "17b223409f3327239d26dd30577da6cf52586f633275e4a00837840fce7cee0a",
       "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-desktop.png": "16e7bf5758b8545e87a35df58b895230ef33413a0f293492f1d446dd73339e5a",
       "docs/plans/remote-executor-failure-ux-and-workspace-continuity/evidence/fresh-remote-setup-failure-mobile.png": "78de8c6cde3619622164dbb71d9c0dabfddf072d13ef1afff4140f8991335416"

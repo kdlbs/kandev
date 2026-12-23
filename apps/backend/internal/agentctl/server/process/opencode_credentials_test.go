@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -169,19 +170,23 @@ func TestOpenCodeCredentialAdmissionWaitsForProcessTreeReap(t *testing.T) {
 }
 
 func TestParseOpenCodeCredentialStorePath(t *testing.T) {
+	root := t.TempDir()
+	plain := filepath.Join(root, "opencode.db")
+	other := filepath.Join(root, "other.db")
 	for _, tc := range []struct {
 		name string
 		data string
 		want string
 		fail bool
 	}{
-		{name: "plain path", data: "/home/sprite/.local/share/opencode/opencode.db\n", want: "/home/sprite/.local/share/opencode/opencode.db"},
-		{name: "benign npm preamble", data: "npm notice New major version available\nnpm warn deprecated package\n\n/home/sprite/opencode.db\n", want: "/home/sprite/opencode.db"},
+		{name: "plain path", data: plain + "\n", want: plain},
+		{name: "windows line ending", data: plain + "\r\n", want: plain},
+		{name: "benign npm preamble", data: "npm notice New major version available\nnpm warn deprecated package\n\n" + plain + "\n", want: plain},
 		{name: "missing", data: "\n", fail: true},
 		{name: "relative", data: "relative/opencode.db\n", fail: true},
-		{name: "multiple", data: "/one.db\n/two.db\n", fail: true},
-		{name: "truncated", data: "/one.db\n" + strings.Repeat("x", 1<<20), fail: true},
-		{name: "non-benign noise", data: "some random output\n/home/sprite/opencode.db\n", fail: true},
+		{name: "multiple", data: plain + "\n" + other + "\n", fail: true},
+		{name: "truncated", data: plain + "\n" + strings.Repeat("x", 1<<20), fail: true},
+		{name: "non-benign noise", data: "some random output\n" + plain + "\n", fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := parseOpenCodeCredentialStorePath([]byte(tc.data))

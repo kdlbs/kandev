@@ -67,7 +67,7 @@ Phone composition uses the same shared `PrepareProgress` component inside the fu
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["Makefile","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx","apps/backend/internal/agent/runtime/lifecycle/prepare_output.go","apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go","apps/web/components/session/prepare-progress-status.ts"],"scenarios":[{"id":"sprites-prepare-exit-137-concise-error","ac":["AC-EXECUTORS-SPRITE-RUNTIME-001.4","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"Sprites prepare script streams ANSI-colored stdout/stderr and exits with code 137","action":"runPrepareScript returns failure and executor records step error","expected":"error reports exit status 137 with safe SIGKILL/OOM hint, contains no raw ANSI sequences, and does not embed duplicate output tail lines","check":"Go unit test in executor_sprites_operations_test.go","surfaces":[]},{"id":"prepare-progress-ansi-and-dedup","ac":["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"failed prepare state with ANSI sequences in step.output, step.error, step.warningDetail, and prepareState.errorMessage","action":"render PrepareProgress expanded on desktop and phone widths","expected":"all rendered text is ANSI-free and top summary pre is omitted when the failed step already shows step.error; top summary pre still renders when no step carries step.error","check":"Vitest component test in prepare-progress.test.tsx","surfaces":["desktop/prepare-progress","phone/prepare-progress"]}]}
+{"version":1,"inputs":["Makefile","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx","apps/backend/internal/agent/runtime/lifecycle/prepare_output.go","apps/backend/internal/agent/runtime/lifecycle/prepare_output_test.go","apps/web/components/session/prepare-progress-status.ts","scripts/check-make-shells"],"scenarios":[{"id":"sprites-prepare-exit-137-concise-error","ac":["AC-EXECUTORS-SPRITE-RUNTIME-001.4","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"Sprites prepare script streams ANSI-colored stdout/stderr and exits with code 137","action":"runPrepareScript returns failure and executor records step error","expected":"error reports exit status 137 with safe SIGKILL/OOM hint, contains no raw ANSI sequences, and does not embed duplicate output tail lines","check":"Go unit test in executor_sprites_operations_test.go","surfaces":[]},{"id":"prepare-progress-ansi-and-dedup","ac":["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.13","AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006.28"],"owner":"01-prepare-ansi-dedup-and-sprites-exit-hint","setup":"failed prepare state with ANSI sequences in step.output, step.error, step.warningDetail, and prepareState.errorMessage","action":"render PrepareProgress expanded on desktop and phone widths","expected":"all rendered text is ANSI-free and top summary pre is omitted when the failed step already shows step.error; top summary pre still renders when no step carries step.error","check":"Vitest component test in prepare-progress.test.tsx","surfaces":["desktop/prepare-progress","phone/prepare-progress"]}]}
 ```
 
 ## Verification
@@ -129,7 +129,7 @@ Verification:
     "id": "sprites-prepare-exit-137-concise-error",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "1063da6e819ddcea083ff77e3b4bbc791e17922ffadbe071c702d21e73e1bbb5",
+    "digest": "635a1f0c82fca3f027db4631db0521f53a31b40ab7d83108fe113e0c33081c16",
     "observed": "Go lifecycle tests verify ANSI stripping and concise Sprites prepare errors; exit status 137 reports the safe SIGKILL/OOM hint without appending the duplicated output tail.",
     "evidence": [
       "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go",
@@ -145,7 +145,7 @@ Verification:
     "id": "prepare-progress-ansi-and-dedup",
     "attempt": 1,
     "revision": "de3bedc9cb0afdfd35c791652fd76989b558c877",
-    "digest": "1063da6e819ddcea083ff77e3b4bbc791e17922ffadbe071c702d21e73e1bbb5",
+    "digest": "635a1f0c82fca3f027db4631db0521f53a31b40ab7d83108fe113e0c33081c16",
     "observed": "Vitest covers ANSI stripping across step output/error/warning and prepare summary deduplication that preserves distinct diagnostics; desktop and phone captures show the ANSI-free prepare panel and recovery card.",
     "evidence": [
       "apps/web/components/session/prepare-progress.test.tsx",
