@@ -5,6 +5,7 @@ import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
+import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { BackgroundWorkChip } from "./background-work-chip";
 
 const SESSION = "session-clear";
@@ -228,4 +229,25 @@ describe("background workload view isolation and phone output", () => {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
     }
   });
+});
+
+it("keeps the phone overview open when a missing job returns", () => {
+  const surface = (workloads: WorkloadRunObservation[]) => (
+    <BackgroundWorkMobileSurface
+      sessionId={SESSION}
+      workloads={workloads}
+      isLoading={false}
+      initialWorkId={WORK}
+      onClose={vi.fn()}
+    />
+  );
+  const { rerender } = render(surface([workload]));
+  const detail = "background-work-drawer-detail";
+  expect(screen.getByTestId(detail)).toBeTruthy();
+  rerender(surface([]));
+  expect(screen.queryByTestId(detail)).toBeNull();
+  rerender(surface([workload]));
+  expect(screen.queryByTestId(detail)).toBeNull();
+  fireEvent.click(screen.getByTestId(`open-workload-${WORK}`));
+  expect(screen.getByTestId(detail)).toBeTruthy();
 });

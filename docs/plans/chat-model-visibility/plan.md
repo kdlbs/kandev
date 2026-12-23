@@ -58,6 +58,12 @@ For 001.4 and 001.5 use chromium chat/model-selector-error.spec.ts and workflow/
 
 All 122 focused selector tests, 14 desktop browser tests and 4 mobile Chrome tests passed. Web type checking and changed-file lint passed. Controlled OpenCode options verified the display and selection on desktop and emulated phone.
 
+### Completion checks
+
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed. `git status --short` was reviewed for scope. Local preview images are excluded.
+- Documentation coverage was reviewed in the agent, workflow and session guides. `node --test scripts/validate-public-docs.test.mjs` and `node scripts/validate-public-docs.mjs` passed.
+
 ## Risks
 
 Two connectors can look identical when collapsed. Switch between matching names and assert the emitted ID and full picker name. Missing categories should produce a model alone. Check narrow widths for clipped effort and displaced actions.

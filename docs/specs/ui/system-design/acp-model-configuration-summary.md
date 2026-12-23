@@ -9,7 +9,7 @@ requirements:
 
 ## Ownership
 
-[ACP model summary](../requirements/acp-model-configuration-summary.md) criteria 001.4 through 001.6 govern the closed chat button. Both toolbar layouts use `ModelSelector` in `apps/web/components/task/model-selector.tsx`. It alone requests the changed-values summary. Replace that request with a chat-specific presentation in `apps/web/components/model-config-selector.tsx`. Preserve the shared all-values default. Remove unused changed-only plumbing after checking callers. Criteria 001.1 through 001.3 retain their existing persistence and comparison behavior outside this button.
+[ACP model summary](../requirements/acp-model-configuration-summary.md) criteria 001.4 through 001.6 govern the closed chat button. Both toolbar layouts use `ModelSelector` in `apps/web/components/task/model-selector.tsx`. It passes `triggerSummary="chat"` to the shared selector in `apps/web/components/model-config-selector.tsx`. Other callers retain the all-values default. The shared selector no longer has a changed-values mode. Criteria 001.1 through 001.3 retain their existing persistence and comparison behavior outside this button.
 
 ## Resolve the two display values
 

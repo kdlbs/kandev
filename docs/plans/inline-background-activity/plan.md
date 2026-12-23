@@ -50,11 +50,17 @@ On phone, use the same order with 44px targets and truncate long titles before t
 
 ## Tests
 
-Extend background-work.test.tsx and presentation.test.ts for running membership, manual opening, localized naming, timer evidence, replacement and focus recovery.
+The following numbers refer to AC-AGENTS-BACKGROUND-WORK-005.
+
+- 005.1, 005.5 and 005.7 use “renders a running-only chip and opens the running summary” in background-work.test.tsx and “uses a localized kind label when the reported title is blank” in presentation.test.ts.
+- 005.2 and 005.8 use “leaves typing focus alone when the last running job finishes” and “keeps disclosure local to a session and timing local to the current run” in background-work.test.tsx.
+- 005.3 and 005.4 use “keeps the phone overview open when a missing job returns” in background-work-clear-window.test.tsx and the inspection checks below.
 
 ## E2E tests
 
-Extend background-work-viewer.spec.ts and mobile-background-work-viewer.spec.ts for UI-01. Exercise background-work-narrow-toolbar.spec.ts alongside desktop coverage. Capture collapsed and expanded states and the last job finishing during inspection. Use existing local fixtures.
+- Chromium runs background-work-viewer.spec.ts for summary membership, tabs and command inspection (005.1, 005.3, 005.7). Background-work-narrow-toolbar.spec.ts covers translated controls and overflow (005.4, 005.5, 005.7).
+- Mobile Chrome runs mobile-background-work-viewer.spec.ts for inline opening, drafts, monitor labels, landscape, touch, Back and focus at completion (005.1 through 005.5, 005.7, 005.8).
+- Chromium and mobile Chrome run their respective OpenCode and process-end suites for lifecycle and count changes (005.1, 005.8). Chromium runs Claude monitor and terminal-exit cases for the same criteria.
 
 ## Work orders
 
@@ -62,7 +68,13 @@ Extend background-work-viewer.spec.ts and mobile-background-work-viewer.spec.ts 
 
 ## Verification results
 
-Passed 80 focused tests, 13 desktop browser cases and 6 mobile Chrome cases. Type checking, localization and changed-file lint passed.
+The commands in Task 01 passed. The focused Vitest run covered 81 tests including the clear-window suite. Locale generation, i18n checks, Oxlint and type checking passed. The desktop viewer and narrow toolbar passed 13 browser cases, the phone viewer passed 6, Claude and OpenCode passed 9 and process replacement passed 4.
+
+### Completion checks
+
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed. `git status --short` was reviewed for scope. Local preview images are excluded.
+- Documentation coverage was reviewed in the agent, workflow and session guides. `node --test scripts/validate-public-docs.test.mjs` and `node scripts/validate-public-docs.mjs` passed.
 
 ## Risks
 

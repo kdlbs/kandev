@@ -5,6 +5,7 @@ import { IconArrowUpRight, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { GridSpinner } from "@/components/grid-spinner";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { formatPromptDuration } from "@/lib/turn-duration";
 import { workloadDisplayLabel, workloadKindLabelKey } from "./presentation";
 
@@ -99,9 +100,10 @@ function RunningRow({
   const label = workloadDisplayLabel(workload.title, workload.kind);
   const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
   const kind = t(workloadKindLabelKey(workload.kind));
-  const started = Date.parse(workload.started_at ?? "");
+  const startNs = parseStrictRfc3339Timestamp(workload.started_at ?? undefined);
+  const started = startNs === null ? null : Number(startNs / BigInt(1_000_000));
   const elapsed =
-    started <= now
+    started !== null && started <= now
       ? formatPromptDuration((now - started) / 1000, {
           s: t("task:durationUnitSeconds"),
           m: t("task:durationUnitMinutes"),

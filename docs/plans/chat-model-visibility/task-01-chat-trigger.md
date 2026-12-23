@@ -109,11 +109,10 @@ Run the summary and connector checks above during implementation. Capture deskto
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-cd apps/web
-pnpm exec vitest run components/model-config-selector.test.tsx components/model-config-selector-chat.test.tsx components/task/model-selector.test.ts
-pnpm exec oxlint components/model-config-selector.tsx components/task/model-selector.tsx components/model-config-selector.test.tsx components/model-config-selector-chat.test.tsx components/task/model-selector.test.ts e2e/tests/chat/{model-selector-error,mobile-model-selector}.spec.ts e2e/tests/workflow/workflow-step-proceed.spec.ts
-pnpm e2e:run --host --shards 1 --project chromium tests/chat/model-selector-error.spec.ts tests/workflow/workflow-step-proceed.spec.ts
-pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-model-selector.spec.ts
+(cd apps/web && pnpm exec vitest run components/model-config-selector.test.tsx components/model-config-selector-chat.test.tsx components/task/model-selector.test.ts)
+(cd apps/web && pnpm exec oxlint components/model-config-selector.tsx components/task/model-selector.tsx components/model-config-selector.test.tsx components/model-config-selector-chat.test.tsx components/task/model-selector.test.ts e2e/tests/chat/{model-selector-error,mobile-model-selector}.spec.ts e2e/tests/workflow/workflow-step-proceed.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/chat/model-selector-error.spec.ts tests/workflow/workflow-step-proceed.spec.ts)
+(cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/chat/mobile-model-selector.spec.ts)
 ```
 
 ## Files likely touched
@@ -153,7 +152,7 @@ The initial Vitest run exposed the old labels. The raw browser run lacked local 
     "id": "summary",
     "attempt": 1,
     "revision": "5292bb9219 + local chat selector changes",
-    "digest": "029deab9ded116e9d2498511c4cda80439460b737ebb9b2d48e647152a181bd3",
+    "digest": "be4f116be0666b37419f4fe59a37afe2decdca645f56e9f0eba4324083bd5a6f",
     "observed": "The old trigger included fast mode and slashes. The updated trigger shows a single muted thinking level including defaults, clears ambiguity and recovers after option replacement. Desktop and mobile Chrome exercised the mock agent.",
     "evidence": [
       "/root/.cache/kdev-control/runs/chat-58920/green.txt",
@@ -197,7 +196,7 @@ The initial Vitest run exposed the old labels. The raw browser run lacked local 
     "id": "connector",
     "attempt": 1,
     "revision": "5292bb9219 + local chat selector changes",
-    "digest": "029deab9ded116e9d2498511c4cda80439460b737ebb9b2d48e647152a181bd3",
+    "digest": "be4f116be0666b37419f4fe59a37afe2decdca645f56e9f0eba4324083bd5a6f",
     "observed": "The old trigger retained the connector. The updated isolated selector retained the internal slash and submitted Other on both click and touch. The shared picker kept both qualified names.",
     "evidence": [
       "/root/.cache/kdev-control/runs/chat-58920/green.txt",

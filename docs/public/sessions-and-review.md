@@ -14,7 +14,9 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
 In Task Chat and Quick Chat, select an activity row to see the tools the agent used.
-Select a command to inspect its details and show its output. Background commands
+While a group is closed, you can follow the latest tool or command in its header.
+After a successful turn, select **Worked for** or **View activity** above the
+answer to review the steps behind it. Select a command to inspect its output. Background commands
 and subagents have separate rows that you can expand independently. Permission
 requests stay visible even when the rows are closed.
 

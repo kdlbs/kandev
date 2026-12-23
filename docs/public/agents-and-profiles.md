@@ -9,6 +9,8 @@ An **agent** is Kandev's integration with a coding-agent CLI. A **profile** is i
 
 The composer model picker shows the session's agent CLI logo beside the selected model and beside **Model** in the open popover. This identifies the CLI running the session, even when it supports models from several vendors.
 
+The chat button shows the model name and, when the agent reports a single thinking level, its current value in muted text. Open the picker for other settings. For OpenCode, the button drops the connector prefix from long display names. Open the picker to distinguish matching model names from different connectors.
+
 Agent authentication is separate from repository and integration credentials.
 
 ## Recover from provider authentication failures
@@ -97,7 +99,7 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or **Views** in the phone task header in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Select **Background** above the message box to see running commands, subagents, and monitors. Choose **View all** for waiting jobs and history. You can also open **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 

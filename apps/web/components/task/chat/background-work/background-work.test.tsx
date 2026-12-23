@@ -166,6 +166,8 @@ describe("BackgroundWorkChip", () => {
       expect(screen.getByTestId(SUMMARY_TEST_ID).textContent).toContain("2m 14s");
       mockWorkloads = [
         workload({ run_id: "second" }),
+        workload({ work_id: "numeric", started_at: "0" }),
+        workload({ work_id: "invalid", started_at: "2026-02-30T00:00:00Z" }),
         workload({ work_id: "another", started_at: "2027-01-01T00:00:00Z" }),
       ];
       rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);

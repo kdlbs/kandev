@@ -66,6 +66,11 @@ export function BackgroundWorkMobileSurface({
     token: number;
   } | null>(null);
   const inspected = workloads.find((w) => w.work_id === selected);
+  // A later snapshot can restore a missing job, but only a new selection reopens it.
+  if (selected && !inspected && !isLoading && !loadError) {
+    setSelected(undefined);
+    setFromSummary(false);
+  }
   const backFromDetail = () => {
     if (fromSummary && inspected?.state === "running") {
       onClose();

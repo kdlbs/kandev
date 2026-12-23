@@ -813,12 +813,13 @@ foreground-generating Claude turns retain the coarse queueing behavior.
 
 ### Inspect background work
 
-When an agent reports a background shell command, subagent, or monitor that is
-still running, Kandev adds a content-width chip directly above the message box.
-The chip counts only running jobs. Select it to open a running-only summary.
-Selecting a job opens its own tab in the central area on desktop, or a
-full-height detail view on a phone. **View all work** opens the Background Work
-overview. Closing a tab or view does not stop the job.
+Select **Background** above the message box to see running jobs without
+leaving your draft. The count includes only running jobs. The list shows
+elapsed time when the agent supplies a valid start time.
+
+Select a job to open a central tab on desktop or a full-height view on a
+phone. Choose **View all** to open the Background Work overview. Closing
+the list, tab, or detail view leaves the job running.
 
 Cursor shell watches also appear as Monitor entries. An explicit ACP failure
 appears as Failed. A cancelled prompt interrupts only its watches that are still
@@ -837,7 +838,7 @@ or **Copy command** to copy it with its original spacing and line breaks. On a
 phone, the full command wraps inside the detail view and **Copy command** stays
 beside it.
 
-Background Work stays reachable without the chip. On desktop, open it from the
+Background Work stays reachable when no jobs are running. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, choose **Views > Background Work**. A job with unknown activity
 appears in History with its actual **Unknown** status and never implies
 completion. Unknown work can return to Active when new evidence arrives.
