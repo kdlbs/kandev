@@ -198,6 +198,9 @@ After the pull request opened, AC-AGENTS-BACKGROUND-WORK-012.4 was reworded to s
 that only shell workloads keep result text. No production code changed. All five
 checks passed again as attempt 3.
 
+After an automated review, the tracker stopped recording calls that cannot start
+a job. All five checks passed again as attempt 4.
+
 ```json
 [
   {
@@ -419,6 +422,81 @@ checks passed again as attempt 3.
       "~/.cache/kdev-control/runs/omp-background-work/pr-6141/client-state.txt": "a9e293a24698cb10841a039eae552403465efff0006175e607c56af6f16a1082"
     },
     "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 4,
+    "revision": "7b8d4583d9451bcbeaf3e0e171b4dd3060970784",
+    "digest": "1c807124a501c8f798a7e60454fd845835648126efaad5529a86cb9dfb80cd69",
+    "observed": "The complete ACP adapter package passed with the race detector, including the new test for calls that cannot start a job.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/tracker.txt": "fe607695ae681fc727983d84a7264ffa1d052e013d92265986118d5d880f813b"
+    },
+    "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 4,
+    "revision": "7b8d4583d9451bcbeaf3e0e171b4dd3060970784",
+    "digest": "1c807124a501c8f798a7e60454fd845835648126efaad5529a86cb9dfb80cd69",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/orchestrator-focused.txt": "028aefcd028d708b3b9596d427e293ffc2f260452fa62f08ebe9a8ed13d22e24"
+    },
+    "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 4,
+    "revision": "7b8d4583d9451bcbeaf3e0e171b4dd3060970784",
+    "digest": "1c807124a501c8f798a7e60454fd845835648126efaad5529a86cb9dfb80cd69",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/orchestrator-focused.txt": "028aefcd028d708b3b9596d427e293ffc2f260452fa62f08ebe9a8ed13d22e24"
+    },
+    "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 4,
+    "revision": "7b8d4583d9451bcbeaf3e0e171b4dd3060970784",
+    "digest": "1c807124a501c8f798a7e60454fd845835648126efaad5529a86cb9dfb80cd69",
+    "observed": "The fence delivered unknown reports and final states.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/reset-fence.txt": "aca45e7e2fccfce4c41571acc76f5f862ebce0203829fc26652fd71a66cdc57f"
+    },
+    "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 4,
+    "revision": "7b8d4583d9451bcbeaf3e0e171b4dd3060970784",
+    "digest": "1c807124a501c8f798a7e60454fd845835648126efaad5529a86cb9dfb80cd69",
+    "observed": "All 16 tests in the file passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141-b/client-state.txt": "193a161049ffef18d153a6d22d31c059537dd702fb32196316de7d736b7ff295"
+    },
+    "resolution": "Repeated after the tracker stopped recording calls that cannot start a job. Attempt 3 had passed."
   }
 ]
 ```
