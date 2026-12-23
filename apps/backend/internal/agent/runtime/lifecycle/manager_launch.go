@@ -1338,11 +1338,16 @@ func (m *Manager) launchPrepareRequest(ctx context.Context, req *LaunchRequest, 
 	if !req.EnvironmentFinalized {
 		captureResourceCircuitIdentity(reqWithWorktree.Metadata, executionID, profileInfo)
 	}
-	if req.TaskDescription != "" {
-		reqWithWorktree.Metadata["task_description"] = req.TaskDescription
-	}
-	if len(req.Attachments) > 0 {
-		reqWithWorktree.Metadata["attachments"] = req.Attachments
+	if req.ModelSwitchInput {
+		delete(reqWithWorktree.Metadata, "task_description")
+		delete(reqWithWorktree.Metadata, "attachments")
+	} else {
+		if req.TaskDescription != "" {
+			reqWithWorktree.Metadata["task_description"] = req.TaskDescription
+		}
+		if len(req.Attachments) > 0 {
+			reqWithWorktree.Metadata["attachments"] = req.Attachments
+		}
 	}
 	if req.SessionID != "" {
 		reqWithWorktree.Metadata["session_id"] = req.SessionID
@@ -2541,9 +2546,10 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
 		// The workspace-only execution was created before a prompt was admitted.
 		// Transfer this launch's prompt payload before StartAgentProcess reads it.
+		execution.bindLaunchPromptInput(req)
 		execution.setMetadataValue("task_description", req.TaskDescription)
-		execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, req.InitialDeliverySubmissionID)
 		execution.setMetadataValue("attachments", append([]MessageAttachment(nil), req.Attachments...))
+		execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, req.InitialDeliverySubmissionID)
 		execution.setMetadataValue("session_id", req.SessionID)
 		execution.setMetadataValue("prompt_turn_id", req.TurnID)
 		execution.promptLifecycleMu.Lock()
@@ -3361,6 +3367,7 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 	execution.InterruptedStreamID = req.InterruptedStreamID
 	execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+	execution.bindLaunchPromptInput(req)
 	execution.ResumeAttemptID = ResumeAttemptIDFromContext(ctx)
 	execution.RuntimeName = rt.Name()
 	execution.McpProfile = nil
@@ -4111,7 +4118,35 @@ func (req *LaunchRequest) resumedOfficeWakePrompt() *string {
 	return &prompt
 }
 
+func (e *AgentExecution) bindLaunchPromptInput(req *LaunchRequest) {
+	if req == nil {
+		return
+	}
+	if req.ModelSwitchInput {
+		e.deleteMetadataValues("task_description", "attachments")
+		e.modelSwitchPromptInput.Store(&modelSwitchPromptInput{
+			taskDescription: req.TaskDescription,
+			attachments:     append([]MessageAttachment(nil), req.Attachments...),
+		})
+		return
+	}
+	e.modelSwitchPromptInput.Store(nil)
+}
+
+func (e *AgentExecution) acpStartupInput() (string, []MessageAttachment, *modelSwitchPromptInput) {
+	if input := e.modelSwitchPromptInput.Load(); input != nil {
+		return input.taskDescription, append([]MessageAttachment(nil), input.attachments...), input
+	}
+	if e.isResumedSession && e.officeWakePrompt.Load() == nil {
+		return e.acpStartupPrompt(), nil, nil
+	}
+	return e.acpStartupPrompt(), getAttachmentsFromMetadata(e), nil
+}
+
 func (e *AgentExecution) acpStartupPrompt() string {
+	if input := e.modelSwitchPromptInput.Load(); input != nil {
+		return input.taskDescription
+	}
 	if prompt := e.officeWakePrompt.Load(); prompt != nil {
 		return *prompt
 	}
@@ -4419,7 +4454,13 @@ func runtimeEnvFromMetadata(metadata map[string]interface{}) map[string]string {
 
 // initializeAgentSession handles post-startup initialization: boot message, ACP session,
 // MCP servers. It finalizes the boot message on success or failure.
-func (m *Manager) initializeAgentSession(ctx context.Context, execution *AgentExecution, bootCommand, agentDisplayName, taskDescription string, operations ...*preparedMCPOperation) error {
+func (m *Manager) initializeAgentSession(
+	ctx context.Context,
+	execution *AgentExecution,
+	bootCommand, agentDisplayName, taskDescription string,
+	attachments []MessageAttachment,
+	operations ...*preparedMCPOperation,
+) error {
 	bootMsg, bootStopCh := m.createBootMessage(ctx, execution, bootCommand, agentDisplayName)
 
 	// Give the agent process a moment to initialize
@@ -4447,7 +4488,6 @@ func (m *Manager) initializeAgentSession(ctx context.Context, execution *AgentEx
 	ctx = operation.context(ctx)
 	mcpServers := operation.servers
 
-	attachments := getAttachmentsFromMetadata(execution)
 	if err := m.initializeACPSession(ctx, execution, agentConfig, taskDescription, attachments, mcpServers); err != nil {
 		attempted, retryErr := m.retryManagedRuntimeStartupWithProgress(
 			ctx,

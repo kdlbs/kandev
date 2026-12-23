@@ -256,13 +256,14 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 		return fmt.Errorf("agentctl not ready: %w", err)
 	}
 	var taskDescription, agentDisplayName string
+	var attachments []MessageAttachment
 	if !reuseExisting {
 		err = m.preflightRemoteContributionPushes(operationCtx, execution)
 		if err != nil {
 			m.updateExecutionError(executionID, "contribution push preflight failed: "+err.Error())
 			return err
 		}
-		taskDescription = execution.acpStartupPrompt()
+		taskDescription, attachments, _ = execution.acpStartupInput()
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 
@@ -281,6 +282,10 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	var bootCommand string
 	var mcpOperation *preparedMCPOperation
 	if reuseExisting {
+		if execution.modelSwitchPromptInput.Load() != nil {
+			execution.remoteInstanceLifecycleMu.Unlock()
+			return fmt.Errorf("model-switch prompt cannot be delivered while reattaching to an existing agent session")
+		}
 		m.logger.Info("reattaching to existing agent session without ACP initialization",
 			zap.String("execution_id", executionID),
 			zap.String("task_id", execution.TaskID))
@@ -317,7 +322,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	}
 	execution.remoteInstanceLifecycleMu.Unlock()
 
-	if err := m.initializeAgentSession(operationCtx, execution, bootCommand, agentDisplayName, taskDescription, mcpOperation); err != nil {
+	if err := m.initializeAgentSession(operationCtx, execution, bootCommand, agentDisplayName, taskDescription, attachments, mcpOperation); err != nil {
 		return routingerr.NewAgentStartupFailure(routingerr.PhaseSessionInit, execution.AgentID, err)
 	}
 	return nil

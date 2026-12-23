@@ -644,6 +644,7 @@ type LaunchAgentRequest struct {
 	Branch               string
 	TaskDescription      string                 // Task description to send via ACP prompt
 	Attachments          []v1.MessageAttachment // Attachments for the initial prompt (images/files)
+	ModelSwitchInput     bool                   // Keep this prompt transient across replacement startup
 	Priority             string
 	Metadata             map[string]interface{}
 	Env                  map[string]string

@@ -498,6 +498,7 @@ func buildLifecycleLaunchRequest(
 		WorkspaceLayout:               req.WorkspaceLayout,
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
+		ModelSwitchInput:              req.ModelSwitchInput,
 		Env:                           req.Env,
 		StateLayout:                   req.StateLayout,
 		StateLayoutKnown:              req.StateLayoutKnown,

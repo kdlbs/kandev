@@ -125,6 +125,15 @@ func (m *Manager) RegisterInitialPromptAdmissionCallbacks(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	if input := execution.modelSwitchPromptInput.Load(); input != nil {
+		accepted := onDispatched
+		onDispatched = func() {
+			execution.modelSwitchPromptInput.CompareAndSwap(input, nil)
+			if accepted != nil {
+				accepted()
+			}
+		}
+	}
 	execution.setInitialPromptDispatchCallbacks(beforeAdmission, onDispatched, onFailure)
 	return nil
 }

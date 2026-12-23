@@ -36,6 +36,11 @@ import (
 const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
+type modelSwitchPromptInput struct {
+	taskDescription string
+	attachments     []MessageAttachment
+}
+
 type AgentExecution struct {
 	// Immutable after registration. Recovered executions have no generation proof.
 	generatedSSH   generatedSSHBranch
@@ -393,6 +398,8 @@ type AgentExecution struct {
 	// A scheduled Office wake can restore a conversation and bring a new prompt.
 	// Only the current launch can supply it. Passive recovery must never replay it.
 	officeWakePrompt atomic.Pointer[string]
+	// A model-switch prompt belongs to one startup attempt and is never persisted.
+	modelSwitchPromptInput atomic.Pointer[modelSwitchPromptInput]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
@@ -1940,6 +1947,7 @@ type LaunchRequest struct {
 	OriginalWorkspacePath     string              // First agent-visible path for native restore policy
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
+	ModelSwitchInput          bool                `json:"-"` // Keep this prompt transient across replacement startup
 	Env                       map[string]string   // Additional env vars
 	// StateLayout is the session's persisted native state layout. Known is
 	// false for historical rows whose column predates layout pinning. Persist

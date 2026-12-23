@@ -302,9 +302,15 @@ type managedGoCacheAgentCtlServer struct {
 	failConfigure     int
 	configureFailures int
 	nextSession       int
+	prompts           []managedGoCachePrompt
 	upgrader          websocket.Upgrader
 	healthGate        <-chan struct{}
 	healthEntered     chan<- struct{}
+}
+
+type managedGoCachePrompt struct {
+	Text        string                 `json:"text"`
+	Attachments []v1.MessageAttachment `json:"attachments"`
 }
 
 func newManagedGoCacheAgentCtlServer(t *testing.T) *managedGoCacheAgentCtlServer {
@@ -419,6 +425,12 @@ func (s *managedGoCacheAgentCtlServer) handleAgentStream(w http.ResponseWriter, 
 			_ = json.Unmarshal(request.Payload, &load)
 			s.loadedTokens = append(s.loadedTokens, load.SessionID)
 			payload["session_id"] = load.SessionID
+		case "agent.prompt":
+			var prompt managedGoCachePrompt
+			if err := json.Unmarshal(request.Payload, &prompt); err == nil {
+				prompt.Attachments = append([]v1.MessageAttachment(nil), prompt.Attachments...)
+				s.prompts = append(s.prompts, prompt)
+			}
 		}
 		s.mu.Unlock()
 		response, err := ws.NewResponse(request.ID, request.Action, payload)
@@ -451,6 +463,18 @@ func (s *managedGoCacheAgentCtlServer) NewSessionIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.newSessions...)
+}
+
+func (s *managedGoCacheAgentCtlServer) PromptMessages() []managedGoCachePrompt {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prompts := make([]managedGoCachePrompt, len(s.prompts))
+	for i, prompt := range s.prompts {
+		prompts[i] = managedGoCachePrompt{
+			Text: prompt.Text, Attachments: append([]v1.MessageAttachment(nil), prompt.Attachments...),
+		}
+	}
+	return prompts
 }
 
 func writeManagedGoCacheJSON(w http.ResponseWriter, value any) {
