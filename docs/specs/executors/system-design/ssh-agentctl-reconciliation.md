@@ -220,6 +220,13 @@ resume token, so the next message can start a fresh controller.
 The legacy PID and pidfile check reports `no_matching_instance`. It cannot show
 that session children exited, so it does not settle the guard.
 
+Remote recovery runs after startup reconciliation, which skips a session while
+its owner is pending. A session that was mid-turn would then stay `RUNNING` and
+refuse every prompt. When recovery records the absence, it therefore calls
+`SettleAbsentRemoteOwner` before it releases the guard. This applies the normal
+restart outcome: abandon the open turn, wait for input, and mark the task
+interrupted. The hand-over serves every remote runtime that settles an absence.
+
 ### Managed credential-broker resume
 
 `resetManagedBrokerResume` and `resetTrackedManagedBrokerResume` replace the

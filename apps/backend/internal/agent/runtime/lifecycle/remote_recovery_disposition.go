@@ -57,6 +57,9 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 	}
 
 	m.recordRemoteResourceAbsence(ctx, entry, outcome)
+	if m.absentRemoteOwnerHandler != nil {
+		m.absentRemoteOwnerHandler(ctx, entry.record)
+	}
 	m.completeRemoteRecoveryAbsence(entry, ctx)
 	return true, nil
 }

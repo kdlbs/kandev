@@ -246,6 +246,36 @@ func TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence(t *testing.T) {
 	require.Equal(t, row.ResumeToken, current.ResumeToken, "the session must stay resumable")
 }
 
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
+func TestDeferredSSHRecoveryHandsOverInterruptedSession(t *testing.T) {
+	ctx := startup.WithReporter(context.Background(), startup.New(nil))
+	repo, _ := runOwnerTestRepository(t)
+	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, "ssh-interrupted-turn")
+	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
+	manager.SetExecutorRunningWriter(repo)
+	snapshot := task08RemoteSnapshot(row)
+	snapshot.SessionState = models.TaskSessionStateRunning
+	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+		row.SessionID: snapshot,
+	}}
+	manager.SetPassthroughLookup(alwaysNotPassthrough)
+	manager.SetRecoveryDeadline(time.Second)
+	var settled []string
+	manager.SetAbsentRemoteOwnerHandler(func(_ context.Context, owner *models.ExecutorRunning) {
+		settled = append(settled, owner.AgentExecutionID)
+		require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(owner.SessionID), ErrSessionRecoveryGuarded,
+			"no launch may start before the interrupted turn is settled")
+	})
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+
+	require.NoError(t, manager.StartDeferredRemoteRecovery(ctx))
+	require.Empty(t, settled, "the owner is still pending when startup reconciliation runs")
+	manager.pollRemoteStatuses(ctx)
+
+	require.Equal(t, []string{row.AgentExecutionID}, settled)
+	require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID))
+}
+
 func TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence(t *testing.T) {
 	tests := []struct {
 		name      string

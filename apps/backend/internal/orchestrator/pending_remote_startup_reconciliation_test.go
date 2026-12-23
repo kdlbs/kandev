@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -177,6 +178,74 @@ func TestStartupReconciliationPreservesOnlyExactPendingRemoteOwner(t *testing.T)
 	}
 	if len(agentManager.capturedPrompts) != 0 {
 		t.Errorf("startup reconciliation dispatched prompts: %#v", agentManager.capturedPrompts)
+	}
+}
+
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
+func TestSettleAbsentRemoteOwnerUnblocksInterruptedSession(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-lost", "session-lost", models.TaskSessionStateRunning)
+	now := time.Now().UTC()
+	row := &models.ExecutorRunning{
+		ID: "running-lost", SessionID: "session-lost", TaskID: "task-lost",
+		Runtime: agentruntime.RuntimeSSH, Status: models.ExecutorRunningStatusRunning,
+		AgentExecutionID: "execution-lost", ResumeToken: "resume-lost", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.UpsertExecutorRunning(ctx, row); err != nil {
+		t.Fatalf("upsert executor row: %v", err)
+	}
+	if err := repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-lost", TaskSessionID: row.SessionID, TaskID: row.TaskID,
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create open turn: %v", err)
+	}
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, row.TaskID, v1.TaskStateInProgress)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
+	svc.turnService = &repoTurnService{repo: repo}
+	svc.SetPendingRemoteRecoveryChecker(func(string, string) bool { return true })
+	promptable := func() error {
+		session, err := repo.GetTaskSession(ctx, row.SessionID)
+		if err != nil {
+			t.Fatalf("load session: %v", err)
+		}
+		return svc.checkSessionPromptable(row.TaskID, row.SessionID, session.State)
+	}
+
+	svc.reconcileSessionsOnStartup(ctx)
+	if err := promptable(); !errors.Is(err, ErrAgentPromptInProgress) {
+		t.Fatalf("prompt check while recovery is pending = %v, want %v", err, ErrAgentPromptInProgress)
+	}
+
+	svc.SettleAbsentRemoteOwner(ctx, row)
+
+	if err := promptable(); err != nil {
+		t.Errorf("prompt check after the owner was proven absent = %v, want nil", err)
+	}
+	if got := openTurnCount(t, repo, row.SessionID); got != 0 {
+		t.Errorf("open turns = %d, want 0", got)
+	}
+	if got := taskRepo.updatedStates[row.TaskID]; got != v1.TaskStateReview {
+		t.Errorf("task state = %q, want %q", got, v1.TaskStateReview)
+	}
+}
+
+func TestSettleAbsentRemoteOwnerKeepsSettledSessions(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-idle", "session-idle", models.TaskSessionStateIdle)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+
+	svc.SettleAbsentRemoteOwner(ctx, &models.ExecutorRunning{SessionID: "session-idle", TaskID: "task-idle"})
+
+	session, err := repo.GetTaskSession(ctx, "session-idle")
+	if err != nil {
+		t.Fatalf("load session: %v", err)
+	}
+	if session.State != models.TaskSessionStateIdle {
+		t.Errorf("session state = %q, want %q", session.State, models.TaskSessionStateIdle)
 	}
 }
 

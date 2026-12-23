@@ -4258,7 +4258,37 @@ func (s *Service) reconcileActiveSessionOnStartup(
 			zap.String("execution_id", running.AgentExecutionID))
 		return
 	}
+	s.settleActiveSessionAfterRestart(ctx, running, sessionID, previousState, session, scope, retracked)
+}
 
+// SettleAbsentRemoteOwner finishes startup reconciliation for a session that was
+// skipped while its remote owner was still pending. The owner is now proven
+// absent, so an interrupted turn cannot complete and must not keep the session busy.
+func (s *Service) SettleAbsentRemoteOwner(ctx context.Context, owner *models.ExecutorRunning) {
+	if owner == nil {
+		return
+	}
+	session, err := s.repo.GetTaskSession(ctx, owner.SessionID)
+	if err != nil {
+		s.logger.Warn("failed to load session after its remote owner was proven absent",
+			zap.String("session_id", owner.SessionID), zap.Error(err))
+		return
+	}
+	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+		return
+	}
+	s.settleActiveSessionAfterRestart(ctx, owner, session.ID, session.State, session, nil, false)
+}
+
+func (s *Service) settleActiveSessionAfterRestart(
+	ctx context.Context,
+	running *models.ExecutorRunning,
+	sessionID string,
+	previousState models.TaskSessionState,
+	session *models.TaskSession,
+	scope interface{},
+	retracked bool,
+) {
 	// Active states: STARTING, RUNNING, WAITING_FOR_INPUT
 	// Set session to WAITING_FOR_INPUT (idle, ready for lazy resume when user
 	// opens it) -- unless the session was re-tracked, in which case it is

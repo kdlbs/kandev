@@ -26,6 +26,10 @@ does not settle SSH owners.
 3. Keep the legacy no-match outcome non-settling. Records without a receipt
    therefore stay guarded, as before.
 
+4. Settle an interrupted turn once the absence is proven. Startup
+   reconciliation skipped it while recovery was pending, so the session would
+   otherwise stay busy.
+
 Explicit SSH stops use the persisted-owner path and do not change.
 
 The change relies on the helper returning `absent` only for a changed boot or
