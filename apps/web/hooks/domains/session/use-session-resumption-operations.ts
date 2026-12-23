@@ -479,37 +479,82 @@ function finishGuardedResumeFailure(
   return false;
 }
 
+function finishConcurrentRunningResume(
+  setters: ResumeStateSetter,
+  sessionId: string,
+  startingProjection: ResumeStartingProjection | null,
+): true {
+  startingProjection?.rollback();
+  setters.setResumptionState("running");
+  setters.setResumeSkipped?.(sessionId, false);
+  setters.setError(null);
+  setters.setRecoveryFailure?.(null);
+  setters.setNotice?.(null);
+  setters.setNoticeKind?.(null);
+  return true;
+}
+
+type SilentResumeSettlement =
+  | { settled: true; resumed: boolean }
+  | { settled: false; failure: FailedLaunchAttempt };
+
+function settleSilentResumeWithoutFallback(
+  context: ResumeLaunchContext,
+  startingProjection: ResumeStartingProjection | null,
+  resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
+): SilentResumeSettlement {
+  const { setters } = context;
+  if (resumeAttempt.ok) {
+    setters.setNotice?.(null);
+    setters.setNoticeKind?.(null);
+    if (resumeAttempt.waiting) startingProjection?.rollback();
+    return { settled: true, resumed: !resumeAttempt.waiting };
+  }
+  if (resumeAttempt.archived) {
+    clearArchiveRecovery(setters);
+    startingProjection?.rollback();
+    return { settled: true, resumed: false };
+  }
+  const liveState = setters.getLiveSession?.(context.sessionId)?.state;
+  if (priorSessionState && priorSessionState !== "RUNNING" && liveState === "RUNNING") {
+    return {
+      settled: true,
+      resumed: finishConcurrentRunningResume(setters, context.sessionId, startingProjection),
+    };
+  }
+  return { settled: false, failure: resumeAttempt };
+}
+
 async function finishSilentResume(
   context: ResumeLaunchContext,
   startingProjection: ResumeStartingProjection | null,
   resumeAttempt: LaunchAttempt,
+  priorSessionState: string | undefined,
 ): Promise<boolean> {
   const { setters, canContinue } = context;
   if (!canContinue()) {
     startingProjection?.rollback();
     return false;
   }
-  if (resumeAttempt.ok) {
-    setters.setNotice?.(null);
-    setters.setNoticeKind?.(null);
-    if (resumeAttempt.waiting) startingProjection?.rollback();
-    return !resumeAttempt.waiting;
-  }
-  if (resumeAttempt.archived) {
-    clearArchiveRecovery(setters);
-    startingProjection?.rollback();
-    return false;
-  }
-  if (recoveryInspectionBusyDetails(resumeAttempt.error))
+  const settlement = settleSilentResumeWithoutFallback(
+    context,
+    startingProjection,
+    resumeAttempt,
+    priorSessionState,
+  );
+  if (settlement.settled) return settlement.resumed;
+  const { failure } = settlement;
+  if (recoveryInspectionBusyDetails(failure.error))
     return finishInspectionBusyResume(setters, startingProjection);
   // The startup recovery guard refuses every launch for this session, so a
   // restore_workspace fallback would fail identically. Skip it and show the
   // guard's own distinct, retryable-or-not message instead of the generic
   // "resume and restore both failed" combination.
-  const resumeGuardDetails = sessionRecoveryGuardDetails(resumeAttempt.error);
+  const resumeGuardDetails = sessionRecoveryGuardDetails(failure.error);
   if (resumeGuardDetails)
     return finishGuardedResumeFailure(setters, resumeGuardDetails, startingProjection);
-  const restored = await restoreAfterResumeFailure(context, resumeAttempt);
+  const restored = await restoreAfterResumeFailure(context, failure);
   if (!restored) startingProjection?.rollback();
   return restored;
 }
@@ -524,6 +569,8 @@ export async function resumeWithSilentFallback(
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
+  const priorSessionState =
+    setters.getLiveSession?.(sessionId)?.state ?? session?.state ?? undefined;
   const startingProjection = markSessionStarting(taskId, sessionId, session, setters);
   setters.setResumptionState("resuming");
   setters.setRecoveryFailure?.(null);
@@ -534,7 +581,7 @@ export async function resumeWithSilentFallback(
     }).request,
     context,
   );
-  return finishSilentResume(context, startingProjection, resumeAttempt);
+  return finishSilentResume(context, startingProjection, resumeAttempt, priorSessionState);
 }
 
 /** Run a single launch attempt and retain its failure for the fallback notice. */

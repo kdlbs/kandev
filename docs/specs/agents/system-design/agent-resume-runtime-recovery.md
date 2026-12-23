@@ -32,8 +32,8 @@ that environment and does not acquire its own worktree lifecycle.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001` | [Session identity](#session-identity), [Resume preparation lifecycle](#resume-preparation-lifecycle) |
-| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002` | [Visible recovery errors](#visible-recovery-errors) |
+| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001` | [Session identity](#session-identity), [Resume preparation lifecycle](#resume-preparation-lifecycle), [Resume-attempt status](#resume-attempt-status) |
+| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002` | [Visible recovery errors](#visible-recovery-errors), [Resume-attempt status](#resume-attempt-status) |
 | `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003` | [Explicit branch replacement](#explicit-branch-replacement), [Warning persistence](#warning-persistence) |
 | `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004` | [Archive transition eligibility](#archive-transition-eligibility) |
 
@@ -181,6 +181,16 @@ detached activity therefore renders as idle and keeps the composer available.
 Session snapshots remain recovery evidence, not a substitute for balancing the
 live stream. They can hydrate a missing preparation projection, while a live
 in-flight projection remains authoritative until its matching terminal event.
+
+## Resume-attempt status
+
+While a non-cancelled resume attempt owns startup and no execution is live,
+`GetTaskSessionStatus` reports `needs_resume=false`, `is_idle_suspended=false`,
+`is_agent_running=false`, and `resume_reason=launch_in_progress`; resumability
+metadata remains, then status derives from the settled execution or eligibility.
+After a late passive failure, the web fallback skips read-only restoration only
+if the live session newly reaches `RUNNING` from a non-running baseline; stale
+`RUNNING` still falls back.
 
 ## Recovery protocol
 
