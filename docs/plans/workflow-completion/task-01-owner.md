@@ -43,6 +43,8 @@ Provider predicates and automatic publication.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/orchestrator/event_handlers_test.go",
+    "apps/web/e2e/tests/chat/acp-v2-preview.spec.ts",
     "apps/backend/internal/agent/agents/agent.go",
     "apps/backend/internal/agent/agents/codex_acp.go",
     "apps/backend/internal/agent/agents/codex_app_server.go",
@@ -914,6 +916,66 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
       "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a"
+    }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 23,
+    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+    "digest": "463bfe95e3e2448fb27360641be7c6165d1be4d228f657f10d4162216da655e5",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
+    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 23,
+    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+    "digest": "463bfe95e3e2448fb27360641be7c6165d1be4d228f657f10d4162216da655e5",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
+    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42"
     }
   }
 ]

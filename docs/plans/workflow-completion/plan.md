@@ -160,13 +160,13 @@ Replay UI-01a–k on both projects using the [reference fixtures](editor-guide.m
 - [x] [Task 02 — Persist optional completion outcomes](task-02-conditions.md)
 - [x] [Task 03 — Read authoritative candidate evidence](task-03-provider.md)
 - [x] [Task 04 — Guard automatic movement with fresh proof](task-04-commit.md)
-- [ ] [Task 05 — Build the natural-language step editor and explain blocked steps](task-05-editor.md)
+- [x] [Task 05 — Build the natural-language step editor and explain blocked steps](task-05-editor.md)
 - [x] [Task 06 — Resume durable subscriptions](task-06-wait.md)
 - [x] [Task 07 — Recover owned job waits](task-07-process.md)
 - [x] [Task 08 — Prioritize corrections during waits](task-08-interrupt.md)
 - [x] [Task 09 — Renew review on changed inputs](task-09-revision.md)
 - [x] [Task 10 — Coalesce repeated requests and measure recovery](task-10-dedup.md)
-- [ ] [Task 11 — Replay routed review through verified delivery](task-11-journey.md)
+- [x] [Task 11 — Replay routed review through verified delivery](task-11-journey.md)
 
 ## Evidence and resume
 
@@ -290,7 +290,7 @@ git status --short --untracked-files=all
 
 The candidate now includes main through `4efb6ccd6a16`. The R9 implementation handoff above records the candidate before this rebase. Unchecked work orders retain their earlier receipts and await verification on the new inputs or a verified dependency. The focused remediation covers retained-session prompt delivery, stale completion endpoints and the natural-language editor's cycle and profile controls. Independent approval and hosted CI are still pending.
 
-Code revision `135bcdae76e7ada616600f7cc9a94ff63d3a1b41` fixes PTY turn admission and false dirty state on workflow hydration. The remaining editor and journey work orders retain their earlier receipts for independent recheck. Current evidence is in `/root/.cache/kdev-control/runs/pr6088-rebase`, including the PostgreSQL race selectors, managed clients, 185 frontend tests, real desktop/phone editor captures, direct PTY cascades and ACP restart. Hosted checks follow the PR head.
+Code revision `135bcdae76e7ada616600f7cc9a94ff63d3a1b41` fixes PTY turn admission and false dirty state on workflow hydration. The editor and journey work orders also carry fresh implementation receipts for the 72 reviewed desktop and phone states on `028f86dd8ff9`. Historical full UI result records are available in Git revision `66c67180c024` and the run directory. Independent Review remains open. Current evidence is in `/root/.cache/kdev-control/runs/pr6088-rebase`, including the PostgreSQL race selectors, managed clients, 185 frontend tests, real desktop/phone editor captures, direct PTY cascades and ACP restart. Hosted checks follow the PR head.
 
 
 ## Verification results
