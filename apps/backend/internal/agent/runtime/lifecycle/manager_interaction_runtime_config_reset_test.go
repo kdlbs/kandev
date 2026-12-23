@@ -669,7 +669,8 @@ func TestManager_CaptureSessionRuntimeConfigOverlaysPersistedStateAfterLiveState
 	}
 	exec := runtimeConfigResetExecution(nil, true)
 	exec.SetModelState(&CachedModelState{
-		CurrentModelID: "mock-smart",
+		CurrentModelID:        "mock-smart",
+		ConfigOptionsComplete: true,
 		ConfigOptions: []streams.ConfigOption{
 			{ID: "effort", CurrentValue: "max"},
 		},

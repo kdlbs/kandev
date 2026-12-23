@@ -38,6 +38,9 @@ confirm an omitted ID is absent. A display-only catalog cannot authorize type
 conversion; a matching verified report may. When the provider has no model
 selector, allow explicit config-option evidence tagged to the new session even
 with an empty model ID, and do not let the pre-reset cached model override it.
+Keep this omission policy on the reset capture/replay path; startup and resume
+must continue to drop IDs that are not verified by their active catalog. A
+cached display-only state supplies filtering categories, not option types.
 Extract the unique ID lookup from startupOptionValue and reuse
 startupBooleanValue for booleans. Ignore its match flag during reset. Keep the
 sorted setter loop and first error.
@@ -52,7 +55,7 @@ Pause and resume use existing startup coverage. No UI or session repair.
 
 1. Reset and restart send the captured boolean meaning even when fresh defaults differ or already match.
 2. Selects keep their tokens. Missing, stale or duplicate type evidence cannot authorize conversion. A current-session report can establish types without a model selector. Captured values stay immutable.
-3. Partial or display-only catalogs preserve omitted IDs; complete non-display catalogs still remove them. Known model/mode categories remain filtered.
+3. During reset only, partial or display-only catalogs preserve omitted IDs; complete non-display catalogs still remove them. Known model/mode categories remain filtered. Startup and resume still drop unverified IDs.
 4. Rejections still prevent readiness and automatic dispatch. Startup behavior stays intact.
 
 ## Scenarios
@@ -79,8 +82,8 @@ Pause and resume use existing startup coverage. No UI or session repair.
       "cadence": "early",
       "setup": "Save off and on with a mixed replacement catalog, conflicting old types, a model-less current-session report, and partial/display-only catalogs that omit a saved ID.",
       "action": "Reset context with model and mode restoration.",
-      "expected": "Only unique current booleans convert. A model-less current-session catalog remains usable and a prior model catalog cannot authorize conversion. Partial/display-only omissions preserve saved IDs; complete catalogs, including settled-empty snapshots, remove absent IDs. Model and mode precede sorted option writes and readiness.",
-      "check": "TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig, TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence, and TestRestoreDisplayOnlyCatalogFiltersCategoriesWithoutAuthorizingTypes check exact WebSocket payloads, evidence separation, unchanged inputs and ready state.",
+      "expected": "Only unique current booleans convert. A model-less current-session catalog remains usable and a prior model catalog cannot authorize conversion. During reset, partial/display-only omissions preserve captured IDs; complete catalogs, including settled-empty snapshots, remove absent IDs. Cached display-only state cannot authorize conversion without matching current-session evidence. Model and mode precede sorted option writes and readiness.",
+      "check": "TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig, TestManager_CaptureSessionRuntimeConfigOverlaysPersistedStateAfterLiveState, TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence, TestRestoreDisplayOnlyCatalogFiltersCategoriesWithoutAuthorizingTypes, TestRestoreDisplayOnlyCachedFallbackRequiresCurrentSessionTypes, and TestCaptureResetRuntimeConfigPreservesPartialCatalogOmissions check reset behavior.",
       "surfaces": []
     },
     {
@@ -90,8 +93,8 @@ Pause and resume use existing startup coverage. No UI or session repair.
       "cadence": "focused",
       "setup": "Force process fallback with a saved on value. Separately reject a setter on each restore path.",
       "action": "Reset through fallback and run rejection controls.",
-      "expected": "Replacement receives true. Rejections surface restoration errors without readiness or a prompt.",
-      "check": "Inspect fallback and FailsClosedOnRuntimeConfigRestore WebSocket traces and status assertions in the focused Go run; sanitizer regressions check partial, complete, settled-partial, and settled-empty omission policy.",
+      "expected": "Replacement receives true. Rejections surface restoration errors without readiness or a prompt. Startup/resume continue to drop partial-catalog IDs that are not verified.",
+      "check": "Inspect fallback and FailsClosedOnRuntimeConfigRestore WebSocket traces and status assertions in the focused Go run; reset sanitizer regressions check partial, complete, settled-partial, and settled-empty omission policy. TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions checks startup remains strict for a partial catalog.",
       "surfaces": []
     }
   ]
@@ -109,17 +112,17 @@ output and the observed payload assertions with each result.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -count=1 -v -run '^TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig$')
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -count=1 -v -run '^(TestManager_(ResetAgentContext|RestartAgentProcess)_(ReappliesSessionRuntimeConfig|FallbackReusesCapturedRuntimeConfig|FailsClosedOnRuntimeConfigRestore)|TestInitializeAndPromptWithLayersBooleanReplay|TestRestoreRuntimeConfigOptionValueRequiresUniqueBooleanType|TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence|TestStartupOptionValueCodexSpeed|TestSanitizeRuntimeConfigOptionsPreservesPartialCatalogOmissions|TestSanitizeRuntimeConfigOptionsDropsOmissionsFromCompleteCatalog|TestSanitizeRuntimeConfigOptionsPreservesSettledPartialCatalogOmissions|TestSanitizeRuntimeConfigOptionsDropsOmissionsFromSettledEmptyCatalog|TestRestoreDisplayOnlyCatalogFiltersCategoriesWithoutAuthorizingTypes)$')
-gofmt -l apps/backend/internal/agent/runtime/lifecycle/{manager_interaction,session_model_options,manager_interaction_runtime_config_reset_test,manager_interaction_runtime_config_catalog_reset_test}.go
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -count=1 -v -run '^(TestManager_(ResetAgentContext|RestartAgentProcess)_(ReappliesSessionRuntimeConfig|FallbackReusesCapturedRuntimeConfig|FailsClosedOnRuntimeConfigRestore)|TestManager_CaptureSessionRuntimeConfigOverlaysPersistedStateAfterLiveState|TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions|TestInitializeAndPromptWithLayersBooleanReplay|TestRestoreRuntimeConfigOptionValueRequiresUniqueBooleanType|TestRestoreSessionRuntimeConfigCatalogUsesCurrentSessionAndModelEvidence|TestStartupOptionValueCodexSpeed|TestSanitizeResetRuntimeConfigOptionsPreservesPartialCatalogOmissions|TestSanitizeResetRuntimeConfigOptionsDropsOmissionsFromCompleteCatalog|TestSanitizeResetRuntimeConfigOptionsPreservesSettledPartialCatalogOmissions|TestSanitizeResetRuntimeConfigOptionsDropsOmissionsFromSettledEmptyCatalog|TestRestoreDisplayOnlyCatalogFiltersCategoriesWithoutAuthorizingTypes|TestRestoreDisplayOnlyCachedFallbackRequiresCurrentSessionTypes|TestCaptureResetRuntimeConfigPreservesPartialCatalogOmissions)$')
+gofmt -l apps/backend/internal/agent/runtime/lifecycle/{manager_interaction,session_model_options,manager_interaction_runtime_config_reset_test,manager_interaction_runtime_config_catalog_reset_test,session_runtime_layers_test}.go
 git diff --check
 ```
 
 ## Files likely touched
 
 Under apps/backend/internal/agent/runtime/lifecycle/ change manager_interaction.go,
-session_model_options.go, manager_interaction_runtime_config_reset_test.go and
-manager_interaction_runtime_config_catalog_reset_test.go. Reuse the mock in
-manager_interaction_test.go.
+session_model_options.go, manager_interaction_runtime_config_reset_test.go,
+manager_interaction_runtime_config_catalog_reset_test.go and
+session_runtime_layers_test.go. Reuse the mock in manager_interaction_test.go.
 
 ## Dependencies
 
@@ -254,6 +257,36 @@ Use the linked design's context reset section and existing startup boolean tests
     },
     "verdict": "pass",
     "resolution": "Preserved restart and fail-closed behavior while preserving omitted options from partial catalogs."
+  },
+  {
+    "id": "reset-types",
+    "attempt": 5,
+    "revision": "a65ed5dfdc3a1475c5f3b759286759d91b185b76 plus startup filtering and display-only type-evidence review fixes",
+    "digest": "8043d22e3b2190edb107df970bb7e2ecbdcf7c3b2ad1e999e2241d73c54e2974",
+    "observed": "Reset partial-catalog preservation and complete/settled-empty removal passed. Cached display-only state did not authorize boolean conversion without matching current-session type evidence, including missing and wrong-session evidence. Persisted capture overlay and current-session catalog controls passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/reset-boolean-replay-review4-20261223/focused-go.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/reset-boolean-replay-review4-20261223/focused-go.log": "638a4117bbfb978419aab1e34c1745b881769a4b59d0e9ebc7020f7029d5eba5"
+    },
+    "verdict": "pass",
+    "resolution": "Kept cached display-only categories separate from types; only matching current-session evidence can authorize conversion."
+  },
+  {
+    "id": "fallback-and-errors",
+    "attempt": 4,
+    "revision": "a65ed5dfdc3a1475c5f3b759286759d91b185b76 plus startup filtering and display-only type-evidence review fixes",
+    "digest": "8043d22e3b2190edb107df970bb7e2ecbdcf7c3b2ad1e999e2241d73c54e2974",
+    "observed": "Restart fallback still replayed captured on as true and reset/restart setter rejection remained fail-closed. Startup dropped the unverified retired key from a partial catalog; the requested persisted capture overlay regression passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/reset-boolean-replay-review4-20261223/focused-go.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/reset-boolean-replay-review4-20261223/focused-go.log": "638a4117bbfb978419aab1e34c1745b881769a4b59d0e9ebc7020f7029d5eba5"
+    },
+    "verdict": "pass",
+    "resolution": "Kept partial-catalog omission preservation scoped to reset while startup and resume retain strict verified-ID filtering."
   }
 ]
 ```
@@ -262,9 +295,9 @@ Use the linked design's context reset section and existing startup boolean tests
 
 ```json
 {
-  "progress": "Resolved model-less and partial-catalog review findings and reran reset, restart fallback, catalog, and startup regressions.",
-  "files": "manager_interaction.go, session_model_options.go, manager_interaction_runtime_config_reset_test.go, manager_interaction_runtime_config_catalog_reset_test.go, the session-config requirement and design, and the reset-boolean work order",
-  "evidence": "~/.cache/kdev-control/runs/reset-boolean-replay-review3-20261223/focused-go.log",
+  "progress": "Resolved the Review blockers for startup partial-catalog filtering and cached display-only type evidence; reran reset, restart fallback, catalog, and startup regressions.",
+  "files": "manager_interaction.go, session_model_options.go, manager_interaction_runtime_config_reset_test.go, manager_interaction_runtime_config_catalog_reset_test.go, session_runtime_layers_test.go, the session-config requirement and design, and the reset-boolean work order",
+  "evidence": "~/.cache/kdev-control/runs/reset-boolean-replay-review4-20261223/focused-go.log",
   "remaining": "Independent Review and hosted CI remain open on PR #6151.",
   "next": "Review the updated current-session evidence behavior at the pushed PR head."
 }

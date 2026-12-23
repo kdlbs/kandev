@@ -235,12 +235,9 @@ func restoreSessionRuntimeConfigCatalogFromEvidence(
 		}
 		if latest.ConfigOptionsDisplayOnly {
 			catalog := runtimeConfigRestoreCatalog{filter: cachedModelStateFromStream(latest)}
-			if verified == nil || verified.SessionID != sessionID ||
-				verified.CurrentModelID != effectiveModel || !verified.HasConfigOptionEvidence() ||
-				verified.SessionSettingsGeneration > latest.SessionSettingsGeneration {
-				return catalog
-			}
-			catalog.typeEvidence = startupCatalogFromReport(verified)
+			catalog.typeEvidence = verifiedCurrentSessionRuntimeConfigCatalog(
+				verified, latest, sessionID, effectiveModel,
+			)
 			return catalog
 		}
 		if latest.HasConfigOptionEvidence() {
@@ -254,15 +251,48 @@ func restoreSessionRuntimeConfigCatalogFromEvidence(
 			state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
 			return runtimeConfigRestoreCatalog{}
 		}
-		return runtimeConfigRestoreCatalog{filter: state, typeEvidence: state}
+		return runtimeConfigRestoreCatalog{
+			filter:       state,
+			typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+		}
 	}
 	if effectiveModel == "" {
 		return runtimeConfigRestoreCatalog{}
 	}
 	if state != nil && state.CurrentModelID == effectiveModel {
-		return runtimeConfigRestoreCatalog{filter: state, typeEvidence: state}
+		return runtimeConfigRestoreCatalog{
+			filter:       state,
+			typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+		}
 	}
 	return runtimeConfigRestoreCatalog{}
+}
+
+func cachedRuntimeConfigTypeEvidence(
+	state *CachedModelState,
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) *CachedModelState {
+	if state == nil || !state.ConfigOptionsDisplayOnly {
+		return state
+	}
+	return verifiedCurrentSessionRuntimeConfigCatalog(verified, latest, sessionID, effectiveModel)
+}
+
+func verifiedCurrentSessionRuntimeConfigCatalog(
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) *CachedModelState {
+	if verified == nil || verified.SessionID != sessionID ||
+		verified.CurrentModelID != effectiveModel || !verified.HasConfigOptionEvidence() {
+		return nil
+	}
+	if latest != nil && latest.SessionID == sessionID &&
+		latest.CurrentModelID == effectiveModel &&
+		verified.SessionSettingsGeneration > latest.SessionSettingsGeneration {
+		return nil
+	}
+	return startupCatalogFromReport(verified)
 }
 
 func runtimeConfigRestoreModel(

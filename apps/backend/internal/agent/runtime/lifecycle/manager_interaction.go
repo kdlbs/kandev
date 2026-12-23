@@ -1131,7 +1131,7 @@ func (m *Manager) captureSessionRuntimeConfigForReset(
 	return models.SessionRuntimeConfig{
 		Model:         model,
 		Mode:          mode,
-		ConfigOptions: sanitizeRuntimeConfigOptionsWithCatalog(options, modelState),
+		ConfigOptions: sanitizeRuntimeConfigOptionsForReset(options, modelState),
 	}
 }
 
@@ -1165,6 +1165,18 @@ func sanitizeRuntimeConfigOptions(options map[string]string) map[string]string {
 }
 
 func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *CachedModelState) map[string]string {
+	return sanitizeRuntimeConfigOptionsWithCatalogPolicy(options, state, false)
+}
+
+func sanitizeRuntimeConfigOptionsForReset(options map[string]string, state *CachedModelState) map[string]string {
+	return sanitizeRuntimeConfigOptionsWithCatalogPolicy(options, state, true)
+}
+
+func sanitizeRuntimeConfigOptionsWithCatalogPolicy(
+	options map[string]string,
+	state *CachedModelState,
+	preserveIncompleteOmissions bool,
+) map[string]string {
 	if options == nil {
 		return nil
 	}
@@ -1179,7 +1191,7 @@ func sanitizeRuntimeConfigOptionsWithCatalog(options map[string]string, state *C
 		if catalogKnown {
 			var ok bool
 			category, ok = catalog[trimmedID]
-			if !ok && catalogComplete {
+			if !ok && (!preserveIncompleteOmissions || catalogComplete) {
 				continue
 			}
 		}
@@ -1252,7 +1264,7 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 		return fmt.Errorf("restore session runtime mode: %w", err)
 	}
 	catalog := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
-	options := sanitizeRuntimeConfigOptionsWithCatalog(config.ConfigOptions, catalog.filter)
+	options := sanitizeRuntimeConfigOptionsForReset(config.ConfigOptions, catalog.filter)
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {
 		optionIDs = append(optionIDs, id)

@@ -151,7 +151,11 @@ their types after restoring model and mode. Keep filtering evidence separate
 from type evidence: a partial or display-only catalog may still filter known
 `model` and `mode` categories, but an omitted ID is removable only when a
 complete non-display catalog, including a settled empty snapshot, proves it
-absent. Use the active model's report,
+absent. Scope this omission policy to reset capture and replay; startup and
+resume retain strict filtering of IDs unverified by the active catalog. A
+cached display-only state can supply categories for filtering, but it cannot
+supply types without matching verified evidence for the replacement session.
+Use the active model's report,
 including newer matching agentctl evidence if execution events are still
 buffered. Never infer type from an old session, a previous model, the option
 name or a provider default.
