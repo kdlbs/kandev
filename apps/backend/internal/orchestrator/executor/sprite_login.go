@@ -19,21 +19,10 @@ func (e *Executor) applySpriteHostLogin(ctx context.Context, req *LaunchAgentReq
 	if login == "" {
 		return nil
 	}
-	if !req.ExecutorProfileResolved || !resolved || e.managedRuntimeSingleUserOwner == nil || req.WorkspaceID == "" || req.TaskID == "" || req.SessionID == "" ||
-		!spritelogin.ValidSpriteLogin(models.ExecutorType(req.ExecutorType), req.ExecutorProfileConfig, vars) || !trustedSpriteCheckout(req, infos) {
+	if !req.ExecutorProfileResolved || !resolved || req.WorkspaceID == "" || req.TaskID == "" || req.SessionID == "" ||
+		!spritelogin.ValidSpriteLogin(models.ExecutorType(req.ExecutorType), req.ExecutorProfileConfig, vars) ||
+		!e.isSpriteHostLoginOwner(ctx, req) || !trustedSpriteCheckout(req, infos) {
 		return errSpriteHostDenied
-	}
-	owner, ok := e.managedRuntimeSingleUserOwner()
-	if !ok || owner == "" || req.OwnerUserID != owner {
-		return errSpriteHostDenied
-	}
-	if id, present := authn.IdentityFromContext(ctx); present && (!id.Synthetic || id.UserID != owner) {
-		return errSpriteHostDenied
-	}
-	for k := range req.Env {
-		if spritelogin.IsGitHubTokenKey(k) {
-			return errSpriteHostDenied
-		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -48,6 +37,25 @@ func (e *Executor) applySpriteHostLogin(ctx context.Context, req *LaunchAgentReq
 	req.Env[envGHToken] = token
 	req.Env[envGitHubToken] = token
 	return nil
+}
+
+func (e *Executor) isSpriteHostLoginOwner(ctx context.Context, req *LaunchAgentRequest) bool {
+	if e.managedRuntimeSingleUserOwner == nil {
+		return false
+	}
+	owner, ok := e.managedRuntimeSingleUserOwner()
+	if !ok || owner == "" || req.OwnerUserID != owner {
+		return false
+	}
+	if id, present := authn.IdentityFromContext(ctx); present && (!id.Synthetic || id.UserID != owner) {
+		return false
+	}
+	for k := range req.Env {
+		if spritelogin.IsGitHubTokenKey(k) {
+			return false
+		}
+	}
+	return true
 }
 
 func trustedSpriteCheckout(req *LaunchAgentRequest, infos []*repoInfo) bool {

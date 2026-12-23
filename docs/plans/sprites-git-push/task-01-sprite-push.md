@@ -65,11 +65,12 @@ branches, other executors and UI changes.
     "apps/backend/internal/githubauth/environment.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_credentials.go",
-    "apps/backend/internal/orchestrator/executor/executor_credentials_test.go",
     "apps/backend/internal/orchestrator/executor/sprite_login.go",
+    "apps/backend/internal/orchestrator/executor/sprite_login_test.go",
     "apps/backend/internal/task/handlers/executor_profile_handlers_test.go",
     "apps/backend/internal/task/repository/sqlite/executor_profile_script_update.go",
     "apps/backend/internal/task/repository/sqlite/executor_profile_test.go",
+    "apps/backend/internal/task/service/executor_profile_sprite_login.go",
     "apps/backend/internal/task/service/service_resources.go",
     "apps/web/app/settings/executors/[profileId]/page.tsx",
     "apps/web/components/settings/profile-edit/build-create-profile-config.ts",
@@ -392,6 +393,57 @@ and [launch design](../../specs/executors/system-design/repository-branch-resolu
     },
     "verdict": "pass",
     "resolution": "Addressed PR review findings in the existing credential and checkout contract. Repeated focused backend checks, settings tests and type checking. Retained desktop and mobile captures of the unchanged selected-account layout."
+  },
+  {
+    "id": "fresh",
+    "attempt": 4,
+    "revision": "99ca29344a00942621b3eb6e640dbb3e1482014d+dirty",
+    "digest": "242e0b7095c576ae2432065775cfdf0b62536e91cc9f7a851b94fadbec066128",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current main and corrected the backend static check findings. Repeated the Go and settings regression suites."
+  },
+  {
+    "id": "resume",
+    "attempt": 4,
+    "revision": "99ca29344a00942621b3eb6e640dbb3e1482014d+dirty",
+    "digest": "242e0b7095c576ae2432065775cfdf0b62536e91cc9f7a851b94fadbec066128",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current main and corrected the backend static check findings. Repeated the Go and settings regression suites."
+  },
+  {
+    "id": "auth",
+    "attempt": 4,
+    "revision": "99ca29344a00942621b3eb6e640dbb3e1482014d+dirty",
+    "digest": "242e0b7095c576ae2432065775cfdf0b62536e91cc9f7a851b94fadbec066128",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current main and corrected the backend static check findings. Repeated the Go and settings regression suites."
   }
 ]
 ```

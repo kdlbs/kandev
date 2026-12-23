@@ -68,10 +68,10 @@ return. Capture both layouts in the profile scenario.
 
 ## Tests
 
-- AC-EXECUTORS-SPRITES-GH-001.2 covers TestSpriteHostAdmission in executor_credentials_test.go and executor_profile_handlers_test.go, record lookup counts
+- AC-EXECUTORS-SPRITES-GH-001.2 covers TestSpriteHostAdmission in sprite_login_test.go and executor_profile_handlers_test.go, record lookup counts
 - AC-EXECUTORS-SPRITES-GH-001.3, AC-EXECUTORS-SPRITES-GH-001.4 covers TestSpriteGitHubLaunch in executor_sprites_github_test.go, inspect fake child output, SDK arguments, Git origin, logs and persisted state
 - AC-EXECUTORS-SPRITES-GH-001.1 covers Both sprite-login Playwright specs. Check independent profile readback and UI review of keyboard, drawer, focus, wrapping and touch targets
-- AC-EXECUTORS-SPRITES-GH-001.1, AC-EXECUTORS-SPRITES-GH-001.2, AC-EXECUTORS-SPRITES-GH-001.3, AC-EXECUTORS-SPRITES-GH-001.4 covers TestSpriteHostJourney in executor_credentials_test.go with injected transport and real child fixture. Retain redacted transcript
+- AC-EXECUTORS-SPRITES-GH-001.1, AC-EXECUTORS-SPRITES-GH-001.2, AC-EXECUTORS-SPRITES-GH-001.3, AC-EXECUTORS-SPRITES-GH-001.4 covers TestSpriteHostJourney in sprite_login_test.go with injected transport and real child fixture. Retain redacted transcript
 
 ## E2E tests
 

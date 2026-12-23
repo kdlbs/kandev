@@ -1,3 +1,4 @@
+import { watchWs } from "../../helpers/causal-waits";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
@@ -35,6 +36,7 @@ export function spriteLoginFlow(phone: boolean) {
             : { connected: true, token_configured: true },
         }),
       );
+      watchWs(page);
       await page.goto("/settings/executors/" + profile.id);
       const row = page.getByTestId("sprite-host-login");
       const title = "Host GitHub CLI account";
@@ -52,7 +54,11 @@ export function spriteLoginFlow(phone: boolean) {
       await expect(retry).toBeVisible();
       await capture("error");
       fail = false;
+      const accountsResponse = page.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith("/github/auth/gh-cli/accounts"),
+      );
       await retry.click();
+      expect((await accountsResponse).ok()).toBe(true);
       const choose = async (name: string) => {
         if (phone) {
           await row.getByRole("button", { name: title }).tap();
@@ -66,7 +72,14 @@ export function spriteLoginFlow(phone: boolean) {
       };
       const bar = page.getByTestId("settings-floating-save");
       const save = async () => {
+        const profileResponse = page.waitForResponse(
+          (response) =>
+            response.request().method() === "PATCH" &&
+            new URL(response.url()).pathname ===
+              `/api/v1/executors/${executor}/profiles/${profile.id}`,
+        );
         await bar.getByRole("button", { name: "Save changes" }).click();
+        expect((await profileResponse).ok()).toBe(true);
         await expect(
           page.getByTestId("toast-message").getByText("Profile saved", { exact: true }),
         ).toBeVisible();

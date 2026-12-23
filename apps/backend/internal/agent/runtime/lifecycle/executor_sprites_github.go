@@ -50,7 +50,7 @@ func (r *SpritesExecutor) prepareSpriteGitHub(ctx context.Context, sprite *sprit
 		return nil
 	}
 	if req.Env["GH_TOKEN"] == "" || req.Env["GH_TOKEN"] != req.Env["GITHUB_TOKEN"] || selectedCheckoutIsPullRequest(req.Metadata) {
-		return errors.New("Sprite GitHub login is unavailable for this checkout")
+		return errors.New("GitHub login is unavailable for this Sprite checkout")
 	}
 	step, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -119,7 +119,11 @@ func (m *Manager) recoveredSpriteLoginAllowed(ctx context.Context, info *Workspa
 	if actor, ok := authn.IdentityFromContext(ctx); ok && (!actor.Synthetic || actor.UserID != owner) {
 		return false
 	}
-	for _, repo := range info.WorkspaceRepositories {
+	return trustedRecoveredSpriteCheckout(info.WorkspaceRepositories, req)
+}
+
+func trustedRecoveredSpriteCheckout(repositories []WorkspaceRepositorySpec, req *ExecutorCreateRequest) bool {
+	for _, repo := range repositories {
 		if repo.PRNumber != 0 || strings.HasPrefix(repo.CheckoutBranch, "refs/pull/") {
 			return false
 		}
