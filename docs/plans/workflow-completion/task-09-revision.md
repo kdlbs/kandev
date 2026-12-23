@@ -394,6 +394,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "9fc8f738926a3921e8b125df2f63d5f92057656278683f052931f844e00cc664"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 12,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "17be7270f53b32223f2184e32b603b4ee3bb373b229a615f2db28e1c6cac16dd",
+    "command": "PostgreSQL-enabled review revision/ABA race selectors, move guard and public message tool selector from Verification",
+    "observed": "TestWorkflowRevision, SQLite/PostgreSQL review generation ABA, move guard/fail-closed and public message tool selectors passed after merging current origin/main, including idle reviewer renewal dispatch; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "621b3f9c142ed9a7574810c3ba33f13a461c83ec7b3fdd99182f9dca76a23402"
+    }
   }
 ]
 ```

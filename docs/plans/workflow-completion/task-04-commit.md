@@ -676,6 +676,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "cb2f28710d5c2e74f6b9016fff133df5e87249e00da36e0c1fdc5abb3033381c"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 14,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "9abbea5fa62ef04ce7f2879f3ef0867fd47316d2ecf03b72482c18610ee23ca6",
+    "command": "Four-package TestWorkflowCommit/PostgresWorkflowCommit/automatic and completion recovery race selector from Verification",
+    "observed": "TestWorkflowCommit, PostgreSQL proof-admission/replay races and completion recovery selectors passed after merging current origin/main; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "4593b9e276b77da8a70f4a0f42d7145f99d4a7287997d4ae18c38d7a6a752dae"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 14,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "9abbea5fa62ef04ce7f2879f3ef0867fd47316d2ecf03b72482c18610ee23ca6",
+    "command": "TestWorkflowCommit recovery/retry, automatic completion recovery and lease-expiry selectors from Verification",
+    "observed": "Commit retry/recovery, forbidden recovery visibility and completion recovery lease/late-result selectors passed under race on the merged base; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "4593b9e276b77da8a70f4a0f42d7145f99d4a7287997d4ae18c38d7a6a752dae"
+    }
   }
 ]
 ```

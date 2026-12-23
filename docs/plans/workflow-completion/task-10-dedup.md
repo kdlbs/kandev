@@ -358,6 +358,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order10-dedup.log": "21ec9e911f34f74644c27fd444df94908c27bdf0887a1049748a084eb3ceb44d"
     }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 12,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "112be256555a2c7b766f2075c32cc82d6494f46e95e878fe77214b23e1f7e8f0",
+    "command": "Orchestrator and steptelemetry TestWorkflowDedup race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowDedup passed under race on the merged base including provider/peer duplicate dispatch, revision-surviving findings, PostgreSQL two-connection replay and bounded telemetry labels; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order10-dedup.log": "a11be350917d5215b6726255500e9e0869440a1f8c4b54202baf31bd276e16a6"
+    }
   }
 ]
 ```

@@ -353,6 +353,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log": "1b21be5fb32a2dcbb15fed869eaabd5dd24cccab9cbd88c5a9823bd534f3337d"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 12,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "baa80860324f8232cf3d9f2f1e32376c450f149ab7973344f3ecc5c34a7a61a2",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race on the merged base covering correction/untyped supersession, pending questions, cancellation and late callbacks; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log": "b87146d1456939b740b122f67c165bd46690c7a5e4ccf96fefa5c0577593bf55"
+    }
   }
 ]
 ```

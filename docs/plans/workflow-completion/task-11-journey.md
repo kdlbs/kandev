@@ -894,8 +894,20 @@ Pending.
     "attempt": 12,
     "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
     "digest": "b13bc22ecd34740762f02acab5ee22ea49880ea551bb987db80f0591479603b7",
+    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed ",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Resolved the base merge conf"
+  },
+  {
+    "id": "journey-1",
+    "attempt": 13,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "ecebf309f0634f63f4f2074f2d31c69c3f32c0d121686fcc91ef8a0954e02a51",
     "command": "PostgreSQL-enabled journey and regression race selectors, SQL guard, full race store conformance, fresh Chromium/mobile-chrome workflow E2E suites with captures, focused web suite, backend build and changed-Go lint from Verification",
-    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed under race with PostgreSQL after resolving the origin/main conflict and applying the review fixes: process and verification timeout messages report deadline expiry without implying exit or evidence; branch-protection/ruleset negative app_id values normalize to unrestricted and match both check runs and status contexts; review renewal dispatches to idle reviewers; completion/wait/review tables are classified for task transfer and workspace rebinding; full synced definitions clear removed completion conditions without drift; and the Custom editor does not write on open. SQL guard reported no findings, full race store conformance passed, backend build passed, Chromium (42) and mobile-chrome (22) workflow E2E suites passed with fresh captures for all 76 surfaces, focused web checks passed 24 files/184 tests plus i18n/typecheck/lint, and Go lint reported 0 issues.",
+    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed under race with PostgreSQL after merging current origin/main and retaining all PR #6088 fixes; SQL guard, full race store conformance, backend build, Chromium (42) and mobile-chrome (22) E2E suites with fresh captures, focused web suite and Go lint all passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-sqlguard.log",
@@ -910,7 +922,7 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
     ],
     "verdict": "pass",
-    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
     "review": {
       "desktop/review": {
         "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-review.png",
@@ -1418,7 +1430,7 @@ Pending.
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/build-backend.log": "2832f9199ea97ba65b5f507fbc2c54953f58836b958373870e68a760251d4d23",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/build-backend.log": "9083f01e188b3422a8e3214d730e4760ef560bfe253c79b55dea7ba1707dd224",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-advanced.png": "23e3e1bf8c38676fbec6efc4cd2cbefa620e7390017c36ede18cd03df5070591",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-agent.png": "c716a33c1f2d0e81397ef803997e8505324c063c8fe01c087ad3b762bf9f6b08",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-archive.png": "e79567d88dbf808c1d2bbd7b7d38eaa5e2a6a0d853111d8e53c8b335b26fb252",
@@ -1498,7 +1510,7 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order05-web.log": "52f26c87275a32e4e93743371cf0bf0121f58892b41b77f633aeead012a2b6cc",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-e2e-chromium.log": "de2e5303142fea0a29ee19e6c4723fa94893985f605e0ebab2946642bc733ca8",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-e2e-mobile.log": "648ebbcf51a00ae720bb1c9f7a461dcb1f6adf695bd14fcc66b27e12a9fe94a4",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log": "eabc3e636817bb2fe17357f75d23bd471460b5492b5b43707464870527651491",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log": "26a6d3af20c91580e7b7690d025aa3b56aee7aa1f128733a5a1ae6c4c1086c13",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-sqlguard.log": "194ff5bca66278888f0f00be5c7ca523d15098ece958b14952533811089f6106",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-storeconformance.log": "140a3569ea49ccf134ad1e4d0d8bd55c3a95a27c9aa77aca99e2e7dc7be9894a"
     }

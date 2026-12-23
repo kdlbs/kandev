@@ -396,6 +396,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "408454bd41c6d0ea69b22a650a4892705e07770b4da6fb4fa4eef2f03175dff1"
     }
+  },
+  {
+    "id": "process-1",
+    "attempt": 12,
+    "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
+    "digest": "8e908d14b12cf0595875f98e7c19c274bf49788a416005f7ea8378ede33eda76",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration/retry settlement and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race after merging current origin/main, including pending terminal refresh, stable hint identities, deadline timeout messages and actual exit delivery once; public process flows and Go lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "9f4c6becad45e3befcbcff5ca02fe98d454ed0b8dccf7d1200028bf259b51daf"
+    }
   }
 ]
 ```
