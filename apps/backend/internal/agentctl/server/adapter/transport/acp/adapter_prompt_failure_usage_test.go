@@ -32,22 +32,8 @@ func (a *promptFailureUsageAgent) NewSession(context.Context, sdk.NewSessionRequ
 }
 
 func (a *promptFailureUsageAgent) Prompt(ctx context.Context, _ sdk.PromptRequest) (sdk.PromptResponse, error) {
-	if a.emitUsage {
-		const raw = `{"sessionId":"failed-usage-session","update":{"sessionUpdate":"usage_update","size":200000,"used":5000,"cost":{"amount":0.5,"currency":"USD"}}}`
-		var notification sdk.SessionNotification
-		if err := json.Unmarshal([]byte(raw), &notification); err != nil {
-			return sdk.PromptResponse{}, err
-		}
-		if err := a.conn.SessionUpdate(ctx, notification); err != nil {
-			return sdk.PromptResponse{}, err
-		}
-		if a.stderrDiagnostic || a.disconnect {
-			// These failures bypass the SDK's response barrier. Wait for the
-			// context window event to prove the adapter recorded the sample.
-			if err := a.waitForUsageUpdate(ctx); err != nil {
-				return sdk.PromptResponse{}, err
-			}
-		}
+	if err := a.sendUsageUpdate(ctx); err != nil {
+		return sdk.PromptResponse{}, err
 	}
 	if a.stderrDiagnostic {
 		turn := a.adapter.currentPromptTurn()
@@ -69,6 +55,26 @@ func (a *promptFailureUsageAgent) Prompt(ctx context.Context, _ sdk.PromptReques
 		return sdk.PromptResponse{}, errors.New("provider disconnected after usage update")
 	}
 	return sdk.PromptResponse{}, a.failure
+}
+
+func (a *promptFailureUsageAgent) sendUsageUpdate(ctx context.Context) error {
+	if !a.emitUsage {
+		return nil
+	}
+	const raw = `{"sessionId":"failed-usage-session","update":{"sessionUpdate":"usage_update","size":200000,"used":5000,"cost":{"amount":0.5,"currency":"USD"}}}`
+	var notification sdk.SessionNotification
+	if err := json.Unmarshal([]byte(raw), &notification); err != nil {
+		return err
+	}
+	if err := a.conn.SessionUpdate(ctx, notification); err != nil {
+		return err
+	}
+	if a.stderrDiagnostic || a.disconnect {
+		// These failures bypass the SDK's response barrier. Wait for the
+		// context window event to prove the adapter recorded the sample.
+		return a.waitForUsageUpdate(ctx)
+	}
+	return nil
 }
 
 func (a *promptFailureUsageAgent) waitForUsageUpdate(ctx context.Context) error {
