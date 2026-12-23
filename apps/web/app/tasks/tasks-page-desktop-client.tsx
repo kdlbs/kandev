@@ -143,13 +143,16 @@ function useTasksListMetadata(
 ) {
   const workflows = useAppStore((state) => state.workflows.items);
   const context = useAppStore((state) => state.workspaceContextRead);
+  const hiddenLoaded = useAppStore((state) =>
+    workspaceId ? state.workflows.hiddenLoadedByWorkspaceId?.[workspaceId] === true : false,
+  );
   const workspaceMatches = Boolean(workspaceId && initialWorkspaceId === workspaceId);
   const currentContext = context.workspaceId === workspaceId;
   return tasksListFilterStatus({
     query,
     workflowIds: workflows.filter((w) => w.workspaceId === workspaceId).map((w) => w.id),
     repositoryIds: repositories.map((r) => r.id),
-    workflowReady: workspaceMatches && Boolean(metadataLoaded?.workflows),
+    workflowReady: workspaceMatches && hiddenLoaded && Boolean(metadataLoaded?.workflows),
     repositoryReady: workspaceMatches && Boolean(metadataLoaded?.repositories),
     workflowFailed: currentContext && Boolean(context.errors.workflows),
     repositoryFailed: currentContext && Boolean(context.errors.repositories),

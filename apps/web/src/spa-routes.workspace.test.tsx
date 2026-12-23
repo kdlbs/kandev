@@ -507,7 +507,7 @@ async function expectSelectedWorkspace() {
     SELECTED_WORKSPACE_ID,
     expect.objectContaining({
       cache: "no-store",
-      includeHidden: false,
+      includeHidden: true,
       init: { signal: expect.any(AbortSignal) },
     }),
   );
