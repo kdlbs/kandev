@@ -317,7 +317,9 @@ test.describe("OpenCode background inspection on a phone", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:running", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toContainText("1 Background Job");
+      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+        "1 Background Job",
+      );
 
       fs.writeFileSync(signalFile, "late-tool");
       await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);

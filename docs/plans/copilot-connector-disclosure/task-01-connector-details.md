@@ -194,6 +194,33 @@ each project using checked build reuse and PR captures.
       "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-profile-chat/desktop/copilot-skill-budget-warning--connector-expanded.png","simplicity_verdict":"pass","simplicity":"The whole row reveals the explanation in place.","visual_verdict":"pass","visual":"Muted triangle and text align with startup rows and keyboard focus is visible."},
       "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-profile-chat/phone/mobile-copilot-skill-budget-warning--connector-expanded.png","simplicity_verdict":"pass","simplicity":"Visible show and hide actions need no hover or additional navigation.","visual_verdict":"pass","visual":"Details wrap inside the transcript and the full header provides a 44px or taller touch target."}
     }
+  },
+  {
+    "id":"fallback","attempt":2,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Repeated the notice predicate suite after merging upstream translations.",
+    "digest":"4cee518b0f8d602c0b9a7803eb9304fcb23f8b31e1ce2a3ff0abc4954e96542a",
+    "observed":"The exact Copilot fallback cases passed in the focused unit batch.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log"],
+    "sha256":{"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log":"ed8e00555bbbec86517a2500217095a94574f62053bac57cbbada0e52c3579b6"},
+    "verdict":"pass"
+  },
+  {
+    "id":"disclosure","attempt":2,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Repeated startup notice journeys with upstream activity rendering.",
+    "digest":"4cee518b0f8d602c0b9a7803eb9304fcb23f8b31e1ce2a3ff0abc4954e96542a",
+    "observed":"Both browser batches passed, including collapsed startup and expanded details.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log","~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log":"52b49824e1d2e47b9fa2a0f9705c0bc10903c43330b21d603815c7428cbbfad1",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log":"c7febb40831399b62af06676ddb624764f765718ccf2f9308c8ebb57e2b5e07a",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/copilot-skill-budget-warning--connector-expanded.png":"a9052389f4dd0d7c45ee927f620af826aefc2d060ee0f95da76742d1c91efa9e",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-copilot-skill-budget-warning--connector-expanded.png":"249b4b5d9c9cf2ca6376adcab222fce9ec2e3a3bf2abc4993194c002dbd6f2ff"
+    },
+    "verdict":"pass",
+    "review":{
+      "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/copilot-skill-budget-warning--connector-expanded.png","simplicity_verdict":"pass","simplicity":"The explanation stays attached to one row.","visual_verdict":"pass","visual":"The expanded description stays within the transcript."},
+      "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-copilot-skill-budget-warning--connector-expanded.png","simplicity_verdict":"pass","simplicity":"The full disclosure remains tappable.","visual_verdict":"pass","visual":"The explanation wraps within the phone width."}
+    }
   }
 ]
 ```

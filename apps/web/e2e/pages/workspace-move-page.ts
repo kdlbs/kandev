@@ -59,7 +59,14 @@ export class WorkspaceMovePage {
 
   private async open(trigger: Locator) {
     await expect(trigger).toBeEnabled();
-    if (this.mobile) await waitForFiniteAnimations(this.phoneDrawer);
+    if (this.mobile) {
+      // The portal is outside the drawer. Wait for the previous selector's
+      // exit animation and focus cleanup before tapping the next trigger.
+      await expect(
+        this.page.locator('[data-slot="popover-content"][data-state="closed"]'),
+      ).toHaveCount(0);
+      await waitForFiniteAnimations(this.phoneDrawer);
+    }
     if ((await trigger.getAttribute("aria-expanded")) !== "true") await this.press(trigger);
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
   }

@@ -300,6 +300,47 @@ was stopped.
     "evidence":["~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json"],
     "sha256":{"~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json":"bf5fa8969b36c517f2f4a5dd1d0926c25d26a76131b2bb40c09053a5e042a4e5"},
     "verdict":"pass"
+  },
+  {
+    "id":"launch","attempt":3,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Retested the working-tree merge with main.",
+    "digest":"87463a0209a4e1d30bac4f00109a9eac324c2b41fd97fa7c14746384a823ffd6",
+    "observed":"The focused Go discovery, profile and launch tests passed.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/go.log"],
+    "sha256":{"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/go.log":"f4693f93194cf2ff93484b0bc4a5185165872903809d8a0f031deb32bbaac9d6"},
+    "verdict":"pass"
+  },
+  {
+    "id":"profile","attempt":3,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Retested the shared picker after reconciling the upstream chat summary.",
+    "digest":"87463a0209a4e1d30bac4f00109a9eac324c2b41fd97fa7c14746384a823ffd6",
+    "observed":"Unit and browser batches passed with the upstream chat label and the profile tier controls.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log","~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log","~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log":"ed8e00555bbbec86517a2500217095a94574f62053bac57cbbada0e52c3579b6",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log":"52b49824e1d2e47b9fa2a0f9705c0bc10903c43330b21d603815c7428cbbfad1",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log":"c7febb40831399b62af06676ddb624764f765718ccf2f9308c8ebb57e2b5e07a",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/copilot-profile-fusion--tier-selected.png":"cf59e77825f601bbfed5099a9ad48a8599ff9ba6d10f773bcec818b46468d7b3",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-copilot-profile-fusion--tier-selected.png":"f8ff752eab0fde64dee7b5df217c080fd8d792a99be1bf04c8c8f39722b5ba30"
+    },
+    "verdict":"pass",
+    "review":{
+      "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/copilot-profile-fusion--tier-selected.png","simplicity_verdict":"pass","simplicity":"Tier choice remains in the picker.","visual_verdict":"pass","visual":"The selected tier and menu footer fit above the field."},
+      "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-copilot-profile-fusion--tier-selected.png","simplicity_verdict":"pass","simplicity":"The tier remains a direct tap.","visual_verdict":"pass","visual":"The tier control fits in the phone drawer."}
+    }
+  },
+  {
+    "id":"routing","attempt":2,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Reconciled the live result with the integrated source diff. The profile discovery, Copilot command, ACP adapter, and pin are unchanged; upstream recovery is gated on resume, not a new local task.",
+    "digest":"87463a0209a4e1d30bac4f00109a9eac324c2b41fd97fa7c14746384a823ffd6",
+    "proof_kind":"hosted",
+    "observed":"The earlier live Kandev result remains applicable to the unchanged fresh Copilot launch and routing path. No additional prompt was sent for the upstream UI merge.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json","~/.cache/kdev-control/runs/4fb9af35-pr-candidate/go.log"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-fusion-live/result.json":"bf5fa8969b36c517f2f4a5dd1d0926c25d26a76131b2bb40c09053a5e042a4e5",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/go.log":"f4693f93194cf2ff93484b0bc4a5185165872903809d8a0f031deb32bbaac9d6"
+    },
+    "verdict":"pass"
   }
 ]
 ```

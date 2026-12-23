@@ -206,12 +206,14 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 
 func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		m.remoteRecoveryMu.Unlock()
 		return
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 }
 
 func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {
@@ -219,12 +221,14 @@ func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx 
 		return false
 	}
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		m.remoteRecoveryMu.Unlock()
 		return false
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 	return true
 }
 

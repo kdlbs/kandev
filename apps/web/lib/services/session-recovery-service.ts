@@ -3,7 +3,11 @@ import { normalizeAgentErrorCauses } from "@/lib/session-last-agent-error";
 import { buildRestoreWorkspaceRequest } from "./session-launch-helpers";
 import { launchSession, type LaunchSessionResponse } from "./session-launch-service";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { WebSocketRequestError, type WebSocketRequestErrorDetails } from "@/lib/ws/client";
+import {
+  SESSION_ENTRY_REQUEST_TIMEOUT_MS,
+  WebSocketRequestError,
+  type WebSocketRequestErrorDetails,
+} from "@/lib/ws/client";
 import type { WorkspaceRecoveryProjection } from "@/lib/types/http";
 
 export type SessionRecoveryAction =
@@ -485,4 +489,17 @@ export async function restoreSessionWorkspace(
   const failure = responseFailure(response, failureMessage);
   if (failure) throw failure;
   return response;
+}
+
+/** Best-effort status refresh after a retryable guard refusal. */
+export function requestFreshSessionStatus(taskId: string, sessionId: string): void {
+  const client = getWebSocketClient();
+  if (!client) return;
+  void client
+    .request(
+      "task.session.status",
+      { task_id: taskId, session_id: sessionId },
+      SESSION_ENTRY_REQUEST_TIMEOUT_MS,
+    )
+    .catch(() => undefined);
 }

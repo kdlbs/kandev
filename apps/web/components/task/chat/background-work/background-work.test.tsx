@@ -26,7 +26,7 @@ const SUMMARY_TEST_ID = "background-work-summary-list";
 const TAB_ACTIVE_TEST_ID = "background-work-tab-active";
 const TAB_HISTORY_TEST_ID = "background-work-tab-history";
 const MOBILE_OVERVIEW_TEST_ID = "background-work-mobile-overview";
-const RUNNING_TITLE = "Running work (1)";
+const RUNNING_TITLE = "Background activity";
 const WAITING_TITLE = "Waiting subagent";
 const UNKNOWN_TITLE = "Unknown poller";
 const CARD_WORK_1_TEST_ID = "background-workload-card-work-1";
@@ -128,11 +128,14 @@ describe("BackgroundWorkChip", () => {
 
     const chip = screen.getByTestId(CHIP_TEST_ID);
     expect(chip.getAttribute("aria-label")).toBe("1 Background Job");
-    expect(chip.getAttribute("aria-controls")).toBeTruthy();
+    expect(chip.textContent).toBe("Background 1");
 
     fireEvent.click(chip);
 
     const summary = await screen.findByTestId(SUMMARY_TEST_ID);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByTestId(CHIP_TEST_ID)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("background-work-summary-close"));
     expect(summary.textContent).toContain(RUNNING_TITLE);
     expect(summary.textContent).toContain(WORK_TITLE);
     expect(summary.textContent).not.toContain("Finished job");
@@ -153,6 +156,64 @@ describe("BackgroundWorkChip", () => {
       inCenter: true,
     });
   });
+
+  it("keeps disclosure local to a session and timing local to the current run", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T11:02:14Z"));
+    try {
+      mockWorkloads = [workload({ run_id: "first", started_at: "2026-12-01T11:00:00Z" })];
+      const { rerender } = render(<BackgroundWorkChip sessionId={SESSION_ID} />);
+      fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+      expect(screen.getByTestId(SUMMARY_TEST_ID).textContent).toContain("2m 14s");
+      mockWorkloads = [
+        workload({ run_id: "second" }),
+        workload({ work_id: "numeric", started_at: "0" }),
+        workload({ work_id: "invalid", started_at: "2026-02-30T00:00:00Z" }),
+        workload({ work_id: "another", started_at: "2027-01-01T00:00:00Z" }),
+      ];
+      rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
+      const summary = screen.getByTestId(SUMMARY_TEST_ID);
+      expect(summary.querySelectorAll(".tabular-nums")).toHaveLength(0);
+      fireEvent.keyDown(summary, { key: "Escape" });
+      expect(document.activeElement).toBe(screen.getByTestId(CHIP_TEST_ID));
+      fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+      rerender(<BackgroundWorkChip sessionId="another-session" />);
+      expect(screen.queryByTestId(SUMMARY_TEST_ID)).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("leaves typing focus alone when the last running job finishes", () => {
+    const focus = vi.fn();
+    const ui = (
+      <>
+        <input />
+        <BackgroundWorkChip sessionId={SESSION_ID} onRequestComposerFocus={focus} />
+      </>
+    );
+    const { rerender } = render(ui);
+    fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+    const input = screen.getByRole("textbox");
+    input.focus();
+    mockWorkloads = [];
+    rerender(
+      <>
+        <input />
+        <BackgroundWorkChip sessionId={SESSION_ID} onRequestComposerFocus={focus} />
+      </>,
+    );
+    expect(screen.queryByTestId(SUMMARY_TEST_ID)).toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("BackgroundWorkChip membership", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockWorkloads = [workload()];
+  });
+  afterEach(cleanup);
 
   it("hides the chip when there are no running jobs", () => {
     mockWorkloads = [workload({ state: "completed" })];
@@ -344,7 +405,7 @@ describe("BackgroundWorkChip phone overview", () => {
 
       fireEvent.click(screen.getByTestId("background-work-overview-close"));
       expect(
-        screen.getByTestId("background-work-drawer-content").getAttribute(DATA_STATE_ATTR),
+        screen.queryByTestId("background-work-drawer-content")?.getAttribute(DATA_STATE_ATTR),
       ).not.toBe("open");
     } finally {
       cleanup();

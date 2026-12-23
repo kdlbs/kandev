@@ -313,10 +313,42 @@ func (m *Manager) proveRecoveredRemoteInstance(ctx context.Context, entry *remot
 	if err := m.captureAuthenticatedAgentSessionEvidence(ctx, ri); err != nil {
 		return fmt.Errorf("capture authenticated agent-session evidence: %w", err)
 	}
-	if err := validateRemoteRecoveryDeliveryEvidence(entry.snapshot, ri); err != nil {
+	if err := m.settledRemoteRecoveryDeliveryEvidence(ctx, entry.snapshot, ri); err != nil {
 		return err
 	}
 	return nil
+}
+
+// validateRemoteRecoveryDeliveryEvidence requires positive identity evidence
+// for an interrupted submission. A proven live owner may omit one already
+// settled historical submission when independent repository evidence proves it
+// and contiguous projection covers the authenticated high-water.
+func (m *Manager) settledRemoteRecoveryDeliveryEvidence(
+	ctx context.Context,
+	snapshot *RemoteRecoverySnapshot,
+	instance *ExecutorInstance,
+) error {
+	if snapshot == nil || !snapshot.RecoverySourcePresent {
+		return nil
+	}
+	status := instance.DeliveryStatus
+	if status == nil || !status.Durable || status.StreamID != snapshot.RecoveryStreamID ||
+		status.IncarnationID != snapshot.RecoveryIncarnationID ||
+		status.HarnessGeneration != uint64(snapshot.RecoveryHarnessGeneration) {
+		return errors.New("authenticated remote delivery evidence does not match the pinned interrupted submission")
+	}
+	for _, submission := range status.Submissions {
+		if submission.ID != snapshot.RecoverySubmissionID {
+			continue
+		}
+		if submission.SessionID == snapshot.SessionID &&
+			submission.IncarnationID == snapshot.RecoveryIncarnationID &&
+			submission.HarnessGeneration == uint64(snapshot.RecoveryHarnessGeneration) {
+			return nil
+		}
+		return errors.New("authenticated remote delivery descriptor changed the pinned submission owner")
+	}
+	return m.settledRemoteOmissionAllowed(ctx, snapshot, status, instance)
 }
 
 func remoteRecoveryCandidateMatchesOwner(entry *remoteRecoveryRetry, ri *ExecutorInstance) bool {

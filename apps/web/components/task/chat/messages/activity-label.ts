@@ -5,7 +5,7 @@ import { kandevToolStemOf, type ToolCallMetadata } from "../types";
 import { isBackgroundTool, activityStatus } from "@/hooks/chat-activity";
 import { firstMeaningfulLine } from "./thinking-message";
 
-export function useActivityLabel(message: Message | undefined) {
+export function useActivityLabel(message: Message | undefined, separateDetail = false) {
   const { t } = useTranslation();
   if (!message) return t("task:working");
   const meta = message.metadata as ToolCallMetadata | undefined;
@@ -16,15 +16,20 @@ export function useActivityLabel(message: Message | undefined) {
       ) || t("task:thinking"),
     tool_execute: (item) => {
       const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
+      if (separateDetail && !payload?.shell_exec?.description) return t("chat:activityCommand");
       return commandLabel(item, payload?.shell_exec?.description, t);
     },
     tool_read: (item) => {
       const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
-      return fileLabel(t("chat:activityRead"), payload?.read_file?.file_path);
+      return separateDetail
+        ? t("chat:activityRead")
+        : fileLabel(t("chat:activityRead"), payload?.read_file?.file_path);
     },
     tool_edit: (item) => {
       const payload = (item.metadata as ToolCallMetadata | undefined)?.normalized;
-      return fileLabel(t("chat:activityEdit"), payload?.modify_file?.file_path);
+      return separateDetail
+        ? t("chat:activityEdit")
+        : fileLabel(t("chat:activityEdit"), payload?.modify_file?.file_path);
     },
     tool_search: () => t("task:searching"),
   };
@@ -51,4 +56,47 @@ function genericLabel(message: Message, meta: ToolCallMetadata | undefined, t: T
   if (stem) return stem.replaceAll("_", " ");
   const name = meta?.title || meta?.tool_name;
   return name && !/[\r\n]/.test(name) ? name : t("task:toolCall");
+}
+
+// Limit live previews to simple invocations. Shell bodies stay in the command inspector.
+export function commandPreview(command?: string) {
+  const text = command?.trim() ?? "";
+  const program = text.match(/^[a-zA-Z][\w.-]*(?=\s|$)/)?.[0];
+  if (/^(?:pnpm|npm|yarn|bun) (?:run )?[\w:-]+$/.test(text)) return text;
+  if (/^git (?:status|diff|log|show)(?: --(?:short|stat|oneline))?$/.test(text)) return text;
+  return program;
+}
+
+export function activityDetail(message?: Message) {
+  const meta = message?.metadata as ToolCallMetadata | undefined;
+  const data = meta?.normalized;
+  if (message?.type === "tool_execute") {
+    const shell = data?.shell_exec;
+    return shell && !shell.description ? commandPreview(shell.command) : undefined;
+  }
+  const target = targetDetail(data);
+  if (target || message?.type !== "tool_call") return target;
+  const name = meta?.tool_name;
+  return name && /^[\w.-]{1,80}$/.test(name) ? name : undefined;
+}
+function targetDetail(data: ToolCallMetadata["normalized"]) {
+  const value = data?.read_file?.file_path ?? data?.modify_file?.file_path;
+  if (value && !/[\r\n]/.test(value)) return value.split(/[\\/]/).pop();
+  const query = data?.code_search?.query ?? data?.code_search?.pattern;
+  return query && /^[\w./* -]{1,80}$/.test(query) ? query : undefined;
+}
+
+export function activitySummary(t: TFunction, kind: MessageType | undefined, count: number) {
+  switch (kind) {
+    case "tool_execute":
+      return t("chat:activityCommands", { count });
+    case "tool_read":
+      return t("chat:activityReads", { count });
+    case "tool_edit":
+      return t("chat:activityEdits", { count });
+    case "tool_search":
+      return t("chat:activitySearches", { count });
+    default:
+      return t("chat:turnGroupToolCalls", { count });
+  }
 }

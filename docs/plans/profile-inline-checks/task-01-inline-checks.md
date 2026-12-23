@@ -240,6 +240,33 @@ and PR capture on each project with the chat and Fusion regressions.
       "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-release/desktop/profile-capability-discovery--ready-high-risk.png","simplicity_verdict":"pass","simplicity":"Commands and field hints remain adjacent to their controls.","visual_verdict":"pass","visual":"The aligned fields and neutral warning row match earlier QA captures."},
       "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-release/phone/mobile-profile-capability-discovery--ready-high-risk.png","simplicity_verdict":"pass","simplicity":"The stacked fields keep the order and hints clear.","visual_verdict":"pass","visual":"The risk label and descriptions still fit within the phone layout."}
     }
+  },
+  {
+    "id":"state-boundaries","attempt":3,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Reran after merging upstream model summaries.",
+    "digest":"34c0e51a5e8e4a9b724a72aeed42d6cbb72f0e37ac5ae01707ede7dcb6437d2b",
+    "observed":"109 focused tests passed in the integrated working tree.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log"],
+    "sha256":{"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/unit.log":"ed8e00555bbbec86517a2500217095a94574f62053bac57cbbada0e52c3579b6"},
+    "verdict":"pass"
+  },
+  {
+    "id":"profile-states","attempt":3,"revision":"0b300d90cd29bc7b35213a4fa4e71a439d1de61a",
+    "resolution":"Repeated desktop and phone profile journeys on the integrated working tree.",
+    "digest":"34c0e51a5e8e4a9b724a72aeed42d6cbb72f0e37ac5ae01707ede7dcb6437d2b",
+    "observed":"Both browser batches passed and recreated the same profile settings captures.",
+    "evidence":["~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log","~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log"],
+    "sha256":{
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/e2e.log":"52b49824e1d2e47b9fa2a0f9705c0bc10903c43330b21d603815c7428cbbfad1",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/e2e.log":"c7febb40831399b62af06676ddb624764f765718ccf2f9308c8ebb57e2b5e07a",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/profile-capability-discovery--ready-high-risk.png":"e1b7e7a2cf5fc44aed5c5751a70f634b02e5f4b8cc895aea8657bbcf791f73f6",
+      "~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-profile-capability-discovery--ready-high-risk.png":"d57b9e60879b0b8c5c6840e435226c6c8eadb2e30e7785dfe6f6018f021d9d42"
+    },
+    "verdict":"pass",
+    "review":{
+      "desktop":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/desktop/profile-capability-discovery--ready-high-risk.png","simplicity_verdict":"pass","simplicity":"Commands and field hints stay beside their controls.","visual_verdict":"pass","visual":"Capture matches the previously inspected desktop state."},
+      "phone":{"capture":"~/.cache/kdev-control/runs/4fb9af35-pr-candidate/phone/mobile-profile-capability-discovery--ready-high-risk.png","simplicity_verdict":"pass","simplicity":"Stacked fields stay easy to scan.","visual_verdict":"pass","visual":"Capture matches the previously inspected phone state."}
+    }
   }
 ]
 ```

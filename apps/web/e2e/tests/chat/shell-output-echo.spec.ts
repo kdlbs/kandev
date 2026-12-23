@@ -42,6 +42,7 @@ test.describe("shell command output echo stripping", () => {
     await session.waitForChatIdle({ timeout: 30_000 });
 
     const chat = session.activeChat();
+    await chat.getByTestId("completed-turn-toggle").click();
     await chat.getByTestId("activity-toggle").click();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: command });
     await expect(commandRow).toBeVisible();
@@ -101,6 +102,7 @@ test.describe("shell command output echo stripping", () => {
     await session.waitForChatIdle({ timeout: 30_000 });
 
     const chat = session.activeChat();
+    await chat.getByTestId("completed-turn-toggle").click();
     await chat.getByTestId("activity-toggle").click();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: command });
     await expect(commandRow).toBeVisible();
@@ -164,6 +166,7 @@ test.describe("shell command output echo stripping", () => {
     await session.waitForChatIdle({ timeout: 60_000 });
 
     const chat = session.activeChat();
+    await chat.getByTestId("completed-turn-toggle").click();
     await chat.getByTestId("activity-toggle").click();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: "echo start" });
     await expect(commandRow).toBeVisible();
@@ -236,6 +239,7 @@ test.describe("shell command output echo stripping", () => {
     await session.waitForChatIdle({ timeout: 60_000 });
 
     const chat = session.activeChat();
+    await chat.getByTestId("completed-turn-toggle").click();
     await chat.getByTestId("activity-toggle").click();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: "echo start" });
     await expect(commandRow).toBeVisible();

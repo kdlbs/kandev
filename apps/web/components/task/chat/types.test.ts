@@ -5,6 +5,7 @@ import {
   isMatchingTaskLaunchError,
   isTaskLaunchErrorOwnedBySession,
   isRichOutputMessage,
+  hasVisibleRichContent,
   kandevToolStemOf,
   type ToolCallMetadata,
 } from "./types";
@@ -172,6 +173,25 @@ describe("isRichOutputMessage", () => {
       false,
     );
   });
+});
+
+describe("hasVisibleRichContent", () => {
+  it.each([
+    { thinking: "reasoning" },
+    { todos: ["Review the change"] },
+    { diff: "--- a/file\n+++ b/file" },
+    { content_blocks: [{ type: "image", data: "image-data" }] },
+    { content_blocks: [{ type: "resource_link", uri: "https://example.test" }] },
+  ])("recognizes rendered rich metadata %#", (metadata) => {
+    expect(hasVisibleRichContent(metadata)).toBe(true);
+  });
+
+  it.each([undefined, null, "metadata", {}, { todos: [] }, { content_blocks: [{ type: "text" }] }])(
+    "ignores metadata without rendered rich content %#",
+    (metadata) => {
+      expect(hasVisibleRichContent(metadata)).toBe(false);
+    },
+  );
 });
 
 describe("task launch error presentation predicates", () => {

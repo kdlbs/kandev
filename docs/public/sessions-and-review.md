@@ -14,7 +14,9 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
 In Task Chat and Quick Chat, select an activity row to see the tools the agent used.
-Select a command to inspect its details and show its output. Background commands
+While a group is closed, you can follow the latest tool or command in its header.
+After a successful turn, select **Worked for** or **View activity** above the
+answer to review the steps behind it. Select a command to inspect its output. Background commands
 and subagents have separate rows that you can expand independently. Permission
 requests stay visible even when the rows are closed.
 
@@ -326,6 +328,16 @@ otherwise preserves the uncertain outcome. Delivery health is checked in the bac
 so the recovery card can appear promptly even when the agent is quiet or the
 browser is closed. A live agent process does not prove that output delivery
 still works.
+
+### Reconnect a remote session
+
+When one session on a shared workspace is reconnecting, only its tab or phone session picker entry shows a recovery indicator. Other sessions on the same workspace remain usable. The task cloud reports workspace readiness separately from the selected session facts.
+
+While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the affected chat shows one progress notice. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check removes the notice without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
+
+After 15 seconds without progress, the notice explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
+
+An unknown owner, storage failure, quota error, or incomplete history keeps its own cause and permitted action. Kandev never retries an uncertain prompt or claims files survived before verification.
 
 An older session can already have its conversation loaded while a delivery block
 still prevents new messages. For an empty historical delivery block, the card

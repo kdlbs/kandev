@@ -450,6 +450,7 @@ func remoteRecoverySnapshotWithNotice(previous, current *RemoteRecoverySnapshot)
 	base := *previous
 	base.RecoverySourcePresent = current.RecoverySourcePresent
 	base.RecoverableDeliveryPending = current.RecoverableDeliveryPending
+	base.RecoveryPhase = current.RecoveryPhase
 	base.RecoveryExecutionID = current.RecoveryExecutionID
 	base.RecoverySubmissionID = current.RecoverySubmissionID
 	base.RecoveryStreamID = current.RecoveryStreamID

@@ -242,7 +242,8 @@ async function ensureShellSummaryOpen({ testPage, surface }: ShellJourney, runni
   const summaryTitle = testPage.getByTestId(`background-work-summary-title-${running.work_id}`);
   if (!(await summaryTitle.isVisible().catch(() => false))) {
     const chip = testPage.getByTestId("background-work-chip");
-    await expect(chip).toContainText("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 Background Job");
+    await expect(chip).toHaveText("Background 1");
     if (surface === "phone") await chip.tap();
     else await chip.click();
     await expect(summaryTitle).toBeVisible();

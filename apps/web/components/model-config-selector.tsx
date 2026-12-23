@@ -54,13 +54,6 @@ export type SelectConfigOption = DynamicConfigOption & {
   options: { value: string; name: string; description?: string }[];
 };
 
-type TriggerLabelOptions = {
-  summary: "changed";
-  configBaseline?: Record<string, string>;
-  /** Appended to the trigger's model label (e.g. "(fallback)"). */
-  currentModelSuffix?: string;
-};
-
 type TriggerDetail = {
   id: string;
   name: string;
@@ -133,46 +126,52 @@ export function displayModelName(
   return modelOptions.find((m) => m.id === currentModel)?.name ?? currentModel;
 }
 
+function chatModelName(name: string, id: string, agentName?: string | null) {
+  if (agentName !== "opencode" || name === id) return name;
+  const separator = name.indexOf(" / ");
+  if (separator < 1 || !name.slice(0, separator).trim()) return name;
+  return name.slice(separator + 3).trim() || name;
+}
+
+function chatEffort(options: SelectConfigOption[]) {
+  const thinking = options.filter((option) => option.category === "thought_level");
+  const option = thinking.length === 1 ? thinking[0] : undefined;
+  if (!option?.currentValue.trim()) return "";
+  return currentOptionName(option).trim() || option.currentValue;
+}
+
 export function triggerLabel(
   modelOptions: ModelSelectorOption[],
   currentModel: string,
   configOptions: DynamicConfigOption[],
-  options?: TriggerLabelOptions,
-): string {
+  chat?: { agentName?: string | null; currentModelSuffix?: string },
+): ReactNode {
+  if (!currentModel) return "";
   const modelConfig = configOptions.find(isModelConfigOption);
-  const pairing = composedPairingLabel(
-    modelConfig?.catalog,
-    currentModel || modelConfig?.currentValue || "",
+  const pairing = composedPairingLabel(modelConfig?.catalog, currentModel);
+  const name = modelConfig
+    ? currentOptionName(modelConfig)
+    : displayModelName(modelOptions, currentModel);
+  const suffix = pairing ? ` (${pairing})` : "";
+  const extras = configOptions.filter((option) => !isModelConfigOption(option));
+  if (!chat) return [name + suffix, ...extras.map(currentOptionName).filter(Boolean)].join(" / ");
+  const model = chatModelName(name, modelConfig?.currentValue ?? currentModel, chat.agentName);
+  const effort = chatEffort(usableConfigOptions(extras));
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate">
+        {model}
+        {suffix}
+        {chat.currentModelSuffix}
+      </span>
+      {effort && (
+        <>
+          {" "}
+          <span className="max-w-[45%] shrink-0 truncate text-muted-foreground">{effort}</span>
+        </>
+      )}
+    </span>
   );
-  const modelValue =
-    (modelConfig ? currentOptionName(modelConfig) : displayModelName(modelOptions, currentModel)) +
-    (pairing ? ` (${pairing})` : "") +
-    (options?.currentModelSuffix ?? "");
-  const baseline = options?.configBaseline;
-  const extras = configOptions
-    .filter((option) => !isModelConfigOption(option))
-    .filter(
-      (option) =>
-        !options ||
-        baseline === undefined ||
-        !Object.hasOwn(baseline, option.id) ||
-        baseline[option.id] !== option.currentValue,
-    )
-    .map(currentOptionName)
-    .filter(Boolean);
-  return [modelValue, ...extras].join(" / ");
-}
-
-export function resolveTriggerLabel(
-  modelOptions: ModelSelectorOption[],
-  currentModel: string | null,
-  modelConfig: DynamicConfigOption | undefined,
-  configOptions: DynamicConfigOption[],
-  options?: TriggerLabelOptions,
-): string {
-  const modelValue = currentModel || modelConfig?.currentValue;
-  if (!modelValue) return "";
-  return triggerLabel(modelOptions, modelValue, configOptions, options);
 }
 
 function triggerDetails(
@@ -235,8 +234,8 @@ export type ModelConfigSelectorProps = {
   popoverSide?: "top" | "bottom";
   triggerClassName?: string;
   providerIcon?: ReactNode;
-  triggerSummary?: "all" | "changed";
-  configBaseline?: Record<string, string>;
+  triggerSummary?: "all" | "chat";
+  agentName?: string | null;
   /** Optional suffix appended to the trigger's model label (e.g. "(fallback)"). */
   currentModelSuffix?: string;
 
@@ -269,7 +268,7 @@ type ModelConfigSelectorTriggerProps = Pick<
   | "providerIcon"
   | "fieldPreview"
 > & {
-  label: string;
+  label: ReactNode;
   details?: TriggerDetail[];
   expanded?: boolean;
   isLoading?: boolean;
@@ -374,7 +373,11 @@ function ModelConfigSelectorTrigger({
       ) : (
         <>
           {providerIcon}
-          <span className="truncate">{label || placeholder}</span>
+          {typeof label === "string" ? (
+            <span className="truncate">{label || placeholder}</span>
+          ) : (
+            label
+          )}
           {triggerIndicator(compact, isLoading)}
         </>
       )}
@@ -397,15 +400,6 @@ function ModelConfigSelectorTrigger({
       </TooltipContent>
     </Tooltip>
   );
-}
-
-function triggerLabelOptions(
-  triggerSummary: "all" | "changed",
-  configBaseline: Record<string, string> | undefined,
-  currentModelSuffix?: string,
-): TriggerLabelOptions | undefined {
-  if (triggerSummary !== "changed") return undefined;
-  return { summary: "changed", configBaseline, currentModelSuffix };
 }
 
 type SelectorPresentationProps = {
@@ -478,7 +472,7 @@ function useModelConfigSelectorController({
   onModelChange,
   onConfigurationApply,
   triggerSummary = "all",
-  configBaseline,
+  agentName,
   currentModelSuffix,
   configOptionsLoading = false,
   keepOpenOnModelChange = false,
@@ -510,15 +504,14 @@ function useModelConfigSelectorController({
     onApplied: closeAfterApply,
     resolveConfigurationOptions,
   });
-  const label = resolveTriggerLabel(
+  const label = triggerLabel(
     modelOptions,
-    currentModel,
-    modelConfig,
+    currentModelValue,
     configOptions,
-    triggerLabelOptions(triggerSummary, configBaseline, currentModelSuffix),
+    triggerSummary === "chat" ? { agentName, currentModelSuffix } : undefined,
   );
   const details =
-    triggerSummary === "changed"
+    triggerSummary === "chat"
       ? triggerDetails(modelOptions, currentModel, modelConfig, extraConfigOptions, t)
       : undefined;
   // The fallback marker is live-only, so explain when it is active.

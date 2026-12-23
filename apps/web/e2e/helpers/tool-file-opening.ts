@@ -9,6 +9,7 @@ import { GitHelper, createStandardProfile, publishSeedCommit } from "./git-helpe
 import { waitForWorkspaceFile, waitForWorkspacePath } from "./session";
 import { waitForActiveTaskSession } from "./session-store";
 import { SessionPage } from "../pages/session-page";
+import { expandLastActivity } from "./chat-activity";
 
 export async function withToolFileTask(
   context: {
@@ -79,7 +80,7 @@ export async function withToolFileTask(
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
-    await session.activeChat().getByTestId("activity-toggle").click();
+    await expandLastActivity(session.activeChat(), false);
     await run(session, title);
   } finally {
     if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });
@@ -510,7 +511,7 @@ export async function exerciseFileToolsJourney(
   let chat = session.activeChat();
   await expandToolCallsGroup(chat, mobile);
   await journey.startEdit();
-  await expect(chat.getByText("Read 2 lines")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "src/a.ts", exact: true })).toBeVisible();
   await expect(chat.getByText(":2-3")).toBeVisible();
   await expect(chat.getByText('Search "needle_old"')).toBeVisible();
   await expect(chat.getByText("(*.ts)")).toBeVisible();
@@ -624,7 +625,7 @@ export async function exerciseFileToolsJourney(
 
   const writeToggle = chat
     .getByText("Write src/result.txt (1 line)")
-    .locator("xpath=ancestor::div[contains(@class,'group/expandable')][1]")
+    .locator("xpath=ancestor::div[@data-testid='expandable-row'][1]")
     .getByRole("button", { name: "Show details" });
   await expect(writeToggle).toHaveAttribute("aria-expanded", "false");
   await openTarget("src/result.txt", "only line", true);

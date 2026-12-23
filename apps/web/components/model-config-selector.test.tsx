@@ -447,8 +447,7 @@ describe("ModelConfigSelector provider descriptions", () => {
           modelOptions={[{ id: providerModelId, name: providerModelName }]}
           currentModel={providerModelId}
           onModelChange={() => {}}
-          triggerSummary="changed"
-          configBaseline={{ effort: "high", fast_mode: "off" }}
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",
@@ -519,7 +518,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
         />
       </TooltipProvider>,
     );
@@ -537,7 +536,7 @@ describe("ModelConfigSelector fallback suffix", () => {
           currentModel="gpt-5"
           onModelChange={() => {}}
           currentModelSuffix=" (fallback)"
-          triggerSummary="changed"
+          triggerSummary="chat"
           configOptions={[
             {
               type: "select",

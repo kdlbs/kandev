@@ -16,6 +16,8 @@ import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import { RemoteContinuitySummary } from "./remote-continuity-summary";
+import { summarizeRecoveryView } from "./remote-continuity-view";
+import { summaryForSession } from "@/lib/session-recovery-summary";
 import { SessionMemoryPressureNotice } from "./session-memory-pressure-notice";
 import type { ChatPanelState } from "./use-chat-panel-state";
 
@@ -87,6 +89,10 @@ export function ComposerStatusNotices({
   executorUnavailable: boolean;
   isRestarting: boolean;
 }) {
+  const session = panelState.session;
+  const recoverySummary = session ? summaryForSession(session) : null;
+  const recoveryView = session ? summarizeRecoveryView(session, recoverySummary, true) : null;
+  const needsRecovery = panelState.needsRecovery || Boolean(recoveryView?.sendBlocked);
   return (
     <>
       {isRestarting && (
@@ -108,7 +114,7 @@ export function ComposerStatusNotices({
       <DynamicRouteRecovery session={panelState.session} />
       <ComposerAgentStartHint
         show={showAgentStartHint && !isRestarting}
-        needsRecovery={panelState.needsRecovery}
+        needsRecovery={needsRecovery}
         executorUnavailable={executorUnavailable}
         hasPendingClarification={panelState.hasPendingClarification}
       />
