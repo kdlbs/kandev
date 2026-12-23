@@ -198,6 +198,51 @@ designs above and the pinned-client cancellation fixture.
       "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt": "70a92b1d265555e54f05e49a22ba73cfb23ea3a1959a9f9d0c9178f7706c4148"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "stop",
+    "attempt": 3,
+    "revision": "08de215339-dirty",
+    "digest": "a9f5eab7b79e3f59979ae8aeff90bb4e7066e37f79399f86f8aa4bbb2dadbdd0",
+    "observed": "Copilot cancellation now fences Stop behind the execution lifecycle boundary and validates the startup and prompt generations before and after exit confirmation. The race-enabled suite no longer sees a stale stop or mutable AgentBootReady payload.",
+    "resolution": "Added a focused stale-replacement regression and snapped the preserve-native boot-ready payload before asynchronous publication.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt": "3b7bc11dcfc3040f57e52b79b0726ba1e2f3239959e74377bc3d21b649675351"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replace",
+    "attempt": 3,
+    "revision": "08de215339-dirty",
+    "digest": "a9f5eab7b79e3f59979ae8aeff90bb4e7066e37f79399f86f8aa4bbb2dadbdd0",
+    "observed": "Send Now replacement and restore-drain checks pass with the lifecycle fence, and native resume retains one replacement turn and one queue delivery.",
+    "resolution": "Reran the targeted Copilot Send Now suite against the current lifecycle implementation.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt": "3b7bc11dcfc3040f57e52b79b0726ba1e2f3239959e74377bc3d21b649675351"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unconfirmed",
+    "attempt": 3,
+    "revision": "08de215339-dirty",
+    "digest": "a9f5eab7b79e3f59979ae8aeff90bb4e7066e37f79399f86f8aa4bbb2dadbdd0",
+    "observed": "Unconfirmed and stale-owner cases remain fail-closed; the new startup/prompt generation checks reject successor work instead of retiring it.",
+    "resolution": "Reran the lifecycle, agentctl-process and Send Now targeted suites after the stale-replacement fix.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt": "3b7bc11dcfc3040f57e52b79b0726ba1e2f3239959e74377bc3d21b649675351"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -28,6 +28,8 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 	snapshot cancelPromptSnapshot,
 	client *agentctl.Client,
 ) error {
+	// cancelAgentExecution holds remoteInstanceLifecycleMu until the stop,
+	// exit confirmation and retirement are complete.
 	deadline := time.Now().Add(cancelWaitTimeout)
 	locked, err := lockPromptUntil(ctx, &execution.promptMu, deadline)
 	if err != nil {
@@ -105,6 +107,13 @@ func (m *Manager) validateCopilotAsyncInterruptOwner(
 		return ErrPromptActivityNotOwned
 	}
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
+	if snapshot.prompt.generation != 0 {
+		if !exists || prompt.execution != execution || prompt.generation != snapshot.prompt.generation {
+			return ErrPromptActivityNotOwned
+		}
+	} else if exists && prompt.execution == execution && prompt.generation != 0 {
+		return ErrPromptActivityNotOwned
+	}
 	if exists && prompt.execution == execution && prompt.generation != 0 {
 		if !snapshot.agentStarted ||
 			prompt.completedGeneration != prompt.generation {
@@ -158,6 +167,11 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 		!execution.copilotAsyncInterruptRetired.Load() {
 		return nil
 	}
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+
 	deadline := time.Now().Add(cancelWaitTimeout)
 	locked, err := lockPromptUntil(ctx, &execution.promptMu, deadline)
 	if err != nil {

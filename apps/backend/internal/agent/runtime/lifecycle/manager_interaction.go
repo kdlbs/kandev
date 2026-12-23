@@ -363,6 +363,25 @@ func (m *Manager) CancelAgentForPrompt(
 func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExecution) error {
 	executionID := execution.ID
 
+	var snapshot cancelPromptSnapshot
+	if execution.AgentID == agents.CopilotACPAgentID {
+		snapshot = m.captureCancelPromptSnapshot(execution)
+		if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+			return err
+		}
+		defer execution.remoteInstanceLifecycleMu.Unlock()
+		current, exists := m.executionStore.Get(executionID)
+		if !exists || current != execution {
+			return ErrPromptActivityNotOwned
+		}
+		currentSnapshot := m.captureCancelPromptSnapshot(execution)
+		snapshot.finished = currentSnapshot.finished
+		snapshot.prompt = currentSnapshot.prompt
+		snapshot.dispatchOnly = currentSnapshot.dispatchOnly
+		snapshot.ownershipConflict = currentSnapshot.ownershipConflict
+		snapshot.agentStarted = currentSnapshot.agentStarted
+	}
+
 	// Hold this lease through escalation and durable submission settlement so a
 	// queued Stop cannot close the transport while cancellation still owns it.
 	client, releaseClient := execution.AcquireAgentCtlClient()
@@ -370,13 +389,15 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 	if client == nil {
 		return fmt.Errorf("execution %q has no agentctl client", executionID)
 	}
+	if execution.AgentID != agents.CopilotACPAgentID {
+		snapshot = m.captureCancelPromptSnapshot(execution)
+	}
 
 	m.logger.Info("cancelling agent turn",
 		zap.String("execution_id", executionID),
 		zap.String("task_id", execution.TaskID),
 		zap.String("session_id", execution.SessionID))
 
-	snapshot := m.captureCancelPromptSnapshot(execution)
 	cancelErr := client.Cancel(ctx)
 	streamDisconnected := errors.Is(cancelErr, agentctlclient.ErrAgentStreamNotConnected)
 	if cancelErr != nil &&
@@ -2078,7 +2099,11 @@ func (m *Manager) restartAgentProcess(
 		// orchestrator can treat the new session as idle. Publish boot-ready
 		// asynchronously so an in-memory handler cannot re-acquire the
 		// session's cancellation guard while replacement dispatch owns it.
-		go m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentBootReady, execution)
+		payload := newAgentEventPayload(execution)
+		if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+			payload.AttemptID = attemptID
+		}
+		go m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentBootReady, payload)
 	}
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 

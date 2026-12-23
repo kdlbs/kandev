@@ -207,6 +207,36 @@ func TestCopilotAsyncCancelRejectsSuccessorBeforeExitConfirmation(t *testing.T) 
 	require.Equal(t, v1.AgentStatusRunning, execution.Status)
 }
 
+func TestCopilotAsyncCancelStaleRestartCannotIssueStop(t *testing.T) {
+	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
+	mockHTTPStopState(t, mock, "running")
+
+	execution.remoteInstanceLifecycleMu.Lock()
+	released := false
+	t.Cleanup(func() {
+		if !released {
+			execution.remoteInstanceLifecycleMu.Unlock()
+		}
+	})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- manager.CancelAgent(context.Background(), execution.ID)
+	}()
+	require.Eventually(t, func() bool {
+		return goroutineParkedIn("cancelAgentExecution", "ctxmutex.(*Mutex).LockContext")
+	}, time.Second, time.Millisecond,
+		"cancellation did not fence process replacement before acquiring the stop client")
+
+	execution.beginStartupAttempt()
+	execution.remoteInstanceLifecycleMu.Unlock()
+	released = true
+
+	require.ErrorIs(t, <-done, ErrPromptActivityNotOwned)
+	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.NotContains(t, mockHTTPLog(t, mock), "agent-stop")
+}
+
 func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
 	manager.profileResolver = copilotAsyncProfileResolver{}
@@ -286,6 +316,8 @@ func TestCopilotAsyncCancelCompletedNumberedPromptThenAsyncWake(t *testing.T) {
 	mockBus, ok := manager.eventBus.(*MockEventBus)
 	require.True(t, ok)
 	require.Eventually(t, func() bool {
+		mockBus.mu.Lock()
+		defer mockBus.mu.Unlock()
 		for _, event := range mockBus.PublishedEvents {
 			if event.Type == events.AgentBootReady {
 				return true
