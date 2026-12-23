@@ -93,6 +93,8 @@ Each line labelled Slow through Restored replaces the previous state. The cloud 
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/backend-tests-workflow-contract_test.py",
+    ".github/workflows/backend-tests.yml",
     ".changelog/pr-6129.json",
     "apps/backend/internal/agent/runtime/errors.go",
     "apps/backend/internal/agent/runtime/lifecycle/durable_adoption.go",
@@ -361,6 +363,8 @@ sequential
 
 ## Results
 
+After the rebase onto 4efb6ccd6a, the application tree matched the previous candidate combined with main. The integrated gate now limits PostgreSQL package concurrency to two because parallel schema setup exhausted the shared lock table. All 34 backend workflow contract tests passed. TestUsageHistorySegmentsDisjointCollectorsReview passed three times with the race detector against disposable PostgreSQL 16. The three focused session resumption and continuity suites passed 111 tests. Browser evidence below is retained from the unchanged recovery UI and fixtures.
+
 Scenario checks passed on 2026-12-23 against the final worktree. Focused Vitest, static checks, public docs and both managed Playwright projects passed after the review fixes. The eighteen reviewed surface captures were refreshed under evidence/captures.
 
 ```json
@@ -368,8 +372,8 @@ Scenario checks passed on 2026-12-23 against the final worktree. Focused Vitest,
   {
     "id": "timing",
     "attempt": 1,
-    "revision": "f386ebac350e-dirty",
-    "digest": "160f5a9ec4751662b2a7dd192829abddbdf384de452403ec6f4fd01e7c928e2a",
+    "revision": "817125ddbd-dirty",
+    "digest": "4a8ac61240d1fb070f7e275a671f99cc198d34bf1254c1c4c84a230a35361e56",
     "observed": "The focused recovery suite passed 112 tests. Another 335 tests covered desktop tabs, phone pickers, drafts, queue operations, send guards and Git reads. The session marker advanced with the composer at the 60-second threshold without a store update. Native interrupted delivery kept its existing controls. Web lint, typecheck and localization validation passed.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/task03-vitest.txt",
@@ -416,8 +420,8 @@ Scenario checks passed on 2026-12-23 against the final worktree. Focused Vitest,
   {
     "id": "shared-restart",
     "attempt": 1,
-    "revision": "f386ebac350e-dirty",
-    "digest": "160f5a9ec4751662b2a7dd192829abddbdf384de452403ec6f4fd01e7c928e2a",
+    "revision": "817125ddbd-dirty",
+    "digest": "4a8ac61240d1fb070f7e275a671f99cc198d34bf1254c1c4c84a230a35361e56",
     "observed": "Chromium and mobile Chrome passed the managed restart journey. Both sessions used one retained workspace and separate authenticated local controller endpoints. The UI previews injected timing and stopped states. Both Check again requests reached the restarted backend and returned blocked then attached, with one observed wake. Reloading without overrides showed verified history. Ownership, file hash, queue entries and drafts survived. One explicit send persisted one new user message and delivered one prompt with the preserved attachment to Luna. The stopped preview verifies the Resume control only. The separate native resume journey passed on desktop and phone. No live Sprite was used.",
     "evidence": [
       "docs/plans/remote-session-reconnection/evidence/results/e2e-desktop.txt",

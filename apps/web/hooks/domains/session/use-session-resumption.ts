@@ -19,7 +19,6 @@ import {
   isTaskArchivedConflict,
   markSessionStarting,
   resumeViaLaunch,
-  refreshStatusAfterGuardRefusal,
   resumeWithSilentFallback,
   TASK_ARCHIVED_KIND,
 } from "./use-session-resumption-operations";
@@ -37,6 +36,7 @@ import {
   isCurrentRequest,
   type SessionRequestIdentity,
 } from "./use-session-resumption-request-guard";
+import { refreshStatusAfterGuardRefusal } from "./session-guard-refusal-status";
 import {
   recoveryInspectionBusyDetails,
   recoveryInspectionBusyMessage,

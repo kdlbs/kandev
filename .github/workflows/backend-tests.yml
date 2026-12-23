@@ -1215,7 +1215,9 @@ jobs:
           for package in "${POSTGRES_PACKAGES[@]}"; do
             [[ "${package}" == ./internal/task/repository/sqlite ]] || ordinary_packages+=("${package}")
           done
-          go test -v -race -timeout 90m "${ordinary_packages[@]}"
+          # Isolated databases share one PostgreSQL lock table. Bound concurrent
+          # schema creation and teardown independently of the runner's CPU count.
+          go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"
 
       - name: Upload PostgreSQL repository evidence
         if: always() && matrix.cohort != 'packages'
