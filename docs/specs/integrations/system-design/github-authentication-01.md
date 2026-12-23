@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001
@@ -12,6 +12,35 @@ owners:
 ## Purpose and boundaries
 
 This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001` during migration.
+
+## Managed scratch sessions (REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001, criteria 24-26)
+
+Follow the [scratch CLI decision](../../../decisions/2026-12-23-scratch-github-cli.md).
+In `configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge`,
+distinguish confirmed empty task inventory from lookup failure or a filtered
+list of non-GitHub attachments. Resolve policy on launch and resume, honoring
+explicit profile credentials and executor mode first. Preserve existing
+attached routing. Replace stale environment and snapshot on successful resume.
+
+Use a discriminated GitHub CLI-only scope in `internal/gitcredentials` with
+server-derived workspace, task, current session, executor, exact host and
+connection generation. Bind purpose into issuance, redemption and reissue;
+absence means existing repository semantics. Never accept this scope for
+Git helpers, plugins or clone. Reuse broker expiry, secure transport and
+revocation. Check active execution, authorized workspace credential use,
+policy, empty persisted inventory and generation around resolution. Invalidate
+on attachment, teardown or change. Resolve only the selected named login or
+PAT via `internal/github`; never synthesize a repository or use ambient auth.
+
+Activate the existing `gh` shim for this purpose without installing a Git
+helper. Preserve isolated CLI config and inject the resolved token only into
+the real CLI child, not Copilot. Honor same-host repository selectors without
+using them to grant authority. Reject conflicting hosts. For App, legacy,
+missing or unavailable credentials use a denying shim with safe attachment
+or reconnection guidance; keep non-GitHub work usable. If the executor cannot
+enforce routing, fail preparation rather than run unmanaged. Do not persist
+secrets or change host configuration. This governs managed PATH invocation,
+not explicit absolute binaries.
 
 ## Requirement mapping
 

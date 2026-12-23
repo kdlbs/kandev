@@ -1,4 +1,5 @@
 import type { SessionPrepareState } from "./types";
+import { comparePreparationStartedAt } from "@/lib/prepare/preparation-attempt";
 import { normalizeNativeMcpDiagnostic } from "@/lib/prepare/native-mcp-diagnostic";
 
 /**
@@ -47,6 +48,38 @@ export function prepareResultToSessionState(
   metadata: Record<string, unknown> | null | undefined,
 ): SessionPrepareState | null {
   const pr = metadata?.prepare_result as RawPrepareResult | undefined;
+  const attempt = metadata?.prepare_attempt as
+    | (RawPrepareResult & {
+        stage?: string;
+        step_index?: number;
+        sequence?: number;
+        finished?: boolean;
+      })
+    | undefined;
+  if (
+    attempt?.preparation_id &&
+    attempt.preparation_started_at &&
+    !attempt.finished &&
+    attempt.preparation_id !== pr?.preparation_id &&
+    (!pr?.preparation_started_at ||
+      comparePreparationStartedAt(attempt.preparation_started_at, pr.preparation_started_at) === 1)
+  ) {
+    const steps: SessionPrepareState["steps"] = [];
+    if (attempt.stage) {
+      const index = attempt.step_index ?? 0;
+      if (Number.isSafeInteger(index) && index >= 0 && index < 4096) {
+        while (steps.length < index) steps.push({ name: "", status: "pending" });
+      }
+      steps.push({ name: "", kind: attempt.stage, status: "running", sequence: attempt.sequence });
+    }
+    return {
+      sessionId,
+      status: "preparing",
+      preparationId: attempt.preparation_id,
+      preparationStartedAt: attempt.preparation_started_at,
+      steps,
+    };
+  }
   if (!pr) return null;
 
   return {

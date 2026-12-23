@@ -2,6 +2,25 @@ import { describe, it, expect } from "vitest";
 import { prepareResultToSessionState } from "./prepare-result";
 
 describe("prepareResultToSessionState", () => {
+  it("restores an ongoing checkout instead of an older completed attempt", () => {
+    const result = prepareResultToSessionState("s1", {
+      prepare_attempt: {
+        preparation_id: "new",
+        preparation_started_at: "2026-12-23T12:00:00Z",
+        stage: "repository_clone",
+      },
+      prepare_result: {
+        preparation_id: "old",
+        preparation_started_at: "2026-12-23T11:00:00Z",
+        status: "completed",
+      },
+    });
+    expect(result).toMatchObject({
+      status: "preparing",
+      preparationId: "new",
+      steps: [{ kind: "repository_clone", status: "running" }],
+    });
+  });
   it("returns null when metadata is missing or has no prepare_result", () => {
     expect(prepareResultToSessionState("s1", null)).toBeNull();
     expect(prepareResultToSessionState("s1", undefined)).toBeNull();

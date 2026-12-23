@@ -77,6 +77,8 @@ function updateSteps(
   const isMcp = payload.step_kind?.startsWith(MCP_STEP_PREFIX) === true;
   const mcpDiagnostic = isMcp ? normalizeNativeMcpDiagnostic(payload.mcp_diagnostic) : undefined;
   steps[payload.step_index] = {
+    sequence: payload.sequence,
+    transfer: payload.transfer,
     name: isMcp ? "" : payload.step_name,
     kind: payload.step_kind,
     remotePlatform: payload.remote_platform,
@@ -130,7 +132,18 @@ function buildNextPrepareProgress(
     return null;
   }
 
-  const existingSteps = resolveExistingSteps(current, attempt.isNewer);
+  const existingSteps =
+    attempt.isNewer && payload.step_index === 0 && payload.step_kind?.startsWith("repository_")
+      ? []
+      : resolveExistingSteps(current, attempt.isNewer);
+  const previous = existingSteps[payload.step_index];
+  if (
+    !attempt.isNewer &&
+    payload.sequence &&
+    previous?.sequence &&
+    previous.sequence >= payload.sequence
+  )
+    return null;
   return {
     ...current,
     sessionId: payload.session_id,

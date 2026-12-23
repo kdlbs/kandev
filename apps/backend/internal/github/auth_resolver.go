@@ -179,6 +179,10 @@ func (r *CredentialResolver) resolveAtEpoch(
 	if connection == nil {
 		return nil, ErrGitHubNotConfigured
 	}
+	if req.ScratchGeneration != 0 && (req.ScratchGeneration != connection.CredentialGeneration ||
+		(connection.Source != ConnectionSourcePAT && connection.Source != ConnectionSourceGHCLI)) {
+		return nil, ErrCredentialLeaseRevoked
+	}
 
 	if req.Purpose == CredentialPurposePersonalRead || req.Purpose == CredentialPurposePersonalWrite {
 		if personal, resolveErr := r.resolvePersonal(ctx, req, connection); personal != nil || resolveErr != nil {

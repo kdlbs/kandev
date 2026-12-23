@@ -325,7 +325,9 @@ Use the example below with a test repository that has no `kandev-first-task.txt`
 4. If the workflow picker appears, choose **Development**. When the picker is hidden, Kandev selects the only available workflow automatically. Choose an agent profile. For an existing repository, choose the Worktree executor profile. For a newly initialized repository, keep the Local profile that Kandev selects automatically. Kandev remembers compatible recent choices, so re-check them after changing repository, agent, or trust boundary.
 5. Select **Start task**. Its menu also offers **Start task in plan mode** and **Create without starting agent**. On an empty description, the primary action is **Start Plan Mode**.
 
-Starting creates the task and its initial session. Workflow step configuration determines whether entry actions or later transitions start another session, inject a prompt, or stop at a human gate. With a structured ACP profile, create-only prepares the session/workspace without starting an agent turn. A passthrough/TUI profile is the exception: the backend upgrades prepare-only to a full launch because the native PTY must exist.
+Starting creates the task and its initial session. The preparation row in chat shows repository cloning or fetching and worktree creation when needed. During a clone, Git may also report a percentage and downloaded size. The percentage describes receiving Git objects, not the entire startup.
+
+Workflow step configuration determines whether entry actions or later transitions start another session, inject a prompt, or stop at a human gate. With a structured ACP profile, create-only prepares the session/workspace without starting an agent turn. A passthrough/TUI profile is the exception: the backend upgrades prepare-only to a full launch because the native PTY must exist.
 
 ### Start from an empty remote
 

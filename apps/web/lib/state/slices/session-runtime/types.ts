@@ -538,6 +538,8 @@ export type UserShellsState = {
 };
 
 export type PrepareStepInfo = {
+  transfer?: { percent: number; bytes?: number };
+  sequence?: number;
   name: string;
   kind?: string;
   remotePlatform?: string;

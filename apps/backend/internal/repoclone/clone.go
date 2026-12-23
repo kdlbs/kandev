@@ -1024,12 +1024,42 @@ func (c *Cloner) clone(ctx context.Context, cloneURL, targetPath string, auth *c
 		args = append(args, "--filter=blob:none")
 	}
 	args = append(args, gitNoTags, "--", cloneURL, targetPath)
-	if out, err := c.runConfiguredGitCombined(ctx, gitCloneTimeout, args,
-		func(cmd *exec.Cmd) (func(), error) { return configureGitCommand(cmd, auth) },
-	); err != nil {
+	if out, err := c.runClone(ctx, args, auth, false); err != nil {
 		return fmt.Errorf("git clone failed: %s: %w", redactCloneOutput(string(out), authToken(auth)), err)
 	}
 	return nil
+}
+
+func (c *Cloner) runClone(ctx context.Context, args []string, auth *cloneAuth, requireFilter bool) ([]byte, error) {
+	report, _ := ctx.Value(progressKey{}).(func(Progress))
+	writer := &transferWriter{report: report}
+	if report != nil {
+		report(Progress{Kind: "repository_clone"})
+		args = append([]string{"clone", "--progress"}, args[1:]...)
+	}
+	out, err := c.runConfiguredGitCombined(ctx, gitCloneTimeout, args, func(cmd *exec.Cmd) (func(), error) {
+		cleanup, err := configureGitCommand(cmd, auth)
+		if report != nil {
+			cmd.Env = append(cmd.Env, "LC_ALL=C")
+			cmd.Stderr = writer
+		}
+		return cleanup, err
+	})
+	if report != nil {
+		writer.record()
+		writer.flush()
+		if err != nil && writer.authFailed {
+			out = []byte("Git authentication failed")
+		}
+	}
+	// Git can exit successfully after ignoring a required filter.
+	if err == nil && requireFilter && (writer.filterUnsupported || strings.Contains(strings.ToLower(string(out)), filterUnsupportedWarning)) {
+		err = errFilterUnsupported
+	}
+	if report != nil {
+		report(Progress{Kind: "repository_clone", Done: true, Failed: err != nil, AuthFailed: err != nil && writer.authFailed})
+	}
+	return out, err
 }
 
 func (c *Cloner) runConfiguredGitCombined(
@@ -1045,20 +1075,29 @@ func (c *Cloner) runConfiguredGitCombined(
 	}
 	defer cleanup()
 
-	output, runErr, execCtxErr := subproc.RunGitCombinedAfterAcquire(
-		ctx,
-		subproc.GitLifecycle,
-		execTimeout,
-		func(execCtx context.Context) *exec.Cmd {
-			cmd := subproc.NewGitCommand(execCtx, args...)
-			cmd.Dir = template.Dir
-			cmd.Env = append([]string(nil), template.Env...)
-			cmd.ExtraFiles = append([]*os.File(nil), template.ExtraFiles...)
-			return cmd
-		},
-	)
+	build := func(execCtx context.Context) *exec.Cmd {
+		cmd := subproc.NewGitCommand(execCtx, args...)
+		cmd.Dir = template.Dir
+		cmd.Env = append([]string(nil), template.Env...)
+		cmd.ExtraFiles = append([]*os.File(nil), template.ExtraFiles...)
+		cmd.Stderr = template.Stderr
+		return cmd
+	}
+	if template.Stderr != nil {
+		runErr, ctxErr := subproc.RunGitAfterAcquire(ctx, subproc.GitLifecycle, execTimeout, build)
+		return nil, errors.Join(runErr, ctxErr)
+	}
+	report, _ := ctx.Value(progressKey{}).(func(Progress))
+	fetch := report != nil && len(args) > 2 && args[0] == "-C" && args[2] == "fetch"
+	if fetch {
+		report(Progress{Kind: "repository_fetch"})
+	}
+	output, runErr, execCtxErr := subproc.RunGitCombinedAfterAcquire(ctx, subproc.GitLifecycle, execTimeout, build)
 	if runErr == nil {
 		runErr = execCtxErr
+	}
+	if fetch {
+		report(Progress{Kind: "repository_fetch", Done: true, Failed: runErr != nil})
 	}
 	return output, runErr
 }

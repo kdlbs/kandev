@@ -11,6 +11,26 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 )
 
+// @covers AC-TASKS-SESSION-PREPARATION-PROGRESS-001.2
+func TestSessionPreparationProgress(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-1", "sess-1", "step1")
+	svc := &Service{logger: testLogger(), repo: repo}
+	payload := &lifecycle.PrepareProgressEventPayload{SessionID: "sess-1", PreparationID: "attempt", PreparationStartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: "running", StepKind: "repository_clone", Output: "private-output"}
+	require.NoError(t, svc.handlePrepareProgress(t.Context(), &bus.Event{Data: payload}))
+	session, err := repo.GetTaskSession(t.Context(), "sess-1")
+	require.NoError(t, err)
+	require.Contains(t, session.Metadata["prepare_attempt"], "stage")
+	require.NotContains(t, session.Metadata["prepare_attempt"], "output")
+	require.True(t, activePreparationMarker(session))
+	completed := &lifecycle.PrepareCompletedEventPayload{SessionID: payload.SessionID, PreparationID: payload.PreparationID, PreparationStartedAt: payload.PreparationStartedAt, Success: true}
+	require.NoError(t, svc.handlePrepareCompleted(t.Context(), &bus.Event{Data: completed}))
+	require.NoError(t, svc.handlePrepareProgress(t.Context(), &bus.Event{Data: payload}))
+	session, err = repo.GetTaskSession(t.Context(), "sess-1")
+	require.NoError(t, err)
+	require.False(t, activePreparationMarker(session))
+}
+
 func TestHandlePrepareCompleted_PersistsViaJsonSet(t *testing.T) {
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-1", "sess-1", "step1")

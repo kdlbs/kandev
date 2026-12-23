@@ -2257,6 +2257,15 @@ func (e *Executor) LaunchPreparedSession(ctx context.Context, task *v1.Task, ses
 	return e.launchPreparedSession(ctx, task, sessionID, opts)
 }
 
+func (e *Executor) beginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
+	if manager, ok := e.agentManager.(interface {
+		BeginRepositoryPreparation(context.Context, string, string) (context.Context, func(error))
+	}); ok {
+		return manager.BeginRepositoryPreparation(ctx, taskID, sessionID)
+	}
+	return ctx, func(error) {}
+}
+
 //nolint:cyclop,funlen,gocognit,maintidx // Session launch keeps its validation sequence in one function.
 func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, sessionID string, opts LaunchOptions) (*TaskExecution, error) {
 	agentProfileID := opts.AgentProfileID
@@ -2282,7 +2291,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 	defer sessionLock.Unlock()
 
 	sessionOwned := false
-	execution, err := func() (*TaskExecution, error) {
+	execution, err := func() (_ *TaskExecution, launchErr error) {
 		// Re-fetch the session under the lock so the fast-path check below sees
 		// any AgentExecutionID the previous holder just persisted. Without the
 		// re-fetch we'd hold a stale snapshot and run a second full launch.
@@ -2396,6 +2405,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// Inject session handover context if there are previous sessions for this task.
 		prompt = e.injectHandoverIfNeeded(ctx, task.ID, sessionID, prompt)
 
+		var finishPreparation func(error)
+		ctx, finishPreparation = e.beginRepositoryPreparation(ctx, task.ID, sessionID)
+		defer func() { finishPreparation(launchErr) }()
 		allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, sessionID)
 		if err != nil {
 			return nil, err

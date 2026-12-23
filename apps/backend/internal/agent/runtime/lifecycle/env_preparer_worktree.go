@@ -270,6 +270,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	syncStepIndex := -1
 	if req.PullBeforeWorktree {
 		s := beginStep("Sync base branch")
+		s.Kind = "repository_fetch"
 		if req.BaseBranch != "" {
 			s.Command = fmt.Sprintf("git fetch origin %s && git pull origin %s", req.BaseBranch, req.BaseBranch)
 		} else {
@@ -282,6 +283,7 @@ func (p *WorktreePreparer) createWorktreeWithSync(
 	}
 
 	step := beginStep("Create worktree")
+	step.Kind = "worktree_create"
 	step.Command = "git worktree add"
 	reportProgress(onProgress, step, stepIdx, totalSteps)
 

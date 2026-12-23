@@ -1,6 +1,7 @@
 import type { TaskSession } from "@/lib/types/http";
 import { migrateEnvKeyedData } from "@/lib/state/slices/session-runtime/session-runtime-slice";
 import { prepareResultToSessionState } from "@/lib/state/slices/session-runtime/prepare-result";
+import { comparePreparationStartedAt } from "@/lib/prepare/preparation-attempt";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 
 const debugEnv = createDebugLogger("session:env-mapping");
@@ -48,7 +49,23 @@ export function syncEnvironmentMapping(
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function syncPrepareProgress(draft: any, session: TaskSession) {
-  if (draft.prepareProgress.bySessionId[session.id]) return;
+  const current = draft.prepareProgress.bySessionId[session.id];
   const prepareState = prepareResultToSessionState(session.id, session.metadata);
-  if (prepareState) draft.prepareProgress.bySessionId[session.id] = prepareState;
+  if (!prepareState) return;
+  if (current) {
+    const newer =
+      prepareState.preparationStartedAt &&
+      (!current.preparationStartedAt ||
+        comparePreparationStartedAt(
+          prepareState.preparationStartedAt,
+          current.preparationStartedAt,
+        ) === 1);
+    const settled =
+      current.status === "preparing" &&
+      prepareState.status !== "preparing" &&
+      prepareState.preparationId &&
+      prepareState.preparationId === current.preparationId;
+    if (!newer && !settled) return;
+  }
+  draft.prepareProgress.bySessionId[session.id] = prepareState;
 }

@@ -9,12 +9,53 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
 )
+
+// @covers AC-TASKS-SESSION-PREPARATION-PROGRESS-001.3
+func TestSessionPreparationProgressUnsupportedFilter(t *testing.T) {
+	origin, _, _, _ := checkoutOptionsGitServerWithFilter(t, false)
+	t.Setenv("GIT_SSL_NO_VERIFY", "true")
+	cloner := NewCloner(Config{BasePath: t.TempDir()}, ProtocolHTTPS, "", logger.Default())
+	cloner.SetGitCredentialProvider(&recordingCredentialProvider{password: "fixture-token"})
+	request := GitCredentialRequest{
+		WorkspaceID: "workspace", Provider: "github", ProviderHost: origin,
+		CloneURL: origin + "/repo.git", Owner: "acme", Name: "repo",
+		CheckoutOptions: &models.RepositoryCheckoutOptions{Version: 1, DownloadMode: models.DownloadOnDemand},
+	}
+	cache, err := cloner.checkoutCachePath(request, request.CheckoutOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var terminal []Progress
+	ctx := WithProgress(t.Context(), func(event Progress) {
+		if event.Done {
+			terminal = append(terminal, event)
+		}
+	})
+	for _, trial := range []context.Context{t.Context(), ctx} {
+		_, err := cloner.EnsureWorkspaceClonedWithCredentialRequest(trial, request, "", "")
+		if err == nil || !strings.Contains(err.Error(), "does not support on-demand downloads") {
+			t.Fatalf("expected unsupported-filter rejection, got %v", err)
+		}
+		if _, err := os.Stat(cache); !os.IsNotExist(err) {
+			t.Fatalf("unexpected checkout cache after rejection: %v", err)
+		}
+	}
+	if len(terminal) != 1 || !terminal[0].Failed || terminal[0].AuthFailed {
+		t.Fatalf("expected one failed transfer, got %+v", terminal)
+	}
+	request.CheckoutOptions = nil
+	if _, err := cloner.EnsureWorkspaceClonedWithCredentialRequest(ctx, request, "", ""); err != nil {
+		t.Fatalf("standard checkout failed: %v", err)
+	}
+}
 
 // @covers AC-TASKS-REMOTE-OPTIONS-003.1
 // @covers AC-TASKS-REMOTE-OPTIONS-003.3
@@ -27,7 +68,12 @@ func TestAuthenticatedCloneCheckoutOptionsLazyRead(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"checkout_options":{"version":1,"download_mode":"on_demand","sparse_directories":["app"]}}`), &request); err != nil {
 		t.Fatal(err)
 	}
-	path, _, err := cloner.EnsureWorkspaceClonedWithCredentialRequestAndState(context.Background(), request, "", "")
+	ctx := WithProgress(t.Context(), func(p Progress) {
+		if p.Failed {
+			t.Errorf("filter-capable server reported a failed transfer: %+v", p)
+		}
+	})
+	path, _, err := cloner.EnsureWorkspaceClonedWithCredentialRequestAndState(ctx, request, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +102,11 @@ func TestAuthenticatedCloneCheckoutOptionsLazyRead(t *testing.T) {
 }
 
 func checkoutOptionsGitServer(t *testing.T) (string, string, string, *atomic.Bool) {
+	t.Helper()
+	return checkoutOptionsGitServerWithFilter(t, true)
+}
+
+func checkoutOptionsGitServerWithFilter(t *testing.T, allowFilter bool) (string, string, string, *atomic.Bool) {
 	isolateCheckoutOptionsTestGitEnv(t)
 	t.Helper()
 	root := t.TempDir()
@@ -79,9 +130,9 @@ func checkoutOptionsGitServer(t *testing.T) (string, string, string, *atomic.Boo
 	checkoutOptionsGit(t, source, "-c", "commit.gpgsign=false", "commit", "-m", "remove historical files")
 	bare := filepath.Join(root, "repo.git")
 	checkoutOptionsGit(t, root, "clone", "--bare", source, bare)
-	checkoutOptionsGit(t, bare, "config", "uploadpack.allowFilter", "true")
-	checkoutOptionsGit(t, bare, "config", "http.receivepack", "true")
-	checkoutOptionsGit(t, bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+	checkoutOptionsGit(t, root, "--git-dir", bare, "config", "uploadpack.allowFilter", strconv.FormatBool(allowFilter))
+	checkoutOptionsGit(t, root, "--git-dir", bare, "config", "http.receivepack", "true")
+	checkoutOptionsGit(t, root, "--git-dir", bare, "config", "uploadpack.allowAnySHA1InWant", "true")
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)

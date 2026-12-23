@@ -26,18 +26,23 @@ func (s *Service) subscribePrepareEvents() {
 }
 
 type preparationAttemptMarker struct {
+	Stage                string `json:"stage,omitempty"`
+	StepIndex            int    `json:"step_index,omitempty"`
+	Sequence             uint64 `json:"sequence,omitempty"`
+	Finished             bool   `json:"finished,omitempty"`
 	PreparationID        string `json:"preparation_id"`
 	PreparationStartedAt string `json:"preparation_started_at"`
 }
 
 const prepareMetadataHandlerTimeout = 3 * time.Second
 
-// handlePrepareProgress stores only the attempt identity. Progress details
-// already flow to clients and may include command output that should not be
-// copied into session metadata.
+// Keep only allowlisted stages. Transfer samples and command output stay live.
 func (s *Service) handlePrepareProgress(_ context.Context, event *bus.Event) error {
 	payload, ok := event.Data.(*lifecycle.PrepareProgressEventPayload)
 	if !ok || payload.SessionID == "" || payload.PreparationID == "" || payload.PreparationStartedAt == "" || s.repo == nil {
+		return nil
+	}
+	if payload.Transfer != nil {
 		return nil
 	}
 	startedAt, err := time.Parse(time.RFC3339Nano, payload.PreparationStartedAt)
@@ -62,6 +67,20 @@ func (s *Service) handlePrepareProgress(_ context.Context, event *bus.Event) err
 		PreparationID:        payload.PreparationID,
 		PreparationStartedAt: startedAt.UTC().Format(time.RFC3339Nano),
 	}
+	if current.PreparationID == payload.PreparationID && (current.Finished || (payload.Sequence != 0 && current.Sequence >= payload.Sequence)) {
+		return nil
+	}
+	if payload.Status == "running" {
+		switch payload.StepKind {
+		case "repository_clone", "repository_fetch", "worktree_create":
+			marker.Stage = payload.StepKind
+			marker.StepIndex = payload.StepIndex
+		}
+	}
+	if current.PreparationID == marker.PreparationID && current.Stage == marker.Stage && current.StepIndex == marker.StepIndex {
+		return nil
+	}
+	marker.Sequence = payload.Sequence
 	if current != marker {
 		if err := s.repo.SetSessionMetadataKey(ctx, payload.SessionID, "prepare_attempt", marker); err != nil {
 			s.logger.Warn("failed to persist preparation attempt marker",
@@ -102,6 +121,7 @@ func (s *Service) handlePrepareCompleted(_ context.Context, event *bus.Event) er
 		PreparationStartedAt: parsePreparationStartedAt(payload.PreparationStartedAt),
 	})
 	marker := preparationAttemptMarker{
+		Finished:             true,
 		PreparationID:        payload.PreparationID,
 		PreparationStartedAt: payload.PreparationStartedAt,
 	}

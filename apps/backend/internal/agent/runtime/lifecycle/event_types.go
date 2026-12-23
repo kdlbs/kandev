@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -201,6 +202,8 @@ type ACPSessionCreatedPayload struct {
 
 // PrepareProgressEventPayload is the payload for environment preparation progress events.
 type PrepareProgressEventPayload struct {
+	Transfer             *repoclone.Transfer            `json:"transfer,omitempty"`
+	Sequence             uint64                         `json:"sequence,omitempty"`
 	TaskID               string                         `json:"task_id"`
 	SessionID            string                         `json:"session_id"`
 	ExecutionID          string                         `json:"execution_id"`

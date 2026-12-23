@@ -303,11 +303,14 @@ func newGitHubCredentialBrokerClientForRequest(
 	request githubBrokerResolveRequest,
 ) (*githubCredentialBrokerClient, error) {
 	endpoint := strings.TrimSpace(getenv(githubauth.CredentialBrokerURLEnv))
-	for name, value := range map[string]string{
+	required := map[string]string{
 		"broker URL": endpoint, "lease": request.Lease, "task": request.TaskID,
-		"session": request.SessionID, "repository": request.RepositoryID,
-		"owner": request.Owner, "repo": request.Repo, "host": request.Host,
-	} {
+		"session": request.SessionID, "host": request.Host,
+	}
+	if !request.ScratchCLI {
+		required["repository"], required["owner"], required["repo"] = request.RepositoryID, request.Owner, request.Repo
+	}
+	for name, value := range required {
 		if strings.TrimSpace(value) == "" {
 			return nil, fmt.Errorf("GitHub credential %s is not configured", name)
 		}
@@ -346,6 +349,9 @@ func readGitCredentialInput(input io.Reader) (map[string]string, error) {
 // through to the broker. Git uses owner/repo fields on this compatibility
 // endpoint, so Repo retains any provider namespace after the first segment.
 func gitCredentialRequestForInput(input map[string]string, scope githubBrokerResolveRequest) (githubBrokerResolveRequest, error) {
+	if scope.ScratchCLI {
+		return githubBrokerResolveRequest{}, fmt.Errorf("CLI credentials cannot be used for Git")
+	}
 	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
 	scopeProtocol := strings.ToLower(strings.TrimSpace(scope.Protocol))
 	if scopeProtocol == "" {

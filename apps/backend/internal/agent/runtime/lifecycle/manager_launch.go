@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -1407,8 +1408,10 @@ func (m *Manager) newProgressCallback(taskID, sessionID string) PrepareProgressC
 }
 
 func (m *Manager) newProgressCallbackForPreparation(taskID, sessionID, preparationID string, preparationStartedAt time.Time) PrepareProgressCallback {
+	var sequence atomic.Uint64
 	return func(step PrepareStep, stepIndex int, totalSteps int) {
 		m.eventPublisher.PublishPrepareProgress(sessionID, &PrepareProgressEventPayload{
+			Transfer: step.Transfer, Sequence: sequence.Add(1),
 			TaskID:               taskID,
 			SessionID:            sessionID,
 			PreparationID:        preparationID,
@@ -1586,9 +1589,14 @@ func (r *prepareProgressRecorder) UpdateStep(index int, step PrepareStep) {
 }
 
 func (r *prepareProgressRecorder) Merge(steps []PrepareStep) {
+	r.mergeAt(0, steps)
+}
+
+func (r *prepareProgressRecorder) mergeAt(offset int, steps []PrepareStep) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i, step := range steps {
+	for index, step := range steps {
+		i := offset + index
 		if i >= len(r.steps) {
 			r.steps = append(r.steps, step)
 			continue
@@ -2862,7 +2870,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			return nil, err
 		}
 	}
-	progressRecorder := m.newPreparationAttemptRecorder(req.TaskID, req.SessionID)
+	progressRecorder := m.launchPreparationRecorder(ctx, req)
 	if req.ACPSessionID != "" && !shouldPrepareEnvironment(req) {
 		progressRecorder.SeedSteps(persistedEnvironmentPrepareSteps(req.Metadata))
 	}
@@ -2901,8 +2909,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// worktree resume must re-enter preparation so a missing branch can be
 	// reported and an explicit replacement action can materialize it.
 	var prepResult *EnvPrepareResult
+	offset := progressRecorder.Len()
 	if shouldPrepareEnvironment(req) {
-		prepResult = m.runEnvironmentPreparerWithProgress(ctx, &reqWithWorktree, workspacePath, progressRecorder.Callback(0))
+		prepResult = m.runEnvironmentPreparerWithProgress(ctx, &reqWithWorktree, workspacePath, progressRecorder.Callback(offset))
 	} else {
 		m.logger.Debug("skipping environment preparation for resumed session",
 			zap.String("task_id", req.TaskID),
@@ -2911,7 +2920,8 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if prepResult != nil {
 		prepResult.PreparationID = progressRecorder.preparationID
 		prepResult.PreparationStartedAt = progressRecorder.preparationStartedAt
-		progressRecorder.Merge(prepResult.Steps)
+		progressRecorder.mergeAt(offset, prepResult.Steps)
+		prepResult.Steps = progressRecorder.Steps()
 		if err := m.launchApplyPrepareResult(&reqWithWorktree, prepResult, &workspacePath, &mainRepoGitDir, &worktreeID, &worktreeBranch); err != nil {
 			return nil, err
 		}

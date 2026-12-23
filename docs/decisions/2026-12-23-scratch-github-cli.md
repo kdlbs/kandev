@@ -1,0 +1,33 @@
+# ADR-2026-12-23-scratch-github-cli: Explicit workspace CLI access for scratch tasks
+
+**Status:** accepted
+**Date:** 2026-12-23
+**Area:** backend
+
+## Context
+
+The [task policy](2026-07-27-task-git-credential-policy.md) selects a
+workspace identity but [Git leases](2026-07-31-provider-neutral-git-credential-broker.md)
+require an attached repository. Skipping routing on empty inventory selects
+the executor's unrelated account.
+
+## Decision
+
+Use a distinct GitHub CLI purpose for authorized managed scratch sessions.
+Allow named CLI and PAT accounts on their configured host with their actual
+provider permissions. This includes writes outside attached repositories:
+only trusted executors and actors authorized for that workspace credential
+may receive it. Never relax Git lease validation or grant App installations
+workspace-wide access. Recheck authority and empty inventory at redemption.
+
+## Consequences
+
+The ordinary CLI runs as the selected account, not a sandboxed subset.
+Revocation stops subsequent redemption, not a bearer already delivered.
+Publish this distinction for workspace maintainers before rollout.
+
+## Alternatives considered
+
+An identity-only API cannot support ordinary CLI actions. An empty or wildcard
+repository in the generic Git helper would weaken unrelated providers. Global
+account switching races concurrent workspaces.

@@ -28,6 +28,35 @@ function makePrepareStore() {
 }
 
 describe("executor.prepare progress mapping", () => {
+  it("retains the newest transfer sample when delivery is reordered", () => {
+    const fixture = makePrepareStore();
+    const handlers = registerExecutorPrepareHandlers(fixture.store);
+    for (const sequence of [2, 1]) {
+      handlers[ACTION_PROGRESS]?.({
+        id: "clone",
+        type: "notification",
+        action: ACTION_PROGRESS,
+        payload: {
+          task_id: TASK_ID,
+          session_id: SESSION_ID,
+          execution_id: EXECUTION_ID,
+          preparation_id: "clone",
+          preparation_started_at: PREPARATION_TIMESTAMP,
+          step_name: "Clone",
+          step_kind: "repository_clone",
+          step_index: 0,
+          total_steps: 1,
+          status: "running",
+          timestamp: PREPARATION_TIMESTAMP,
+          sequence,
+          transfer: { percent: sequence * 20, bytes: sequence * 1024 },
+        },
+      } as never);
+    }
+    expect(fixture.getState().prepareProgress.bySessionId[SESSION_ID]?.steps[0]).toMatchObject({
+      transfer: { percent: 40, bytes: 2048 },
+    });
+  });
   it("maps live progress and completion fields into PrepareStepInfo", () => {
     const fixture = makePrepareStore();
     const handlers = registerExecutorPrepareHandlers(fixture.store);

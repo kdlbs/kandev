@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -104,12 +102,12 @@ func (c *Cloner) cloneCheckoutCache(ctx context.Context, path string, identity c
 		args = append(args, "--filter=blob:none")
 	}
 	args = append(args, "--", identity.Origin, path)
-	out, err := c.runConfiguredGitCombined(ctx, gitCloneTimeout, args, func(cmd *exec.Cmd) (func(), error) { return configureGitCommand(cmd, auth) })
+	out, err := c.runClone(ctx, args, auth, identity.Mode == models.DownloadOnDemand)
+	if errors.Is(err, errFilterUnsupported) {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("repository cache clone failed: %s: %w", redactCloneOutput(string(out), authToken(auth)), err)
-	}
-	if identity.Mode == models.DownloadOnDemand && strings.Contains(strings.ToLower(string(out)), "filtering not recognized") {
-		return errors.New("repository server does not support on-demand downloads")
 	}
 	return nil
 }

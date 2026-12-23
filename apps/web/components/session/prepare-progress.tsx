@@ -16,6 +16,7 @@ import { AgentMcpPrepareActions } from "@/components/task/agent-mcp-prepare-acti
 import { StepIcon } from "./prepare-step-icon";
 import { isAgentMcpAuthWarning } from "@/lib/prepare/agent-mcp-warning";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
+import { formatBytes } from "@/lib/utils/format-bytes";
 import { SessionInfo } from "./prepare-progress-session-info";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import type {
@@ -289,7 +290,9 @@ function usePrepareStatus(sessionId: string) {
         prepareState: { sessionId, status: "completed", steps: [] } as SessionPrepareState,
       };
     }
-    return { status: "preparing" as const, prepareState: null };
+    const pending: SessionPrepareState | null =
+      session?.state === "STARTING" ? { sessionId, status: "preparing", steps: [] } : null;
+    return { status: "preparing" as const, prepareState: pending };
   }
 
   const status = deriveStatus({
@@ -348,7 +351,18 @@ function getHeaderLabel(
   status: EffectiveStatus,
   prepareState: SessionPrepareState,
 ): string {
-  if (status === "preparing") return t("task:preparingEnvironmentEllipsis");
+  const stage = prepareState.steps.findLast(
+    (step) => step.status === "running" || step.status === "failed",
+  );
+  if (stage?.kind?.startsWith("repository_") && status === "failed") {
+    return stage.failureCode === "authentication"
+      ? t("task:repositoryAuthFailed")
+      : t("task:repositoryTransferFailed");
+  }
+  if (status === "preparing") {
+    if (stage && isCheckoutStep(stage)) return remoteHelperDownloadStepLabel(t, stage);
+    return t("task:preparingEnvironmentEllipsis");
+  }
   if (status === "failed") return t("task:environmentSetupFailed");
   if (status === "completed_with_error") {
     return t("task:environmentSetupFinishedWithErrors");
@@ -369,14 +383,26 @@ function hasStepDetails(step: PrepareStepInfo): boolean {
   return Boolean(step.command || step.output || step.error || step.warning || step.warningDetail);
 }
 
+function isCheckoutStep(step: PrepareStepInfo): boolean {
+  return (
+    step.kind === "repository_clone" ||
+    step.kind === "repository_fetch" ||
+    step.kind === "worktree_create"
+  );
+}
+
 function isVisibleStep(step: PrepareStepInfo): boolean {
   if (step.status === "skipped" && !hasStepDetails(step)) return false;
   if (step.kind === "remote_helper_download") return true;
+  if (isCheckoutStep(step)) return true;
   if (step.kind?.startsWith("agent_mcp_")) return true;
   return step.name.trim() !== "" || hasStepDetails(step);
 }
 
 function remoteHelperDownloadStepLabel(t: TFunction, step: PrepareStepInfo): string {
+  if (step.kind === "repository_clone") return t("task:repositoryCloneStage");
+  if (step.kind === "repository_fetch") return t("task:repositoryFetchStage");
+  if (step.kind === "worktree_create") return t("task:worktreeCreateStage");
   if (step.kind !== "remote_helper_download") return step.name;
   const options = { platform: step.remotePlatform ?? "" };
   if (step.status === "running") return t("task:remoteHelperDownloadRunning", options);
@@ -509,7 +535,11 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
   const { status, prepareState } = usePrepareStatus(sessionId);
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
   const setupScriptSteps = useSetupScriptSteps(sessionId);
-  const autoExpand = status === "preparing" || status === "completed_with_warnings";
+  const checkoutOnly = prepareState?.steps.some(
+    (step) => isCheckoutStep(step) && step.status === "running",
+  );
+  const autoExpand =
+    (status === "preparing" && !checkoutOnly) || status === "completed_with_warnings";
   const [expanded, setExpanded] = useExpandedFlag(sessionId, autoExpand);
   const prevSnapshotRef = useRef<PrepareSnapshot | null>(null);
 
@@ -588,6 +618,10 @@ function PrepareProgressView({
 }: PrepareProgressViewProps) {
   const { t } = useTranslation();
   const baseHeaderLabel = getHeaderLabel(t, status, prepareState);
+  const transfer =
+    status === "preparing"
+      ? visibleSteps.findLast((step) => step.status === "running")?.transfer
+      : undefined;
   const headerLabel = environmentLabel
     ? `${baseHeaderLabel} · ${environmentLabel}`
     : baseHeaderLabel;
@@ -622,7 +656,12 @@ function PrepareProgressView({
                 "min-w-0 break-words font-medium",
               )}
             >
-              {headerLabel}
+              <span role="status">{headerLabel}</span>
+              {transfer && (
+                <span className="block whitespace-nowrap tabular-nums md:ml-2 md:inline">
+                  {transfer.percent}% {transfer.bytes !== undefined && formatBytes(transfer.bytes)}
+                </span>
+              )}
             </span>
             {hasExpandableContent && (
               <button
@@ -631,7 +670,7 @@ function PrepareProgressView({
                 aria-label={
                   expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
                 }
-                className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-0"
+                className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-0 pointer-coarse:min-h-11"
                 onClick={(event) => {
                   event.stopPropagation();
                   setExpanded(!expanded);
