@@ -5540,6 +5540,11 @@ func (s *Service) ensureTaskNotArchived(ctx context.Context, taskID string) erro
 	return nil
 }
 
+func (s *Service) hasActiveResumeAttempt(sessionID string) bool {
+	attempt, active := s.resumeAttemptStore().current(sessionID)
+	return active && attempt != nil && attempt.context().Err() == nil
+}
+
 // GetTaskSessionStatus returns the status of a task session including whether it's resumable
 func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID string) (dto.TaskSessionStatusResponse, error) {
 	s.logger.Debug("checking task session status",
@@ -5603,7 +5608,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		s.applyRemoteRuntimeStatus(ctx, sessionID, &resp)
 	}
 
-	if shouldHealStuckStartingSession(session, running) {
+	activeResumeAttempt := s.hasActiveResumeAttempt(sessionID)
+	if !activeResumeAttempt && shouldHealStuckStartingSession(session, running) {
 		s.logger.Info("healing stale STARTING session state from ready runtime status",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -5630,8 +5636,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.NeedsResume = false
 		return resp, nil
 	}
-	if attempt, active := s.resumeAttemptStore().current(sessionID); active &&
-		attempt != nil && attempt.context().Err() == nil {
+	if activeResumeAttempt {
 		resp.IsIdleSuspended = false
 		resp.NeedsResume = false
 		resp.ResumeReason = resumeReasonLaunchInProgress

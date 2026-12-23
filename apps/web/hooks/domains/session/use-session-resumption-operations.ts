@@ -481,10 +481,12 @@ function finishGuardedResumeFailure(
 
 function finishConcurrentRunningResume(
   setters: ResumeStateSetter,
+  sessionId: string,
   startingProjection: ResumeStartingProjection | null,
 ): true {
   startingProjection?.rollback();
   setters.setResumptionState("running");
+  setters.setResumeSkipped?.(sessionId, false);
   setters.setError(null);
   setters.setRecoveryFailure?.(null);
   setters.setNotice?.(null);
@@ -516,7 +518,10 @@ function settleSilentResumeWithoutFallback(
   }
   const liveState = setters.getLiveSession?.(context.sessionId)?.state;
   if (priorSessionState && priorSessionState !== "RUNNING" && liveState === "RUNNING") {
-    return { settled: true, resumed: finishConcurrentRunningResume(setters, startingProjection) };
+    return {
+      settled: true,
+      resumed: finishConcurrentRunningResume(setters, context.sessionId, startingProjection),
+    };
   }
   return { settled: false, failure: resumeAttempt };
 }

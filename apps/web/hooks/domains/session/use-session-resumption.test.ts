@@ -513,6 +513,8 @@ describe("resumeWithSilentFallback", () => {
 
   it("does not restore read-only workspace when another owner resumed the session", async () => {
     const { setters, calls } = createSetters();
+    const setResumeSkipped = vi.fn();
+    setters.setResumeSkipped = setResumeSkipped;
     let liveState = "STARTING";
     mockRequest.mockImplementationOnce(async () => {
       liveState = "RUNNING";
@@ -547,6 +549,7 @@ describe("resumeWithSilentFallback", () => {
     );
     expect(beginRestore).not.toHaveBeenCalled();
     expect(calls.resumptionStates.at(-1)).toBe("running");
+    expect(setResumeSkipped).toHaveBeenCalledWith(SESSION_ID, false);
     expect(calls.errors.at(-1)).toBeNull();
     expect(calls.notices.at(-1)).toBeNull();
     expect(calls.recoveryFailures.at(-1)).toBeNull();
