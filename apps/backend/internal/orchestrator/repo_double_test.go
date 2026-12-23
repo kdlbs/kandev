@@ -491,6 +491,15 @@ func (r *repoDouble) UpdateTaskEnvironmentRepo(ctx context.Context, repo *models
 	return r.Repository.UpdateTaskEnvironmentRepo(ctx, repo)
 }
 
+func (r *repoDouble) CompareAndSwapTaskEnvironmentRepoBranch(
+	ctx context.Context, id, expectedBranch string, expectedUpdatedAt time.Time, branch string,
+) (bool, error) {
+	if o, ok := r.overrides.(titleBranchEnvironmentRepoCAS); ok {
+		return o.CompareAndSwapTaskEnvironmentRepoBranch(ctx, id, expectedBranch, expectedUpdatedAt, branch)
+	}
+	return r.Repository.CompareAndSwapTaskEnvironmentRepoBranch(ctx, id, expectedBranch, expectedUpdatedAt, branch)
+}
+
 func (r *repoDouble) UpdateTaskSession(ctx context.Context, session *models.TaskSession) error {
 	if o, ok := r.overrides.(interface {
 		UpdateTaskSession(context.Context, *models.TaskSession) error

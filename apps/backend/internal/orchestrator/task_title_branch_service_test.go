@@ -34,14 +34,6 @@ type failingTitleBranchSnapshotStore struct {
 	err        error
 }
 
-func (s *failingTitleBranchSnapshotStore) UpdateTaskSessionWorktreeBranchByWorktree(context.Context, string, string, string) error {
-	return s.err
-}
-
-func (s *failingTitleBranchSnapshotStore) UpdateTaskEnvironmentRepo(context.Context, *models.TaskEnvironmentRepo) error {
-	return s.err
-}
-
 func (s *failingTitleBranchSnapshotStore) CompareAndSwapTaskEnvironmentRepoBranch(context.Context, string, string, time.Time, string) (bool, error) {
 	return false, s.err
 }
