@@ -25,7 +25,7 @@ Host families and host-specific authentication policy are defined by the
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.1:** Every workspace chooses exactly one automation source: PAT, a named `gh` CLI account, a verified GitHub App installation, or the migration-only `legacy_shared` source.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.2:** GitHub App registration is configured from the workspace GitHub settings flow. There is no singleton GitHub App settings page and no automatically active deployment App.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.3:** A workspace may select a GitHub App registration already known to the Kandev deployment, import an existing GitHub App that the user owns, or create a new GitHub App through GitHub's App Manifest flow. Import and creation guide the user through ownership, callback, webhook, permission, visibility, and installation requirements.
-- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.4:** The deployment stores a catalog of GitHub App registrations because a user may intentionally reuse one App across workspaces. Each workspace still selects and installs an App independently. Selecting an existing registration never binds another workspace automatically.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.4:** The deployment stores a catalog of GitHub App registrations because a user may intentionally reuse one App across workspaces. Each workspace still explicitly selects and connects an App installation independently. Selecting an existing registration never binds another workspace automatically.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.5:** Users who require independent root credentials, bot identity, revocation, or ownership create a separate registration for each trust boundary. Work and personal workspaces can therefore use different Apps.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.6:** Reusing one registration shares its App private key, client secret, webhook secret, permission policy, and bot identity. Installation tokens, workspace repository scope, connection generation, broker leases, health, and personal OAuth tokens remain workspace isolated.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.7:** A newly created App defaults to private, meaning GitHub permits installation only on the account that owns it. The user may explicitly choose public when the same App must be installable on other GitHub accounts or organizations. Public does not list the App in Marketplace, reveal secrets, or grant repository access without installation approval.
@@ -66,13 +66,36 @@ This extends executor inheritance without changing workspace automation identity
 This requirement does not provide repository permissions, create an SSH key, or validate token permissions through a network request.
 It does not change managed repository materialization, credential snapshots, UI controls, or credential routing for remote executors.
 
+### REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-003: Connect a known existing installation
+
+**Intent:** An authorized operator can connect independently configured workspaces to an App that is already installed, without reinstalling it or changing its repository grant.
+
+#### Acceptance criteria
+
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.1:** When an authorized operator starts onboarding with a registered App and a positive existing installation ID, Kandev shall return a user authorization URL for that App. Starting or abandoning authorization shall leave the workspace's current connection unchanged.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.2:** When authorization succeeds, Kandev shall connect only the requested installation, after verifying the authorizing GitHub user's access and the selected App's association with that installation. A normal OAuth callback containing code and state shall suffice. A conflicting installation ID shall fail without replacing the current connection.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.3:** Expired, replayed, wrong-registration, or otherwise invalid authorization shall not replace a connection. If the initiating Kandev user loses management authority, or the destination connection changes while authorization is pending, the callback shall fail rather than overwrite current state. Restoring the old visible identity after a different connection was saved shall not revive the old authorization attempt.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.4:** With successful persistence, a pending attempt shall survive backend restart with its selected installation and authorization policy intact. Existing pending new-installation and personal authorization attempts shall retain their original meaning after upgrade.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.5:** Two independently configured workspaces shall be able to connect the same App installation through separate verified authorizations. Disconnecting one shall leave the other connected and shall not uninstall the GitHub App or change its repository grant.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.6:** Omitting the existing installation selection shall retain the current new-installation flow. Existing PAT, named CLI, personal authorization, task Git policy, and host-specific OAuth policy shall retain their behavior. An explicitly invalid installation selection shall fail instead of starting a different flow.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-003.7:** When GitHub denies authorization, installation access is absent, or a provider request fails, Kandev shall report an error without treating the failure as successful onboarding. A consumed failed attempt requires a fresh start. A suspended installation shall retain the existing suspended connection behavior rather than be reported active.
+
+#### Scope and prerequisites
+
+The operator supplies a known installation ID and uses the existing registered callback URL. The App must already be registered in Kandev, installed on GitHub, and reachable with its configured credentials. OAuth authorization is required for each workspace. This capability does not add an installation picker, automatic connection reuse, App registration through configuration, worker credential changes, or new rendered UI.
+
 ## System design
 
 The migrated technical source is split into [part 1](../system-design/github-authentication-01.md), [part 2](../system-design/github-authentication-02.md), [part 3](../system-design/github-authentication-03.md).
 The [GitHub CLI session bus design](../system-design/github-cli-session-bus.md)
 defines the command environment for criteria 001.19 through 001.22.
+The [existing-installation design](../system-design/github-existing-installation.md)
+defines requirement 003 without changing personal identity ownership.
 
 ## Implementation plans
+
+The [existing-installation onboarding package](../../../plans/github-existing-installation/plan.md)
+tracks requirement 003 as one API-first change, including local verification and remaining live acceptance.
 
 The [installation access repair](../../../plans/github-installation-access-check/plan.md)
 clarifies criteria 001.16 through 001.18 and corrects the provider verification path.
