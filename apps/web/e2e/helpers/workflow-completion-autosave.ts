@@ -90,11 +90,14 @@ type DelayedAutosaveJourney = {
   touch: boolean;
 };
 
-async function assertNavigationGuarded(page: Page, touch: boolean) {
-  const unloadObserved = await page.evaluate(
+function hasBeforeUnloadGuard(page: Page) {
+  return page.evaluate(
     () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
   );
-  expect(unloadObserved).toBe(true);
+}
+
+async function assertNavigationGuarded(page: Page, touch: boolean) {
+  expect(await hasBeforeUnloadGuard(page)).toBe(true);
   const repositoriesTab = page
     .getByTestId("workspace-settings-tabs")
     .getByRole("link", { name: "Repositories", exact: true });
@@ -176,11 +179,21 @@ async function chooseAcknowledged({
 export async function replayDelayedCompletionAutosave(
   journey: DelayedAutosaveJourney,
 ): Promise<void> {
-  const { page, stepId, condition, reloadCondition, readSignalRequired, touch } = journey;
+  const { page, stepId, condition, readSignalRequired, touch } = journey;
+  const reloadCondition = async () => {
+    // The database can reflect a write before the editor receives its response.
+    await expect
+      .poll(() => hasBeforeUnloadGuard(page), {
+        message: "workflow editor has not acknowledged the save",
+      })
+      .toBe(false);
+    return journey.reloadCondition();
+  };
   const delayed = await installDelayedWorkflowStepUpdate(page, stepId);
   try {
     let current = await verifyHeldReversion({
       ...journey,
+      reloadCondition,
       delayed,
       condition,
       fromOption: "the agent signals completion",
@@ -200,6 +213,7 @@ export async function replayDelayedCompletionAutosave(
     current = await reloadCondition();
     current = await verifyHeldReversion({
       ...journey,
+      reloadCondition,
       delayed,
       condition: current,
       fromOption: "the turn ends",
@@ -218,6 +232,7 @@ export async function replayDelayedCompletionAutosave(
     });
     current = await verifyHeldReversion({
       ...journey,
+      reloadCondition,
       delayed,
       condition: current,
       fromOption: "the agent signals completion",
