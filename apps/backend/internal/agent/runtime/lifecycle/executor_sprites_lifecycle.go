@@ -220,13 +220,34 @@ func (r *SpritesExecutor) GetRemoteStatus(ctx context.Context, instance *Executo
 		}, nil
 	}
 
-	stepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	return r.spriteStatus(ctx, token, spriteName, instance.Metadata)
+}
+
+func (r *SpritesExecutor) spriteStatus(ctx context.Context, token, spriteName string, metadata map[string]interface{}) (*RemoteStatus, error) {
+	stepCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
 	defer cancel()
 
-	client := r.newSpritesClient(token)
-	sprite, err := client.GetSprite(stepCtx, spriteName)
+	sprite, err := readSpriteDetails(stepCtx, token, spriteName, r.spriteAPIBaseURL)
 	if err != nil {
 		return nil, err
+	}
+	backend, err := spriteBackendFromDetails(spriteName, *sprite)
+	if err != nil {
+		return nil, err
+	}
+	if err = resolveSpriteBackendBinding(backend, getMetadataString(metadata, MetadataKeySpriteBackend), true); err != nil {
+		return nil, err
+	}
+	if data := sprite.Data; data != nil {
+		if data.Status != "" && sprite.Status != "" && data.Status != sprite.Status {
+			return nil, fmt.Errorf("conflicting Sprite states")
+		}
+		if data.Status != "" {
+			sprite.Status = data.Status
+		}
+		if sprite.CreatedAt.IsZero() {
+			sprite.CreatedAt = data.CreatedAt
+		}
 	}
 
 	return &RemoteStatus{

@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "待機中",
+  "spriteSleeping": "スリープ中",
+  "spriteWaking": "ワークスペースを起動しています…",
   "views": "ビュー",
   "planUpdated": "プランが更新されました",
   "postMessageTool": "Kandev: 投稿したメッセージ",

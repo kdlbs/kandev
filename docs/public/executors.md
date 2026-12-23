@@ -946,6 +946,10 @@ Network rules are stored in `sprites_network_policy_rules` as JSON entries with 
 
 Fresh launch creates a sandbox named `kandev-<execution-prefix>`, uploads the Linux/amd64 `agentctl`, uploads credentials, runs prepare, starts the controller, and opens a local proxy to its control port. The current Sprites path does not probe sandbox architecture; it assumes x86-64. A failed fresh launch destroys the new sandbox. Choose **Resume** to reconnect to the recorded sandbox. Kandev can restart a missing managed controller when it verifies the saved workspace and confirms the previous agent is inactive. A custom controller requires manual recovery. Keep Python 3 and `flock` available for the recovery checks.
 
+On Sprite 1 and Sprite 2, **Standby** means the provider reports a warm Sprite. **Sleeping** means it reports a cold one. Opening an eligible idle conversation in the foreground reconnects to its original workspace without sending a message. The cloud shows the environment state. Check the conversation separately to see whether the agent is connected.
+
+If the status is **Unknown**, use **Retry** to check again. Manually stopped conversations stay stopped. If Kandev cannot verify the previous session, open recovery details before choosing **Resume**.
+
 If **Resume** reports that the controller cannot reclaim an idle instance, the installed `agentctl` may predate the ownership check. Kandev leaves the workspace and other sessions in place. Ask the Sprite administrator to verify that all sessions are idle, preserve the workspace and session journals, and upgrade the controller on that same Sprite to the version shipped with Kandev. Retry **Resume** after the upgrade. **Reset Environment** can destroy the sandbox.
 
 If the sandbox is missing, a session that requires its original workspace stops with an error. When fresh provisioning is allowed, Kandev warns and creates a sandbox on the recorded branch. Uncommitted files from a deleted sandbox cannot be restored.

@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "Em espera",
+  "spriteSleeping": "Em suspensão",
+  "spriteWaking": "A reativar o espaço de trabalho…",
   "views": "Vistas",
   "planUpdated": "Plano atualizado",
   "postMessageTool": "Kandev: mensagem publicada",

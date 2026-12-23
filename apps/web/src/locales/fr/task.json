@@ -1,4 +1,7 @@
 {
+  "spriteStandby": "En veille",
+  "spriteSleeping": "En sommeil",
+  "spriteWaking": "Réveil de l’espace de travail…",
   "views": "Vues",
   "planUpdated": "Plan mis à jour",
   "postMessageTool": "Kandev : message publié",

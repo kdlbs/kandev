@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/secrets"
 	spritesutil "github.com/kandev/kandev/internal/sprites"
@@ -203,6 +204,13 @@ func (r *SpritesExecutor) ResumeRemoteInstance(_ context.Context, req *ExecutorC
 	return nil
 }
 
+func spriteRecoveryError(req *ExecutorCreateRequest, reconnect bool, err error) error {
+	if !spritesShouldRecoverController(req, reconnect) {
+		return err
+	}
+	return &agentruntime.SessionRecoveryGuardError{SessionID: req.SessionID, Cause: err, Retryable: true, Reason: agentruntime.RecoveryReasonRemoteRecoveryFailed}
+}
+
 func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
 	baseCtx := preparationContext(ctx)
 	if req.WorkspaceReuseRequired && !spritesShouldReconnect(req) {
@@ -220,6 +228,17 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	token := req.Env["SPRITES_API_TOKEN"]
 	if token == "" {
 		return nil, fmt.Errorf("SPRITES_API_TOKEN not set in execution environment (configure it in the executor profile)")
+	}
+
+	if spritesShouldReconnect(req) && agentruntime.IsPassiveSandboxAccess(ctx) && ResumeAttemptIDFromContext(ctx) == "" {
+		// File and Git inspection can attach to a running workspace but cannot wake it.
+		state, err := r.spriteStatus(ctx, token, getMetadataString(req.Metadata, MetadataKeySpriteName), req.Metadata)
+		if err != nil || state.State != spriteStateRunning {
+			return nil, ErrSandboxPaused
+		}
+		if req.PreviousExecutionID != "" && (req.DurableJournalInitialize == nil || !*req.DurableJournalInitialize) {
+			return nil, ErrSessionRecoveryRequired
+		}
 	}
 
 	r.mu.Lock()
@@ -318,7 +337,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	// Step 4: Wait for agentctl health
 	if err := r.stepWaitHealthy(launchCtx, sprite, backend, token, req, reconnect, report); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-		return nil, err
+		return nil, spriteRecoveryError(req, reconnect, err)
 	}
 
 	r.reconcileSpritesDurableState(launchCtx, sprite, backend, token, req)
@@ -327,6 +346,9 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, backend, token, req, reconnect, report)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		if errors.Is(err, errReconnectOwnerBlocked) {
+			return nil, spriteRecoveryError(req, reconnect, err)
+		}
 		return nil, err
 	}
 	instancePort := instanceResponse.Port
@@ -335,7 +357,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	localPort, err := r.setupPortForwarding(launchCtx, token, sprite, backend, spriteName, req.InstanceID, instancePort)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-		return nil, err
+		return nil, spriteRecoveryError(req, reconnect, err)
 	}
 
 	r.logger.Info("sprite instance ready",
@@ -662,7 +684,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 		if infoErr == nil && info.Port > 0 {
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env):
+			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {

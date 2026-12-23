@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/workspacesource"
 )
@@ -48,6 +49,9 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 		return failedSessionWorkspaceResult(requested)
 	}
 	if execution := m.findLiveWorkspaceExecution(sources); execution != nil {
+		if err := m.checkPassiveSpriteExecution(agentruntime.WithPassiveSandboxAccess(ctx), execution); err != nil {
+			return nil, true, err
+		}
 		return execution, true, nil
 	}
 	if requested.State == models.TaskSessionStateFailed {

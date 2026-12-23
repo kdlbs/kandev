@@ -89,6 +89,10 @@ func (s *Service) admitOrDeferSessionKeyedLaunch(
 			populationKnown: decision.populationKnown, ceiling: decision.ceiling,
 		}, false, nil
 	}
+	// A browser focus grant only applies while the task is in the foreground.
+	if stringField(payload, resumePayloadSpriteExecutionKey) != "" {
+		return nil, false, ErrIdleSuspensionProvenanceRequired
+	}
 	payload = s.enrichCeilingLaunchPayload(ctx, taskID, sessionID, payload)
 
 	if err := s.deferCeilingRefusal(ctx, taskID, sessionID, kind, payload, decision.reasonCode,

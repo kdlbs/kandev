@@ -36,6 +36,11 @@ describe("shouldReservePageLevelMobileFeedbackOffset", () => {
   it("reserves space for page-level status-unavailable feedback", () => {
     expect(
       shouldReservePageLevelMobileFeedbackOffset(
+        pageFeedbackParams({ hasSpriteFeedback: true, hasComposerRecoveryOwner: true }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldReservePageLevelMobileFeedbackOffset(
         pageFeedbackParams({ hasStatusUnavailable: true }),
       ),
     ).toBe(true);
