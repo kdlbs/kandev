@@ -56,12 +56,16 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 		return false, fmt.Errorf("confirm absent remote executor row: %w", err)
 	}
 
-	m.recordRemoteResourceAbsence(ctx, entry, outcome)
-	if m.absentRemoteOwnerHandler != nil {
-		m.absentRemoteOwnerHandler(ctx, entry.record)
+	if !m.remoteRecoveryAbsenceDispositionAllowed(ctx, entry) {
+		return false, nil
 	}
-	m.completeRemoteRecoveryAbsence(entry, ctx)
-	return true, nil
+	if m.absentRemoteOwnerHandler != nil {
+		if err := m.absentRemoteOwnerHandler(ctx, entry.record); err != nil {
+			return false, fmt.Errorf("settle session after confirmed remote absence: %w", err)
+		}
+	}
+	m.recordRemoteResourceAbsence(ctx, entry, outcome)
+	return m.completeStoppedRemoteRecovery(entry, ctx), nil
 }
 
 // recordRemoteResourceAbsence preserves the exact execution whose remote
@@ -210,18 +214,6 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 		TaskID: snapshot.TaskID, SessionID: snapshot.SessionID, WorkspaceID: snapshot.TaskWorkspaceID,
 		EnvironmentID: snapshot.TaskEnvironmentID, EnvironmentOwnerTaskID: snapshot.EnvironmentOwnerTaskID,
 	}
-}
-
-func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
-	m.remoteRecoveryMu.Lock()
-	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
-		m.remoteRecoveryMu.Unlock()
-		return
-	}
-	delete(m.remoteRecoveryPending, entry.record.SessionID)
-	m.recoveryGuard.Release(entry.record.SessionID)
-	m.remoteRecoveryMu.Unlock()
-	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 }
 
 func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {

@@ -222,10 +222,13 @@ that session children exited, so it does not settle the guard.
 
 Remote recovery runs after startup reconciliation, which skips a session while
 its owner is pending. A session that was mid-turn would then stay `RUNNING` and
-refuse every prompt. When recovery records the absence, it therefore calls
-`SettleAbsentRemoteOwner` before it releases the guard. This applies the normal
-restart outcome: abandon the open turn, wait for input, and mark the task
-interrupted. The hand-over serves every remote runtime that settles an absence.
+refuse every prompt. After it marks the runtime row stopped, recovery calls
+`SettleAbsentRemoteOwner` before it releases the guard. The orchestrator closes
+the open turn before it changes the session to `WAITING_FOR_INPUT`. If either
+write fails, the guard stays in place and the next attempt can retry without
+losing the pinned session state. The orchestrator marks the interruption and
+reconciles task state without moving a task to review while another session is
+working. This handoff serves every remote runtime that settles an absence.
 
 ### Managed credential-broker resume
 

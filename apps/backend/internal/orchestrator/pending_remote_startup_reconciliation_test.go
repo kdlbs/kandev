@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStartupReconciliationPreservesOnlyExactPendingRemoteOwner(t *testing.T) {
@@ -219,7 +220,7 @@ func TestSettleAbsentRemoteOwnerUnblocksInterruptedSession(t *testing.T) {
 		t.Fatalf("prompt check while recovery is pending = %v, want %v", err, ErrAgentPromptInProgress)
 	}
 
-	svc.SettleAbsentRemoteOwner(ctx, row)
+	require.NoError(t, svc.SettleAbsentRemoteOwner(ctx, row))
 
 	if err := promptable(); err != nil {
 		t.Errorf("prompt check after the owner was proven absent = %v, want nil", err)
@@ -238,7 +239,7 @@ func TestSettleAbsentRemoteOwnerKeepsSettledSessions(t *testing.T) {
 	seedTaskAndSession(t, repo, "task-idle", "session-idle", models.TaskSessionStateIdle)
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
 
-	svc.SettleAbsentRemoteOwner(ctx, &models.ExecutorRunning{SessionID: "session-idle", TaskID: "task-idle"})
+	require.NoError(t, svc.SettleAbsentRemoteOwner(ctx, &models.ExecutorRunning{SessionID: "session-idle", TaskID: "task-idle"}))
 
 	session, err := repo.GetTaskSession(ctx, "session-idle")
 	if err != nil {
@@ -246,6 +247,94 @@ func TestSettleAbsentRemoteOwnerKeepsSettledSessions(t *testing.T) {
 	}
 	if session.State != models.TaskSessionStateIdle {
 		t.Errorf("session state = %q, want %q", session.State, models.TaskSessionStateIdle)
+	}
+}
+
+type failOnceAbandonRemoteTurn struct {
+	TurnService
+	failed bool
+}
+
+func (s *failOnceAbandonRemoteTurn) AbandonOpenTurns(ctx context.Context, sessionID string) error {
+	if !s.failed {
+		s.failed = true
+		return errors.New("temporary turn store failure")
+	}
+	return s.TurnService.AbandonOpenTurns(ctx, sessionID)
+}
+
+type failOnceRemoteWaitingWrite struct {
+	*sqliterepo.Repository
+	failed bool
+}
+
+func (r *failOnceRemoteWaitingWrite) UpdateTaskSessionStateIfCurrentIdentity(
+	ctx context.Context,
+	taskID, sessionID, incarnationID string,
+	expected, next models.TaskSessionState,
+	message string,
+) (bool, time.Time, error) {
+	if !r.failed {
+		r.failed = true
+		return false, time.Time{}, errors.New("temporary session state write failure")
+	}
+	return r.Repository.UpdateTaskSessionStateIfCurrentIdentity(ctx, taskID, sessionID, incarnationID, expected, next, message)
+}
+
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
+func TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-retry-absence", "session-retry-absence"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateRunning)
+	now := time.Now().UTC()
+	if err := repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-retry-absence", TaskSessionID: sessionID, TaskID: taskID,
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+	svc := createTestService(repo, newMockStepGetter(), taskRepo)
+	svc.turnService = &failOnceAbandonRemoteTurn{TurnService: &repoTurnService{repo: repo}}
+	svc.repo = &failOnceRemoteWaitingWrite{Repository: repo}
+	owner := &models.ExecutorRunning{TaskID: taskID, SessionID: sessionID}
+
+	check := func(wantState models.TaskSessionState, wantOpen int) {
+		t.Helper()
+		session, err := repo.GetTaskSession(ctx, sessionID)
+		require.NoError(t, err)
+		require.Equal(t, wantState, session.State)
+		require.Equal(t, wantOpen, openTurnCount(t, repo, sessionID))
+	}
+	require.ErrorContains(t, svc.SettleAbsentRemoteOwner(ctx, owner), "temporary turn store failure")
+	check(models.TaskSessionStateRunning, 1)
+	require.ErrorContains(t, svc.SettleAbsentRemoteOwner(ctx, owner), "temporary session state write failure")
+	check(models.TaskSessionStateRunning, 0)
+	require.NoError(t, svc.SettleAbsentRemoteOwner(ctx, owner))
+	check(models.TaskSessionStateWaitingForInput, 0)
+}
+
+func TestSettleAbsentRemoteOwnerKeepsTaskInProgressWithWorkingSibling(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-shared", "session-absent"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateRunning)
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "session-sibling", TaskID: taskID, State: models.TaskSessionStateRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+	svc := createTestService(repo, newMockStepGetter(), taskRepo)
+	svc.turnService = &repoTurnService{repo: repo}
+
+	require.NoError(t, svc.SettleAbsentRemoteOwner(ctx, &models.ExecutorRunning{TaskID: taskID, SessionID: sessionID}))
+
+	if got := taskRepo.tasks[taskID].State; got != v1.TaskStateInProgress {
+		t.Errorf("task state = %s while sibling is running; want IN_PROGRESS", got)
 	}
 }
 

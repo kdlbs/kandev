@@ -630,7 +630,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
 		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", record.SessionID), zap.Error(err))
 		} else if settled {
 			progress.advance(ctx, record.SessionID)

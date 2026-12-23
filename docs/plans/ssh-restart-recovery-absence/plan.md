@@ -28,7 +28,9 @@ does not settle SSH owners.
 
 4. Settle an interrupted turn once the absence is proven. Startup
    reconciliation skipped it while recovery was pending, so the session would
-   otherwise stay busy.
+   otherwise stay busy. Keep the guard if turn or session settlement fails.
+   Reconcile the task without changing the state of a task with a working
+   sibling session.
 
 5. Count the outcome in the startup recovery summary, which otherwise reports it
    as unknown.

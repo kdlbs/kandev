@@ -261,18 +261,28 @@ func TestDeferredSSHRecoveryHandsOverInterruptedSession(t *testing.T) {
 	manager.SetPassthroughLookup(alwaysNotPassthrough)
 	manager.SetRecoveryDeadline(time.Second)
 	var settled []string
-	manager.SetAbsentRemoteOwnerHandler(func(_ context.Context, owner *models.ExecutorRunning) {
+	manager.SetAbsentRemoteOwnerHandler(func(_ context.Context, owner *models.ExecutorRunning) error {
 		settled = append(settled, owner.AgentExecutionID)
 		require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(owner.SessionID), ErrSessionRecoveryGuarded,
 			"no launch may start before the interrupted turn is settled")
+		if len(settled) == 1 {
+			return errors.New("temporary session settlement failure")
+		}
+		return nil
 	})
 	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
 
 	require.NoError(t, manager.StartDeferredRemoteRecovery(ctx))
 	require.Empty(t, settled, "the owner is still pending when startup reconciliation runs")
 	manager.pollRemoteStatuses(ctx)
-
 	require.Equal(t, []string{row.AgentExecutionID}, settled)
+	require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID), ErrSessionRecoveryGuarded)
+	current, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.ExecutorRunningStatusStopped, current.Status)
+
+	manager.pollRemoteStatuses(ctx)
+	require.Equal(t, []string{row.AgentExecutionID, row.AgentExecutionID}, settled)
 	require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID))
 }
 

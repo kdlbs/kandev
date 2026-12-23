@@ -108,7 +108,7 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
-	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning)
+	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning) error
 	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
@@ -664,9 +664,9 @@ func (m *Manager) SetTurnChangeCaptureHandler(handler TurnChangeCaptureHandler) 
 // SetAbsentRemoteOwnerHandler installs the orchestrator's settlement for a
 // session whose remote owner is proven absent. Deferred recovery finishes after
 // startup reconciliation has already skipped the session. The handler runs while
-// the launch guard is still held and may run again if the attempt is retried.
+// the launch guard is still held. An error keeps recovery pending for retry.
 // Set it during backend composition.
-func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning)) {
+func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning) error) {
 	m.absentRemoteOwnerHandler = handler
 }
 

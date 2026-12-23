@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
@@ -4258,37 +4257,7 @@ func (s *Service) reconcileActiveSessionOnStartup(
 			zap.String("execution_id", running.AgentExecutionID))
 		return
 	}
-	s.settleActiveSessionAfterRestart(ctx, running, sessionID, previousState, session, scope, retracked)
-}
 
-// SettleAbsentRemoteOwner finishes startup reconciliation for a session that was
-// skipped while its remote owner was still pending. The owner is now proven
-// absent, so an interrupted turn cannot complete and must not keep the session busy.
-func (s *Service) SettleAbsentRemoteOwner(ctx context.Context, owner *models.ExecutorRunning) {
-	if owner == nil {
-		return
-	}
-	session, err := s.repo.GetTaskSession(ctx, owner.SessionID)
-	if err != nil {
-		s.logger.Warn("failed to load session after its remote owner was proven absent",
-			zap.String("session_id", owner.SessionID), zap.Error(err))
-		return
-	}
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
-		return
-	}
-	s.settleActiveSessionAfterRestart(ctx, owner, session.ID, session.State, session, nil, false)
-}
-
-func (s *Service) settleActiveSessionAfterRestart(
-	ctx context.Context,
-	running *models.ExecutorRunning,
-	sessionID string,
-	previousState models.TaskSessionState,
-	session *models.TaskSession,
-	scope interface{},
-	retracked bool,
-) {
 	// Active states: STARTING, RUNNING, WAITING_FOR_INPUT
 	// Set session to WAITING_FOR_INPUT (idle, ready for lazy resume when user
 	// opens it) -- unless the session was re-tracked, in which case it is
@@ -4350,38 +4319,7 @@ func (s *Service) settleActiveSessionAfterRestart(
 	// The write is archive-atomic and scoped to this session incarnation. The
 	// warning remains until this session accepts a new prompt.
 	if !retracked && running.TaskID != "" && (previousState == models.TaskSessionStateStarting || previousState == models.TaskSessionStateRunning) {
-		setter, supported := s.repo.(interface {
-			SetTaskInterruptedSessionIfNotArchived(
-				context.Context, string, string, models.InterruptedSessionMarker,
-			) (bool, error)
-		})
-		if !supported {
-			s.logger.Warn("task repository does not support scoped interruption markers",
-				zap.String("task_id", running.TaskID),
-				zap.String("session_id", sessionID))
-		} else {
-			marker := models.InterruptedSessionMarker{
-				IncarnationID: session.QueueIncarnationID,
-				InterruptedAt: time.Now().UTC().Format(time.RFC3339Nano),
-				Token:         uuid.NewString(),
-			}
-			changed, setErr := setter.SetTaskInterruptedSessionIfNotArchived(ctx, running.TaskID, sessionID, marker)
-			if setErr != nil {
-				s.logger.Warn("failed to mark task interrupted on startup",
-					zap.String("task_id", running.TaskID),
-					zap.Error(setErr))
-			} else if changed {
-				// Startup reconciliation publishes after the scoped marker commits.
-				task, taskErr := s.repo.GetTask(ctx, running.TaskID)
-				if taskErr != nil || task == nil {
-					s.logger.Warn("failed to load task after startup interruption marker",
-						zap.String("task_id", running.TaskID),
-						zap.Error(taskErr))
-				} else {
-					s.publishTaskUpdated(ctx, task)
-				}
-			}
-		}
+		s.markTaskInterruptedAfterRestart(ctx, running.TaskID, session)
 	}
 
 	// An adopted runtime can still belong to a turn whose terminal settled
