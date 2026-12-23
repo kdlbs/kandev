@@ -56,7 +56,7 @@ async function runAndWait(testPage: Page, apiClient: ApiClient, taskId: string, 
 }
 
 async function expandToolCallGroups(page: SessionPage) {
-  const headers = page.chat.getByRole("button", { name: /\d+ tool calls?$/ });
+  const headers = page.chat.getByRole("button", { name: /^\d+ tool calls?(?: · .+)?$/ });
   for (let i = 0; i < (await headers.count()); i++) {
     if ((await headers.nth(i).getAttribute("aria-expanded")) !== "true")
       await headers.nth(i).click();
