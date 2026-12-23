@@ -2,6 +2,7 @@ package cleanup
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -22,9 +23,12 @@ func (s *Service) stepAnalysis(ctx context.Context, id string) error {
 	}
 	now := s.now()
 	limits := PageLimits{MaxRows: s.opts.PageRows, MaxBytes: s.opts.PageBytes}
-	page, err := s.opts.Candidates.PreviewPage(ctx, op.Selection, op.Cursor, op.Upper, limits)
+	page, active, err := s.readAnalysisPage(ctx, id, op, limits)
 	if err != nil {
 		return s.handleAnalysisPageError(ctx, id, err)
+	}
+	if !active || ctx.Err() != nil {
+		return nil
 	}
 	if page.Next == op.Cursor && !page.Done {
 		s.logFailure(ctx, "database cleanup analysis made no progress", nil)
@@ -34,14 +38,31 @@ func (s *Service) stepAnalysis(ctx context.Context, id string) error {
 	var acceptedForCache []CandidateItem
 	forgetCache := page.Done
 	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		current := r.Operation
 		if !runningAnalysis(current, id) {
 			return nil
 		}
-		return s.applyAnalysisPage(ctx, tx, current, page, now, &acceptedForCache, &forgetCache)
+		if err := s.applyAnalysisPage(ctx, tx, current, page, now, &acceptedForCache, &forgetCache); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if current.ID != id || current.Generation != s.currentGeneration() {
+			markAnalysisDatabaseChanged(current, now)
+			forgetCache = true
+			return deleteManifestTx(ctx, tx, id)
+		}
+		return nil
 	})
 	if err != nil {
 		s.forgetPreview(id)
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	if len(acceptedForCache) > 0 {
@@ -51,6 +72,107 @@ func (s *Service) stepAnalysis(ctx context.Context, id string) error {
 		s.forgetPreview(id)
 	}
 	return nil
+}
+
+func (s *Service) readAnalysisPage(
+	ctx context.Context,
+	id string,
+	op Operation,
+	limits PageLimits,
+) (CandidatePage, bool, error) {
+	upper := op.Upper
+	started := time.Now()
+	for attempt := 1; attempt <= analysisPageReadAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return CandidatePage{}, false, nil
+		}
+		if attempt > 1 {
+			active, err := s.analysisRetryAllowed(ctx, id, op.Generation)
+			if err != nil || !active {
+				return CandidatePage{}, false, err
+			}
+		}
+		attemptLimits := limits
+		switch attempt {
+		case 2:
+			attemptLimits.MaxRows = min(limits.MaxRows, analysisRetryMaxRows)
+		case 3:
+			attemptLimits.MaxRows = min(limits.MaxRows, analysisFinalRetryMaxRows)
+		}
+		page, err := s.opts.Candidates.PreviewPage(ctx, op.Selection, op.Cursor, upper, attemptLimits)
+		if err != nil {
+			return CandidatePage{}, false, err
+		}
+		if ctx.Err() != nil {
+			return CandidatePage{}, false, nil
+		}
+		if page.Upper.SchemaVersion != 0 {
+			if upper.SchemaVersion == 0 {
+				upper = page.Upper
+			} else if page.Upper != upper {
+				return CandidatePage{}, false, s.failStalledAnalysis(ctx, id, op, attempt, started)
+			}
+		}
+		if page.Done || page.Next != op.Cursor {
+			if page.Upper.SchemaVersion == 0 && upper.SchemaVersion != 0 {
+				page.Upper = upper
+			}
+			return page, true, nil
+		}
+		if !slowAnalysisPageTimeout(page, op.Cursor) {
+			return page, true, nil
+		}
+		if attempt == analysisPageReadAttempts {
+			return CandidatePage{}, false, s.failStalledAnalysis(ctx, id, op, attempt, started)
+		}
+	}
+	return CandidatePage{}, false, nil
+}
+
+func slowAnalysisPageTimeout(page CandidatePage, cursor Cursor) bool {
+	return len(page.Items) == 0 && page.Next == cursor && !page.Done && page.Partial && page.LimitReached
+}
+
+func (s *Service) analysisRetryAllowed(ctx context.Context, id string, generation uint64) (bool, error) {
+	if ctx.Err() != nil {
+		return false, nil
+	}
+	if err := s.generationGuard(); err != nil {
+		return false, err
+	}
+	r, err := readRecord(ctx, s.pool.Reader())
+	if err != nil {
+		return false, err
+	}
+	if !runningAnalysis(r.Operation, id) {
+		return false, nil
+	}
+	if r.Operation.Generation != generation || s.currentGeneration() != generation {
+		return false, s.failAnalysis(ctx, id, errorCodeDatabaseChanged)
+	}
+	return true, nil
+}
+
+func (s *Service) failStalledAnalysis(ctx context.Context, id string, op Operation, attempts int, started time.Time) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	s.logFailure(ctx, "database cleanup analysis stalled", fmt.Errorf(
+		"category=%s attempts=%d elapsed=%s", analysisCategoryLabel(op), attempts, time.Since(started).Round(time.Millisecond),
+	))
+	return s.failAnalysis(ctx, id, "analysis_stalled")
+}
+
+func analysisCategoryLabel(op Operation) string {
+	if op.Cursor.Category != "" && categoryEstimateIndex(op.Categories, op.Cursor.Category) >= 0 {
+		return op.Cursor.Category
+	}
+	for _, category := range op.Categories {
+		if category.Enabled {
+			return category.ID
+		}
+	}
+	return "unknown"
 }
 
 func runningAnalysis(op *Operation, id string) bool {
