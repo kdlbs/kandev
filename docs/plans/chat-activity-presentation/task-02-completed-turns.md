@@ -496,6 +496,80 @@ The mock agent and seeded transcript cases ran on Chromium and emulated mobile C
       }
     },
     "resolution": "Reran the mapped activity and completed-turn checks after refreshing the verification inputs."
+  },
+  {
+    "id": "fold",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 4,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "2b4461bef3a559ae6df7b6449b691063f0ba4fc1ce3c5076451f8759c5a8d80e",
+    "observed": "Both widths folded intermediate work while retaining the final answer and session preparation. The setup script test also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt": "b8ecdceb07927d75d7ba1fc9b3d8988c641ec193e1f32cce0a1601c9a2f524b1",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt": "c2eb0b2d2ca9bbf74484f4134820c616816af8d9b394c29e5cf88f075a70c71a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt": "5c74a54fc2c6aa19e0609fb47dcefbb36b2750794546d2a74cb84b051ea19179",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-fold.png": "34c3acb8b45bce16a37ca004e1917fb17a78645400b42ef7f8ac4e57a76db710",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-fold.png": "34c843dc3f18c20b04c00dbd8f27106254a013ec2549270f0e4387ade99dc1f9"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths folded intermediate work while retaining the final answer and session preparation. The setup script test also passed."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths folded intermediate work while retaining the final answer and session preparation. The setup script test also passed."
+      }
+    }
+  },
+  {
+    "id": "preserve",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 4,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "2b4461bef3a559ae6df7b6449b691063f0ba4fc1ce3c5076451f8759c5a8d80e",
+    "observed": "The command being inspected stayed visible through completion on both widths.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt": "b8ecdceb07927d75d7ba1fc9b3d8988c641ec193e1f32cce0a1601c9a2f524b1",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt": "c2eb0b2d2ca9bbf74484f4134820c616816af8d9b394c29e5cf88f075a70c71a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt": "5c74a54fc2c6aa19e0609fb47dcefbb36b2750794546d2a74cb84b051ea19179",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-preserve.png": "1c00dbb6038783bced80dcd79bfc0a417e2ac92b6b65e03284bd345e4447b914",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-preserve.png": "7dfd1d7bff029a69c4bc6731e7d1e3b41f559736713efcae3926467b1116707e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The command being inspected stayed visible through completion on both widths."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The command being inspected stayed visible through completion on both widths."
+      }
+    }
   }
 ]
 ```

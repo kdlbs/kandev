@@ -97,7 +97,7 @@ function TurnGroupHeader({
       onClick={onToggle}
       className="group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors"
     >
-      <ActivityIcon expanded={isExpanded}>
+      <ActivityIcon expanded={isExpanded} className="-translate-y-0.5">
         <Icon className="size-4" />
       </ActivityIcon>
       {count !== undefined && (

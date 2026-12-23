@@ -137,7 +137,10 @@ export function completedTurns(
         changes.get(turn.id),
         protectedCalls,
       );
-      if (span) spans.set(i + 1, span);
+      if (span) {
+        const start = items[i + 1]?.type === "prepare_progress" ? i + 2 : i + 1;
+        spans.set(start, span);
+      }
     }
     i = end - 1;
   }

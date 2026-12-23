@@ -47,7 +47,7 @@ export function CompletedTurnDetails({
         {duration ? t("chat:workedFor", { duration }) : t("chat:viewActivity")}
         <IconChevronRight
           aria-hidden
-          className={`size-4 motion-safe:transition-transform${open ? " rotate-90" : ""}`}
+          className={`size-4 -translate-y-0.5 motion-safe:transition-transform${open ? " rotate-90" : ""}`}
         />
       </button>
     </div>

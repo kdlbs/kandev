@@ -291,6 +291,80 @@ Chromium and emulated mobile Chrome exercised the composer and inspection surfac
         "visual": "The separate inspection surface keeps long commands contained and actions reachable."
       }
     }
+  },
+  {
+    "id": "summary",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 2,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "661e919ad3e8bd0d95aeb38905c4a98ac5c05bcc3e575a7df0ea876ac2d5b995",
+    "observed": "The background activity summary identified the running monitor at both widths.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mixed.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/desk.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/remainder.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mixed.txt": "91535273a487b3eb5d409f4d831049277123087a71cc046b4a5c46253ab76412",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/desk.txt": "ba7e7cd07ee71bcb34f1c472e57cd4413b7185992bdb0cd9f482e7ccd0519e77",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/remainder.txt": "2d809bc7935b8a5eeace56f8b7a4bb8ca5de8bdcc513098f376360f2381ede86",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/background-work-viewer--background-work-running-summary-with-monitor.png": "c2e2b97b05defbbb7acdf3924523a5f5459b62d03a6b3f2ede4a01da5fc12845",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mobile-background-work-viewer--mobile-background-work-summary-with-monitor.png": "722f632f370ea8088ea2f1836d35397fa80c33c2323c384ccf1b97cb8ed8f0c3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/background-work-viewer--background-work-running-summary-with-monitor.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The background activity summary identified the running monitor at both widths."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/mobile-background-work-viewer--mobile-background-work-summary-with-monitor.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The background activity summary identified the running monitor at both widths."
+      }
+    }
+  },
+  {
+    "id": "inspection",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 2,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "661e919ad3e8bd0d95aeb38905c4a98ac5c05bcc3e575a7df0ea876ac2d5b995",
+    "observed": "The shell identity flow reached job detail, exit and reconnect on both widths.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mixed.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/desk.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/remainder.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mixed.txt": "91535273a487b3eb5d409f4d831049277123087a71cc046b4a5c46253ab76412",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/desk.txt": "ba7e7cd07ee71bcb34f1c472e57cd4413b7185992bdb0cd9f482e7ccd0519e77",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/remainder.txt": "2d809bc7935b8a5eeace56f8b7a4bb8ca5de8bdcc513098f376360f2381ede86",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/claude-shell-identity--desktop-detail.png": "e80114bb77827c9278d0eff56cb1fbee9cc806b02970c3071b2c577c2f71ab2a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/mobile-claude-shell-identity--phone-detail.png": "a9621417e38e80e52cf2baa4313abe5105cb489dec42498be6cb9d80e8e11c53"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/claude-shell-identity--desktop-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The shell identity flow reached job detail, exit and reconnect on both widths."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/mobile-claude-shell-identity--phone-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "The shell identity flow reached job detail, exit and reconnect on both widths."
+      }
+    }
   }
 ]
 ```

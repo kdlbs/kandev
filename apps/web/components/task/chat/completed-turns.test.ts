@@ -59,6 +59,11 @@ it("folds only intermediate work of a complete, unambiguous response", () => {
   ])
     expect(completedTurns(rows, [turn], null).size).toBe(0);
 });
+it("keeps session preparation visible before folded work", () => {
+  const prepare: RenderItem = { type: "prepare_progress", id: "prepare", sessionId: "s" };
+  const spans = completedTurns([prompt, prepare, group, reply], [turn], null);
+  expect([...spans.keys()]).toEqual([2]);
+});
 it.each(["running", "error", "cancelled", "pending"])("keeps %s work visible", (status) => {
   const unsafe = { ...group, messages: [{ ...group.messages[0], metadata: { status } }] };
   expect(completedTurns([prompt, unsafe, reply], [turn], null).size).toBe(0);

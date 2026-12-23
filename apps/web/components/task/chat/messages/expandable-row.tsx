@@ -45,7 +45,7 @@ export const ExpandableRow = memo(function ExpandableRow({
   const toggleLabel = isExpanded ? t("task:hideDetails") : t("task:showDetails");
 
   return (
-    <div className="w-full">
+    <div className="w-full" data-testid="expandable-row">
       {/* Header row: disclosure button is a separate keyboard and touch target. */}
       <div
         className={cn(
@@ -81,9 +81,20 @@ export const ExpandableRow = memo(function ExpandableRow({
   );
 });
 
-export function ActivityIcon({ expanded, children }: { expanded: boolean; children: ReactNode }) {
+export function ActivityIcon({
+  expanded,
+  children,
+  className,
+}: {
+  expanded: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <span aria-hidden className="relative flex size-4 shrink-0 items-center justify-center">
+    <span
+      aria-hidden
+      className={cn("relative flex size-4 shrink-0 items-center justify-center", className)}
+    >
       {expanded ? (
         <IconChevronDown className="size-4" />
       ) : (

@@ -395,6 +395,80 @@ The mock agent and seeded transcript cases ran on Chromium and emulated mobile C
       }
     },
     "resolution": "Reran the mapped activity and completed-turn checks after refreshing the verification inputs."
+  },
+  {
+    "id": "latest",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 3,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "c5bfeee5b12dd3c83bf3c6cee4e1330e3233a49c252fa388beea6ba122b1a9da",
+    "observed": "Both widths kept the latest action visible while the group remained closed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt": "b8ecdceb07927d75d7ba1fc9b3d8988c641ec193e1f32cce0a1601c9a2f524b1",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt": "c2eb0b2d2ca9bbf74484f4134820c616816af8d9b394c29e5cf88f075a70c71a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt": "5c74a54fc2c6aa19e0609fb47dcefbb36b2750794546d2a74cb84b051ea19179",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/compact-activity-helpers--desktop-latest.png": "c73ca006a379e25e7dee87333019d36eb0a749a8de6dfcf97e4e1603ba570d3a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/compact-activity-helpers--phone-latest.png": "d9b0519f3f42daa3512e962a2aa979c421c4189bfc95b6b149bc7e3c62bb5d0f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/compact-activity-helpers--desktop-latest.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths kept the latest action visible while the group remained closed."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/compact-activity-helpers--phone-latest.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths kept the latest action visible while the group remained closed."
+      }
+    }
+  },
+  {
+    "id": "inspect",
+    "resolution": "Rechecked the affected desktop and phone flows after rebasing and correcting disclosure alignment.",
+    "attempt": 3,
+    "revision": "155af6d93c + alignment and preparation fixes",
+    "digest": "c5bfeee5b12dd3c83bf3c6cee4e1330e3233a49c252fa388beea6ba122b1a9da",
+    "observed": "Both widths expanded the group. The chevron and label centres differed by at most one CSS pixel in the captures.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6127-alignment/filelog.txt": "b8ecdceb07927d75d7ba1fc9b3d8988c641ec193e1f32cce0a1601c9a2f524b1",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/green.txt": "c2eb0b2d2ca9bbf74484f4134820c616816af8d9b394c29e5cf88f075a70c71a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/unit.txt": "5c74a54fc2c6aa19e0609fb47dcefbb36b2750794546d2a74cb84b051ea19179",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-inspect.png": "d88724ef44cc5406b01ad689120d0aec61cb84e7e3e076a5dad080047c38806a",
+      "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-inspect.png": "1d63d56da73e96bce2efff694d89d0c65e3cffb741d4535204a6ed081cb93eef"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--desktop-inspect.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths expanded the group. The chevron and label centres differed by at most one CSS pixel in the captures."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6127-alignment/completed-turn-helpers--phone-inspect.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The primary action stays within reach at this width.",
+        "visual_verdict": "pass",
+        "visual": "Both widths expanded the group. The chevron and label centres differed by at most one CSS pixel in the captures."
+      }
+    }
   }
 ]
 ```
