@@ -120,6 +120,8 @@ Oh My Pi keeps its turn open while a background job runs, then continues in the 
 
 A finished job moves to **History** as completed, failed, or interrupted. `bash` and `eval` jobs then show the output that Oh My Pi reported, and long output keeps only its end. The results of a `task` call appear in the agent's reply.
 
+A `task` call can run some agents in the background and wait for others. If the call itself fails, its message in chat shows the failure and any error that Oh My Pi reported. The entry in Background Work keeps the outcome of the background agents, so it can still show **Completed**.
+
 A message that you send while a job runs waits in the queue until the turn ends.
 
 Limits:
