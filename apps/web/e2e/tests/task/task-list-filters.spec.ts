@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
+import { selectOnlyListFilterOption } from "../../helpers/display-settings";
 import type { WorkflowStep } from "../../../lib/types/http";
 
 const TASK_VISIBLE_TIMEOUT = 10_000;
@@ -22,25 +23,12 @@ function taskInList(page: Page, title: string): Locator {
   return page.getByTestId("tasks-list").getByText(title);
 }
 
-async function pickListboxOption(page: Page, optionLabel: string): Promise<void> {
-  // Radix Select renders the currently-selected item twice (once in the trigger
-  // for SelectValue display, once in the listbox). Scope to the listbox so we
-  // click the real option.
-  const listbox = page.getByRole("listbox");
-  await listbox.getByRole("option", { name: optionLabel, exact: true }).click();
-  // Wait for the Select to fully unmount — until then Radix's pointer-events
-  // overlay intercepts subsequent clicks on the <html> element.
-  await expect(listbox).toHaveCount(0);
-}
-
 async function selectWorkflowFilter(page: Page, optionLabel: string): Promise<void> {
-  await page.getByTestId("tasks-list-workflow-filter").click();
-  await pickListboxOption(page, optionLabel);
+  await selectOnlyListFilterOption(page, "tasks-list-workflow-filter", optionLabel);
 }
 
 async function selectRepositoryFilter(page: Page, optionLabel: string): Promise<void> {
-  await page.getByTestId("tasks-list-repository-filter").click();
-  await pickListboxOption(page, optionLabel);
+  await selectOnlyListFilterOption(page, "tasks-list-repository-filter", optionLabel);
 }
 
 async function createLocalRepo(tmpDir: string, name: string): Promise<string> {

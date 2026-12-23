@@ -98,9 +98,7 @@ function MobileDisplaySelects({ settings }: { settings: MobileDisplayOptionsProp
             label={t("kanban:workflow")}
             allLabel={t("kanban:allWorkflows")}
             testIdPrefix="mobile-display-workflow-filter"
-            options={settings.workflows.filter(
-              (workflow) => !workflow.hidden || settings.workflowFilterIds.includes(workflow.id),
-            )}
+            options={settings.workflows}
             selectedIds={settings.workflowFilterIds}
             rowClassName={MOBILE_FILTER_ROW_CLASS}
             onToggle={settings.onWorkflowToggle}
