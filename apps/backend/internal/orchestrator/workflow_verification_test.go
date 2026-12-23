@@ -122,6 +122,12 @@ func TestWorkflowVerificationWait(t *testing.T) {
 
 	t.Run("verification-1/versioned_duplicate_burst_coalesces_before_capacity", testWorkflowVerificationVersionedDuplicateBurst)
 
+	t.Run("verification-1/hint_burst_continuous_bounded_precheck", testWorkflowVerificationHintBurstContinuous)
+
+	t.Run("verification-1/hint_replay_with_registration", testWorkflowVerificationHintReplayWithRegistration)
+
+	t.Run("verification-1/hint_burst_concurrent_and_restarted", testWorkflowVerificationHintBurstConcurrentAndRestarted)
+
 	t.Run("verification-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowVerificationStartupWithRegistrationCapacity)
 
 	t.Run("verification-1/registration_lease_release_rechecks_pending_verification", testWorkflowVerificationRegistrationLeasePending)

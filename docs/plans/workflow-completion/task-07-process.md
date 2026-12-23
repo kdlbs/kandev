@@ -110,6 +110,7 @@ Stopping jobs or granting executor access.
     "apps/backend/internal/orchestrator/workflow_verification_test.go",
     "apps/backend/internal/orchestrator/workflow_wait.go",
     "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_hint_burst_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_short_deadline_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_test.go",
     "apps/backend/internal/task/handlers/process_handlers.go",
@@ -358,6 +359,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order07-process.log": "d16acbc30141112ad7e3eb9e12d07851377f0299f2836a7ed155491538d31226"
+    }
+  },
+  {
+    "id": "process-1",
+    "attempt": 10,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "559b94d541ef3713c012f4c40773ccb5a0f926a56c0eeeb3a3e6cf82b62c0200",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration/retry settlement and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API, task handlers and MCP handlers, including 32-replay continuous healthy/transient bursts with one actual observer Get and one eventual actual exit wake, concurrent bursts sharing one observation lease, durable replay across restart, stable event-ID distinction for genuine changes, and fresh unversioned fallback bounded by actual observer calls with pending recovery delivering the real exit once; public managed-process flows and Go lint passed with 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order07-process.log": "e8ca3fd097f169003d5e28638db448ea6f04af2c45768b7bd93cdc1dec60e253"
     }
   }
 ]

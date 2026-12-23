@@ -604,6 +604,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order04-commit.log": "e9d10d25f6ae464d930fc3c1a505c4dc080c8cf8a7142e36180255f09a35c543"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 12,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "229f77682ef56ad5e7c35e14e4440af4cf1097840520fa069fa08adaca547c5d",
+    "command": "Four-package TestWorkflowCommit/PostgresWorkflowCommit/automatic and completion recovery race selector from Verification",
+    "observed": "TestWorkflowCommit, PostgreSQL proof-admission/replay races and completion recovery selectors passed with the current shared wait schema/model and hint-observation claim inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order04-commit.log": "3b90bee40b1b985d5c20a767b5b064d50a19f3a3d6efc5233015fc1f87c7642b"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 12,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "229f77682ef56ad5e7c35e14e4440af4cf1097840520fa069fa08adaca547c5d",
+    "command": "TestWorkflowCommit recovery/retry, automatic completion recovery and lease-expiry selectors from Verification",
+    "observed": "Commit retry/recovery, forbidden recovery visibility and completion recovery lease/late-result selectors passed under race with the current migration and hint-coalescing inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order04-commit.log": "3b90bee40b1b985d5c20a767b5b064d50a19f3a3d6efc5233015fc1f87c7642b"
+    }
   }
 ]
 ```

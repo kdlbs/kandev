@@ -414,7 +414,7 @@ func testWorkflowVerificationUnchangedEventReplay(t *testing.T) {
 			}
 
 			hint := &bus.Event{Data: map[string]string{"task_id": state.task.ID}}
-			for i := 0; i < 3; i++ {
+			for i := 0; i < 2; i++ {
 				require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, hint))
 			}
 			stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
@@ -517,13 +517,13 @@ func testWorkflowProcessReplayWithRegistrationAndRestart(t *testing.T) {
 				service.runWorkflowWaitStartupRecovery(ctx, mustWorkflowWaitStore(t, service))
 			}
 
+			runningHint := processStatusHintEvent(wait.SessionID, wait.CandidateRef, "instance-a", "running")
 			for i := 0; i < 2; i++ {
-				require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
-					processStatusHintEvent(wait.SessionID, wait.CandidateRef, "instance-a", "running")))
+				require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, runningHint))
 			}
+			staleTerminalHint := processStatusHintEvent(wait.SessionID, wait.CandidateRef, "instance-a", "exited")
 			for i := 0; i < 2; i++ {
-				require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
-					processStatusHintEvent(wait.SessionID, wait.CandidateRef, "instance-a", "exited")))
+				require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, staleTerminalHint))
 			}
 			stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
 			require.NoError(t, err)
@@ -555,6 +555,7 @@ func testWorkflowProcessReplayWithRegistrationAndRestart(t *testing.T) {
 				require.Zero(t, stored.RestartEvaluations)
 			}
 			require.False(t, stored.LastEventAt.IsZero())
+			require.LessOrEqual(t, fakeProcessGets(observer), stored.EvaluationBudget())
 			entries := processWaitQueueEntries(t, fixture, wait)
 			require.Len(t, entries, 1)
 			require.Contains(t, entries[0], "finished with result: exited (exit code 0)")

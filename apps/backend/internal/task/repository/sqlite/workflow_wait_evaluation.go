@@ -94,6 +94,112 @@ func (r *Repository) MarkWorkflowWaitEventPending(
 	return changed == 1, err
 }
 
+// ClaimWorkflowWaitHintObservation coalesces duplicate hint deliveries and
+// bounds actual precheck I/O before it happens. A successful claim carries a
+// short evaluation lease and records the hint identity plus a bounded attempt
+// counter; duplicates, fallback exhaustion, and in-flight observations mark a
+// pending refresh instead of performing more I/O.
+func (r *Repository) ClaimWorkflowWaitHintObservation(
+	ctx context.Context,
+	waitID string,
+	now time.Time,
+	hintKey string,
+	keyAttempts int,
+	totalAttempts int,
+) (*models.WorkflowWait, bool, error) {
+	if waitID == "" || now.IsZero() || hintKey == "" {
+		return nil, false, errors.New("workflow wait hint identity is incomplete")
+	}
+	if keyAttempts <= 0 {
+		keyAttempts = 1
+	}
+	if totalAttempts <= 0 {
+		totalAttempts = 1
+	}
+	current, err := r.findWorkflowWaitByID(ctx, waitID)
+	if err != nil || current == nil {
+		return current, false, err
+	}
+	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := r.lockTaskRowInTx(ctx, tx, current.TaskID); err != nil {
+		return nil, false, err
+	}
+	current, err = workflowWaitByIDTx(ctx, tx, r.db, current.TaskID, current.SessionID, current.SessionIncarnationID, waitID)
+	if err != nil {
+		return nil, false, err
+	}
+	updated, acquired, err := r.claimWorkflowWaitHintObservationTx(
+		ctx, tx, current, now, hintKey, keyAttempts, totalAttempts)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return updated, acquired, nil
+}
+
+func workflowWaitHintAttemptState(current *models.WorkflowWait, now time.Time) (int, string) {
+	if !current.HintAt.IsZero() && now.Sub(current.HintAt) >= models.WorkflowWaitObservationInterval {
+		return 0, ""
+	}
+	return current.HintAttempts, current.HintKey
+}
+
+func (r *Repository) claimWorkflowWaitHintObservationTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	current *models.WorkflowWait,
+	now time.Time,
+	hintKey string,
+	keyAttempts, totalAttempts int,
+) (*models.WorkflowWait, bool, error) {
+	if !workflowWaitIsObservable(current.State) || !current.Deadline.After(now) {
+		return current, false, nil
+	}
+	attempts, key := workflowWaitHintAttemptState(current, now)
+	if current.LeaseExpiresAt.After(now) || (key == hintKey && attempts >= keyAttempts) || attempts >= totalAttempts {
+		return r.markWorkflowWaitHintPendingTx(ctx, tx, current, key, attempts, now)
+	}
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
+		SET hint_key = ?, hint_attempts = ?, hint_at = ?, lease_expires_at = ?,
+		    version = version + 1, updated_at = ?
+		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
+		hintKey, attempts+1, now.UTC(), now.UTC().Add(workflowWaitEvaluationLease), now.UTC(),
+		current.WaitID, current.Version, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting); err != nil {
+		return nil, false, err
+	}
+	updated, err := workflowWaitByIDTx(ctx, tx, r.db, current.TaskID, current.SessionID, current.SessionIncarnationID, current.WaitID)
+	return updated, err == nil, err
+}
+
+func (r *Repository) markWorkflowWaitHintPendingTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	current *models.WorkflowWait,
+	key string,
+	attempts int,
+	now time.Time,
+) (*models.WorkflowWait, bool, error) {
+	nextAttempt := current.NextAttemptAt
+	if nextAttempt.After(now) {
+		nextAttempt = now
+	}
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
+		SET hint_key = ?, hint_attempts = ?, next_attempt_at = ?, updated_at = ?
+		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
+		key, attempts, nextAttempt, now.UTC(), current.WaitID, current.Version,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting); err != nil {
+		return nil, false, err
+	}
+	updated, err := workflowWaitByIDTx(ctx, tx, r.db, current.TaskID, current.SessionID, current.SessionIncarnationID, current.WaitID)
+	return updated, false, err
+}
+
 func (r *Repository) claimWorkflowWaitEvaluation(
 	ctx context.Context,
 	waitID string,

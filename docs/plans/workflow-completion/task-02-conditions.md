@@ -409,6 +409,24 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order02-04.log": "3c608ff265355ef100c2fa704faf422750350948f414b94116838ef5e6e08f9f"
     }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 14,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "df96f43fe777d35bbd939605d972b819e115a36f60df7f26b66a0d0b624826d2",
+    "command": "Eight-package TestWorkflowConditions race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowConditions passed under race across all eight packages including SQLite/PostgreSQL repository conformance, migration replay and worker serialization with the hint_key/hint_attempts/hint_at wait schema inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order02-04.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order02-04.log": "2672689200e2ac91041aa589a69ce60f9f86c0178e26d985c389f1ca73bab4a6"
+    }
   }
 ]
 ```

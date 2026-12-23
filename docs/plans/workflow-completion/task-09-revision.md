@@ -358,6 +358,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order09-revision.log": "3c80cda750729a930494ce93001fe706d36ef8c09ab6c45417077b49f52475bd"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 10,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "35ced58a96b5b22165df6b6872a380fcf07ff45757938a04abfafc3b4a0e112a",
+    "command": "PostgreSQL-enabled review revision/ABA race selectors, move guard and public message tool selector from Verification",
+    "observed": "TestWorkflowRevision, SQLite/PostgreSQL review generation ABA, move guard/fail-closed and public message tool selectors passed under race with the current shared wait schema/manifest hint columns, criterion cursor publisher and handler inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order09-revision.log": "e88e95e7a775ca4f98d4798ac450685d6fc07eab67a6fa9be3699bd054784067"
+    }
   }
 ]
 ```

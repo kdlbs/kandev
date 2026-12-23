@@ -52,6 +52,9 @@ type WorkflowWait struct {
 	RestartEvaluations   int
 	LastEventAt          time.Time
 	LastProbeAt          time.Time
+	HintKey              string
+	HintAttempts         int
+	HintAt               time.Time
 	Deadline             time.Time
 	NextAttemptAt        time.Time
 	LeaseExpiresAt       time.Time

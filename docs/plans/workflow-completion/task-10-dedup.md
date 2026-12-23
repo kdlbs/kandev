@@ -322,6 +322,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order10-dedup.log": "e5f7884600bb15979f0ec6e73056ca390198a6c6b1505cc4f355ad5d82f04aa0"
     }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 10,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "147a80eb84edc7bb7e9b158a371e223ddebe9b231208f45a0b25144c8cc0a658",
+    "command": "Orchestrator and steptelemetry TestWorkflowDedup race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowDedup passed under race including provider/peer duplicate dispatch, revision-surviving findings, PostgreSQL two-connection replay and bounded telemetry labels with the current shared process/wait handler and hint coalescing inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order10-dedup.log": "3ce30c4cf2fa630e4bec6b4830b26816658807dc153ecfc2ac49ff2ea6537ace"
+    }
   }
 ]
 ```

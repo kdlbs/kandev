@@ -317,6 +317,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order08-10.log": "16cc613ea90a8056c2d9f10225a961b56e4b8088df48c62435994540550ed409"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 10,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "2e77d59ccf54233b76e5bfafef7f8406f238ce47492f29755fbc9bc80b80ac07",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race covering correction/untyped supersession, pending questions, cancellation and late callbacks with the current shared wait schema, hint-observation coalescing and event handling inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order08-10.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order08-10.log": "3a8997b8431b26607f4ac147d4b186a417b2f488137d0075943246c4cb6bd76d"
+    }
   }
 ]
 ```

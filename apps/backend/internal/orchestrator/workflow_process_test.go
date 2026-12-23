@@ -269,6 +269,14 @@ func TestWorkflowProcess(t *testing.T) {
 
 	t.Run("process-1/registration_charged_replay_burst_and_real_exit_yield_actual_result", testWorkflowProcessReplayWithRegistrationAndRestart)
 
+	t.Run("process-1/hint_burst_continuous_bounded_precheck", testWorkflowProcessHintBurstContinuous)
+
+	t.Run("process-1/hint_burst_concurrent_one_lease", testWorkflowProcessHintBurstConcurrent)
+
+	t.Run("process-1/hint_burst_restarted_durable", testWorkflowProcessHintBurstRestarted)
+
+	t.Run("process-1/hint_stable_identity_and_fresh_fallback", testWorkflowProcessHintStableIdentityAndFreshFallback)
+
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {
 		ctx := context.Background()
 		observer := &fakeWorkflowProcessObserver{}

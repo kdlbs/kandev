@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/steptelemetry"
@@ -35,6 +36,7 @@ type workflowWaitRecoveryStore interface {
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
 	ClaimWorkflowWaitRestartEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
 	ClaimWorkflowWaitProbeEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
+	ClaimWorkflowWaitHintObservation(context.Context, string, time.Time, string, int, int) (*models.WorkflowWait, bool, error)
 	MarkWorkflowWaitEventPending(context.Context, string, time.Time) (bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
 	ReleaseWorkflowWaitEventEvaluation(context.Context, string, int64) error
@@ -102,6 +104,19 @@ func (s *Service) retryPendingWorkflowWaitRecheck(
 		return nil
 	}
 	return retry(ctx, store, current)
+}
+
+func workflowHintKey(event *bus.Event, kind string) string {
+	if event == nil {
+		return kind + ":unversioned"
+	}
+	if id := strings.TrimSpace(event.ID); id != "" {
+		return kind + ":id:" + id
+	}
+	if !event.Timestamp.IsZero() {
+		return kind + ":ts:" + event.Timestamp.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("%s:ptr:%p", kind, event)
 }
 
 func (s *Service) retryWorkflowWaitEventPending(

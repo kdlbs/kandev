@@ -49,7 +49,7 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 		if wait == nil || wait.TaskID != data["task_id"] || wait.Kind != models.WorkflowWaitKindVerification {
 			continue
 		}
-		s.reconcileWorkflowVerificationHint(ctx, store, wait, data)
+		s.reconcileWorkflowVerificationHint(ctx, store, wait, data, event)
 	}
 	return nil
 }
@@ -59,21 +59,75 @@ func (s *Service) reconcileWorkflowVerificationHint(
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
 	data map[string]string,
+	event *bus.Event,
 ) {
-	if cursor, ok := workflowVerificationHintCursor(data, wait.CandidateRef); ok && cursor == wait.SourceCursor {
+	cursor, hasCursor := workflowVerificationHintCursor(data, wait.CandidateRef)
+	if hasCursor && cursor == wait.SourceCursor {
 		return
 	}
-	coalesced, resultRef, direct := s.precheckWorkflowVerificationEvent(ctx, wait)
+	hintKey := workflowHintKey(event, models.WorkflowWaitKindVerification)
+	keyAttempts := wait.EvaluationBudget()
+	totalAttempts := wait.EvaluationBudget()
+	if hasCursor {
+		hintKey = models.WorkflowWaitKindVerification + ":cursor:" + cursor
+		keyAttempts = 1
+		totalAttempts = wait.EvaluationBudget() - 1
+		if totalAttempts < 1 {
+			totalAttempts = 1
+		}
+	}
+	now := time.Now().UTC()
+	claimed, acquired, err := store.ClaimWorkflowWaitHintObservation(ctx, wait.WaitID, now, hintKey, keyAttempts, totalAttempts)
+	if err != nil || !acquired {
+		return
+	}
+	release := func() {
+		_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
+	}
+	reader, ok := s.repo.(workflowWaitVerificationReader)
+	if !ok {
+		release()
+		s.relayPrecheckedWorkflowVerificationEvent(ctx, store, wait, "verification:unsupported")
+		return
+	}
+	gate, err := reader.GetTaskCompletionGate(ctx, claimed.TaskID)
+	if err != nil {
+		release()
+		_, _ = store.MarkWorkflowWaitEventPending(ctx, claimed.WaitID, now)
+		return
+	}
+	coalesced, resultRef := workflowVerificationHintOutcome(claimed, gate)
+	release()
 	if coalesced {
 		return
 	}
-	if direct {
-		if settled := s.reconcilePrecheckedWorkflowVerificationEvent(ctx, store, wait, resultRef); settled != nil {
-			s.relayWorkflowWait(ctx, store, settled)
-		}
-		return
+	s.relayPrecheckedWorkflowVerificationEvent(ctx, store, wait, resultRef)
+}
+
+func workflowVerificationHintOutcome(
+	claimed *models.WorkflowWait,
+	gate *models.TaskCompletionGateSnapshot,
+) (coalesced bool, resultRef string) {
+	criterion, found := findWorkflowVerificationGateCriterion(gate, claimed.CandidateRef)
+	if !found || models.WorkflowVerificationSourceGeneration(claimed.TaskID, criterion) != claimed.SourceGeneration {
+		return false, workflowVerificationSourceChanged
 	}
-	if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
+	if models.WorkflowCompletionCriterionVerified(&criterion) {
+		return false, models.WorkflowVerificationResultRef(criterion.ID)
+	}
+	if models.WorkflowVerificationWaitCursor(gate.Revision, criterion) == claimed.SourceCursor {
+		return true, ""
+	}
+	return false, workflowVerificationSourceChanged
+}
+
+func (s *Service) relayPrecheckedWorkflowVerificationEvent(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+	resultRef string,
+) {
+	if settled := s.reconcilePrecheckedWorkflowVerificationEvent(ctx, store, wait, resultRef); settled != nil {
 		s.relayWorkflowWait(ctx, store, settled)
 	}
 }
@@ -89,32 +143,6 @@ func workflowVerificationHintCursor(data map[string]string, candidateRef string)
 	}
 	cursor, ok := cursors[candidateRef]
 	return cursor, ok && strings.TrimSpace(cursor) != ""
-}
-
-func (s *Service) precheckWorkflowVerificationEvent(
-	ctx context.Context,
-	wait *models.WorkflowWait,
-) (coalesced bool, resultRef string, direct bool) {
-	reader, ok := s.repo.(workflowWaitVerificationReader)
-	if !ok {
-		return false, "", false
-	}
-	gate, err := reader.GetTaskCompletionGate(ctx, wait.TaskID)
-	if err != nil {
-		return false, "", false
-	}
-	criterion, found := findWorkflowVerificationGateCriterion(gate, wait.CandidateRef)
-	if !found || models.WorkflowVerificationSourceGeneration(wait.TaskID, criterion) != wait.SourceGeneration {
-		return false, workflowVerificationSourceChanged, true
-	}
-	if models.WorkflowCompletionCriterionVerified(&criterion) {
-		return false, models.WorkflowVerificationResultRef(criterion.ID), true
-	}
-	currentCursor := models.WorkflowVerificationWaitCursor(gate.Revision, criterion)
-	if currentCursor == wait.SourceCursor {
-		return true, "", false
-	}
-	return false, workflowVerificationSourceChanged, true
 }
 
 func (s *Service) reconcilePrecheckedWorkflowVerificationEvent(

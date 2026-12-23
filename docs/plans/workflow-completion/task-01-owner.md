@@ -880,6 +880,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order01-owner.log": "547b611725ca30f72f9e9fc94652d79924d6f858ba6dc7581abb1b251045539d"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 17,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "c57e397f9ce31cf1a96101309e6fafbaf7844b61e01a26cb435c222ba08b8474",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt/handler selectors passed with the current wait schema/model, durable hint-coalescing columns/claim and repository declarations; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order01-owner.log": "0014b23c422aba1073104e1627c1b924dac5bde8b365c35f5ec629bfb0961e4e"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 17,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "c57e397f9ce31cf1a96101309e6fafbaf7844b61e01a26cb435c222ba08b8474",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Both routed owner scenarios and peer handling passed with the current shared wait schema/model/repository inputs including durable hint burst coalescing; managed clients, lifecycle resume, SSL race selectors and Go lint all passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order01-owner.log": "0014b23c422aba1073104e1627c1b924dac5bde8b365c35f5ec629bfb0961e4e"
+    }
   }
 ]
 ```

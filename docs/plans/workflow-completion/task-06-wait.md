@@ -83,6 +83,7 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/orchestrator/workflow_wait.go",
     "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_fairness_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_hint_burst_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_short_deadline_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_test.go",
@@ -408,6 +409,24 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r6/order06-wait.log": "3079d70da2bdc12de7a0772b7df2348f61a81e3567698a711a360b34ac71ba33"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 11,
+    "revision": "65ef15d2a564 + PR #6088 round-7 review correction worktree; digest binds declared order inputs",
+    "digest": "0ad3952f80cfdcfa7ee7d60b62ac191859d78df988dbb5d6cf2ffccb587fa5e0",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness, MCP retry settlement and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness, reviewer reply, MCP pending-retry settlement and public verification tool selectors passed under race. Durable hint_key/hint_attempts/hint_at coalesces verification and process hints before any I/O, including transient errors and restart replay, while preserving a pending authoritative refresh via next_attempt_at. Unversioned verification bursts are bounded by actual gate-call counters; continuous, concurrent and restarted healthy/transient bursts recover to deliver the verified result once after the source changes; versioned criterion-cursor duplicates coalesce before reads; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Bounded and durably coalesced hint prechecks before I/O, including transient errors and restart replay, preserved pending authoritative refresh and actual terminal delivery, and refreshed affected evidence.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r7/order06-wait.log": "6af7d217574b3895d4618191d3d937146959a2bd5fb3f0d588d6e0047ae9a98f"
     }
   }
 ]

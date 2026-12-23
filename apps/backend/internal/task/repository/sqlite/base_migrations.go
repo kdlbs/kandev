@@ -131,6 +131,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"workflow_waits.last_event_at", `ALTER TABLE workflow_waits ADD COLUMN last_event_at TIMESTAMP`},
 		{"workflow_waits.restart_evaluations", `ALTER TABLE workflow_waits ADD COLUMN restart_evaluations INTEGER NOT NULL DEFAULT 0`},
 		{"workflow_waits.last_probe_at", `ALTER TABLE workflow_waits ADD COLUMN last_probe_at TIMESTAMP`},
+		{"workflow_waits.hint_key", `ALTER TABLE workflow_waits ADD COLUMN hint_key TEXT NOT NULL DEFAULT ''`},
+		{"workflow_waits.hint_attempts", `ALTER TABLE workflow_waits ADD COLUMN hint_attempts INTEGER NOT NULL DEFAULT 0`},
+		{"workflow_waits.hint_at", `ALTER TABLE workflow_waits ADD COLUMN hint_at TIMESTAMP`},
 		{"workflow_review_candidates.table", `CREATE TABLE IF NOT EXISTS workflow_review_candidates (
 			candidate_ref TEXT PRIMARY KEY,
 			task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
