@@ -55,9 +55,20 @@ type antigravityJournalStore struct {
 	root       string
 	dbPath     string
 	startIndex int64
-	identity   os.FileInfo
-	errorStep  *antigravityErrorStep
-	reason     string
+	// lastIndex is the highest step index. It is read only with errorStep.
+	lastIndex int64
+	identity  os.FileInfo
+	errorStep *antigravityErrorStep
+	reason    string
+}
+
+// terminalErrorStep returns the error step only when no later step follows
+// it. A recovered provider error is followed by more trajectory steps.
+func (s antigravityJournalStore) terminalErrorStep() *antigravityErrorStep {
+	if s.errorStep == nil || s.errorStep.idx < s.lastIndex {
+		return nil
+	}
+	return s.errorStep
 }
 
 type antigravityErrorStep struct {
@@ -81,9 +92,6 @@ type antigravityNativeFailure struct {
 // Antigravity or the session identity is unusable.
 func (a *Adapter) captureAntigravityOutcomeBoundary(sessionID string) *antigravityOutcomeBoundary {
 	if a == nil || !acpcompat.IsAntigravity(a.agentID) {
-		return nil
-	}
-	if !a.usesStandaloneAntigravityRuntime() {
 		return nil
 	}
 	if !antigravityValidSessionID(sessionID) {
@@ -114,19 +122,38 @@ func (a *Adapter) captureAntigravityOutcomeBoundary(sessionID string) *antigravi
 // checkAntigravityOutcome inspects only records appended after the boundary.
 // A non-nil failure means the turn failed. A non-empty reason means the turn
 // could not be verified and success must be withheld.
+//
+// The agy CLI reports a provider failure such as an exhausted quota as plain
+// assistant text and a normal end_turn, so its journal error step is the only
+// structured evidence. For the CLI the journal is supplementary: a recorded
+// error step fails the turn, but an unverifiable journal never withholds a
+// wire success.
 func (a *Adapter) checkAntigravityOutcome(
 	boundary *antigravityOutcomeBoundary,
 	stopReason string,
 ) (*antigravityNativeFailure, string) {
-	if boundary == nil || !a.usesStandaloneAntigravityRuntime() || !a.isActiveSession(boundary.sessionID) {
+	if boundary == nil || !a.isActiveSession(boundary.sessionID) {
 		return nil, ""
 	}
 	if stopReason == antigravityCancelledStopReason {
 		return nil, ""
 	}
+	if !a.usesStandaloneAntigravityRuntime() {
+		failure, _ := a.checkAntigravityJournalOutcome(boundary, true)
+		return failure, ""
+	}
 	if a.antigravityQuotaRefusal(stopReason) {
 		return a.antigravityRefusalFailure(), ""
 	}
+	return a.checkAntigravityJournalOutcome(boundary, false)
+}
+
+// checkAntigravityJournalOutcome reads the error step appended after the
+// boundary. terminalOnly ignores an error step that later steps follow.
+func (a *Adapter) checkAntigravityJournalOutcome(
+	boundary *antigravityOutcomeBoundary,
+	terminalOnly bool,
+) (*antigravityNativeFailure, string) {
 	if boundary.store.state == antigravityOutcomeNoStore {
 		start := int64(-1)
 		after := inspectAntigravityJournal(
@@ -141,10 +168,11 @@ func (a *Adapter) checkAntigravityOutcome(
 		if after.state != antigravityOutcomePresent {
 			return nil, antigravityNativeUnavailable
 		}
-		if after.errorStep == nil {
+		step := antigravityOutcomeErrorStep(after, terminalOnly)
+		if step == nil {
 			return nil, ""
 		}
-		return a.antigravityFailureFromErrorStep(after.errorStep), ""
+		return a.antigravityFailureFromErrorStep(step), ""
 	}
 	if boundary.store.state == antigravityOutcomeUnavailable {
 		return nil, boundary.store.reason
@@ -152,7 +180,14 @@ func (a *Adapter) checkAntigravityOutcome(
 	after := inspectAntigravityJournal(
 		a.outcomeContext(), boundary.store.root, boundary.sessionID, &boundary.store.startIndex,
 	)
-	return a.antigravityOutcomeAfter(boundary, after)
+	return a.antigravityOutcomeAfter(boundary, after, terminalOnly)
+}
+
+func antigravityOutcomeErrorStep(store antigravityJournalStore, terminalOnly bool) *antigravityErrorStep {
+	if terminalOnly {
+		return store.terminalErrorStep()
+	}
+	return store.errorStep
 }
 
 func (a *Adapter) usesStandaloneAntigravityRuntime() bool {
@@ -165,6 +200,7 @@ func (a *Adapter) usesStandaloneAntigravityRuntime() bool {
 func (a *Adapter) antigravityOutcomeAfter(
 	boundary *antigravityOutcomeBoundary,
 	after antigravityJournalStore,
+	terminalOnly bool,
 ) (*antigravityNativeFailure, string) {
 	if after.state == antigravityOutcomeUnavailable {
 		return nil, after.reason
@@ -182,10 +218,11 @@ func (a *Adapter) antigravityOutcomeAfter(
 		!antigravitySameJournalIdentity(boundary.store.identity, after.identity) {
 		return nil, antigravityNativeReplaced
 	}
-	if after.errorStep == nil {
+	step := antigravityOutcomeErrorStep(after, terminalOnly)
+	if step == nil {
 		return nil, ""
 	}
-	return a.antigravityFailureFromErrorStep(after.errorStep), ""
+	return a.antigravityFailureFromErrorStep(step), ""
 }
 
 func antigravitySameJournalIdentity(before, after os.FileInfo) bool {
@@ -309,6 +346,9 @@ func (a *Adapter) antigravityJournalBase() (string, bool) {
 	if err != nil || home == "" {
 		return "", false
 	}
+	if !a.usesStandaloneAntigravityRuntime() {
+		return filepath.Join(home, acpcompat.AntigravityCLIConfigRelDir), true
+	}
 	return filepath.Join(home, acpcompat.AntigravityConfigRelDir), true
 }
 
@@ -373,6 +413,13 @@ func inspectAntigravityJournal(
 		return antigravityStoreFailure(store, antigravityNativeReadFailed)
 	}
 	store.errorStep = step
+	if step != nil {
+		last, err := queryAntigravityMaxIdx(queryCtx, database)
+		if err != nil {
+			return antigravityStoreFailure(store, antigravityNativeReadFailed)
+		}
+		store.lastIndex = last
+	}
 	return store
 }
 

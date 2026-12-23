@@ -13,6 +13,9 @@ const (
 	// AntigravityConfigRelDir is the vendor config root, home-relative. It
 	// contains the shared native conversation store.
 	AntigravityConfigRelDir = ".gemini/antigravity-acp"
+	// AntigravityCLIConfigRelDir is the agy CLI config root, home-relative. Its
+	// conversations directory uses the same per-session SQLite journal layout.
+	AntigravityCLIConfigRelDir = ".gemini/antigravity-cli"
 	// AntigravityConversationsDir holds one SQLite journal per native session.
 	AntigravityConversationsDir = "conversations"
 	// AntigravityErrorStepType is the private native trajectory step type for
@@ -49,7 +52,20 @@ var (
 	antigravityAPIErrorPattern = regexp.MustCompile(
 		`(?s)Error\s+(\d{3}),\s*Message:\s*(.+?),\s*Status:\s*([A-Z][A-Z0-9_]*)`,
 	)
-	antigravityReasonPattern         = regexp.MustCompile(`\breason:([A-Z][A-Z0-9_]*)\b`)
+	antigravityReasonPattern = regexp.MustCompile(`\breason:([A-Z][A-Z0-9_]*)\b`)
+	// The agy CLI stores its error step as a protobuf record. Its printable
+	// fields carry a gRPC status line and the Google API error JSON, so
+	// length bytes can sit directly before a token: the patterns below name
+	// the canonical status codes and JSON keys instead of relying on \b.
+	antigravityGRPCStatusPattern = regexp.MustCompile(
+		`(RESOURCE_EXHAUSTED|UNAVAILABLE|PERMISSION_DENIED|UNAUTHENTICATED|INTERNAL|` +
+			`DEADLINE_EXCEEDED|FAILED_PRECONDITION|INVALID_ARGUMENT|NOT_FOUND|ABORTED|UNKNOWN) ` +
+			`\(code (\d{3})\): ([\x20-\x7e]+)`,
+	)
+	antigravityJSONReasonPattern     = regexp.MustCompile(`"reason"\s*:\s*"([A-Z][A-Z0-9_]*)"`)
+	antigravityJSONResetDelayPattern = regexp.MustCompile(
+		`"quotaResetDelay"\s*:\s*"((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)"`,
+	)
 	antigravityResetTimestampPattern = regexp.MustCompile(`\bquotaResetTimeStamp:([^\s\]]+)`)
 	antigravityResetDelayPattern     = regexp.MustCompile(
 		`\bquotaResetDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)`,
@@ -111,6 +127,7 @@ func parseAntigravityErrorText(env *AntigravityErrorEnvelope, text string) {
 		return
 	}
 	parseAntigravityAPIError(env, text)
+	parseAntigravityGRPCStatus(env, text)
 	parseAntigravityReason(env, text)
 	parseAntigravityResetEvidence(env, text)
 	if env.Message == "" {
@@ -134,11 +151,43 @@ func parseAntigravityAPIError(env *AntigravityErrorEnvelope, text string) {
 	}
 }
 
+// parseAntigravityGRPCStatus reads the agy CLI's "STATUS (code NNN): message"
+// line. It fills only fields the Go harness line left empty.
+func parseAntigravityGRPCStatus(env *AntigravityErrorEnvelope, text string) {
+	match := antigravityGRPCStatusPattern.FindStringSubmatch(text)
+	if match == nil {
+		return
+	}
+	if env.Status == "" {
+		env.Status = match[1]
+	}
+	if env.HTTPStatus == 0 {
+		env.HTTPStatus = antigravityInt(match[2])
+	}
+	if env.Message == "" {
+		env.Message = boundAntigravityMessage(trimAntigravityRecordTail(match[3]))
+	}
+}
+
+// trimAntigravityRecordTail drops a printable protobuf byte that can follow
+// the message: it keeps the text up to the last sentence terminator.
+func trimAntigravityRecordTail(message string) string {
+	if end := strings.LastIndexAny(message, ".!?"); end >= 0 {
+		return message[:end+1]
+	}
+	return message
+}
+
 func parseAntigravityReason(env *AntigravityErrorEnvelope, text string) {
-	if env.Reason == "" {
-		if match := antigravityReasonPattern.FindStringSubmatch(text); match != nil {
-			env.Reason = match[1]
-		}
+	if env.Reason != "" {
+		return
+	}
+	if match := antigravityReasonPattern.FindStringSubmatch(text); match != nil {
+		env.Reason = match[1]
+		return
+	}
+	if match := antigravityJSONReasonPattern.FindStringSubmatch(text); match != nil {
+		env.Reason = match[1]
 	}
 }
 
@@ -152,6 +201,9 @@ func parseAntigravityResetEvidence(env *AntigravityErrorEnvelope, text string) {
 		return
 	}
 	match := antigravityResetDelayPattern.FindStringSubmatch(text)
+	if match == nil {
+		match = antigravityJSONResetDelayPattern.FindStringSubmatch(text)
+	}
 	if match == nil {
 		return
 	}
