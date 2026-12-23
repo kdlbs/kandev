@@ -128,6 +128,8 @@ func TestWorkflowVerificationWait(t *testing.T) {
 
 	t.Run("verification-1/hint_burst_concurrent_and_restarted", testWorkflowVerificationHintBurstConcurrentAndRestarted)
 
+	t.Run("verification-1/charged_pending_recovery_spends_reserved_terminal_read", testWorkflowVerificationChargedPendingRecovery)
+
 	t.Run("verification-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowVerificationStartupWithRegistrationCapacity)
 
 	t.Run("verification-1/registration_lease_release_rechecks_pending_verification", testWorkflowVerificationRegistrationLeasePending)

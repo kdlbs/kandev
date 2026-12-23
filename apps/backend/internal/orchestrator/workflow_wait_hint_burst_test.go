@@ -214,6 +214,8 @@ func testWorkflowProcessHintStableIdentityAndFreshFallback(t *testing.T) {
 		require.Equal(t, budget-1, fakeProcessGets(observer), "fresh unversioned fallback must not consume the whole budget")
 		require.Equal(t, 1, stored.Evaluations)
 		require.Equal(t, budget-1, stored.HintAttempts)
+		require.Contains(t, stored.HintKey, "process:id:")
+		require.NotContains(t, stored.HintKey, "0x")
 		require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
 		require.Empty(t, processWaitQueueEntries(t, fixture, wait))
 		require.False(t, stored.NextAttemptAt.After(time.Now().UTC()), "fallback exhaustion preserves a pending refresh")
@@ -415,4 +417,185 @@ func testWorkflowVerificationHintBurstConcurrentAndRestarted(t *testing.T) {
 		require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
 		require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1)
 	})
+}
+
+func testWorkflowProcessChargedPendingRecovery(t *testing.T) {
+	t.Run("after_actual_startup_replay_and_no_new_hint", func(t *testing.T) {
+		for _, replay := range []bool{false, true} {
+			t.Run(map[bool]string{true: "replayed_stable_hint", false: "no_new_hint"}[replay], func(t *testing.T) {
+				ctx := context.Background()
+				observer := &fakeWorkflowProcessObserver{}
+				observer.set(runningProcessObservation())
+				fixture, wait, service := seedProcessBurstWait(t, observer)
+				store := mustWorkflowWaitStore(t, service)
+				service.runWorkflowWaitStartupRecovery(ctx, store)
+				require.Equal(t, 1, fakeProcessGets(observer), "actual startup performs one restart read")
+
+				observer.err = errors.New("temporary observer unavailable")
+				hint := processStatusBusEvent(wait.SessionID, wait.CandidateRef, "instance-a")
+				hint.ID = "exit-stable-42"
+				for i := 0; i < 32; i++ {
+					require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, hint))
+				}
+				stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+				require.NoError(t, err)
+				budget := stored.EvaluationBudget()
+				require.Equal(t, 2, fakeProcessGets(observer))
+				require.Equal(t, 1, stored.Evaluations)
+				require.Equal(t, 1, stored.RestartEvaluations)
+				require.True(t, stored.PendingTerminalRefresh)
+				require.False(t, stored.NextAttemptAt.After(time.Now().UTC()))
+				require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+
+				observer.err = nil
+				observer.set(exitedProcessObservation("instance-a", 0))
+				if replay {
+					require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, hint))
+					require.Equal(t, 2, fakeProcessGets(observer), "same stable hint must coalesce after recovery")
+				}
+				service.runWorkflowWaitRecovery(ctx, store)
+				service.runWorkflowWaitRecovery(ctx, store)
+				stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+				require.NoError(t, err)
+				require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+				require.Equal(t, "process:exited:0", stored.ResultRef)
+				require.Equal(t, 2, stored.Evaluations)
+				require.Equal(t, 1, stored.RestartEvaluations)
+				require.False(t, stored.PendingTerminalRefresh)
+				require.LessOrEqual(t, fakeProcessGets(observer), budget)
+				require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+				got, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+				require.NoError(t, err)
+				service.reconcileDueWorkflowWaitsAt(ctx, store, got.Deadline.Add(time.Second))
+				require.Len(t, processWaitQueueEntries(t, fixture, wait), 1, "settled wait must not also wake as timeout")
+			})
+		}
+	})
+
+	t.Run("registration_plus_running_probe", func(t *testing.T) {
+		ctx := context.Background()
+		observer := &fakeWorkflowProcessObserver{}
+		observer.set(runningProcessObservation())
+		fixture, wait, service := seedProcessBurstWait(t, observer)
+		store := mustWorkflowWaitStore(t, service)
+		require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+			processStatusHintEvent(wait.SessionID, wait.CandidateRef, "instance-a", "running")))
+		require.Equal(t, 1, fakeProcessGets(observer))
+		stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, 2, stored.Evaluations, "registration and running probe consume the nonterminal budget")
+
+		observer.err = errors.New("temporary observer unavailable")
+		hint := processStatusBusEvent(wait.SessionID, wait.CandidateRef, "instance-a")
+		hint.ID = "exit-probe-42"
+		for i := 0; i < 32; i++ {
+			require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, hint))
+		}
+		stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		budget := stored.EvaluationBudget()
+		require.Equal(t, 2, fakeProcessGets(observer))
+		require.True(t, stored.PendingTerminalRefresh)
+
+		observer.err = nil
+		observer.set(exitedProcessObservation("instance-a", 0))
+		service.runWorkflowWaitRecovery(ctx, store)
+		stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+		require.Equal(t, "process:exited:0", stored.ResultRef)
+		require.Equal(t, 3, stored.Evaluations)
+		require.Zero(t, stored.RestartEvaluations)
+		require.False(t, stored.PendingTerminalRefresh)
+		require.LessOrEqual(t, fakeProcessGets(observer), budget)
+		require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+	})
+
+	t.Run("ordinary_fallback_does_not_spend_reserved_capacity", func(t *testing.T) {
+		ctx := context.Background()
+		observer := &fakeWorkflowProcessObserver{}
+		observer.set(runningProcessObservation())
+		fixture, wait, service := seedProcessBurstWait(t, observer)
+		store := mustWorkflowWaitStore(t, service)
+		service.runWorkflowWaitStartupRecovery(ctx, store)
+		_, err := fixture.repo.DB().ExecContext(ctx,
+			`UPDATE workflow_waits SET next_attempt_at = ? WHERE wait_id = ?`,
+			time.Now().UTC().Add(-time.Second), wait.WaitID)
+		require.NoError(t, err)
+		observer.set(exitedProcessObservation("instance-a", 0))
+		service.runWorkflowWaitRecovery(ctx, store)
+		stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+		require.Equal(t, 1, fakeProcessGets(observer), "ordinary fallback must not use the reserved terminal read")
+		require.Equal(t, 1, stored.Evaluations)
+		require.Equal(t, 1, stored.RestartEvaluations)
+
+		marked, err := store.MarkWorkflowWaitEventPending(ctx, wait.WaitID, time.Now().UTC())
+		require.NoError(t, err)
+		require.True(t, marked)
+		service.runWorkflowWaitRecovery(ctx, store)
+		stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+		require.Equal(t, "process:exited:0", stored.ResultRef)
+		require.Equal(t, 2, stored.Evaluations)
+		require.Equal(t, 1, stored.RestartEvaluations)
+		require.LessOrEqual(t, fakeProcessGets(observer), stored.EvaluationBudget())
+		require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+	})
+}
+
+func testWorkflowVerificationChargedPendingRecovery(t *testing.T) {
+	for _, replay := range []bool{false, true} {
+		t.Run(map[bool]string{true: "replayed_stable_hint", false: "no_new_hint"}[replay], func(t *testing.T) {
+			ctx := context.Background()
+			state, counter := seedVerificationBurstWait(t)
+			store := mustWorkflowWaitStore(t, state.service)
+			state.service.runWorkflowWaitStartupRecovery(ctx, store)
+			require.Equal(t, 1, counter.count(), "actual startup performs one verification restart read")
+			state.verifyCriterion(t, "artifact-rev-1")
+
+			counter.setError(errors.New("temporary verification read failure"))
+			event := &bus.Event{
+				ID: "v42",
+				Data: map[string]string{
+					"task_id":           state.task.ID,
+					"criterion_cursors": `{"criterion-external":"new-cursor"}`,
+				},
+			}
+			require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, event))
+			require.Equal(t, 2, counter.count())
+			stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			budget := stored.EvaluationBudget()
+			require.Equal(t, 1, stored.Evaluations)
+			require.Equal(t, 1, stored.RestartEvaluations)
+			require.True(t, stored.PendingTerminalRefresh)
+			require.False(t, stored.NextAttemptAt.After(time.Now().UTC()))
+			require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+
+			counter.setError(nil)
+			if replay {
+				require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, event))
+				require.Equal(t, 2, counter.count(), "same stable verification hint must coalesce after recovery")
+			}
+			state.service.runWorkflowWaitRecovery(ctx, store)
+			state.service.runWorkflowWaitRecovery(ctx, store)
+			stored, err = state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+			require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
+			require.Equal(t, 2, stored.Evaluations)
+			require.Equal(t, 1, stored.RestartEvaluations)
+			require.False(t, stored.PendingTerminalRefresh)
+			require.LessOrEqual(t, counter.count(), budget)
+			require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1)
+			got, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			state.service.reconcileDueWorkflowWaitsAt(ctx, store, got.Deadline.Add(time.Second))
+			require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1,
+				"settled verification wait must not also wake as timeout")
+		})
+	}
 }

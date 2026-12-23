@@ -55,6 +55,7 @@ const workflowWaitSchemaDDL = `
 		hint_key TEXT NOT NULL DEFAULT '',
 		hint_attempts INTEGER NOT NULL DEFAULT 0,
 		hint_at TIMESTAMP,
+		pending_terminal_refresh INTEGER NOT NULL DEFAULT 0,
 		deadline TIMESTAMP NOT NULL,
 		next_attempt_at TIMESTAMP NOT NULL,
 		lease_expires_at TIMESTAMP,
@@ -129,7 +130,7 @@ const workflowWaitColumns = `wait_id, task_id, workspace_id, session_id, session
 	workflow_id, step_id, entry_id, owner_epoch, candidate_ref, kind, source_ref, source_label, source_generation, source_cursor,
 	operation_id, payload_digest, yield_turn_id, state, result_ref, settlement_id, queue_message_id,
 	cancel_operation_id, cancel_payload_digest, version, evaluations, restart_evaluations, last_event_at, last_probe_at,
-	hint_key, hint_attempts, hint_at, deadline, next_attempt_at,
+	hint_key, hint_attempts, hint_at, pending_terminal_refresh, deadline, next_attempt_at,
 	lease_expires_at, created_at, updated_at`
 
 type workflowWaitScanner interface {
@@ -148,7 +149,7 @@ func scanWorkflowWait(row workflowWaitScanner) (*models.WorkflowWait, error) {
 		&wait.SourceRef, &wait.SourceLabel, &wait.SourceGeneration, &wait.SourceCursor, &wait.OperationID, &wait.PayloadDigest, &wait.YieldTurnID,
 		&wait.State, &wait.ResultRef, &wait.SettlementID, &wait.QueueMessageID,
 		&wait.CancelOperationID, &wait.CancelPayloadDigest, &wait.Version, &wait.Evaluations, &wait.RestartEvaluations, &lastEvent, &lastProbe,
-		&wait.HintKey, &wait.HintAttempts, &hintAt,
+		&wait.HintKey, &wait.HintAttempts, &hintAt, &wait.PendingTerminalRefresh,
 		&wait.Deadline, &wait.NextAttemptAt, &lease, &wait.CreatedAt, &wait.UpdatedAt,
 	)
 	if err != nil {

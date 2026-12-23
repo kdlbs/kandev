@@ -187,7 +187,11 @@ func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, 
 			s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", time.Now().UTC())
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimRestart); settled != nil {
+		mode := workflowWaitClaimRestart
+		if wait.PendingTerminalRefresh {
+			mode = workflowWaitClaimEvent
+		}
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, mode); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -212,7 +216,11 @@ func (s *Service) reconcileScheduledWorkflowVerificationWaits(
 		if wait == nil {
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, workflowWaitClaimScheduled); settled != nil {
+		mode := workflowWaitClaimScheduled
+		if wait.PendingTerminalRefresh {
+			mode = workflowWaitClaimEvent
+		}
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, mode); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}

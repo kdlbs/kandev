@@ -82,10 +82,11 @@ func (r *Repository) MarkWorkflowWaitEventPending(
 		return false, errors.New("workflow wait event request is incomplete")
 	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
-		SET next_attempt_at = ?, updated_at = ?
+		SET next_attempt_at = CASE WHEN next_attempt_at > ? THEN ? ELSE next_attempt_at END,
+		    pending_terminal_refresh = 1, updated_at = ?
 		WHERE wait_id = ? AND state IN (?, ?) AND deadline > ?
-		  AND next_attempt_at > ?`),
-		now.UTC(), now.UTC(), waitID, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting,
+		  AND (next_attempt_at > ? OR pending_terminal_refresh = 0)`),
+		now.UTC(), now.UTC(), now.UTC(), waitID, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting,
 		now.UTC(), now.UTC())
 	if err != nil {
 		return false, err
@@ -166,8 +167,8 @@ func (r *Repository) claimWorkflowWaitHintObservationTx(
 		return r.markWorkflowWaitHintPendingTx(ctx, tx, current, key, attempts, now)
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
-		SET hint_key = ?, hint_attempts = ?, hint_at = ?, lease_expires_at = ?,
-		    version = version + 1, updated_at = ?
+		SET hint_key = ?, hint_attempts = ?, hint_at = ?, pending_terminal_refresh = 0,
+		    lease_expires_at = ?, version = version + 1, updated_at = ?
 		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
 		hintKey, attempts+1, now.UTC(), now.UTC().Add(workflowWaitEvaluationLease), now.UTC(),
 		current.WaitID, current.Version, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting); err != nil {
@@ -190,7 +191,7 @@ func (r *Repository) markWorkflowWaitHintPendingTx(
 		nextAttempt = now
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
-		SET hint_key = ?, hint_attempts = ?, next_attempt_at = ?, updated_at = ?
+		SET hint_key = ?, hint_attempts = ?, next_attempt_at = ?, pending_terminal_refresh = 1, updated_at = ?
 		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
 		key, attempts, nextAttempt, now.UTC(), current.WaitID, current.Version,
 		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting); err != nil {
@@ -303,8 +304,8 @@ func (r *Repository) recordWorkflowWaitEvaluationTx(
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
 		SET evaluations = evaluations + ?, restart_evaluations = restart_evaluations + ?,
-		    last_event_at = ?, last_probe_at = ?, next_attempt_at = ?, lease_expires_at = ?,
-		    version = version + 1, updated_at = ?
+		    last_event_at = ?, last_probe_at = ?, pending_terminal_refresh = 0,
+		    next_attempt_at = ?, lease_expires_at = ?, version = version + 1, updated_at = ?
 		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
 		evaluationIncrement, restartIncrement, nullWorkflowWaitTime(lastEvent), nullWorkflowWaitTime(lastProbe),
 		nextAttempt, now.UTC().Add(workflowWaitEvaluationLease), now.UTC(),
@@ -373,8 +374,8 @@ func (r *Repository) SettleWorkflowWait(
 		return nil, false, err
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
-		SET state = ?, result_ref = ?, settlement_id = ?, lease_expires_at = NULL, next_attempt_at = ?,
-		    version = version + 1, updated_at = ?
+		SET state = ?, result_ref = ?, settlement_id = ?, lease_expires_at = NULL, pending_terminal_refresh = 0,
+		    next_attempt_at = ?, version = version + 1, updated_at = ?
 		WHERE wait_id = ? AND version = ? AND state IN (?, ?)`),
 		state, resultRef, "settle_"+waitID, now.UTC(), now.UTC(), waitID, expectedVersion,
 		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)

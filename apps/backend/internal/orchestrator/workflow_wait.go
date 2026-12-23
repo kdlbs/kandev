@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
@@ -106,17 +109,23 @@ func (s *Service) retryPendingWorkflowWaitRecheck(
 	return retry(ctx, store, current)
 }
 
+var legacyWorkflowHintIDMu sync.Mutex
+
 func workflowHintKey(event *bus.Event, kind string) string {
 	if event == nil {
 		return kind + ":unversioned"
 	}
-	if id := strings.TrimSpace(event.ID); id != "" {
+	legacyWorkflowHintIDMu.Lock()
+	if strings.TrimSpace(event.ID) == "" && event.Timestamp.IsZero() {
+		event.ID = "legacy-" + uuid.NewString()
+	}
+	id := strings.TrimSpace(event.ID)
+	timestamp := event.Timestamp
+	legacyWorkflowHintIDMu.Unlock()
+	if id != "" {
 		return kind + ":id:" + id
 	}
-	if !event.Timestamp.IsZero() {
-		return kind + ":ts:" + event.Timestamp.UTC().Format(time.RFC3339Nano)
-	}
-	return fmt.Sprintf("%s:ptr:%p", kind, event)
+	return kind + ":ts:" + timestamp.UTC().Format(time.RFC3339Nano)
 }
 
 func (s *Service) retryWorkflowWaitEventPending(
