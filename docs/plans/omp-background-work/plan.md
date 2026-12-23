@@ -49,4 +49,19 @@ and phone. [Protocol evidence](protocol-evidence.md) lists the frame shapes.
 
 - OMP 19.8.11 frames are recorded only with a scripted model. A shape that
   differs from its source keeps the ordinary tool path and shows no job.
-- The visible desktop and phone result for OMP is unverified until task 02.
+- The browser tests use synthetic frames. The live run in task 02 is open.
+
+## Decisions
+
+### 2026-12-23: Inline task results
+
+- **Source:** The coordinating pilot task, after a tracker review reproduced the
+  missing text on `main`.
+- **Affected:** AC-AGENTS-BACKGROUND-WORK-012.2 and the `tracker`,
+  `late-results`, and `task-batch` scenarios.
+- **Before:** Successful inline results reach the launch card.
+- **Now:** The tool event carries them once. The launch card does not show them.
+  A failed call still shows its error on the card.
+- **Reason:** The card never showed these results, with or without the tracker.
+  Showing them is a separate change.
+- **Repeat:** The checks of both work orders.

@@ -2,7 +2,7 @@
 id: "02-browser-and-release-checks"
 title: "Verify OMP jobs in the browser and with a real release"
 specification_version: 1
-status: pending
+status: in_progress
 wave: 2
 depends_on: 
   - "01-omp-job-tracker"
@@ -55,8 +55,16 @@ synthetic frames with OMP 19.8.11 traffic.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/cmd/mock-agent/SCENARIOS.md",
+    "apps/backend/cmd/mock-agent/handler.go",
     "apps/backend/cmd/mock-agent/omp_background_fixture.go",
+    "apps/backend/cmd/mock-agent/omp_background_fixture_test.go",
     "apps/backend/internal/agent/registry/provider.go",
+    "apps/backend/internal/agent/registry/provider_test.go",
+    "apps/web/e2e/tests/task/background-work-process-end.helpers.ts",
+    "apps/web/e2e/tests/task/mobile-omp-background-work.spec.ts",
+    "apps/web/e2e/tests/task/omp-background-work.helpers.ts",
+    "apps/web/e2e/tests/task/omp-background-work.spec.ts",
     "docs/public/agents-and-profiles.md"
   ],
   "scenarios": [
@@ -116,12 +124,22 @@ synthetic frames with OMP 19.8.11 traffic.
 
 ## Verification
 
-List the exact Playwright and recording commands when the fixture exists.
+Run from the repository root. The fixture and identity tests come first, then one
+browser run for each project.
+
+```bash
+(cd apps/backend && go test -trimpath -count=1 ./cmd/mock-agent ./internal/agent/registry)
+(cd apps/web && pnpm e2e:run --host --project chromium tests/task/omp-background-work.spec.ts --retries=0)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/task/mobile-omp-background-work.spec.ts --retries=0)
+node scripts/validate-public-docs.mjs
+```
+
+The live run uses a separate recording script that is not part of this package.
 
 ## Files likely touched
 
-- `apps/backend/cmd/mock-agent/omp_background_fixture.go`
-- `apps/backend/internal/agent/registry/provider.go`
+- `apps/backend/cmd/mock-agent/`
+- `apps/backend/internal/agent/registry/`
 - `apps/web/e2e/tests/task/`
 - `docs/public/agents-and-profiles.md`
 

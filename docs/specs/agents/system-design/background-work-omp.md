@@ -59,8 +59,8 @@ before continuation tracking, tool conversion, and turn completion. This also
 covers updates that carry only `_meta` display output.
 
 A mixed task call can finish its background part before its inline children. The
-background result then closes the card first. The closed card still takes the
-call's own result, once. Two kinds of update qualify:
+background result then closes the card first. The tracker still forwards the
+call's own result as a tool event, once. Two kinds of update qualify:
 
 - A `completed` update with `details.results`.
 - A `failed` update that is not a job report. It has `isError`, or an
@@ -68,7 +68,9 @@ call's own result, once. Two kinds of update qualify:
 
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
-it for a failure. On a subagent card, the error text becomes `ResultText`.
+it for a failure. On a subagent card, the error text becomes `ResultText`. A
+successful inline result stays in the event's `ToolCallContents`, which the card
+does not show.
 
 On a reused call ID, a final state with a job ID from the earlier launch does
 not reach the new card.
@@ -131,9 +133,9 @@ Eval exit codes belong to cells, and a task has no single code.
 - A child of a settled task can wake later and report `running` on the same
   call. The settled workload does not change.
 - A task whose first report is already final has no workload.
-- When the background part of a mixed task finishes first and the call then
-  succeeds, the stored card has the correct status but not the inline text. This
-  also happens without the tracker.
+- A task card does not show a successful inline result, in either finishing
+  order. The card shows only `ResultText`, and the conversion does not copy the
+  result there. This also happens without the tracker.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended. A reset that fails can drop a job report that
   arrives while it runs. The row then keeps its last state until the process ends.

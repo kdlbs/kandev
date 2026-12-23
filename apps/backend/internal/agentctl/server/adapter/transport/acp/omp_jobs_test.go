@@ -275,17 +275,20 @@ func ompInlineResult(text string) map[string]any {
 	return map[string]any{"results": []any{map[string]any{"id": "Inline", "output": text}}}
 }
 
+// These cases check the tool event. The task card does not show a successful
+// inline result.
+//
 // @covers AC-AGENTS-BACKGROUND-WORK-012.2
 // @covers AC-AGENTS-BACKGROUND-WORK-012.3
-func TestOMPMixedTaskKeepsInlineResult(t *testing.T) {
+func TestOMPMixedTaskEventCarriesInlineResultOnce(t *testing.T) {
 	const inline = "inline child result"
 	launch := ompTaskLaunch(ompTestCall, "detached", "blocking")
 	running := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil)
-	inlineCard := func(t *testing.T, card []AgentEvent) {
+	requireInlineEvent := func(t *testing.T, events []AgentEvent) {
 		t.Helper()
-		require.Len(t, card, 1)
-		require.Len(t, card[0].ToolCallContents, 1)
-		require.Equal(t, inline, card[0].ToolCallContents[0].Content.Text)
+		require.Len(t, events, 1)
+		require.Len(t, events[0].ToolCallContents, 1)
+		require.Equal(t, inline, events[0].ToolCallContents[0].Content.Text)
 	}
 
 	t.Run("detached child finishes first", func(t *testing.T) {
@@ -302,19 +305,19 @@ func TestOMPMixedTaskKeepsInlineResult(t *testing.T) {
 			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Running inline", nil)).card)
 		result := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", inline, ompInlineResult(inline))
 		returned := feedOMP(a, 1, result)
-		inlineCard(t, returned.card)
+		requireInlineEvent(t, returned.card)
 		require.Empty(t, returned.jobs)
-		require.Empty(t, feedOMP(a, 1, result).card, "the inline result reaches the card once")
+		require.Empty(t, feedOMP(a, 1, result).card, "the inline result is sent once")
 	})
 
 	t.Run("inline child finishes first", func(t *testing.T) {
 		a := newOMPJobsAdapter(t)
 		feedOMP(a, 1, launch, running)
-		inlineCard(t, feedOMP(a, 1,
+		requireInlineEvent(t, feedOMP(a, 1,
 			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "running", inline, ompInlineResult(inline))).card)
 		done := feedOMP(a, 1,
 			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Background task complete.", ompInlineResult(inline)))
-		require.Empty(t, done.card, "the job's status line must not replace the inline result")
+		require.Empty(t, done.card, "the job's status line must not follow the inline result")
 		requireOMPStates(t, done.jobs, streams.RunStateCompleted)
 	})
 
@@ -324,7 +327,7 @@ func TestOMPMixedTaskKeepsInlineResult(t *testing.T) {
 			ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "failed", "Running inline", nil))
 		returned := feedOMP(a, 1,
 			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "failed", inline, ompInlineResult(inline)))
-		inlineCard(t, returned.card)
+		requireInlineEvent(t, returned.card)
 		require.Empty(t, returned.jobs, "nothing ran in the background")
 	})
 }

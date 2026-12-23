@@ -34,10 +34,11 @@ system owns OMP job identity and state. The
 - **AC-AGENTS-BACKGROUND-WORK-012.2:** When OMP reports the background part of an
   unambiguous task call as running, the viewer shall show one subagent workload
   for that call, including when it starts several children. Children that the
-  call runs inline shall not become workloads, and their results shall still
-  reach the launch card. When the call itself fails, the launch card shall show
-  the failure and its error text, even when the background part succeeded or
-  finished first. The workload shall keep its own outcome.
+  call runs inline shall not become workloads. The call's tool event shall carry
+  their results once, and job updates shall not remove or repeat them. When the
+  call itself fails, the launch card shall show the failure and its error text,
+  even when the background part succeeded or finished first. The workload shall
+  keep its own outcome.
 - **AC-AGENTS-BACKGROUND-WORK-012.3:** After the launch card finishes, updates for
   its job shall change only the workload. They shall not change the card or
   count as foreground activity. The call's own result is not a job update.
@@ -66,8 +67,14 @@ system owns OMP job identity and state. The
   An eval workload shall show its cell title, or its language and first code
   line when it has no title.
 
+## Known limits
+
+- The launch card of a task call does not show a successful inline result. This
+  is existing behavior and does not depend on background work.
+
 ## Out of scope
 
+- Showing successful inline results on the launch card.
 - Commands that OMP detaches with `cmd &`, named services, and foreground jobs.
 - Job controls, live output, and delivery of messages during a background wait.
 
