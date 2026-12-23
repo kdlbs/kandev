@@ -134,6 +134,67 @@ func TestExtractTarGz_HardLink(t *testing.T) {
 	}
 }
 
+func TestExtractTarGz_HardLinkReplacement(t *testing.T) {
+	sourceName := "release/lib/source"
+	aliasName := "release/lib/alias"
+	archive := tarGzWithEntries(t,
+		hardLinkTarEntry{name: sourceName, content: "original source"},
+		hardLinkTarEntry{name: aliasName, typeflag: tar.TypeLink, linkname: sourceName},
+		hardLinkTarEntry{name: aliasName, content: "replacement alias"},
+	)
+	destDir := t.TempDir()
+
+	for pass := 0; pass < 2; pass++ {
+		if err := extractTarGz(bytes.NewReader(archive), destDir); err != nil {
+			t.Fatalf("extractTarGz pass %d: %v", pass+1, err)
+		}
+		for path, expected := range map[string]string{
+			sourceName: "original source",
+			aliasName:  "replacement alias",
+		} {
+			data, err := os.ReadFile(filepath.Join(destDir, path))
+			if err != nil {
+				t.Fatalf("read %s after pass %d: %v", path, pass+1, err)
+			}
+			if string(data) != expected {
+				t.Fatalf("%s after pass %d = %q, want %q", path, pass+1, data, expected)
+			}
+		}
+		sourceInfo, err := os.Stat(filepath.Join(destDir, sourceName))
+		if err != nil {
+			t.Fatalf("stat source after pass %d: %v", pass+1, err)
+		}
+		aliasInfo, err := os.Stat(filepath.Join(destDir, aliasName))
+		if err != nil {
+			t.Fatalf("stat alias after pass %d: %v", pass+1, err)
+		}
+		if os.SameFile(sourceInfo, aliasInfo) {
+			t.Fatalf("replacement alias shares the source inode after pass %d", pass+1)
+		}
+	}
+}
+
+func TestExtractTarGz_RegularFileRefusesDirectory(t *testing.T) {
+	targetName := "release/lib/target"
+	archive := tarGzWithEntries(t,
+		hardLinkTarEntry{name: targetName, typeflag: tar.TypeDir},
+		hardLinkTarEntry{name: targetName, content: "file"},
+	)
+	destDir := t.TempDir()
+	if err := extractTarGz(bytes.NewReader(archive), destDir); err == nil {
+		t.Fatal("extractTarGz replaced a directory with a regular file")
+	} else if !strings.Contains(err.Error(), "cannot replace directory with file") {
+		t.Fatalf("extractTarGz error = %q, want directory refusal", err)
+	}
+	info, err := os.Stat(filepath.Join(destDir, targetName))
+	if err != nil {
+		t.Fatalf("stat directory after refusal: %v", err)
+	}
+	if !info.IsDir() {
+		t.Fatal("directory was replaced after refusal")
+	}
+}
+
 func TestGithubTarballStrategyInstallRejectsInvalidHardLink(t *testing.T) {
 	type invalidFixture struct {
 		name               string

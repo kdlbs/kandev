@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: implemented
+status: in_progress
 requirements:
   - REQ-PLATFORM-TOOL-TARBALL-001
 system_design:
@@ -32,22 +32,28 @@ Keep 4.96.4, file opening, logging policy, PATH resolution and UI unchanged.
 ## Tests
 
 In `apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go`
-use `TestExtractTarGz_HardLink` for AC-PLATFORM-TOOL-TARBALL-001.1,
+use `TestExtractTarGz_HardLink`, `TestExtractTarGz_HardLinkReplacement` and
+`TestExtractTarGz_RegularFileRefusesDirectory` for AC-PLATFORM-TOOL-TARBALL-001.1,
 `TestGithubTarballStrategyInstallRejectsInvalidHardLink` for
 AC-PLATFORM-TOOL-TARBALL-001.2 and
 `TestGithubTarballStrategyInstallRepairsLegacyMarker` for
-AC-PLATFORM-TOOL-TARBALL-001.3.
+AC-PLATFORM-TOOL-TARBALL-001.3. The VS Code E2E fixture accepts only a
+matching complete v2 host cache and copies its marker into the temporary
+install as a local file; helper tests cover legacy-only and incomplete cache
+rejection.
 
 ## E2E tests
 
 Exercise managed resolution through download, extraction, filesystem
 readback, failure and cache reuse with a local ordered tar fixture. This
 covers the changed backend boundary. No rendered surface changes. The
-reporter's Raspberry Pi launch evidence is external context only.
+reporter's Raspberry Pi launch evidence is external context only. The focused
+VS Code panel spec verifies fixture compilation and skips when only a
+legacy-only host cache is available.
 
 ## Work orders
 
-- [x] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
+- [ ] [Task 01: Restore links and repair cached installs](task-01-restore-links.md)
 
 ## Verification results
 
@@ -61,4 +67,7 @@ offline cache reuse. The complete installer package passed.
 
 Filesystems without hard links must surface errors. Old managed caches
 need network access once, even on unaffected platforms. A successful
-fresh installation alone cannot establish recovery.
+fresh installation alone cannot establish recovery. An older installer can
+mutate a tree without clearing the v2 marker, and concurrent installs have no
+shared-directory lock; safely addressing those cases needs install ownership
+or atomic replacement beyond this scope.

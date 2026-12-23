@@ -2,7 +2,7 @@
 id: "01-restore-links"
 specification_version: 1
 title: "Restore links and repair cached installs"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -30,17 +30,25 @@ Use an ordered archive fixture and the existing download stub. First show
 that TestExtractTarGz_HardLink fails on missing binding readback and
 TestGithubTarballStrategyInstallRepairsLegacyMarker skips the repair.
 Implement the rooted single-pass extraction and completion marker change
-in the linked design. Retain existing partial-install and symlink tests.
+in the linked design. Keep the VS Code E2E fixture aligned with v2 completion
+markers so it only reuses a complete host install and does not trigger a
+download through symlinked archive files. Retain existing partial-install and
+symlink tests.
 
 ## Out of scope
 
-Release upgrades, new platforms, forward links, agentctl and browser changes.
+Release upgrades, new platforms, forward links, agentctl and browser behavior
+changes.
 
 ## Acceptance
 
 - Verify the binding bytes and shared inode after extraction and reinstall.
+- Replacing a hard-linked path with a regular file leaves its source bytes
+  unchanged and produces an independent inode after extraction and reinstall.
 - Fail invalid links before marking success and prove a valid retry works.
 - Refresh a legacy cache once and reuse the repaired binary offline.
+- Select only a matching complete v2 host cache for VS Code E2E, copy its v2
+  marker locally, and skip legacy-only or incomplete caches.
 
 ## Scenarios
 
@@ -54,17 +62,20 @@ Release upgrades, new platforms, forward links, agentctl and browser changes.
     "apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go",
     "apps/backend/internal/tools/installer/download.go",
     "apps/backend/internal/tools/installer/download_test.go",
-    "apps/backend/internal/tools/installer/resolve.go"
+    "apps/backend/internal/tools/installer/resolve.go",
+    "apps/web/e2e/helpers/code-server-install.ts",
+    "apps/web/e2e/helpers/code-server-install.test.ts",
+    "apps/web/e2e/tests/settings/vscode-open-panel.spec.ts"
   ],
   "scenarios": [
     {
       "id": "binding",
       "ac": ["AC-PLATFORM-TOOL-TARBALL-001.1"],
       "owner": "01-restore-links",
-      "setup": "Archive an argon2 build file followed by its archive-root hard link under lib/binding/napi-v3 with absent destination parents",
+      "setup": "Archive an argon2 build file, its archive-root hard link under lib/binding/napi-v3, then a regular replacement at the linked path",
       "action": "Extract twice to the same directory",
-      "expected": "After each pass the binding reads the expected bytes and os.SameFile confirms identity",
-      "check": "TestExtractTarGz_HardLink",
+      "expected": "After each pass the binding replacement reads its own bytes, the original source retains its bytes, and os.SameFile confirms the paths are independent",
+      "check": "TestExtractTarGz_HardLink and TestExtractTarGz_HardLinkReplacement",
       "surfaces": []
     },
     {
@@ -88,6 +99,16 @@ Release upgrades, new platforms, forward links, agentctl and browser changes.
       "expected": "First error propagates, second call restores binding and current marker, third returns same path with no third request",
       "check": "TestGithubTarballStrategyInstallRepairsLegacyMarker",
       "surfaces": []
+    },
+    {
+      "id": "e2e-fixture",
+      "ac": ["AC-PLATFORM-TOOL-TARBALL-001.3"],
+      "owner": "01-restore-links",
+      "setup": "Provide either an exact-version, exact-platform host install with a regular v2 marker, a legacy-only cache, a nonmatching version, or an existing legacy-only local mirror",
+      "action": "Select the host cache and seed the temporary backend install",
+      "expected": "Only the matching complete v2 host install is selected; its marker is copied as a local regular file, no legacy marker is written, and an existing legacy-only mirror is rejected",
+      "check": "code-server-install.test.ts and vscode-open-panel.spec.ts",
+      "surfaces": []
     }
   ]
 }
@@ -103,8 +124,10 @@ Check the full installer package on stable inputs. No ARM hardware or live
 download is needed for these nonvisual checks.
 
 ```bash
-(cd apps/backend && go test -trimpath -count=1 -v -run '^(TestExtractTarGz_HardLink|TestGithubTarballStrategyInstall(RejectsInvalidHardLink|RepairsLegacyMarker))$' ./internal/tools/installer)
+(cd apps/backend && go test -trimpath -count=1 -v -run '^(TestExtractTarGz_(HardLink|HardLinkReplacement|RegularFileRefusesDirectory)|TestGithubTarballStrategyInstall(RejectsInvalidHardLink|RepairsLegacyMarker))$' ./internal/tools/installer)
 (cd apps/backend && go test -trimpath -count=1 ./internal/tools/installer)
+pnpm --dir apps/web exec vitest run --project=browser-locales e2e/helpers/code-server-install.test.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build tests/settings/vscode-open-panel.spec.ts
 gofmt -l apps/backend/internal/tools/installer/github_tarball_strategy{,_test}.go
 git diff --check
 ```
@@ -114,6 +137,9 @@ git diff --check
 - `apps/backend/internal/tools/installer/github_tarball_strategy.go`
 - `apps/backend/internal/tools/installer/github_tarball_strategy_test.go`
 - `apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go`
+- `apps/web/e2e/helpers/code-server-install.ts`
+- `apps/web/e2e/helpers/code-server-install.test.ts`
+- `apps/web/e2e/tests/settings/vscode-open-panel.spec.ts`
 
 ## Dependencies
 

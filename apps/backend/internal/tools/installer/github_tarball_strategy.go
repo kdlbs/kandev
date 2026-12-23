@@ -365,8 +365,18 @@ func writeFileFromTar(tr *tar.Reader, root *os.Root, name string, mode os.FileMo
 			return fmt.Errorf("failed to create parent directory: %w", err)
 		}
 	}
+	if info, err := root.Lstat(name); err == nil {
+		if info.IsDir() {
+			return fmt.Errorf("cannot replace directory with file %s", name)
+		}
+		if err := root.Remove(name); err != nil {
+			return fmt.Errorf("failed to replace file %s: %w", name, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to inspect existing file %s: %w", name, err)
+	}
 
-	f, err := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return fmt.Errorf("failed to create file %s: %w", name, err)
 	}
