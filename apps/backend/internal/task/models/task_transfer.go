@@ -68,17 +68,34 @@ type TaskTransferRepositoryProof struct {
 	// destination registration ID. A missing entry means the destination has
 	// no unique equivalent registration.
 	Mapping map[string]string
-	// RuntimeQuiescenceProved attests that no operation can still use source
-	// repository authority and that retained storage stays valid in the
-	// destination. Without it a repository-backed transfer is refused.
-	RuntimeQuiescenceProved bool
+	// Storage is the preflight verdict on the retained checkouts and branches
+	// in the snapshot. Runtime quiescence is not part of the proof: the
+	// transaction reads the persisted admissions under its reservation.
+	Storage TaskTransferStorageVerdict
 }
+
+// TaskTransferStorageVerdict reports whether retained repository storage stays
+// valid, unchanged, once the task belongs to the destination workspace.
+type TaskTransferStorageVerdict string
+
+const (
+	// TaskTransferStorageUnproved is the zero value: a probe failed or was not
+	// run. The transfer stays retryable.
+	TaskTransferStorageUnproved TaskTransferStorageVerdict = ""
+	// TaskTransferStorageReusable means every retained root and slot is backed
+	// by the destination registration's own Git storage.
+	TaskTransferStorageReusable TaskTransferStorageVerdict = "reusable"
+	// TaskTransferStorageUnsupported means some storage is proved to depend on
+	// the source workspace.
+	TaskTransferStorageUnsupported TaskTransferStorageVerdict = "unsupported"
+)
 
 // TaskTransferRepositorySnapshot is the operational repository reference
 // inventory of one task plus every registration a mapping depends on.
 type TaskTransferRepositorySnapshot struct {
 	References    []TaskTransferRepositoryReference
 	Environments  []TaskTransferRepositoryEnvironment
+	Slots         []TaskTransferRepositorySlot
 	Registrations []TaskTransferRepositoryRegistration
 	Candidates    []TaskTransferRepositoryRegistration
 }
@@ -96,6 +113,34 @@ type TaskTransferRepositoryEnvironment struct {
 	ID                  string
 	OwnerTaskID         string
 	OwnershipGeneration int64
+	ExecutorType        string
+	Status              string
+	WorkspacePath       string
+	TaskDirName         string
+	ContainerID         string
+	SandboxID           string
+}
+
+// TaskTransferRepositorySlot is the retained storage of one environment
+// repository row, whatever its status.
+type TaskTransferRepositorySlot struct {
+	ID              string
+	EnvironmentID   string
+	RepositoryID    string
+	Active          bool
+	WorktreeID      string
+	WorktreePath    string
+	WorktreeBranch  string
+	RecoveryHeadSHA string
+	SourceClonePath string
+	SourceCommonDir string
+}
+
+// HasStorage reports whether the slot still names a checkout, a branch, a
+// recovery head, or the Git storage they came from.
+func (s TaskTransferRepositorySlot) HasStorage() bool {
+	return s.WorktreePath != "" || s.WorktreeBranch != "" || s.RecoveryHeadSHA != "" ||
+		s.SourceClonePath != "" || s.SourceCommonDir != ""
 }
 
 // TaskTransferRepositoryRegistration is the identity and revision of one

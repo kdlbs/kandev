@@ -27,6 +27,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/replyoutcome"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -1137,6 +1138,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	}
 	if task != nil {
 		info.AgentProjectID = task.AgentProjectID
+		info.WorkspaceID = task.WorkspaceID
 	}
 	projectWorkspace, err := s.resolveAgentProjectWorkspace(ctx, task)
 	if err != nil {
@@ -1528,6 +1530,9 @@ func (s *Service) populateWorkspaceTaskMetadata(ctx context.Context, taskID stri
 		return fmt.Errorf("get workspace task: %w", err)
 	}
 	if task != nil {
+		if info.WorkspaceID != "" && info.WorkspaceID != task.WorkspaceID {
+			return fmt.Errorf("%w: task %s", repoerrors.ErrTaskRepositoryPlacementChanged, taskID)
+		}
 		info.WorkspaceID = task.WorkspaceID
 		info.TaskArchived = task.ArchivedAt != nil
 	}

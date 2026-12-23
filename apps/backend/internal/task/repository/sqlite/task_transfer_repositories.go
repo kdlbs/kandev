@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	kandevdb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -102,6 +103,7 @@ type transferRepositoryCatalog struct {
 	remap      []transferRepositoryRelation
 	authority  []transferRepositoryRelation
 	unknown    []transferRepositoryRelation
+	quiescence []transferQuiescenceGuard
 	changeSets bool
 }
 
@@ -111,6 +113,9 @@ func (c transferRepositoryCatalog) tables() []string {
 		for _, relation := range group {
 			tables = append(tables, relation.table)
 		}
+	}
+	for _, guard := range c.quiescence {
+		tables = append(tables, guard.relation.table)
 	}
 	return tables
 }
@@ -164,11 +169,10 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 			catalog.remap = append(catalog.remap, relation)
 		}
 	}
-	tables, err := r.transferRelationTableNames(ctx)
-	if err != nil {
+	if catalog.quiescence, err = r.presentTransferQuiescenceGuards(ctx); err != nil {
 		return catalog, err
 	}
-	foreignKeys, err := r.repositoryForeignKeyColumns(ctx)
+	tables, err := r.transferRelationTableNames(ctx)
 	if err != nil {
 		return catalog, err
 	}
@@ -179,7 +183,7 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		if _, history := transferRepositoryHistoryRelations[table]; history {
 			continue
 		}
-		relation, reachable, err := r.discoverTransferRepositoryRelation(ctx, table, foreignKeys[table])
+		relation, reachable, err := r.discoverTransferRepositoryRelation(ctx, table)
 		if err != nil {
 			return catalog, err
 		}
@@ -204,81 +208,46 @@ func transferRepositoryRemapRelation(table string) bool {
 	return false
 }
 
+// discoverTransferRepositoryRelation reports the columns through which a table
+// can reach the task and name a repository: repository_id, and any declared
+// foreign key to repositories whatever its name.
 func (r *Repository) discoverTransferRepositoryRelation(
-	ctx context.Context, table string, foreignKeyColumns []string,
+	ctx context.Context, table string,
 ) (transferRepositoryRelation, bool, error) {
-	columns, err := r.relationColumns(ctx, table)
-	if err != nil {
-		return transferRepositoryRelation{}, false, err
-	}
-	present := make(map[string]struct{}, len(columns))
-	for _, column := range columns {
-		present[column] = struct{}{}
-	}
 	relation := transferRepositoryRelation{table: table}
-	if _, ok := present[columnRepositoryID]; ok {
-		relation.repoColumns = append(relation.repoColumns, columnRepositoryID)
-	}
-	for _, column := range foreignKeyColumns {
-		if column != columnRepositoryID {
-			relation.repoColumns = append(relation.repoColumns, column)
-		}
-	}
-	for _, reach := range transferRepositoryReaches {
-		if _, ok := present[string(reach)]; ok {
-			relation.reaches = append(relation.reaches, reach)
-		}
-	}
 	if !validTransferRelationName(table) {
 		return relation, false, nil
 	}
-	return relation, len(relation.repoColumns) > 0 && len(relation.reaches) > 0, nil
-}
-
-func (r *Repository) relationColumns(ctx context.Context, table string) ([]string, error) {
-	var columns []string
-	if dialect.IsPostgres(r.db.DriverName()) {
-		err := r.ro.SelectContext(ctx, &columns, r.ro.Rebind(`
-			SELECT column_name FROM information_schema.columns
-			WHERE table_schema = current_schema() AND table_name = ?`), table)
-		return columns, err
-	}
-	err := r.ro.SelectContext(ctx, &columns, `SELECT name FROM pragma_table_info(?)`, table)
-	return columns, err
-}
-
-// repositoryForeignKeyColumns maps each table to its columns declared as
-// foreign keys to repositories, whatever their names.
-func (r *Repository) repositoryForeignKeyColumns(ctx context.Context) (map[string][]string, error) {
-	var rows []struct {
-		Table  string `db:"table_name"`
-		Column string `db:"column_name"`
-	}
-	var err error
-	if dialect.IsPostgres(r.db.DriverName()) {
-		err = r.ro.SelectContext(ctx, &rows, `
-			SELECT kcu.table_name, kcu.column_name
-			FROM information_schema.table_constraints tc
-			JOIN information_schema.key_column_usage kcu
-				ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
-			JOIN information_schema.constraint_column_usage ccu
-				ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
-			WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = current_schema()
-				AND ccu.table_name = 'repositories'`)
-	} else {
-		err = r.ro.SelectContext(ctx, &rows, `
-			SELECT m.name AS table_name, fk."from" AS column_name
-			FROM sqlite_master m, pragma_foreign_key_list(m.name) fk
-			WHERE m.type = 'table' AND fk."table" = 'repositories'`)
-	}
+	columns, err := kandevdb.TableColumns(r.ro, table)
 	if err != nil {
-		return nil, err
+		return relation, false, err
 	}
-	columns := make(map[string][]string, len(rows))
-	for _, row := range rows {
-		columns[row.Table] = append(columns[row.Table], row.Column)
+	for _, reach := range transferRepositoryReaches {
+		if columns[string(reach)] {
+			relation.reaches = append(relation.reaches, reach)
+		}
 	}
-	return columns, nil
+	if len(relation.reaches) == 0 {
+		return relation, false, nil
+	}
+	if columns[columnRepositoryID] {
+		relation.repoColumns = append(relation.repoColumns, columnRepositoryID)
+	}
+	keys, err := kandevdb.ForeignKeysContext(ctx, r.ro, table)
+	if err != nil {
+		return relation, false, err
+	}
+	for _, key := range keys {
+		if key.ReferencedTable != transferTableRepositories {
+			continue
+		}
+		for _, column := range key.Columns {
+			if column != columnRepositoryID {
+				relation.repoColumns = append(relation.repoColumns, column)
+			}
+		}
+	}
+	return relation, len(relation.repoColumns) > 0, nil
 }
 
 func (r *Repository) readTransferRepositorySnapshot(
@@ -306,6 +275,9 @@ func (r *Repository) readTransferRepositorySnapshot(
 		}
 		return left.RowID < right.RowID
 	})
+	if snapshot.Slots, err = r.readTransferRepositorySlots(ctx, q, scope.environmentIDs); err != nil {
+		return nil, nil, err
+	}
 	referenced := make([]string, 0, len(snapshot.References))
 	seen := map[string]struct{}{}
 	for _, reference := range snapshot.References {
@@ -338,12 +310,21 @@ func (r *Repository) readTransferRepositoryScope(
 		return nil, nil, err
 	}
 	var rows []struct {
-		ID         string `db:"id"`
-		OwnerID    string `db:"task_id"`
-		Generation int64  `db:"ownership_generation"`
+		ID            string `db:"id"`
+		OwnerID       string `db:"task_id"`
+		Generation    int64  `db:"ownership_generation"`
+		ExecutorType  string `db:"executor_type"`
+		Status        string `db:"status"`
+		WorkspacePath string `db:"workspace_path"`
+		TaskDirName   string `db:"task_dir_name"`
+		ContainerID   string `db:"container_id"`
+		SandboxID     string `db:"sandbox_id"`
 	}
 	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(`
-		SELECT id, task_id, ownership_generation FROM task_environments
+		SELECT id, task_id, ownership_generation, COALESCE(executor_type, '') AS executor_type, status,
+			COALESCE(workspace_path, '') AS workspace_path, COALESCE(task_dir_name, '') AS task_dir_name,
+			COALESCE(container_id, '') AS container_id, COALESCE(sandbox_id, '') AS sandbox_id
+		FROM task_environments
 		WHERE task_id = ? OR id IN (
 			SELECT task_environment_id FROM task_sessions
 			WHERE task_id = ? AND COALESCE(task_environment_id, '') <> '')
@@ -355,6 +336,8 @@ func (r *Repository) readTransferRepositoryScope(
 		scope.environmentIDs = append(scope.environmentIDs, row.ID)
 		environments = append(environments, models.TaskTransferRepositoryEnvironment{
 			ID: row.ID, OwnerTaskID: row.OwnerID, OwnershipGeneration: row.Generation,
+			ExecutorType: row.ExecutorType, Status: row.Status, WorkspacePath: row.WorkspacePath,
+			TaskDirName: row.TaskDirName, ContainerID: row.ContainerID, SandboxID: row.SandboxID,
 		})
 	}
 	if catalog.changeSets {
@@ -364,6 +347,42 @@ func (r *Repository) readTransferRepositoryScope(
 		}
 	}
 	return scope, environments, nil
+}
+
+// readTransferRepositorySlots reads the retained storage of every slot, whatever
+// its status: deleted rows are still used by reactivation and maintenance.
+func (r *Repository) readTransferRepositorySlots(
+	ctx context.Context, q sqlx.QueryerContext, environmentIDs []string,
+) ([]models.TaskTransferRepositorySlot, error) {
+	if len(environmentIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		ID              string `db:"id"`
+		EnvironmentID   string `db:"task_environment_id"`
+		RepositoryID    string `db:"repository_id"`
+		Active          bool   `db:"active"`
+		WorktreeID      string `db:"worktree_id"`
+		WorktreePath    string `db:"worktree_path"`
+		WorktreeBranch  string `db:"worktree_branch"`
+		RecoveryHeadSHA string `db:"worktree_recovery_head_sha"`
+		SourceClonePath string `db:"worktree_source_clone_path"`
+		SourceCommonDir string `db:"worktree_source_common_dir"`
+	}
+	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(`
+		SELECT id, task_environment_id, repository_id, (status = 'active' AND deleted_at IS NULL) AS active,
+			COALESCE(worktree_id, '') AS worktree_id, COALESCE(worktree_path, '') AS worktree_path,
+			COALESCE(worktree_branch, '') AS worktree_branch, worktree_recovery_head_sha,
+			worktree_source_clone_path, worktree_source_common_dir
+		FROM task_environment_repos WHERE task_environment_id IN (`+transferPlaceholders(len(environmentIDs))+`)
+		ORDER BY id`), stringArgs(environmentIDs)...); err != nil {
+		return nil, err
+	}
+	slots := make([]models.TaskTransferRepositorySlot, 0, len(rows))
+	for _, row := range rows {
+		slots = append(slots, models.TaskTransferRepositorySlot(row))
+	}
+	return slots, nil
 }
 
 // transferReachPredicate returns the row filter reaching the task, or false
@@ -513,12 +532,18 @@ func (r *Repository) prepareTransferRepositoryRemap(
 	if err := r.validateTransferRepositorySource(ctx, tx, command, current, scope); err != nil {
 		return nil, err
 	}
+	if err := r.validateTransferRepositoryQuiescence(ctx, tx, catalog.quiescence, scope); err != nil {
+		return nil, err
+	}
 	mapping, err := validateTransferRepositoryProof(command.RepositoryProof, catalog, current)
 	if err != nil {
 		return nil, err
 	}
-	if authorityRows != 0 || !command.RepositoryProof.RuntimeQuiescenceProved {
-		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository work is not proved quiescent")
+	if authorityRows != 0 {
+		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository authority is not settled")
+	}
+	if err := validateTransferRepositoryStorage(command.RepositoryProof.Storage); err != nil {
+		return nil, err
 	}
 	return &transferRepositoryRemap{mapping: mapping, references: current.References}, nil
 }
@@ -538,8 +563,9 @@ func validateTransferRepositoryProof(
 		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "repository registrations changed since preflight")
 	}
-	if !sameTransferReferences(proof.Snapshot.References, current.References) ||
-		!sameTransferEnvironments(proof.Snapshot.Environments, current.Environments) {
+	if !slices.Equal(proof.Snapshot.References, current.References) ||
+		!slices.Equal(proof.Snapshot.Environments, current.Environments) ||
+		!slices.Equal(proof.Snapshot.Slots, current.Slots) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	mapping, err := validateTransferRepositoryMapping(proof.Mapping, current)
@@ -577,6 +603,9 @@ func (r *Repository) validateTransferRepositorySource(
 		if environment.OwnerTaskID != command.TaskID {
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "task environment is not owned by the task")
 		}
+	}
+	if err := validateTransferEnvironmentRuntime(current.Environments); err != nil {
+		return err
 	}
 	if len(scope.environmentIDs) > 0 {
 		var foreignSessions int
@@ -696,30 +725,6 @@ func sameTransferRegistrations(left, right []models.TaskTransferRepositoryRegist
 		}
 		a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
 		if a != b {
-			return false
-		}
-	}
-	return true
-}
-
-func sameTransferReferences(left, right []models.TaskTransferRepositoryReference) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
-}
-
-func sameTransferEnvironments(left, right []models.TaskTransferRepositoryEnvironment) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
 			return false
 		}
 	}

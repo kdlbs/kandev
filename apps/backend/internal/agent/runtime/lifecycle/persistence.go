@@ -123,15 +123,17 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 		Status:             executorRunningStatusFromExecution(execution),
 		Resumable:          true,
 		AgentExecutionID:   execution.ID,
-		ContainerID:        execution.ContainerID,
-		AgentctlURL:        agentctlURL,
-		AgentctlPort:       agentctlPort,
-		PID:                pid,
-		WorktreeID:         getMetadataString(metadata, MetadataKeyWorktreeID),
-		WorktreePath:       getMetadataString(metadata, "worktree_path"),
-		WorktreeBranch:     getMetadataString(metadata, MetadataKeyWorktreeBranch),
-		Metadata:           FilterPersistentMetadata(metadata),
-		LastSeenAt:         lastSeenAt,
+		// The writer refuses to register an execution whose task has moved.
+		ExpectedWorkspaceID: execution.WorkspaceID,
+		ContainerID:         execution.ContainerID,
+		AgentctlURL:         agentctlURL,
+		AgentctlPort:        agentctlPort,
+		PID:                 pid,
+		WorktreeID:          getMetadataString(metadata, MetadataKeyWorktreeID),
+		WorktreePath:        getMetadataString(metadata, "worktree_path"),
+		WorktreeBranch:      getMetadataString(metadata, MetadataKeyWorktreeBranch),
+		Metadata:            FilterPersistentMetadata(metadata),
+		LastSeenAt:          lastSeenAt,
 	}
 	if execution.TaskEnvironmentID != "" {
 		if running.Metadata == nil {

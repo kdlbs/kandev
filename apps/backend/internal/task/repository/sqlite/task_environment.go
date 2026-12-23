@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
 	managed "github.com/kandev/kandev/internal/task/repository/managedconversation"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 const taskEnvironmentOwnershipQuery = `SELECT task_id, ownership_generation FROM task_environments WHERE id = ?`
@@ -1245,6 +1246,9 @@ func (r *Repository) CreateTaskEnvironmentRepo(ctx context.Context, repo *models
 	if err := r.taskCleanupBarrierLocked(ctx, tx, taskID); err != nil {
 		return err
 	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repo.RepositoryID); err != nil {
+		return err
+	}
 	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, repo.TaskEnvironmentID); err != nil {
 		return err
 	}
@@ -1289,6 +1293,14 @@ func (r *Repository) CreateTaskEnvironmentRepo(ctx context.Context, repo *models
 func (r *Repository) insertTaskEnvironmentRepoTx(ctx context.Context, tx *sqlx.Tx, repo *models.TaskEnvironmentRepo) error {
 	if repo.RepositoryID == "" {
 		return fmt.Errorf("repository_id is required")
+	}
+	var taskID string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT task_id FROM task_environments WHERE id = ?`), repo.TaskEnvironmentID).Scan(&taskID); err != nil {
+		return fmt.Errorf("resolve environment owner %s: %w", repo.TaskEnvironmentID, err)
+	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repo.RepositoryID); err != nil {
+		return err
 	}
 	if repo.ID == "" {
 		repo.ID = uuid.New().String()

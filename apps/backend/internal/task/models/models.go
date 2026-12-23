@@ -3422,9 +3422,13 @@ type ExecutorRunning struct {
 	// TransientBootstrapNonce is a decrypted, one-time reconnect credential
 	// passed only to a remote runtime's authenticated control-client refresh.
 	TransientBootstrapNonce string `json:"-" db:"-"`
-	ContainerID             string `json:"container_id,omitempty"`
-	AgentctlURL             string `json:"agentctl_url,omitempty"`
-	AgentctlPort            int    `json:"agentctl_port,omitempty"`
+	// ExpectedWorkspaceID is the workspace this execution was prepared for. It
+	// is not persisted: registration of a new execution for a repository-backed
+	// task is refused once the task has moved to another workspace.
+	ExpectedWorkspaceID string `json:"-" db:"-"`
+	ContainerID         string `json:"container_id,omitempty"`
+	AgentctlURL         string `json:"agentctl_url,omitempty"`
+	AgentctlPort        int    `json:"agentctl_port,omitempty"`
 	// PID is SSH-only: the agentctl PID on the *remote* host, used by the SSH
 	// executor's remote-pid stop path. It is 0 for local/standalone rows.
 	PID int `json:"pid,omitempty"`

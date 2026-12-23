@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-CROSS-WORKSPACE-TRANSFER-001
@@ -89,7 +89,8 @@ to the moving task do not block it.
   storage, materialize a checkout, run setup or run Git hooks as part of a move.
 - **Conversation:** A supported stopped Local/Worktree session must have
   proved teardown and usable native continuation data independent of source
-  compute. Keep its stopped conversation handle, provider/profile and
+  compute. An environment without a recorded executor type is the default host
+  executor. Keep its stopped conversation handle, provider/profile and
   transcript. The normal destination resume must load that conversation on
   new compute with destination credentials. Refuse a row that still needs a
   source executor, sandbox, credential-bearing runtime state or unproved
@@ -127,6 +128,18 @@ current bindings. Never silently substitute destination authority into stale
 work. Validate broker issue/redeem/reissue against current task and repository
 ownership, not just the registration's scope; do not carry any previously
 issued usable source credential across an admitted transfer.
+
+The persisted write checks the registration's workspace against the task's
+under the task-row lock. A foreign registration is accepted only while the task
+still has it attached. A transfer rebinds every attachment, so no stale writer
+can meet that condition; it keeps tasks usable that moved before transfers
+rebound repositories. Registration of a new execution compares the workspace it
+was prepared for, and only for a task with repositories: a repository-free
+conversation keeps reporting under its original workspace after a move.
+
+A repository-free transfer takes no reservation on the repository catalog or
+the work-admission tables. Every writer that could attach a repository also
+takes the reserved task row.
 
 ## Rejection and replay
 

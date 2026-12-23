@@ -11,7 +11,7 @@ import (
 func TestEnterpriseHostMigrationPostgres(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	if _, err := database.Exec(`CREATE TABLE workspaces(id TEXT PRIMARY KEY);
- CREATE TABLE tasks(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,archived_at TIMESTAMPTZ);
+ ` + placementTablesSQL + `CREATE TABLE tasks(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,archived_at TIMESTAMPTZ);
  INSERT INTO workspaces VALUES('public'),('enterprise');
  INSERT INTO tasks(id,workspace_id) VALUES('public-task','public'),('enterprise-task','enterprise');`); err != nil {
 		t.Fatal(err)

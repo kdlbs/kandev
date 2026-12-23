@@ -97,7 +97,7 @@ func TestMigrateTaskMRAutomationFields_PreExistingDBGetsNewColumns(t *testing.T)
 
 	if _, err := sqlxDB.Exec(`
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME);
+		` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME);
 		CREATE TABLE gitlab_task_mrs (
 			id TEXT PRIMARY KEY,
 			task_id TEXT NOT NULL,

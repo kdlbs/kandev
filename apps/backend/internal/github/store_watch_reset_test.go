@@ -29,7 +29,7 @@ func TestStore_UpdatePRWatchBranchIfSearching_PostgresDifferentSessionCollision(
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	ctx := context.Background()
 	if _, err := db.ExecContext(ctx, `
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
+		`+placementTablesSQL+`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
 		INSERT INTO workspaces (id) VALUES ('ws-1');
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-1');`); err != nil {
@@ -93,7 +93,7 @@ func TestStore_UpdatePRWatchPRNumber_PostgresDifferentSessionCollision(t *testin
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	ctx := context.Background()
 	if _, err := db.ExecContext(ctx, `
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
+		`+placementTablesSQL+`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
 		INSERT INTO workspaces (id) VALUES ('ws-1');
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-1');`); err != nil {
@@ -162,7 +162,7 @@ func TestStore_UpdatePRWatchPRNumber_PostgresUpdateCollisionKeepsTransactionUsab
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	ctx := context.Background()
 	if _, err := db.ExecContext(ctx, `
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
+		`+placementTablesSQL+`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at TIMESTAMP);
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
 		INSERT INTO workspaces (id) VALUES ('ws-1');
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-1');`); err != nil {

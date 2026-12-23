@@ -150,10 +150,10 @@ func TestPostgresTaskTransferRelationLockBlocksWriter(t *testing.T) {
 	if _, err := contender.ExecContext(context.Background(), `LOCK TABLE workspaces IN ROW SHARE MODE`); err != nil {
 		t.Fatalf("lock workspace relation for contender: %v", err)
 	}
-	if err := repo.lockTaskTransferRelations(context.Background(), tx, nil, relations, transferRelationInventory{}); err != nil {
+	if err := repo.lockTaskTransferRelations(context.Background(), tx, nil, relations, transferRelationInventory{}, true); err != nil {
 		t.Fatalf("lockTaskTransferRelations: %v", err)
 	}
-	if err := repo.lockTaskTransferRelations(context.Background(), contender, nil, relations, transferRelationInventory{}); !errors.Is(err, repoerrors.ErrTaskTransferConflict) {
+	if err := repo.lockTaskTransferRelations(context.Background(), contender, nil, relations, transferRelationInventory{}, true); !errors.Is(err, repoerrors.ErrTaskTransferConflict) {
 		t.Fatalf("contending relation reservation error = %v, want task transfer conflict", err)
 	}
 	if err := contender.Rollback(); err != nil {

@@ -115,7 +115,7 @@ func (r *Repository) TransferTask(
 		_ = tx.Rollback()
 		return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)
 	}
-	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory); err != nil {
+	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory, command.RepositoryProof != nil); err != nil {
 		_ = tx.Rollback()
 		return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)
 	}

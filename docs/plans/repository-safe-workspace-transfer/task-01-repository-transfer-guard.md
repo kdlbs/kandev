@@ -84,8 +84,9 @@ reference classification must drive reservation, validation and remap.
 
 ## Results
 
-Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
-(upstream main `9e6a848cfb`). Not pushed.
+Implemented on `feature/implement-repository-oax`, rebased on upstream main
+`3c582b481a`. The counts below predate the rebase; the last entry has the
+result after it.
 
 - The store reads one reference catalog for preflight, reservation, and remap
   (`task_transfer_repositories.go`): task repositories, session bindings, every
@@ -104,8 +105,8 @@ Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
   unclassified reference, or a provider identity mismatch. Changed
   registrations or candidates, and a missing, ambiguous or shared target,
   report `repository_mapping_required`. A changed inventory or environment
-  generation, a missing proof, authority rows, or unattested quiescence report
-  `repository_runtime_busy`. PostgreSQL also reserves `repositories`,
+  generation, a missing proof or authority rows report
+  `repository_runtime_busy`. For a repository-backed move, PostgreSQL also reserves `repositories`,
   `task_environment_repos`, and catalog relations with the existing `NOWAIT`
   lock.
 - The remap rewrites live IDs in place after the placement update. It verifies
@@ -126,9 +127,7 @@ Implemented on `feature/implement-repository-oax`, based on `fbb6891148`
   verified destination GitHub/GitLab origin, whatever managed cache path either
   side records. A local registration matches only a local registration with the
   same Git common directory. A mapping is not proof of reusable storage.
-  Production code never sets `RuntimeQuiescenceProved`, so every
-  repository-backed transfer stays refused as `repository_runtime_busy` until
-  02 integrates its eligibility gate.
+  Work order 02 supplies the storage and quiescence gate that admits a move.
 - `repository_mapping_required` and `repository_runtime_busy` are non-terminal
   for durable Web attempts. The HTTP adapter allowlists all three codes; MCP is
   unchanged.
@@ -175,3 +174,11 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set, no skips):
   different hosts; and the default GitLab origin. The cache-path and
   scoped-against-unscoped preflight cases also pass.
 - `golangci-lint run` passed on the touched packages.
+- Two defects found while implementing 02, both corrected there. A
+  repository-free move on PostgreSQL also reserved `repositories`,
+  `task_environment_repos` and the recovery tables, so unrelated repository
+  work could refuse it; those relations are now reserved only for a
+  repository-backed move. Two catalog readers built SQL that `cmd/sqlguard`
+  rejects; they now use the shared `internal/db` helpers.
+- After the rebase and 02, the verification command plus `internal/task/models`
+  passed with `-race`: 484 passed, 0 skipped, 17 top-level PostgreSQL tests.

@@ -53,28 +53,6 @@ func initServiceTransferGit(t *testing.T) string {
 	return dir
 }
 
-func TestServiceTransferTaskRefusesRepositoryBackedMoveWithoutQuiescenceProof(t *testing.T) {
-	svc, _, repo := createTestService(t)
-	task := seedServiceTaskTransfer(t, repo, "owner-1")
-	seedServiceTransferRepositories(t, repo, task.ID,
-		githubTransferRegistration("source-github", "transfer-ws-source"),
-		githubTransferRegistration("destination-github", "transfer-ws-destination"))
-	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
-
-	_, err := svc.TransferTask(ctx, serviceTaskTransferCommand(task))
-	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
-		t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
-	}
-	stored, err := repo.GetTask(ctx, task.ID)
-	if err != nil || stored.WorkspaceID != "transfer-ws-source" {
-		t.Fatalf("task placement = %+v, %v; want unchanged source", stored, err)
-	}
-	attachments, err := repo.ListTaskRepositories(ctx, task.ID)
-	if err != nil || len(attachments) != 1 || attachments[0].RepositoryID != "source-github" {
-		t.Fatalf("attachments = %+v, %v; want unchanged source binding", attachments, err)
-	}
-}
-
 func TestServiceTransferTaskReportsAmbiguousRepositoryMapping(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	task := seedServiceTaskTransfer(t, repo, "owner-1")
@@ -175,9 +153,6 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 			}
 			if got := proof.Mapping[tc.source.ID]; got != tc.want {
 				t.Fatalf("mapping[%s] = %q, want %q", tc.source.ID, got, tc.want)
-			}
-			if proof.RuntimeQuiescenceProved {
-				t.Fatal("preflight attested runtime quiescence it did not prove")
 			}
 		})
 	}

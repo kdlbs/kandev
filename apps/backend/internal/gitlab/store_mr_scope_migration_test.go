@@ -164,7 +164,7 @@ func TestStore_MigrateTaskMROptionsToMRScope_UpgradesADBWithoutTheMarkerColumn(t
 
 	if _, err := sqlxDB.Exec(`
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME);
+		` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL DEFAULT '', archived_at DATETIME);
 		INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-1');
 		CREATE TABLE gitlab_task_mr_options (
 			task_id TEXT PRIMARY KEY,

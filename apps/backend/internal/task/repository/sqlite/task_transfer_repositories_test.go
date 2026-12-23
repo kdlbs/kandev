@@ -189,7 +189,7 @@ func (f *repositoryTransferFixture) proof(t *testing.T, destinationWorkspaceID s
 	if err != nil {
 		t.Fatalf("ReadTaskTransferRepositorySnapshot: %v", err)
 	}
-	return &models.TaskTransferRepositoryProof{Snapshot: *snapshot, Mapping: mapping, RuntimeQuiescenceProved: true}
+	return &models.TaskTransferRepositoryProof{Snapshot: *snapshot, Mapping: mapping, Storage: models.TaskTransferStorageReusable}
 }
 
 func (f *repositoryTransferFixture) command(t *testing.T, key string, mapping map[string]string) models.TaskTransferCommand {
@@ -396,11 +396,10 @@ func TestTransferTaskRepositoryBindingsRejectUnprovableContext(t *testing.T) {
 			return command
 		}, repoerrors.TaskTransferRepositoryMappingRequired},
 		{"source drift", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
-			if err := f.repo.CreateTaskRepository(context.Background(), &models.TaskRepository{
-				ID: "tr-drift", TaskID: f.task.ID, RepositoryID: transferRepoDestinationGitHub, BaseBranch: "drift",
-			}); err != nil {
-				t.Fatalf("seed drift: %v", err)
-			}
+			now := time.Now().UTC()
+			mustExecTransferTest(t, f.repo, `INSERT INTO task_repositories
+				(id, task_id, repository_id, base_branch, created_at, updated_at)
+				VALUES ('tr-drift', ?, ?, 'drift', ?, ?)`, f.task.ID, transferRepoDestinationGitHub, now, now)
 			return f.command(t, "source-drift", forwardRepositoryMapping())
 		}, repoerrors.TaskTransferRepositoryUnsupported},
 		{"ambiguous destination match", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
@@ -441,9 +440,9 @@ func TestTransferTaskRepositoryBindingsRejectUnprovableContext(t *testing.T) {
 			command.RepositoryProof = nil
 			return command
 		}, repoerrors.TaskTransferRepositoryRuntimeBusy},
-		{"runtime quiescence unproved", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
-			command := f.command(t, "unproved-quiescence", forwardRepositoryMapping())
-			command.RepositoryProof.RuntimeQuiescenceProved = false
+		{"retained storage unproved", func(t *testing.T, f *repositoryTransferFixture) models.TaskTransferCommand {
+			command := f.command(t, "unproved-storage", forwardRepositoryMapping())
+			command.RepositoryProof.Storage = models.TaskTransferStorageUnproved
 			return command
 		}, repoerrors.TaskTransferRepositoryRuntimeBusy},
 	}
@@ -533,8 +532,8 @@ func TestTransferTaskRepositoryOneSidedProviderIDStaysRetryable(t *testing.T) {
 // runRepositoryOneSidedProviderIDScenario backfills the provider repository ID
 // on the destination registration only. The PR watch and link stay
 // equivalent by host, owner, and name, so a durable Web attempt is a
-// retryable quiescence refusal, never a terminal barrier, and commits once
-// quiescence is attested.
+// retryable storage refusal, never a terminal barrier, and commits once
+// retained storage is proved.
 func runRepositoryOneSidedProviderIDScenario(t *testing.T, repo *Repository) {
 	t.Helper()
 	ctx := context.Background()
@@ -542,22 +541,22 @@ func runRepositoryOneSidedProviderIDScenario(t *testing.T, repo *Repository) {
 	mustExecTransferTest(t, repo, `UPDATE repositories SET provider_repo_id = '42' WHERE id = ?`, transferRepoDestinationGitHub)
 	command := fixture.command(t, "one-sided-provider-id", forwardRepositoryMapping())
 	command.DurableRejection = true
-	command.RepositoryProof.RuntimeQuiescenceProved = false
+	command.RepositoryProof.Storage = models.TaskTransferStorageUnproved
 
 	_, err := repo.TransferTask(ctx, command)
 	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
-		t.Fatalf("unattested transfer error = %v, want repository_runtime_busy", err)
+		t.Fatalf("unproved transfer error = %v, want repository_runtime_busy", err)
 	}
 	if results := repositoryTransferAuditResults(t, repo, command.IdempotencyKey); strings.Join(results, ",") != "conflict" {
 		t.Fatalf("audit = %v, want one non-barrier conflict row", results)
 	}
 	if fixture.placement(t) != "ws-source" {
-		t.Fatal("unattested transfer changed placement")
+		t.Fatal("unproved transfer changed placement")
 	}
 
 	command.RepositoryProof = fixture.proof(t, "ws-destination", forwardRepositoryMapping())
 	if _, err := repo.TransferTask(ctx, command); err != nil {
-		t.Fatalf("same-key transfer with attested quiescence: %v", err)
+		t.Fatalf("same-key transfer with proved storage: %v", err)
 	}
 	var watchRepositoryID string
 	if err := repo.db.Get(&watchRepositoryID, repo.db.Rebind(`SELECT repository_id FROM github_pr_watches WHERE id = 'pr-watch'`)); err != nil {
@@ -596,7 +595,7 @@ func TestTransferTaskRepositoryRemoteContributionIsUnsupported(t *testing.T) {
 }
 
 // runRepositoryRemoteContributionScenario persists a remote contribution on a
-// source attachment. Even with an attested proof, the move is a terminal
+// source attachment. Even with proved storage, the move is a terminal
 // rejection that leaves placement, bindings, and the binding metadata intact.
 func runRepositoryRemoteContributionScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
 	t.Helper()

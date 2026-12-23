@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 	"strings"
 	"time"
 
@@ -645,7 +646,22 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 	if tm.CreatedAt.IsZero() {
 		tm.CreatedAt = now
 	}
-	rows, err := s.db.NamedQueryContext(ctx, `
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tm.TaskID, tm.RepositoryID); err != nil {
+		return err
+	}
+	if err := upsertTaskMRTx(ctx, tx, tm); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func upsertTaskMRTx(ctx context.Context, tx *sqlx.Tx, tm *TaskMR) error {
+	rows, err := sqlx.NamedQueryContext(ctx, tx, `
 		INSERT INTO gitlab_task_mrs (
 			id, task_id, repository_id, host, project_path, mr_iid, mr_url, mr_title,
 			head_branch, head_sha, base_branch, base_sha, author_username, state, approval_state, pipeline_state,

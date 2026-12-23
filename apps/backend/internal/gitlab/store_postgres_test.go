@@ -13,7 +13,7 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	if _, err := database.Exec(`
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (
+		` + placementTablesSQL + `CREATE TABLE tasks (
 			id TEXT PRIMARY KEY,
 			workspace_id TEXT NOT NULL,
 			archived_at TIMESTAMPTZ
@@ -188,7 +188,7 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 
 func TestPostgresTeamManagedSchemaUpgradeAndReplay(t *testing.T) {
 	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`); err != nil {
+	if _, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ)`); err != nil {
 		t.Fatal(err)
 	}
 

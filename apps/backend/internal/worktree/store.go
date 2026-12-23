@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryartifact"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // SQLiteStore implements Store interface using SQLite.
@@ -273,6 +274,9 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 		return fmt.Errorf("resolve worktree owner %s: %w", envID, err)
 	}
 	if err := s.checkTaskCleanupBarrierLocked(ctx, tx, taskID); err != nil {
+		return err
+	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, wt.RepositoryID); err != nil {
 		return err
 	}
 	if err := recoveryclaim.EnsureAvailableTx(ctx, s.db, tx, envID); err != nil {

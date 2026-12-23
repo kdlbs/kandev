@@ -428,7 +428,7 @@ func TestStoreMigratesAndPersistsAuthFlowExpectations(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close() })
 	if _, err := database.Exec(`
 		CREATE TABLE workspaces (id TEXT PRIMARY KEY);
-		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT);
+		` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT);
 		CREATE TABLE github_auth_flows (
 			state_hash TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
 			kind TEXT NOT NULL, pkce_verifier TEXT NOT NULL DEFAULT '', expires_at TIMESTAMP NOT NULL,
