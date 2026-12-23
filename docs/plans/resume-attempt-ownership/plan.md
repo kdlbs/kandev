@@ -48,14 +48,17 @@ the idle-suspension/resume-eligibility branches, inspect the existing
 `resumeAttemptStore`. A non-cancelled current attempt reports
 `needs_resume=false`, `is_idle_suspended=false`, and
 `resume_reason=launch_in_progress`, while retaining resumability metadata and
-leaving `is_agent_running=false`. After the attempt settles, status naturally
-falls through to the live execution or ordinary eligibility logic.
+leaving `is_agent_running=false`. The same active-attempt result gates
+stale-`STARTING` healing before it can rewrite session or task state. After the
+attempt settles, status falls through to the live execution or ordinary
+eligibility logic.
 
 `finishSilentResume` in the web resumption hook compares the pre-attempt session
 state with the live session before starting `restore_workspace`. Only a session
 that newly reaches `RUNNING` from a non-running baseline settles as running,
-clears transient feedback, and skips restoration. A persisted stale `RUNNING`
-row still falls back; a late attempt cannot downgrade the authoritative state.
+clears transient feedback and the resume-skipped marker, and skips restoration.
+A persisted stale `RUNNING` row still falls back; a late attempt cannot
+downgrade the authoritative state.
 
 ## Tests
 
@@ -63,9 +66,15 @@ row still falls back; a late attempt cannot downgrade the authoritative state.
   resume attempt over an idle-suspended runtime, checks the status projection
   while active, then finishes the attempt and checks ordinary resume
   eligibility returns.
+- `TestGetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt` verifies an
+  active attempt prevents stale `STARTING` healing from rewriting the session
+  or task state, even past the startup grace period.
+- `TestGetTaskSessionStatusCancelledAttemptAllowsResume` verifies a cancelled
+  attempt no longer suppresses normal resume eligibility.
 - `does not restore read-only workspace when another owner resumed the session`
   rejects the passive resume after the live session transitions to `RUNNING`
-  and asserts no `restore_workspace` request or read-only feedback occurs.
+  and asserts no `restore_workspace`, read-only feedback, or skipped marker
+  remains.
 - `keeps read-only fallback when a stale RUNNING session fails to resume`
   verifies that a persisted `RUNNING` state without a live owner still restores
   the workspace in read-only mode.
@@ -83,7 +92,7 @@ both race boundaries; the rendered recovery surfaces are unchanged.
 
 ## Verification results
 
-- Backend status and related eligibility tests pass.
+- Backend status, healing, cancellation, and related eligibility tests pass.
 - Frontend resumption and workspace-restoration tests pass (68 tests).
 - Changed frontend lint and web typecheck pass.
 - Specification lint and documentation validation pass.

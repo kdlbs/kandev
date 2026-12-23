@@ -24,14 +24,19 @@ system_design:
 Prevent passive status from advertising a duplicate auto-resume while an
 authorized attempt is already starting the session, and prevent a late failed
 resume from invoking read-only workspace restoration after the live session
-newly reaches `RUNNING` from a non-running baseline.
+newly reaches `RUNNING` from a non-running baseline. Keep stale `STARTING`
+healing from rewriting an active startup, and clear any stale resume-skipped
+marker when another owner settles the session to `RUNNING`.
 
 ## In scope
 
 - Expose active resume ownership through the existing session-status response.
+- Gate stale-`STARTING` healing on the absence of an active resume attempt.
 - Skip read-only fallback and clear feedback only when the live session newly
   reaches `RUNNING` from a non-running baseline during the attempt; keep the
   fallback for a persisted stale `RUNNING` state.
+- Clear the resume-skipped marker when concurrent `RUNNING` settlement skips
+  workspace restoration.
 - Add focused backend and frontend regressions and update the governing
   requirements and system design.
 
@@ -45,11 +50,14 @@ newly reaches `RUNNING` from a non-running baseline.
 
 1. A passive status read during an active non-cancelled resume attempt reports
    no idle suspension and no resume request, keeps resumability metadata, and
-   does not claim the agent is running. After settlement, ordinary eligibility
-   resumes.
-2. When resume fails or times out after another owner made the session
-   `RUNNING`, no `restore_workspace` request is sent and no read-only or error
-   feedback is left behind.
+   does not claim the agent is running. It does not heal a `STARTING` session
+   or rewrite task state; after settlement or cancellation, ordinary
+   eligibility resumes.
+2. When resume fails or times out after the session newly reaches `RUNNING`
+   from a non-running baseline under another owner, no `restore_workspace`
+   request is sent and no read-only, error, or resume-skipped feedback is left
+   behind. A stale persisted `RUNNING` session still restores read-only
+   workspace access.
 
 ## Inputs
 
@@ -74,10 +82,10 @@ newly reaches `RUNNING` from a non-running baseline.
       "id": "active-attempt-status",
       "ac": ["AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.12"],
       "owner": "01-resume-attempt-ownership",
-      "setup": "Seed a waiting session with a resumable, idle-suspended runtime and acquire a resume attempt for that task session.",
-      "action": "Read task.session.status while the attempt is active, then finish the attempt and read status again.",
-      "expected": "During the attempt status reports neither idle suspension nor a needed resume, keeps resumable metadata, identifies launch_in_progress, and does not claim the agent is running. After settlement the idle session is resumable again.",
-      "check": "(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt' -count=1 -v)",
+      "setup": "Cover a resumable suspended session, a stale STARTING session with a ready runtime past the startup grace period, and a cancelled attempt; acquire a resume attempt for each task session where applicable.",
+      "action": "Read task.session.status while the attempt is active, after cancelling it, and after settlement; inspect persisted session and task state.",
+      "expected": "An active attempt reports neither idle suspension nor a needed resume, keeps resumable metadata, identifies launch_in_progress, does not claim the agent is running, and does not heal STARTING session or task state. A cancelled or settled attempt returns to ordinary eligibility.",
+      "check": "(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestGetTaskSessionStatus(DoesNotRequestResumeDuringActiveAttempt|DoesNotHealStartingDuringActiveAttempt|CancelledAttemptAllowsResume)$' -count=1 -v)",
       "surfaces": []
     },
     {
@@ -86,7 +94,7 @@ newly reaches `RUNNING` from a non-running baseline.
       "owner": "01-resume-attempt-ownership",
       "setup": "A passive resume request times out after another owner has made the live session RUNNING.",
       "action": "Finish the silent resume fallback with the live session in RUNNING state.",
-      "expected": "A session that newly reaches RUNNING from a non-running baseline sends only the initial resume request, starts no workspace restoration, settles as running, and leaves error/read-only feedback clear. A persisted stale RUNNING session still runs the read-only restore fallback.",
+      "expected": "A session that newly reaches RUNNING from a non-running baseline sends only the initial resume request, starts no workspace restoration, settles as running, clears the resume-skipped marker, and leaves error/read-only feedback clear. A persisted stale RUNNING session still runs the read-only restore fallback.",
       "check": "(cd apps/web && pnpm exec vitest run hooks/domains/session/use-session-resumption.test.ts -t 'resumeWithSilentFallback')",
       "surfaces": []
     }
@@ -99,7 +107,7 @@ newly reaches `RUNNING` from a non-running baseline.
 Run from the repository root:
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|TestGetTaskSessionStatusPreparedLaunchResumeTiming|TestGetTaskSessionStatus_AutoResumesNormalWaitingSession|TestGetTaskSessionStatus_NoAutoResumeOnErrorRecovery' -count=1)
+(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestGetTaskSessionStatus(DoesNotRequestResumeDuringActiveAttempt|DoesNotHealStartingDuringActiveAttempt|CancelledAttemptAllowsResume|PreparedLaunchResumeTiming|_AutoResumesNormalWaitingSession|_NoAutoResumeOnErrorRecovery|_HealsStuckStartingSession)$' -count=1)
 (cd apps/web && pnpm exec vitest run hooks/domains/session/use-session-resumption.test.ts hooks/domains/session/use-workspace-restoration.test.ts)
 (cd apps && pnpm exec oxlint -c web/oxlint.config.mjs --deny-warnings web/hooks/domains/session/use-session-resumption-operations.ts web/hooks/domains/session/use-session-resumption.test.ts)
 (cd apps && pnpm --filter @kandev/web run typecheck)
@@ -144,30 +152,30 @@ workspace restoration and notice.
   {
     "id": "active-attempt-status",
     "attempt": 1,
-    "observed": "The active attempt status regression and adjacent status eligibility tests pass; the idle-suspended session is not advertised for passive resume during startup and returns to resumability after settlement.",
+    "observed": "The backend status regressions pass. An active attempt prevents passive resume eligibility and stale-STARTING healing without changing persisted session or task state; settled and cancelled attempts return to ordinary eligibility.",
     "evidence": [
       "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt"
     ],
     "sha256": {
-      "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt": "e0614c3ae6f1d5d4f72cd127d4d0d9c5e171ab41e6dc7a43db742981c975cd9f"
+      "docs/plans/resume-attempt-ownership/evidence/backend-status-tests.txt": "91f2b31d6ec6b7a2ccc73b6142353b638cb8f614ea3687cdd083f5e391046dbb"
     },
-    "digest": "e1b4543d099c80f41ee9b5aaf150f90f455a2df469dfd9f31937258ed912349f",
+    "digest": "64fcb5af9b53b62de33e88b04ae064a1fb12a51837b27c7d07a80a1bb4a086a8",
     "verdict": "pass",
-    "revision": "3e59dca7c dirty worktree inputs"
+    "revision": "d86c103f0 dirty worktree inputs"
   },
   {
     "id": "late-running-fallback",
     "attempt": 1,
-    "observed": "The frontend resumption and workspace-restoration suites pass. A newly RUNNING live session settles as running without restore_workspace or read-only feedback, while a persisted stale RUNNING session still uses the read-only fallback.",
+    "observed": "The frontend resumption and workspace-restoration suites pass (68 tests). A newly RUNNING live session settles as running, clears resumeSkipped, and skips restore_workspace and read-only feedback; a persisted stale RUNNING session still uses the read-only fallback.",
     "evidence": [
       "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt"
     ],
     "sha256": {
-      "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt": "3c5998f02fd20635551f8c567623c835854bc9185cf2f00f4a5916f4d79dfd80"
+      "docs/plans/resume-attempt-ownership/evidence/frontend-resumption-tests.txt": "001b1fff38d40ffcc8b9fc20bce0bdd8ce59b047949f4e8a9e12a15a23024a6f"
     },
-    "digest": "e1b4543d099c80f41ee9b5aaf150f90f455a2df469dfd9f31937258ed912349f",
+    "digest": "64fcb5af9b53b62de33e88b04ae064a1fb12a51837b27c7d07a80a1bb4a086a8",
     "verdict": "pass",
-    "revision": "3e59dca7c dirty worktree inputs"
+    "revision": "d86c103f0 dirty worktree inputs"
   }
 ]
 ```
