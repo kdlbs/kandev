@@ -241,6 +241,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, fmt.Errorf("ssh: connect: %s: %w", ClassifyDialError(err), err)
 	}
 	var runtimeAPITunnel *sshRuntimeAPITunnel
+	generatedSSHBranchCreated := false
 	released := false
 	defer func() {
 		if !released {
@@ -286,7 +287,8 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		if err := r.maybeUploadCredentials(baseCtx, client, req, platform); err != nil {
 			return nil, fmt.Errorf("ssh: prepare initial-mode configuration: %w", err)
 		}
-		if err := r.runPrepareScript(baseCtx, client, taskDir, req, platform, agentctlBin); err != nil {
+		generatedSSHBranchCreated, err = r.runPrepareScriptWithResult(baseCtx, client, taskDir, req, platform, agentctlBin)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -333,6 +335,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	port, controlPort, pid, fwd, authToken := launch.instancePort, launch.controlPort, launch.pid, launch.forwarder, launch.authToken
 	instance := r.buildInstance(req, target, fwd, taskDir, sessionDir, port, controlPort, pid, workdir, authToken,
 		launch.receipt, launch.createResponse)
+	instance.generatedSSHBranchCreated = generatedSSHBranchCreated
 	instance.ReleaseRuntimeInventory = abandon
 	if platform.isKnown() {
 		instance.Metadata[MetadataKeySSHRemotePlatform] = platform.String()

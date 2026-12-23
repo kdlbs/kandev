@@ -143,3 +143,13 @@ func (m *Manager) renameBranchForSession(
 
 	return result, nil
 }
+
+// GeneratedSSHBranch returns the original generated name only for the live
+// execution that prepared this repository.
+func (m *Manager) GeneratedSSHBranch(sessionID, environmentID, repositoryID string) string {
+	execution, ok := m.GetExecutionBySessionID(sessionID)
+	if !ok || environmentID == "" || execution.TaskEnvironmentID != environmentID || repositoryID == "" || execution.generatedSSH.repositoryID != repositoryID {
+		return ""
+	}
+	return execution.generatedSSH.name
+}

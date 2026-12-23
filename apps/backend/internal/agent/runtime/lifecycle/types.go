@@ -37,6 +37,8 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
+	// Immutable after registration. Recovered executions have no generation proof.
+	generatedSSH   generatedSSHBranch
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
@@ -1908,7 +1910,8 @@ type LaunchRequest struct {
 	// sessions remain task-owned while a scheduler run initiates their launch.
 	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only environment preparation.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool
