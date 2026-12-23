@@ -23,16 +23,13 @@ repositories, tasks and sessions. Agents owns composition and runtime delivery.
   adds it as an MCP definition.
 - **Workspace installation:** The act of saving a reviewed MCP definition in a
   workspace. This action does not download, connect to, or start a server.
-- **Runtime materialization:** The preparation of a managed package inside a
-  task executor when an effective MCP set first uses that package.
+- **Runtime materialization:** Preparing a managed package in a task executor on first use.
 - **Scope selection:** MCP definition identifiers for a repository, a profile
   in one workspace, a task, or one task agent session.
 - **Effective MCP set:** The union of applicable scope selections for one
   attachment, deduplicated and reduced by saved session exclusions.
-- **Desired revision:** The latest saved selection state for a task agent
-  session.
-- **Applied revision:** The selection state used by the current successful MCP
-  attachment attempt.
+- **Desired revision:** The latest saved selection state for a session.
+- **Applied revision:** The selection state of the latest successful attachment attempt.
 
 ## Requirements
 
@@ -154,17 +151,12 @@ agent attachment attempt.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.5:** Editing a definition or
   selection does not mutate an MCP configuration already delivered to a
   running turn.
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.6:** If a secret binding cannot be
-  resolved for a permitted effective server, the operation stops before runtime creation or provider start/reconfiguration. No partial set is delivered. A safe error names the MCP/input. This rule covers all bindings.
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.7:** Resolved secret values stay out
-  of Kandev-owned storage, API responses, WebSocket payloads, logs, metrics, and
-  attachment evidence. Delivery to the agent still places them in the task
-  executor as process arguments or agent configuration files, and setup states
-  that consequence before a member binds a secret.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.6:** An unresolved secret binding on a permitted server stops the operation before runtime creation or provider start/reconfiguration with no partial delivery. A safe error names the MCP and input.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.7:** Resolved secrets stay out of Kandev storage, API responses, WebSocket payloads, logs, metrics, and attachment evidence. Setup warns that delivery places them in executor arguments or config files.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.8:** A stdio server whose command
   cannot be resolved in the task executor is reported as filtered attachment
   evidence with a typed reason. It is not dropped silently.
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.9:** When a workspace MCP definition's non-secret header or environment value contains `${INPUT_NAME}`, resolution expands it in a single pass from the matching secret binding. Bound inputs referenced this way are not also injected as standalone headers or environment variables; unknown placeholders stay unchanged. Executor-policy-injected environment values remain literal and do not count as references.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-004.9:** Resolution expands `${INPUT_NAME}` in definition-owned header and env values in one pass from matching secret bindings, omitting standalone injection for referenced inputs. Unknown placeholders and policy-injected env values stay literal.
 
 ### REQ-AGENTS-WORKSPACE-MCP-CONFIGURATION-005: Idle-session reconfiguration
 
@@ -181,11 +173,7 @@ the provider can safely reconnect that session.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-005.3:** When the adapter supports
   safe reconnection, Kandev reconnects the same provider session. The request
   includes its working directory and complete effective MCP set.
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-005.4:** Kandev prefers ACP
-  `session/resume` when the agent advertised it during `initialize` and falls
-  back to the advertised `session/load` capability. Static Kandev agent-registry
-  metadata is not a substitute for either advertisement, and Kandev does not
-  claim live reconfiguration from advertisement alone.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-005.4:** Prefer ACP `session/resume` advertised in `initialize`, falling back to advertised `session/load`. Static registry metadata does not substitute, and advertisement alone does not guarantee live reconfiguration.
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-005.9:** A `session/load` fallback
   preserves scheduled agent wakeups and session runtime telemetry, or the user
   is told before the fallback runs that they will be lost. Suppressed history
@@ -210,10 +198,7 @@ and mobile.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-006.1:** Workspace settings provides
-  a dedicated MCP servers destination with configured and marketplace views. Its
-  name and description distinguish it from the existing External MCP settings
-  page, which exposes Kandev's own MCP server to outside clients.
+- **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-006.1:** Workspace settings provides an MCP servers page (configured and marketplace views), clearly distinguished from External MCP (which exposes Kandev's MCP server externally).
 - **AC-AGENTS-WORKSPACE-MCP-CONFIGURATION-006.2:** Repository settings, agent
   profile settings, task creation, and task agent creation provide an MCP
   selection control with inherited-origin summaries.

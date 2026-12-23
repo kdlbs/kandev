@@ -217,6 +217,23 @@ func TestResolverExpandsSecretBindingPlaceholdersInHeaders(t *testing.T) {
 	}
 }
 
+func TestResolverExpandsPlaceholderAfterUnclosedOrNestedPrefix(t *testing.T) {
+	expanded, referenced := expandSecretPlaceholders(
+		"${literal ${ACCESS_TOKEN} and ${${OTHER_TOKEN}}",
+		map[string]string{
+			"ACCESS_TOKEN": "token-a",
+			"OTHER_TOKEN":  "token-b",
+		},
+	)
+	want := "${literal token-a and ${token-b}"
+	if expanded != want {
+		t.Fatalf("expanded = %q, want %q", expanded, want)
+	}
+	if !referenced["ACCESS_TOKEN"] || !referenced["OTHER_TOKEN"] {
+		t.Fatalf("referenced = %#v, want both ACCESS_TOKEN and OTHER_TOKEN", referenced)
+	}
+}
+
 func TestResolverExpandsSecretBindingPlaceholdersInStdioEnv(t *testing.T) {
 	catalogRepo := newCatalogRepositoryFake()
 	catalog := NewCatalogService(catalogRepo)

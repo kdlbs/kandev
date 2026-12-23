@@ -438,10 +438,11 @@ func expandSecretPlaceholders(template string, values map[string]string) (string
 				referenced = make(map[string]bool)
 			}
 			referenced[name] = true
+			remaining = remaining[start+2+end+1:]
 		} else {
-			builder.WriteString(remaining[start : start+2+end+1])
+			builder.WriteString(remaining[start : start+2])
+			remaining = remaining[start+2:]
 		}
-		remaining = remaining[start+2+end+1:]
 	}
 	return builder.String(), referenced
 }
