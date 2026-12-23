@@ -1,5 +1,6 @@
 ---
 status: current
+updated: 2026-12-23
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -117,6 +118,25 @@ The native Codex app-server protocol has its own factory branch.
   for validated v2 requests. Keep replies, timeouts, and request cancellation
   scoped to the process generation and session. Advertise a capability only
   if Kandev can satisfy its callbacks.
+
+### Terminal provider errors
+
+For `AC-AGENTS-ACP-V2-002.3`, project the error on the first qualifying
+root idle transition with stop reason `error`. Use the same
+`acp.ProviderErrorFromError` conversion as a rejected prompt, with the RPC
+code, message, decoded optional data and adapter-owned agent and model.
+Read this context under the existing adapter lock without reacquiring it.
+Keep only the validated projection on the owning prompt until acknowledgement.
+Duplicate idle frames cannot replace it.
+
+On that outcome alone, publish the sanitized message and `ProviderError`
+together and return the same message in `ReportedPromptFailure`. Retain
+the runtime. A qualifying unsolicited idle uses the same projection on its
+synthetic event without acquiring a prompt generation. Missing or unusable
+errors keep the generic foreground failure with no provider diagnostic.
+Never attach raw error data or carry evidence into another outcome, including
+an acknowledgement mismatch. The [provider classifier](claude-session-limit-classification.md)
+and existing route policy decide whether recovery is eligible.
 
 ### Requests during a live notification
 
