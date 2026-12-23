@@ -57,6 +57,7 @@ Office scheduling, terminal capabilities or presentation changes.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6153.json",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/task_operations_model_switch_cancellation_test.go",
     "apps/backend/internal/orchestrator/task_operations_resumed_turn_cancellation_test.go",
@@ -257,6 +258,62 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     },
     "verdict": "pass",
     "resolution": "Validated the callback against the Kandev execution session and emitted lifecycle completion with the provider ACP session ID."
+  },
+  {
+    "id": "restart",
+    "attempt": 3,
+    "revision": "0a8657a308-dirty",
+    "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
+    "command": "The focused selector under Verification",
+    "observed": "The final focused selector passed for direct and queued fallback, Kubernetes fallback, and the in-place path after adding the PR release highlight to the declared inputs.",
+    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the exact selector against the updated work-order input digest."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 2,
+    "revision": "0a8657a308-dirty",
+    "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
+    "command": "The focused selector under Verification",
+    "observed": "Mixed text and ordered attachments, text-only and attachment-only startup passed through the real lifecycle adapter; ordinary resume and reattachment protections passed.",
+    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the exact selector after updating the declared input set."
+  },
+  {
+    "id": "ownership",
+    "attempt": 2,
+    "revision": "0a8657a308-dirty",
+    "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
+    "command": "The focused selector under Verification",
+    "observed": "Stale acceptance callbacks, successor input ownership, in-place delivery, cancellation, ordinary resume, and Office wake checks passed.",
+    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the exact selector after updating the declared input set."
+  },
+  {
+    "id": "failure",
+    "attempt": 3,
+    "revision": "0a8657a308-dirty",
+    "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
+    "command": "The focused selector under Verification",
+    "observed": "The current failure reservation settled with the provider ACP identity. No partial prompt reached agentctl, and durable LastAgentError readback passed.",
+    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the exact selector against the updated work-order input digest."
   }
 ]
 ```
