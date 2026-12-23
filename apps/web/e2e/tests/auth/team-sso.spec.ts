@@ -1,7 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import pseudoSettings from "../../../src/locales/pseudo/settings.json";
 import { startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
+import { waitForHttp } from "../../helpers/causal-waits";
 
-test.use({ ignoreHTTPSErrors: true });
+const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
+
+test.use({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
 
 async function loginLocal(page: Page, baseUrl: string, email: string, password: string) {
   await page.goto(`${baseUrl}/login`);
@@ -14,6 +18,49 @@ async function loginLocal(page: Page, baseUrl: string, email: string, password: 
 
 async function loginOperator(page: Page, fixture: TeamSsoFixture) {
   await loginLocal(page, fixture.baseUrl, "operator@example.com", "operator-password");
+}
+
+async function saveAndReloadDraft(page: Page, fixture: TeamSsoFixture) {
+  await loginOperator(page, fixture);
+  await page.goto(`${fixture.baseUrl}/settings/sso`);
+  await page.getByTestId("sso-create-draft-toggle").click();
+  await page.getByTestId("sso-draft-plugin-id").fill("plugin-browser");
+  await page.getByTestId("sso-draft-provider-id").fill("provider-draft");
+  await page.getByTestId("sso-draft-issuer").fill(fixture.idpOrigin);
+  await page.getByTestId("sso-draft-endpoint").fill(`${fixture.idpOrigin}/authorize`);
+  await page.getByTestId("sso-draft-client-id").fill("client-browser");
+  await page.getByTestId("sso-draft-secret-ref").fill("secret-browser");
+  await page.getByTestId("sso-draft-scope-kind").selectOption("organization");
+  await page.getByTestId("sso-draft-org-id").fill("org-a");
+  await page.getByTestId("sso-draft-admission-domains").fill("example.com");
+  await page.getByTestId("sso-draft-password").fill("operator-password");
+  const saved = waitForHttp(page, "POST", /^\/api\/v1\/sso\/admin\/bindings$/);
+  await page.getByTestId("sso-draft-submit").click();
+  expect((await saved).status()).toBe(201);
+  await expect(page.getByTestId("sso-draft-form")).toBeHidden();
+
+  await page.reload();
+  await page.getByRole("tab", { name: "provider-draft", exact: true }).click();
+  await expect(
+    page.getByTestId("sso-policy-status").getByText("Draft", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("sso-policy-enabled")).not.toBeChecked();
+  await expect(page.getByTestId("sso-admission-domains")).toHaveValue("example.com");
+}
+
+async function captureStoredDraft(browser: Browser, path: string) {
+  const fixture = await startTeamSsoFixture();
+  try {
+    const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
+    try {
+      await saveAndReloadDraft(page, fixture);
+      await page.screenshot({ path, fullPage: true, animations: "disabled" });
+    } finally {
+      await page.close();
+    }
+  } finally {
+    await fixture.stop();
+  }
 }
 
 test.describe.serial("team SSO access", () => {
@@ -48,10 +95,7 @@ test.describe.serial("team SSO access", () => {
     await page.getByTestId("sso-admission-groups").fill("");
     await page.getByTestId("sso-policy-save").click();
     await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: /Add at least one admission/i })
-        .first(),
+      page.getByRole("alert").filter({ hasText: /Add at least one admission/i }),
     ).toBeVisible();
     await expect(page.getByTestId("sso-admission-groups")).toBeFocused();
     await page.getByTestId("sso-admission-domains").fill("example.com");
@@ -62,7 +106,10 @@ test.describe.serial("team SSO access", () => {
     await page.getByTestId("sso-rule-cancel").click();
     await expect(page.getByTestId("sso-rule-add")).toBeFocused();
 
-    const secondContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const secondContext = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      viewport: DESKTOP_VIEWPORT,
+    });
     const secondPage = await secondContext.newPage();
     await loginOperator(secondPage, fixture);
     await secondPage.goto(`${fixture.baseUrl}/settings/sso`);
@@ -82,6 +129,7 @@ test.describe.serial("team SSO access", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId("sso-coverage-review")).toBeVisible();
+    await page.getByTestId("sso-policy-status").scrollIntoViewIfNeeded();
     await page.screenshot({
       path: testInfo.outputPath("desktop-suspended.png"),
       fullPage: true,
@@ -100,6 +148,14 @@ test.describe.serial("team SSO access", () => {
     await expect(secondPage.getByTestId("sso-admission-domains")).toHaveValue(
       "example.com, second.example.com",
     );
+    await secondPage.getByTestId("sso-policy-conflict").scrollIntoViewIfNeeded();
+    await secondPage.screenshot({
+      path: testInfo.outputPath("desktop-conflict.png"),
+      fullPage: true,
+      animations: "disabled",
+      mask: [secondPage.getByTestId("sso-policy-password")],
+      maskColor: "#d1d5db",
+    });
     await secondPage.getByTestId("sso-conflict-discard").click();
     await expect(secondPage.getByTestId("sso-policy-conflict")).toBeHidden();
     await secondContext.close();
@@ -135,6 +191,7 @@ test.describe.serial("team SSO access", () => {
     });
     expect(deniedStatus).toBe(403);
     await memberContext.close();
+    await captureStoredDraft(browser, testInfo.outputPath("desktop-draft.png"));
   });
 
   test("@sso05-managed operator inspects sources and revokes one link", async ({
@@ -181,7 +238,12 @@ test.describe.serial("team SSO access", () => {
       .click();
     const revokedRow = page.getByTestId("unit-member-row").filter({ hasText: "linked-member" });
     await expect(revokedRow.getByTestId("unit-member-managed")).toContainText(/Revoked/i);
+    await expect(revokedRow.getByTestId("unit-member-manual-role")).toHaveValue("collaborator");
     await expect(revokedRow.getByTestId("unit-member-effective")).toContainText(/Collaborator/i);
+    await revokedRow.screenshot({
+      path: testInfo.outputPath("desktop-revoked.png"),
+      animations: "disabled",
+    });
   });
 
   test("@sso05-connection member connects deliberately and can cancel", async ({
@@ -214,10 +276,10 @@ test.describe.serial("team SSO access", () => {
     await page.getByTestId("account-sso-connect").click();
     await page.getByTestId("account-sso-password").fill("member-password");
     await page.getByTestId("account-sso-continue").click();
-    await expect(page.getByTestId("account-sso-outcome")).toContainText(/Connected/i, {
-      timeout: 15_000,
-    });
-    await expect(page.getByTestId("account-sso-status")).toContainText(/Connected/i);
+    const status = page.getByTestId("account-sso-status");
+    await expect(status.getByText("Connected", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(status.getByText(/^Connected/i)).toHaveCount(1);
+    await expect(status.getByRole("link", { name: "Sign in with SSO" })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("desktop-connected.png"),
       fullPage: true,
@@ -239,6 +301,14 @@ test.describe.serial("team SSO access", () => {
     await page.getByTestId("login-sso-provider-browser").click();
     await expect(page.getByTestId("login-sso-status")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("login-sso-retry")).toBeVisible();
+    await expect(page.getByTestId("login-email")).toHaveValue("");
+    await expect(page.getByTestId("login-password")).toHaveValue("");
+    await expect(page.getByTestId("login-submit")).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath("desktop-provider-outage.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
     await page.getByTestId("login-email").fill("member@example.com");
     await page.getByTestId("login-password").fill("member-password");
     await page.getByTestId("login-submit").click();
@@ -253,6 +323,7 @@ test.describe.serial("team SSO access", () => {
     await context.addCookies([{ name: "kandev_locale", value: "pseudo", url: fixture.baseUrl }]);
     await page.goto(`${fixture.baseUrl}/settings/sso`);
     await expect(page.getByTestId("sso-settings-page")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("html")).toHaveAttribute("lang", "pseudo");
     await expect(page.getByTestId("sso-policy-status")).toBeVisible();
     await page.getByTestId("sso-rule-add").click();
     await expect(page.getByTestId("sso-rule-editor")).toBeVisible();
@@ -264,22 +335,25 @@ test.describe.serial("team SSO access", () => {
     await page.getByTestId("sso-admission-domains").fill("");
     await page.getByTestId("sso-admission-groups").fill("");
     await page.getByTestId("sso-policy-save").click();
-    await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: /Add at least one admission/i })
-        .first(),
-    ).toBeVisible();
+    const alerts = page.getByRole("alert");
+    await expect(alerts.filter({ hasText: pseudoSettings.ssoErrorAdmissionRequired })).toHaveCount(
+      1,
+    );
     await expect(page.getByTestId("sso-admission-groups")).toBeFocused();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+    await page.getByTestId("sso-admission-domains").scrollIntoViewIfNeeded();
     await page.screenshot({
       path: testInfo.outputPath("desktop-keyboard-error.png"),
       fullPage: true,
       animations: "disabled",
     });
+    await page.getByTestId("sso-admission-groups").fill("platform-admin");
+    await page.getByTestId("sso-policy-save").click();
+    await expect(page.getByTestId("sso-admin-groups")).toBeFocused();
+    await expect(alerts.filter({ hasText: pseudoSettings.ssoErrorAdminOverlap })).toHaveCount(1);
   });
 
   test("@sso05-upgrade unactivated login keeps legacy entry", async ({ page }, testInfo) => {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import pseudoSettings from "../../../src/locales/pseudo/settings.json";
 import { startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
 
 test.use({ ignoreHTTPSErrors: true });
@@ -14,6 +15,28 @@ async function loginLocal(page: Page, baseUrl: string, email: string, password: 
 
 async function loginOperator(page: Page, fixture: TeamSsoFixture) {
   await loginLocal(page, fixture.baseUrl, "operator@example.com", "operator-password");
+}
+
+async function checkRuleRotation(page: Page) {
+  const group = page.getByTestId("sso-rule-group");
+  const unit = page.getByTestId("sso-rule-unit");
+  const role = page.getByTestId("sso-rule-role");
+  const back = page.getByTestId("sso-rule-back");
+  const cancel = page.getByTestId("sso-rule-cancel");
+  await group.fill("design-review");
+  const [selected] = await unit.selectOption({ index: 3 });
+  await role.selectOption("viewer");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(back).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(back).toBeVisible();
+  await expect.soft(group).toHaveValue("design-review");
+  await expect.soft(unit).toHaveValue(selected);
+  await expect.soft(role).toHaveValue("viewer");
+  await cancel.press("Tab");
+  await expect.soft(back).toBeFocused();
+  await back.press("Shift+Tab");
+  await expect(cancel).toBeFocused();
 }
 
 test.describe.serial("mobile team SSO access", () => {
@@ -45,6 +68,7 @@ test.describe.serial("mobile team SSO access", () => {
       fullPage: true,
       animations: "disabled",
     });
+    await checkRuleRotation(page);
     await page.getByTestId("sso-rule-cancel").click();
     await expect(page.getByTestId("sso-rule-add")).toBeFocused();
 
@@ -57,6 +81,7 @@ test.describe.serial("mobile team SSO access", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId("sso-coverage-review")).toBeVisible();
+    await page.getByTestId("sso-coverage-review").scrollIntoViewIfNeeded();
     await page.screenshot({
       path: testInfo.outputPath("phone-coverage-review.png"),
       animations: "disabled",
@@ -185,14 +210,17 @@ test.describe.serial("mobile team SSO access", () => {
     page,
     context,
   }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await loginOperator(page, fixture);
     await context.addCookies([{ name: "kandev_locale", value: "pseudo", url: fixture.baseUrl }]);
     await page.goto(`${fixture.baseUrl}/settings/sso`);
     await expect(page.getByTestId("sso-settings-page")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("html")).toHaveAttribute("lang", "pseudo");
     await expect(page.getByTestId("sso-policy-status")).toBeVisible();
     await page.getByTestId("sso-rule-add").click();
     await expect(page.getByTestId("sso-rule-editor")).toBeVisible();
     await expect(page.getByTestId("sso-rule-unit")).toBeVisible();
+    await expect(page.getByText(pseudoSettings.ssoExactGroupId, { exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("phone-long-copy.png"),
       fullPage: true,

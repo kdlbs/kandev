@@ -107,7 +107,7 @@ export function PolicyFieldsPanel({
   rules,
 }: FieldsProps) {
   const { t } = useTranslation();
-  const policyError = errors.policy;
+  const admissionError = errors.admissionGroups;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <SettingsField
@@ -121,14 +121,14 @@ export function PolicyFieldsPanel({
           className="min-h-16 text-sm"
           value={draft.admissionDomainsText}
           onChange={(event) => onChange("admissionDomainsText", event.target.value)}
-          aria-invalid={Boolean(policyError)}
+          aria-invalid={Boolean(admissionError)}
           placeholder={t("settings:ssoCommaSeparatedPlaceholder")}
         />
       </SettingsField>
       <SettingsField
         label={t("settings:ssoAdmissionGroups")}
         helper={t("settings:ssoAdmissionGroupsHelp")}
-        error={policyError}
+        error={admissionError}
         labelProps={{ htmlFor: "sso-admission-groups" }}
       >
         <Textarea
@@ -137,26 +137,28 @@ export function PolicyFieldsPanel({
           className="min-h-16 text-sm"
           value={draft.admissionGroupsText}
           onChange={(event) => onChange("admissionGroupsText", event.target.value)}
-          aria-invalid={Boolean(policyError)}
+          aria-invalid={Boolean(admissionError)}
           placeholder={t("settings:ssoCommaSeparatedPlaceholder")}
         />
       </SettingsField>
       <SettingsField
         label={t("settings:ssoAdminGroups")}
         helper={t("settings:ssoAdminGroupsHelp")}
-        error={policyError}
+        error={errors.adminGroups}
         labelProps={{ htmlFor: "sso-admin-groups" }}
       >
         <Input
           id="sso-admin-groups"
           data-testid="sso-admin-groups"
           className="min-h-11"
+          aria-invalid={Boolean(errors.adminGroups)}
           value={draft.adminGroupsText}
           onChange={(event) => onChange("adminGroupsText", event.target.value)}
           placeholder={t("settings:ssoCommaSeparatedPlaceholder")}
         />
       </SettingsField>
       <PolicyRulesSection draft={draft} rules={rules} />
+      {errors.unitRules && <SettingsErrorText>{errors.unitRules}</SettingsErrorText>}
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -169,20 +171,12 @@ export function PolicyFieldsPanel({
         {t("settings:ssoEnabledLabel")}
       </label>
       <SettingsFieldDescription>{t("settings:ssoEnabledHelp")}</SettingsFieldDescription>
-      {!rules.isMobile && rules.editing.open && (
+      {errors.policy && <SettingsErrorText>{errors.policy}</SettingsErrorText>}
+      {rules.editing.open && (
         <SsoRuleEditor
           initial={rules.editing.rule}
           units={rules.units}
-          fullPage={false}
-          onDone={rules.onDone}
-          onCancel={rules.onCancel}
-        />
-      )}
-      {rules.isMobile && rules.editing.open && (
-        <SsoRuleEditor
-          initial={rules.editing.rule}
-          units={rules.units}
-          fullPage
+          fullPage={rules.isMobile}
           onDone={rules.onDone}
           onCancel={rules.onCancel}
         />
@@ -220,7 +214,7 @@ function PolicyRulesSection({
       {draft.unitRules.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("settings:ssoNoUnitRules")}</p>
       )}
-      <ul id="sso-rule-list" className="flex flex-col gap-2">
+      <ul id="sso-rule-list" tabIndex={-1} className="flex flex-col gap-2">
         {draft.unitRules.map((rule) => (
           <RuleRow
             key={rule.id || rule.group}

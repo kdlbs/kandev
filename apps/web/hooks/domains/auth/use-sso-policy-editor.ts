@@ -181,9 +181,12 @@ type PolicyDraftState = ReturnType<typeof useDraftState>;
 function validatePolicyInput(state: PolicyDraftState, t: (key: string) => string): boolean {
   const checked = validatePolicyDraft(state.draft);
   if (checked.firstInvalidId) {
-    const key =
-      checked.errors.admissionGroups ?? checked.errors.unitRules ?? checked.errors.adminGroups;
-    state.setErrors({ policy: t(key ?? "settings:ssoErrorPolicyInvalid") });
+    const { admissionGroups, adminGroups, unitRules } = checked.errors;
+    state.setErrors({
+      admissionGroups: admissionGroups && t(admissionGroups),
+      adminGroups: adminGroups && t(adminGroups),
+      unitRules: unitRules && t(unitRules),
+    });
     document.getElementById(checked.firstInvalidId)?.focus();
     return false;
   }

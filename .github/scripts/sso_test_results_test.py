@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import io
 import json
@@ -1069,6 +1070,20 @@ class AccessUiCheckerProfileTests(unittest.TestCase):
 
 
 class AccessUiBrowserResultsTests(unittest.TestCase):
+    DESKTOP_CAPTURES = (
+        "desktop-draft.png", "desktop-conflict.png", "desktop-suspended.png",
+        "desktop-mixed-sources.png", "desktop-revoked.png", "desktop-connected.png",
+        "desktop-provider-outage.png", "desktop-keyboard-error.png", "desktop-unactivated-login.png",
+    )
+    PHONE_CAPTURES = (
+        "phone-rule-editor.png", "phone-coverage-review.png", "phone-expired-members.png",
+        "phone-revoke-confirmation.png", "phone-connect-cancelled.png", "phone-password-recovery.png",
+        "phone-long-copy.png", "phone-short-landscape.png", "phone-unactivated-login.png",
+    )
+    PNG = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRGsAAAAASUVORK5CYII="
+    )
+
     def browser_report(self, project: str) -> dict:
         tags = (
             "sso05-policy",
@@ -1099,12 +1114,28 @@ class AccessUiBrowserResultsTests(unittest.TestCase):
             ]
         }
 
+    def write_browser_evidence(self, directory: str) -> tuple[Path, Path, list[Path]]:
+        root = Path(directory)
+        reports = []
+        captures = []
+        for project, layout, names in (
+            ("auth", "desktop", self.DESKTOP_CAPTURES),
+            ("mobile-chrome", "phone", self.PHONE_CAPTURES),
+        ):
+            report = root / f"browser-{layout}.json"
+            report.write_text(json.dumps(self.browser_report(project)), encoding="utf-8")
+            reports.append(report)
+            output = root / layout / "playwright-case-output"
+            output.mkdir(parents=True)
+            for name in names:
+                capture = output / name
+                capture.write_bytes(self.PNG)
+                captures.append(capture)
+        return reports[0], reports[1], captures
+
     def test_browser_reports_require_each_tag_once_per_project(self):
         with tempfile.TemporaryDirectory() as directory:
-            desktop = Path(directory) / "desktop.json"
-            phone = Path(directory) / "phone.json"
-            desktop.write_text(json.dumps(self.browser_report("auth")), encoding="utf-8")
-            phone.write_text(json.dumps(self.browser_report("mobile-chrome")), encoding="utf-8")
+            desktop, phone, _ = self.write_browser_evidence(directory)
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(
@@ -1133,6 +1164,31 @@ class AccessUiBrowserResultsTests(unittest.TestCase):
             missing["suites"][0]["specs"].pop()
             phone.write_text(json.dumps(missing), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "missing required"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+
+    def test_browser_reports_reject_each_missing_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, captures = self.write_browser_evidence(directory)
+            for capture in captures:
+                with self.subTest(capture=capture.name):
+                    capture.unlink()
+                    try:
+                        with self.assertRaisesRegex(ValueError, f"missing required capture .*{capture.name}"):
+                            RESULTS.verify_access_ui_browser(desktop, phone)
+                    finally:
+                        capture.write_bytes(self.PNG)
+
+    def test_browser_reports_reject_duplicate_and_unusable_captures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, captures = self.write_browser_evidence(directory)
+            capture = captures[0]
+            duplicate = capture.parents[1] / capture.name
+            duplicate.write_bytes(self.PNG)
+            with self.assertRaisesRegex(ValueError, "duplicate required capture"):
+                RESULTS.verify_access_ui_browser(desktop, phone)
+            duplicate.unlink()
+            capture.write_bytes(b"not a PNG")
+            with self.assertRaisesRegex(ValueError, "invalid PNG capture"):
                 RESULTS.verify_access_ui_browser(desktop, phone)
 
     def test_browser_verification_requires_both_projects(self):

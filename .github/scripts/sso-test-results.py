@@ -1334,6 +1334,18 @@ BROWSER_TAGS = (
     "@sso05-accessible",
     "@sso05-upgrade",
 )
+BROWSER_CAPTURES = {
+    "desktop": (
+        "desktop-draft.png", "desktop-conflict.png", "desktop-suspended.png",
+        "desktop-mixed-sources.png", "desktop-revoked.png", "desktop-connected.png",
+        "desktop-provider-outage.png", "desktop-keyboard-error.png", "desktop-unactivated-login.png",
+    ),
+    "phone": (
+        "phone-rule-editor.png", "phone-coverage-review.png", "phone-expired-members.png",
+        "phone-revoke-confirmation.png", "phone-connect-cancelled.png", "phone-password-recovery.png",
+        "phone-long-copy.png", "phone-short-landscape.png", "phone-unactivated-login.png",
+    ),
+}
 
 
 def _playwright_tests(report: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1414,9 +1426,28 @@ def verify_browser_report(path: Path, project: str) -> None:
         raise ValueError(f"{project}: collected {len(tests)} browser tests, want {len(BROWSER_TAGS)}")
 
 
+def verify_browser_captures(report: Path, layout: str) -> None:
+    output = report.parent / layout
+    captures = list(output.rglob("*.png"))
+    for name in BROWSER_CAPTURES[layout]:
+        matches = [path for path in captures if path.name == name]
+        if not matches:
+            raise ValueError(f"missing required capture {layout}/{name}")
+        if len(matches) != 1:
+            raise ValueError(f"duplicate required capture {layout}/{name}")
+        capture = matches[0]
+        if capture.is_symlink() or not capture.is_file():
+            raise ValueError(f"invalid PNG capture {layout}/{name}")
+        with capture.open("rb") as stream:
+            if stream.read(16) != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+                raise ValueError(f"invalid PNG capture {layout}/{name}")
+
+
 def verify_access_ui_browser(desktop: Path, phone: Path) -> None:
     verify_browser_report(desktop, "auth")
     verify_browser_report(phone, "mobile-chrome")
+    verify_browser_captures(desktop, "desktop")
+    verify_browser_captures(phone, "phone")
 
 
 def verify_order05_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
@@ -1537,7 +1568,7 @@ def verify_command(args: argparse.Namespace) -> None:
         if args.desktop is None or args.phone is None:
             raise ValueError("access-ui-browser verification requires --desktop and --phone")
         verify_access_ui_browser(args.desktop, args.phone)
-        print("access-ui-browser: required browser tags passed without skips")
+        print("access-ui-browser: required browser tags passed without skips and all captures are present")
         return
     if args.jsonl is None:
         raise ValueError(f"{args.kind} verification requires --jsonl")

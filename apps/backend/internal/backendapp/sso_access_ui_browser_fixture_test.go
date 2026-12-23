@@ -23,6 +23,7 @@ import (
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/i18n"
 	"github.com/kandev/kandev/internal/orgunit"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	"github.com/kandev/kandev/internal/webapp"
@@ -304,7 +305,7 @@ func (b *browserSSOFixture) bootPayload(req *http.Request, route webapp.RouteCla
 	authState.SSOProviders = b.f.auth.SSOProvidersForLogin(req.Context())
 	initial["auth"] = authState
 	runtime := webapp.RuntimeConfig{
-		APIPrefix: "/api/v1", WebSocketPath: "/ws", NonProduction: true, Locale: "en",
+		APIPrefix: "/api/v1", WebSocketPath: "/ws", NonProduction: true, Locale: i18n.FromRequest(req),
 	}
 	return webapp.NewBootPayload(route, runtime, initial)
 }

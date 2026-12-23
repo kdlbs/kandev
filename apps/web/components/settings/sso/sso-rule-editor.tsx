@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
 import { SettingsField, SettingsErrorText } from "@/components/settings/settings-typography";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
@@ -41,8 +42,8 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
   const unitRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
-    groupRef.current?.focus();
-  }, []);
+    if (!fullPage) groupRef.current?.focus();
+  }, [fullPage]);
 
   const submit = () => {
     if (!group.trim()) {
@@ -59,22 +60,9 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
     onDone({ id: initial?.id ?? generateUUID(), group: group.trim(), unit_id: unitId, role });
   };
 
+  const Heading = fullPage ? DialogTitle : "h2";
   return (
-    <section
-      data-testid="sso-rule-editor"
-      aria-label={t("settings:ssoEditRule")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
-      className={
-        fullPage
-          ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 flex-col bg-background"
-          : "flex flex-col gap-4 rounded-md border border-border p-4"
-      }
-    >
+    <RuleEditorSurface fullPage={fullPage} onCancel={onCancel} groupRef={groupRef}>
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
         {fullPage && (
           <Button
@@ -86,7 +74,7 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
             {t("common:back")}
           </Button>
         )}
-        <h2 className="text-base font-semibold">{t("settings:ssoEditRule")}</h2>
+        <Heading className="text-base font-semibold">{t("settings:ssoEditRule")}</Heading>
       </div>
       <RuleEditorFields
         group={group}
@@ -120,6 +108,58 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
           {t("common:cancel")}
         </Button>
       </div>
+    </RuleEditorSurface>
+  );
+}
+
+function RuleEditorSurface({
+  fullPage,
+  onCancel,
+  groupRef,
+  children,
+}: Pick<Props, "fullPage" | "onCancel"> & {
+  groupRef: React.RefObject<HTMLInputElement | null>;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (fullPage) {
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onCancel();
+        }}
+      >
+        <DialogContent
+          data-testid="sso-rule-editor"
+          showCloseButton={false}
+          enterConfirms={false}
+          aria-describedby={undefined}
+          className="flex h-dvh min-h-0 max-w-none flex-col gap-0 rounded-none border-0 bg-background p-0 sm:max-w-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            groupRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  return (
+    <section
+      data-testid="sso-rule-editor"
+      aria-label={t("settings:ssoEditRule")}
+      className="flex flex-col gap-4 rounded-md border border-border p-4"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      {children}
     </section>
   );
 }

@@ -13,7 +13,6 @@ import { useSsoAccountStatus } from "@/hooks/domains/auth/use-sso-account";
 import type { SsoAccountStatus } from "@/lib/api/domains/auth-api";
 
 const OUTCOME_KEYS: Record<string, string> = {
-  connected: "account:ssoOutcomeConnected",
   cancelled: "account:ssoOutcomeCancelled",
   denied: "account:ssoOutcomeDenied",
   unavailable: "account:ssoOutcomeUnavailable",
@@ -40,13 +39,13 @@ export function SsoAccountCard() {
   const [outcome, setOutcome] = useOutcomeFromQuery();
   const [cancelError, setCancelError] = useState(false);
   if (loading) return null;
-  if (!status.available && !outcome) return null;
+  const outcomeKey = outcome ? OUTCOME_KEYS[outcome] : undefined;
+  if (!status.available && !outcomeKey) return null;
   const cancelHandoff = async () => {
     setCancelError(false);
     if (await cancel()) setOutcome("cancelled");
     else setCancelError(true);
   };
-  const outcomeKey = outcome ? OUTCOME_KEYS[outcome] : undefined;
   return (
     <SettingsCard data-testid="account-sso-card">
       <SettingsCardHeader
