@@ -496,1034 +496,1099 @@ sequential
 
 ```json
 [
-  {
-    "id": "editor-1",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
-    "observed": "The first complete mobile suite was interrupted after four passing tes",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-interrupted-20261222-attempt1.log"
-    ],
-    "verdict": "blocked"
+ {
+  "id": "editor-1",
+  "attempt": 1,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
+  "observed": "The first complete mobile suite was interrupted after four passing tes",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "blocked",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 2,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
+  "observed": "The focused 17-file suite passed 117 tests and the full desktop/mobile",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 1,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
+  "observed": "The first complete mobile suite was interrupted after four passing tes",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "blocked",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 2,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
+  "observed": "Desktop and phone recovery E2E passed. Inspected the blocked status an",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 1,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
+  "observed": "The mobile restore round-trip timed out while opening the Agent & conv",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "fail",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 2,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
+  "observed": "The full desktop/mobile workflow suites and focused checks pass. The w",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 1,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
+  "observed": "The mobile child-completion transition test timed out checking a stand",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "fail",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 2,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
+  "observed": "The child-completion settings case passes with the current step-action",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 1,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
+  "observed": "The mobile suite was interrupted after four passing tests; the remaini",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "blocked",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 2,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
+  "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
+  "observed": "Desktop and mobile workflow suites pass. The mobile completion drawer ",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 3,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+  "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
+  "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 3,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+  "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
+  "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 3,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+  "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
+  "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 3,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+  "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
+  "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 3,
+  "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
+  "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
+  "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 4,
+  "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
+  "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 4,
+  "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
+  "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 4,
+  "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
+  "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 4,
+  "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
+  "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 4,
+  "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
+  "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 5,
+  "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+  "observed": "Focused 23-file web suite passed 180 tests; i18n, typecheck and lint p",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 5,
+  "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+  "observed": "Full Chromium/mobile-chrome workflow E2E suites passed (42/22), focuse",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 5,
+  "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+  "observed": "Full desktop/mobile workflow E2E suites and focused web checks passed;",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 5,
+  "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+  "observed": "Focused web checks and full workflow E2E suites passed; refreshed rule",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 5,
+  "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+  "observed": "Focused web checks and full workflow E2E suites passed; refreshed loca",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 6,
+  "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+  "observed": "Focused 24-file web suite passed 182 tests including both delayed-auto",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 6,
+  "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+  "observed": "Web checks passed 182 tests; full desktop (42) and mobile-chrome (22) ",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 6,
+  "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+  "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 6,
+  "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+  "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 6,
+  "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+  "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 7,
+  "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
+  "observed": "Focused 24-file web suite passed 184 tests including both first-PUT an",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 7,
+  "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
+  "observed": "Web checks passed 184 tests; full desktop (42) and mobile-chrome (22) ",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 7,
+  "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
+  "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 7,
+  "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
+  "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 7,
+  "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
+  "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
+  "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 8,
+  "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+  "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
+  "observed": "Opening Custom conditions no longer writes the default policy into the draft before a field changes; the updated editor regression proves op…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 8,
+  "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+  "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
+  "observed": "Web checks passed 184 tests and full desktop (42) and mobile-chrome (22) E2E suites passed; refreshed blocked, offline, checking and recover…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 8,
+  "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+  "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
+  "observed": "All web and E2E checks passed with fresh captures; agent/session/exit/advanced/board/archive and settings surfaces remain unchanged and read…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 8,
+  "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+  "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
+  "observed": "Focused web suite and full E2E suites passed; refreshed rules and conflicting-trigger captures show valid rules, repairs and preserved signa…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 8,
+  "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
+  "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
+  "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone assertions and…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 9,
+  "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+  "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
+  "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload and the invalid rule stayed local.",
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ]
+ },
+ {
+  "id": "editor-2",
+  "attempt": 9,
+  "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+  "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
+  "observed": "Blocked, checking, offline and recovered task states retained their action and status hierarchy.",
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ]
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 9,
+  "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+  "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
+  "observed": "Agent, lifecycle and the advanced groups remained reachable on both layouts.",
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ]
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 9,
+  "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+  "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
+  "observed": "Conflicting rules identified the relevant trigger; the separate rules stayed visible.",
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ]
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 9,
+  "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+  "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
+  "observed": "Narrow and pseudo-localized layouts kept the active chooser usable.",
+  "verdict": "pass",
+  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+  ]
+ },
+ {
+  "id": "editor-1",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload and the invalid rule stayed local. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-lint.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log"
+  ],
+  "verdict": "pass",
+  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "review": {
+   "desktop/default": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Manual start and the default agent can be read without opening settings.",
+    "visual_verdict": "pass",
+    "visual": "The idle editor shows the sentence controls without the unsaved footer."
+   },
+   "desktop/expanded": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The one Step settings control reveals the five existing groups.",
+    "visual_verdict": "pass",
+    "visual": "The group headings are separated and fit the editor width."
+   },
+   "desktop/invalid": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
+    "visual_verdict": "pass",
+    "visual": "The validation message is framed inside the viewport."
+   },
+   "desktop/saved": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The saved rule remains selected after a reload and API readback.",
+    "visual_verdict": "pass",
+    "visual": "The loaded prompt and persisted completion phrase are visible."
+   },
+   "desktop/readonly": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The synchronized step can be inspected with editing disabled.",
+    "visual_verdict": "pass",
+    "visual": "The disabled controls remain legible as a group."
+   },
+   "desktop/reset": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Reset restores the local completion phrase in the editor.",
+    "visual_verdict": "pass",
+    "visual": "The local edit state and explicit save action are separate."
+   },
+   "phone/default": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Manual start and the default agent can be read without opening settings.",
+    "visual_verdict": "pass",
+    "visual": "The idle editor shows the sentence controls without the unsaved footer."
+   },
+   "phone/expanded": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The one Step settings control reveals the five existing groups.",
+    "visual_verdict": "pass",
+    "visual": "The group headings are separated and fit the editor width."
+   },
+   "phone/invalid": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
+    "visual_verdict": "pass",
+    "visual": "The validation message is framed inside the viewport."
+   },
+   "phone/saved": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The saved rule remains selected after a reload and API readback.",
+    "visual_verdict": "pass",
+    "visual": "The loaded prompt and persisted completion phrase are visible."
+   },
+   "phone/readonly": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The synchronized step can be inspected with editing disabled.",
+    "visual_verdict": "pass",
+    "visual": "The disabled controls remain legible as a group."
+   },
+   "phone/reset": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Reset restores the local completion phrase in the editor.",
+    "visual_verdict": "pass",
+    "visual": "The local edit state and explicit save action are separate."
+   },
+   "phone/unrelated": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "A manual step can be inspected without entering PR settings.",
+    "visual_verdict": "pass",
+    "visual": "The manual move sentence is shown in its disabled state."
+   },
+   "phone/conflicting-trigger": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The turn-start rule is identified as the conflict.",
+    "visual_verdict": "pass",
+    "visual": "The incompatible rule and its inline warning are visible."
+   },
+   "desktop/unrelated": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "A manual step can be inspected without entering PR settings.",
+    "visual_verdict": "pass",
+    "visual": "The manual move sentence is shown in its disabled state."
+   },
+   "desktop/conflicting-trigger": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The turn-start rule is identified as the conflict.",
+    "visual_verdict": "pass",
+    "visual": "The incompatible rule and its inline warning are visible."
+   },
+   "desktop/overview": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Start, instructions, completion and destination form one readable sequence.",
+    "visual_verdict": "pass",
+    "visual": "The selected step and its sentence controls retain their hierarchy."
+   },
+   "desktop/completion": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The active completion preset and custom entry share a single chooser.",
+    "visual_verdict": "pass",
+    "visual": "The selected preset is highlighted among the sentence choices."
+   },
+   "desktop/custom": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
+    "visual_verdict": "pass",
+    "visual": "The selection, independent checkboxes, Reset and Done are readable."
+   },
+   "phone/overview": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Start, instructions, completion and destination form one readable sequence.",
+    "visual_verdict": "pass",
+    "visual": "The selected step and its sentence controls retain their hierarchy."
+   },
+   "phone/completion": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The active completion preset and custom entry share a single chooser.",
+    "visual_verdict": "pass",
+    "visual": "The selected preset is highlighted among the sentence choices."
+   },
+   "phone/custom": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
+    "visual_verdict": "pass",
+    "visual": "The selection, independent checkboxes, Reset and Done are readable."
+   }
   },
-  {
-    "id": "editor-1",
-    "attempt": 2,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
-    "observed": "The focused 17-file suite passed 117 tests and the full desktop/mobile",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-verify-final-20261222-attempt2.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-desktop-e2e-final-20261222-attempt1.log"
-    ],
-    "verdict": "pass",
-    "resolution": "The interrupted run was repl"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
-    "observed": "The first complete mobile suite was interrupted after four passing tes",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-interrupted-20261222-attempt1.log"
-    ],
-    "verdict": "blocked"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 2,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
-    "observed": "Desktop and phone recovery E2E passed. Inspected the blocked status an",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-verify-final-20261222-attempt2.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-desktop-e2e-final-20261222-attempt1.log"
-    ],
-    "verdict": "pass",
-    "resolution": "The complete desktop and mob"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
-    "observed": "The mobile restore round-trip timed out while opening the Agent & conv",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-failed-20261222-attempt2.log"
-    ],
-    "verdict": "fail"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 2,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
-    "observed": "The full desktop/mobile workflow suites and focused checks pass. The w",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-targeted-20261222-attempt3.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-desktop-e2e-final-20261222-attempt1.log"
-    ],
-    "verdict": "pass",
-    "resolution": "The shared helper now waits "
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
-    "observed": "The mobile child-completion transition test timed out checking a stand",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-failed-20261222-attempt2.log"
-    ],
-    "verdict": "fail"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 2,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
-    "observed": "The child-completion settings case passes with the current step-action",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-targeted-20261222-attempt3.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-desktop-e2e-final-20261222-attempt1.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Replaced the nonexistent Del"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 1,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
-    "observed": "The mobile suite was interrupted after four passing tests; the remaini",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-interrupted-20261222-attempt1.log"
-    ],
-    "verdict": "blocked"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 2,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + current dirty worktree",
-    "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
-    "observed": "Desktop and mobile workflow suites pass. The mobile completion drawer ",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-desktop-e2e-final-20261222-attempt1.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/editor-mobile-e2e-final-20261222-attempt4.log"
-    ],
-    "verdict": "pass",
-    "resolution": "The final desktop/mobile sui"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 3,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
-    "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
-    "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-web-final.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-editor-captures-desktop-final.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Refreshed current evidence a"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 3,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
-    "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
-    "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-web-final.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-editor-captures-desktop-final.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Refreshed current evidence a"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 3,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
-    "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
-    "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-web-final.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-editor-captures-desktop-final.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Refreshed current evidence a"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 3,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
-    "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
-    "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-web-final.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-editor-captures-desktop-final.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Refreshed current evidence a"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 3,
-    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + dirty worktree; digest binds declared order inputs",
-    "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
-    "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-web-final.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/order05-editor-captures-desktop-final.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Refreshed current evidence a"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 4,
-    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
-    "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 4,
-    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
-    "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 4,
-    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
-    "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 4,
-    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
-    "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 4,
-    "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
-    "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order05-captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "observed": "Focused 23-file web suite passed 180 tests; i18n, typecheck and lint p",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "observed": "Full Chromium/mobile-chrome workflow E2E suites passed (42/22), focuse",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "observed": "Full desktop/mobile workflow E2E suites and focused web checks passed;",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "observed": "Focused web checks and full workflow E2E suites passed; refreshed rule",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "observed": "Focused web checks and full workflow E2E suites passed; refreshed loca",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 revie"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 6,
-    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
-    "observed": "Focused 24-file web suite passed 182 tests including both delayed-auto",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the three PR #6088"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 6,
-    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
-    "observed": "Web checks passed 182 tests; full desktop (42) and mobile-chrome (22) ",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the three PR #6088"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 6,
-    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
-    "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the three PR #6088"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 6,
-    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
-    "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the three PR #6088"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 6,
-    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
-    "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the three PR #6088"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 7,
-    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
-    "observed": "Focused 24-file web suite passed 184 tests including both first-PUT an",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 first"
-  },
-  {
-    "id": "editor-2",
-    "attempt": 7,
-    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
-    "observed": "Web checks passed 184 tests; full desktop (42) and mobile-chrome (22) ",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 first"
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 7,
-    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
-    "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 first"
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 7,
-    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
-    "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 first"
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 7,
-    "revision": "408e0fd97fe9cfd63e7d18af7832c6b5d40c3468 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
-    "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order05-web.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Corrected the PR #6088 first"
-  },
-  {
-    "id": "editor-1",
-    "attempt": 8,
-    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
-    "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-    "observed": "Opening Custom conditions no longer writes the default policy into the draft before a field changes; the updated editor regression proves opening and Back make no update and only a field edit or reset writes, while autosave revert/discard baseline reconciliation tests remain green. Focused suite passed 184 tests; i18n/typecheck/lint passed; full Chromium (42) and mobile-chrome (22) suites passed with fresh captures for all 76 surfaces.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/05-editor-results-before-refresh.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 05-editor-results-before-refresh.json and Git revision 66c67180c024."
-  },
-  {
-    "id": "editor-2",
-    "attempt": 8,
-    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
-    "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-    "observed": "Web checks passed 184 tests and full desktop (42) and mobile-chrome (22) E2E suites passed; refreshed blocked, offline, checking and recovered captures remain reachable and readable after the Custom-open no-write correction.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/05-editor-results-before-refresh.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 05-editor-results-before-refresh.json and Git revision 66c67180c024."
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 8,
-    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
-    "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-    "observed": "All web and E2E checks passed with fresh captures; agent/session/exit/advanced/board/archive and settings surfaces remain unchanged and readable while Custom menu opening no longer mutates the draft.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/05-editor-results-before-refresh.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 05-editor-results-before-refresh.json and Git revision 66c67180c024."
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 8,
-    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
-    "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-    "observed": "Focused web suite and full E2E suites passed; refreshed rules and conflicting-trigger captures show valid rules, repairs and preserved signal settings, and the editor regression confirms Custom opening and Back do not create a PR requirement.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/05-editor-results-before-refresh.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 05-editor-results-before-refresh.json and Git revision 66c67180c024."
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 8,
-    "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
-    "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-    "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone assertions and captures remain contained with 44px targets, including Custom menu open/dismiss without mutation.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/05-editor-results-before-refresh.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 05-editor-results-before-refresh.json and Git revision 66c67180c024."
-  },
-  {
-    "id": "editor-1",
-    "attempt": 9,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states.",
-    "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload and the invalid rule stayed local.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-lint.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
-    "review": {
-      "desktop/default": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Manual start and the default agent can be read without opening settings.",
-        "visual_verdict": "pass",
-        "visual": "The idle editor shows the sentence controls without the unsaved footer."
-      },
-      "desktop/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The one Step settings control reveals the five existing groups.",
-        "visual_verdict": "pass",
-        "visual": "The group headings are separated and fit the editor width."
-      },
-      "desktop/invalid": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
-        "visual_verdict": "pass",
-        "visual": "The validation message is framed inside the viewport."
-      },
-      "desktop/saved": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The saved rule remains selected after a reload and API readback.",
-        "visual_verdict": "pass",
-        "visual": "The loaded prompt and persisted completion phrase are visible."
-      },
-      "desktop/readonly": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The synchronized step can be inspected with editing disabled.",
-        "visual_verdict": "pass",
-        "visual": "The disabled controls remain legible as a group."
-      },
-      "desktop/reset": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reset restores the local completion phrase in the editor.",
-        "visual_verdict": "pass",
-        "visual": "The local edit state and explicit save action are separate."
-      },
-      "phone/default": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Manual start and the default agent can be read without opening settings.",
-        "visual_verdict": "pass",
-        "visual": "The idle editor shows the sentence controls without the unsaved footer."
-      },
-      "phone/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The one Step settings control reveals the five existing groups.",
-        "visual_verdict": "pass",
-        "visual": "The group headings are separated and fit the editor width."
-      },
-      "phone/invalid": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
-        "visual_verdict": "pass",
-        "visual": "The validation message is framed inside the viewport."
-      },
-      "phone/saved": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The saved rule remains selected after a reload and API readback.",
-        "visual_verdict": "pass",
-        "visual": "The loaded prompt and persisted completion phrase are visible."
-      },
-      "phone/readonly": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The synchronized step can be inspected with editing disabled.",
-        "visual_verdict": "pass",
-        "visual": "The disabled controls remain legible as a group."
-      },
-      "phone/reset": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reset restores the local completion phrase in the editor.",
-        "visual_verdict": "pass",
-        "visual": "The local edit state and explicit save action are separate."
-      },
-      "phone/unrelated": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A manual step can be inspected without entering PR settings.",
-        "visual_verdict": "pass",
-        "visual": "The manual move sentence is shown in its disabled state."
-      },
-      "phone/conflicting-trigger": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The turn-start rule is identified as the conflict.",
-        "visual_verdict": "pass",
-        "visual": "The incompatible rule and its inline warning are visible."
-      },
-      "desktop/unrelated": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A manual step can be inspected without entering PR settings.",
-        "visual_verdict": "pass",
-        "visual": "The manual move sentence is shown in its disabled state."
-      },
-      "desktop/conflicting-trigger": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The turn-start rule is identified as the conflict.",
-        "visual_verdict": "pass",
-        "visual": "The incompatible rule and its inline warning are visible."
-      },
-      "desktop/overview": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Start, instructions, completion and destination form one readable sequence.",
-        "visual_verdict": "pass",
-        "visual": "The selected step and its sentence controls retain their hierarchy."
-      },
-      "desktop/completion": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active completion preset and custom entry share a single chooser.",
-        "visual_verdict": "pass",
-        "visual": "The selected preset is highlighted among the sentence choices."
-      },
-      "desktop/custom": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The selection, independent checkboxes, Reset and Done are readable."
-      },
-      "phone/overview": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Start, instructions, completion and destination form one readable sequence.",
-        "visual_verdict": "pass",
-        "visual": "The selected step and its sentence controls retain their hierarchy."
-      },
-      "phone/completion": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active completion preset and custom entry share a single chooser.",
-        "visual_verdict": "pass",
-        "visual": "The selected preset is highlighted among the sentence choices."
-      },
-      "phone/custom": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The selection, independent checkboxes, Reset and Done are readable."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-lint.log": "1564485b02fc492c53a2588b81cf507ec4eccbda36b2519b178a43dfa3013c1b",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log": "686e646d5e205f5c40270c653edc95f2e0fe225c563e4f322349f9907d3c88cc",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png": "f7705d8949006b904c52c2e2b83eada1ada7a198a2f7a5bae35440256e185df1",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png": "38352f97e0269457da0ac4233a3fb038e32a8d27a00aa79f3a3c3f1fdc652ab7",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png": "930d1c005c7e618a3396d2293f0f1a6df4ef60f98c2c99a6201c1571c2cc6cea",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png": "178badabd8a4d131d86d5574f4b4b66d34bc30b36a80e7096dde50fea2268396",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png": "8089308db174b650f57293e5fd6f675570f28c0416300852762f5ab70953a16f",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png": "5a5d089cd1c4c430bfa9647c9f060d1d87f2efc7a218fd3cdf6bb8c0b83d0131",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png": "25198d9cfd08e03a5d4cec00aeb1932b653d1d47064c4ecc8c402e66e1999684",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png": "6729b4aaa21692b6383b6f5b83f63e359716a6d38da9f0f30f7df885c51c3419",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png": "9cbade138a746a53c7d44044c02d341913267f40d69cae4eb49e2086e08fea43",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png": "025ec31872a797c9b0a0da674920b960e6d230a9351f060d4ca04e3a799a65f2",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png": "d6c327387a745bb0449845d2cb8d031ea87bbf98521a16290ce94a061ed56093",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png": "4306f72258d4c6b3aee7aafbaf9d10ca062a171b7b53e94757c50c06971eda1c",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png": "af9d5061fdb577d98cb9658929ad6878b5f7415ae310dbd7df105d3c2b6be3f9",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png": "a21ce207b95a20de5ea6dfbb42d3192304b6088e2d9c8cd6378afd0d35e32471",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png": "99b72cd3eb6b261c4b4c0d83c727f1ec9acac4e18ca57fb53e47a757a2a10d0b",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png": "64c46887bf8777b4a6a4551d3d7489662215fa92734d2139e55e3826fc2980f0",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png": "b875b204ff2973f056e83888f2f835029ed176638de72198807789879319cdbc",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721"
-    }
-  },
-  {
-    "id": "editor-2",
-    "attempt": 9,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states.",
-    "observed": "Blocked, checking, offline and recovered task states retained their action and status hierarchy.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/journey-chromium.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/journey-mobile-chrome.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Rechecked edited surfaces on the rebased code. Historical results preserved in Git 66c67180c024.",
-    "review": {
-      "desktop/blocked": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Expected and observed evidence explain the blocker beside its recovery actions.",
-        "visual_verdict": "pass",
-        "visual": "The action row and evidence appear above the conversation."
-      },
-      "desktop/offline": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-offline.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The offline message tells the user to reconnect.",
-        "visual_verdict": "pass",
-        "visual": "Recovery feedback sits with its status and actions."
-      },
-      "desktop/checking": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-checking.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A checking message replaces the retry decision while the request runs.",
-        "visual_verdict": "pass",
-        "visual": "The status and expected/observed rows share one region."
-      },
-      "desktop/recovered": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-recovered.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The recovery row confirms the checks passed after retry.",
-        "visual_verdict": "pass",
-        "visual": "The PR link accompanies the confirmed result."
-      },
-      "phone/blocked": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-blocked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Expected and observed evidence explain the blocker beside its recovery actions.",
-        "visual_verdict": "pass",
-        "visual": "The action row and evidence appear above the conversation."
-      },
-      "phone/offline": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The offline message tells the user to reconnect.",
-        "visual_verdict": "pass",
-        "visual": "Recovery feedback sits with its status and actions."
-      },
-      "phone/checking": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-checking.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A checking message replaces the retry decision while the request runs.",
-        "visual_verdict": "pass",
-        "visual": "The status and expected/observed rows share one region."
-      },
-      "phone/recovered": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The recovery row confirms the checks passed after retry.",
-        "visual_verdict": "pass",
-        "visual": "The PR link accompanies the confirmed result."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/journey-chromium.log": "3d7c9c7d7351fb3ae35caf9b4d8e81d25a1f9d87aa40038c4963d51baf8bf8a2",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/journey-mobile-chrome.log": "b92ca34be6275977b86d04446543295f9b3f188350a7bd0c7cd376efa86385bd",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png": "be6ce608e28a2fa828b437f5a1f9370ecbcedd8d74769d6523fe0127d4c3b61c",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-checking.png": "e928aa3d9bdebce3789182197ce6589fae215b9def3267e5827ebb4001740a7e",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-offline.png": "4c6be3171ac9cbfd1031d7521bd540ac6a9eaee947c947735ef59f0f852d8798",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-recovered.png": "17eadc2b870b4a76f0b2fb51c1e56d5c4d8fb81d3f92c83549cd199f082c3b91",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-blocked.png": "3401ea5d4301d5ba534ed5ea5eb0d3220318712ed381e00cd6dd68121f749265",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-checking.png": "75438167fb138736367351666fcd5c9fcba9a3729d2fb4435b6b5e7bd6d981e2",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png": "cd16b2059898042735109e0dc9b392174cd4f461853cbb038f5322a7ad203b72",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png": "2df3f92396945d7a309ea06317229322f4e38fe2bd1ed67c66c0f8d0744abff5"
-    }
-  },
-  {
-    "id": "editor-routing",
-    "attempt": 9,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states.",
-    "observed": "Agent, lifecycle and the advanced groups remained reachable on both layouts.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
-    "review": {
-      "desktop/agent": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The agent chooser groups session routing and agent profiles.",
-        "visual_verdict": "pass",
-        "visual": "The search and current selection share a single chooser."
-      },
-      "desktop/session": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Agent and conversation settings are available within a single group.",
-        "visual_verdict": "pass",
-        "visual": "The plan mode, reset and override options have their own labels."
-      },
-      "desktop/exit": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Transition settings are available through the completion disclosure.",
-        "visual_verdict": "pass",
-        "visual": "Trigger labels remain associated with their selectors."
-      },
-      "desktop/advanced": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Only the capacity group is open.",
-        "visual_verdict": "pass",
-        "visual": "The WIP limit and pull source appear together."
-      },
-      "desktop/board": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
-        "visual_verdict": "pass",
-        "visual": "The labeled controls line up under their group."
-      },
-      "desktop/archive": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The disclosure and checkboxes remain aligned."
-      },
-      "phone/agent": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The agent chooser groups session routing and agent profiles.",
-        "visual_verdict": "pass",
-        "visual": "The search and current selection share a single chooser."
-      },
-      "phone/session": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Agent and conversation settings are available within a single group.",
-        "visual_verdict": "pass",
-        "visual": "The plan mode, reset and override options have their own labels."
-      },
-      "phone/exit": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Transition settings are available through the completion disclosure.",
-        "visual_verdict": "pass",
-        "visual": "Trigger labels remain associated with their selectors."
-      },
-      "phone/advanced": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Only the capacity group is open.",
-        "visual_verdict": "pass",
-        "visual": "The WIP limit and pull source appear together."
-      },
-      "phone/board": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
-        "visual_verdict": "pass",
-        "visual": "The labeled controls line up under their group."
-      },
-      "phone/archive": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The disclosure and checkboxes remain aligned."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png": "7317835fc08d868acc69e7aa20a3e5a51476c91041bbabb6a492856bc69e16c8",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png": "3176214085ff3001b77f31aa4f462e72964a2e8d7ea328920b6c29d25010b82e",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png": "e019d040a8e243849d6701a9b9961b6fa6c096f1d94ce594d3000e3772e085c1",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png": "f35ed4ec06d08680296a2c580f508f856b449024c3d50c2ab35f8c3e5de2d9e1",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png": "c77b54b57a854d17467669f97acd11266e9903990c4b2952f35a50f7512379f6",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png": "756c2b7ac344353e701782e75fa4f47a6bd92da131553aea5a6af8ecfbdeb1b0",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png": "fa2807728ebcee5fffa2da0f4454b66c09c2d523fc67d90ce299638d4e91b33d",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png": "fd14f49668a052f11003f599628ef615509b9521e735a10a752483a5c590d6d4",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png": "fd0748c78555466cd39a2f87d26af7649548cf6cc4088fb2c680ed95ef8b5246",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png": "8f1404e355441a9142a32eed2e0ce0f40a034044ad0a65134582d12963b947bd",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png": "a95d01046d6eb3e948b4f667f8d730fafa317ea345da8b902948eb3450870ab8",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png": "a54ef12577c339a1b9e70cd19eeada70d85c1e3a7a14a6b64aff24401662712f",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log": "dfc8dd3eab341ba6bb6eef8e409ce938166ffc98309b02df491db203332cdc3d",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1"
-    }
-  },
-  {
-    "id": "editor-rules",
-    "attempt": 9,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states.",
-    "observed": "Conflicting rules identified the relevant trigger; the separate rules stayed visible.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
-    "review": {
-      "desktop/rules": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Separate rules expose their triggers and destinations and the add action.",
-        "visual_verdict": "pass",
-        "visual": "Each rule occupies its own row or wrapped group."
-      },
-      "desktop/conflict": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The warning names the closed-PR conflict and how to repair it.",
-        "visual_verdict": "pass",
-        "visual": "The warning is adjacent to the offending rules."
-      },
-      "phone/rules": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Separate rules expose their triggers and destinations and the add action.",
-        "visual_verdict": "pass",
-        "visual": "Each rule occupies its own row or wrapped group."
-      },
-      "phone/conflict": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The warning names the closed-PR conflict and how to repair it.",
-        "visual_verdict": "pass",
-        "visual": "The warning is adjacent to the offending rules."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png": "113323354dc6327e650440cf2f1b696009ffdb4c600fd21480d0e937cca13b0b",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png": "066d5c31f1e86e81364bd9e3bb784ac9f604d554190cc55811b90b6c336d41e7",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png": "970bcceb6bf85d633baf3b8b3812def75f722759e72f1bbdc48f3ba0e3557b9c",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png": "da70107590d28857695eb5d83c37fa9a4337a162bc4cc44cc8e57266f63bf259",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log": "4807e9f6cd69554ebef15353a82e78d7de8957c5e90b65bd0142820c4fec985a"
-    }
-  },
-  {
-    "id": "editor-responsive",
-    "attempt": 9,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states.",
-    "observed": "Narrow and pseudo-localized layouts kept the active chooser usable.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Rechecked edited surfaces on the rebased code. Historical results preserved in Git 66c67180c024.",
-    "review": {
-      "desktop/localized": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
-        "visual_verdict": "pass",
-        "visual": "Longer phrases fit the available width."
-      },
-      "desktop/zoom": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The narrowed view retains selectable completion choices.",
-        "visual_verdict": "pass",
-        "visual": "The sheet keeps the selected preset visible at reduced width."
-      },
-      "desktop/short-viewport": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The completion chooser keeps its final custom choice reachable.",
-        "visual_verdict": "pass",
-        "visual": "The shortened viewport contains the active menu or sheet."
-      },
-      "phone/localized": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
-        "visual_verdict": "pass",
-        "visual": "Longer phrases fit the available width."
-      },
-      "phone/zoom": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The narrowed view retains selectable completion choices.",
-        "visual_verdict": "pass",
-        "visual": "The sheet keeps the selected preset visible at reduced width."
-      },
-      "phone/short-viewport": {
-        "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The completion chooser keeps its final custom choice reachable.",
-        "visual_verdict": "pass",
-        "visual": "The shortened viewport contains the active menu or sheet."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png": "2e6a7d25ae96cd2008e6f94f4eb128c152bfe3a5e17db7d8b830c3b7674724a7",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png": "04268c0aa0ce61659d03eed37ab83bcab42bd82e185361ae844d10beb4aee9ce",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png": "310753768920d974482556ae0574feb9f0fa26692c0f2f7c49fc5881394c6591",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png": "b97d9f11727f6f59d45677d629e6adeb18e68684ea07b307401c06465cf29f8a",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png": "be8a3e739f60582e644208322db715a0c438869646ae2614af0e27ccac50a4ab",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d"
-    }
+  "sha256": {
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-lint.log": "1564485b02fc492c53a2588b81cf507ec4eccbda36b2519b178a43dfa3013c1b",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log": "686e646d5e205f5c40270c653edc95f2e0fe225c563e4f322349f9907d3c88cc",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png": "f7705d8949006b904c52c2e2b83eada1ada7a198a2f7a5bae35440256e185df1",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png": "38352f97e0269457da0ac4233a3fb038e32a8d27a00aa79f3a3c3f1fdc652ab7",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png": "930d1c005c7e618a3396d2293f0f1a6df4ef60f98c2c99a6201c1571c2cc6cea",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png": "178badabd8a4d131d86d5574f4b4b66d34bc30b36a80e7096dde50fea2268396",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png": "8089308db174b650f57293e5fd6f675570f28c0416300852762f5ab70953a16f",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png": "5a5d089cd1c4c430bfa9647c9f060d1d87f2efc7a218fd3cdf6bb8c0b83d0131",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png": "25198d9cfd08e03a5d4cec00aeb1932b653d1d47064c4ecc8c402e66e1999684",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png": "6729b4aaa21692b6383b6f5b83f63e359716a6d38da9f0f30f7df885c51c3419",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png": "9cbade138a746a53c7d44044c02d341913267f40d69cae4eb49e2086e08fea43",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png": "025ec31872a797c9b0a0da674920b960e6d230a9351f060d4ca04e3a799a65f2",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png": "d6c327387a745bb0449845d2cb8d031ea87bbf98521a16290ce94a061ed56093",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png": "4306f72258d4c6b3aee7aafbaf9d10ca062a171b7b53e94757c50c06971eda1c",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png": "af9d5061fdb577d98cb9658929ad6878b5f7415ae310dbd7df105d3c2b6be3f9",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png": "a21ce207b95a20de5ea6dfbb42d3192304b6088e2d9c8cd6378afd0d35e32471",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png": "99b72cd3eb6b261c4b4c0d83c727f1ec9acac4e18ca57fb53e47a757a2a10d0b",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png": "64c46887bf8777b4a6a4551d3d7489662215fa92734d2139e55e3826fc2980f0",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png": "b875b204ff2973f056e83888f2f835029ed176638de72198807789879319cdbc",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84"
   }
+ },
+ {
+  "id": "editor-2",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Blocked, checking, offline and recovered task states retained their action and status hierarchy. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/journey-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/journey-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log"
+  ],
+  "verdict": "pass",
+  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "review": {
+   "desktop/blocked": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Expected and observed evidence explain the blocker beside its recovery actions.",
+    "visual_verdict": "pass",
+    "visual": "The action row and evidence appear above the conversation."
+   },
+   "desktop/offline": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-offline.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The offline message tells the user to reconnect.",
+    "visual_verdict": "pass",
+    "visual": "Recovery feedback sits with its status and actions."
+   },
+   "desktop/checking": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-checking.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "A checking message replaces the retry decision while the request runs.",
+    "visual_verdict": "pass",
+    "visual": "The status and expected/observed rows share one region."
+   },
+   "desktop/recovered": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-recovered.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The recovery row confirms the checks passed after retry.",
+    "visual_verdict": "pass",
+    "visual": "The PR link accompanies the confirmed result."
+   },
+   "phone/blocked": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-blocked.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Expected and observed evidence explain the blocker beside its recovery actions.",
+    "visual_verdict": "pass",
+    "visual": "The action row and evidence appear above the conversation."
+   },
+   "phone/offline": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The offline message tells the user to reconnect.",
+    "visual_verdict": "pass",
+    "visual": "Recovery feedback sits with its status and actions."
+   },
+   "phone/checking": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-checking.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "A checking message replaces the retry decision while the request runs.",
+    "visual_verdict": "pass",
+    "visual": "The status and expected/observed rows share one region."
+   },
+   "phone/recovered": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The recovery row confirms the checks passed after retry.",
+    "visual_verdict": "pass",
+    "visual": "The PR link accompanies the confirmed result."
+   }
+  },
+  "sha256": {
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/journey-chromium.log": "3d7c9c7d7351fb3ae35caf9b4d8e81d25a1f9d87aa40038c4963d51baf8bf8a2",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/journey-mobile-chrome.log": "b92ca34be6275977b86d04446543295f9b3f188350a7bd0c7cd376efa86385bd",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png": "be6ce608e28a2fa828b437f5a1f9370ecbcedd8d74769d6523fe0127d4c3b61c",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-checking.png": "e928aa3d9bdebce3789182197ce6589fae215b9def3267e5827ebb4001740a7e",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-offline.png": "4c6be3171ac9cbfd1031d7521bd540ac6a9eaee947c947735ef59f0f852d8798",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-recovered.png": "17eadc2b870b4a76f0b2fb51c1e56d5c4d8fb81d3f92c83549cd199f082c3b91",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-blocked.png": "3401ea5d4301d5ba534ed5ea5eb0d3220318712ed381e00cd6dd68121f749265",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-checking.png": "75438167fb138736367351666fcd5c9fcba9a3729d2fb4435b6b5e7bd6d981e2",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png": "cd16b2059898042735109e0dc9b392174cd4f461853cbb038f5322a7ad203b72",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png": "2df3f92396945d7a309ea06317229322f4e38fe2bd1ed67c66c0f8d0744abff5",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6"
+  }
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Agent, lifecycle and the advanced groups remained reachable on both layouts. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log"
+  ],
+  "verdict": "pass",
+  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "review": {
+   "desktop/agent": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The agent chooser groups session routing and agent profiles.",
+    "visual_verdict": "pass",
+    "visual": "The search and current selection share a single chooser."
+   },
+   "desktop/session": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Agent and conversation settings are available within a single group.",
+    "visual_verdict": "pass",
+    "visual": "The plan mode, reset and override options have their own labels."
+   },
+   "desktop/exit": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Transition settings are available through the completion disclosure.",
+    "visual_verdict": "pass",
+    "visual": "Trigger labels remain associated with their selectors."
+   },
+   "desktop/advanced": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Only the capacity group is open.",
+    "visual_verdict": "pass",
+    "visual": "The WIP limit and pull source appear together."
+   },
+   "desktop/board": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
+    "visual_verdict": "pass",
+    "visual": "The labeled controls line up under their group."
+   },
+   "desktop/archive": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
+    "visual_verdict": "pass",
+    "visual": "The disclosure and checkboxes remain aligned."
+   },
+   "phone/agent": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The agent chooser groups session routing and agent profiles.",
+    "visual_verdict": "pass",
+    "visual": "The search and current selection share a single chooser."
+   },
+   "phone/session": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Agent and conversation settings are available within a single group.",
+    "visual_verdict": "pass",
+    "visual": "The plan mode, reset and override options have their own labels."
+   },
+   "phone/exit": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Transition settings are available through the completion disclosure.",
+    "visual_verdict": "pass",
+    "visual": "Trigger labels remain associated with their selectors."
+   },
+   "phone/advanced": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Only the capacity group is open.",
+    "visual_verdict": "pass",
+    "visual": "The WIP limit and pull source appear together."
+   },
+   "phone/board": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
+    "visual_verdict": "pass",
+    "visual": "The labeled controls line up under their group."
+   },
+   "phone/archive": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
+    "visual_verdict": "pass",
+    "visual": "The disclosure and checkboxes remain aligned."
+   }
+  },
+  "sha256": {
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png": "7317835fc08d868acc69e7aa20a3e5a51476c91041bbabb6a492856bc69e16c8",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png": "3176214085ff3001b77f31aa4f462e72964a2e8d7ea328920b6c29d25010b82e",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png": "e019d040a8e243849d6701a9b9961b6fa6c096f1d94ce594d3000e3772e085c1",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png": "f35ed4ec06d08680296a2c580f508f856b449024c3d50c2ab35f8c3e5de2d9e1",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png": "c77b54b57a854d17467669f97acd11266e9903990c4b2952f35a50f7512379f6",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png": "756c2b7ac344353e701782e75fa4f47a6bd92da131553aea5a6af8ecfbdeb1b0",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png": "fa2807728ebcee5fffa2da0f4454b66c09c2d523fc67d90ce299638d4e91b33d",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png": "fd14f49668a052f11003f599628ef615509b9521e735a10a752483a5c590d6d4",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png": "fd0748c78555466cd39a2f87d26af7649548cf6cc4088fb2c680ed95ef8b5246",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png": "8f1404e355441a9142a32eed2e0ce0f40a034044ad0a65134582d12963b947bd",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png": "a95d01046d6eb3e948b4f667f8d730fafa317ea345da8b902948eb3450870ab8",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png": "a54ef12577c339a1b9e70cd19eeada70d85c1e3a7a14a6b64aff24401662712f",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log": "dfc8dd3eab341ba6bb6eef8e409ce938166ffc98309b02df491db203332cdc3d",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f"
+  }
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Conflicting rules identified the relevant trigger; the separate rules stayed visible. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log"
+  ],
+  "verdict": "pass",
+  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "review": {
+   "desktop/rules": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Separate rules expose their triggers and destinations and the add action.",
+    "visual_verdict": "pass",
+    "visual": "Each rule occupies its own row or wrapped group."
+   },
+   "desktop/conflict": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The warning names the closed-PR conflict and how to repair it.",
+    "visual_verdict": "pass",
+    "visual": "The warning is adjacent to the offending rules."
+   },
+   "phone/rules": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Separate rules expose their triggers and destinations and the add action.",
+    "visual_verdict": "pass",
+    "visual": "Each rule occupies its own row or wrapped group."
+   },
+   "phone/conflict": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The warning names the closed-PR conflict and how to repair it.",
+    "visual_verdict": "pass",
+    "visual": "The warning is adjacent to the offending rules."
+   }
+  },
+  "sha256": {
+   "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log": "f059ef8f6945cd0392da3e948a544233d8a7d62df93df33c752348d61a66d663",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png": "113323354dc6327e650440cf2f1b696009ffdb4c600fd21480d0e937cca13b0b",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png": "066d5c31f1e86e81364bd9e3bb784ac9f604d554190cc55811b90b6c336d41e7",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png": "970bcceb6bf85d633baf3b8b3812def75f722759e72f1bbdc48f3ba0e3557b9c",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png": "da70107590d28857695eb5d83c37fa9a4337a162bc4cc44cc8e57266f63bf259",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log": "4807e9f6cd69554ebef15353a82e78d7de8957c5e90b65bd0142820c4fec985a",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a"
+  }
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Narrow and pseudo-localized layouts kept the active chooser usable. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log"
+  ],
+  "verdict": "pass",
+  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "review": {
+   "desktop/localized": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
+    "visual_verdict": "pass",
+    "visual": "Longer phrases fit the available width."
+   },
+   "desktop/zoom": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The narrowed view retains selectable completion choices.",
+    "visual_verdict": "pass",
+    "visual": "The sheet keeps the selected preset visible at reduced width."
+   },
+   "desktop/short-viewport": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The completion chooser keeps its final custom choice reachable.",
+    "visual_verdict": "pass",
+    "visual": "The shortened viewport contains the active menu or sheet."
+   },
+   "phone/localized": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
+    "visual_verdict": "pass",
+    "visual": "Longer phrases fit the available width."
+   },
+   "phone/zoom": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The narrowed view retains selectable completion choices.",
+    "visual_verdict": "pass",
+    "visual": "The sheet keeps the selected preset visible at reduced width."
+   },
+   "phone/short-viewport": {
+    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The completion chooser keeps its final custom choice reachable.",
+    "visual_verdict": "pass",
+    "visual": "The shortened viewport contains the active menu or sheet."
+   }
+  },
+  "sha256": {
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png": "2e6a7d25ae96cd2008e6f94f4eb128c152bfe3a5e17db7d8b830c3b7674724a7",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png": "04268c0aa0ce61659d03eed37ab83bcab42bd82e185361ae844d10beb4aee9ce",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png": "310753768920d974482556ae0574feb9f0fa26692c0f2f7c49fc5881394c6591",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png": "b97d9f11727f6f59d45677d629e6adeb18e68684ea07b307401c06465cf29f8a",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png": "be8a3e739f60582e644208322db715a0c438869646ae2614af0e27ccac50a4ab",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
+   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6"
+  }
+ }
 ]
 ```

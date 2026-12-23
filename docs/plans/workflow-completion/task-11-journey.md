@@ -129,6 +129,8 @@ Wrap status above reachable actions. Announce each change once and preserve focu
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/orchestrator/ceiling_spawn_binding_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_profile_test.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/web/e2e/tests/chat/acp-v2-preview.spec.ts",
     "apps/web/e2e/tests/workflow/mobile-workflow-cycle-guardrails.spec.ts",
@@ -928,10 +930,10 @@ Pending.
     "digest": "a472941547d552b28186311cd2447d81d7970d718dc41ca0d88714df9770a111",
     "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed under race with PostgreSQL after differentiating duplicate unchanged hints from failed/in-flight observations. Interleaved continuous and restarted process/verification regressions preserve the reserved evaluation across an ordinary tick and deliver the fresh real result after authority changes with bounded actual reads; charged recovery, transient restart retry, no-new-hint recovery, duplicate wake bounds and prechecked-result survival under exhausted budget remain green. SQL guard, full race store conformance, backend build and changed-file lint all passed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/11-journey-results-before-refresh.json"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/11-journey-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Full earlier attempt is preserved in 11-journey-results-before-refresh.json and Git revision 66c67180c024."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "journey-1",
@@ -962,8 +964,20 @@ Pending.
     "attempt": 17,
     "revision": "ddc201a33b8a60cd6a2dd413c58c8bba9e674a49 plus tested SSO control-overlay fix",
     "digest": "eb22312c296ba546e3acba22571acf59ad51d632e887fb4fc4e6a1c40f2b21b8",
-    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Go race selectors, SQL guard and full PostgreSQL race store conformance. Pinned order 03 TestSSOUpgradeCompatibility and report verification.",
     "observed": "The integrated workflow race selectors passed, with PostgreSQL and full race store conformance. Desktop and phone exercise covered settings save, reload, execution and recovery. The 72 required surfaces were inspected. The pinned SSO order 03 control compiled and all ten SQLite and PostgreSQL 18 upgrade cells passed.",
+    "verdict": "pass",
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/11-journey-pre-rebase-results.json"
+    ]
+  },
+  {
+    "id": "journey-1",
+    "attempt": 18,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "dbdb79712fecdcdc24daaac89ee9e10e82258b4e33dd43934265e0f1b89136c3",
+    "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Go race selectors, SQL guard and full PostgreSQL race store conformance. Pinned order 03 TestSSOUpgradeCompatibility and report verification. Current scoped Go race selectors and changed-file lint. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+    "observed": "The integrated workflow race selectors passed, with PostgreSQL and full race store conformance. Desktop and phone exercise covered settings save, reload, execution and recovery. The 72 required surfaces were inspected. The pinned SSO order 03 control compiled and all ten SQLite and PostgreSQL 18 upgrade cells passed. Rechecked manual workflow moves and retained-session compatibility after the rebase.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
@@ -981,10 +995,17 @@ Pending.
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
       "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/matrix.jsonl",
       "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/checker.log",
-      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log"
     ],
     "verdict": "pass",
-    "resolution": "Added the workflow schema comparator dependency to the pinned control overlay. Reused the integrated journey and visual receipts because the change affects only the historical test harness.",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
     "review": {
       "desktop/review": {
         "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png",
@@ -1580,7 +1601,14 @@ Pending.
       "/root/.cache/kdev-control/runs/pr6088-rebase/storeconformance.log": "303cffdc13cf54462deabf90e511413931210323f853a736d925d4540e71af71",
       "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/matrix.jsonl": "cf8f8bc9e8a5c405c0b2f0b7080e4af38145805fe495a009a8e863ea43b14822",
       "/root/.cache/kdev-control/runs/pr6088-fixup2/clean-sso-03/checker.log": "9dbdfdd60a86c12c62b160c500e3e034ed998b9a3a60ab783ff62a77c1b908cc",
-      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/changed-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6"
     }
   }
 ]

@@ -43,6 +43,8 @@ Provider predicates and automatic publication.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/orchestrator/ceiling_spawn_binding_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_profile_test.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/web/e2e/tests/chat/acp-v2-preview.spec.ts",
     "apps/backend/internal/agent/agents/agent.go",
@@ -735,196 +737,128 @@ sequential
     "attempt": 19,
     "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
     "digest": "a7103395f255361e6edf5b509f21f782dbdbd0b48f655dec95fa30e0bb68bbf0",
-    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
     "observed": "Owner clients, lifecycle resume, five-package race and PostgreSQL receipt/handler selectors passed after merging current origin/main, with merged agentctl API built-in package/provider-replacement selectors and Go lint at 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "58e59dc8fe05918c8149d1d82a780f45830387bfb831c32e4ad2c95e21935c49"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-2",
     "attempt": 19,
     "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
     "digest": "a7103395f255361e6edf5b509f21f782dbdbd0b48f655dec95fa30e0bb68bbf0",
-    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
     "observed": "Both routed owner scenarios and peer handling passed with the current merged base and shared wait/model/repository inputs; agentctl API merge selectors and Go lint passed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "58e59dc8fe05918c8149d1d82a780f45830387bfb831c32e4ad2c95e21935c49"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-1",
     "attempt": 20,
     "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
     "digest": "d741aab3f8cd2751d8852d486c3499f493f666858f58f06180d4effb7d096cc7",
-    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
     "observed": "Owner clients, lifecycle resume, five-package race and PostgreSQL receipt/handler selectors passed with the interleaved duplicate-tick hint claim fix and current declared inputs; Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "5618fe5ff3263e8159d290b038366af7cd9ceaad31db5ab616d78cdfaa86f2d9"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-2",
     "attempt": 20,
     "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
     "digest": "d741aab3f8cd2751d8852d486c3499f493f666858f58f06180d4effb7d096cc7",
-    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
     "observed": "Both routed owner scenarios and peer handling passed with the current shared wait claim/recovery inputs after the duplicate-tick fix; Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "5618fe5ff3263e8159d290b038366af7cd9ceaad31db5ab616d78cdfaa86f2d9"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-1",
     "attempt": 21,
     "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
     "digest": "859ab95e62fa46ab5ce7b1b27b4f5bdaca5611a7e09885a07b6a15e034acef3b",
-    "command": "Managed-client owner journeys, fresh-transport resume, five-package race, PostgreSQL receipt/handler and same-step re-entry selectors; changed-Go lint",
     "observed": "Managed Codex ACP 2.14.1 and OpenCode 2.6.3 owner journeys, fresh-transport lifecycle resume, owner-1/owner-2 and peer race cases, SQLite/PostgreSQL receipt-handler cases, and both same-step re-entry cases passed; changed-Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "A first PostgreSQL run used CI-only credentials and failed authentication. Re-ran against the local isolated PostgreSQL container with its configured credentials; the complete receipt and handler race selector passed.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log": "5975f180f712663724db65108237fcbd724cf2964aaf1003dc9feee5b1404db8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log": "dd80f86d6c7eebe5f3d5d9bd6b81ee9293c6e04b262b328de7a409a9482c6460",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log": "c6fcaa1fc2cb82dba5e312e49e2326909b02f4ee1dadc3396ad8f2d65663664e",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log": "1c7e91edb5bf40d1137931a99741e2ab83f51550710177b4771a1d17f1268251",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log": "b4811640fc1c4ee45b3c0a93c17af12aded00e2a710fa3fb3a39395b001a3e0f",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-2",
     "attempt": 21,
     "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
     "digest": "859ab95e62fa46ab5ce7b1b27b4f5bdaca5611a7e09885a07b6a15e034acef3b",
-    "command": "Managed-client owner journeys, fresh-transport resume, five-package race, PostgreSQL receipt/handler and same-step re-entry selectors; changed-Go lint",
     "observed": "Both owner scenarios passed in managed Codex ACP and OpenCode journeys, lifecycle resume, the five-package race, PostgreSQL receipt/handler coverage and same-step re-entry tests; changed-Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "A first PostgreSQL run used CI-only credentials and failed authentication. Re-ran against the local isolated PostgreSQL container with its configured credentials; the complete receipt and handler race selector passed.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log": "5975f180f712663724db65108237fcbd724cf2964aaf1003dc9feee5b1404db8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log": "dd80f86d6c7eebe5f3d5d9bd6b81ee9293c6e04b262b328de7a409a9482c6460",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log": "c6fcaa1fc2cb82dba5e312e49e2326909b02f4ee1dadc3396ad8f2d65663664e",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log": "1c7e91edb5bf40d1137931a99741e2ab83f51550710177b4771a1d17f1268251",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log": "b4811640fc1c4ee45b3c0a93c17af12aded00e2a710fa3fb3a39395b001a3e0f",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-1",
     "attempt": 22,
     "revision": "135bcdae76e7ada616600f7cc9a94ff63d3a1b41",
     "digest": "68e0f5881880c2aa585edd1ff973a370671cbe0df055581116a81d93457ec17b",
-    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
     "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Rechecked against main 4efb6ccd6a16.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-2",
     "attempt": 22,
     "revision": "135bcdae76e7ada616600f7cc9a94ff63d3a1b41",
     "digest": "68e0f5881880c2aa585edd1ff973a370671cbe0df055581116a81d93457ec17b",
-    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
     "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Rechecked against main 4efb6ccd6a16.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "owner-1",
     "attempt": 23,
     "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
     "digest": "463bfe95e3e2448fb27360641be7c6165d1be4d228f657f10d4162216da655e5",
-    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
     "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "verdict": "pass",
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
+    ]
+  },
+  {
+    "id": "owner-2",
+    "attempt": 23,
+    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
+    "digest": "463bfe95e3e2448fb27360641be7c6165d1be4d228f657f10d4162216da655e5",
+    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "verdict": "pass",
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/01-owner-pre-rebase-results.json"
+    ]
+  },
+  {
+    "id": "owner-1",
+    "attempt": 24,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "1716faa90fbe987e7a4d7f251735e96127b3c051c7f03fd960af440af3c12a79",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures. Current scoped Go race selectors and changed-file lint.",
+    "observed": "Routed owners, native reuse and replay remain covered. Both historical route cases passed with committed entry IDs and the same recipient assertions.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
@@ -933,10 +867,12 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log"
     ],
     "verdict": "pass",
-    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
     "sha256": {
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
@@ -945,16 +881,18 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
       "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   },
   {
     "id": "owner-2",
-    "attempt": 23,
-    "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
-    "digest": "463bfe95e3e2448fb27360641be7c6165d1be4d228f657f10d4162216da655e5",
-    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
-    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "attempt": 24,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "1716faa90fbe987e7a4d7f251735e96127b3c051c7f03fd960af440af3c12a79",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures. Current scoped Go race selectors and changed-file lint.",
+    "observed": "Routed owners, native reuse and replay remain covered. Both historical route cases passed with committed entry IDs and the same recipient assertions.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
@@ -963,10 +901,12 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log"
     ],
     "verdict": "pass",
-    "resolution": "Included the passing retained-session and editor compatibility regression cases in the declared input set.",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
     "sha256": {
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
       "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
@@ -975,7 +915,9 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
       "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
-      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42"
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

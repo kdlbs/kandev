@@ -234,21 +234,14 @@ sequential
   {
     "id": "provider-1",
     "attempt": 2,
-    "resolution": "The provider now re-reads PR identity after selected non-CI predicates and drops approval evidence when the head changed.",
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "76bb10a39e4ae98877404062790bb4857108e4d023ced77fe12d77e7b8a6bcf1",
     "observed": "The provider race suite passed unique link selection, current PR state, review pagination, approval identity, stale-head rejection, and unknown-evidence handling. Changed-file lint passed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-snapshot-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
-    "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-snapshot-20261221.log": "cc7e8d2510b67ec5d0c5610f7ae9d6c70bc0862bb75dbc9f195ad6e48ebbf276",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log": "29128558591c7edefa72f565d2e97c835444250bc64e520c01ab77ccc81e4ce3",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "verdict": "pass"
   },
   {
     "id": "provider-2",
@@ -283,25 +276,14 @@ sequential
   {
     "id": "provider-2",
     "attempt": 3,
-    "resolution": "The provider now re-reads PR identity, required inventory, readiness epoch, and current required check evidence after registration.",
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
     "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707 + working tree",
     "digest": "76bb10a39e4ae98877404062790bb4857108e4d023ced77fe12d77e7b8a6bcf1",
     "observed": "Changed policy and changed PR head block. Stable current required workflow and exact-head commit status pass. All provider and trigger evidence race cases and changed-file lint pass.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-snapshot-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-status-context-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-branch-protection-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
-    "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-snapshot-20261221.log": "cc7e8d2510b67ec5d0c5610f7ae9d6c70bc0862bb75dbc9f195ad6e48ebbf276",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log": "29128558591c7edefa72f565d2e97c835444250bc64e520c01ab77ccc81e4ce3",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-status-context-20261221.log": "652de59a51b166d354ff5c9b5ff8c4583a2f50114b26c0e4f8a731956ff991c5",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-branch-protection-20261221.log": "0e4603cb85a389c556cf5db8da8a2246a55ab1a2cd93546bc2e388be45e71562",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "verdict": "pass"
   },
   {
     "id": "provider-3",
@@ -310,15 +292,10 @@ sequential
     "digest": "76bb10a39e4ae98877404062790bb4857108e4d023ced77fe12d77e7b8a6bcf1",
     "observed": "Generic provider errors and unknown facts return safe recovery actions. GitLab or plugin capability rejection, held-run links, and a bounded read budget remain unproven.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "blocked",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-final-race-20261221.log": "29128558591c7edefa72f565d2e97c835444250bc64e520c01ab77ccc81e4ce3",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-final-snapshot-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Expanded race coverage now proves forbidden/rate-limited/time-out safety, unsupported capability, held-run recovery and read-budget limits."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-1",
@@ -327,15 +304,10 @@ sequential
     "digest": "18630d5298ee63961d484f02c4208a86c4cdffb4ad0ec8aaa67b6b9a194177de",
     "observed": "Provider and trigger evidence race suites passed candidate selection, current PR and review identity, complete pagination, exact-head status, required workflow registration, unknown/unsupported results and safe recovery behavior.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log": "81529c47c23d6155609465e25e06c6449154315190f1c4613ef74d321ce1585d",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Refreshed provider and trigger evidence against the current order digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-2",
@@ -344,15 +316,10 @@ sequential
     "digest": "18630d5298ee63961d484f02c4208a86c4cdffb4ad0ec8aaa67b6b9a194177de",
     "observed": "Race tests passed stable registration and readiness epochs, exact candidate-head checks, current required-check evidence, partial GraphQL rejection, request and evaluation deadlines, HTTP cancellation, bounded pagination and selected-predicate reads.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log": "81529c47c23d6155609465e25e06c6449154315190f1c4613ef74d321ce1585d",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Refreshed current provider and budget evidence against the current order digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-3",
@@ -361,15 +328,10 @@ sequential
     "digest": "18630d5298ee63961d484f02c4208a86c4cdffb4ad0ec8aaa67b6b9a194177de",
     "observed": "Safe error handling passed for generic, forbidden, rate-limited and timed-out reads. The GitLab fake reports unsupported capability explicitly, held required runs include safe recovery links, disabled policy performs no provider request, and the total read budget/deadlines are enforced.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-budget-race-current-final3-20261221.log": "81529c47c23d6155609465e25e06c6449154315190f1c4613ef74d321ce1585d",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-go-current-first3-final3-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Refreshed provider failure and recovery coverage against the current order digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-1",
@@ -378,19 +340,10 @@ sequential
     "digest": "abc5c211245b4f338cea390490d9dafbc4cf5603baef980063c949b48e77df60",
     "observed": "The explicit candidate-selection regression failed against the missing-state fixture, then passed after the fixture set the chosen linked candidate to open; assertions confirmed the selected link/head and no unexpected reads. The full provider and trigger evidence race selector passed candidate selection, current PR and review identity, complete pagination, exact-head status, and safe unknown-evidence handling. Changed-package lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-explicit-selection-current-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-explicit-selection-green-current-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log": "f46ff5d724819fd18862a936ef295bf637373d0eb8d8cd6169fd0a10903ec621",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-explicit-selection-current-20261221.log": "6565edf03a13ea921db2e5081b9a04496a62e521a255694ca72d4f920ac48c9c",
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-explicit-selection-green-current-20261221.log": "33410355d27ea4432269629c0a1a10ec2330ea190096640530f6b89016ee54ca"
-    },
-    "resolution": "Corrected the selected-candidate fixture to represent an authorized open link after the red probe exposed the missing state."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-2",
@@ -399,15 +352,10 @@ sequential
     "digest": "abc5c211245b4f338cea390490d9dafbc4cf5603baef980063c949b48e77df60",
     "observed": "The provider and trigger evidence race selector passed required workflow registration and readiness epochs, exact candidate-head checks, current required-check evidence, superseded and pending results, promotion behavior, and optional-outage cases. Changed-package lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log": "f46ff5d724819fd18862a936ef295bf637373d0eb8d8cd6169fd0a10903ec621",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Refreshed registration, readiness-epoch, current required-check and promotion race coverage against the current order digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-3",
@@ -416,176 +364,183 @@ sequential
     "digest": "abc5c211245b4f338cea390490d9dafbc4cf5603baef980063c949b48e77df60",
     "observed": "The provider and trigger evidence race selector passed safe forbidden, rate-limited, partial GraphQL and timeout handling, unsupported-provider capability rejection, held-run recovery links, bounded pagination and read budgets. Changed-package lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/provider-current-race-final5-20261221.log": "f46ff5d724819fd18862a936ef295bf637373d0eb8d8cd6169fd0a10903ec621",
-      "/root/.cache/kdev-control/runs/workflow-completion/lint-provider-current-final6-20261221.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    },
-    "resolution": "Refreshed safe failure, unsupported capability, held-run recovery and bounded-read evidence against the current order digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-1",
     "attempt": 5,
     "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
     "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
-    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
     "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
-    },
-    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-2",
     "attempt": 6,
     "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
     "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
-    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
     "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
-    },
-    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-3",
     "attempt": 4,
     "revision": "302488ec8452fd69552f4a8371ce4420ef1eb28e + PR #6088 review correction worktree; digest binds declared order inputs",
     "digest": "106d7400a18e7321dcd23a61ac0b4ccfcef6b91b1fa7950f3f3298d7136cf0f9",
-    "command": "Race-enabled TestWorkflowProvider/TestWorkflowTriggerEvidence/TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence selector from Verification",
     "observed": "The backendapp and github selectors passed under race, including the new stable-base and promotion-epoch regression cases in TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222/order03-provider.log": "26cbbe86dafe8b7a432c50e0310444bd73341bef64879ba1827167ea206dc225"
-    },
-    "resolution": "Corrected the PR #6088 review findings and refreshed affected proof and declarations against the current digest."
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-1",
     "attempt": 6,
     "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
     "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
-    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
     "observed": "Provider completion-rule selectors passed under race, including branch-protection and ruleset normalization of GitHub negative unrestricted app_id values and matching of ordinary check runs and proven status contexts against unrestricted required checks; Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-2",
     "attempt": 7,
     "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
     "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
-    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
     "observed": "Provider completion-rule selectors passed under race with current merged inputs, including unrestricted classic/ruleset checks, stable-base and promotion evidence; Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-3",
     "attempt": 5,
     "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
     "digest": "06acf932459ed82258b735e2851c22fc42415d3bfad34aac5ec17d2f5d2a3280",
-    "command": "Backendapp and GitHub provider, completion-rule, stable-base and readiness race selector from Verification",
     "observed": "Provider read-budget, held-run classification, trigger evidence, pagination and readiness-epoch selectors passed under race with branch-protection/ruleset unrestricted check normalization; Go lint reported 0 issues.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
     ],
     "verdict": "pass",
-    "resolution": "Resolved the base merge conflict, preserved pending terminal-refresh and stable hint fixes, and corrected the seven PR #6088 review findings with refreshed evidence.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
-    }
+    "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
   },
   {
     "id": "provider-1",
     "attempt": 7,
     "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
     "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
-    "command": "Provider-1 candidate, pagination, approval identity and selected predicate race selectors from Verification",
     "observed": "Provider-1 passed under race, including unique candidate selection, review/thread pagination, current-head approval identity, draft/ready predicates and incomplete-history rejection; changed-Go lint reported 0 issues.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
-    ],
     "verdict": "pass",
-    "resolution": "Refreshed provider-1 evidence after the current shared owner and wait changes.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
+    ]
   },
   {
     "id": "provider-2",
     "attempt": 8,
     "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
     "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
-    "command": "Provider-2 required-check registration, head/promotion and optional-failure race selectors from Verification",
     "observed": "Provider-2 passed under race for current required success, optional failures, incomplete or unknown registration, older-head, pending and failed required checks; changed-Go lint reported 0 issues.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
-    ],
     "verdict": "pass",
-    "resolution": "Refreshed provider-2 evidence after the current shared owner and wait changes.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
-    }
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
+    ]
   },
   {
     "id": "provider-3",
     "attempt": 6,
     "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
     "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
-    "command": "Provider-3 safe recovery/read-budget/provider capability race selectors and candidate schema tests from Verification",
+    "observed": "Provider-3 safe selection, incomplete history, unsupported capability, bounded read and candidate schema regressions passed in the backendapp and GitHub race selectors; changed-Go lint reported 0 issues.",
+    "verdict": "pass",
+    "resolution": "Original attempt retained in the pre-rebase Git revision and archived receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/03-provider-pre-rebase-results.json"
+    ]
+  },
+  {
+    "id": "provider-1",
+    "attempt": 8,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "980dc5ae92520da729cec23edad13a09876a68fbf9d260117890ac06fad8485a",
+    "command": "Provider-1 candidate, pagination, approval identity and selected predicate race selectors from Verification Current scoped Go race selectors and changed-file lint.",
+    "observed": "Provider-1 passed under race, including unique candidate selection, review/thread pagination, current-head approval identity, draft/ready predicates and incomplete-history rejection; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "provider-2",
+    "attempt": 9,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "980dc5ae92520da729cec23edad13a09876a68fbf9d260117890ac06fad8485a",
+    "command": "Provider-2 required-check registration, head/promotion and optional-failure race selectors from Verification Current scoped Go race selectors and changed-file lint.",
+    "observed": "Provider-2 passed under race for current required success, optional failures, incomplete or unknown registration, older-head, pending and failed required checks; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "provider-3",
+    "attempt": 7,
+    "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+    "digest": "980dc5ae92520da729cec23edad13a09876a68fbf9d260117890ac06fad8485a",
+    "command": "Provider-3 safe recovery/read-budget/provider capability race selectors and candidate schema tests from Verification Current scoped Go race selectors and changed-file lint.",
     "observed": "Provider-3 safe selection, incomplete history, unsupported capability, bounded read and candidate schema regressions passed in the backendapp and GitHub race selectors; changed-Go lint reported 0 issues.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log"
     ],
     "verdict": "pass",
-    "resolution": "Refreshed provider-3 evidence after the current shared owner and wait changes.",
+    "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]
