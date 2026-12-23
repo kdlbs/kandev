@@ -58,6 +58,7 @@ branches, other executors and UI changes.
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
+    "apps/backend/internal/agentctl/server/process/blocking_send_sites_test.go",
     "apps/backend/internal/backendapp/agents.go",
     "apps/backend/internal/executors/spritelogin/login.go",
     "apps/backend/internal/github/gh_accounts.go",
@@ -154,6 +155,17 @@ test output. Run the focused suite after wiring both launch paths.
 ```bash
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestSpriteGitPush|TestSpriteGitHubLaunch' -count=1 -v)
 git diff --check
+```
+
+### Backend CI regression
+
+The process exit backpressure test now waits for the helper process exit
+before measuring the event delivery barrier. This is a test-only fix for
+AC-EXECUTORS-SURVIVAL-001.5 and .6. The failure was reproduced with a
+temporary overlay that delayed the helper exit by 1.5 seconds.
+
+```bash
+(cd apps/backend && go test -p 1 -race -trimpath -tags fts5 ./internal/agentctl/server/process -run 'TestWaitForExitParksTheExitErrorEventOnAFullChannel|TestSend.*Parks.*FullChannel' -count=10 -v)
 ```
 
 ## Files likely touched
@@ -444,6 +456,75 @@ and [launch design](../../specs/executors/system-design/repository-branch-resolu
     },
     "verdict": "pass",
     "resolution": "Rebased onto current main and corrected the backend static check findings. Repeated the Go and settings regression suites."
+  },
+  {
+    "id": "fresh",
+    "attempt": 5,
+    "revision": "d3d7ec95bb4f04e3465b01722a8c57a8410534d3+dirty",
+    "digest": "0bf8564a8a454680ed27754ff5b1a10010869de53f791ecd15c135d868259d59",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe"
+    },
+    "verdict": "pass",
+    "resolution": "Added the backend CI regression to the verification inputs. Production code is unchanged. The isolated delayed-exit probe reproduced the former failure and passed with the fix. Ten repetitions of the related tests passed under the race detector."
+  },
+  {
+    "id": "resume",
+    "attempt": 5,
+    "revision": "d3d7ec95bb4f04e3465b01722a8c57a8410534d3+dirty",
+    "digest": "0bf8564a8a454680ed27754ff5b1a10010869de53f791ecd15c135d868259d59",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe"
+    },
+    "verdict": "pass",
+    "resolution": "Added the backend CI regression to the verification inputs. Production code is unchanged. The isolated delayed-exit probe reproduced the former failure and passed with the fix. Ten repetitions of the related tests passed under the race detector."
+  },
+  {
+    "id": "auth",
+    "attempt": 5,
+    "revision": "d3d7ec95bb4f04e3465b01722a8c57a8410534d3+dirty",
+    "digest": "0bf8564a8a454680ed27754ff5b1a10010869de53f791ecd15c135d868259d59",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe"
+    },
+    "verdict": "pass",
+    "resolution": "Added the backend CI regression to the verification inputs. Production code is unchanged. The isolated delayed-exit probe reproduced the former failure and passed with the fix. Ten repetitions of the related tests passed under the race detector."
   }
 ]
 ```
