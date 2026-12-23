@@ -128,6 +128,7 @@ stale execution or killing a turn that began during the idle check.
 
 ```bash
 (cd apps/backend && go test -trimpath -count=1 -run '^TestRepeatedResumeOfAWorkingSessionSucceeds$' ./internal/orchestrator)
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/resume_started_wait.go
 (cd apps/backend && go test -trimpath -count=1 -v -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
 (cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
 git diff --check
@@ -313,6 +314,63 @@ already-running and predecessor-turn fixtures listed above.
       "~/.cache/kdev-control/runs/resume6116/postmerge-race.txt": "fa1a309c2b80cbd128c7267476584eae22864bc7f4a2a37f5b8e8bb4d1c3f449"
     },
     "resolution": "Reran the focused guards after integrating current main; normal and race-enabled runs passed.",
+    "verdict": "pass"
+  },
+  {
+    "id": "duplicate",
+    "attempt": 4,
+    "revision": "10eb6c19c785640d8c6b2a7aa2e56b2f72819ff3 + workspace changes",
+    "digest": "39308549118441b1f6993355c6ed04149007334ed221cbc434d2b77a231c1ea8",
+    "observed": "The repeated resume still returned the existing live RUNNING session after the lint refactor.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt": "d31505a80b887a0c21ed41c3e05889b3c163e7d3e4056d56b13b4bad14660df7",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt": "8e95a45b6d53447ed408b6db7a4285db548b70a7a3b8b22317d9eac23e424b14"
+    },
+    "resolution": "Extracted the timeout and caller-cancellation error selector; targeted lint reported 0 issues and the focused selection passed normally and with race detection.",
+    "verdict": "pass"
+  },
+  {
+    "id": "queued-turn",
+    "attempt": 4,
+    "revision": "10eb6c19c785640d8c6b2a7aa2e56b2f72819ff3 + workspace changes",
+    "digest": "39308549118441b1f6993355c6ed04149007334ed221cbc434d2b77a231c1ea8",
+    "observed": "Both queued-turn orderings passed with one launch and no interruption or duplicate dispatch after the lint refactor.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt": "d31505a80b887a0c21ed41c3e05889b3c163e7d3e4056d56b13b4bad14660df7",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt": "8e95a45b6d53447ed408b6db7a4285db548b70a7a3b8b22317d9eac23e424b14"
+    },
+    "resolution": "Reran both queued-turn orderings after the lint refactor; targeted lint, normal tests and race-enabled tests passed.",
+    "verdict": "pass"
+  },
+  {
+    "id": "guards",
+    "attempt": 4,
+    "revision": "10eb6c19c785640d8c6b2a7aa2e56b2f72819ff3 + workspace changes",
+    "digest": "39308549118441b1f6993355c6ed04149007334ed221cbc434d2b77a231c1ea8",
+    "observed": "Session reload, independent prompt timeout, cancellation, terminal-state, passthrough and active-startup status tests passed after the lint refactor.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-normal.txt": "d31505a80b887a0c21ed41c3e05889b3c163e7d3e4056d56b13b4bad14660df7",
+      "~/.cache/kdev-control/runs/resume6116/postfix-ci-race.txt": "8e95a45b6d53447ed408b6db7a4285db548b70a7a3b8b22317d9eac23e424b14"
+    },
+    "resolution": "Reran focused guard and active-startup status tests after the lint refactor; normal and race-enabled runs passed.",
     "verdict": "pass"
   }
 ]

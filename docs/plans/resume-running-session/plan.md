@@ -67,11 +67,16 @@ the backend, independent of browser timing.
 ## Verification results
 
 The duplicate regression first failed with `context deadline exceeded`.
-After integrating current main, all 16 focused orchestrator tests passed both
-normally and with race detection, including queued-turn orderings, fresh-state
-reload, independent prompt timeout, and three active-startup status tests.
+The PR's `Run golangci-lint` failure was reproduced as cognitive complexity 31
+in `waitForResumedIdleAgent` against the limit of 30. Extracting timeout and
+cancellation error selection lowered that complexity; targeted lint then
+reported `0 issues.` All 16 focused orchestrator tests passed both normally and
+with race detection after the refactor, including queued-turn orderings,
+fresh-state reload, independent prompt timeout, and three active-startup status
+tests.
 
 ```bash
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/resume_started_wait.go
 (cd apps/backend && go test -trimpath -race -count=1 -run '^Test(RepeatedResumeOfAWorkingSessionSucceeds|ResumeTaskSessionSucceedsWhileQueuedTurnIsRunning|ResumeStartedGuards|ResumedIdlePromptReadinessKeepsItsOwnTimeout|ResumedSessionReloadsStateAfterLivenessProbe|ResumeWithContinuationStillWaitsForAnIdleAgent|ResumeTaskSession_(WaitsForPromptReady|ReapsPromptDeadExecutionAndRelaunches|AlreadyRunningReadyWaitSurvivesCancelledCallerContext|CancelDuringReadyWaitReturnsTypedCancellation|PredecessorTurnSettlesBeforeBootReadyStartsQueuedTurn)|WaitForSessionReadyAdoptsIdleTerminalWithoutCompletion|ReconcilePassthroughResumeReadyPreservesPromptOwnership|GetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt|GetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt|GetTaskSessionStatusCancelledAttemptAllowsResume)$' ./internal/orchestrator)
 ```
 

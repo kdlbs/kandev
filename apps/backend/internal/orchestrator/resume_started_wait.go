@@ -85,23 +85,11 @@ func (s *Service) waitForResumedIdleAgent(ctx context.Context, sessionID string)
 		ready := s.agentManager == nil || (idle.Err() == nil && s.agentManager.IsAgentReadyForPrompt(idle, sessionID))
 		current, err := s.repo.GetTaskSession(idle, sessionID)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if idle.Err() != nil {
-				return nil, resumedIdleTimeoutError(idle)
-			}
-			return nil, fmt.Errorf("failed to reload session after resume: %w", err)
+			return nil, resumedIdleCheckError(ctx, idle, fmt.Errorf("failed to reload session after resume: %w", err))
 		}
 		current, running, err := s.confirmResumedTurnRunning(idle, current)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if idle.Err() != nil {
-				return nil, resumedIdleTimeoutError(idle)
-			}
-			return nil, fmt.Errorf("failed to reload session after resume: %w", err)
+			return nil, resumedIdleCheckError(ctx, idle, fmt.Errorf("failed to reload session after resume: %w", err))
 		}
 		if running || (current.State == models.TaskSessionStateWaitingForInput && ready) {
 			return current, nil
@@ -114,6 +102,16 @@ func (s *Service) waitForResumedIdleAgent(ctx context.Context, sessionID string)
 		case <-ticker.C:
 		}
 	}
+}
+
+func resumedIdleCheckError(resume, idle context.Context, cause error) error {
+	if err := resume.Err(); err != nil {
+		return err
+	}
+	if idle.Err() != nil {
+		return resumedIdleTimeoutError(idle)
+	}
+	return cause
 }
 
 func resumedIdleTimeoutError(idle context.Context) error {
