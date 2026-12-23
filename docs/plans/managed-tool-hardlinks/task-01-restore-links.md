@@ -1,0 +1,171 @@
+---
+id: "01-restore-links"
+specification_version: 1
+title: "Restore links and repair cached installs"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-PLATFORM-TOOL-TARBALL-001
+acceptance_criteria:
+  - AC-PLATFORM-TOOL-TARBALL-001.1
+  - AC-PLATFORM-TOOL-TARBALL-001.2
+  - AC-PLATFORM-TOOL-TARBALL-001.3
+system_design:
+  - ../../specs/platform/system-design/managed-tool-tarballs.md
+---
+
+# Task 01: Restore links and repair cached installs
+
+## Summary
+
+Make managed tarball installation preserve native module aliases.
+Recover existing installations that silently skipped those entries.
+
+## In scope
+
+Use an ordered archive fixture and the existing download stub. First show
+that TestExtractTarGz_HardLink fails on missing binding readback and
+TestGithubTarballStrategyInstallRepairsLegacyMarker skips the repair.
+Implement the rooted single-pass extraction and completion marker change
+in the linked design. Retain existing partial-install and symlink tests.
+
+## Out of scope
+
+Release upgrades, new platforms, forward links, agentctl and browser changes.
+
+## Acceptance
+
+- Verify the binding bytes and shared inode after extraction and reinstall.
+- Fail invalid links before marking success and prove a valid retry works.
+- Refresh a legacy cache once and reuse the repaired binary offline.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/tools/installer/github_tarball_strategy.go",
+    "apps/backend/internal/tools/installer/github_tarball_strategy_test.go",
+    "apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go",
+    "apps/backend/internal/tools/installer/download.go",
+    "apps/backend/internal/tools/installer/download_test.go",
+    "apps/backend/internal/tools/installer/resolve.go"
+  ],
+  "scenarios": [
+    {
+      "id": "binding",
+      "ac": ["AC-PLATFORM-TOOL-TARBALL-001.1"],
+      "owner": "01-restore-links",
+      "setup": "Archive an argon2 build file followed by its archive-root hard link under lib/binding/napi-v3 with absent destination parents",
+      "action": "Extract twice to the same directory",
+      "expected": "After each pass the binding reads the expected bytes and os.SameFile confirms identity",
+      "check": "TestExtractTarGz_HardLink",
+      "surfaces": []
+    },
+    {
+      "id": "invalid",
+      "ac": ["AC-PLATFORM-TOOL-TARBALL-001.2"],
+      "owner": "01-restore-links",
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Place the binary first, then vary the link source across absolute, escaping, self, missing, stale on disk, directory and symlink cases. Include symlinked parents on either side.",
+      "action": "Install each fixture and retry with valid bytes",
+      "expected": "Error, no new alias or completion marker, outside sentinel unchanged, then successful retry with a new request",
+      "check": "TestGithubTarballStrategyInstallRejectsInvalidHardLink",
+      "surfaces": []
+    },
+    {
+      "id": "legacy",
+      "ac": ["AC-PLATFORM-TOOL-TARBALL-001.3"],
+      "owner": "01-restore-links",
+      "setup": "Seed binary and empty .install-complete without binding, isolate PATH and serve a local release fixture",
+      "action": "ResolveBinary with a failed download, retry successfully and resolve again with network disabled",
+      "expected": "First error propagates, second call restores binding and current marker, third returns same path with no third request",
+      "check": "TestGithubTarballStrategyInstallRepairsLegacyMarker",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Run the focused selector before and after the fix. Record the initial
+failures, then retain passing output with file identity, marker state and
+request-count assertions for each scenario. The main risk is a false cache
+hit. Seed the literal old suffix independently of production constants.
+Check the full installer package on stable inputs. No ARM hardware or live
+download is needed for these nonvisual checks.
+
+```bash
+(cd apps/backend && go test -trimpath -count=1 -v -run '^(TestExtractTarGz_HardLink|TestGithubTarballStrategyInstall(RejectsInvalidHardLink|RepairsLegacyMarker))$' ./internal/tools/installer)
+(cd apps/backend && go test -trimpath -count=1 ./internal/tools/installer)
+gofmt -l apps/backend/internal/tools/installer/github_tarball_strategy{,_test}.go
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/backend/internal/tools/installer/github_tarball_strategy.go`
+- `apps/backend/internal/tools/installer/github_tarball_strategy_test.go`
+- `apps/backend/internal/tools/installer/github_tarball_hardlinks_test.go`
+
+## Dependencies
+
+None.
+
+## Risks
+
+Do not accept a pre-existing source as proof of archive membership.
+Keep download client swaps serial and isolated.
+
+## Parallelism
+
+Sequential.
+
+## Inputs
+
+Use the paired [design](../../specs/platform/system-design/managed-tool-tarballs.md)
+and [requirements](../../specs/platform/requirements/managed-tool-tarballs.md).
+Reuse stubGithubTarballDownload and the partial-install test pattern.
+
+## Results
+
+```json
+[
+  {
+    "id": "binding",
+    "attempt": 1,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "693d1a2feca2a1093618756b7f49b5d1e311989250f7648a3435ccbef2d3d571",
+    "observed": "Two extraction passes created the missing binding parent directories, returned the expected bytes and preserved source inode identity.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt": "8400e34ce48de6f4f858509ce6fd2b4b0d815c96b8a9947ca9b606495dc9c982"},
+    "verdict": "pass"
+  },
+  {
+    "id": "invalid",
+    "attempt": 1,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "693d1a2feca2a1093618756b7f49b5d1e311989250f7648a3435ccbef2d3d571",
+    "observed": "All ten invalid source and symlink-parent cases failed without an alias or v2 completion marker, preserved the outside sentinel, and succeeded on a valid retry.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt": "8400e34ce48de6f4f858509ce6fd2b4b0d815c96b8a9947ca9b606495dc9c982"},
+    "verdict": "pass"
+  },
+  {
+    "id": "legacy",
+    "attempt": 1,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "693d1a2feca2a1093618756b7f49b5d1e311989250f7648a3435ccbef2d3d571",
+    "observed": "The first failed refresh cleared the legacy marker and wrote no v2 marker. The retry restored the hard link and wrote v2; a third call reused the same install without another request.",
+    "evidence": ["/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt"],
+    "sha256": {"/root/.cache/kdev-control/runs/issue-6130/attempt-02/implementation-proof.txt": "8400e34ce48de6f4f858509ce6fd2b4b0d815c96b8a9947ca9b606495dc9c982"},
+    "verdict": "pass"
+  }
+]
+```

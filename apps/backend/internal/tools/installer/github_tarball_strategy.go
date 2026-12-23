@@ -57,7 +57,8 @@ func (s *GithubTarballStrategy) Install(ctx context.Context) (*InstallResult, er
 	}
 
 	binaryPath := s.resolveBinaryPath(target)
-	completionMarker := binaryPath + ".install-complete"
+	completionMarker := binaryPath + ".install-complete-v2"
+	legacyCompletionMarker := binaryPath + ".install-complete"
 	binaryExists, err := pathExists(binaryPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect installed binary %s: %w", binaryPath, err)
@@ -65,6 +66,9 @@ func (s *GithubTarballStrategy) Install(ctx context.Context) (*InstallResult, er
 	markerExists, err := pathExists(completionMarker)
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect install completion marker %s: %w", completionMarker, err)
+	}
+	if _, err := pathExists(legacyCompletionMarker); err != nil {
+		return nil, fmt.Errorf("failed to inspect legacy install completion marker %s: %w", legacyCompletionMarker, err)
 	}
 
 	// The archive's entrypoint can be extracted before its runtime dependencies.
@@ -76,8 +80,10 @@ func (s *GithubTarballStrategy) Install(ctx context.Context) (*InstallResult, er
 	if binaryExists {
 		s.logger.Warn("incomplete binary install found, reinstalling", zap.String("binary", binaryPath))
 	}
-	if err := os.Remove(completionMarker); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("failed to clear install completion marker: %w", err)
+	for _, marker := range []string{completionMarker, legacyCompletionMarker} {
+		if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("failed to clear install completion marker %s: %w", marker, err)
+		}
 	}
 
 	url := s.buildURL(target)
@@ -178,6 +184,7 @@ func extractTarGz(r io.Reader, destDir string) error {
 	defer func() { _ = root.Close() }()
 
 	tarReader := tar.NewReader(gzReader)
+	regularFiles := make(map[string]struct{})
 	for {
 		header, err := tarReader.Next()
 		if err == io.EOF {
@@ -187,30 +194,98 @@ func extractTarGz(r io.Reader, destDir string) error {
 			return fmt.Errorf("tar read error: %w", err)
 		}
 
-		if err := extractTarEntry(tarReader, header, root); err != nil {
+		if err := extractTarEntry(tarReader, header, root, regularFiles); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func extractTarEntry(tr *tar.Reader, header *tar.Header, root *os.Root) error {
+func extractTarEntry(tr *tar.Reader, header *tar.Header, root *os.Root, regularFiles map[string]struct{}) error {
 	cleanName, err := sanitizeTarPath(header.Name, root.Name())
 	if err != nil {
 		return err
 	}
+	delete(regularFiles, cleanName)
 
 	switch header.Typeflag {
 	case tar.TypeDir:
-		return root.MkdirAll(cleanName, os.FileMode(header.Mode))
+		return extractDirectoryEntry(root, cleanName, os.FileMode(header.Mode))
 	case tar.TypeReg:
-		return writeFileFromTar(tr, root, cleanName, os.FileMode(header.Mode))
+		if err := writeFileFromTar(tr, root, cleanName, os.FileMode(header.Mode)); err != nil {
+			return err
+		}
+		regularFiles[cleanName] = struct{}{}
+		return nil
 	case tar.TypeSymlink:
 		return extractSymlinkEntry(root, cleanName, header)
+	case tar.TypeLink:
+		return extractHardLinkEntry(root, cleanName, header, regularFiles)
 	default:
 		// Skip unsupported types (block devices, char devices, etc.)
 		return nil
 	}
+}
+
+func extractDirectoryEntry(root *os.Root, name string, mode os.FileMode) error {
+	info, err := root.Lstat(name)
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if err := root.Remove(name); err != nil {
+			return fmt.Errorf("failed to replace symlink with directory %s: %w", name, err)
+		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to inspect directory entry %s: %w", name, err)
+	}
+	if err := root.MkdirAll(name, mode); err != nil {
+		return fmt.Errorf("failed to create directory %s: %w", name, err)
+	}
+	return nil
+}
+
+func extractHardLinkEntry(root *os.Root, cleanName string, header *tar.Header, regularFiles map[string]struct{}) error {
+	sourceName, err := sanitizeTarPath(header.Linkname, root.Name())
+	if err != nil {
+		return fmt.Errorf("invalid hard link %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	if sourceName == cleanName {
+		return fmt.Errorf("hard link %s references itself: %s -> %s", header.Name, header.Name, header.Linkname)
+	}
+	if _, ok := regularFiles[sourceName]; !ok {
+		return fmt.Errorf("hard link source was not an earlier regular archive entry: %s -> %s", header.Name, header.Linkname)
+	}
+	if err := rejectSymlinkedParents(root, sourceName); err != nil {
+		return fmt.Errorf("invalid hard link source %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	if err := rejectSymlinkedParents(root, cleanName); err != nil {
+		return fmt.Errorf("invalid hard link destination %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	sourceInfo, err := root.Lstat(sourceName)
+	if err != nil {
+		return fmt.Errorf("failed to inspect hard link source %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	if !sourceInfo.Mode().IsRegular() {
+		return fmt.Errorf("hard link source is not a regular file: %s -> %s", header.Name, header.Linkname)
+	}
+
+	if dir := filepath.Dir(cleanName); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("failed to create parent for hard link %s -> %s: %w", header.Name, header.Linkname, err)
+		}
+	}
+	if existing, err := root.Lstat(cleanName); err == nil {
+		if existing.IsDir() {
+			return fmt.Errorf("hard link destination is a directory: %s -> %s", header.Name, header.Linkname)
+		}
+		if err := root.Remove(cleanName); err != nil {
+			return fmt.Errorf("failed to replace hard link destination %s -> %s: %w", header.Name, header.Linkname, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to inspect hard link destination %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	if err := root.Link(sourceName, cleanName); err != nil {
+		return fmt.Errorf("failed to create hard link %s -> %s: %w", header.Name, header.Linkname, err)
+	}
+	return nil
 }
 
 // extractSymlinkEntry creates header's symlink under root. root.Symlink already
