@@ -1461,10 +1461,10 @@ sequential
 
 ```json
 {
-  "progress": "Implementation is present on the rebased branch.",
+  "progress": "Implementation and review fixes are committed at 135bcdae76e7ada616600f7cc9a94ff63d3a1b41.",
   "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
-  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
-  "remaining": "Revalidate affected inputs and any reopened dependencies.",
-  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
+  "evidence": "/root/.cache/kdev-control/runs/pr6088-rebase: hydration-tests-scoped.log (185 tests), hydration-green.log, hydration-chromium-assets, postfix-mobile-chrome-assets, grouped-race*.log, pty-race.log, storeconformance.log and the journey logs.",
+  "remaining": "Independent review of the revised editor and integrated journey, including the declared surfaces and pending hosted checks.",
+  "next": "Reuse the current source-matched checks and compare the affected rendered states with the approved designs before issuing the remaining scenario receipts."
 }
 ```

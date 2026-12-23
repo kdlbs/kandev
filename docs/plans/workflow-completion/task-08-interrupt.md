@@ -2,7 +2,7 @@
 id: "08-interrupt"
 specification_version: 1
 title: "Prioritize corrections during waits"
-status: in_progress
+status: done
 wave: 3
 depends_on:
   - 06-wait
@@ -404,18 +404,28 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 15,
+    "revision": "135bcdae76e7ada616600f7cc9a94ff63d3a1b41",
+    "digest": "8ff6d343300da36b2e5103f775b7ae1d22e1193cede383b9c16b8fa8e10b44f4",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent.",
+    "observed": "Correction, cancellation, pending question and competing wait delivery selectors passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked against main 4efb6ccd6a16.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
-```
-
-## Resume
-
-```json
-{
-  "progress": "Implementation is present on the rebased branch.",
-  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
-  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
-  "remaining": "Revalidate affected inputs and any reopened dependencies.",
-  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
-}
 ```

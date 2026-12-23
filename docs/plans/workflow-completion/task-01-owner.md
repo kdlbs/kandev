@@ -2,7 +2,7 @@
 id: "01-owner"
 specification_version: 1
 title: "Enforce the routed completion owner"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -859,18 +859,62 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log": "b4811640fc1c4ee45b3c0a93c17af12aded00e2a710fa3fb3a39395b001a3e0f",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 22,
+    "revision": "135bcdae76e7ada616600f7cc9a94ff63d3a1b41",
+    "digest": "68e0f5881880c2aa585edd1ff973a370671cbe0df055581116a81d93457ec17b",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
+    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked against main 4efb6ccd6a16.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 22,
+    "revision": "135bcdae76e7ada616600f7cc9a94ff63d3a1b41",
+    "digest": "68e0f5881880c2aa585edd1ff973a370671cbe0df055581116a81d93457ec17b",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures.",
+    "observed": "Installed Codex ACP and OpenCode ACP exercised the initial owner, referenced owner, peer and retained conversation. Stale calls and legacy opt-outs behaved as expected. Both PTY cascades completed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked against main 4efb6ccd6a16.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a"
+    }
   }
 ]
-```
-
-## Resume
-
-```json
-{
-  "progress": "Implementation is present on the rebased branch.",
-  "files": "See the declared scenario inputs and the diff against main 4efb6ccd6a16.",
-  "evidence": "The Results section retains the pre-rebase receipts. The package Resume records focused rechecks.",
-  "remaining": "Revalidate affected inputs and any reopened dependencies.",
-  "next": "Run the checks in Verification for this order, retain their output and refresh Results."
-}
 ```
