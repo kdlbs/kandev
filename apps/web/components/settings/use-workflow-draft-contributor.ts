@@ -55,20 +55,25 @@ type WorkflowDraftContributorArgs = {
   isSessionConfigResolutionPending?: boolean;
 };
 
+// A newly loaded baseline takes effect in the same render that compares the draft.
+function usePersistedBaseline<T>(saved: T | undefined, initial: T) {
+  const lastInput = useRef(saved);
+  const baseline = useRef(saved ?? initial);
+  if (saved !== lastInput.current) {
+    lastInput.current = saved;
+    if (saved !== undefined) baseline.current = saved;
+  }
+  return baseline;
+}
+
 function useWorkflowDraftPersistence(args: WorkflowDraftContributorArgs) {
   const { workflow, savedWorkflow, workflowSteps, savedWorkflowSteps } = args;
   const latestWorkflowRef = useRef(workflow);
   latestWorkflowRef.current = workflow;
   const latestStepsRef = useRef(workflowSteps);
   latestStepsRef.current = workflowSteps;
-  const latestSavedStepsRef = useRef(savedWorkflowSteps);
-  const latestSavedWorkflowRef = useRef(savedWorkflow ?? workflow);
-  useEffect(() => {
-    latestSavedStepsRef.current = savedWorkflowSteps;
-  }, [savedWorkflowSteps]);
-  useEffect(() => {
-    if (savedWorkflow) latestSavedWorkflowRef.current = savedWorkflow;
-  }, [savedWorkflow]);
+  const latestSavedStepsRef = usePersistedBaseline(savedWorkflowSteps, savedWorkflowSteps);
+  const latestSavedWorkflowRef = usePersistedBaseline(savedWorkflow, workflow);
   const saveProgressRef = useRef(createWorkflowDraftSaveProgress());
   const saveFailedRef = useRef(false);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());

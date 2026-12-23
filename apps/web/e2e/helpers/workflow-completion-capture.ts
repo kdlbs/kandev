@@ -361,6 +361,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
       touch,
     );
     await expect(condition).toContainText("the turn ends");
+    await expect(settings.floatingSave).toBeHidden();
     await shot(
       `${layout}-default`,
       "Untouched default workflow selected step in its default state.",
@@ -491,6 +492,11 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await activate(custom.getByRole("button", { name: "Reset", exact: true }), touch);
     await expect(condition).toContainText("the turn ends");
     await shot(`${layout}-reset`, "Reset removes only the PR policy and restores the local label.");
+    await captureSetting(
+      condition,
+      "reset",
+      "Workflow settings card after resetting the PR policy locally.",
+    );
   }
 
   // Conflict from an incompatible closed-PR move (UI-01k), local unsaved draft.
@@ -751,75 +757,86 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await page.setViewportSize(originalViewport);
   }
 
-  // Workflow settings page surfaces (task 11).
+  // Frame the selected setting itself, even when the workflow card is taller than the viewport.
+  async function captureSetting(target: Locator, name: string, caption: string) {
+    await target.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await shot(`${layout}-settings-${name}`, caption);
+  }
   {
-    await settings.goto(workspaceId);
-    const card = await settings.findWorkflowCard(names.untouched, { waitForName: true });
-    await settings.selectStep(card, "Manual Start", touch);
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-default`,
+    const { condition } = await openWorkflowStep(
+      settings,
+      workspaceId,
+      names.untouched,
+      "Manual Start",
+      touch,
+    );
+    await expect(condition).toBeDisabled();
+    await captureSetting(
+      condition,
+      "default",
       "Workflow settings card for an untouched default workflow.",
     );
   }
   {
-    await settings.goto(workspaceId);
-    const card = await settings.findWorkflowCard(names.reference, { waitForName: true });
-    const panel = await settings.selectStep(card, "In Progress", touch);
-    await expect(panel.getByTestId("workflow-step-completion-condition")).toContainText(
-      "required checks pass",
+    const { condition } = await openWorkflowStep(
+      settings,
+      workspaceId,
+      names.reference,
+      "In Progress",
+      touch,
     );
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-configured`,
+    await expect(condition).toContainText("required checks pass");
+    await captureSetting(
+      condition,
+      "configured",
       "Workflow settings card with a configured completion rule.",
     );
   }
   {
-    await settings.goto(workspaceId);
-    const card = await settings.findWorkflowCard(names.closed, { waitForName: true });
-    const panel = await settings.selectStep(card, "Draft", touch);
-    const condition = panel.getByTestId("workflow-step-completion-condition");
-    await condition.scrollIntoViewIfNeeded();
+    const { panel } = await openWorkflowStep(settings, workspaceId, names.closed, "Draft", touch);
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
     await activate(page.getByRole("option", { name: "A PR is closed" }), touch);
-    await expect(panel.getByTestId("workflow-step-rule-conflict")).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-validation`,
+    await captureSetting(
+      panel.getByTestId("workflow-step-rule-conflict"),
+      "validation",
       "Workflow settings card keeps validation conflict visible.",
     );
   }
   {
-    await settings.goto(workspaceId);
-    const card = await settings.findWorkflowCard(names.readonly, { waitForName: true });
-    await settings.selectStep(card, "Open", touch);
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-readonly`,
-      "Workflow settings card for a synced read-only workflow.",
+    const { condition } = await openWorkflowStep(
+      settings,
+      workspaceId,
+      names.readonly,
+      "Open",
+      touch,
     );
-  }
-  {
-    const { card } = await openWorkflowStep(settings, workspaceId, names.mutable, "Draft", touch);
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-reset`,
-      "Workflow settings card after resetting the PR policy locally.",
+    await expect(condition).toBeDisabled();
+    await captureSetting(
+      condition,
+      "readonly",
+      "Workflow settings card for a synced read-only workflow.",
     );
   }
   {
     await settings.goto(workspaceId);
     const card = await settings.findWorkflowCard(names.untouched, { waitForName: true });
-    await settings.openStepSettingsGroup(card, "Manual Start", "Board & access", touch);
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-unrelated`,
+    const panel = await settings.openStepSettingsGroup(
+      card,
+      "Manual Start",
+      "Board & access",
+      touch,
+    );
+    await captureSetting(
+      panel.getByRole("button", { name: /Board & access/ }),
+      "unrelated",
       "Workflow settings card for a manual step with unrelated access settings.",
     );
   }
   {
-    const { card, panel, condition } = await openWorkflowStep(
+    const { panel, condition } = await openWorkflowStep(
       settings,
       workspaceId,
       names.triggered,
@@ -829,10 +846,9 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await expect(condition).toContainText("required checks pass");
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
     await activate(page.getByRole("option", { name: "A turn starts" }), touch);
-    await expect(panel.getByTestId("workflow-step-rule-conflict")).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-    await shot(
-      `${layout}-settings-conflicting-trigger`,
+    await captureSetting(
+      panel.getByTestId("workflow-step-rule-conflict"),
+      "conflicting-trigger",
       "Workflow settings card showing a named conflicting trigger.",
     );
   }

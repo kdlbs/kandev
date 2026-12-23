@@ -71,6 +71,36 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("keeps freshly loaded workflow settings clean and does not enqueue a background write", async () => {
+  vi.useFakeTimers();
+  const { rerender } = renderHook(
+    ({ workflow, steps }: { workflow: Workflow; steps: WorkflowStep[] }) =>
+      useWorkflowDraftContributor({
+        workflow,
+        savedWorkflow: workflow,
+        isWorkflowDirty: false,
+        workflowSteps: steps,
+        savedWorkflowSteps: steps,
+        setWorkflowSteps: vi.fn(),
+        setSavedWorkflowSteps: vi.fn(),
+        mutationGuard: {} as never,
+        toast: vi.fn(),
+        onWorkflowSaved: vi.fn(),
+        onDiscardWorkflow: vi.fn(),
+        onDeleteWorkflow: vi.fn(),
+      }),
+    { initialProps: { workflow: savedWorkflow, steps: [] as WorkflowStep[] } },
+  );
+
+  rerender({
+    workflow: { ...savedWorkflow, name: "Loaded workflow" },
+    steps: [signalingStep("step-1", savedWorkflow.id, true)],
+  });
+  expect(captured.contributor?.isDirty).toBe(false);
+  await flushBackgroundSave();
+  expect(persistWorkflowDraft).not.toHaveBeenCalled();
+});
+
 it("reconciles an acknowledged background save so reverting to the original value saves", async () => {
   vi.useFakeTimers();
   const initial = [signalingStep("step-1", savedWorkflow.id, true)];

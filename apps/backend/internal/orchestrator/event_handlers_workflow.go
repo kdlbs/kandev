@@ -6640,7 +6640,16 @@ func (s *Service) autoStartPassthroughPrompt(
 	session *models.TaskSession,
 	stepName, prompt string,
 ) error {
+	// Direct PTY delivery bypasses PromptTask. Stamp the turn before stdin can
+	// trigger readiness so a fast completion belongs to this workflow entry.
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, session.ID, false, nil)
+	if err != nil {
+		return err
+	}
 	if err := s.deliverPassthroughPrompt(ctx, session.ID, prompt); err != nil {
+		if created {
+			s.completeTurnIfCurrent(context.WithoutCancel(ctx), session.ID, turnID)
+		}
 		return err
 	}
 	s.logger.Info("auto-start: wrote prompt to passthrough stdin",
