@@ -25,6 +25,7 @@ system_design:
 - A session that was mid-turn stops being busy: its open turn is abandoned and it
   waits for input before the guard is released.
 - A legacy no-match and an unknown outcome keep the guard.
+- The startup recovery summary counts a recorded resource absence on its own, not as unknown.
 - No change to the helper, explicit stops, other runtimes, or records without a receipt.
 
 ## Scenarios
@@ -38,6 +39,8 @@ system_design:
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_recovery_outcomes_test.go",
     "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/orchestrator/pending_remote_startup_reconciliation_test.go"
@@ -51,7 +54,7 @@ system_design:
       "setup": "A persisted resumable SSH owner whose reconcile helper reports the recorded launch absent.",
       "action": "Start the manager after a backend restart.",
       "expected": "The launch guard is released and the row is stopped with its resume token. A session that was mid-turn accepts prompts again. A legacy no-match stays guarded.",
-      "check": "TestSSHRecoveryReportsAbsentController, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
+      "check": "TestSSHRecoveryReportsAbsentController, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession, TestRecoverySummaryCountsRecordedResourceAbsence and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
       "surfaces": []
     }
   ]
@@ -62,7 +65,7 @@ system_design:
 
 ```bash
 cd apps/backend
-go test -trimpath -count=1 -run 'TestSSHRecovery|TestRemoteRecovery|TestDeferredSSHRecovery' ./internal/agent/runtime/lifecycle
+go test -trimpath -count=1 -run 'TestSSHRecovery|TestRemoteRecovery|TestDeferredSSHRecovery|TestRecoverySummary' ./internal/agent/runtime/lifecycle
 go test -trimpath -count=1 -run 'TestSettleAbsentRemoteOwner' ./internal/orchestrator
 ```
 
@@ -109,6 +112,26 @@ go test -trimpath -count=1 -run 'TestSettleAbsentRemoteOwner' ./internal/orchest
     },
     "verdict": "pass",
     "resolution": "Added the settlement of an interrupted turn once the remote owner is proven absent."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 3,
+    "revision": "25a5866a3 + working tree",
+    "digest": "d4b65f3ccb179445e537b788712fb54e7a6f2ba41e0cc6e660f175a4fe014523",
+    "proof_kind": "simulated",
+    "observed": "Without the counter the new summary test failed for SSH and remote Docker: the absence was reported as not_retracked_unknown. With it, 795 of the 820 selected lifecycle tests pass and 25 skip. The tests ran from one compiled binary in five parallel parts. The orchestrator tests were not rerun because their code did not change. No real host was rebooted.",
+    "commands": [
+      "go test -c -vet=off -trimpath ./internal/agent/runtime/lifecycle, then the binary with -test.count=1 on every test matching 'TestSSH|TestRemote|TestDeferred|Test.*Recover|TestPending|TestExplicitStop|TestStop|Test.*Absen|TestManagerStart'",
+      "go vet ./internal/agent/runtime/lifecycle"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ssh-restart-recovery-absence/summary-count.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/ssh-restart-recovery-absence/summary-count.log": "b246f9c49735debdb0bd693d871ca012c1959c83cfd7fecb009eae48ce6a4b30"
+    },
+    "verdict": "pass",
+    "resolution": "Counted the recorded resource absence separately in the startup recovery summary."
   }
 ]
 ```

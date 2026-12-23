@@ -30,6 +30,9 @@ does not settle SSH owners.
    reconciliation skipped it while recovery was pending, so the session would
    otherwise stay busy.
 
+5. Count the outcome in the startup recovery summary, which otherwise reports it
+   as unknown.
+
 Explicit SSH stops use the persisted-owner path and do not change.
 
 The change relies on the helper returning `absent` only for a changed boot or
@@ -38,3 +41,19 @@ for a dead controller with no surviving session children.
 ## Work orders
 
 - [x] [Task 01: Settle receipt-verified SSH absence](task-01-settle-verified-absence.md)
+
+## Verification results
+
+The product test runs are recorded in the work order. These checks ran on the
+final package and passed:
+
+- `python3 scripts/plan.py validate docs/plans/ssh-restart-recovery-absence`
+- `python3 scripts/list-docs.py validate`
+- `python3 scripts/lint-spec-files.py --all`
+- `git diff --check origin/main -- docs/plans/ssh-restart-recovery-absence`
+- `git status --short -- docs/plans/ssh-restart-recovery-absence` showed no
+  untracked work order.
+- Documentation coverage: `validateCoverage` from `.github/scripts/pr-docs.cjs`,
+  run locally on the changed paths of this branch, returned `covered`.
+
+`golangci-lint` was not run locally.
