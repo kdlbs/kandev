@@ -48,7 +48,7 @@ test.describe("OMP background jobs", () => {
     );
     try {
       const chip = testPage.getByTestId("background-work-chip");
-      await expect(chip).toHaveText("3 Background Jobs", { timeout: 30_000 });
+      await expect(chip).toHaveAccessibleName("3 Background Jobs", { timeout: 30_000 });
       await chip.click();
       await testPage.getByTestId("background-work-view-all-button").click();
       await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (3)");

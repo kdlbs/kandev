@@ -141,9 +141,9 @@ export async function expectOMPBashJobLifecycle(
     await expect.poll(launchStatus).toBe("complete");
     await expect(chat.getByLabel("Command running")).toHaveCount(0);
 
-    // The running job is one tap away and shows its full command.
+    // The running job opens from the chip and shows its full command.
     const chip = page.getByTestId("background-work-chip");
-    await expect(chip).toHaveText("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 Background Job");
     await press(chip);
     await press(page.getByTestId(/^background-work-open-button-/));
     await expect(detail.getByTestId(/^background-work-state-/)).toHaveText("Running");
@@ -157,8 +157,13 @@ export async function expectOMPBashJobLifecycle(
       caption: `${mobile ? "Phone" : "Desktop"}: a running OMP bash job with its full command`,
       locator: captured,
     });
-    if (mobile) await page.getByTestId("background-work-drawer-close").tap();
-    else await session.clickSessionChatTab();
+    if (mobile) {
+      // The running list stays open under the job. Closing it restores the chip.
+      await page.getByTestId("background-work-drawer-close").tap();
+      await page.getByTestId("background-work-summary-close").tap();
+    } else {
+      await session.clickSessionChatTab();
+    }
 
     // A message sent now waits in the queue. It neither reaches the agent nor
     // ends the turn that owns the job.
@@ -168,7 +173,7 @@ export async function expectOMPBashJobLifecycle(
     if (mobile) await session.tapSubmitWhenReady();
     else await session.submitMessageWithKeyboard(editor);
     await expect(chat.getByTestId("queue-chip")).toBeVisible();
-    await expect(chip).toHaveText("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 Background Job");
     await expect.poll(launchStatus).toBe("complete");
     expect(fixture.agentEvents()).toEqual(["launch prompt"]);
 
