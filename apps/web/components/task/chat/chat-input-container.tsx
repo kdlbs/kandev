@@ -138,6 +138,8 @@ type ChatInputContainerProps = {
   needsRecovery?: boolean;
   /** The task-owned launch card renders the failed-start recovery. */
   launchErrorOwned?: boolean;
+  /** Active foreground recovery keeps the draft editable while dispatch stays blocked. */
+  recoveryDraftEditable?: boolean;
   executorUnavailable?: boolean;
   executorUnavailableReason?: string;
   contextItems?: ContextItem[];
@@ -375,6 +377,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     const executorUnavailable = props.executorUnavailable ?? false;
     const isBusyVisual = isStarting || isMoving;
     const useUncertainDeliveryControls = props.uncertainDelivery && !p.isCompleted;
+    const recoveryEditing = props.recoveryDraftEditable ?? false;
 
     const s = useChatInputContainer({
       ref,
@@ -387,8 +390,13 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       isPreparingEnvironment: props.isPreparingEnvironment ?? false,
       canQueueWhileStarting: props.canQueueWhileStarting ?? false,
       isMoving,
-      isFailed: p.isFailed && !props.isRestarting && !props.showComposerForStoppedSession,
+      isFailed:
+        p.isFailed &&
+        !props.isRestarting &&
+        !props.showComposerForStoppedSession &&
+        !props.recoveryDraftEditable,
       needsRecovery: props.needsRecovery ?? false,
+      recoveryDraftEditable: props.recoveryDraftEditable ?? false,
       executorUnavailable,
       isAgentBusy,
       supportsSteering: props.supportsSteering ?? false,
@@ -481,7 +489,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     }
 
-    if (stoppedRecoverySurface && !props.showComposerForStoppedSession) {
+    if (stoppedRecoverySurface && !props.showComposerForStoppedSession && !recoveryEditing) {
       return stoppedRecoverySurface;
     }
 
@@ -501,7 +509,10 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           hasPendingComments={s.hasPendingComments}
           planModeEnabled={props.planModeEnabled}
           showFocusHint={s.showFocusHint && !(p.promptSuggestion && !s.value.trim())}
-          needsRecovery={(props.needsRecovery ?? false) || executorUnavailable}
+          needsRecovery={
+            ((props.needsRecovery ?? false) || executorUnavailable) &&
+            !(props.recoveryDraftEditable ?? false)
+          }
           addFiles={s.addFiles}
           contextAreaProps={buildContextAreaProps(s, p)}
           promptResultRecovery={

@@ -6,7 +6,9 @@ import type {
   RecoveryConnection,
   RecoveryEstimate,
   RecoveryHistoryIntegrity,
+  RecoveryReason,
   RecoverySafeAction,
+  RecoveryStage,
   RecoverySummary,
   RecoveryTurnDisposition,
   WorkspaceLifetime,
@@ -65,6 +67,40 @@ const SAFE_ACTIONS: ReadonlySet<string> = new Set<RecoverySafeAction>([
   "start_fresh",
   "storage",
 ]);
+
+export const RECOVERY_STAGES: ReadonlySet<string> = new Set<RecoveryStage>([
+  "checking",
+  "waking",
+  "attaching",
+  "verifying",
+  "replaying",
+]);
+
+export const RECOVERY_REASONS: ReadonlySet<string> = new Set<RecoveryReason>([
+  "provider_asleep",
+  "provider_missing",
+  "controller_unavailable",
+  "provider_timeout",
+  "provider_auth",
+  "owner_mismatch",
+  "missing_submission",
+  "replay_gap",
+  "provider_unavailable",
+  "recovery_blocked",
+]);
+
+function readOptionalEnum<T extends string>(
+  value: unknown,
+  allowed: ReadonlySet<string>,
+): T | undefined {
+  return typeof value === "string" && allowed.has(value) ? (value as T) : undefined;
+}
+
+function readOptionalTimestamp(value: unknown): string | undefined {
+  return typeof value === "string" && parseStrictRfc3339Timestamp(value) !== null
+    ? value
+    : undefined;
+}
 
 function readEnum<T extends string>(value: unknown, allowed: ReadonlySet<string>): T | null {
   return typeof value === "string" && allowed.has(value) ? (value as T) : null;
@@ -197,6 +233,21 @@ export function normalizeRecoverySummary(value: unknown): RecoverySummary | null
     safe_action: states.safeAction,
     ...(record.workspace_lost === true ? { workspace_lost: true } : {}),
     ...(record.send_blocked === true ? { send_blocked: true } : {}),
+    ...(readOptionalEnum<RecoveryStage>(record.stage, RECOVERY_STAGES)
+      ? { stage: readOptionalEnum<RecoveryStage>(record.stage, RECOVERY_STAGES) as RecoveryStage }
+      : {}),
+    ...(readOptionalEnum<RecoveryReason>(record.reason, RECOVERY_REASONS)
+      ? {
+          reason: readOptionalEnum<RecoveryReason>(
+            record.reason,
+            RECOVERY_REASONS,
+          ) as RecoveryReason,
+        }
+      : {}),
+    ...(readOptionalTimestamp(record.last_progress_at)
+      ? { last_progress_at: readOptionalTimestamp(record.last_progress_at) as string }
+      : {}),
+    ...(record.recheck_allowed === true ? { recheck_allowed: true } : {}),
   };
 }
 

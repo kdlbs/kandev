@@ -112,6 +112,7 @@ export function TaskPageRecoveryFeedback({
   return (
     <SessionRecoveryFeedback
       ownedByChat={ownedByChat}
+      sessionId={sessionId}
       error={resumption.error}
       notice={resumption.notice}
       recoveryFailure={resumption.recoveryFailure}

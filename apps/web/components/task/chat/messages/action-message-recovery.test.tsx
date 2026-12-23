@@ -535,11 +535,13 @@ it("redacts a workspace failure after a transcript recovery guard", async () => 
         retryable: true,
       }),
     )
+    .mockResolvedValueOnce({ state: "FAILED" })
     .mockRejectedValueOnce(new Error("Restore failed: token=transcript-secret-fixture"));
   renderWithTranscript("FAILED", [recoveryMessage()]);
   fireEvent.click(screen.getByTestId(RESUME_TEST_ID));
   fireEvent.click(await screen.findByTestId(RESTORE_BUTTON_TEST_ID));
-  await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(3));
+  expect(requestMock.mock.calls[1][0]).toBe("task.session.status");
   await waitFor(() =>
     expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toHaveProperty("disabled", false),
   );

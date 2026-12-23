@@ -1218,6 +1218,16 @@ func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrent(
 	)
 }
 
+func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
+	return a.mgr.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+}
+
 func (a *lifecycleAdapter) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
 	return a.mgr.CleanupLiveExecutionIfCurrent(ctx, sessionID, executionID, updatedAt)
 }
@@ -1334,6 +1344,19 @@ func (a *lifecycleAdapter) HasLiveExecution(sessionID string) bool {
 // still has retryable lifecycle recovery pending.
 func (a *lifecycleAdapter) HasPendingRemoteRecovery(sessionID, executionID string) bool {
 	return a.mgr.HasPendingRemoteRecovery(sessionID, executionID)
+}
+
+func (a *lifecycleAdapter) RemoteRecoveryProgress(
+	sessionID, executionID string,
+) *runtimeapi.RemoteRecoveryProgress {
+	return a.mgr.RemoteRecoveryProgress(sessionID, executionID)
+}
+
+func (a *lifecycleAdapter) RequestForegroundRemoteRecovery(
+	ctx context.Context,
+	sessionID string,
+) (runtimeapi.RemoteRecoveryForegroundResult, error) {
+	return a.mgr.RequestForegroundRemoteRecovery(ctx, sessionID)
 }
 
 // GetGitLog retrieves the git log for a session from baseCommit to HEAD.

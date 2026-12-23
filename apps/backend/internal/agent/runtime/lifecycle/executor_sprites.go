@@ -132,6 +132,7 @@ type SpritesExecutor struct {
 	agentctlPort          int
 	spriteAPIBaseURL      string
 	recoveryClientFactory func(string) *sprites.Client
+	e2eContinuityProvider *e2eContinuitySpritesProvider
 	controllerLocks       spriteControllerLocks
 	mu                    sync.RWMutex
 	proxies               map[string]*SpritesProxySession
@@ -160,6 +161,31 @@ func NewSpritesExecutor(
 
 func (r *SpritesExecutor) Name() executor.Name {
 	return executor.NameSprites
+}
+
+// SetE2EContinuityProvider enables the hermetic Sprite provider used by the
+// managed Playwright restart journey. It is only available to E2E mock runs.
+func (r *SpritesExecutor) SetE2EContinuityProvider(dir string) error {
+	if os.Getenv(E2EMockEnvVar) != E2EMockEnabledValue {
+		return errors.New("E2E continuity provider requires KANDEV_E2E_MOCK=true")
+	}
+	provider, err := newE2EContinuitySpritesProvider(dir)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.e2eContinuityProvider = provider
+	// Unexpected provider calls in a restart fixture must never reach the public API.
+	r.spriteAPIBaseURL = "http://127.0.0.1:0"
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *SpritesExecutor) continuityProvider() *e2eContinuitySpritesProvider {
+	r.mu.RLock()
+	provider := r.e2eContinuityProvider
+	r.mu.RUnlock()
+	return provider
 }
 
 func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {

@@ -50,6 +50,25 @@ Task Chat and Quick Chat readers should see the agent's latest explanation while
 - **AC-UI-COMPACT-ACTIVITY-003.5:** On desktop and phone, keep the operation count, running indicator, and cancellation status visible while truncating long details. Preserve full accessible labels, focus, manual disclosure state and reading position through passive updates. Honor reduced motion and provide equivalent keyboard and touch inspection without hover. Keep output lazy and avoid repeated announcements for streamed text.
 - **AC-UI-COMPACT-ACTIVITY-003.6:** In the separate active context compaction row, the grid spinner shall be vertically centered with the status label within one CSS pixel on desktop and phone, including reduced motion. Keep metadata, disclosure and settled status icons intact.
 
+### REQ-UI-COMPACT-ACTIVITY-004: Scannable activity rows
+
+**Intent:** Follow the current action without opening a group or losing the place in the conversation.
+
+#### Acceptance criteria
+
+- **AC-UI-COMPACT-ACTIVITY-004.1:** In native Task Chat and Quick Chat, a streaming foreground group starts closed and stays closed until opened by the reader. Both open and closed headers update one line in place with a stable count, a subtle running indicator, a localized action and the latest safe detail in muted monospace. Examples include a filename, a search term or a concise command. Keep the last completed action identifiable at the active tail between calls without animation or a false running claim. Newer live work takes precedence over late results. Preserve manual choices through updates.
+- **AC-UI-COMPACT-ACTIVITY-004.2:** When a run ends, summarize known operations by kind, such as “Read 4 files” or “Ran 3 commands”. Count mixed operations accurately with a generic fallback. Keep prose boundaries, cancellations and errors visible. Use muted semantic icons, regular chat typography and one count per summary. Inside an expanded group show a thin guide, file-type icons with filenames and compact command titles with secondary arguments. Retain file actions, full output, diffs, repeated runs and failure details.
+- **AC-UI-COMPACT-ACTIVITY-004.3:** Expandable Thinking and activity rows exchange the leading icon for a right chevron on hover or keyboard focus and brighten the label without moving any text. Open rows show a down chevron. Preserve status cues while interacting. Show “Thought for” with a reliable duration when available, otherwise a localized thinking label. Touch has a visible disclosure cue and a full row target. No interaction is implied for empty content.
+
+### REQ-UI-COMPACT-ACTIVITY-005: Completed turn summary
+
+**Intent:** Read the final answer first and reopen the chronological work behind it.
+
+#### Acceptance criteria
+
+- **AC-UI-COMPACT-ACTIVITY-005.1:** Once a successful turn has a clear final answer and preceding work, fold intermediate progress prose, Thinking and routine activity under one “Worked for” disclosure with the known duration before the answer. Use a neutral activity label if timing is unavailable. Leave the user prompt, final response and its actions visible exactly once. Reopening shows the original order and nested disclosures. Omit the summary for direct answers with no work.
+- **AC-UI-COMPACT-ACTIVITY-005.2:** Never fold active, interrupted, incomplete or ambiguous turns, or hide unresolved requests, failures, independent running work, user messages or rich results. Preserve manual inspection across completion. A reader inspecting earlier activity retains their place. Keep the final reply reachable when following, and reveal the owner for a navigation target inside collapsed history. Replay and session switching never transfer state between turns or sessions. Preserve keyboard, touch and reduced-motion behavior.
+
 ## Out of scope
 
-No new preference, permanent disclosure history, provider lifecycle inference, permission authority, coordinator copilot redesign or change to standalone Thinking semantics.
+No new preference, permanent disclosure history, provider lifecycle inference, permission authority, coordinator copilot redesign or change to the content or provenance of Thinking.

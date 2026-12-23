@@ -45,6 +45,7 @@ type MockQueueState = {
 let mockState: MockQueueState;
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => ({ getState: () => mockState }),
   useAppStore: (selector: (state: MockQueueState) => unknown) => selector(mockState),
 }));
 

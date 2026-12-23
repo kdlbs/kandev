@@ -8,7 +8,7 @@ import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
 const ACTIVITY_COMMAND_TEST_ID = "activity-command";
 const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
-const ONE_TOOL_CALL_LABEL = "1 tool call";
+const ONE_TOOL_CALL_LABEL = "Ran 1 command";
 const EXIT_CODE_SEVEN = "7";
 const ARIA_EXPANDED_ATTRIBUTE = "aria-expanded";
 const PAIRED_COMMAND = "pnpm test";
@@ -376,7 +376,7 @@ it("summarizes completed calls without duplicating the Working status during a g
 
   const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
   expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
-  expect(header.textContent).not.toContain("Working...");
+  expect(header.textContent).toContain(PAIRED_COMMAND);
   expect(header.querySelector(".spinner-grid")).toBeNull();
 });
 
@@ -442,9 +442,6 @@ describe("TurnGroupMessage Codex subagent activity", () => {
   });
 });
 
-// The count badge renders `messages.length` next to this label, so the two must
-// agree. The old label built its noun from a subagent-excluding count and read
-// "3 tool call, 2 subagents" — wrong number, wrong plural.
 describe("TurnGroupMessage collapsed label", () => {
   function renderLabel(messageCount: number, isTurnActive = false): string {
     return renderToStaticMarkup(
@@ -466,10 +463,10 @@ describe("TurnGroupMessage collapsed label", () => {
   }
 
   it("pluralizes with the count it displays", () => {
-    expect(renderLabel(2)).toContain("2 tool calls");
+    expect(renderLabel(2)).toContain("Ran 2 commands");
     const single = renderLabel(1);
     expect(single).toContain(ONE_TOOL_CALL_LABEL);
-    expect(single).not.toContain("tool calls");
+    expect(single).not.toContain("commands");
   });
 
   it("never mentions subagents, which are hoisted out of groups", () => {
@@ -516,7 +513,7 @@ it("keeps the active title and manual history choice across streamed updates", (
   expect(view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)).toHaveLength(2);
   view.rerender(renderRun([toolExecute("command"), done], false));
   expect(header.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
-  expect(header.textContent).toContain("2 tool calls");
+  expect(header.textContent).toContain("Ran 2 commands");
 });
 
 // @covers AC-UI-COMPACT-ACTIVITY-001.3

@@ -153,10 +153,12 @@ export function RemoteContinuityFacts({
   taskId,
   sessionId,
   summary,
+  sessionName,
 }: {
   taskId: string | null | undefined;
   sessionId: string | null | undefined;
   summary: RecoverySummary | null | undefined;
+  sessionName?: string | null;
 }) {
   const { t } = useTranslation();
   const normalized = summary ? normalizeRecoverySummary(summary) : null;
@@ -168,6 +170,14 @@ export function RemoteContinuityFacts({
       <h3 className="text-xs font-medium text-muted-foreground">
         {t("task:recoveryDetailsTitle")}
       </h3>
+      <p
+        className="min-w-0 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]"
+        data-testid="remote-continuity-selected-session"
+      >
+        {t("task:recoveryFactsSession", {
+          session: sessionName?.trim() || t("task:sessionFallbackLabel"),
+        })}
+      </p>
       <SummaryConnectionBadge
         summary={normalized}
         compact={isCompactConnectedSummary(normalized)}

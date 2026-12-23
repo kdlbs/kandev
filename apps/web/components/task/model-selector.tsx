@@ -434,7 +434,6 @@ function useModelSelectorState(
     currentModel,
     modelOptions,
     configOptions,
-    configBaseline: sessionModelsData?.configBaseline,
     fallbackModel: sessionModelsData?.fallbackModel ?? null,
     configHydrated: hasCompleteDynamicConfig(session, sessionModelsData, settingsAgents as Agent[]),
     requiredKeys: requiredConfigKeys(session, settingsAgents as Agent[]),
@@ -474,7 +473,7 @@ function useModelSelectorActionHandlers(
   return { onModelChange, onConfigChange, onConfigurationApply };
 }
 
-function useSessionModelResolver(sessionId: string | null, showAgentIcon: boolean) {
+function useSessionModelResolver(sessionId: string | null) {
   const resolverAgentName = useAppStore((state) =>
     resolveModelSelectorAgentName(
       sessionId ? (state.taskSessions?.items[sessionId] ?? null) : null,
@@ -489,7 +488,7 @@ function useSessionModelResolver(sessionId: string | null, showAgentIcon: boolea
     sessionId: sessionId ?? undefined,
     mode: currentModeId,
   });
-  return { agentName: showAgentIcon ? resolverAgentName : null, resolveConfigurationOptions };
+  return { agentName: resolverAgentName, resolveConfigurationOptions };
 }
 
 export const ModelSelector = memo(function ModelSelector({
@@ -506,7 +505,6 @@ export const ModelSelector = memo(function ModelSelector({
     currentModel,
     modelOptions,
     configOptions,
-    configBaseline,
     fallbackModel,
     configHydrated,
     requiredKeys,
@@ -516,11 +514,8 @@ export const ModelSelector = memo(function ModelSelector({
     handleConfigChange,
     handleConfigurationApply,
   } = useModelSelectorState(sessionId, feedback);
-  const { agentName, resolveConfigurationOptions } = useSessionModelResolver(
-    sessionId,
-    showAgentIcon,
-  );
-  const providerIcon = useModelProviderIcon(agentName);
+  const { agentName, resolveConfigurationOptions } = useSessionModelResolver(sessionId);
+  const providerIcon = useModelProviderIcon(showAgentIcon ? agentName : null);
   const { onModelChange, onConfigChange, onConfigurationApply } = useModelSelectorActionHandlers(
     sessionId,
     {
@@ -588,8 +583,8 @@ export const ModelSelector = memo(function ModelSelector({
       variant="compact"
       popoverSide="top"
       triggerClassName={triggerClassName}
-      triggerSummary="changed"
-      configBaseline={configBaseline}
+      triggerSummary="chat"
+      agentName={agentName}
       currentModelSuffix={currentModelSuffix}
     />
   );

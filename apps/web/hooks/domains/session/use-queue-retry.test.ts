@@ -17,28 +17,31 @@ const queueApiMock = vi.hoisted(() => ({
   setQueueAutoMerge: vi.fn(),
 }));
 
-vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      queue: {
-        bySessionId: {},
-        metaBySessionId: {},
-        activeOperationBySessionId: {} as Record<string, QueueOperationToken>,
+function queueState() {
+  return {
+    queue: {
+      bySessionId: {},
+      metaBySessionId: {},
+      activeOperationBySessionId: {} as Record<string, QueueOperationToken>,
+    },
+    connection: { status: "connected" },
+    taskSessions: {
+      items: {
+        [SESSION_ID]: { task_id: "task-retry", queue_incarnation_id: "incarnation-retry" },
       },
-      connection: { status: "connected" },
-      taskSessions: {
-        items: {
-          [SESSION_ID]: { task_id: "task-retry", queue_incarnation_id: "incarnation-retry" },
-        },
-      },
-      setQueueEntries: vi.fn(),
-      removeQueueEntry: vi.fn(),
-      beginQueueOperation: vi.fn().mockReturnValue({
-        sessionIncarnationId: "incarnation-retry",
-        generation: 1,
-      }),
-      finishQueueOperation: vi.fn(),
+    },
+    setQueueEntries: vi.fn(),
+    removeQueueEntry: vi.fn(),
+    beginQueueOperation: vi.fn().mockReturnValue({
+      sessionIncarnationId: "incarnation-retry",
+      generation: 1,
     }),
+    finishQueueOperation: vi.fn(),
+  };
+}
+vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => ({ getState: queueState }),
+  useAppStore: (selector: (state: unknown) => unknown) => selector(queueState()),
 }));
 vi.mock("@/hooks/use-foreground-refresh", () => ({ useForegroundRefresh: vi.fn() }));
 vi.mock("@/lib/api/domains/queue-api", () => queueApiMock);

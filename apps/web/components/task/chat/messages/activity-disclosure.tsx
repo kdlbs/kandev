@@ -133,3 +133,9 @@ export function useActivityDisclosure(
   );
   return [expanded, toggle] as const;
 }
+
+export function useInspectedActivity() {
+  const state = useContext(OpenActivity);
+  return (id: string) =>
+    !!state && (state.open.has("group:" + id) || state.open.has("thinking:" + id));
+}

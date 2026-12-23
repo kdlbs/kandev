@@ -1,3 +1,4 @@
+import { completedTurnCases } from "./completed-turn-helpers";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
@@ -47,6 +48,7 @@ async function activateAtViewport(locator: Locator, phone: boolean, desktopKey?:
 
 export function activityCases(phone: boolean) {
   liveActivity(phone);
+  completedTurnCases(phone);
   quickChatFailureInspection(phone);
   // @covers AC-UI-COMPACT-ACTIVITY-001.1 AC-UI-COMPACT-ACTIVITY-001.2 AC-UI-COMPACT-ACTIVITY-001.3 AC-UI-COMPACT-ACTIVITY-001.5 AC-UI-COMPACT-ACTIVITY-002.2
   test("inspect a compact run without moving the reader", async ({
@@ -139,7 +141,7 @@ export function activityCases(phone: boolean) {
     const chat = session.activeChat();
     const list = chat.locator(".chat-message-list");
     const groups = chat.getByTestId("activity-toggle");
-    const group = groups.filter({ hasText: "7 tool calls" });
+    const group = groups.filter({ hasText: "Ran 7 commands" });
     const activate = (row: Locator) => (phone ? row.tap() : row.click());
     await expect(groups).toHaveCount(2);
     await expect(group).toHaveAttribute("aria-expanded", "false");
@@ -376,10 +378,16 @@ function liveActivity(phone: boolean) {
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
       await writeFile(baseCalls, "start remaining calls");
       await expect(chat.getByTestId("activity-command")).toHaveCount(7);
-      await expect(group).toContainText("7 tool calls");
+      await expect(group).toContainText("Ran 7 commands");
+      await expect(group.locator("code")).toHaveText("pnpm test");
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
       await activateAtViewport(group, phone);
       await expect(group).toHaveAttribute("aria-expanded", "false");
+      await expect(group.locator("code")).toHaveText("pnpm test");
+      await prCapture.screenshot(phone ? "phone-latest" : "desktop-latest", {
+        locator: chat,
+        caption: "Collapsed tools retain the last command between calls",
+      });
       const thoughtSequence = ws.waitForEvent("session.message.added", {
         where: (payload) => payload.session_id === task.session_id && payload.type === "thinking",
       });
@@ -689,7 +697,7 @@ function liveActivity(phone: boolean) {
 
       await writeFile(start, "start tool");
       const group = chat.getByTestId("activity-toggle");
-      await expect(group).toContainText("1 tool call");
+      await expect(group).toContainText("Ran 1 command");
       await expect(group.locator(".spinner-grid")).toHaveCount(0);
       await expect(working).toBeVisible();
 
@@ -745,7 +753,7 @@ function liveActivity(phone: boolean) {
       const chat = session.activeChat();
       const group = chat.getByTestId("activity-toggle");
       await expect(chat.getByText("Activity can be interrupted.", { exact: true })).toBeVisible();
-      await expect(group).toContainText("1 tool call");
+      await expect(group).toContainText("Ran 1 command");
       const cancel = chat.getByTestId("cancel-agent-button");
       await expect(cancel).toBeVisible();
       if (phone) expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -754,7 +762,7 @@ function liveActivity(phone: boolean) {
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(group.locator(".spinner-grid")).toHaveCount(0);
       await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
-      await expect(group).toContainText("1 tool call");
+      await expect(group).toContainText("Ran 1 command");
     } finally {
       await writeFile(release, "release");
     }

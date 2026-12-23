@@ -243,5 +243,16 @@
   "activityEdit": "正在编辑文件",
   "activityPlan": "正在更新任务计划",
   "activityBackground": "后台命令",
-  "activityLaunched": "已在后台启动"
+  "activityLaunched": "已在后台启动",
+  "activityCommands_one": "已运行 {{count}} 条命令",
+  "activityCommands_other": "已运行 {{count}} 条命令",
+  "activityReads_one": "已读取 {{count}} 个文件",
+  "activityReads_other": "已读取 {{count}} 个文件",
+  "activityEdits_one": "已编辑 {{count}} 个文件",
+  "activityEdits_other": "已编辑 {{count}} 个文件",
+  "activitySearches_one": "已搜索 {{count}} 次",
+  "activitySearches_other": "已搜索 {{count}} 次",
+  "workedFor": "工作用时 {{duration}}",
+  "viewActivity": "查看活动",
+  "thoughtFor": "思考用时 {{duration}}"
 }

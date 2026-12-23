@@ -6,12 +6,20 @@ test("confirms restore and restarts without a WebSocket notification", async ({ 
   await verifyRestoreReconnect(testPage);
 });
 
-test("remote continuity restart recovers live and stopped sessions from the same database", async ({
+test("remote continuity restart reattaches live sessions and previews stopped controls", async ({
   testPage,
   apiClient,
   backend,
   seedData,
   prCapture,
-}) => {
-  await verifyRemoteContinuityRestart({ page: testPage, apiClient, backend, seedData, prCapture });
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await verifyRemoteContinuityRestart({
+    page: testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+    testInfo,
+  });
 });

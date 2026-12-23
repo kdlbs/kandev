@@ -37,6 +37,7 @@ type ExecutorEnvironmentDisclosureProps = {
   taskId?: string | null;
   sessionId?: string | null;
   recoverySummary?: RecoverySummary | null;
+  sessionName?: string | null;
   env: TaskEnvironment | null;
   container: ContainerLiveStatus | null;
   ssh: SSHLiveStatus | null;
@@ -58,6 +59,7 @@ export function ExecutorEnvironmentDisclosure({
   taskId,
   sessionId,
   recoverySummary,
+  sessionName,
   env,
   container,
   ssh,
@@ -96,7 +98,12 @@ export function ExecutorEnvironmentDisclosure({
         }
         pluginExecutor={pluginExecutor}
       />
-      <RemoteContinuityFacts taskId={taskId} sessionId={sessionId} summary={recoverySummary} />
+      <RemoteContinuityFacts
+        taskId={taskId}
+        sessionId={sessionId}
+        summary={recoverySummary}
+        sessionName={sessionName}
+      />
       {taskId && sessionId ? (
         <RemoteResourceMetrics
           taskId={taskId}

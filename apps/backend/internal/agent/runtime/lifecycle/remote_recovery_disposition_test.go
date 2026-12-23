@@ -567,6 +567,7 @@ func TestRemoteRecoveryAbsenceRejectsChangedOwnerDuringFinalValidation(t *testin
 			if test.withDelivery {
 				initial.RecoverySourcePresent = true
 				initial.RecoverableDeliveryPending = true
+				initial.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
 				initial.RecoveryExecutionID = row.AgentExecutionID
 				initial.RecoverySubmissionID = "submission-" + test.name
 				initial.RecoveryStreamID = "stream-" + test.name

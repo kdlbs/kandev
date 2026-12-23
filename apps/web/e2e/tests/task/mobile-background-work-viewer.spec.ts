@@ -218,13 +218,21 @@ test.describe("Background work viewer on a phone", () => {
     const editor = await session.fillMessage("draft survives the running summary");
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible({ timeout: 30_000 });
-    await expect(chip).toContainText("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 Background Job");
+    await expect(chip).toHaveText("Background 1");
+    await prCapture.screenshot("composer-background-pill", {
+      caption: "Running job count above the composer",
+    });
     await chip.tap();
 
     const drawer = testPage.getByTestId("background-work-drawer-content");
-    await expect(drawer).toBeVisible();
-    const summary = drawer.getByTestId("background-work-summary-list");
+    await expect(drawer).toBeHidden();
+    const summary = testPage.getByTestId("background-work-summary-list");
     await expect(summary).toBeVisible();
+    await expect(chip).toBeHidden();
+    await expect(
+      testPage.getByTestId("chat-status-bar").getByTestId("background-work-summary-list"),
+    ).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
@@ -233,6 +241,13 @@ test.describe("Background work viewer on a phone", () => {
     });
 
     const runningAction = summary.getByTestId(`background-work-open-button-${RUNNING_ID}`);
+    await testPage.setViewportSize({ width: 568, height: 320 });
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    await expect(summary.getByTestId("background-work-summary-close")).toBeInViewport();
+    await runningAction.scrollIntoViewIfNeeded();
+    await expect(runningAction).toBeInViewport({ ratio: 1 });
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    await testPage.setViewportSize({ width: 390, height: 844 });
     await runningAction.scrollIntoViewIfNeeded();
     const runningActionBox = await runningAction.boundingBox();
     expect(runningActionBox).not.toBeNull();
@@ -270,6 +285,12 @@ test.describe("Background work viewer on a phone", () => {
       caption:
         "Phone Background Work overview with tappable rows and an output availability notice",
     });
+
+    const overviewRow = running.getByRole("button");
+    await overviewRow.tap();
+    await expect(detail).toBeVisible();
+    await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(overviewRow).toBeFocused();
 
     await testPage.getByTestId("background-work-tab-history").tap();
     await expect(testPage.getByTestId(`background-work-state-${UNKNOWN_ID}`)).toHaveText("Unknown");
@@ -361,7 +382,7 @@ test.describe("Background work viewer on a phone", () => {
 
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toContainText("3 Background Jobs");
+    await expect(chip).toHaveAccessibleName("3 Background Jobs");
     await chip.tap();
     const summary = testPage.getByTestId("background-work-summary-list");
     await expect(summary).toBeVisible();
@@ -433,9 +454,8 @@ test.describe("Background work viewer on a phone", () => {
     await expect(chip).toBeVisible({ timeout: 30_000 });
     await chip.tap();
 
-    const drawer = testPage.getByTestId("background-work-drawer-content");
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByTestId("background-work-summary-list")).toBeVisible();
+    const summary = testPage.getByTestId("background-work-summary-list");
+    await expect(summary).toBeVisible();
 
     await apiClient.recordBackgroundWorkload(sessionId, {
       work_id: RUNNING_ID,
@@ -447,7 +467,7 @@ test.describe("Background work viewer on a phone", () => {
       revision: 11,
     });
 
-    await expect(drawer).toBeHidden();
+    await expect(summary).toBeHidden();
     await expect(chip).toHaveCount(0);
     await expect(editor).toHaveText("draft survives summary dismissal");
     await expect(editor).toBeFocused();
