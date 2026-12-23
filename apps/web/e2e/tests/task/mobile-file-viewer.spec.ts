@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId} (task-keyed). File starts with "mobile-" so it runs on
 // the mobile-chrome Playwright project (Pixel 5 emulation).
@@ -625,8 +626,8 @@ test.describe("Mobile file viewer panel", () => {
 
     // FilePathButton preserves the recorded path in its title while displaying
     // the relative suffix.
-    await session.activeChat().getByTestId("activity-toggle").tap();
     const chat = session.activeChat();
+    await expandLastActivity(chat, true);
     const fileLink = chat.locator(`button[title="${absoluteFilePath}"]`);
     await expect(fileLink).toBeVisible({ timeout: 15_000 });
     await fileLink.tap();

@@ -16,8 +16,13 @@ export async function revealTurnRow(chat: Locator, target: Locator, mobile: bool
 
 export async function expandLastActivity(chat: Locator, mobile: boolean) {
   const activity = chat.getByTestId("activity-toggle").last();
-  await revealTurnRow(chat, activity, mobile);
-  if ((await activity.getAttribute("aria-expanded")) === "true") return;
-  if (mobile) await activity.tap();
-  else await activity.click();
+  // The final reply can arrive before the completed-turn wrapper is rendered.
+  // Resolve its owner again if folding happens while the click is pending.
+  await expect(async () => {
+    await revealTurnRow(chat, activity, mobile);
+    if ((await activity.getAttribute("aria-expanded")) === "true") return;
+    if (mobile) await activity.tap({ timeout: 1_500 });
+    else await activity.click({ timeout: 1_500 });
+    await expect(activity).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
 }
