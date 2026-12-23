@@ -36,7 +36,20 @@ An ambiguous mapping, failed inventory read or detached match cannot select
 a sibling. Keep primary routing for an empty tag. For legacy events without
 a matching checkout, preserve exact repository names and unambiguous branch
 directory matches. Never infer a named event's identity from checkout count.
-Keep watch admission, retry and task ownership rules downstream of resolution.
+When a temporary inventory or task-repository read fails, keep push detection
+retryable so the next status observation can resolve it after recovery. An
+ambiguous or detached identity remains a non-retryable no-route result. Keep
+watch admission and task ownership rules downstream of resolution.
+
+## Active checkout watch ownership
+
+When one repository has active checkouts on multiple branches, retain the
+searching watch for each branch still used by an active checkout. Branch-switch
+handling updates the emitting checkout's snapshot before deciding whether its
+previous watch can be reused. A stale searching watch may move only after no
+active checkout owns its current branch. Apply that change with the store's
+atomic searching-state update; if discovery has promoted the watch meanwhile,
+keep it on its existing branch and ensure a separate watch for the new branch.
 
 ## Query validation and association
 

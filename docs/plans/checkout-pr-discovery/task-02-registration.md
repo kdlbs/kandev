@@ -15,12 +15,14 @@ system_design:
   - ../../specs/integrations/system-design/chat-pr-links.md
 ---
 
+
 # Task 02: Reconcile work URLs
 
 ## Summary
 
 Make the existing agent instruction actionable at URL confirmation and final
-reporting in the GitHub creation and fixup workflows.
+reporting in the GitHub creation and fixup workflows, for same-repository and
+cross-repository PRs.
 
 ## In scope
 
@@ -36,8 +38,11 @@ sessions, granting automation and changing the tool contract.
 
 ## Acceptance
 
-- Both workflows cover every confirmed URL and ignore background examples.
+- Both workflows cover every confirmed URL, including ordinary same-repository
+  fixups, and ignore background examples.
 - Missing links, partial reads and unavailable tools are disclosed accurately.
+- Task registration and its required readback are allowed without persistent
+  plan-update authorization; other task/session API use stays restricted.
 
 ## Scenarios
 
@@ -58,8 +63,8 @@ sessions, granting automation and changing the tool contract.
       "ac": ["AC-INTEGRATIONS-CHAT-PR-002.1"],
       "risk": "lightweight",
       "setup": "Use two confirmed work URLs, one background URL and a simulated task read containing only core.",
-      "action": "Walk both skills with mock responses. Repeat with both links present, incomplete reads and missing tools.",
-      "expected": "Two individual observation links when equipped, no background link and a final read. Only complete readback of both permits a complete report. Disclose gaps without blocking creation.",
+      "action": "Walk both skills with mock responses, including an ordinary same-repository fixup without plan-update authorization. Repeat with both links present, incomplete reads and missing tools.",
+      "expected": "Each confirmed PR gets an individual observation link when equipped, no background URL is linked, and the task's links are read before final reporting. Only complete readback permits a complete registration report. Other task APIs remain gated by plan-update authorization.",
       "check": "Record before and after instruction locations, simulated calls and reports for each case alongside the prompt test output. Do not call live tools.",
       "surfaces": []
     }
@@ -132,6 +137,21 @@ See Scenarios and the chat PR design section covering agent guidance.
     },
     "verdict": "pass",
     "resolution": "Moved the instructions into a shared reference after harness lint found both skill files over their line limits. Repeated the registration rehearsal and prompt test against the updated paths."
+  },
+  {
+    "id": "registration-rehearsal",
+    "attempt": 3,
+    "revision": "66a3e6c337c6e0eceaa254e4ca4fd90a3b70e257 + dirty checkout fixup",
+    "digest": "bd405f4665c71b99e45c7df3c17e8f4ea5c8e0f029576b7e4096dec6609bc5aa",
+    "observed": "The same-repository fixup path now uses per-URL task registration and readback independently of persistent plan updates. The instruction walkthrough covered multiple confirmed URLs, background URLs, incomplete reads, unavailable capabilities and the prompt guidance regression, which passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/checkout-pr-48e351bf/fixup-registration-rehearsal.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/checkout-pr-48e351bf/fixup-registration-rehearsal.txt": "2f652036e93987c550df6cc805ceb13b31d2de275d8462300578a8331a4b13b7"
+    },
+    "verdict": "pass",
+    "resolution": "Updated the fixup instructions to make registration and readback required for ordinary same-repository PRs without authorizing unrelated task or session operations."
   }
 ]
 ```

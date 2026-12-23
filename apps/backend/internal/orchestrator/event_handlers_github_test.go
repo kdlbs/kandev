@@ -55,6 +55,8 @@ type mockGitHubService struct {
 	updatePRNumberCalls   int
 	resetWatchCalls       int
 	resetWatchBranch      string
+	lastUpdatedWatchID    string
+	promoteWatchOnUpdate  string
 	ensureWatchBranch     string
 	createWatchBranch     string
 	updatedBranch         string
@@ -491,15 +493,28 @@ func (m *mockGitHubService) AssociatePRWithTaskForWorkspace(
 func (m *mockGitHubService) UpdatePRWatchBranchIfSearching(_ context.Context, id, branch string) error {
 	m.updateBranchCalls++
 	m.updatedBranch = branch
+	m.lastUpdatedWatchID = id
 	if m.prWatch != nil && m.prWatch.ID == id {
-		m.prWatch.Branch = branch
+		m.updateMockWatchIfSearching(m.prWatch, branch)
 	}
 	for _, watch := range m.sessionWatches {
 		if watch != nil && watch.ID == id {
-			watch.Branch = branch
+			m.updateMockWatchIfSearching(watch, branch)
 		}
 	}
 	return nil
+}
+
+func (m *mockGitHubService) updateMockWatchIfSearching(watch *github.PRWatch, branch string) {
+	if watch.PRNumber != 0 {
+		return
+	}
+	if watch.ID == m.promoteWatchOnUpdate {
+		watch.PRNumber = 42
+		m.promoteWatchOnUpdate = ""
+		return
+	}
+	watch.Branch = branch
 }
 func (m *mockGitHubService) ApplyPRWatchDiscoveryResult(
 	ctx context.Context, watch *github.PRWatch, pr *github.PR,

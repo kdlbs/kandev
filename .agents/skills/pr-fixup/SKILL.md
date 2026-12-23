@@ -48,8 +48,7 @@ all new or edited top-level PR comments using the
 [discussion pass](references/review-evidence.md#discussion-pass). This includes
 Claude and other bots even when no review threads or actionable counts appear.
 Carry unresolved findings across commits until verified against current code.
-For cross-repository PRs, use the snapshot's delivery fields as the push target
-and follow [task registration](../pr/references/task-registration.md). Then run
+Every confirmed work URL requires [task registration](../pr/references/task-registration.md). Cross-repository pushes use the snapshot's delivery fields.
 `gh pr view <PR> --json state,baseRefName,headRefOid,mergeable,mergeStateStatus,reviewDecision`.
 Require matching head SHAs before triage. Verify the base SHA against the
 current base-ref tip. Refresh mismatched metadata before attributing failures.
@@ -438,10 +437,10 @@ a body PATCH triggers workflows, including a possible duplicate
 
 If the user explicitly requested a persistent Kandev plan update and the task
 has an external Kandev plan, call `get_task_plan_kandev` before fixup and
-`update_task_plan_kandev` after fixup with the remediation commit, final
-exact-head check counts, resolved-thread state, and mergeability. Without that
-authorization, report the plan update as pending and do not invoke Kandev task
-or session APIs. Batch plan/task synchronization into the final documentation
+`update_task_plan_kandev` after fixup with the remediation commit, final checks,
+resolved-thread state and mergeability. Registration/readback stay required;
+without plan-update authorization, report the external plan update pending and
+avoid other task/session APIs. Batch plan synchronization into the final docs
 commit. Record the prior head's fixup evidence before a plan commit/push: that
 push restarts CI and invalidates the snapshot. For tracked `docs/plans/**`
 artifacts, keep prose head-agnostic and record remediation scope/local

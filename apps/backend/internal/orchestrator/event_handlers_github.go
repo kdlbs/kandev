@@ -1013,17 +1013,24 @@ func prDiscoveryContextCanceled(ctx context.Context) bool {
 func (s *Service) resolvePushRepo(
 	ctx context.Context, sessionID, taskID, repositoryName string,
 ) (owner, repo, repositoryID string) {
+	owner, repo, repositoryID, _ = s.resolvePushRepoWithRetry(ctx, sessionID, taskID, repositoryName)
+	return owner, repo, repositoryID
+}
+
+func (s *Service) resolvePushRepoWithRetry(
+	ctx context.Context, sessionID, taskID, repositoryName string,
+) (owner, repo, repositoryID string, retryable bool) {
 	if repositoryName == "" {
 		o, r := s.resolveSessionRepo(ctx, sessionID)
-		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID)
+		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID), false
 	}
 	store, ok := s.repo.(repoStore)
 	if !ok {
-		return "", "", ""
+		return "", "", "", false
 	}
-	repoObj := s.resolveNamedPushRepo(ctx, store, sessionID, taskID, repositoryName)
+	repoObj, retryable := s.resolveNamedPushRepo(ctx, store, sessionID, taskID, repositoryName)
 	if repoObj == nil {
-		return "", "", ""
+		return "", "", "", retryable
 	}
 	if repoObj.ProviderOwner == "" && repoObj.LocalPath != "" {
 		if p, o, n := service.ResolveGitRemoteProvider(repoObj.LocalPath); o != "" {
@@ -1033,35 +1040,55 @@ func (s *Service) resolvePushRepo(
 			go s.backfillRepoProvider(store, repoObj)
 		}
 	}
-	return repoObj.ProviderOwner, repoObj.ProviderName, repoObj.ID
+	return repoObj.ProviderOwner, repoObj.ProviderName, repoObj.ID, false
 }
 
-func (s *Service) resolveNamedPushRepo(ctx context.Context, store repoStore, sessionID, taskID, tag string) *models.Repository {
-	if lister, ok := store.(titleBranchWorktreeLister); ok {
-		rows, err := lister.ListTaskSessionWorktrees(ctx, sessionID)
-		if err != nil {
-			return nil
-		}
-		matches := worktreesByBasename(rows, tag)
-		if len(matches) > 1 {
-			return nil
-		}
-		for id := range matches {
-			if !s.taskHoldsRepository(ctx, store, taskID, id) {
-				return nil
-			}
-			r, err := store.GetRepository(ctx, id)
-			if err != nil {
-				return nil
-			}
-			return r
-		}
+func (s *Service) resolveNamedPushRepo(ctx context.Context, store repoStore, sessionID, taskID, tag string) (*models.Repository, bool) {
+	if repository, retryable, handled := s.resolvePushRepoFromWorktreeInventory(ctx, store, sessionID, taskID, tag); handled {
+		return repository, retryable
 	}
 	links, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil {
-		return nil
+		return nil, true
 	}
-	return legacyPushRepo(ctx, store, links, tag)
+	return legacyPushRepo(ctx, store, links, tag), false
+}
+
+func (s *Service) resolvePushRepoFromWorktreeInventory(
+	ctx context.Context,
+	store repoStore,
+	sessionID, taskID, tag string,
+) (*models.Repository, bool, bool) {
+	lister, ok := store.(titleBranchWorktreeLister)
+	if !ok {
+		return nil, false, false
+	}
+	rows, err := lister.ListTaskSessionWorktrees(ctx, sessionID)
+	if err != nil {
+		return nil, true, true
+	}
+	matches := worktreesByBasename(rows, tag)
+	if len(matches) == 0 {
+		return nil, false, false
+	}
+	if len(matches) > 1 {
+		return nil, false, true
+	}
+	for id := range matches {
+		holds, err := taskRepositoryLinkStatus(ctx, store, taskID, id)
+		if err != nil {
+			return nil, true, true
+		}
+		if !holds {
+			return nil, false, true
+		}
+		repository, err := store.GetRepository(ctx, id)
+		if err != nil || repository == nil {
+			return nil, true, true
+		}
+		return repository, false, true
+	}
+	return nil, false, false
 }
 
 // Legacy tags may identify an exact repository name or a branch directory.
@@ -1070,9 +1097,12 @@ func legacyPushRepo(ctx context.Context, store repoStore, links []*models.TaskRe
 	var exact, prefix *models.Repository
 	ambiguous := false
 	for _, link := range links {
+		if link == nil || link.RepositoryID == "" {
+			continue
+		}
 		r, err := store.GetRepository(ctx, link.RepositoryID)
 		if err != nil || r == nil {
-			return nil
+			continue
 		}
 		switch {
 		case r.Name == tag:

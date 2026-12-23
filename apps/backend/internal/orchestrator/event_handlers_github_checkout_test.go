@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -94,6 +95,27 @@ type checkoutInventory struct {
 	err  error
 }
 
+type repositoryLookupFailureStore struct {
+	repoStore
+	failedID string
+}
+
+func (s repositoryLookupFailureStore) GetRepository(ctx context.Context, id string) (*models.Repository, error) {
+	if id == s.failedID {
+		return nil, errors.New("repository not found")
+	}
+	return s.repoStore.GetRepository(ctx, id)
+}
+
+type taskLinkFailureStore struct {
+	repoStore
+	err error
+}
+
+func (s taskLinkFailureStore) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
+	return nil, s.err
+}
+
 func (c checkoutInventory) ListTaskSessionWorktrees(context.Context, string) ([]*models.TaskEnvironmentRepo, error) {
 	return c.rows, c.err
 }
@@ -143,13 +165,102 @@ func TestResolvePushRepo_CheckoutWatch(t *testing.T) {
 	}}
 	svc.SetGitHubService(gh)
 	svc.resetPRWatchForBranchSwitch(ctx, "t1", "s1", pluginTag, liveBranch)
-	require.Equal(t, 1, gh.resetWatchCalls)
-	require.Equal(t, liveBranch, gh.resetWatchBranch)
+	require.Equal(t, 1, gh.updateBranchCalls)
+	require.Equal(t, "secondary", gh.lastUpdatedWatchID)
+	require.Equal(t, liveBranch, gh.updatedBranch)
 	gh.sessionWatches[1].Branch = liveBranch
 	svc.syncPRWatchBranch(ctx, "t1", "s1", pluginTag, liveBranch)
-	require.Equal(t, 1, gh.resetWatchCalls)
+	require.Equal(t, 1, gh.updateBranchCalls)
+	setCheckoutBranch(t, svc, "plugin", "new")
 	svc.syncPRWatchBranch(ctx, "t1", "s1", pluginTag, "new")
-	require.Equal(t, 2, gh.resetWatchCalls)
+	require.Equal(t, 2, gh.updateBranchCalls)
+	require.Equal(t, "secondary", gh.lastUpdatedWatchID)
+	require.Equal(t, "new", gh.updatedBranch)
+}
+
+func setCheckoutBranch(t *testing.T, svc *Service, repositoryID, branch string) {
+	t.Helper()
+	ctx := t.Context()
+	lister, ok := svc.repo.(titleBranchWorktreeLister)
+	require.True(t, ok)
+	snapshot, ok := svc.repo.(titleBranchWorktreeSnapshotStore)
+	require.True(t, ok)
+	rows, err := lister.ListTaskSessionWorktrees(ctx, "s1")
+	require.NoError(t, err)
+	for _, row := range rows {
+		if row != nil && row.RepositoryID == repositoryID {
+			require.NoError(t, snapshot.UpdateTaskSessionWorktreeBranchByWorktree(ctx, "s1", row.WorktreeID, branch))
+			return
+		}
+	}
+	t.Fatalf("no checkout found for repository %q", repositoryID)
+}
+
+func TestLegacyPushRepoSkipsMissingRepositoryLinks(t *testing.T) {
+	ctx := t.Context()
+	svc := checkoutPushService(t)
+	store, ok := svc.repo.(repoStore)
+	require.True(t, ok)
+	links := []*models.TaskRepository{{RepositoryID: "repo1"}, {RepositoryID: "deleted"}}
+	got := legacyPushRepo(ctx, repositoryLookupFailureStore{repoStore: store, failedID: "deleted"}, links, "kandev-old")
+	require.NotNil(t, got)
+	require.Equal(t, "repo1", got.ID)
+}
+
+func TestDispatchPushDetection_RearmsAfterInventoryFailure(t *testing.T) {
+	ctx := t.Context()
+	svc := checkoutPushService(t)
+	store, ok := svc.repo.(repoStore)
+	require.True(t, ok)
+	key := pushTrackerKey("s1", pluginTag)
+	for _, tc := range []struct {
+		name  string
+		store repoStore
+		rows  []*models.TaskEnvironmentRepo
+		err   error
+	}{
+		{name: "worktree inventory", store: store, err: context.Canceled},
+		{
+			name:  "task repository links",
+			store: taskLinkFailureStore{repoStore: store, err: context.Canceled},
+			rows:  []*models.TaskEnvironmentRepo{{RepositoryID: "plugin", WorktreePath: pluginTag}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc.repo = checkoutInventory{repoStore: tc.store, rows: tc.rows, err: tc.err}
+			svc.pushTracker.Store(key, 0)
+
+			svc.dispatchPushDetection(ctx, "s1", "t1", pluginTag, liveBranch)
+
+			_, loaded := svc.pushTracker.Load(key)
+			require.False(t, loaded, "temporary repository resolution errors must re-arm the next status observation")
+		})
+	}
+}
+
+func TestSearchingWatchIsPreservedForAnotherActiveCheckout(t *testing.T) {
+	ctx := t.Context()
+	svc := checkoutPushService(t)
+	creator, ok := svc.repo.(interface {
+		CreateTaskEnvironmentRepo(context.Context, *models.TaskEnvironmentRepo) error
+	})
+	require.True(t, ok)
+	require.NoError(t, creator.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+		ID: "env-plugin-a", TaskEnvironmentID: "env", RepositoryID: "plugin", BranchSlug: "a",
+		WorktreeID: "wt-plugin-a", WorktreePath: filepath.Join(t.TempDir(), "plugin-a"),
+		WorktreeBranch: "feature/a", CreatedAt: time.Now().UTC(),
+	}))
+	watch := &github.PRWatch{ID: "watch-a", RepositoryID: "plugin", Branch: "feature/a"}
+	gh := &mockGitHubService{sessionWatches: []*github.PRWatch{watch}}
+	svc.SetGitHubService(gh)
+
+	svc.syncPRWatchBranch(ctx, "t1", "s1", pluginTag, liveBranch)
+	svc.resetPRWatchForBranchSwitch(ctx, "t1", "s1", pluginTag, liveBranch)
+
+	require.Zero(t, gh.updateBranchCalls)
+	require.Equal(t, "feature/a", watch.Branch)
+	require.Equal(t, 1, gh.ensureWatchCalls)
+	require.Equal(t, liveBranch, gh.ensureWatchBranch)
 }
 
 func TestResolvePushRepo_LegacyPrefixCollision(t *testing.T) {
