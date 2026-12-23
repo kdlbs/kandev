@@ -87,6 +87,8 @@ sequential
 
 Evidence provenance: attempt 1 entries with `verdict: "fail"` establish the baseline on the clean `HEAD^` checkout `4efb6ccd6a166360bf316dbe23032caff7367c14`, before the implementation changes. Attempt 2 entries with `verdict: "pass"` establish the candidate in the dirty working tree based on that same commit, bound by work-order input digest `e575cb811d6f39586f8e18c11f910d3865f2f51571bb3b91bd82d620b9638d81`; the implementation tree was committed as PR head `7339b3bd90f7b06b8369eb2d30cb77991326d631` before this review correction. The `revision` field in both histories records the shared base commit. The referenced `implementation.json` preserves separate `baseline` and passing `checks` records and remains unchanged.
 
+Follow-up attempt 3 entries bind to current implementation inputs digest `02e49af5b04972cc54d3032c6c38a8d839089292dc10d1078d6019f09c9bb8f7` and were run on synthetic merge commit `da20a65688adc800c9ad3ad3f29af7181c9569e1` of base `4852921e10c86d637aa5f5b95e2ffef219358d24` with the correction candidate based on PR head `baa85bcfc243c25c670a435a3165eee51da5db16`. The report `/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json` records the new runs (SHA-256 `0f68baa1456dce07794529356bd7d4fd280bb1f38a4ece950a71ffe6bfbed12f`). Attempts 1 and 2 and the original implementation report remain unchanged.
+
 ```json
 [
   {
@@ -150,6 +152,39 @@ Evidence provenance: attempt 1 entries with `verdict: "fail"` establish the base
     "resolution": "The accepted recovered preview was approved once through the real repository adapter; the frozen manifest restricted the cleanup run and all accounting snapshots matched.",
     "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json"],
     "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/implementation.json": "8144e56e136f2ae5d55bd9afb673b9efc4b3409b8006fd03ebabd4e8d7483f1b"},
+    "verdict": "pass"
+  },
+  {
+    "id": "recover",
+    "attempt": 3,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "02e49af5b04972cc54d3032c6c38a8d839089292dc10d1078d6019f09c9bb8f7",
+    "observed": "PASSING FOLLOW-UP (synthetic merge commit da20a65688adc800c9ad3ad3f29af7181c9569e1, base 4852921e10c86d637aa5f5b95e2ffef219358d24, correction candidate based on PR head baa85bcfc243c25c670a435a3165eee51da5db16): the focused normal and race cleanup suites passed; TestAnalysisSlowPage retained recovery behavior and row limits of 25, 1, then 50 after progress.",
+    "resolution": "Extracted retry row-limit selection and upper-bound adoption without changing behavior; the focused recovery suite passed on the current-base synthetic merge.",
+    "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json"],
+    "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json": "0f68baa1456dce07794529356bd7d4fd280bb1f38a4ece950a71ffe6bfbed12f"},
+    "verdict": "pass"
+  },
+  {
+    "id": "stop",
+    "attempt": 3,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "02e49af5b04972cc54d3032c6c38a8d839089292dc10d1078d6019f09c9bb8f7",
+    "observed": "PASSING FOLLOW-UP (synthetic merge commit da20a65688adc800c9ad3ad3f29af7181c9569e1, base 4852921e10c86d637aa5f5b95e2ffef219358d24, correction candidate based on PR head baa85bcfc243c25c670a435a3165eee51da5db16): TestAnalysisSlowPage and TestIncompletePreview passed in normal and race runs, retaining persistent-stall, cancellation, generation, error and inconsistent-bound checks.",
+    "resolution": "The lint refactor preserved fail-closed retry and interruption behavior; both focused stop-condition suites passed on the current-base synthetic merge.",
+    "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json"],
+    "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json": "0f68baa1456dce07794529356bd7d4fd280bb1f38a4ece950a71ffe6bfbed12f"},
+    "verdict": "pass"
+  },
+  {
+    "id": "preserve",
+    "attempt": 3,
+    "revision": "4852921e10c86d637aa5f5b95e2ffef219358d24",
+    "digest": "02e49af5b04972cc54d3032c6c38a8d839089292dc10d1078d6019f09c9bb8f7",
+    "observed": "PASSING FOLLOW-UP (synthetic merge commit da20a65688adc800c9ad3ad3f29af7181c9569e1, base 4852921e10c86d637aa5f5b95e2ffef219358d24, correction candidate based on PR head baa85bcfc243c25c670a435a3165eee51da5db16): TestAccountingParity passed in normal and race runs, preserving native, Session Cost and legacy accounting parity.",
+    "resolution": "The focused accounting parity test passed after the lint refactor on the current-base synthetic merge.",
+    "evidence": ["/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json"],
+    "sha256": {"/root/.cache/kdev-control/runs/cleanup-analysis-recovery-7f10e20e/fixup-baa85/synthetic/evidence.json": "0f68baa1456dce07794529356bd7d4fd280bb1f38a4ece950a71ffe6bfbed12f"},
     "verdict": "pass"
   }
 ]

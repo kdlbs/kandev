@@ -92,13 +92,7 @@ func (s *Service) readAnalysisPage(
 				return CandidatePage{}, false, err
 			}
 		}
-		attemptLimits := limits
-		switch attempt {
-		case 2:
-			attemptLimits.MaxRows = min(limits.MaxRows, analysisRetryMaxRows)
-		case 3:
-			attemptLimits.MaxRows = min(limits.MaxRows, analysisFinalRetryMaxRows)
-		}
+		attemptLimits := analysisAttemptLimits(limits, attempt)
 		page, err := s.opts.Candidates.PreviewPage(ctx, op.Selection, op.Cursor, upper, attemptLimits)
 		if err != nil {
 			return CandidatePage{}, false, err
@@ -106,12 +100,8 @@ func (s *Service) readAnalysisPage(
 		if ctx.Err() != nil {
 			return CandidatePage{}, false, nil
 		}
-		if page.Upper.SchemaVersion != 0 {
-			if upper.SchemaVersion == 0 {
-				upper = page.Upper
-			} else if page.Upper != upper {
-				return CandidatePage{}, false, s.failStalledAnalysis(ctx, id, op, attempt, started)
-			}
+		if !updateAnalysisUpperBounds(&upper, page.Upper) {
+			return CandidatePage{}, false, s.failStalledAnalysis(ctx, id, op, attempt, started)
 		}
 		if page.Done || page.Next != op.Cursor {
 			if page.Upper.SchemaVersion == 0 && upper.SchemaVersion != 0 {
@@ -127,6 +117,27 @@ func (s *Service) readAnalysisPage(
 		}
 	}
 	return CandidatePage{}, false, nil
+}
+
+func analysisAttemptLimits(limits PageLimits, attempt int) PageLimits {
+	switch attempt {
+	case 2:
+		limits.MaxRows = min(limits.MaxRows, analysisRetryMaxRows)
+	case 3:
+		limits.MaxRows = min(limits.MaxRows, analysisFinalRetryMaxRows)
+	}
+	return limits
+}
+
+func updateAnalysisUpperBounds(upper *UpperBounds, pageUpper UpperBounds) bool {
+	if pageUpper.SchemaVersion == 0 {
+		return true
+	}
+	if upper.SchemaVersion == 0 {
+		*upper = pageUpper
+		return true
+	}
+	return pageUpper == *upper
 }
 
 func slowAnalysisPageTimeout(page CandidatePage, cursor Cursor) bool {

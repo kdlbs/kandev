@@ -55,6 +55,8 @@ The failure occurs between preview reads. Inject it deterministically at the Go 
 - Formatting and diff gates passed:
   - `python3 scripts/verification_format.py apps/backend/internal/system/cleanup/analysis.go apps/backend/internal/system/cleanup/analysis_test.go apps/backend/internal/system/cleanup/analysis_slow_test.go apps/backend/internal/system/cleanup/constants.go apps/backend/internal/system/cleanup/usage_fixture_test.go apps/backend/internal/system/cleanup/usage_test.go` — checked 6 hook-selected files.
   - `git diff --check` — passed.
+- On the synthetic merge of current `main` (`4852921e10c86d637aa5f5b95e2ffef219358d24`) with the correction candidate, the focused cleanup normal and race commands above passed again (5.993s and 8.198s).
+  `bash scripts/lint-go-changed apps/backend/internal/system/cleanup/analysis.go apps/backend/internal/system/cleanup/analysis_slow_test.go` passed with 0 issues.
 - `python3 scripts/plan.py handoff docs/plans/cleanup-analysis-recovery --phase implement --base origin/main --check-format --summary` — `action=complete`, no carried obligations.
 
 ## Risks

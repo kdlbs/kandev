@@ -144,7 +144,7 @@ func newCanonicalSlowPageAdapter(stalledReads int, stallCursor Cursor) *recordin
 	adapter := &recordingCleanupAdapter{}
 	var mu sync.Mutex
 	var stalledAtCursor int
-	adapter.scriptedAdapter.preview = func(
+	adapter.preview = func(
 		_ context.Context,
 		_ int,
 		_ NormalizedSelection,
@@ -196,7 +196,7 @@ func testSlowPageExhaustion(t *testing.T) {
 	var logMu sync.Mutex
 	var logText string
 	adapter := &recordingCleanupAdapter{}
-	adapter.scriptedAdapter.preview = func(
+	adapter.preview = func(
 		ctx context.Context,
 		call int,
 		selection NormalizedSelection,
