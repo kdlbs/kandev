@@ -63,10 +63,24 @@ test.describe("OMP background jobs", () => {
       const history = testPage.getByTestId("background-work-tab-history");
       await expect(history).toHaveText("History (3)", { timeout: 30_000 });
       await history.click();
-      await expect(evalJob.getByTestId(/^background-work-state-/)).toHaveText("Completed");
-      await expect(failedJob.getByTestId(/^background-work-state-/)).toHaveText("Failed");
-      await expect(taskJob).toHaveCount(1);
-      await expect(taskJob.getByTestId(/^background-work-state-/)).toHaveText("Completed");
+      const expectOutcomes = async () => {
+        for (const [job, outcome] of [
+          [evalJob, "Completed"],
+          [failedJob, "Failed"],
+          [taskJob, "Completed"],
+        ] as const) {
+          await expect(job).toHaveCount(1);
+          await expect(job.getByTestId(/^background-work-state-/)).toHaveText(outcome);
+        }
+      };
+      await expectOutcomes();
+
+      // The rows, outcomes and output below come from the reloaded page, which
+      // keeps Background Work in front of the chat.
+      await testPage.reload();
+      await expect(history).toHaveText("History (3)");
+      await expect(history).toHaveAttribute("data-state", "active");
+      await expectOutcomes();
 
       const detail = testPage
         .getByTestId(/^background-work-detail-[0-9a-f]{8}-/)
