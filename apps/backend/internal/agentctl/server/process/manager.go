@@ -217,6 +217,8 @@ type Manager struct {
 	openCodePluginBasePresent    bool
 	openCodePluginBaseValue      string
 
+	oneShotBase *oneShotBase
+
 	// diskSampler is the process-wide advisory capacity cache shared by every
 	// instance. Nil falls back to a direct bounded read on the advisory route.
 	diskSampler   *systemmetrics.DiskCapacitySampler
@@ -2902,6 +2904,7 @@ func (m *Manager) buildAdapterConfig() error {
 		ProviderGatewayAuth:        m.cfg.ProviderGatewayAuth,
 		AuthPolicy:                 m.cfg.AuthPolicy,
 		PromptSuggestions:          m.cfg.PromptSuggestions,
+		OuterSandboxEnforced:       m.cfg.NodeLaunchWrapper.Enforced(),
 		CopilotNativeSessionEvents: m.cfg.CopilotNativeSessionEvents,
 		UsageAccountID:             usageAccountID,
 		UsageCounterEpoch:          usageCounterEpoch,
@@ -3043,7 +3046,7 @@ func (m *Manager) buildFinalCommand() error {
 		return err
 	}
 	m.finalCommand = strings.Join(finalArgs, " ")
-	if !m.cfg.LaunchWrapper.IsZero() {
+	if m.launchWrapped() {
 		m.finalCommand = "[wrapped agent]"
 	}
 	cmdArgs = finalArgs[1:]
@@ -4871,7 +4874,7 @@ func (m *Manager) readStderr(stderrDone chan<- stderrReadResult) {
 		}
 
 		line, keep := safeManagedNpmStderrLine(rawLine)
-		if !keep && m.cfg != nil && !m.cfg.LaunchWrapper.IsZero() {
+		if !keep && m.cfg != nil && m.launchWrapped() {
 			continue
 		}
 		if !keep {

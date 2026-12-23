@@ -113,6 +113,7 @@ func RegisterRoutes(
 	ctrl.registerThemeRoutes(api)
 	api.GET("/workspaces/:workspace_id/managed-conversation-destinations", ctrl.managedConversationDestinations)
 	api.GET("/settings", ctrl.getSettings)
+	api.GET("/host-capabilities", authn.RequireAdmin(), ctrl.hostCapabilities)
 	api.PUT("/settings", svc.requireNativeAdmin(), ctrl.updateSettings)
 	api.POST("/host/interactions/response-receipts", ctrl.issueHumanInteractionResponseReceipt)
 	api.GET("/sidebar-groupings", func(ctx *gin.Context) {

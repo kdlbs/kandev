@@ -755,6 +755,9 @@ type RemoteInstanceRefresher interface {
 
 // ExecutorCreateRequest contains parameters for creating an agentctl instance.
 type ExecutorCreateRequest struct {
+	// rollbackToken is the agentctl credential of a launch in progress, kept so
+	// a failed launch can drain the runtime it handshook with.
+	rollbackToken                 string
 	workspaceSlotInventoryVersion time.Time
 	PreferACPV2                   bool
 
@@ -886,10 +889,13 @@ type ExecutorCreateRequest struct {
 	LaunchActorUserID                string
 	LaunchActorSynthetic             bool
 	CopilotAppGrantID                string
-	ManagedRuntimeFamily             managedruntime.OpenCodeFamily
-	ManagedRuntimeSource             managedruntime.OpenCodeSource
-	NativeRuntimeVersion             string
-	NativeRuntimeVersionEvidence     string
+	// CommandOverride is the validated preinstalled-executable override of the
+	// launching profile. Remote preflight probes it instead of npx.
+	CommandOverride              string
+	ManagedRuntimeFamily         managedruntime.OpenCodeFamily
+	ManagedRuntimeSource         managedruntime.OpenCodeSource
+	NativeRuntimeVersion         string
+	NativeRuntimeVersionEvidence string
 	// OpenCodePluginRuntime is the typed resolved runtime evidence for the
 	// Kandev integration plugin. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
@@ -914,6 +920,10 @@ type ExecutorCreateRequest struct {
 	// ReleaseRuntimeInventory removes this launch's provisional row after every
 	// created resource was rolled back. Implementations must use execution CAS.
 	ReleaseRuntimeInventory func(context.Context) error
+	// RecordUnrecordedRuntimeInventory durably hands a provisioned resource to
+	// the environment cleanup when no inventory row could hold it. It does not
+	// depend on the environment claim.
+	RecordUnrecordedRuntimeInventory func(context.Context, map[string]interface{}) error
 	// PluginExecutor contains a host-authorized provider/profile snapshot. Secret
 	// values are transient and must never be copied to runtime metadata.
 	PluginExecutor *PluginExecutorLaunch
@@ -972,6 +982,8 @@ type ExecutorInstance struct {
 	Metadata        map[string]interface{}
 	StopReason      string
 	AgentStopFailed bool
+	// EnvironmentAtRest marks a stop of an environment proven parked or stopped.
+	EnvironmentAtRest bool
 
 	// Env is the adopted instance's own runtime environment, read back rather
 	// than pushed (AC-EXECUTORS-SURVIVAL-002.14's "runtime environment" row:

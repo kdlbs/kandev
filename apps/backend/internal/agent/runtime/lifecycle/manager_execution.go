@@ -1516,6 +1516,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			WorkspaceExcludedRoots:           append([]string(nil), info.DetachedWorkspaceRoots...),
 			TaskWorkspaceRoot:                taskWorkspaceRoot,
 			Protocol:                         protocolForAgent(agentConfig),
+			CommandOverride:                  validCommandOverride(profileInfo, agentConfig),
 			CodexAppServerEnabled:            codexAppServerEnabledForAgent(agentConfig),
 			Env:                              envPreparation.env,
 			ManagedRuntimeInstallerEnvDigest: envPreparation.managedRuntimeInstallerEnvDigest,

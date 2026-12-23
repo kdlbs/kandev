@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/plugins/executortunnel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -166,11 +167,15 @@ type Service struct {
 	runtime                         PluginRuntime
 	executorProviderHostHandler     ExecutorProviderHostHandler
 	executorProviderInventoryReader ExecutorProviderInventoryReader
+	capabilityGate                  capabilityGate
 	executorProviderOpMu            sync.Mutex
+	stateReadableMu                 sync.Mutex
+	stateReadableOverride           map[string]map[string][]int
 	executorProviderOps             map[string]*activeExecutorProviderOperation
 	executorProviderDispatches      map[string]map[uint64]context.CancelFunc
 	executorProviderAdmissionClosed map[string]bool
 	executorProviderDispatchID      uint64
+	tunnels                         *executortunnel.Registry
 	secrets                         SecretVault
 	ssoWriteFenceSuspend            func(context.Context, string, string) ([]auth.SSOBindingWriteFence, error)
 	ssoWriteFenceComplete           func(context.Context, []auth.SSOBindingWriteFence) error
@@ -302,6 +307,7 @@ func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventB
 		executorProviderOps:             make(map[string]*activeExecutorProviderOperation),
 		executorProviderDispatches:      make(map[string]map[uint64]context.CancelFunc),
 		executorProviderAdmissionClosed: make(map[string]bool),
+		tunnels:                         executortunnel.NewRegistry(),
 	}
 	return service
 }

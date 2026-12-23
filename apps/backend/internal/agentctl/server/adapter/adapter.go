@@ -477,6 +477,10 @@ type Config struct {
 	UsageCounterEpoch string
 
 	SessionNotices bool
+
+	// OuterSandboxEnforced is true only when agentctl was started with an
+	// enforced node launch wrapper (see launchwrapper.Node.Enforced).
+	OuterSandboxEnforced bool
 }
 
 // ToSharedConfig converts this Config to the shared.Config used by transport adapters.
@@ -520,6 +524,7 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		ProviderGatewayAuth:        c.ProviderGatewayAuth,
 		AuthPolicy:                 c.AuthPolicy,
 		PromptSuggestions:          c.PromptSuggestions,
+		OuterSandboxEnforced:       c.OuterSandboxEnforced,
 		CopilotNativeSessionEvents: c.CopilotNativeSessionEvents,
 		SessionNotices:             c.SessionNotices,
 	}

@@ -334,6 +334,7 @@ func (s *Server) setupRoutes() {
 		}
 	}
 	auxHandler.SetInstanceID(s.cfg.InstanceID)
+	auxHandler.SetNodeLaunchWrapper(s.cfg.NodeLaunchWrapper)
 	auxHandler.SetControlAuthorization(func(c *gin.Context) bool { return c.GetBool(authenticatedControlContextKey) })
 	auxHandler.RegisterRoutes(api)
 

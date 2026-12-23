@@ -253,7 +253,7 @@ func managedRuntimeProbeFingerprint(agentID, protocol string, cfg *InferenceConf
 }
 
 func eligibleManagedRuntimeProbeConfig(cfg *InferenceConfigDTO) bool {
-	return cfg != nil && !cfg.OperatorDefined && len(cfg.CommandPrefix) == 0 && cfg.LaunchWrapper.IsZero()
+	return cfg != nil && !cfg.OperatorDefined && len(cfg.CommandPrefix) == 0 && !cfg.wrapped()
 }
 
 // newManagedRuntimePreparationStateWithHome opens the executor-local reusable

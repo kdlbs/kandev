@@ -886,6 +886,9 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 	if runtime != "" && runtime != agentruntime.RuntimeStandalone && agentConfig.ID() == agents.OpenCodeACPAgentID {
 		cmdOpts.PreferNativeBinary = false
 	}
+	if err := applyCommandOverride(&cmdOpts, profileInfo, agentConfig); err != nil {
+		return agentCommands{}, err
+	}
 	args := m.commandBuilder.BuildCommandArgs(agentConfig, cmdOpts)
 	continueArgs := m.commandBuilder.BuildContinueCommandArgs(agentConfig, cmdOpts)
 	authPolicy, localEnv, args, continueArgs, err := m.applyLocalRuntimeCommand(
@@ -906,6 +909,38 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 	}
 	commands.wrapper = launchwrapper.Profile(commandPrefixTokens)
 	return commands, nil
+}
+
+// applyCommandOverride copies the profile's preinstalled-command override into
+// the command options. It fails closed: an invalid value, or an agent that does
+// not launch from a managed npm runtime, refuses the launch instead of quietly
+// running npx. The override also wins over a native-binary preference.
+func applyCommandOverride(opts *agents.CommandOptions, profileInfo *AgentProfileInfo, agentConfig agents.Agent) error {
+	if profileInfo == nil || profileInfo.CommandOverride == "" {
+		return nil
+	}
+	if err := agents.ValidateCommandOverride(profileInfo.CommandOverride); err != nil {
+		return fmt.Errorf("resolve command_override for profile %s: %w", profileInfo.ProfileID, err)
+	}
+	// OpenCode selects its runtime family and native source separately, so it
+	// does not honour an override and must not appear to.
+	if _, ok := agentConfig.(agents.ManagedNPMRuntimeAgent); !ok || agentConfig.ID() == agents.OpenCodeACPAgentID {
+		return fmt.Errorf("resolve command_override for profile %s: agent %s does not launch from a managed npm runtime",
+			profileInfo.ProfileID, agentConfig.ID())
+	}
+	opts.CommandOverride = profileInfo.CommandOverride
+	opts.PreferNativeBinary = false
+	return nil
+}
+
+// validCommandOverride returns the profile's override only when applyCommandOverride
+// would accept it, so remote preflight never probes a value the launch rejects.
+func validCommandOverride(profileInfo *AgentProfileInfo, agentConfig agents.Agent) string {
+	var opts agents.CommandOptions
+	if applyCommandOverride(&opts, profileInfo, agentConfig) != nil {
+		return ""
+	}
+	return opts.CommandOverride
 }
 
 func (m *Manager) resolveManagedRuntimeCommandOptions(
@@ -1816,6 +1851,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspaceExcludedRoots:           append([]string(nil), reqWithWorktree.DetachedWorkspaceRoots...),
 		TaskWorkspaceRoot:                m.taskWorkspaceRootForLaunch(reqWithWorktree),
 		Protocol:                         string(agentConfig.Runtime().Protocol),
+		CommandOverride:                  validCommandOverride(profileInfo, agentConfig),
 		CodexAppServerEnabled:            agentConfig.Enabled() && agentConfig.Runtime().Protocol == agent.ProtocolCodexAppServer,
 		Env:                              env,
 		StateLayout:                      reqWithWorktree.StateLayout,
@@ -1865,6 +1901,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 	if reqWithWorktree.ExecutorType == string(models.ExecutorTypePluginRemote) {
 		if err := m.preparePluginExecutorLaunch(ctx, execReq, metadata, reqWithWorktree.TaskEnvironmentID); err != nil {
+			return nil, nil, nil, err
+		}
+		if err := attachPluginRepositoryInputs(execReq, reqWithWorktree, profileInfo); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -2947,7 +2986,11 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}
-	if projectionErr := reconcileLaunchWorkspace(ctx, rt, &reqWithWorktree, execInstance); projectionErr != nil {
+	var projectionErr error
+	if !pluginProviderPreparedLaunch(execReq) {
+		projectionErr = reconcileLaunchWorkspace(ctx, rt, &reqWithWorktree, execInstance)
+	}
+	if projectionErr != nil {
 		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
 		err = errors.Join(fmt.Errorf("reconstruct remote workspace repositories: %w", projectionErr), rollbackErr)
 		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)

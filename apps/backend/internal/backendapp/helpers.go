@@ -1460,6 +1460,7 @@ func registerRoutes(p routeParams) {
 	p.router.GET("/api/v1/features", func(c *gin.Context) {
 		c.JSON(http.StatusOK, p.features)
 	})
+	registerRuntimeProbeRoute(p.router, p.services.RuntimeProbes)
 	p.router.GET("/api/v1/app-state", func(c *gin.Context) {
 		taskSummary, ok := parseBootTaskSummaryView(c)
 		if !ok {
@@ -2481,6 +2482,7 @@ func registerSecondaryRoutes(
 	registerE2EStartupPageFixtureRoute(p.router, p.log)
 	registerE2EUsageHistoryRoutes(p.router, p.taskSvc, p.analyticsRepo, p.dbPool, p.usageHistoryControl)
 	registerE2ECapacityRetryClockRoutes(p.router, p.services.capacityRetryClock)
+	registerE2ECrashBarrierRoutes(p.router)
 
 	if officetestharness.Enabled() {
 		var officeAgentSvc *officeagents.AgentService

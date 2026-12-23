@@ -120,7 +120,7 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	if err := m.cmd.Start(); err != nil {
 		_ = m.closeStderrPipe()
 		m.status.Store(StatusError)
-		if !m.cfg.LaunchWrapper.IsZero() {
+		if m.launchWrapped() {
 			return 0, errors.New("wrapped agent process failed to start")
 		}
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)

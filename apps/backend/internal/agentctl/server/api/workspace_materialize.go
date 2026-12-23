@@ -225,7 +225,21 @@ func validateRepositoryLocator(locator string) error {
 	if isNetworkRepositoryScheme(parsed.Scheme) {
 		return validateNetworkRepositoryLocator(parsed)
 	}
+	if isE2ELocalFileLocator(parsed) {
+		return nil
+	}
 	return errors.New("unsupported locator")
+}
+
+// isE2ELocalFileLocator admits a host-less file:// locator, which is how the
+// e2e-local repositories are cloned, under the e2e mock profile only.
+const (
+	fileLocatorScheme = "file"
+	e2eMockEnv        = "KANDEV_E2E_MOCK"
+)
+
+func isE2ELocalFileLocator(locator *url.URL) bool {
+	return os.Getenv(e2eMockEnv) == queryParamTrue && locator.Scheme == fileLocatorScheme && locator.Host == "" && locator.Path != ""
 }
 
 func malformedRepositoryLocator(locator string) bool {

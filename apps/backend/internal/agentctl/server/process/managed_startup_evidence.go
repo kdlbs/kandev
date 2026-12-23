@@ -25,7 +25,7 @@ func (m *Manager) beginManagedStartupGeneration() uint64 {
 			Env:      append([]string(nil), m.cfg.AgentEnv...),
 			StripEnv: append([]string(nil), m.cfg.StripEnv...),
 			WorkDir:  m.cfg.WorkDir,
-			Wrapped:  !m.cfg.LaunchWrapper.IsZero() || m.cfg.LaunchWrapperRequired,
+			Wrapped:  m.launchWrapped() || m.cfg.LaunchWrapperRequired,
 			Valid:    true,
 		}
 		if len(m.startupRuntime.Command) == 0 {

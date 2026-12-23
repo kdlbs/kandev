@@ -107,6 +107,7 @@ func (r *sqliteRepository) initSchema() error {
 		executor_preference TEXT NOT NULL DEFAULT '',
 		execution_agent_profile_id TEXT NOT NULL DEFAULT '',
 		execution_grade TEXT NOT NULL DEFAULT '',
+		command_override TEXT NOT NULL DEFAULT '',
 		budget_monthly_cents INTEGER NOT NULL DEFAULT 0,
 		settings TEXT NOT NULL DEFAULT '{}',
 		permissions TEXT NOT NULL DEFAULT '{}',
@@ -381,6 +382,7 @@ func (r *sqliteRepository) initSchema() error {
 		return err
 	}
 	_ = r.migrate.Apply("agent_profiles.execution_agent_profile_id", `ALTER TABLE agent_profiles ADD COLUMN execution_agent_profile_id TEXT NOT NULL DEFAULT ''`)
+	_ = r.migrate.Apply("agent_profiles.command_override", `ALTER TABLE agent_profiles ADD COLUMN command_override TEXT NOT NULL DEFAULT ''`)
 	if err := r.migrate.Err(); err != nil {
 		return fmt.Errorf("required agent settings migration: %w", err)
 	}
@@ -1353,7 +1355,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			cursor_mcp_auth_enabled, cursor_plugins_mcp_enabled,
 			mcp_selection_mode, mcp_selected_servers,
 			copilot_selected_plugins,
-			execution_agent_profile_id, execution_grade
+			execution_agent_profile_id, execution_grade, command_override
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?,
@@ -1368,7 +1370,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 			?, ?, ?, ?, ?,
 			?, ?,
 			?, ?,
-			?, ?, ?
+			?, ?, ?, ?
 		)
 	`),
 		profile.ID, profile.AgentID, profile.Name, profile.AgentDisplayName, profile.Model,
@@ -1392,7 +1394,7 @@ func (r *sqliteRepository) insertAgentProfile(ctx context.Context, execer profil
 		normalizeMCPSelectionMode(profile.MCPSelectionMode),
 		mcpSelectedServersJSON,
 		copilotSelectedPluginsJSON,
-		profile.ExecutionAgentProfileID, profile.ExecutionGrade,
+		profile.ExecutionAgentProfileID, profile.ExecutionGrade, profile.CommandOverride,
 	)
 	return err
 }
@@ -1729,7 +1731,7 @@ func (r *sqliteRepository) updateAgentProfile(
 		normalizeMCPSelectionMode(profile.MCPSelectionMode),
 		mcpSelectedServersJSON,
 		dialect.BoolToInt(selectionProvided), selectionJSON,
-		profile.ExecutionAgentProfileID, executionGradeUpdate(ctx),
+		profile.ExecutionAgentProfileID, executionGradeUpdate(ctx), profile.CommandOverride,
 		profile.ID)
 	var committedEnabled bool
 	var committedSelectionJSON string
@@ -1784,7 +1786,7 @@ const updateAgentProfileQuery = `
 			cursor_mcp_auth_enabled = ?, cursor_plugins_mcp_enabled = ?,
 			mcp_selection_mode = ?, mcp_selected_servers = ?,
 			copilot_selected_plugins = CASE WHEN ? = 1 THEN ? ELSE copilot_selected_plugins END,
-			execution_agent_profile_id = ?, execution_grade = COALESCE(?, execution_grade)
+			execution_agent_profile_id = ?, execution_grade = COALESCE(?, execution_grade), command_override = ?
 		WHERE id = ? AND deleted_at IS NULL
 		RETURNING enabled, copilot_selected_plugins, execution_grade
 	`
@@ -1912,7 +1914,8 @@ const agentProfileSelectColumns = `
 		COALESCE(mcp_selection_mode, 'inherit'),
 		COALESCE(mcp_selected_servers, '[]'),
 		COALESCE(copilot_selected_plugins, '[]'),
-		COALESCE(execution_agent_profile_id, ''), COALESCE(execution_grade, '')
+		COALESCE(execution_agent_profile_id, ''), COALESCE(execution_grade, ''),
+		COALESCE(command_override, '')
 	FROM agent_profiles`
 
 func (r *sqliteRepository) GetAgentProfile(ctx context.Context, id string) (*models.AgentProfile, error) {
@@ -2150,7 +2153,7 @@ func scanAgentProfile(scanner interface {
 		&profile.MCPSelectionMode,
 		&mcpSelectedServersJSON,
 		&copilotSelectedPluginsJSON,
-		&profile.ExecutionAgentProfileID, &profile.ExecutionGrade,
+		&profile.ExecutionAgentProfileID, &profile.ExecutionGrade, &profile.CommandOverride,
 	); err != nil {
 		return nil, err
 	}

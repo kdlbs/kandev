@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
@@ -25,6 +26,7 @@ var SurvivalCapabilities = []string{
 	acpcompat.AntigravityPersonalAuthCapability,
 	acpcompat.AntigravityCLIRuntimeCapability,
 	p.BuiltinPackagesCapability,
+	agentctltypes.RuntimeDrainVersion,
 	p.AutomationMCPSelectionCapability,
 	// CopilotNativeCompactionCapability advertises that this agentctl build can
 	// request and normalize Copilot's native session events. It is optional for
@@ -51,7 +53,7 @@ var SurvivalCapabilities = []string{
 func (m *ControlServer) handleIdentity(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"server_identity":             m.cfg.ServerIdentity,
-		"capabilities":                SurvivalCapabilities,
+		"capabilities":                capabilitiesFor(m.cfg.NodeLaunchWrapper),
 		"builtin_mcp_catalog_version": 1,
 		// unowned_period_ms is this server's own resolved unowned period
 		// (AC-EXECUTORS-CONTROL-OWNERSHIP-003.2/.7), not the caller's config:
@@ -66,5 +68,14 @@ func (m *ControlServer) handleIdentity(c *gin.Context) {
 }
 
 func (s *Server) handleInstanceIdentity(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"capabilities": SurvivalCapabilities, "builtin_mcp_catalog_version": 1})
+	c.JSON(http.StatusOK, gin.H{"capabilities": capabilitiesFor(s.cfg.NodeLaunchWrapper), "builtin_mcp_catalog_version": 1})
+}
+
+// capabilitiesFor adds the node wrapper capability only while one is loaded.
+// It reveals that the wrapper is applied, never its path or contents.
+func capabilitiesFor(node launchwrapper.Node) []string {
+	if node.Spec.IsZero() {
+		return SurvivalCapabilities
+	}
+	return append(slices.Clone(SurvivalCapabilities), launchwrapper.NodeCapability)
 }

@@ -32,6 +32,7 @@ type ProfileCreateRequest struct {
 	// new Devin profile. It is request-only and never persisted.
 	DevinSandboxInherited           bool                    `json:"devin_sandbox_inherited,omitempty"`
 	CommandPrefix                   string                  `json:"command_prefix,omitempty"`
+	CommandOverride                 string                  `json:"command_override,omitempty"`
 	ProviderKind                    string                  `json:"provider_kind,omitempty"`
 	ProviderBaseURL                 string                  `json:"provider_base_url,omitempty"`
 	ProviderAPIKeySecretID          string                  `json:"provider_api_key_secret_id,omitempty"`
@@ -66,6 +67,7 @@ type ProfileUpdateRequest struct {
 	EnvVars                       *[]ProfileEnvVarDTO `json:"env_vars,omitempty"`
 	RemovedWorkspaceSecretSlotIDs []string            `json:"removed_workspace_secret_slot_ids,omitempty"`
 	CommandPrefix                 *string             `json:"command_prefix,omitempty"`
+	CommandOverride               *string             `json:"command_override,omitempty"`
 	// Provider* replace their value when non-nil. The settings editor always
 	// sends the full triple on save, so a switch back to Native persists.
 	ProviderKind                    *string                 `json:"provider_kind,omitempty"`
@@ -216,6 +218,7 @@ func ProfileContractFields() []ProfileContractField {
 		{Path: "removed_workspace_secret_slot_ids", JSONType: "array", Support: "read_write", Description: "Update-only explicit removal intent for saved workspace env slots omitted from env_vars."},
 		{Path: "env_vars", JSONType: "array", Support: "read_write", Description: "Complete replacement list of environment variables.", Replacement: true, Sensitive: true},
 		{Path: "command_prefix", JSONType: "string", Support: "read_write", Description: "Optional launcher command prefix."},
+		{Path: "command_override", JSONType: "string", Support: "read_write", Description: "Optional absolute path to a preinstalled agent executable that replaces the npm launch."},
 		{Path: "provider_kind", JSONType: "string", Support: "read_write", Description: "Provider routing kind."},
 		{Path: "provider_base_url", JSONType: "string", Support: "read_write", Description: "OpenAI-compatible provider base URL."},
 		{Path: "provider_api_key_workspace_slot_id", JSONType: "string", Support: "read_write", Description: "Server-owned workspace provider input identity; writes may only retain the current identity."},

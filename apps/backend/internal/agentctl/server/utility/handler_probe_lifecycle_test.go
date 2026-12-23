@@ -2,6 +2,7 @@ package utility
 
 import (
 	"context"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"go.uber.org/zap"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,8 @@ func (e *drainingProbeExecutor) Probe(ctx context.Context, _ *ProbeRequest) (*Pr
 	<-e.finish
 	return &ProbeResponse{Success: false}, nil
 }
+func (*drainingProbeExecutor) SetNodeLaunchWrapper(launchwrapper.Node) {}
+
 func (*drainingProbeExecutor) Execute(context.Context, *PromptRequest) (*PromptResponse, error) {
 	return nil, nil
 }

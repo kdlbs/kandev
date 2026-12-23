@@ -45,6 +45,12 @@ func (m *Manager) stopPendingRemoteRecovery(
 	if err != nil {
 		return false, fmt.Errorf("attach exact remote execution for stop: %w", err)
 	}
+	// A parked environment is proven stopped and takes the absent-owner path,
+	// which destroys it.
+	if ri == nil && !remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) &&
+		pluginStopDefersToEnvironmentCleanup(entry.record.Runtime, reason) {
+		return true, nil
+	}
 	if ri == nil {
 		return m.stopAbsentRemoteOwner(ctx, backend, entry, reason, force, outcome, stopWatch)
 	}
@@ -102,6 +108,7 @@ func (m *Manager) stopAbsentRemoteOwner(
 	if force || shouldRunExecutorCleanup(reason) {
 		instance := persistedRemoteStopInstance(ctx, m, entry.record, reason)
 		instance.AgentStopFailed = true
+		instance.EnvironmentAtRest = outcome == RecoveryOutcomeAgentStopped
 		stopWatch.advance(stopWaitRuntime)
 		if err := m.stopWorkspaceRuntime(ctx, backend, instance, force); err != nil {
 			return false, fmt.Errorf("clean up exact absent remote agent resource: %w", err)

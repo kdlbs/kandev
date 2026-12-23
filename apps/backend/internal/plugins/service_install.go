@@ -102,6 +102,9 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
+	if hadOldRec {
+		defer s.clearReadableOverride(oldRec.InstallationID)
+	}
 	fences, _, err := s.suspendSSOBindingWrite(ctx, result.Manifest.ID)
 	if err != nil {
 		_ = os.RemoveAll(result.InstallPath)
@@ -165,7 +168,7 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 
 func (s *Service) preparePluginReplacement(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, hadOldRec bool) (bool, error) {
 	if hadOldRec {
-		if err := s.guardExecutorProviderUpgrade(ctx, oldRec, result.Manifest); err != nil {
+		if err := s.guardExecutorProviderUpgradeLocked(ctx, oldRec, result.Manifest); err != nil {
 			_ = os.RemoveAll(result.InstallPath)
 			return false, err
 		}
