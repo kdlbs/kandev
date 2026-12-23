@@ -50,9 +50,12 @@ func terminalUsageFromSample(
 			usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
 			usage.ProviderReportedCostPresent = true
 		}
-	} else if usage == nil {
-		usage = fallbackUsageForNilTypedUsage(sample.deltaUsed, sample.deltaCostSubcents, sample.costPresent)
-	} else if sample.costPresent {
+		return usage
+	}
+	if usage == nil {
+		return fallbackUsageForNilTypedUsage(sample.deltaUsed, sample.deltaCostSubcents, sample.costPresent)
+	}
+	if sample.costPresent {
 		usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
 		usage.ProviderReportedCostPresent = true
 	}
