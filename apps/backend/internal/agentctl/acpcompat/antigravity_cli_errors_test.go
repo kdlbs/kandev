@@ -11,14 +11,14 @@ import (
 const (
 	antigravityCLIQuotaMessage = "Your usage limit has been reached. Contact your administrator to enable overages."
 
-	antigravityCLIACPQuotaRecord = "\x0a\x24session\x12\x51" + antigravityCLIQuotaMessage +
+	antigravityCLIACPQuotaRecord = "\x0a\x07session\x12\x51" + antigravityCLIQuotaMessage +
 		"\x1a\x70RESOURCE_EXHAUSTED (code 429): " + antigravityCLIQuotaMessage +
 		"R\x86\x01{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"QUOTA_EXHAUSTED\"," +
 		"\"domain\":\"cloudcode-pa.googleapis.com\",\"metadata\":{\"model\":\"gemini-4-neon-high\"," +
 		"\"quotaResetDelay\":\"0s\",\"uiMessage\":\"true\"}}" +
 		"RF{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"0s\"}(\x00"
 
-	antigravityCLIPrintQuotaRecord = "\x0a\x24session\x12\x51" + antigravityCLIQuotaMessage +
+	antigravityCLIPrintQuotaRecord = "\x0a\x07session\x12\x51" + antigravityCLIQuotaMessage +
 		"\x1a\x70RESOURCE_EXHAUSTED (code 429): " + antigravityCLIQuotaMessage +
 		"\xc2\x01HTTP 429 Too Many Requests\n{\n  \"error\": {\n    \"code\": 429,\n" +
 		"    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n" +
@@ -79,12 +79,25 @@ func TestAntigravityNativeErrorPayloadCLIStatusAfterUppercaseByte(t *testing.T) 
 func TestAntigravityNativeErrorPayloadKeepsHarnessLine(t *testing.T) {
 	// The Go harness line stays authoritative when both forms are present.
 	payload := []byte("Error 503, Message: Backend busy., Status: UNAVAILABLE\n" +
-		"RESOURCE_EXHAUSTED (code 429): Other text.\n")
+		"RESOURCE_EXHAUSTED (code 429): Other text.\n" +
+		`{"reason":"QUOTA_EXHAUSTED","quotaResetDelay":"1h"}`)
 	env, ok := ParseAntigravityNativeErrorPayload(payload)
 	if !ok {
 		t.Fatal("payload was not parsed")
 	}
-	if env.HTTPStatus != 503 || env.Status != "UNAVAILABLE" || env.Message != "Backend busy." {
+	if env.HTTPStatus != 503 || env.Status != "UNAVAILABLE" || env.Message != "Backend busy." ||
+		env.QuotaExhausted || env.ResetDelay != 0 {
 		t.Fatalf("fields = (%d, %q, %q)", env.HTTPStatus, env.Status, env.Message)
+	}
+}
+
+func TestAntigravityCLIMessageBoundary(t *testing.T) {
+	const message = "Model gemini-2.5-pro quota exhausted"
+	const status = "RESOURCE_EXHAUSTED (code 429): " + message
+	payload := append([]byte{0x1a, byte(len(status))}, status...)
+	payload = append(payload, "R\x02{}"...)
+	env, ok := ParseAntigravityNativeErrorPayload(payload)
+	if !ok || env.Message != message {
+		t.Fatalf("message = %q, want %q", env.Message, message)
 	}
 }

@@ -55,20 +55,9 @@ type antigravityJournalStore struct {
 	root       string
 	dbPath     string
 	startIndex int64
-	// lastIndex is the highest step index. It is read only with errorStep.
-	lastIndex int64
-	identity  os.FileInfo
-	errorStep *antigravityErrorStep
-	reason    string
-}
-
-// terminalErrorStep returns the error step only when no later step follows
-// it. A recovered provider error is followed by more trajectory steps.
-func (s antigravityJournalStore) terminalErrorStep() *antigravityErrorStep {
-	if s.errorStep == nil || s.errorStep.idx < s.lastIndex {
-		return nil
-	}
-	return s.errorStep
+	identity   os.FileInfo
+	errorStep  *antigravityErrorStep
+	reason     string
 }
 
 type antigravityErrorStep struct {
@@ -115,7 +104,7 @@ func (a *Adapter) captureAntigravityOutcomeBoundary(sessionID string) *antigravi
 	}
 	return &antigravityOutcomeBoundary{
 		sessionID: sessionID,
-		store:     inspectAntigravityJournal(a.outcomeContext(), base, sessionID, nil),
+		store:     inspectAntigravityJournal(a.outcomeContext(), base, sessionID, nil, false),
 	}
 }
 
@@ -139,6 +128,9 @@ func (a *Adapter) checkAntigravityOutcome(
 		return nil, ""
 	}
 	if !a.usesStandaloneAntigravityRuntime() {
+		if stopReason != "end_turn" {
+			return nil, ""
+		}
 		failure, _ := a.checkAntigravityJournalOutcome(boundary, true)
 		return failure, ""
 	}
@@ -157,7 +149,7 @@ func (a *Adapter) checkAntigravityJournalOutcome(
 	if boundary.store.state == antigravityOutcomeNoStore {
 		start := int64(-1)
 		after := inspectAntigravityJournal(
-			a.outcomeContext(), boundary.store.root, boundary.sessionID, &start,
+			a.outcomeContext(), boundary.store.root, boundary.sessionID, &start, terminalOnly,
 		)
 		if after.state == antigravityOutcomeNoStore {
 			return nil, ""
@@ -168,7 +160,7 @@ func (a *Adapter) checkAntigravityJournalOutcome(
 		if after.state != antigravityOutcomePresent {
 			return nil, antigravityNativeUnavailable
 		}
-		step := antigravityOutcomeErrorStep(after, terminalOnly)
+		step := after.errorStep
 		if step == nil {
 			return nil, ""
 		}
@@ -178,16 +170,9 @@ func (a *Adapter) checkAntigravityJournalOutcome(
 		return nil, boundary.store.reason
 	}
 	after := inspectAntigravityJournal(
-		a.outcomeContext(), boundary.store.root, boundary.sessionID, &boundary.store.startIndex,
+		a.outcomeContext(), boundary.store.root, boundary.sessionID, &boundary.store.startIndex, terminalOnly,
 	)
-	return a.antigravityOutcomeAfter(boundary, after, terminalOnly)
-}
-
-func antigravityOutcomeErrorStep(store antigravityJournalStore, terminalOnly bool) *antigravityErrorStep {
-	if terminalOnly {
-		return store.terminalErrorStep()
-	}
-	return store.errorStep
+	return a.antigravityOutcomeAfter(boundary, after)
 }
 
 func (a *Adapter) usesStandaloneAntigravityRuntime() bool {
@@ -200,7 +185,6 @@ func (a *Adapter) usesStandaloneAntigravityRuntime() bool {
 func (a *Adapter) antigravityOutcomeAfter(
 	boundary *antigravityOutcomeBoundary,
 	after antigravityJournalStore,
-	terminalOnly bool,
 ) (*antigravityNativeFailure, string) {
 	if after.state == antigravityOutcomeUnavailable {
 		return nil, after.reason
@@ -218,7 +202,7 @@ func (a *Adapter) antigravityOutcomeAfter(
 		!antigravitySameJournalIdentity(boundary.store.identity, after.identity) {
 		return nil, antigravityNativeReplaced
 	}
-	step := antigravityOutcomeErrorStep(after, terminalOnly)
+	step := after.errorStep
 	if step == nil {
 		return nil, ""
 	}
@@ -385,6 +369,7 @@ func inspectAntigravityJournal(
 	base string,
 	sessionID string,
 	after *int64,
+	terminalOnly bool,
 ) antigravityJournalStore {
 	store := resolveAntigravityJournalPaths(base, sessionID)
 	if store.state != antigravityOutcomePresent {
@@ -408,18 +393,11 @@ func inspectAntigravityJournal(
 		store.startIndex = index
 		return store
 	}
-	step, err := queryAntigravityErrorStep(queryCtx, database, *after)
+	step, err := queryAntigravityErrorStep(queryCtx, database, *after, terminalOnly)
 	if err != nil {
 		return antigravityStoreFailure(store, antigravityNativeReadFailed)
 	}
 	store.errorStep = step
-	if step != nil {
-		last, err := queryAntigravityMaxIdx(queryCtx, database)
-		if err != nil {
-			return antigravityStoreFailure(store, antigravityNativeReadFailed)
-		}
-		store.lastIndex = last
-	}
 	return store
 }
 
@@ -608,18 +586,21 @@ func queryAntigravityErrorStep(
 	ctx context.Context,
 	database *sql.DB,
 	after int64,
+	terminalOnly bool,
 ) (*antigravityErrorStep, error) {
 	var (
 		step    antigravityErrorStep
 		payload []byte
 	)
-	err := database.QueryRowContext(
-		ctx,
-		`SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
+	query := `SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
 		 FROM steps
-		 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?
-		 ORDER BY CAST(idx AS INTEGER) DESC
-		 LIMIT 1`,
+		 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?`
+	if terminalOnly {
+		// Read the CLI error and the last index in the same SQLite snapshot.
+		query += ` AND idx = (SELECT MAX(idx) FROM steps)`
+	}
+	err := database.QueryRowContext(
+		ctx, query+` ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`,
 		acpcompat.AntigravityMaxErrorPayloadBytes,
 		acpcompat.AntigravityErrorStepType,
 		after,

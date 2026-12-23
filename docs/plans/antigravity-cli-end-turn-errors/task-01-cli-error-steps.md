@@ -14,6 +14,7 @@ acceptance_criteria:
   - AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.2
   - AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.3
   - AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.4
+  - AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.5
 system_design:
   - ../../specs/agents/system-design/antigravity-cli-end-turn-errors.md
 ---
@@ -50,7 +51,68 @@ terminal provider error, so routing receives the normalized quota diagnostic.
 - AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.4: both CLI record shapes parse to
   status, HTTP code, reason and message; the harness line keeps priority.
 
+- AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.5: only a complete warning with
+  matching native evidence is a diagnostic. Keep output and effect guards.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agentctl/acpcompat/antigravity_errors.go",
+    "apps/backend/internal/agentctl/acpcompat/antigravity_cli_errors_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/antigravity_outcome.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/antigravity_outcome_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/antigravity_cli_outcome_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/agent_quota_notice.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agent/runtime/routingerr/antigravity.go",
+    "apps/backend/internal/orchestrator/dynamic_evidence.go",
+    "apps/backend/internal/orchestrator/dynamic_evidence_diagnostic_correlation_test.go",
+    "docs/specs/agents/system-design/antigravity-acp-agent.md",
+    ".changelog/pr-6137.json"
+  ],
+  "scenarios": [
+    {
+      "id": "journal",
+      "owner": "01-cli-error-steps",
+      "ac": [
+        "AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.1",
+        "AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.2",
+        "AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.3",
+        "AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.4"
+      ],
+      "setup": "Use CLI payloads and temporary CLI and standalone SQLite journals.",
+      "action": "Send prompts with new, recovered or stale errors and with missing or invalid stores.",
+      "expected": "Only a new terminal CLI error replaces completion. Preserve full messages, harness precedence and standalone behavior.",
+      "check": "Antigravity parser and ACP outcome tests",
+      "surfaces": []
+    },
+    {
+      "id": "fallback",
+      "owner": "01-cli-error-steps",
+      "ac": ["AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.5"],
+      "setup": "Stream a split warning and supply matching, different or absent native evidence.",
+      "action": "Inspect adapter events and evaluate dynamic attempt evidence with and without output or effects.",
+      "expected": "A matching warning alone permits fallback. Other output and effects block it.",
+      "check": "TestAntigravityCLIQuotaWarning, TestAntigravityCLIWarningRequiresMatchingFailure and TestDynamicAttemptAntigravityNativeQuota",
+      "surfaces": []
+    }
+  ]
+}
+```
+
 ## Verification
+
+Correction checks:
+
+```bash
+cd apps/backend
+go test -trimpath -race -tags fts5 ./internal/agentctl/acpcompat ./internal/agentctl/server/adapter/transport/acp ./internal/agent/runtime/routingerr ./internal/orchestrator -run 'Antigravity|RelativeQuotaNotice|DynamicAttemptEvidence' -count=1
+```
+
+Original contributor checks:
 
 ```bash
 cd apps/backend
@@ -62,7 +124,7 @@ go test -tags fts5 ./internal/agentctl/acpcompat ./internal/agentctl/server/adap
 Teeth check: with the parser and outcome changes reverted and only the new
 constant kept, `TestAntigravityNativeErrorPayloadCLIRecord`,
 `TestAntigravityNativeErrorPayloadCLIStatusAfterUppercaseByte` and the
-terminal-step case of `TestAntigravityCLIEndTurnOutcome` fail.
+original terminal-step case of `TestAntigravityCLIEndTurnOutcome` fail.
 
 Host check: a disposable test, not committed, ran `inspectAntigravityJournal`
 and `antigravityFailureFromErrorStep` on a copy of a real agy 1.6.3 journal
@@ -80,6 +142,36 @@ journal uses WAL, so a read-only open still creates its shared-memory file.
 
 ## Results
 
-All three packages pass with the change. The host check passed on the real
-journal. On the unpatched host, the same native session completed its next
-prompt normally once the quota window reset.
+The contributor checked a copied journal, not a live exhausted account with
+the correction. The local regression reproduced two ordinary chunks before
+the error, truncation at `gemini-2.` and conflicting JSON quota evidence on
+a harness 503. The focused race command above passed after correction.
+
+```json
+[
+  {
+    "id": "journal",
+    "attempt": 1,
+    "revision": "75b25ef25f9e55863c5a418a527fe6e97af6cbef plus review corrections",
+    "digest": "aec75eb258099cb501fd038b9804111873c64363db51f6a1a88def2f9e6c3628",
+    "verdict": "pass",
+    "observed": "Terminal errors replaced completion. Recovered, stale, missing and invalid journals kept CLI completion. Punctuation and harness precedence were preserved.",
+    "evidence": ["~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log": "d99f2d8c5a3d6f86a84bfa78d9bae709860b015b908f20ef8ec63e25c8213640"
+    }
+  },
+  {
+    "id": "fallback",
+    "attempt": 1,
+    "revision": "75b25ef25f9e55863c5a418a527fe6e97af6cbef plus review corrections",
+    "digest": "aec75eb258099cb501fd038b9804111873c64363db51f6a1a88def2f9e6c3628",
+    "verdict": "pass",
+    "observed": "The split warning produced one diagnostic followed by one native error. Mismatched text remained output. The orchestrator accepted diagnostic-only fallback but rejected output or effects.",
+    "evidence": ["~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log": "d99f2d8c5a3d6f86a84bfa78d9bae709860b015b908f20ef8ec63e25c8213640"
+    }
+  }
+]
+```

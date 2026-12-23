@@ -46,10 +46,18 @@ byte can sit directly before the status token.
 - Teach `ParseAntigravityNativeErrorPayload` the CLI status line, the JSON
   `reason`, and the JSON `quotaResetDelay`. The Go harness line keeps priority.
 
+## Compatibility
+
+| Runtime / transport | Native identity | Outcome | Missing or unreadable store | Evidence |
+| --- | --- | --- | --- | --- |
+| agy 1.6.3 / ACP | CLI session ID, one SQLite file | Only a new last-step error overrides `end_turn`. A matching warning is diagnostic. | Keep wire result | CLI adapter fixtures, copied journal for parsing only |
+| Standalone 1.4.5 / ACP | Standalone session ID, one SQLite file | Any new error counts. Refusal maps to quota. | Missing root keeps wire result; unverifiable journal withholds success | Existing standalone adapter fixtures |
+
 ## Tests
 
 `TestAntigravityNativeErrorPayloadCLIRecord` covers both CLI record shapes.
-`TestAntigravityCLIEndTurnOutcome` covers a terminal quota step, a recovered
+`TestAntigravityCLIQuotaWarning` covers a split warning and a terminal quota step.
+`TestAntigravityCLIEndTurnOutcome` covers a recovered
 step, a stale step, a missing store and an unverifiable journal. The existing
 `TestAntigravityCLIPromptUsesWireOutcome` still proves that a wire error wins.
 
@@ -62,7 +70,9 @@ step, a stale step, a missing store and an unverifiable journal. The existing
 Focused acpcompat, ACP adapter and routingerr packages pass. Without the fix,
 the new parser cases and the terminal-step adapter case fail. A disposable test
 read a real agy 1.6.3 journal holding one quota error step through the patched
-reader and classified it as `quota_limited`. See the work order for commands.
+reader and classified it as `quota_limited`. This was not a live failover test.
+The correction also passed focused race checks for the adapter, parser,
+routing classifier and orchestrator. See the work order for commands.
 
 ## Risks
 

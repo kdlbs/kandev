@@ -45,6 +45,9 @@ the normalized provider diagnostic, so existing routing and recovery apply.
   line, `reason` and `quotaResetDelay` shall be read as provider evidence.
   An existing Go harness line keeps priority. Assistant prose shall not
   establish failure.
+- **AC-AGENTS-ANTIGRAVITY-CLI-OUTCOME-001.5:** The CLI usage warning alone
+  shall not block fallback when the same turn has a matching terminal quota
+  error. Other output and tool effects shall keep the existing fallback guards.
 
 ## Out of scope
 

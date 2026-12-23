@@ -32,7 +32,8 @@ The same containment, identity, WAL and payload bounds apply.
 
 `captureAntigravityOutcomeBoundary` records the high-water index for both
 runtimes. After `end_turn`, `checkAntigravityOutcome` reads the newest error
-step after the boundary and, for the CLI only, the highest index. Two rules
+step after the boundary. Only the CLI query requires `idx = (SELECT MAX(idx)
+FROM steps)` in the same SQLite snapshot. Two rules
 differ from standalone:
 
 - The error step counts only when it is the turn's last step. The CLI retries
@@ -42,15 +43,24 @@ differ from standalone:
 The standalone 1.4.5 refusal mapping stays standalone only. A wire prompt
 error still returns before the outcome check, so it wins for both runtimes.
 
+The ACP quota notice buffer holds a possible CLI warning from one assistant
+message until the prompt returns. Only a matching native quota failure for
+that turn confirms the complete warning. The adapter then sends the normalized
+error text as a diagnostic chunk before the error event. The orchestrator can
+match the code and text in either delivery order. Without confirmation, the
+adapter sends the original text as output. Other output and tool effects
+still prevent automatic replay. No routing rule changes.
+
 ## Record parsing
 
 The CLI error payload is a protobuf record, not the Go harness line. Its
 printable fields hold `RESOURCE_EXHAUSTED (code 429): <message>` and the Google
 API error JSON with `"reason": "QUOTA_EXHAUSTED"`. A length byte can sit
 directly before a token, so the status pattern names the canonical gRPC codes
-instead of using a word boundary, and the message keeps the text up to its last
-sentence terminator. JSON `reason` and `quotaResetDelay` fill fields the
-harness forms left empty. The result feeds the existing `ClassifyAntigravity`.
+instead of using a word boundary. The parser reads the protobuf field length
+so that punctuation in a model name cannot truncate the message. A Go harness
+line takes priority over CLI status, JSON `reason` and `quotaResetDelay`.
+The result feeds the existing `ClassifyAntigravity`.
 
 ## Verification
 

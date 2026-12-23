@@ -2,9 +2,11 @@ package acp
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -61,16 +63,47 @@ func (a *Adapter) holdQuotaNoticeLocked(turn *promptTurnState, event AgentEvent)
 		}
 		text = notice.event.Text + text
 	}
-	if !routingerr.IsRelativeQuotaNoticePrefix(text) {
+	if !routingerr.IsRelativeQuotaNoticePrefix(text) && !a.antigravityWarningPrefix(text) {
 		turn.quotaNoticeClosed = true
 		return false
 	}
+
 	if notice == nil {
 		a.pendingQuotaNotice = &quotaNotice{turn: turn, event: event, observedAt: time.Now().UTC()}
 	} else {
 		notice.event.Text = text
 	}
 	return true
+}
+
+const antigravityUsageWarning = "⚠ Your usage limit has been reached. Contact your administrator to enable overages."
+
+func (a *Adapter) antigravityWarningPrefix(text string) bool {
+	return acpcompat.IsAntigravity(a.agentID) && !a.usesStandaloneAntigravityRuntime() &&
+		strings.HasPrefix(antigravityUsageWarning, strings.TrimSpace(text))
+}
+
+// Only the same turn's native error can confirm the warning. Emit its
+// normalized text so both delivery orders use the same diagnostic evidence.
+func (a *Adapter) confirmAntigravityWarning(turn *promptTurnState, failure *antigravityNativeFailure) {
+	if failure.code != routingerr.CodeQuotaLimited || a.usesStandaloneAntigravityRuntime() {
+		return
+	}
+	a.updateEmitMu.Lock()
+	defer a.updateEmitMu.Unlock()
+	notice := a.pendingQuotaNotice
+	if notice == nil || notice.turn != turn || turn.quotaNoticeCancelled.Load() ||
+		!a.quotaNoticeSessionCurrent(notice.event.SessionID) ||
+		strings.TrimSpace(notice.event.Text) != antigravityUsageWarning {
+		return
+	}
+	detail := streams.SanitizeProviderMessage(strings.TrimPrefix(antigravityUsageWarning, "⚠ "))
+	if failure.message != routingerr.AntigravityFailureMessage(failure.code, detail) {
+		return
+	}
+	notice.event.Text = failure.message
+	notice.event.ProviderDiagnosticCandidate = true
+	a.flushQuotaNoticeLocked(false)
 }
 
 func quotaNoticeBoundary(eventType string) bool {
