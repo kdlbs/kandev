@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useSearchParams } from "@/lib/routing/client-router";
+import { useRouteWorkflowOverride } from "@/hooks/use-route-workflow-override";
 import { mapSelectedRepositoryIds } from "@/lib/kanban/filters";
 import { normalizePathname } from "@/lib/links";
 import { normalizeIds, scopedSelection } from "@/lib/kanban/workflow-selection";
 import { enqueueSettingsSave } from "@/lib/settings/settings-save-queue";
-import { buildSettingsUpdatePayload } from "@/lib/settings/display-settings-payload";
+import {
+  buildQueuedSettingsPayload,
+  buildSettingsUpdatePayload,
+} from "@/lib/settings/display-settings-payload";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
 import { useEnsureUserSettings } from "@/hooks/use-ensure-user-settings";
@@ -245,8 +248,12 @@ export function useUserDisplaySettings({
   const store = useAppStoreApi();
   const userSettings = useAppStore((state) => state.userSettings);
   const setUserSettings = useAppStore((state) => state.setUserSettings);
-  const { repositories, isLoading: repositoriesLoading } = useRepositories(workspaceId, true);
-  const routeWorkflowId = useSearchParams().get("workflowId");
+  const {
+    repositories,
+    isLoading: repositoriesLoading,
+    isLoaded: repositoriesLoaded,
+  } = useRepositories(workspaceId, true);
+  const routeWorkflowId = useRouteWorkflowOverride();
 
   const settingsLoadedOnMountRef = useRef(userSettings.loaded);
 
@@ -256,7 +263,7 @@ export function useUserDisplaySettings({
       const normalized = buildNormalizedSettings(next, current);
       if (isSettingsUnchanged(normalized, current)) return;
       setUserSettings(normalized);
-      enqueueSettingsSave(() => buildSettingsUpdatePayload(store.getState().userSettings));
+      enqueueSettingsSave(() => buildQueuedSettingsPayload(store.getState().userSettings));
     },
     [setUserSettings, store],
   );
@@ -313,8 +320,8 @@ export function useUserDisplaySettings({
 
   const allRepositoriesSelected = scopedRepositoryIds.length === 0;
   const selectedRepositoryIds = useMemo(
-    () => mapSelectedRepositoryIds(repositories, scopedRepositoryIds),
-    [repositories, scopedRepositoryIds],
+    () => mapSelectedRepositoryIds(repositories, scopedRepositoryIds, repositoriesLoaded),
+    [repositories, scopedRepositoryIds, repositoriesLoaded],
   );
 
   const scopedSettings = useMemo(

@@ -17,6 +17,13 @@ export function buildSettingsUpdatePayload(normalized: UserSettingsState): Recor
   };
 }
 
+/** The queued payload; null until settings have loaded so defaults never overwrite stored state. */
+export function buildQueuedSettingsPayload(
+  settings: UserSettingsState,
+): Record<string, unknown> | null {
+  return settings.loaded ? buildSettingsUpdatePayload(settings) : null;
+}
+
 /**
  * While a save is pending, server-originated settings must not overwrite the
  * fields that save carries: keep the local value of each.

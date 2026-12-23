@@ -2,7 +2,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { useRouter, useSearchParams } from "@/lib/routing/client-router";
+import { useRouter } from "@/lib/routing/client-router";
+import { useRouteWorkflowOverride } from "@/hooks/use-route-workflow-override";
 import { Button } from "@kandev/ui/button";
 import { Task } from "./kanban-card";
 import { TaskCreateDialog } from "./task-create-dialog";
@@ -66,8 +67,7 @@ function useWorkflowSelection({
   setActiveWorkflow: (id: string | null) => void;
   setWorkflows: (workflows: WorkflowsState["items"]) => void;
 }) {
-  const searchParams = useSearchParams();
-  const routeWorkflowId = searchParams.get("workflowId");
+  const routeWorkflowId = useRouteWorkflowOverride();
   const userSettingsRef = useRef(userSettings);
   useEffect(() => {
     userSettingsRef.current = userSettings;
@@ -316,7 +316,7 @@ function useBoardWorkflowFilterIds(
   activeWorkspaceId: string | null,
   workflows: WorkflowsState["items"],
 ) {
-  const routeWorkflowId = useSearchParams().get("workflowId");
+  const routeWorkflowId = useRouteWorkflowOverride();
   return useMemo(
     () =>
       resolveBoardSelection({

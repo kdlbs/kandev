@@ -370,7 +370,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
-	b.addKanbanSnapshotsState(ctx, state, workflows, activeWorkflowID)
+	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))
+	b.addKanbanSnapshotsStateFor(ctx, state, workflows, activeWorkflowID, selected)
 }
 
 func (b bootStateBuilder) userSettings(ctx context.Context) (userdto.UserSettingsResponse, bool) {
@@ -636,13 +637,68 @@ func (b bootStateBuilder) addKanbanSnapshotsState(
 	workflows []*taskmodels.Workflow,
 	activeWorkflowID string,
 ) {
-	if activeWorkflowID == "" {
+	b.addKanbanSnapshotsStateFor(ctx, state, workflows, activeWorkflowID, nil)
+}
+
+// bootSelectedWorkflowIDs returns the resolved workflow selection when it has two or
+// more workflows and no route override names one: the board then renders exactly
+// those lanes. Selections stored under another workspace count as empty.
+func bootSelectedWorkflowIDs(
+	settings userdto.UserSettingsResponse,
+	hasSettings bool,
+	activeWorkspaceID string,
+	workflows []*taskmodels.Workflow,
+	queryWorkflowID string,
+) []string {
+	if !hasSettings || queryWorkflowID != "" {
+		return nil
+	}
+	if stored := settings.Settings.WorkspaceID; stored != "" && stored != activeWorkspaceID {
+		return nil
+	}
+	known := make(map[string]bool, len(workflows))
+	for _, workflow := range workflows {
+		if workflow != nil {
+			known[workflow.ID] = true
+		}
+	}
+	resolved := make([]string, 0, len(settings.Settings.WorkflowFilterIDs))
+	for _, id := range settings.Settings.WorkflowFilterIDs {
+		if known[id] {
+			resolved = append(resolved, id)
+		}
+	}
+	if len(resolved) < 2 {
+		return nil
+	}
+	return resolved
+}
+
+func (b bootStateBuilder) addKanbanSnapshotsStateFor(
+	ctx context.Context,
+	state map[string]any,
+	workflows []*taskmodels.Workflow,
+	activeWorkflowID string,
+	selectedWorkflowIDs []string,
+) {
+	selected := make(map[string]bool, len(selectedWorkflowIDs))
+	for _, id := range selectedWorkflowIDs {
+		selected[id] = true
+	}
+	if activeWorkflowID == "" && len(selected) == 0 {
 		activeWorkflowID = firstBootBoardWorkflowID(workflows, state)
 	}
 	snapshots := make(map[string]any, len(workflows))
 	var active map[string]any
 	for _, workflow := range workflows {
-		if workflow == nil || activeWorkflowID == "" || workflow.ID != activeWorkflowID {
+		if workflow == nil {
+			continue
+		}
+		if len(selected) > 0 {
+			if !selected[workflow.ID] {
+				continue
+			}
+		} else if activeWorkflowID == "" || workflow.ID != activeWorkflowID {
 			continue
 		}
 		snapshot, ok := b.workflowSnapshotState(ctx, workflow)

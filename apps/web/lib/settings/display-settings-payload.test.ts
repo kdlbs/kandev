@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultUserSettings } from "@/lib/ssr/user-settings";
-import { buildSettingsUpdatePayload, keepQueuedFields } from "./display-settings-payload";
+import {
+  buildSettingsUpdatePayload,
+  buildQueuedSettingsPayload,
+  keepQueuedFields,
+} from "./display-settings-payload";
 
 describe("display settings payload", () => {
   it("sends the set and the derived legacy value", () => {
@@ -31,5 +35,14 @@ describe("display settings payload", () => {
     expect(merged.workflowFilterIds).toEqual(["b"]);
     expect(merged.repositoryIds).toEqual(["r"]);
     expect(merged.preferredShell).toBe("zsh");
+  });
+
+  it("queues no payload before settings have loaded", () => {
+    expect(
+      buildQueuedSettingsPayload({ ...createDefaultUserSettings(), loaded: false }),
+    ).toBeNull();
+    expect(
+      buildQueuedSettingsPayload({ ...createDefaultUserSettings(), loaded: true }),
+    ).not.toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import type { AppState } from "@/lib/state/store";
 import type { KanbanState } from "@/lib/state/slices/kanban/types";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { enqueueSettingsSave } from "@/lib/settings/settings-save-queue";
-import { buildSettingsUpdatePayload } from "@/lib/settings/display-settings-payload";
+import { buildQueuedSettingsPayload } from "@/lib/settings/display-settings-payload";
 import type { WorkflowPayload } from "@/lib/types/backend";
 import {
   normalizeWorkflowProfileSessionStartPolicy,
@@ -151,7 +151,7 @@ function removeWorkflowFromSelection(
 
 export function registerWorkflowsHandlers(store: StoreApi<AppState>): WsHandlers {
   const saveSettings = () =>
-    enqueueSettingsSave(() => buildSettingsUpdatePayload(store.getState().userSettings));
+    enqueueSettingsSave(() => buildQueuedSettingsPayload(store.getState().userSettings));
   return {
     "workflow.created": (message) => {
       store.setState((state) => applyWorkflowCreated(state, message.payload));
