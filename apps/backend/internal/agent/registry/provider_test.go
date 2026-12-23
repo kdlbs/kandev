@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -497,7 +498,20 @@ func TestProvide_E2EOMPIdentity(t *testing.T) {
 			if isMock != test.wantMock {
 				t.Fatalf("omp-acp = %T (registered %v), want mock %v", omp, registered, test.wantMock)
 			}
+			if test.mockAgent != "only" {
+				if _, isReal := omp.(*agents.OmpACP); !isReal || !omp.Enabled() {
+					t.Fatalf("omp-acp = %T (registered %v), want the enabled real agent", omp, registered)
+				}
+				command := omp.BuildCommand(agents.CommandOptions{}).Args()
+				if !slices.Equal(command, []string{"omp", "acp"}) {
+					t.Fatalf("omp-acp command = %v, want [omp acp]", command)
+				}
+				return
+			}
 			if !test.wantMock {
+				if registered {
+					t.Fatalf("omp-acp = %T, want no OMP agent in mock-only mode", omp)
+				}
 				return
 			}
 			mock, ok := reg.Get("mock-agent")
