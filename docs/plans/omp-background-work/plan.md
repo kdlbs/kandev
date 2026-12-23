@@ -24,7 +24,8 @@ cancelled prompt, so the tracker ages them to unknown instead of interrupting
 them. Four shared changes support this for every agent:
 
 - The context-reset fence accepts unknown shell workloads.
-- The fence also keeps a final workload state from the replaced session.
+- The fence also keeps a final workload state from the replaced session when it
+  arrives as its own `background_work_updated` event.
 - Job updates no longer cancel the clarification watchdog.
 - Cancelling a prompt no longer rejects job updates from the same execution.
 

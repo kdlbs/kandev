@@ -95,9 +95,10 @@ shared gates treat Background Work events separately, for every agent:
   from the same execution and prompt generation. A Background Work event needs
   only the same execution, because its generation is that of its launch prompt.
   The generation still determines the origin turn.
-- The context-reset fence drops events from the replaced session. It keeps the
-  final states of workloads and delivers them when the reset commits. This covers
-  every agent and every kind of work.
+- The context-reset fence drops events from the replaced session. It keeps final
+  states sent as standalone `background_work_updated` events, for every agent and
+  kind of work, and delivers them when the reset commits. It does not keep final
+  states sent as `tool_update`, such as those of Claude subagents and shells.
 
 Some providers can repeat a final state. ACP v2 does so when output arrives after
 the exit. The fence therefore keeps only the newest final state for each session,
