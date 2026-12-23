@@ -19447,6 +19447,7 @@ type Session struct {
 	EndedAt          *string                `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3,oneof" json:"ended_at,omitempty"`
 	AgentProfileName string                 `protobuf:"bytes,10,opt,name=agent_profile_name,json=agentProfileName,proto3" json:"agent_profile_name,omitempty"` // profile name from the snapshot at run time
 	UpdatedAt        string                 `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                        // canonical session change timestamp
+	AgentRegistryId  string                 `protobuf:"bytes,12,opt,name=agent_registry_id,json=agentRegistryId,proto3" json:"agent_registry_id,omitempty"`    // agent_name captured at launch, not the profile UUID
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -19554,6 +19555,13 @@ func (x *Session) GetAgentProfileName() string {
 func (x *Session) GetUpdatedAt() string {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return ""
+}
+
+func (x *Session) GetAgentRegistryId() string {
+	if x != nil {
+		return x.AgentRegistryId
 	}
 	return ""
 }
@@ -21781,6 +21789,7 @@ type UsageCollectionTargetV1 struct {
 	SourceScopeStatus      string                       `protobuf:"bytes,11,opt,name=source_scope_status,json=sourceScopeStatus,proto3" json:"source_scope_status,omitempty"`             // eligible | mixed | unknown; only eligible permits aggregate collection
 	OwnershipSourceHandle  []byte                       `protobuf:"bytes,12,opt,name=ownership_source_handle,json=ownershipSourceHandle,proto3" json:"ownership_source_handle,omitempty"` // Host-issued opaque HMAC; may be present when source IDs are redacted
 	PriorOwnershipSource   *UsageOwnershipPriorSourceV1 `protobuf:"bytes,13,opt,name=prior_ownership_source,json=priorOwnershipSource,proto3" json:"prior_ownership_source,omitempty"`    // Prior committed source metadata; contains no external identifier
+	AgentRegistryId        string                       `protobuf:"bytes,14,opt,name=agent_registry_id,json=agentRegistryId,proto3" json:"agent_registry_id,omitempty"`                   // launch-time agent identity for eligible sources
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -21904,6 +21913,13 @@ func (x *UsageCollectionTargetV1) GetPriorOwnershipSource() *UsageOwnershipPrior
 		return x.PriorOwnershipSource
 	}
 	return nil
+}
+
+func (x *UsageCollectionTargetV1) GetAgentRegistryId() string {
+	if x != nil {
+		return x.AgentRegistryId
+	}
+	return ""
 }
 
 type ListUsageCollectionTargetsV1Request struct {
@@ -33892,7 +33908,7 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04page\x18\x02 \x01(\v2\x16.kandev.plugin.v1.PageR\x04page\"\x95\x01\n" +
 	"\x18ListRepositoriesResponse\x12@\n" +
 	"\frepositories\x18\x01 \x03(\v2\x1c.kandev.plugin.v1.RepositoryR\frepositories\x127\n" +
-	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"\xf5\x02\n" +
+	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"\xa1\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12(\n" +
@@ -33907,7 +33923,8 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x12agent_profile_name\x18\n" +
 	" \x01(\tR\x10agentProfileName\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\v \x01(\tR\tupdatedAtB\v\n" +
+	"updated_at\x18\v \x01(\tR\tupdatedAt\x12*\n" +
+	"\x11agent_registry_id\x18\f \x01(\tR\x0fagentRegistryIdB\v\n" +
 	"\t_ended_at\"\xc4\x01\n" +
 	"\rSessionFilter\x12\x19\n" +
 	"\btask_ids\x18\x01 \x03(\tR\ataskIds\x12#\n" +
@@ -34150,7 +34167,7 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x11source_order_rank\x18\x01 \x01(\x04R\x0fsourceOrderRank\x12-\n" +
 	"\x12source_fingerprint\x18\x02 \x01(\tR\x11sourceFingerprint\x128\n" +
 	"\x18reader_semantics_version\x18\x03 \x01(\tR\x16readerSemanticsVersion\x12'\n" +
-	"\x0fsource_revision\x18\x04 \x01(\x03R\x0esourceRevision\"\x8b\x06\n" +
+	"\x0fsource_revision\x18\x04 \x01(\x03R\x0esourceRevision\"\xb7\x06\n" +
 	"\x17UsageCollectionTargetV1\x12'\n" +
 	"\x0fsubject_binding\x18\x01 \x01(\tR\x0esubjectBinding\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\"\n" +
@@ -34166,7 +34183,8 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	" \x01(\tH\x05R\vcoverageEnd\x88\x01\x01\x12.\n" +
 	"\x13source_scope_status\x18\v \x01(\tR\x11sourceScopeStatus\x126\n" +
 	"\x17ownership_source_handle\x18\f \x01(\fR\x15ownershipSourceHandle\x12c\n" +
-	"\x16prior_ownership_source\x18\r \x01(\v2-.kandev.plugin.v1.UsageOwnershipPriorSourceV1R\x14priorOwnershipSourceB\r\n" +
+	"\x16prior_ownership_source\x18\r \x01(\v2-.kandev.plugin.v1.UsageOwnershipPriorSourceV1R\x14priorOwnershipSource\x12*\n" +
+	"\x11agent_registry_id\x18\x0e \x01(\tR\x0fagentRegistryIdB\r\n" +
 	"\v_session_idB\x16\n" +
 	"\x14_external_session_idB\x15\n" +
 	"\x13_session_started_atB\x13\n" +

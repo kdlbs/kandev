@@ -23,6 +23,7 @@ import (
 var ErrUsageNotVisible = usagehistory.ErrNotVisible
 
 type retainedTarget struct {
+	AgentRegistryID       string                                 `db:"-"`
 	Sequence              int64                                  `db:"sequence"`
 	BindingID             string                                 `db:"binding_id"`
 	ScopeID               string                                 `db:"scope_id"`
@@ -53,10 +54,12 @@ func (v retainedTarget) dto() pluginsdk.UsageCollectionTargetV1 {
 		kind = usageSubjectSession
 	}
 	if v.SourceScopeStatus != usageSourceEligible {
+		v.AgentRegistryID = ""
 		v.ExternalSessionID = ""
 		v.SessionStartedAt, v.SessionEndedAt, v.CoverageStart, v.CoverageEnd = nil, nil, nil, nil
 	}
 	return pluginsdk.UsageCollectionTargetV1{SubjectBinding: v.BindingID, TaskID: v.TaskID, SessionID: nonemptyPtr(v.SessionID), SourceScopeStatus: v.SourceScopeStatus,
+		AgentRegistryID:   v.AgentRegistryID,
 		ExternalSessionID: nonemptyPtr(v.ExternalSessionID), OwnershipSourceHandle: append([]byte(nil), v.OwnershipSourceHandle...),
 		PriorOwnershipSource: v.PriorOwnershipSource, SubjectKind: kind, ActorAttributionStatus: v.ActorStatus,
 		SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd}

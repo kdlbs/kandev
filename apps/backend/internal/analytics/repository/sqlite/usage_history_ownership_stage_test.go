@@ -15,6 +15,25 @@ func TestUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal(t *testing.T)
 	runUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal(t, false)
 }
 
+func TestUsageOwnershipOpaqueAgentSession(t *testing.T) {
+	repo, tasks := currentTargetDatabaseFixture(t, false)
+	_, err := repo.db.Exec(`UPDATE task_sessions SET agent_profile_snapshot='{"agent_name":"opencode-acp","agent_display_name":"Custom"}' WHERE id='session-1'`)
+	require.NoError(t, err)
+	require.NoError(t, tasks.UpdateSessionMetadata(t.Context(), "session-1", map[string]any{"acp": map[string]any{"session_id": "ses_AbC"}}))
+	ctx := usagehistory.WithWorkspaceAccess(t.Context(), []string{"ws-1"})
+	page := ownershipTargetSnapshotForTest(t, repo, ctx, "ownership-reader")
+	require.Len(t, page.Targets, 1)
+	target := page.Targets[0]
+	require.Equal(t, "opencode-acp", target.AgentRegistryID)
+	started, err := repo.BeginUsageOwnershipGeneration(ctx, "ownership-reader", ownershipBeginRequest(page, false))
+	require.NoError(t, err)
+	require.Len(t, target.OwnershipSourceHandle, pluginsdk.UsageOwnershipDigestSizeV1)
+	chunk := ownershipClaimChunkForTest(started.GenerationID, target.OwnershipSourceHandle, target.SubjectBinding, 1, 1)
+	result, err := repo.StageUsageOwnershipClaimChunk(ctx, "ownership-reader", chunk)
+	require.NoError(t, err)
+	require.Equal(t, pluginsdk.UsageOwnershipStatusAcceptedV1, result.Status)
+}
+
 func TestUsageOwnershipPostgresGenerationStagesCompleteInventoryBeforeSeal(t *testing.T) {
 	runUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal(t, true)
 }
