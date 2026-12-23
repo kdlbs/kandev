@@ -4059,6 +4059,21 @@
           "settings_href": "/settings/preferences"
         },
         {
+          "key": "user_settings.workflow_filter_ids",
+          "field_path": "workflow_filter_ids",
+          "label": "workflow selection",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "array",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "future_views",
+          "settings_href": "/settings/preferences"
+        },
+        {
           "key": "user_settings.repository_ids",
           "field_path": "repository_ids",
           "label": "repository selection",
@@ -6217,6 +6232,7 @@
       "unread_task_dot",
       "unread_task_dot_hide_delay_seconds",
       "workflow_filter_id",
+      "workflow_filter_ids",
       "workflow_ids_with_auto_hide_empty_steps",
       "workspace_id"
     ]

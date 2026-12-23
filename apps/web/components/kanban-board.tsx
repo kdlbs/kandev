@@ -111,7 +111,10 @@ function useWorkflowSelection({
           });
     setActiveWorkflow(desiredWorkflowId);
     // A change that no user handler made (prune, deleted event, another device) keeps the URL in step.
-    if (!routeWorkflowId) {
+    const overrideActive =
+      !!routeWorkflowId &&
+      (!workspaceWorkflowIds || workspaceWorkflowIds.includes(routeWorkflowId));
+    if (!overrideActive) {
       rewriteBoardWorkflowUrl(resolved.length === 1 ? resolved[0] : null, workspaceId, "replace");
     }
     if (!desiredWorkflowId) {
@@ -210,15 +213,17 @@ function useKanbanBoardHooks(
       searchQuery,
     });
   const latestSettings = useLatestSettings();
+  const store = useAppStoreApi();
   const handlePersistedWorkflowChange = useCallback(
     (workflowId: string | null) => {
       commitSettings({
         ...baseSettingsPayload(latestSettings()),
         workflowFilterIds: workflowId ? [workflowId] : [],
       });
-      handleWorkflowChange(workflowId);
+      store.getState().setActiveWorkflow(workflowId);
+      rewriteBoardWorkflowUrl(workflowId, workspaceState.activeId ?? undefined);
     },
-    [commitSettings, handleWorkflowChange, latestSettings],
+    [commitSettings, latestSettings, store, workspaceState.activeId],
   );
   return {
     isDialogOpen,
