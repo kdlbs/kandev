@@ -21,6 +21,26 @@ discovery never lists it.
 Skip the badge for the virtual `dynamic` agent where the menu branch is built.
 Undetected CLI agents keep it. Discovery and the agent list do not change.
 
+## ASCII UI preview
+
+### UI-01: Expanded Agents branch
+
+Open Settings > Agents in the desktop sidebar, or expand Agents on the phone
+Settings index (`/settings`). The phone index uses the same tree and badge rule,
+with touch rows in the existing scrolling page. Navigation and row actions do
+not change.
+
+```text
+Before                         After
+Agents (expanded)              Agents (expanded)
+  Mock     [Not installed]       Mock     [Not installed]
+  Dynamic  [Not installed]       Dynamic
+```
+
+The badge difference is required; the spacing is illustrative.
+`AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33` is checked in desktop Chromium and
+mobile-chrome with an undetected CLI and a saved Dynamic profile.
+
 ## Work orders
 
 - [x] [Task 01: Drop the badge for Dynamic](task-01-drop-dynamic-badge.md)

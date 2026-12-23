@@ -19,6 +19,7 @@ import {
   workspaceSettingsHref,
 } from "@/lib/settings/workspace-settings-tabs";
 import { orderWorkspacesForDisplay } from "@/lib/settings/workspace-display-order";
+import { DYNAMIC_AGENT_NAME } from "@/lib/settings/agent-display-order";
 
 /**
  * What the settings menu grows *underneath* a row when a tree mode is on.
@@ -269,7 +270,7 @@ export function buildWorkspacesBranch(
 }
 
 /**
- * One node per installed agent, holding that agent's profiles.
+ * One node per agent with saved profiles.
  *
  * The agent node has no `href`: `/settings/agents/<name>` redirects back to the
  * Agents index for an already-saved agent, and a menu row that bounces you
@@ -307,7 +308,7 @@ export function buildAgentsBranch(
         agentName: agent.name,
         ownsPrefixes: [`${agentHref}/`],
         // Dynamic is virtual: it has no CLI, so discovery never reports it.
-        ...(detectedNames && agent.name !== "dynamic" && !detectedNames.has(agent.name)
+        ...(detectedNames && agent.name !== DYNAMIC_AGENT_NAME && !detectedNames.has(agent.name)
           ? { badge: "not-installed" as const }
           : {}),
         // The agent is kandev's; only the profiles under it are the user's.
