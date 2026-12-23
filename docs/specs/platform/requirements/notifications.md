@@ -20,7 +20,7 @@ Kandev currently treats every transition to a session's generic `WAITING_FOR_INP
 #### Acceptance criteria
 
 - **AC-PLATFORM-NOTIFICATIONS-001.1:** Notification settings expose two independent session events:
-- **AC-PLATFORM-NOTIFICATIONS-001.2:** **Agent turn finished** — notify after each completed agent turn.
+- **AC-PLATFORM-NOTIFICATIONS-001.2:** **Agent turn finished** — notify after each successfully completed agent turn.
 - **AC-PLATFORM-NOTIFICATIONS-001.3:** **Agent needs an answer** — notify when the agent explicitly requests a user response through Kandev's clarification flow.
 - **AC-PLATFORM-NOTIFICATIONS-001.4:** A user may enable either event, both events, or neither event for each notification provider.
 - **AC-PLATFORM-NOTIFICATIONS-001.5:** **Kandev update available** is an independently selectable provider event. It is emitted when the release poller durably observes a version newer than the running Kandev version.
@@ -39,6 +39,9 @@ Kandev currently treats every transition to a session's generic `WAITING_FOR_INP
 - **AC-PLATFORM-NOTIFICATIONS-001.16:** A Local Kandev update notification with a known release version shall display its title and body in the selected application locale, including native delivery. The displayed copy shall identify the release version and shall not depend on English text supplied by the backend.
 - **AC-PLATFORM-NOTIFICATIONS-001.17:** When desktop notification permission is undecided or granted, the Notifications settings page shall display no empty warning card, warning padding, or reserved warning space. The permission, refresh, and test controls shall remain available under their existing enabled and disabled conditions.
 - **AC-PLATFORM-NOTIFICATIONS-001.18:** When notification permission is denied, unsupported, or unavailable after a failed check, the page shall display the corresponding localized warning. Denial shall distinguish browser settings from operating-system settings. Refreshing permission shall add or remove the warning surface to match the result. Desktop and phone layouts shall keep the warning readable without horizontal page scrolling.
+
+- **AC-PLATFORM-NOTIFICATIONS-001.19:** When a turn ends in error and automatic recovery leaves the session waiting for user action, each eligible provider subscribed to `session.failed` shall receive one failure alert identifying a resumable turn error. Replay shall not duplicate delivery. A later failed turn in the same session shall alert independently. The failed turn shall produce no success alert.
+- **AC-PLATFORM-NOTIFICATIONS-001.20:** Ordinary waiting, ongoing retry or failover, successful recovery and user cancellation shall produce no turn failure alert. A session entering `FAILED` shall retain its existing single failure alert. Delivery failure shall leave session recovery available.
 
 ## Migrated source detail
 
@@ -64,7 +67,7 @@ hide the update from an open Kandev window.
 ## What
 
 - Notification settings expose two independent session events:
-  - **Agent turn finished** — notify after each completed agent turn.
+  - **Agent turn finished** — notify after each successfully completed agent turn.
   - **Agent needs an answer** — notify when the agent explicitly requests a
     user response through Kandev's clarification flow.
 - A user may enable either event, both events, or neither event for each

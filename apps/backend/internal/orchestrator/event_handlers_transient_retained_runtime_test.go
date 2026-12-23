@@ -25,6 +25,8 @@ func TestTransientReplayUsesRetainedRuntime(t *testing.T) {
 	svc.rememberTurnPrompt("s1", "retry the request", "", false, nil)
 
 	data := retainedTurnFailureDataForReplay()
+	b := &mockEventBus{}
+	svc.eventBus = b
 	svc.handleAgentTurnFailed(context.Background(), data)
 
 	value, ok := svc.transientRetries.Load("s1")
@@ -35,6 +37,7 @@ func TestTransientReplayUsesRetainedRuntime(t *testing.T) {
 	svc.retryTransientPrompt(entry.retryCtx, "t1", "s1", "execution-1")
 	require.Equal(t, 1, entry.started, "an admitted replay counts as one actual attempt")
 
+	require.Empty(t, publishedTurnFailures(b))
 	mgr.mu.Lock()
 	defer mgr.mu.Unlock()
 	require.Empty(t, mgr.stopAgentWithReasonArgs, "a live retained runtime must not be torn down before replay")
@@ -534,4 +537,33 @@ func TestRetainedRuntimeResourceRefusal(t *testing.T) {
 	require.NotEmpty(t, messageCreator.sessionMessages)
 	last := messageCreator.sessionMessages[len(messageCreator.sessionMessages)-1]
 	require.Equal(t, "refused", last.metadata["recovery_disposition"])
+}
+
+func TestRetainedRetryFailureNotification(t *testing.T) {
+	for _, disposition := range []string{recoveryDispositionRefused, recoveryDispositionExhausted, recoveryDispositionWindowExpired, stopReasonCancelled, "replaced"} {
+		t.Run(disposition, func(t *testing.T) {
+			svc, _ := newTransientTestService(t)
+			t.Cleanup(svc.cancelAllTransientRetries)
+			b := &mockEventBus{}
+			svc.eventBus = b
+			entry := &transientRetryEntry{cancel: func() {}, retainedRuntime: &retainedRuntimeRetry{failure: retainedTurnFailureDataForReplay()}}
+			svc.transientRetries.Store("s1", entry)
+			if disposition == "replaced" {
+				successor := &transientRetryEntry{cancel: func() {}}
+				svc.transientRetries.Store("s1", successor)
+				svc.finishRetainedRetryWithoutDispatch(context.Background(), "t1", "s1", entry, recoveryDispositionRefused)
+				current, _ := svc.transientRetries.Load("s1")
+				require.Same(t, successor, current)
+				require.Empty(t, publishedTurnFailures(b))
+				return
+			}
+			svc.finishRetainedRetryWithoutDispatch(context.Background(), "t1", "s1", entry, disposition)
+			svc.finishRetainedRetryWithoutDispatch(context.Background(), "t1", "s1", entry, disposition)
+			if disposition == stopReasonCancelled {
+				require.Empty(t, publishedTurnFailures(b))
+				return
+			}
+			require.Equal(t, []any{map[string]any{"task_id": "t1", "session_id": "s1", "turn_id": "turn-1"}}, publishedTurnFailures(b))
+		})
+	}
 }

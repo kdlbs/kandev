@@ -221,22 +221,22 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	data watcher.AgentEventData,
 	session *models.TaskSession,
 	classified *routingerr.Error,
-) bool {
+) <-chan bool {
 	if session == nil || !midTurnProviderCapacityFailure(classified) || !s.midTurnCurrentAttempt(data, session) ||
 		s.isOfficeSession(ctx, session.ID) || !s.profileAllowsMidTurnFailover(ctx, session) {
-		return false
+		return nil
 	}
 	generation := session.RouteGeneration
 	if !s.midTurnFailovers.claim(session.ID, generation, data.AgentExecutionID, session.ExecutionProfileID, classified.Code) {
 		s.logger.Info("mid-turn provider failover declined; route left for manual recovery",
 			zap.String("session_id", session.ID), zap.Int64("route_generation", generation),
 			zap.String("error_code", string(classified.Code)))
-		return false
+		return nil
 	}
 	s.dynamicSuccessorMu.Lock()
 	if s.dynamicSuccessorStopped {
 		s.dynamicSuccessorMu.Unlock()
-		return false
+		return nil
 	}
 	if s.dynamicSuccessorCtx == nil {
 		s.dynamicSuccessorCtx, s.dynamicSuccessorCancel = context.WithCancel(context.Background())
@@ -246,13 +246,15 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	s.dynamicSuccessorMu.Unlock()
 	sessionID, executionID := session.ID, data.AgentExecutionID
 	failure := midTurnFailoverFailure{executionProfileID: session.ExecutionProfileID, code: classified.Code}
+	// Some routing callers only need the scheduling side effect. Never block the worker on a reader.
+	handedOff := make(chan bool, 1)
 	go func() {
 		defer s.dynamicSuccessorWorkers.Done()
 		runCtx, cancel := context.WithTimeout(workerCtx, dynamicSuccessorDetachedTimeout)
 		defer cancel()
-		s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation, failure)
+		handedOff <- s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation, failure)
 	}()
-	return true
+	return handedOff
 }
 
 func (s *Service) runMidTurnProviderFailover(
@@ -260,7 +262,7 @@ func (s *Service) runMidTurnProviderFailover(
 	sessionID, executionID string,
 	generation int64,
 	failure midTurnFailoverFailure,
-) {
+) bool {
 	request := RouteActionRequest{
 		SessionID: sessionID, Action: RouteActionTryNext, ExpectedGeneration: generation, Automatic: true,
 	}
@@ -276,14 +278,14 @@ func (s *Service) runMidTurnProviderFailover(
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-time.After(midTurnFailoverAdmissionDelay):
 		}
 	}
 	if err != nil {
 		s.logger.Warn("mid-turn provider failover did not run; route left for manual recovery",
 			zap.String("session_id", sessionID), zap.Int64("route_generation", generation), zap.Error(err))
-		return
+		return false
 	}
 	if result != nil {
 		s.midTurnFailovers.recordSuccessor(sessionID, generation, result.RouteGeneration)
@@ -295,6 +297,7 @@ func (s *Service) runMidTurnProviderFailover(
 			})
 		}
 	}
+	return result != nil && !failedRouteAutoRetryStatus(result.State)
 }
 
 // midTurnFailoverAdmissible confirms, under the route-action lock, that the
