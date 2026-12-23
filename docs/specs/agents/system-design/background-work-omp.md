@@ -36,18 +36,26 @@ when a prompt is cancelled.
 
 ## Job identity
 
-`Adapter.ompCalls` maps each live tool call ID to one record. OMP reports one
-state for a call, so a call has at most one job. Its `jobId` can change between
-a provisional and a registered value, and names can repeat, so `jobId` never
-identifies a workload. One opaque ID serves as `WorkID` and `RunID`. The tool
-call ID is `SourceCallID`, and the event carries the launch prompt generation.
+`Adapter.ompCalls` maps the ID of each live call that can start a job to one
+record. OMP names the tool on every launch, and only `bash`, `eval`, and `task`
+start jobs. A launch with another name leaves no record. A launch without a name
+is recorded, so that its job is not missed. Records stay until the native session
+changes. Without its record, a late update could reopen a finished card, and a
+reused ID would go unnoticed.
+
+OMP reports one state for a call, so a call has at most one job. Its `jobId` can
+change between a provisional and a registered value, and names can repeat, so
+`jobId` never identifies a workload. One opaque ID serves as `WorkID` and
+`RunID`. The tool call ID is `SourceCallID`, and the event carries the launch
+prompt generation.
 
 - Only a `running` state creates a workload.
 - A final state that arrives first is kept on its own call with its receive
   time. The later `running` state then publishes one settled workload. Calls do
   not share or evict this state.
-- A second `tool_call` with a known ID marks the record as reused. The record
-  then creates and settles nothing. An open workload ages to unknown.
+- A second `tool_call` with a recorded ID marks the record as reused, whatever
+  its tool. The record then creates and settles nothing. An open workload ages
+  to unknown.
 - `session/load` replay returns before the tracker. A call seen only in replay
   has no record.
 

@@ -65,6 +65,8 @@ Both versions:
 - A failed inline child can leave `details.results` empty. The call then returns
   outer status `failed` and `rawOutput.isError: true`, while `async.state`
   describes only the background children. Job reports have no `isError`.
+- Each `tool_call` has the registered tool name in `name`. Only the `bash`,
+  `eval`, and `task` tools write `details.async`.
 - A call that throws returns `failed` without an `async` value.
 - Cell exit codes are under `details.cells[]` for eval.
 - Shortened output is described by `details.meta.truncation` and

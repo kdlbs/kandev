@@ -122,6 +122,9 @@ func (a *Adapter) recordOMPLaunch(sessionID string, launch *acp.SessionUpdateToo
 		call.background, call.returned, call.closedCard = false, false, nil
 		return
 	}
+	if !ompMayStartJob(launch.Name) {
+		return
+	}
 	input, _ := launch.RawInput.(map[string]any)
 	a.ompCalls[callID] = &ompCall{
 		startedAt:        time.Now().UTC(),
@@ -129,6 +132,21 @@ func (a *Adapter) recordOMPLaunch(sessionID string, launch *acp.SessionUpdateToo
 		command:          ompText(input, "command"),
 		evalTitle:        ompEvalTitle(input),
 		taskTitle:        ompTaskTitle(input, launch.Title),
+	}
+}
+
+// ompMayStartJob reports whether a launch can become a job. OMP names the tool
+// on every launch, and only these three start jobs. A launch without a name is
+// kept, so that its job is not missed.
+func ompMayStartJob(name *string) bool {
+	if name == nil {
+		return true
+	}
+	switch *name {
+	case "", ompJobBash, ompJobEval, ompJobTask:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -312,6 +330,8 @@ func (c *ompCall) settle(outcome ompJobOutcome) *streams.WorkloadRunObservation 
 	}
 	c.job.State = outcome.report.state
 	settled := c.snapshot()
+	// A settled job is never reported again, so its command can be released.
+	c.command, c.job.Command = "", ""
 	settled.FinishedAt = &outcome.observedAt
 	if c.job.Kind == streams.WorkloadKindShell {
 		settled.ExitCode = outcome.report.exitCode

@@ -29,8 +29,9 @@ system owns OMP job identity and state. The
 - **AC-AGENTS-BACKGROUND-WORK-012.1:** When Background Work is enabled and OMP
   reports a bash or eval job as running on an unambiguous live call, the viewer
   shall show one shell workload for that call. The workload shall keep its
-  launch call, and its origin turn when that turn is known. A reused tool call
-  ID or a launch seen only in replayed history shall create no workload.
+  launch call, and its origin turn when that turn is known. A launch seen only in
+  replayed history shall create no workload. Neither shall a launch that reuses
+  the tool call ID of an earlier call that could have started a job.
 - **AC-AGENTS-BACKGROUND-WORK-012.2:** When OMP reports the background part of an
   unambiguous task call as running, the viewer shall show one subagent workload
   for that call, including when it starts several children. Children that the

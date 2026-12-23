@@ -140,6 +140,7 @@ func TestOMPBashJobLifecycle(t *testing.T) {
 	requireOMPStates(t, settled.jobs, streams.RunStateFailed)
 	failed := settled.jobs[0]
 	require.Equal(t, running.WorkID, failed.WorkID)
+	require.Equal(t, ompTestCommand, failed.Command)
 	require.Equal(t, "boom\n[exit code 3]", failed.Output)
 	require.NotNil(t, failed.ExitCode)
 	require.Equal(t, 3, *failed.ExitCode)
@@ -422,6 +423,59 @@ func TestOMPReusedCallIDIsAmbiguous(t *testing.T) {
 		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_2", "completed", "second job", nil))
 	require.Len(t, relaunched.card, 1)
 	require.Empty(t, relaunched.jobs, "a reused call ID creates no row")
+}
+
+func ompNamedLaunch(name, callID string, kind acp.ToolKind, input map[string]any) acp.SessionUpdate {
+	launch := ompLaunch(callID, name, input)
+	launch.ToolCall.Name, launch.ToolCall.Kind = &name, kind
+	return launch
+}
+
+// Only the names bash, eval, and task can start a job. Other launches must not
+// accumulate for the life of the session.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.1
+func TestOMPOnlyJobToolsAreTracked(t *testing.T) {
+	t.Run("other tools leave no entry", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		for name, kind := range map[string]acp.ToolKind{
+			"read": acp.ToolKindRead, "edit": acp.ToolKindEdit, "grep": acp.ToolKindSearch,
+			"write": acp.ToolKindExecute, "mcp__docs_search": acp.ToolKindOther,
+		} {
+			done := acp.ToolCallStatusCompleted
+			result := feedOMP(a, 1, ompNamedLaunch(name, name, kind, map[string]any{"path": "README.md"}),
+				acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: acp.ToolCallId(name), Status: &done}})
+			require.Len(t, result.card, 2, "the card of %s is unchanged", name)
+		}
+		require.Empty(t, a.ompCalls)
+	})
+	t.Run("job tools and unnamed launches start jobs", func(t *testing.T) {
+		for name, launch := range map[string]acp.SessionUpdate{
+			"bash": ompNamedLaunch("bash", ompTestCall, acp.ToolKindExecute, map[string]any{"command": ompTestCommand}),
+			"eval": ompNamedLaunch("eval", ompTestCall, acp.ToolKindExecute, map[string]any{"code": "1"}),
+			"task": ompNamedLaunch("task", ompTestCall, acp.ToolKindOther, nil),
+			"":     ompNamedLaunch("", ompTestCall, "", map[string]any{"command": ompTestCommand}),
+			"none": ompBashLaunch(ompTestCall),
+		} {
+			kind := name
+			if name == "" || name == "none" {
+				kind = "bash"
+			}
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, launch,
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, kind, "bg_1", "running", "", nil))
+			requireOMPStates(t, result.jobs, streams.RunStateRunning)
+		}
+	})
+	t.Run("another tool reusing a job's call ID is noticed", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		requireOMPStates(t, feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "bg_1")).jobs,
+			streams.RunStateRunning)
+		reused := feedOMP(a, 2, ompNamedLaunch("read", ompTestCall, acp.ToolKindRead, nil),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "bg_1", "completed", "first job", nil))
+		require.Len(t, reused.card, 1, "the job's result must not finish the new card")
+		require.Empty(t, reused.jobs)
+	})
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.1
