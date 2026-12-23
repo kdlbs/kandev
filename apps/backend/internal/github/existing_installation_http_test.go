@@ -357,7 +357,13 @@ func TestExistingAppInstallationStaleAndRevoked(t *testing.T) {
 			close(f.releaseExchange)
 			select {
 			case response := <-done:
-				require.NotContains(t, response.Header().Get("Location"), "app_connected")
+				location, err := url.Parse(response.Header().Get("Location"))
+				require.NoError(t, err)
+				wantResult := "github_connection_changed"
+				if mode == "revoked" {
+					wantResult = "github_management_forbidden"
+				}
+				require.Equal(t, wantResult, location.Query().Get("github_result"))
 			case <-time.After(10 * time.Second):
 				t.Fatal("callback did not finish")
 			}

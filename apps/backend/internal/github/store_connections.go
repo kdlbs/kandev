@@ -187,6 +187,8 @@ func (s *Store) DeleteWorkspaceConnection(ctx context.Context, workspaceID strin
 	defer func() { _ = tx.Rollback() }()
 	// A consumed callback may still be verifying with GitHub. Removing its
 	// target-bound flow fences that callback even if connection generations reset.
+	// Any future auth-flow pruning must retain recently consumed target-bound rows
+	// while callbacks can still be in flight.
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM github_auth_flows
 		WHERE workspace_id = ? AND target_installation_id IS NOT NULL`), workspaceID); err != nil {
 		return err

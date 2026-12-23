@@ -370,7 +370,7 @@ func githubAuthErrorResponse(err error) (int, string) {
 		status, code = http.StatusBadRequest, "github_workspace_required"
 	case errors.Is(err, ErrGitHubNotConfigured):
 		status, code = http.StatusConflict, githubNotConfiguredCode
-	case errors.Is(err, ErrWorkspaceConnectionStale):
+	case errors.Is(err, ErrWorkspaceConnectionStale), errors.Is(err, ErrOAuthFlowStale):
 		status, code = http.StatusConflict, "github_connection_changed"
 	case errors.Is(err, ErrGitHubPersonalRequired):
 		status, code = http.StatusConflict, "github_personal_required"
