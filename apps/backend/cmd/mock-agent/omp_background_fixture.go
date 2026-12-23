@@ -46,7 +46,8 @@ type ompFixtureResult struct {
 }
 
 // emitOMPBackgroundFixture sends the frames of OMP background jobs. All data is
-// synthetic: the shapes follow the OMP 19.8.11 source, and no recording exists.
+// synthetic. The shapes follow the OMP 19.8.11 source and the recorded frames in
+// docs/plans/omp-background-work/protocol-evidence.md.
 //
 // OMP finishes the launch call while its job runs, keeps the prompt open, then
 // reports the outcome on the launch call and wakes the agent in the same prompt.
