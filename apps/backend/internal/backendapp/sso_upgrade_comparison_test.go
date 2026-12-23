@@ -160,6 +160,11 @@ func compareSSOUpgradeSnapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	addedTables = mergeSSOTableSets(addedTables, featureTables)
 	if err := compareSSOCandidateTableSet(expected, current, expectedRevision, addedTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
@@ -167,7 +172,7 @@ func compareSSOUpgradeSnapshots(
 	authV2 := addedTables["auth_sso_user_watermarks"]
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
-		allowedColumns := addedColumns[name]
+		allowedColumns := mergeSSOColumnAdditions(addedColumns[name], featureColumns[name])
 		// Full candidate startup adds these columns after the pinned control.
 		// Historical restores and auth-only fault probes keep the old profile schema.
 		if fullStartup {

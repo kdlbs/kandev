@@ -61,6 +61,7 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_verification.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_verification_test.go",
+    "apps/backend/internal/mcp/profile/builtin_catalog.go",
     "apps/backend/internal/mcp/server/core_registration.go",
     "apps/backend/internal/mcp/server/handlers.go",
     "apps/backend/internal/mcp/server/server.go",
@@ -68,6 +69,7 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/mcp/server/workflow_wait.go",
     "apps/backend/internal/mcp/server/workflow_wait_test.go",
     "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/repo_double_test.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_clarification.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow.go",
@@ -214,9 +216,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
 ### Attempts — 2026-12-22
 
 - The first focused regression run exposed two defects: expired source rediscovery could return no rotated handle, and an unavailable queue admission left a dispatch lease stuck. Log: `/root/.cache/kdev-control/runs/workflow-completion/wait-implementation-attempt4.log`, SHA-256 `ddbb2d01fd700ffd99f2f58781a96e6bd92cb5921a4ba5177b8afc9b27b622c6`.
@@ -463,6 +462,24 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log": "794ed5e42a52131fe4e34152b22e4ccc0bdc9ec2ea5b1d3212e89822670ac5bf"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 14,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "f791ec2bfbe1a5be495181b96ce85acec1c0bf095957556b45c33086e89f84d0",
+    "command": "PostgreSQL-enabled wait, budget, verification, fairness and retry-settlement race selectors from Verification",
+    "observed": "Wait, wait-budget, verification, fairness, trusted source, registration retry settlement, exhausted-budget and duplicate-hint recovery selectors passed under race with PostgreSQL; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed wait evidence against the current owner, provider and retry-settlement inputs.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

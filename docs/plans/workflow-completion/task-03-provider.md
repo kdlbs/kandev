@@ -209,7 +209,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
 ### Attempts — 2026-12-21
 
 - The first re-read probe panicked because its fake omitted a readiness-timeline response. The corrected fixture then reproduced the stale-policy acceptance before the implementation changed; the later approval probe reproduced a stale-head approval. Both red logs are retained below.
@@ -533,6 +532,60 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e"
+    }
+  },
+  {
+    "id": "provider-1",
+    "attempt": 7,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
+    "command": "Provider-1 candidate, pagination, approval identity and selected predicate race selectors from Verification",
+    "observed": "Provider-1 passed under race, including unique candidate selection, review/thread pagination, current-head approval identity, draft/ready predicates and incomplete-history rejection; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed provider-1 evidence after the current shared owner and wait changes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "provider-2",
+    "attempt": 8,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
+    "command": "Provider-2 required-check registration, head/promotion and optional-failure race selectors from Verification",
+    "observed": "Provider-2 passed under race for current required success, optional failures, incomplete or unknown registration, older-head, pending and failed required checks; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed provider-2 evidence after the current shared owner and wait changes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "provider-3",
+    "attempt": 6,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "daf3b7693c0705e4223b0e8dfc73e222ae4bfa073147f02f14368553423b411d",
+    "command": "Provider-3 safe recovery/read-budget/provider capability race selectors and candidate schema tests from Verification",
+    "observed": "Provider-3 safe selection, incomplete history, unsupported capability, bounded read and candidate schema regressions passed in the backendapp and GitHub race selectors; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed provider-3 evidence after the current shared owner and wait changes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

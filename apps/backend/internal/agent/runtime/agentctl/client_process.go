@@ -213,7 +213,7 @@ func (c *Client) GetProcess(ctx context.Context, id string, includeOutput bool) 
 			return nil, fmt.Errorf("%w: get process failed with status %d", ErrProcessIdentityRejected, resp.StatusCode)
 		}
 		if resp.StatusCode == http.StatusNotFound {
-			return nil, fmt.Errorf("%w: %s", ErrProcessNotFound, id)
+			return nil, fmt.Errorf("%w: get process failed with status %d: %s", ErrProcessNotFound, resp.StatusCode, id)
 		}
 		return nil, fmt.Errorf("get process failed with status %d", resp.StatusCode)
 	}

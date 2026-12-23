@@ -266,7 +266,7 @@ func PlanMode() string { return prompts.Get("plan-mode") }
 func KandevContext() string {
 	return resolveBuiltinPrompt("kandev-context", map[string]string{
 		"coordinator_task_control_section": coordinatorTaskControlSection,
-		"workflow_wait_section":            workflowWaitSection,
+		"wait_section":                     workflowWaitSection,
 		"canvas_guidance_section":          "",
 		"rich_output_section":              richOutputSection,
 		"task_title_section":               "",
@@ -446,7 +446,7 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		"task_id":                          taskID,
 		"session_id":                       sessionID,
 		"step_complete_section":            section,
-		"workflow_wait_section":            workflowWaitSection,
+		"wait_section":                     workflowWaitSection,
 		"task_title_section":               taskTitle,
 		"coordinator_task_control_section": coordinatorControls,
 		"canvas_guidance_section":          canvasGuidance,
@@ -458,7 +458,7 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 	}, options.BuiltinPackages)
 }
 
-const workflowWaitSection = `- wait_for_event_kandev: Discover and register only a returned source handle with a finite deadline. After registration, end this turn promptly without calling step_complete_kandev. On wake, recheck the current source and workflow; a wake never completes the step.
+const workflowWaitSection = `- wait_for_event_kandev: Discover a returned source handle and register a finite wait. After registration, end this turn promptly without signaling completion. On wake, recheck the current source and workflow; a wake never completes the step.
 `
 
 const taskChangeRequestSection = `TASK CHANGE REQUESTS:

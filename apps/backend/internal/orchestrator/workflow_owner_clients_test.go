@@ -35,6 +35,9 @@ import (
 const codexACPTestVersion = "2.14.1"
 
 func TestWorkflowOwnerClients(t *testing.T) {
+	if os.Getenv("KANDEV_WORKFLOW_OWNER_CLIENTS") != "1" {
+		t.Skip("locally installed Codex ACP and OpenCode ACP runtimes required; set KANDEV_WORKFLOW_OWNER_CLIENTS=1")
+	}
 	gin.SetMode(gin.ReleaseMode)
 	for _, runtime := range []workflowOwnerRuntime{
 		{name: "codex-acp", command: "npx"},

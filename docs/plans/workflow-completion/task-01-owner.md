@@ -109,6 +109,7 @@ Provider predicates and automatic publication.
     "apps/backend/internal/orchestrator/step_completion_outcomes_test.go",
     "apps/backend/internal/orchestrator/stuck_signal_watchdog.go",
     "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/turn_lifecycle_test.go",
     "apps/backend/internal/orchestrator/workflow_entry_before_advance_test.go",
     "apps/backend/internal/orchestrator/workflow_owner_clients_model_test.go",
     "apps/backend/internal/orchestrator/workflow_owner_clients_test.go",
@@ -187,7 +188,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_owne
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwner(Clients|LegacyBindingOptOut)$')
+(cd apps/backend && KANDEV_WORKFLOW_OWNER_CLIENTS=1 go test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/orchestrator -run '^TestWorkflowOwner(Clients|LegacyBindingOptOut)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -count=1 -v ./internal/agent/runtime/lifecycle -run '^TestSetWorkflowInvocationIDResumesCodexOnFreshTransport$')
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver -run '^TestWorkflowOwner$')
@@ -269,9 +270,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
 ### Attempts — 2026-12-21
 
 - Baseline revision `094fe7eb06a286b64d2766059f86cd2fa2dbb707`; dirty fingerprint `04aa998c719f93997cf859dd1205b90b7a42aaf4b628c9d0247856be5823887b`. The independent owner race suite passed in all five packages, including both orchestrator owner scenarios and the ACP, ACP v2, app-server and MCP server boundaries. Log: `/tmp/kandev-workflow-owner-current-race-20261221.log`, SHA-256 `bddc083406b500e03ab2d5cfeb823f9a9a145aa9987b2bf0ce05b5948d82cc30`.
@@ -808,6 +806,58 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "5618fe5ff3263e8159d290b038366af7cd9ceaad31db5ab616d78cdfaa86f2d9"
+    }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 21,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "859ab95e62fa46ab5ce7b1b27b4f5bdaca5611a7e09885a07b6a15e034acef3b",
+    "command": "Managed-client owner journeys, fresh-transport resume, five-package race, PostgreSQL receipt/handler and same-step re-entry selectors; changed-Go lint",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode 2.6.3 owner journeys, fresh-transport lifecycle resume, owner-1/owner-2 and peer race cases, SQLite/PostgreSQL receipt-handler cases, and both same-step re-entry cases passed; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "A first PostgreSQL run used CI-only credentials and failed authentication. Re-ran against the local isolated PostgreSQL container with its configured credentials; the complete receipt and handler race selector passed.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log": "5975f180f712663724db65108237fcbd724cf2964aaf1003dc9feee5b1404db8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log": "dd80f86d6c7eebe5f3d5d9bd6b81ee9293c6e04b262b328de7a409a9482c6460",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log": "c6fcaa1fc2cb82dba5e312e49e2326909b02f4ee1dadc3396ad8f2d65663664e",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log": "1c7e91edb5bf40d1137931a99741e2ab83f51550710177b4771a1d17f1268251",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log": "b4811640fc1c4ee45b3c0a93c17af12aded00e2a710fa3fb3a39395b001a3e0f",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 21,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "859ab95e62fa46ab5ce7b1b27b4f5bdaca5611a7e09885a07b6a15e034acef3b",
+    "command": "Managed-client owner journeys, fresh-transport resume, five-package race, PostgreSQL receipt/handler and same-step re-entry selectors; changed-Go lint",
+    "observed": "Both owner scenarios passed in managed Codex ACP and OpenCode journeys, lifecycle resume, the five-package race, PostgreSQL receipt/handler coverage and same-step re-entry tests; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "A first PostgreSQL run used CI-only credentials and failed authentication. Re-ran against the local isolated PostgreSQL container with its configured credentials; the complete receipt and handler race selector passed.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-managed-clients.log": "5975f180f712663724db65108237fcbd724cf2964aaf1003dc9feee5b1404db8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-fresh-transport.log": "dd80f86d6c7eebe5f3d5d9bd6b81ee9293c6e04b262b328de7a409a9482c6460",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-five-package-race.log": "c6fcaa1fc2cb82dba5e312e49e2326909b02f4ee1dadc3396ad8f2d65663664e",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-receipt-handler-race-localpg.log": "1c7e91edb5bf40d1137931a99741e2ab83f51550710177b4771a1d17f1268251",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/owner-reentry-focused.log": "b4811640fc1c4ee45b3c0a93c17af12aded00e2a710fa3fb3a39395b001a3e0f",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

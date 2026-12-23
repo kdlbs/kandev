@@ -92,6 +92,7 @@ Universal PASS gates and reviewer replacement by the implementer.
     "apps/backend/internal/task/repository/sqlite/base.go",
     "apps/backend/internal/task/repository/sqlite/base_migrations.go",
     "apps/backend/internal/task/repository/sqlite/base_schema.go",
+    "apps/backend/internal/task/repository/sqlite/git_snapshot_environment_migration.go",
     "apps/backend/internal/task/repository/sqlite/git_snapshots.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go",
@@ -191,9 +192,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
 Pending.
 
 ```json
@@ -429,6 +427,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "936b66422e78e73295234a1eafe846abd85b30b7c2f08db203447d74b649919f"
+    }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 14,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "00ac2204d8ffcf4e42baefcecc0ad92a786f8e4807aebcbe808d5f1e7c2bf225",
+    "command": "PostgreSQL-enabled review revision/ABA, move guard and public message tool race selectors from Verification",
+    "observed": "Revision, SQLite/PostgreSQL ABA, move fail-closed and public message tool selectors passed under race; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed revision evidence against the current owner and wait inputs.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

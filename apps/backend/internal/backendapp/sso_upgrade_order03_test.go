@@ -376,7 +376,11 @@ func compareSSOOrder03Snapshots(
 	if err != nil {
 		return err
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables)); err != nil {
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables, featureTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	authV2 := order03AuthSchemaV2(current)
@@ -410,6 +414,7 @@ func compareSSOOrder03Snapshots(
 				}
 			}
 		}
+		allowed = mergeSSOColumnAdditions(allowed, featureColumns[name])
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, allowed); err != nil {
 			return err
 		}

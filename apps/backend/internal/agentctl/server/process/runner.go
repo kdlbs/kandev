@@ -136,19 +136,20 @@ func (b *ringBuffer) snapshot() []ProcessOutputChunk {
 
 // commandProcess represents a single running background process and its state.
 type commandProcess struct {
-	info       ProcessInfo // Process metadata and current status
-	cmd        *exec.Cmd   // Underlying OS process (nil after completion)
-	stdin      io.WriteCloser
-	buffer     *ringBuffer   // Memory-bounded output storage
-	stopOnce   sync.Once     // Ensures stopSignal is only closed once
-	stopSignal chan struct{} // Signals output readers to exit before process termination
-	exited     chan struct{} // Closed when cmd.Wait observes direct process exit
-	done       chan struct{} // Closed after cmd.Wait returns and lifecycle cleanup finishes
-	pgid       int
-	lifecycle  processLifecycleHandle
-	waitErr    error
-	reapErr    error
-	mu         sync.Mutex // Protects info fields during updates
+	info          ProcessInfo // Process metadata and current status
+	cmd           *exec.Cmd   // Underlying OS process (nil after completion)
+	stdin         io.WriteCloser
+	buffer        *ringBuffer    // Memory-bounded output storage
+	stopOnce      sync.Once      // Ensures stopSignal is only closed once
+	stopSignal    chan struct{}  // Signals output readers to exit before process termination
+	exited        chan struct{}  // Closed when cmd.Wait observes direct process exit
+	done          chan struct{}  // Closed after cmd.Wait returns and lifecycle cleanup finishes
+	outputReaders sync.WaitGroup // Read loops whose buffered output must drain before retention
+	pgid          int
+	lifecycle     processLifecycleHandle
+	waitErr       error
+	reapErr       error
+	mu            sync.Mutex // Protects info fields during updates
 }
 
 type workspaceStreamNotifier interface {
@@ -415,9 +416,11 @@ func (r *ProcessRunner) startAndActivate(
 	proc.mu.Unlock()
 	r.publishStatus(proc)
 	if consumeStdout {
+		proc.outputReaders.Add(1)
 		go r.readOutput(proc, stdout, "stdout")
 	}
 	if consumeStderr {
+		proc.outputReaders.Add(1)
 		go r.readOutput(proc, stderr, "stderr")
 	}
 	go r.wait(proc)
@@ -626,6 +629,7 @@ func (r *ProcessRunner) get(id string) (*commandProcess, bool) {
 }
 
 func (r *ProcessRunner) readOutput(proc *commandProcess, reader io.ReadCloser, stream string) {
+	defer proc.outputReaders.Done()
 	defer func() { _ = reader.Close() }()
 	buf := bufio.NewReader(reader)
 	for {
@@ -749,6 +753,7 @@ func (r *ProcessRunner) ensureProcessGroupReaped(ctx context.Context, proc *comm
 	proc.mu.Lock()
 	proc.reapErr = nil
 	proc.mu.Unlock()
+	proc.outputReaders.Wait()
 	snapshot := proc.snapshot(true)
 	r.mu.Lock()
 	if r.processes[proc.info.ID] == proc {

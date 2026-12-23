@@ -315,6 +315,9 @@ func checkOrder04AddedColumnValues(table string, actual ssoTableData, additions 
 			return fmt.Errorf("table %s is missing expected added column %s", table, column)
 		}
 		for rowIndex, row := range actual.Rows {
+			if expectation.Nullable && !expectation.HasDefault && row[position].Kind == "nil" {
+				continue
+			}
 			if !order04CellMatchesDefault(row[position], expectation.Default) {
 				return fmt.Errorf("table %s row %d added column %s has value %+v, want default %q",
 					table, rowIndex, column, row[position], expectation.Default)
@@ -354,7 +357,11 @@ func compareSSOOrder04Snapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, ssoOrder04AddedTables); err != nil {
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(ssoOrder04AddedTables, featureTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	for _, marker := range []string{"auth_sso_schema_version", "sso_unit_grant_schema_version"} {
@@ -376,16 +383,9 @@ func compareSSOOrder04Snapshots(
 		if !ok {
 			return fmt.Errorf("table %s was removed", name)
 		}
-		additions := ssoOrder04AddedColumns[name]
-		if authV3 && len(ssoOrder05CoverageColumn[name]) > 0 {
-			merged := make(map[string]ssoColumnExpectation, len(additions)+len(ssoOrder05CoverageColumn[name]))
-			for column, expectation := range additions {
-				merged[column] = expectation
-			}
-			for column, expectation := range ssoOrder05CoverageColumn[name] {
-				merged[column] = expectation
-			}
-			additions = merged
+		additions := mergeSSOColumnAdditions(ssoOrder04AddedColumns[name], featureColumns[name])
+		if authV3 {
+			additions = mergeSSOColumnAdditions(additions, ssoOrder05CoverageColumn[name])
 		}
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err

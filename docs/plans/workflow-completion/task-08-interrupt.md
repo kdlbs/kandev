@@ -154,9 +154,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
 Pending.
 
 ```json
@@ -388,6 +385,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order08-interrupt.log": "9851f4bfa39882359f97565f74f7a89cf89fb80f2998cd7f0dc82c0e7c87f7d1"
+    }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 14,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "ab8d7545ce128b0377adcfba021ad4276b098c9f0a5ba4adbeead5262c7384d6",
+    "command": "TestWorkflowInterrupt correction, cancellation, pending question and late callback race selectors from Verification",
+    "observed": "Correction/untyped supersession, pending questions, cancellation and late callbacks passed under race; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed interrupt evidence against the current owner and wait inputs.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

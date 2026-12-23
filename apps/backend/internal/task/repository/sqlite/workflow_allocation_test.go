@@ -187,6 +187,33 @@ func TestWorkflowSessionRouteCommitBindsMonotonicOwner(t *testing.T) {
 	require.True(t, next.OwnerEntryIDSet)
 }
 
+func TestWorkflowSessionRouteCommitRejectsMissingTransitionIdentity(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := t.Context()
+	route := allocationRouteFixture(t, repo)
+	destination := &models.TaskSession{
+		ID: "owner-a", TaskID: "allocation-task", AgentProfileID: "profile-a", State: models.TaskSessionStateCreated,
+	}
+	require.NoError(t, repo.CreateTaskSessionWithWorkflowSessionRoute(ctx, destination, &route))
+
+	_, err := repo.db.ExecContext(ctx, repo.db.Rebind(`DELETE FROM task_step_transitions WHERE task_id = ?`), destination.TaskID)
+	require.NoError(t, err)
+
+	promoted, err := repo.SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(ctx, destination.ID, route)
+	require.ErrorContains(t, err, "workflow session route entry was superseded before promotion")
+	require.False(t, promoted)
+
+	updatedDestination, err := repo.GetTaskSession(ctx, destination.ID)
+	require.NoError(t, err)
+	require.False(t, updatedDestination.IsPrimary)
+	updatedTask, err := repo.GetTask(ctx, destination.TaskID)
+	require.NoError(t, err)
+	updatedRoute, ok := models.LoadWorkflowSessionRoute(updatedTask.Metadata)
+	require.True(t, ok)
+	require.Equal(t, "prepared", updatedRoute.Phase)
+	require.False(t, updatedRoute.OwnerEntryIDSet)
+}
+
 func TestWorkflowAllocationConcurrentTransactions(t *testing.T) {
 	verifyWorkflowAllocationConcurrentTransactions(t, newRepoForSessionTests(t))
 }

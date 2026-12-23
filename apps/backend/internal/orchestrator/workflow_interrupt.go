@@ -65,25 +65,32 @@ func (s *Service) supersedeWorkflowWaitsForCancellation(ctx context.Context, ses
 	if err != nil || session == nil {
 		return
 	}
+	s.supersedeWorkflowWaitsForTaskSession(ctx, session.TaskID, sessionID)
+}
+
+func (s *Service) supersedeWorkflowWaitsForTaskSession(ctx context.Context, taskID, sessionID string) {
+	if s == nil || s.repo == nil || taskID == "" || sessionID == "" {
+		return
+	}
 	store, ok := s.repo.(workflowWaitSupersessionStore)
 	if !ok {
 		return
 	}
 	now := time.Now().UTC()
-	if cancelled, err := store.CancelWorkflowWaitsForSession(context.WithoutCancel(ctx), session.TaskID, sessionID,
+	if cancelled, err := store.CancelWorkflowWaitsForSession(context.WithoutCancel(ctx), taskID, sessionID,
 		"cancelled", now); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("failed to cancel workflow waits for cancellation",
-				zap.String("task_id", session.TaskID), zap.String("session_id", sessionID), zap.Error(err))
+				zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
 		}
 	} else if cancelled > 0 {
 		steptelemetry.RecordWorkflowWake("unknown", "cancelled")
 	}
-	if err := store.MarkWorkflowCompletionCorrection(context.WithoutCancel(ctx), session.TaskID); err != nil && s.logger != nil {
+	if err := store.MarkWorkflowCompletionCorrection(context.WithoutCancel(ctx), taskID); err != nil && s.logger != nil {
 		s.logger.Warn("failed to retire workflow completion proof for cancellation",
-			zap.String("task_id", session.TaskID), zap.Error(err))
+			zap.String("task_id", taskID), zap.Error(err))
 	}
-	s.publishWorkflowCompletionChanged(context.WithoutCancel(ctx), session.TaskID)
+	s.publishWorkflowCompletionChanged(context.WithoutCancel(ctx), taskID)
 }
 
 // supersedeWorkflowWaitsForDepartedStep silently clears waits bound to a step

@@ -238,10 +238,10 @@ func testWorkflowProcessHintStableIdentityAndFreshFallback(t *testing.T) {
 }
 
 type countingVerificationRepository struct {
-	*sqliterepo.Repository
-	mu    sync.Mutex
-	calls int
-	err   error
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	calls      int
+	err        error
 }
 
 func (r *countingVerificationRepository) GetTaskCompletionGate(
@@ -288,7 +288,7 @@ func seedVerificationBurstWait(
 	require.False(t, exhausted)
 	require.NoError(t, state.fixture.repo.ReleaseWorkflowWaitEvaluation(ctx, registration.WaitID, registration.Version))
 	counter := &countingVerificationRepository{Repository: state.fixture.repo}
-	state.service.repo = counter
+	state.service.repo = newRepoDouble(counter)
 	return state, counter
 }
 
@@ -402,7 +402,7 @@ func testWorkflowVerificationHintBurstConcurrentAndRestarted(t *testing.T) {
 		for i := 0; i < 16; i++ {
 			require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, hint))
 		}
-		restarted := &Service{repo: counter, messageQueue: state.service.messageQueue, logger: testLogger()}
+		restarted := &Service{repo: newRepoDouble(counter), messageQueue: state.service.messageQueue, logger: testLogger()}
 		for i := 0; i < 16; i++ {
 			require.NoError(t, restarted.handleWorkflowVerificationUpdated(ctx, hint))
 		}

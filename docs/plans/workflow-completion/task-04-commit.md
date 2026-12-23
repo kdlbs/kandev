@@ -210,9 +210,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
 ### Attempts — 2026-12-21
 
 - The exact isolated-PostgreSQL race selector passed after the final formatting and lint-driven refactors. Both orchestrator commit scenarios passed, as did handler recovery, status projection, SQLite proof admission, and PostgreSQL correction/admission cases. Log: `/root/.cache/kdev-control/runs/workflow-completion/commit-order04-race-20261221-attempt5.log`, SHA-256 `a96458c9e5714388de24149c53ad044c2dab187e7b85468dc5d9dd6b408ba962`.
@@ -747,6 +744,42 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order04-commit.log": "8f631c66dc21bf1f0b35e6dcccbb3325e7ca98728b2c7a02dadff55479b7f389"
+    }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 16,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "2fd7022d8493d37dacd36bdda8ccec1d9ff241e865899e57ef215f5d58c934a8",
+    "command": "TestWorkflowCommit, PostgreSQL proof-admission/replay and completion recovery race selectors from Verification",
+    "observed": "SQLite and PostgreSQL commit-1 proof admission, correction races, replay and restart retention passed under race; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed commit-1 and commit-2 evidence after the current owner and wait changes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 16,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "2fd7022d8493d37dacd36bdda8ccec1d9ff241e865899e57ef215f5d58c934a8",
+    "command": "TestWorkflowCommit retry/recovery, forbidden recovery visibility and completion recovery lease selectors from Verification",
+    "observed": "Commit-2 malformed retry, forbidden recovery visibility, lease expiry and late-result selectors passed under race; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed commit-1 and commit-2 evidence after the current owner and wait changes.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

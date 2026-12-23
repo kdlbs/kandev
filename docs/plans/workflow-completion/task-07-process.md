@@ -101,6 +101,7 @@ Stopping jobs or granting executor access.
     "apps/backend/internal/orchestrator/event_handlers_workflow.go",
     "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
     "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/repo_double_test.go",
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/workflow_process.go",
@@ -195,11 +196,6 @@ sequential
 [Requirements](../../specs/tasks/requirements/workflow-completion.md), linked design, [plan](plan.md) and the scenario input list. Reconcile actual touched paths before verification.
 
 ## Results
-
-
-
-
-
 Pending.
 
 ```json
@@ -431,6 +427,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "13a1145bf161aa55db31abff14a94831adf8c879ccb37abbb2aae670599440ca"
+    }
+  },
+  {
+    "id": "process-1",
+    "attempt": 14,
+    "revision": "6aa008cf68f6 + dirty worktree; R9 focused verification",
+    "digest": "687d3cac1b58f397bd105a0d4ff467ffb794a357ac02e4b1974421b9867cdc32",
+    "command": "Orchestrator, agentctl API, task handler and MCP TestWorkflowProcess race selectors from Verification",
+    "observed": "Process ownership, instance identity, terminal result/log retention and MCP registration retry selectors passed under race; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed process evidence against the current owner and wait inputs.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

@@ -943,15 +943,18 @@ func (c *GHClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) (
 	var err error
 	if workflowCompletionReadBudgetActive(ctx) {
 		checkRunsRaw, err = runGHAPIPages[ghCheckRun](c, ctx, checkEndpoint, "check_runs")
+		if err != nil {
+			return nil, fmt.Errorf("list check runs: %w", err)
+		}
 	} else {
-		checkRunsOut, runErr := c.run(ctx, "api", "--paginate", checkEndpoint, "--jq", ".check_runs[]")
-		if runErr != nil {
-			return nil, fmt.Errorf("list check runs: %w", runErr)
+		checkRunsOut, err := c.run(ctx, "api", "--paginate", checkEndpoint, "--jq", ".check_runs[]")
+		if err != nil {
+			return nil, fmt.Errorf("list check runs: %w", err)
 		}
 		checkRunsRaw, err = decodeGHCheckRuns(checkRunsOut)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("list check runs: %w", err)
+		if err != nil {
+			return nil, fmt.Errorf("parse check runs: %w", err)
+		}
 	}
 	statusOut, err := c.run(ctx, "api",
 		fmt.Sprintf("repos/%s/%s/commits/%s/status", owner, repo, ref),
