@@ -239,6 +239,35 @@ test.describe("Task list display filters", () => {
     await expect(taskInList(testPage, "Task with no repo")).toBeVisible();
   });
 
+  test("a hidden workflow selected on the board shows its rows on /tasks", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const hidden = await apiClient.e2eCreateHiddenWorkflow(seedData.workspaceId, "Hidden Flow");
+    const startStep = await apiClient.createWorkflowStep(hidden.id, "Backlog", 0, {
+      is_start_step: true,
+    });
+    await apiClient.createTask(seedData.workspaceId, "Hidden list task", {
+      workflow_id: hidden.id,
+      workflow_step_id: startStep.id,
+    });
+    try {
+      await apiClient.saveUserSettings({
+        workspace_id: seedData.workspaceId,
+        workflow_filter_id: hidden.id,
+      });
+      await testPage.goto("/kanban");
+      await testPage.getByTestId("display-button").waitFor();
+      await gotoTasksPage(testPage);
+      await expect(taskInList(testPage, "Hidden list task")).toBeVisible({
+        timeout: TASK_VISIBLE_TIMEOUT,
+      });
+    } finally {
+      await apiClient.deleteWorkflow(hidden.id).catch(() => {});
+    }
+  });
+
   test("workflow + repository filters combine", async ({
     testPage,
     apiClient,
