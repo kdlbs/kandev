@@ -412,3 +412,40 @@ it("offers an unloaded hidden workflow with authorized task coverage without fet
   expect(result.current.data.workflowOptions.map(({ id }) => id)).toEqual(["visible", "hidden"]);
   expect(result.current.store.getState().kanbanMulti.snapshots.hidden).toBeUndefined();
 });
+
+describe("multi-workflow selection", () => {
+  it("projects only the selected workflows, ignores an unknown id and lists each task once", () => {
+    const { result } = renderHook(
+      () => ({
+        store: useAppStoreApi(),
+        data: useSwimlaneRenderData(["wf-a", "wf-b", "unknown"], REPOSITORIES, ""),
+      }),
+      { wrapper: ({ children }) => <StateProvider>{children}</StateProvider> },
+    );
+    act(() => {
+      result.current.store.setState((state) => ({
+        workflows: {
+          ...state.workflows,
+          items: ["wf-a", "wf-b", "wf-c"].map((id) => ({
+            id,
+            name: id,
+            workspaceId: "workspace",
+          })),
+        },
+        kanbanMulti: {
+          ...state.kanbanMulti,
+          snapshots: {
+            "wf-a": snapshot("wf-a"),
+            "wf-b": snapshot("wf-b"),
+            "wf-c": snapshot("wf-c"),
+          },
+        },
+      }));
+    });
+
+    const { orderedWorkflows, getFilteredTasks } = result.current.data;
+    expect(orderedWorkflows.map(({ id }) => id)).toEqual(["wf-a", "wf-b"]);
+    expect(getFilteredTasks("wf-a").map((task) => task.id)).toEqual(["wf-a-task"]);
+    expect(getFilteredTasks("wf-b").map((task) => task.id)).toEqual(["wf-b-task"]);
+  });
+});

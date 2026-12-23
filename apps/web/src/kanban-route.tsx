@@ -270,6 +270,7 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
           workflows: {
             items: workflowsResult.value.workflows.map(mapWorkflowItem),
             activeId: workflowId,
+            hiddenLoadedByWorkspaceId: { [activeWorkspaceId]: true },
           },
         });
       }

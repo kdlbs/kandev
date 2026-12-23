@@ -381,3 +381,18 @@ describe("kanban slice step order revision and in-flight reorder tracking", () =
     expect(store.getState().kanbanMulti.pendingReorderBandKeys["step-1:admitted"]).toBeUndefined();
   });
 });
+
+describe("kanban slice workflow list coverage", () => {
+  it("marks only the loaded workspace authoritative and clears it on a visible-only load", () => {
+    const store = makeStore();
+
+    store.getState().setWorkflows([], undefined, { hiddenIncluded: true, workspaceId: "ws-a" });
+    expect(store.getState().workflows.hiddenLoadedByWorkspaceId).toEqual({ "ws-a": true });
+
+    store.getState().setWorkflows([], undefined, { hiddenIncluded: true, workspaceId: "ws-b" });
+    expect(store.getState().workflows.hiddenLoadedByWorkspaceId).toEqual({ "ws-b": true });
+
+    store.getState().setWorkflows([], undefined, { workspaceId: "ws-b" });
+    expect(store.getState().workflows.hiddenLoadedByWorkspaceId).toEqual({});
+  });
+});

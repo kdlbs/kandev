@@ -181,7 +181,7 @@ export function buildPruneCommit(
  * Prunes selections against the loaded option lists. The commit is built from the
  * store when it runs and is dropped if the active workspace changed meanwhile.
  */
-function usePruneStaleSelections(
+export function usePruneStaleSelections(
   userSettings: DisplaySettings,
   workspaceId: string | null,
   repositories: Repository[],

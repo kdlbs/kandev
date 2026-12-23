@@ -12,6 +12,7 @@ import { listingHistoryHref } from "@/lib/task-listing/view-navigation";
 import type { WorkflowsState } from "@/lib/state/slices";
 import {
   effectiveWorkflowSelection,
+  resolveSelection,
   scopedSelection,
   toggleId,
 } from "@/lib/kanban/workflow-selection";
@@ -38,7 +39,7 @@ type CommitSettingsFn = (
 ) => void;
 
 /** Build the base settings payload from current user settings. */
-function baseSettingsPayload(settings: UserSettingsFields): UserSettingsFields {
+export function baseSettingsPayload(settings: UserSettingsFields): UserSettingsFields {
   return {
     workspaceId: settings.workspaceId,
     workflowFilterIds: settings.workflowFilterIds,
@@ -80,7 +81,6 @@ function replaceTaskOverviewHistory(workspaceId?: string, workflowId?: string) {
 type WorkspaceWorkflowHandlersInput = {
   activeWorkspaceId: string | null;
   workflows: WorkflowsState["items"];
-  userSettings: UserSettingsFields;
   commitSettings: CommitSettingsFn;
   setActiveWorkspace: (id: string | null) => void;
   setActiveWorkflow: (id: string | null) => void;
@@ -89,11 +89,11 @@ type WorkspaceWorkflowHandlersInput = {
 function useWorkspaceWorkflowHandlers({
   activeWorkspaceId,
   workflows,
-  userSettings,
   commitSettings,
   setActiveWorkspace,
   setActiveWorkflow,
 }: WorkspaceWorkflowHandlersInput) {
+  const latestSettings = useLatestSettings();
   const onWorkspaceChange = useCallback(
     (nextWorkspaceId: string | null) => {
       setActiveWorkspace(nextWorkspaceId);
@@ -114,19 +114,11 @@ function useWorkspaceWorkflowHandlers({
         replaceTaskOverviewHistory(activeWorkspaceId);
       }
       commitSettings({
-        workspaceId: userSettings.workspaceId,
+        ...baseSettingsPayload(latestSettings()),
         workflowFilterIds: nextWorkflowId ? [nextWorkflowId] : [],
-        repositoryIds: userSettings.repositoryIds,
       });
     },
-    [
-      setActiveWorkflow,
-      workflows,
-      commitSettings,
-      userSettings.workspaceId,
-      userSettings.repositoryIds,
-      activeWorkspaceId,
-    ],
+    [setActiveWorkflow, workflows, commitSettings, latestSettings, activeWorkspaceId],
   );
   return { onWorkspaceChange, onWorkflowChange };
 }
@@ -177,7 +169,7 @@ function useStepVisibilityHandlers(
 }
 
 /** Latest display settings with selections scoped to the active workspace, read when a handler runs. */
-function useLatestSettings(): () => UserSettingsFields {
+export function useLatestSettings(): () => UserSettingsFields {
   const store = useAppStoreApi();
   return useCallback(() => {
     const state = store.getState();
@@ -199,10 +191,19 @@ function useLatestSettings(): () => UserSettingsFields {
   }, [store]);
 }
 
-/** Rewrites `workflowId` on the board route only: one selected workflow names it, anything else removes it. */
-export function rewriteBoardWorkflowUrl(soleWorkflowId: string | null, workspaceId?: string) {
+/**
+ * Rewrites `workflowId` on the board route only: one selected workflow names it, anything else
+ * removes it. A user choice pushes a history entry; an automatic change replaces the current one
+ * and does nothing when the URL already names the desired workflow.
+ */
+export function rewriteBoardWorkflowUrl(
+  soleWorkflowId: string | null,
+  workspaceId?: string,
+  method: "push" | "replace" = "push",
+) {
   if (normalizePathname(window.location.pathname) !== "/") return;
   const params = new URLSearchParams(window.location.search);
+  if (method === "replace" && (params.get("workflowId") ?? null) === soleWorkflowId) return;
   params.delete("workflowId");
   if (soleWorkflowId) {
     params.set("workflowId", soleWorkflowId);
@@ -210,7 +211,9 @@ export function rewriteBoardWorkflowUrl(soleWorkflowId: string | null, workspace
   }
   const query = params.toString();
   const href = `${window.location.pathname}${query ? `?${query}` : ""}`;
-  window.history.pushState(appWrittenWorkflowUrlState(), "", href);
+  const state = appWrittenWorkflowUrlState(window.history.state);
+  if (method === "replace") window.history.replaceState(state, "", href);
+  else window.history.pushState(appWrittenWorkflowUrlState(), "", href);
 }
 
 /**
@@ -235,19 +238,23 @@ function useApplyWorkflowSelection(
       const workspaceWorkflowIds = state.workflows.items
         .filter((wf) => wf.workspaceId === workspaceId)
         .map((wf) => wf.id);
+      const authoritativeIds = state.workflows.hiddenLoadedByWorkspaceId?.[workspaceId ?? ""]
+        ? workspaceWorkflowIds
+        : undefined;
       const current = effectiveWorkflowSelection(
         overrideRef.current,
         settings.workflowFilterIds,
-        state.workflows.hiddenLoadedByWorkspaceId?.[workspaceId ?? ""]
-          ? workspaceWorkflowIds
-          : undefined,
+        authoritativeIds,
       );
+      // The first choice ends the route override for every later call before the next render.
+      overrideRef.current = null;
       const next = change(current);
       commitSettings({
         ...baseSettingsPayload(settings),
         workflowFilterIds: next,
       });
-      const sole = next.length === 1 ? next[0] : null;
+      const resolved = resolveSelection(next, authoritativeIds);
+      const sole = resolved.length === 1 ? resolved[0] : null;
       setActiveWorkflow(sole);
       rewriteBoardWorkflowUrl(sole, workspaceId ?? undefined);
     },
@@ -360,14 +367,19 @@ function useEffectiveWorkflowIds(
   workflows: WorkflowsState["items"],
   activeWorkspaceId: string | null,
 ): string[] {
+  const hiddenLoaded = useAppStore((state) =>
+    activeWorkspaceId
+      ? state.workflows.hiddenLoadedByWorkspaceId?.[activeWorkspaceId] === true
+      : false,
+  );
   return useMemo(() => {
     const known = workflows.filter((wf) => wf.workspaceId === activeWorkspaceId).map((wf) => wf.id);
     return effectiveWorkflowSelection(
       routeOverride,
       persistedIds,
-      known.length > 0 ? known : undefined,
+      hiddenLoaded ? known : undefined,
     );
-  }, [routeOverride, persistedIds, workflows, activeWorkspaceId]);
+  }, [routeOverride, persistedIds, workflows, activeWorkspaceId, hiddenLoaded]);
 }
 
 export function useKanbanDisplaySettings() {
@@ -403,7 +415,6 @@ export function useKanbanDisplaySettings() {
   const { onWorkspaceChange, onWorkflowChange } = useWorkspaceWorkflowHandlers({
     activeWorkspaceId,
     workflows,
-    userSettings,
     commitSettings,
     setActiveWorkspace,
     setActiveWorkflow,

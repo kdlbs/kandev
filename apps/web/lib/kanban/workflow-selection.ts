@@ -61,7 +61,8 @@ export function resolveBoardSelection(input: {
   persistedIds: readonly string[];
   selectionWorkspaceId: string | null;
   activeWorkspaceId: string | null;
-  workspaceWorkflowIds: readonly string[];
+  /** The active workspace's workflow IDs, or undefined while that list is not authoritative. */
+  workspaceWorkflowIds: readonly string[] | undefined;
 }): string[] {
   const selection = effectiveWorkflowSelection(
     input.routeWorkflowId,
